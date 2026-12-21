@@ -265,6 +265,18 @@ describe('CoC Copilot client on the real runtime', () => {
         await expect(client.request('ping', {})).resolves.toMatchObject({ message: 'pong' });
     }, 60_000);
 
+    it('refuses a missing working directory without spawning, and a late abort after stop spawns nothing', async () => {
+        const missing = path.join(root, 'deleted-folder');
+        const gone = createSdkClient({ useLoggedInUser: false, workingDirectory: missing, env: { COPILOT_HOME: path.join(root, 'home') } });
+        await expect(gone.createSession(config({ workingDirectory: missing }))).rejects.toThrow(`Working directory ${missing} does not exist or is not a directory`);
+
+        const client = await startClient();
+        const session = await client.createSession(config());
+        await client.stop();
+        await expect(session.abort()).rejects.toThrow('is disconnected');
+        expect((client as unknown as { connection?: unknown }).connection).toBeUndefined();
+    }, 60_000);
+
     it('fails to start with a clear error when the CLI cannot be spawned', async () => {
         const { CopilotCliClient } = await import('../../src/copilot-cli/client');
         const client = new CopilotCliClient({ command: path.join(root, 'missing-copilot'), cwd: root });

@@ -15,6 +15,7 @@
  */
 
 import { randomUUID } from 'crypto';
+import { statSync } from 'fs';
 import { CopilotCliConnection } from '@plusplusoneplusplus/coc-native';
 import type { McpAuthHandler, McpAuthRequest, PermissionHandler, SessionEvent, UserInputHandler, UserInputRequest } from './types';
 
@@ -181,7 +182,17 @@ export class CopilotCliSession {
         private readonly config: CopilotSessionConfig,
     ) {
         // Not enumerable, so printing or cloning a session does not walk the proxy.
-        Object.defineProperty(this, 'rpc', { value: rpcProxy((method, params) => client.request(method, params), 'session.', { sessionId }), enumerable: false });
+        Object.defineProperty(this, 'rpc', { value: rpcProxy((method, params) => this.request(method, params), 'session.', { sessionId }), enumerable: false });
+    }
+
+    /**
+     * A request for this session. Never starts the CLI: a session lives and
+     * dies with the process it was opened on, so a late call after `stop()`
+     * (an abort, a detach) must fail instead of spawning a runtime nobody stops.
+     */
+    private request<T = any>(method: string, params: Record<string, unknown>): Promise<T> {
+        if (this.disconnected) return Promise.reject(new Error(`Copilot session ${this.sessionId} is disconnected`));
+        return this.client.requestStarted<T>(method, params);
     }
 
     /** `on(handler)` for every event, or `on(type, handler)`; returns the unsubscribe. */
@@ -201,12 +212,12 @@ export class CopilotCliSession {
     /** Send a message; resolves with its message id. */
     async send(options: { prompt: string; attachments?: unknown; mode?: string; [key: string]: unknown } | string): Promise<string> {
         const message = typeof options === 'string' ? { prompt: options } : options;
-        const result = await this.client.request<{ messageId: string }>('session.send', { sessionId: this.sessionId, ...message });
+        const result = await this.request<{ messageId: string }>('session.send', { sessionId: this.sessionId, ...message });
         return result.messageId;
     }
 
     async abort(): Promise<void> {
-        await this.client.request('session.abort', { sessionId: this.sessionId });
+        await this.request('session.abort', { sessionId: this.sessionId });
     }
 
     /** Switch the model for later messages; `options` may carry `reasoningEffort` and `contextTier`. */
@@ -219,7 +230,7 @@ export class CopilotCliSession {
         if (this.disconnected) return;
         let response: { success?: boolean; error?: string } = { success: false };
         for (let attempt = 0; attempt < 2 && !response.success; attempt++) {
-            response = await this.client.request('session.detach', { sessionId: this.sessionId });
+            response = await this.request('session.detach', { sessionId: this.sessionId });
         }
         if (!response.success) {
             throw new Error(`Failed to disconnect session ${this.sessionId}: ${response.error || 'Unknown error'}`);
@@ -313,11 +324,20 @@ export class CopilotCliClient {
 
     /** Spawn the CLI and `connect` (protocol 3). Idempotent. */
     start(): Promise<void> {
-        this.startPromise ??= this.doStart();
+        this.startPromise ??= this.doStart().catch((error: unknown) => {
+            // A failed start leaves nothing running, so the next call may try again.
+            this.connection = undefined;
+            this.startPromise = undefined;
+            throw error;
+        });
         return this.startPromise;
     }
 
     private async doStart(): Promise<void> {
+        const cwd = this.options.cwd;
+        if (cwd !== undefined && !isDirectory(cwd)) {
+            throw new Error(`Working directory ${cwd} does not exist or is not a directory`);
+        }
         const args = [...(this.options.args ?? [])];
         const env = this.options.env ? { ...this.options.env } : { ...process.env } as Record<string, string>;
         delete env.NODE_DEBUG;
@@ -328,7 +348,7 @@ export class CopilotCliClient {
             args.push('--auth-token-env', 'COPILOT_SDK_AUTH_TOKEN');
         }
         if (this.options.useLoggedInUser === false) args.push('--no-auto-login');
-        const connection = new CopilotCliConnection({ command: this.options.command, args, cwd: this.options.cwd, env });
+        const connection = new CopilotCliConnection({ command: this.options.command, args, cwd, env });
         this.connection = connection;
         connection.onNotification('session.event', params => this.onSessionEvent(params));
         connection.onNotification('session.lifecycle', () => { /* CoC reads none */ });
@@ -346,6 +366,15 @@ export class CopilotCliClient {
             connection.dispose();
             throw new Error(`Copilot CLI speaks protocol ${String(result?.protocolVersion)}; CoC needs ${COPILOT_PROTOCOL_VERSION}`);
         }
+    }
+
+    /** @internal A request on the running CLI; rejects instead of starting one. */
+    requestStarted<T = any>(method: string, params: Record<string, unknown>): Promise<T> {
+        const connection = this.connection;
+        if (!connection || connection.closedReason !== undefined) {
+            return Promise.reject(new Error(`Copilot CLI is not running (${method})`));
+        }
+        return connection.request<T>(method, params);
     }
 
     /** @internal Send a request on the started connection. */
@@ -455,4 +484,12 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
         promise,
         new Promise<T>((_, reject) => { timer = setTimeout(() => reject(new Error(message)), ms); }),
     ]).finally(() => clearTimeout(timer));
+}
+
+function isDirectory(dir: string): boolean {
+    try {
+        return statSync(dir).isDirectory();
+    } catch {
+        return false;
+    }
 }

@@ -4,6 +4,8 @@
  * listing, detach and shutdown, and their error cases. The real runtime is
  * covered by test/copilot-sdk-wrapper/sdk-runtime.test.ts.
  */
+import { tmpdir } from 'os';
+import * as path from 'path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fake = vi.hoisted(() => {
@@ -77,14 +79,14 @@ async function started(options: Partial<ConstructorParameters<typeof CopilotCliC
 describe('launch and handshake', () => {
     it('spawns once with the launch, a token through the env and connect with Entra + task kinds', async () => {
         const { client, conn } = await started({
-            args: ['/cli/index.js'], cwd: '/repo', gitHubToken: 'gho_fixture', useLoggedInUser: false, logLevel: 'debug',
+            args: ['/cli/index.js'], cwd: tmpdir(), gitHubToken: 'gho_fixture', useLoggedInUser: false, logLevel: 'debug',
             env: { PATH: '/x', NODE_DEBUG: 'net' }, entra: { clientId: 'client-id', matsAppName: 'coc' },
         });
         await client.start();
         expect(FakeConnection.instances).toHaveLength(1);
         expect(conn.launch.command).toBe('/bin/copilot');
         expect(conn.launch.args).toEqual(['/cli/index.js', '--log-level', 'debug', '--auth-token-env', 'COPILOT_SDK_AUTH_TOKEN', '--no-auto-login']);
-        expect(conn.launch.cwd).toBe('/repo');
+        expect(conn.launch.cwd).toBe(tmpdir());
         expect(conn.launch.env).toEqual({ PATH: '/x', COPILOT_RUNTIME_PROCESS_FILE_LOGGING: '1', COPILOT_SDK_AUTH_TOKEN: 'gho_fixture' });
         expect(conn.requests[0]).toEqual({
             method: 'connect',
@@ -104,11 +106,30 @@ describe('launch and handshake', () => {
         expect(FakeConnection.instances[0].disposed).toBe(true);
     });
 
-    it('disposes the process when connect fails', async () => {
+    it('disposes the process when connect fails, and starts again on the next call', async () => {
         FakeConnection.responder = method => { if (method === 'connect') throw new Error('boom'); return {}; };
         const client = new CopilotCliClient({ command: '/bin/copilot' });
         await expect(client.start()).rejects.toThrow('boom');
         expect(FakeConnection.instances[0].disposed).toBe(true);
+        FakeConnection.responder = defaultResponder;
+        await client.start();
+        expect(FakeConnection.instances).toHaveLength(2);
+        expect(FakeConnection.instances[1].disposed).toBe(false);
+    });
+
+    it('refuses a missing working directory with a readable error and spawns nothing', async () => {
+        const missing = path.join(tmpdir(), 'coc-missing-' + process.pid, 'gone');
+        const client = new CopilotCliClient({ command: '/bin/copilot', cwd: missing });
+        await expect(client.start()).rejects.toThrow(`Working directory ${missing} does not exist or is not a directory`);
+        await expect(client.createSession({})).rejects.toThrow('does not exist or is not a directory');
+        expect(FakeConnection.instances).toHaveLength(0);
+        expect(await client.stop()).toEqual([]);
+    });
+
+    it('refuses a working directory that is a file', async () => {
+        const client = new CopilotCliClient({ command: '/bin/copilot', cwd: __filename });
+        await expect(client.start()).rejects.toThrow('does not exist or is not a directory');
+        expect(FakeConnection.instances).toHaveLength(0);
     });
 });
 
@@ -408,6 +429,25 @@ describe('stop', () => {
         expect(errors.map(e => e.message)).toEqual([`Failed to disconnect session ${session.sessionId}: stuck`]);
         expect(conn.methods().at(-1)).toBe('runtime.shutdown');
         expect(conn.disposed).toBe(true);
+    });
+
+    it('never restarts the CLI for a session call after stop', async () => {
+        const { client } = await started();
+        const session = await client.createSession({});
+        await client.stop();
+        await expect(session.abort()).rejects.toThrow(`Copilot session ${session.sessionId} is disconnected`);
+        await expect(session.send('late')).rejects.toThrow('is disconnected');
+        await expect(session.rpc.model.switchTo({ modelId: 'm' })).rejects.toThrow('is disconnected');
+        await expect(session.disconnect()).resolves.toBeUndefined();
+        expect(FakeConnection.instances).toHaveLength(1);
+    });
+
+    it('never restarts the CLI for a session call after the process exited', async () => {
+        const { client, conn } = await started();
+        const session = await client.createSession({});
+        conn.close('CLI server exited with code 1');
+        await expect(session.abort()).rejects.toThrow('is disconnected');
+        expect(FakeConnection.instances).toHaveLength(1);
     });
 
     it('skips the goodbye when the process already exited, and is a no-op before start', async () => {
