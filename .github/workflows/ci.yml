@@ -115,6 +115,7 @@ jobs:
       # catches a dashboard type error.
       - name: Type-check the dashboard
         run: |
+          npm run build -w packages/coc-native
           npm run build -w packages/coc-core
           npm run build -w packages/coc-shared
           npm run build -w packages/coc-api
