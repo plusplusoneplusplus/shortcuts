@@ -17,14 +17,18 @@
 //! - [`rollout`]: the thread's session rollout JSONL: context meter, model and
 //!   auto-compactions.
 //! - [`turn`]: one turn's notifications as exec-style events, sans IO.
-//!
-//! The Codex service's per-turn tool bookkeeping stays in TypeScript.
+//! - [`exec_turn`]: those events as the service reads them: reply text, tool
+//!   events and `ToolCall` records, checklists and token usage, sans IO.
+//! - [`service`]: model id normalization, the model catalog and rate-limit
+//!   quota snapshots.
 
 pub mod client;
 pub mod connection;
+pub mod exec_turn;
 pub mod items;
 pub mod rollout;
 pub mod rpc;
+pub mod service;
 pub mod turn;
 pub mod wire;
 

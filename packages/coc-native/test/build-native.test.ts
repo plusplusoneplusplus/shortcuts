@@ -497,6 +497,37 @@ describe('native build execution', () => {
     });
 });
 
+describe('type definitions after a cached build', () => {
+    // napi-rs emits a crate's `#[napi]` declarations only while that crate
+    // compiles. When its type-def cache folder is new (any dependency graph
+    // change) it sets NAPI_FORCE_BUILD_<CRATE> for every napi-derive crate, and
+    // only a build script that reruns on that variable makes the crate
+    // recompile. Without one, an incremental `build:native` drops the crate's
+    // declarations (coc-base lost ErrorCode and the path helpers).
+    const rustRoot = path.join(PACKAGE_ROOT, 'rust');
+    const crates = fs.readdirSync(rustRoot, { withFileTypes: true })
+        .filter(entry => entry.isDirectory() && fs.existsSync(path.join(rustRoot, entry.name, 'Cargo.toml')))
+        .map(entry => {
+            const manifest = fs.readFileSync(path.join(rustRoot, entry.name, 'Cargo.toml'), 'utf-8');
+            return { dir: entry.name, name: /^name\s*=\s*"([^"]+)"/m.exec(manifest)?.[1] ?? '', manifest };
+        })
+        .filter(crate => /^napi-derive\b/m.test(crate.manifest));
+
+    it('finds the napi-derive crates', () => {
+        expect(crates.map(crate => crate.name)).toEqual(expect.arrayContaining(['coc-base', 'coc-native-core', 'coc-native']));
+    });
+
+    it.each(crates.map(crate => [crate.name, crate] as const))('%s recompiles when napi-rs forces it', (_name, crate) => {
+        const buildScript = path.join(rustRoot, crate.dir, 'build.rs');
+        expect(fs.existsSync(buildScript)).toBe(true);
+        const source = fs.readFileSync(buildScript, 'utf-8');
+        if (source.includes('napi_build::setup()')) return;
+        const forced = `NAPI_FORCE_BUILD_${crate.name.replace(/-/g, '_').toUpperCase()}`;
+        expect(source).toContain(`cargo:rerun-if-env-changed=${forced}`);
+        expect(source).toContain('cargo:rerun-if-env-changed=NAPI_TYPE_DEF_TMP_FOLDER');
+    });
+});
+
 describe('hostTriple', () => {
     it('reads the host line from `rustc -vV`', () => {
         const run = vi.fn(() => 'rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\nhost: x86_64-pc-windows-msvc\r\nrelease: 1.99.1\n');

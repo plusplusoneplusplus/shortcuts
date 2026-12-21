@@ -58,6 +58,8 @@ portable-pty = "0.9"
 # does. Same `sha2` line as auth-sdk; unicode-normalization is already in the
 # tree under gix.
 sha2 = "0.10"
+# Sandbox branch names carry the first 8 hex of the SHA-1 of the sandbox id; already in the tree under gix.
+sha1 = "0.10"
 unicode-normalization = "0.1"
 # Cron next-fire times in the server's time zone. Already in the tree under
 # gix-date; `tzdb-bundle-always` embeds the tz database on every platform so

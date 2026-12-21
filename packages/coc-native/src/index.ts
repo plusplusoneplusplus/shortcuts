@@ -70,6 +70,8 @@ export type {
 } from './ado';
 export { loadNativeCodexItems, readCodexToolItem, serializeToolResultWithImages } from './codex-items';
 export type { CodexToolCall, CodexToolItemView, CodexToolPhase, NativeCodexItemsAddon } from './codex-items';
+export { codexCatalogModels, codexNormalizeModel, codexRateLimitsQuota, createCodexExecTurn, loadNativeCodexService } from './codex-service';
+export type { CodexExecOutput, NativeCodexExecTurn, NativeCodexServiceAddon } from './codex-service';
 export { CodexAppServerClient, compactCodexThread, loadNativeCodexClient, nativeCodexClientStatus, readCodexRateLimits } from './codex-client';
 export type {
     CodexAppServerEvent,
@@ -308,6 +310,8 @@ export { loadNativeSandboxCache, nativeSandboxCacheStatus, sandboxCloneBytes, sa
 export type { NativeSandboxCacheAddon } from './sandbox-cache';
 export { loadNativeSandboxQuota, nativeSandboxQuotaStatus, sandboxRepoLimits } from './sandbox-quota';
 export type { NativeSandboxQuotaAddon, NativeSandboxRepoLimit } from './sandbox-quota';
+export { sandboxBuildWorktreeBranch, sandboxMatchesCopyPattern, sandboxSlugifyBranchComponent } from './sandbox-names';
+export type { NativeSandboxNamesAddon } from './sandbox-names';
 export { sandboxParseRepoUrl } from './sandbox-repo-url';
 export type { NativeSandboxRepoUrlAddon, ParsedRepoUrl, SandboxRepoUrlParseResult } from './sandbox-repo-url';
 export {
