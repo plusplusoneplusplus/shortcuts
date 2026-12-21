@@ -98,6 +98,11 @@ pub enum CopilotTurnAction {
     ContextUsage(String),
     /// Background work started; settling now waits for `session.idle`.
     BackgroundTasks,
+    /// The main agent went idle while background tasks hold `session.idle`
+    /// back: list the session's tasks and call
+    /// [`CopilotTurn::only_detached_shells_left`] when nothing but detached
+    /// shells still runs.
+    CheckBackgroundTasks,
     /// The agent's todos changed: read and report them.
     ReadTodos,
     /// The run settled with this result.
@@ -265,6 +270,9 @@ pub struct CopilotTurn {
     usage: Usage,
     fallback: AnswerFallback,
     waiting_for_background_tasks: bool,
+    /// `assistant.idle` arrived while waiting for background tasks, and the
+    /// agent has not started anything since.
+    agent_idle: bool,
     /// The main agent's latest `assistant.message` had no text and no tool
     /// calls.
     last_answer_empty: bool,
@@ -293,6 +301,7 @@ impl CopilotTurn {
             usage: Usage::default(),
             fallback: AnswerFallback::default(),
             waiting_for_background_tasks: false,
+            agent_idle: false,
             last_answer_empty: false,
             user_message_event_id: None,
             last_chunk: None,
@@ -348,6 +357,20 @@ impl CopilotTurn {
         actions
     }
 
+    /// After a [`CopilotTurnAction::CheckBackgroundTasks`]: the session's
+    /// only running tasks are detached shells, which outlive the session, so
+    /// the reply is final. Settles unless the agent woke up again, a steer is
+    /// outstanding or `session.idle` already settled the run.
+    pub fn only_detached_shells_left(&mut self) -> Vec<CopilotTurnAction> {
+        let mut actions = Vec::new();
+        if self.waiting_for_background_tasks && self.agent_idle && !self.steer_pending() {
+            self.waiting_for_background_tasks = false;
+            self.agent_idle = false;
+            self.settle_with_result(&mut actions);
+        }
+        actions
+    }
+
     /// The turn-end grace timer fired.
     pub fn grace_fired(&mut self) -> Vec<CopilotTurnAction> {
         let mut actions = Vec::new();
@@ -379,7 +402,32 @@ impl CopilotTurn {
     pub fn push(&mut self, event: &Json, now: f64) -> Vec<CopilotTurnAction> {
         let mut actions = Vec::new();
         let data = event.get("data");
-        match event.get("type").and_then(Json::as_str) {
+        let kind = event.get("type").and_then(Json::as_str);
+        if matches!(
+            kind,
+            Some(
+                "assistant.turn_start"
+                    | "user.message"
+                    | "assistant.message_delta"
+                    | "assistant.message"
+                    | "tool.execution_start"
+            )
+        ) {
+            // The agent is working again: its reply may not be final yet.
+            self.agent_idle = false;
+        }
+        match kind {
+            Some("assistant.idle") => {
+                let aborted = matches!(data.and_then(|d| d.get("aborted")), Some(Json::Bool(true)));
+                if is_main_agent(event)
+                    && !aborted
+                    && self.is_streaming()
+                    && self.waiting_for_background_tasks
+                {
+                    self.agent_idle = true;
+                    actions.push(CopilotTurnAction::CheckBackgroundTasks);
+                }
+            }
             Some("user.message") => self.on_user_message(event, &mut actions),
             Some("assistant.message_delta") => self.on_delta(event, &mut actions),
             Some("assistant.message") => self.on_message(event, &mut actions),

@@ -1137,6 +1137,73 @@ describe('StreamingSession — background task gating', () => {
         expect((ss as any).state).toBe(StreamingState.Settled);
     });
 
+    describe('agent idle with background tasks', () => {
+        const withTasks = (session: IStreamableSession, tasks: () => Promise<{ tasks?: unknown[] }>) => {
+            (session as { rpc?: unknown }).rpc = { tasks: { list: vi.fn(tasks) } };
+            return session;
+        };
+        const start = (emit: (event: ISessionEvent) => void) => {
+            emit({ type: 'assistant.turn_start' });
+            emit({ type: 'assistant.message', data: { content: 'started' } });
+            emit({ type: 'session.background_tasks_changed', data: {} });
+            emit({ type: 'assistant.turn_end' });
+        };
+
+        it('settles when only detached shells still run', async () => {
+            const { session, emit } = makeMockSession();
+            withTasks(session, async () => ({ tasks: [
+                { type: 'shell', id: 's', status: 'running', attachmentMode: 'detached', pid: 42 },
+                { type: 'agent', id: 'a', status: 'completed' },
+            ] }));
+            const ss = new StreamingSession();
+            const promise = ss.run(session, baseOptions({ timeoutMs: 60000 }));
+            start(emit);
+            emit({ type: 'assistant.idle', data: {} } as ISessionEvent);
+            const result = await promise;
+            expect(result.response).toBe('started');
+            expect((ss as any).state).toBe(StreamingState.Settled);
+        });
+
+        it.each([
+            ['a background agent', { type: 'agent', id: 'a', status: 'running' }],
+            ['an attached shell', { type: 'shell', id: 's', status: 'running', attachmentMode: 'attached' }],
+        ])('keeps waiting for session.idle while %s runs', async (_label, task) => {
+            const { session, emit } = makeMockSession();
+            withTasks(session, async () => ({ tasks: [task] }));
+            const ss = new StreamingSession();
+            const promise = ss.run(session, baseOptions({ timeoutMs: 60000 }));
+            start(emit);
+            emit({ type: 'assistant.idle', data: {} } as ISessionEvent);
+            await vi.advanceTimersByTimeAsync(3000);
+            expect((ss as any).state).toBe(StreamingState.Streaming);
+            emit({ type: 'session.idle' });
+            expect((await promise).response).toBe('started');
+        });
+
+        it('keeps waiting when the task list fails or the agent resumed meanwhile', async () => {
+            const { session, emit } = makeMockSession();
+            let answer!: (value: { tasks: unknown[] }) => void;
+            const list = vi.fn()
+                .mockRejectedValueOnce(new Error('unsupported'))
+                .mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+            (session as { rpc?: unknown }).rpc = { tasks: { list } };
+            const ss = new StreamingSession();
+            const promise = ss.run(session, baseOptions({ timeoutMs: 60000 }));
+            start(emit);
+            emit({ type: 'assistant.idle', data: {} } as ISessionEvent);
+            await vi.advanceTimersByTimeAsync(10);
+            expect((ss as any).state).toBe(StreamingState.Streaming);
+            emit({ type: 'assistant.idle', data: {} } as ISessionEvent);
+            emit({ type: 'assistant.turn_start' });
+            answer({ tasks: [] });
+            await vi.advanceTimersByTimeAsync(10);
+            expect((ss as any).state).toBe(StreamingState.Streaming);
+            emit({ type: 'assistant.message', data: { content: 'more' } });
+            emit({ type: 'session.idle' });
+            expect((await promise).response).toBe('started\n\nmore');
+        });
+    });
+
     it('session.background_tasks_changed cancels pending turn_end grace timer', async () => {
         const { session, emit } = makeMockSession();
         const ss = new StreamingSession();
