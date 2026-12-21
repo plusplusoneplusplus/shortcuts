@@ -1389,6 +1389,38 @@ export interface CodexMcpOAuthStoreOptions {
   platform: string
 }
 
+/** One `compacted` record. */
+export interface CodexRolloutCompaction {
+  /** Byte offset of the `compacted` line: stable, so it doubles as an id. */
+  offset: number
+  tokensBefore?: number
+  tokensAfter?: number
+}
+
+/** What one forward scan found. */
+export interface CodexRolloutCompactionScan {
+  compactions: Array<CodexRolloutCompaction>
+  /** Byte offset just past the last whole line read. */
+  endOffset: number
+  /** Occupancy of the first `token_count` in the scanned range. */
+  firstTokens?: number
+  /** Occupancy of the last `token_count` in the scanned range. */
+  lastTokens?: number
+}
+
+/** The newest `token_count` of a thread's rollout. */
+export interface CodexRolloutContextUsage {
+  /** `last_token_usage.total_tokens`: codex's canonical occupancy. */
+  currentTokens: number
+  /** `model_context_window`; absent when upstream reports null. */
+  tokenLimit?: number
+  /** The rollout file it was read from (for the caller's cache). */
+  rolloutPath: string
+}
+
+/** A file's size in bytes, or `null` when it cannot be read. */
+export declare function codexRolloutSize(rolloutPath: string): Promise<number | null>
+
 /** Index-based merge plan so host-specific fields and references stay in JS. */
 export declare function collectToolCallMergePlan(turnsJson: string): Array<ToolCallMergePlan>
 
@@ -2584,6 +2616,12 @@ export interface LineColumn {
   column: number
 }
 
+/**
+ * Find `rollout-*-<threadId>.jsonl` under `sessionsRoot` (`YYYY/MM/DD`,
+ * newest first). `cachedPath` is used as is while it still exists.
+ */
+export declare function locateCodexRollout(threadId: string, sessionsRoot: string, cachedPath?: string | undefined | null): Promise<string | null>
+
 export interface MaintenanceDedupResult {
   groups: number
   duplicatesRemoved: number
@@ -3699,6 +3737,15 @@ export interface RankedFileMatch {
   ranking: FileMatchRanking
 }
 
+/** The latest context usage of `threadId`, with the rollout path it came from. */
+export declare function readCodexRolloutContextUsage(threadId: string, sessionsRoot: string, cachedPath?: string | undefined | null): Promise<CodexRolloutContextUsage | null>
+
+/** The model of the newest `turn_context` record (tail first, then head). */
+export declare function readCodexRolloutModel(rolloutPath: string): Promise<string | null>
+
+/** The newest `token_count` occupancy within the last 64 KB of a rollout. */
+export declare function readCodexRolloutTailTokens(rolloutPath: string): Promise<number | null>
+
 /**
  * Status and still-valid access token for one server in the Copilot SDK's
  * `mcp-oauth-config` directory. `serverType` short-circuits stdio servers.
@@ -4054,6 +4101,9 @@ export declare function sandboxRepoLimits(text: string): Array<NativeSandboxRepo
 export declare function sandboxWorktreeHoldsWork(uncommitted: boolean, unpushedCommits: number, unmergedCommits: number): boolean
 
 export declare function sanitizeRequestScope(scope: string): string
+
+/** `compacted` records in whole lines from `fromOffset` on. */
+export declare function scanCodexRolloutCompactions(rolloutPath: string, fromOffset: number): Promise<CodexRolloutCompactionScan>
 
 export declare function scoreMatch(content: string, offset: number, length: number, anchor: BaseAnchorData, options?: AnchorMatchConfig | undefined | null): number
 

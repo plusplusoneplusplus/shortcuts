@@ -67,6 +67,21 @@ export type {
     NativeAdoRestClientOptions,
 } from './ado';
 export { CodexAppServerConnection, loadNativeCodexAppServer, nativeCodexAppServerStatus } from './codex-app-server';
+export {
+    codexRolloutSize,
+    loadNativeCodexRollout,
+    locateCodexRollout,
+    readCodexRolloutContextUsage,
+    readCodexRolloutModel,
+    readCodexRolloutTailTokens,
+    scanCodexRolloutCompactions,
+} from './codex-rollout';
+export type {
+    CodexRolloutCompaction,
+    CodexRolloutCompactionScan,
+    CodexRolloutContextUsage,
+    NativeCodexRolloutAddon,
+} from './codex-rollout';
 export { NativeCopilotHttpClient, copilotHttpDefaultBindings, loadNativeCopilotHttp, nativeCopilotHttpStatus } from './copilot-http';
 export type {
     CopilotHttpCredential,
