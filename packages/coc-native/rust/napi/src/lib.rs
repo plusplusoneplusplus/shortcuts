@@ -29,6 +29,7 @@ mod connector;
 mod copilot_cli;
 mod copilot_http;
 mod copilot_request;
+mod copilot_trust;
 mod copilot_turn;
 mod cron;
 mod dangerous_command;

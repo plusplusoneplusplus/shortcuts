@@ -10,10 +10,9 @@
  */
 
 import * as path from 'path';
-import * as fs from 'fs';
 import * as os from 'os';
 import { getAIServiceLogger } from './logger';
-import { isLinuxAbsolutePath, isWslUncPath, toForwardSlashes, trimTrailingPathSeparators } from '@plusplusoneplusplus/coc-native';
+import { loadNativeCopilotTrust } from '@plusplusoneplusplus/coc-native';
 
 /** Config directory name under home */
 const CONFIG_DIR = '.copilot';
@@ -49,70 +48,23 @@ export function getCopilotConfigPath(): string {
 }
 
 /**
- * Strip single-line `//` comments from JSONC content.
+ * Strip full-line `//` comments from JSONC content.
  *
  * Copilot CLI v1.0.40+ writes `~/.copilot/config.json` with leading `//`
  * comment lines. Plain `JSON.parse` rejects these, so we strip them first.
  * Only removes full-line `//` comments (not `//` inside strings).
  */
 export function stripJsoncComments(text: string): string {
-    return text.replace(/^\s*\/\/[^\n]*/gm, '');
-}
-
-/**
- * Read and parse the Copilot config file.
- *
- * Handles JSONC (files with `//` comment lines) written by Copilot CLI
- * v1.0.40+.  Returns an empty object if the file doesn't exist or is
- * unparseable even after stripping comments.
- */
-function readConfig(configPath: string): Record<string, unknown> {
-    try {
-        if (!fs.existsSync(configPath)) {
-            return {};
-        }
-        const content = fs.readFileSync(configPath, 'utf-8');
-        const stripped = stripJsoncComments(content);
-        const parsed = JSON.parse(stripped);
-        return typeof parsed === 'object' && parsed !== null ? parsed : {};
-    } catch {
-        return {};
-    }
-}
-
-/**
- * Write the config object back to disk.
- * Creates the directory if it doesn't exist.
- */
-function writeConfig(configPath: string, config: Record<string, unknown>): void {
-    const dir = path.dirname(configPath);
-    if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
-    }
-    fs.writeFileSync(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8');
-}
-
-/**
- * Normalize a folder path for comparison and storage.
- * Resolves to absolute and removes trailing separators.
- */
-function normalizeFolderPath(folder: string): string {
-    if (isWslUncPath(folder) || (process.platform === 'win32' && isLinuxAbsolutePath(folder))) {
-        return trimTrailingPathSeparators(toForwardSlashes(folder));
-    }
-    let resolved = path.resolve(folder);
-    return trimTrailingPathSeparators(resolved);
+    return loadNativeCopilotTrust().stripJsoncComments(text);
 }
 
 /**
  * Check whether a folder is already trusted (present in trusted_folders).
+ * Reading, comparing and normalizing run in Rust
+ * (`coc-native` `rust/core/src/copilot/trusted_folders.rs`).
  */
 export function isFolderTrusted(folder: string): boolean {
-    const configPath = getCopilotConfigPath();
-    const config = readConfig(configPath);
-    const trustedFolders = Array.isArray(config['trusted_folders']) ? config['trusted_folders'] as string[] : [];
-    const normalized = normalizeFolderPath(folder);
-    return trustedFolders.some(f => normalizeFolderPath(f) === normalized);
+    return loadNativeCopilotTrust().isCopilotFolderTrusted(getCopilotConfigPath(), folder);
 }
 
 /**
@@ -120,30 +72,16 @@ export function isFolderTrusted(folder: string): boolean {
  *
  * If the folder is already in `trusted_folders`, this is a no-op.
  * Otherwise, the folder is appended to the list and the config file is
- * written back to disk.
+ * written back to disk (every other field kept).
  *
  * This prevents the Copilot CLI from showing the interactive
  * "Confirm folder trust" dialog when creating sessions for new directories.
  */
 export function ensureFolderTrusted(folder: string): void {
     const aiLog = getAIServiceLogger();
-    const normalized = normalizeFolderPath(folder);
-    const configPath = getCopilotConfigPath();
-
     try {
-        const config = readConfig(configPath);
-        const trustedFolders = Array.isArray(config['trusted_folders']) ? config['trusted_folders'] as string[] : [];
-
-        if (trustedFolders.some(f => normalizeFolderPath(f) === normalized)) {
-            aiLog.debug({ folder: normalized }, 'Folder is already trusted');
-            return;
-        }
-
-        // Add and persist
-        trustedFolders.push(normalized);
-        config['trusted_folders'] = trustedFolders;
-        writeConfig(configPath, config);
-        aiLog.debug({ folder: normalized }, 'Added folder to trusted_folders');
+        const result = loadNativeCopilotTrust().ensureCopilotFolderTrusted(getCopilotConfigPath(), folder);
+        aiLog.debug({ folder: result.folder }, result.added ? 'Added folder to trusted_folders' : 'Folder is already trusted');
     } catch (error) {
         // Non-fatal: if we can't update config, the trust dialog will appear
         aiLog.debug({ err: error }, 'Failed to update trusted folder config');
