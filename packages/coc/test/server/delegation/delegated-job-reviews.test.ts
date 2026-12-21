@@ -360,8 +360,12 @@ describe('delegated success/failure review scheduling', () => {
         await reviews.schedule(job);
         await store.appendConversationTurn(parentId, turnIndex => ({ role: 'assistant', content: 'Saved answer', timestamp: new Date(), turnIndex }));
         queueMessagingResult.mockImplementationOnce(() => { throw new Error('outbox write failed'); });
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
         queue.markStarted(id); queue.markCompleted(id, 'Saved answer');
-        await flush();
+        // Settling is async; restart only after the failed settle has finished, not after a fixed delay.
+        await vi.waitFor(() => expect(logged).toHaveBeenCalledWith(
+            expect.stringContaining('Could not settle review'), expect.any(Error)));
+        logged.mockRestore();
         expect(jobs.list(parentWorkspace).find(row => row.id === job.id)?.terminal?.delivery.state).toBe('queued');
         await restart();
         expect(queueMessagingResult).toHaveBeenLastCalledWith(expect.objectContaining({ receiptId: id, body: 'Saved answer' }));
