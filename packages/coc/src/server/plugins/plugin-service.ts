@@ -23,6 +23,8 @@ import {
 } from './plugin-manifest';
 
 export const DIRECT_MARKETPLACE = 'direct';
+/** Built-in Global skill plugin; it has no install record or plugin directory. */
+export const GLOBAL_SKILLS_PLUGIN_ID = 'global@coc';
 
 export type MarketplaceSource =
     | { kind: 'github'; host: string; owner: string; repo: string; ref?: string }
@@ -576,7 +578,9 @@ export class PluginService {
     /** Turn a plugin on or off at a scope; `null` removes the override (inherit). */
     setEnabled(id: string, scope: EnablementScope, enabled: boolean | null, key?: string): Promise<void> {
         return this.exclusive(async state => {
-            if (!state.plugins.some(p => p.id === id)) throw new PluginNotFoundError(`Plugin ${id}`);
+            if (id !== GLOBAL_SKILLS_PLUGIN_ID && !state.plugins.some(p => p.id === id)) {
+                throw new PluginNotFoundError(`Plugin ${id}`);
+            }
             let map: Record<string, boolean>;
             if (scope === 'global') map = state.enablement.global;
             else {

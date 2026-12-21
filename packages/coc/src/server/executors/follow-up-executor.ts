@@ -414,7 +414,11 @@ export class FollowUpExecutor extends ChatBaseExecutor {
         }
         const notePath = process.metadata?.notePath as string | undefined;
 
-        const { skillDirectories, disabledSkills } = await this.resolveSkillConfigFn(wsId, workingDirectory);
+        const { skillDirectories, disabledSkills } = await this.resolveSkillConfigFn(
+            wsId,
+            workingDirectory,
+            { chatId: processId },
+        );
 
         const sessionIdForSend = continuation.resumeSessionId;
         const canResumeSession = continuation.mode === 'native-resume';
