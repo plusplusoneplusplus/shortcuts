@@ -9,6 +9,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PREFIX, THREAD_RESULTS_INSTRUCTIONS } from '@plusplusoneplusplus/coc-shared/coc';
 import { awayDuration, awayGroup, awayLead, buildAwaySummary, type AwayTurnLike } from '../../src/react/features/chat/conversation/awaySummary';
 import { AwaySummaryCard } from '../../src/react/features/chat/conversation/AwaySummaryCard';
+import { RelayThreadProvider, type RelayThreadHost } from '../../src/react/features/chat/conversation/relayThreadContext';
 
 afterEach(cleanup);
 
@@ -105,5 +106,37 @@ describe('AwaySummaryCard', () => {
         render(<AwaySummaryCard summary={summary} expanded onToggle={() => {}} />);
         expect(screen.queryByTestId('away-lead')).toBeNull();
         expect(screen.getByTestId('away-toggle').textContent).toContain('Show summary');
+    });
+
+    it('regroups a completed thread after its last PR progress report and updates when the listing changes', () => {
+        const reported = buildAwaySummary([
+            result(1, 10, ci('running', { pullRequests: [{ url: 'https://github.com/o/r/pull/7', state: 'merged' }] })),
+            result(2, 20, { title: 'Docs', outcome: 'waiting', thread: { threadId: 't3' } }),
+        ], T0, T0 + 3600_000)!;
+        const host = (group: 'working' | 'done'): RelayThreadHost => ({
+            titleFor: () => undefined,
+            open: () => false,
+            groupFor: thread => thread.threadId === 't1' ? group : undefined,
+        });
+        const { rerender } = render(<RelayThreadProvider value={host('working')}><AwaySummaryCard summary={reported} expanded={false} onToggle={() => {}} /></RelayThreadProvider>);
+        expect(screen.getByTestId('away-group-working').textContent).toContain('Fix CI');
+        rerender(<RelayThreadProvider value={host('done')}><AwaySummaryCard summary={reported} expanded={false} onToggle={() => {}} /></RelayThreadProvider>);
+        expect(screen.queryByTestId('away-group-working')).toBeNull();
+        expect(screen.getByTestId('away-group-done').textContent).toContain('Fix CI');
+        expect(screen.getByTestId('away-group-done').textContent).toContain('PR 7 merged');
+        expect(screen.getByTestId('away-group-needsYou').textContent).toContain('Docs');
+        expect(screen.getByTestId('away-lead').textContent).toBe('1 finished and 1 needs you.');
+    });
+
+    it('does not show an old waiting question after the listed thread resumes', () => {
+        const reported = buildAwaySummary([
+            result(1, 10, ci('waiting', { askBatchId: 'old' })),
+            result(2, 20, { title: 'Docs', outcome: 'completed', thread: { threadId: 't3' } }),
+        ], T0, T0 + 3600_000)!;
+        const host: RelayThreadHost = { titleFor: () => undefined, open: () => false, groupFor: () => 'working' };
+        render(<RelayThreadProvider value={host}><AwaySummaryCard summary={reported} expanded={false} onToggle={() => {}} /></RelayThreadProvider>);
+        expect(screen.getByTestId('away-group-working').textContent).toContain('Fix CI');
+        expect(screen.queryByTestId('thread-question-card')).toBeNull();
+        expect(screen.queryByTestId('away-group-needsYou')).toBeNull();
     });
 });

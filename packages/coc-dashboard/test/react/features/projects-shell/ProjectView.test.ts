@@ -8,7 +8,7 @@ import { create } from '@bufbuild/protobuf';
 import { formatResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { SandboxPullRequestState, SandboxState, SandboxThreadState, ThreadMarkSchema } from '@plusplusoneplusplus/coc-api';
 import { sandboxThread as thread, ts } from '../../../helpers/sandbox-rpc';
-import { filterRepoChats, groupThreads, panelThreads, prLabel, sandboxChatState, sandboxChildThreads, sandboxThreadState, scopeHasThreads, threadQuestionsSource, threadStatusLine, timeAgo, type ThreadItem } from '../../../../src/react/features/projects-shell/ProjectView';
+import { filterRepoChats, groupThreads, panelThreads, prLabel, relayThreadGroup, sandboxChatState, sandboxChildThreads, sandboxThreadState, scopeHasThreads, threadQuestionsSource, threadStatusLine, timeAgo, type ThreadItem } from '../../../../src/react/features/projects-shell/ProjectView';
 import { SandboxChatSchema } from '@plusplusoneplusplus/coc-api';
 import { buildChats, buildProjectSections, isMarkedResolved, isThreadResolved, itemStage, threadStage, threadState } from '../../../../src/react/features/projects-shell/projectsModel';
 
@@ -504,6 +504,21 @@ describe('threadQuestionsSource', () => {
     it('reads a local sandbox thread on this server, counting its listed open questions', () => {
         expect(threadQuestionsSource(project, { threadId: 'l1' }, chats, [local, remote]))
             .toEqual({ chatId: 'p1', workspaceId: 'sandbox-1', route: 'sandbox-1', open: 1 });
+    });
+
+    describe('relayThreadGroup', () => {
+        it('uses the listed sandbox, child, and project thread states', () => {
+            const link = thread({ id: 'l1', chatId: 'p1', chatStatus: 'completed', sandboxChats: [
+                create(SandboxChatSchema, { chatId: 'child', status: 'failed' }),
+            ] });
+            expect(relayThreadGroup({ threadId: 'l1', chatId: 'p1' }, chats, [link])).toBe('done');
+            expect(relayThreadGroup({ chatId: 'p1' }, chats, [link])).toBe('done');
+            expect(relayThreadGroup({ threadId: 'l1', chatId: 'child' }, chats, [link])).toBe('needsYou');
+            expect(relayThreadGroup({ chatId: 't1' }, chats, [link])).toBe('working');
+            expect(relayThreadGroup({ chatId: 'c3' }, chats, [link])).toBe('needsYou');
+            expect(relayThreadGroup({ chatId: 'missing' }, chats, [link])).toBeUndefined();
+            expect(relayThreadGroup({ threadId: 'l1' }, chats, [thread({ id: 'l1', chatStatus: 'completed', pendingQuestions: 1 })])).toBe('needsYou');
+        });
     });
 
     it('routes a remote thread (or its child chat) to the server that hosts it', () => {
