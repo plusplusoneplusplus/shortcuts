@@ -224,6 +224,7 @@ describe('LLM Tools Config API endpoints', () => {
             // Mixed required/optional primitives preserve declaration order.
             expect(byName('get_conversation').params).toEqual([
                 { name: 'processId', type: 'string', required: true },
+                { name: 'workspaceId', type: 'string', required: false },
                 { name: 'maxChars', type: 'number', required: false },
                 { name: 'includeToolCalls', type: 'boolean', required: false },
                 { name: 'fromTurn', type: 'number', required: false },
