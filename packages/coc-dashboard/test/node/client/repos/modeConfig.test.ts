@@ -8,7 +8,7 @@ import type { ChatMode } from '../../../../src/react/repos/modeConfig';
 describe('modeConfig', () => {
     describe('WORKFLOW_REGISTRY', () => {
         it('is the single source for supported chat modes and default visible modes', () => {
-            expect(WORKFLOW_REGISTRY.map(entry => entry.mode)).toEqual(['ask', 'autopilot', 'ralph', 'sentinel']);
+            expect(WORKFLOW_REGISTRY.map(entry => entry.mode)).toEqual(['ask', 'autopilot', 'ralph']);
             expect(DEFAULT_CHAT_MODES).toEqual(['ask', 'autopilot']);
         });
 
@@ -43,38 +43,28 @@ describe('modeConfig', () => {
                 category: 'workflow',
                 featureFlags: { ralph: true },
             })).toEqual(['ralph']);
-            expect(getVisibleChatModes({
-                surface: 'new-chat',
-                category: 'workflow',
-                featureFlags: { sentinel: true },
-            })).toEqual(['sentinel']);
-            expect(getVisibleChatModes({
-                surface: 'new-chat',
-                category: 'workflow',
-                featureFlags: { ralph: true, sentinel: true },
-            })).toEqual(['ralph', 'sentinel']);
         });
 
         it('keeps workflow modes hidden from follow-up composers unless explicitly allowed', () => {
             expect(getVisibleChatModes({
                 surface: 'follow-up',
                 category: 'workflow',
-                featureFlags: { ralph: true, sentinel: true },
+                featureFlags: { ralph: true },
             })).toEqual([]);
             expect(getVisibleChatModes({
                 surface: 'follow-up',
                 category: 'workflow',
-                featureFlags: { ralph: true, sentinel: true },
-                allowedModes: ['ask', 'ralph', 'sentinel'],
-            })).toEqual(['ralph', 'sentinel']);
+                featureFlags: { ralph: true },
+                allowedModes: ['ask', 'ralph'],
+            })).toEqual(['ralph']);
         });
 
         it('still requires feature flags when follow-up composers explicitly allow workflow modes', () => {
             expect(getVisibleChatModes({
                 surface: 'follow-up',
                 category: 'workflow',
-                featureFlags: { ralph: true },
-                allowedModes: ['ask', 'sentinel'],
+                featureFlags: {},
+                allowedModes: ['ask', 'ralph'],
             })).toEqual([]);
         });
     });
@@ -125,7 +115,6 @@ describe('modeConfig', () => {
             expect(MODE_LABELS).toHaveProperty('ask');
             expect(MODE_LABELS).toHaveProperty('autopilot');
             expect(MODE_LABELS).toHaveProperty('ralph');
-            expect(MODE_LABELS).toHaveProperty('sentinel');
             expect(MODE_LABELS).not.toHaveProperty('plan');
         });
     });
@@ -135,14 +124,13 @@ describe('modeConfig', () => {
             expect(MODE_ICONS).toHaveProperty('ask');
             expect(MODE_ICONS).toHaveProperty('autopilot');
             expect(MODE_ICONS).toHaveProperty('ralph');
-            expect(MODE_ICONS).toHaveProperty('sentinel');
             expect(MODE_ICONS).not.toHaveProperty('plan');
         });
     });
 
     describe('MODE_BORDER_COLORS', () => {
         it('has border and ring styles for active modes only', () => {
-            for (const mode of ['ask', 'autopilot', 'ralph', 'sentinel'] as ChatMode[]) {
+            for (const mode of ['ask', 'autopilot', 'ralph'] as ChatMode[]) {
                 expect(MODE_BORDER_COLORS[mode]).toHaveProperty('border');
                 expect(MODE_BORDER_COLORS[mode]).toHaveProperty('ring');
             }

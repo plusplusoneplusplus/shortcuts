@@ -1,3 +1,4 @@
+import type { ReasoningEffort } from '@plusplusoneplusplus/coc-shared/coc';
 import type { EffortTierKey, LocalEffortTiersMap } from '../hooks/useProviderEffortTiers';
 
 /**
@@ -7,12 +8,12 @@ import type { EffortTierKey, LocalEffortTiersMap } from '../hooks/useProviderEff
 export function resolveEffortTier(
     tier: EffortTierKey,
     tierMap: LocalEffortTiersMap,
-): { model: string; reasoningEffort: string | null } | null {
+): { model: string; reasoningEffort: ReasoningEffort | null } | null {
     const entry = tierMap[tier];
     if (!entry?.model) return null;
     return {
         model: entry.model,
-        reasoningEffort: entry.reasoningEffort || null,
+        reasoningEffort: (entry.reasoningEffort || null) as ReasoningEffort | null,
     };
 }
 

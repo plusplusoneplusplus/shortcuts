@@ -10,7 +10,6 @@ import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
  * the server `WarmStatus` union one-to-one:
  *  - `cold`    — not in the registry (or the stream is down / reconnecting);
  *                the indicator renders nothing;
- *  - `warming` — a client is being prewarmed (amber-pulse dot);
  *  - `warm`    — a live client is parked and ready (green dot);
  *  - `active`  — a turn is in flight on a live client (green dot).
  *
@@ -18,10 +17,10 @@ import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
  * snapshot and no further transitions, so the dot stays invisible — no
  * special-casing needed on the SPA side.
  */
-export type WarmClientStatus = 'cold' | 'warming' | 'warm' | 'active';
+export type WarmClientStatus = 'cold' | 'warm' | 'active';
 
-/** Runtime guard for the four valid statuses pushed over SSE. */
-const WARM_STATUSES: readonly WarmClientStatus[] = ['cold', 'warming', 'warm', 'active'];
+/** Runtime guard for the three valid statuses pushed over SSE. */
+const WARM_STATUSES: readonly WarmClientStatus[] = ['cold', 'warm', 'active'];
 
 export interface UseWarmClientStatusOptions {
     /** Workspace the conversation belongs to — drives remote-clone routing. */
@@ -49,9 +48,7 @@ export interface UseWarmClientStatusOptions {
  * Incoming `warm_status` events map directly onto {@link WarmClientStatus}.
  *
  * Truth lives entirely in the stream — there is no client-side debounce, POST,
- * or decay timer. Typing-driven prewarming is a separate side-effect hook
- * (`useTypingPrewarmClient`); this hook only observes. The status resets to
- * `cold` on a processId/workspace/provider change, on unmount, and whenever the stream
+ * or decay timer. The status resets to `cold` on a processId/workspace/provider change, on unmount, and whenever the stream
  * drops; the next push (an initial snapshot or a transition) restores it.
  */
 export function useWarmClientStatus({

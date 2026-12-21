@@ -20,6 +20,7 @@
 import { useState, useEffect, useRef } from 'react';
 import type { AutoPullStatus } from '@plusplusoneplusplus/coc-api';
 import { formatTimeUntil, describeLastRun, describeLastRunDetail } from './autoPullStatusView';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 export interface AutoPullSetting {
     enabled: boolean;
@@ -88,17 +89,7 @@ export function GitAutoPullControl({ value, onChange, status, compact, embedded 
         });
     }
 
-    // Close on outside click, mirroring the GitPanelHeader dropdown pattern.
-    useEffect(() => {
-        if (!open) return;
-        function handleClickOutside(e: MouseEvent) {
-            if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-                setOpen(false);
-            }
-        }
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, [open]);
+    useDismiss(open, [rootRef], () => setOpen(false));
 
     // Re-render periodically so the relative "next run" label stays honest. This
     // only refreshes text; the schedule itself lives on the server.

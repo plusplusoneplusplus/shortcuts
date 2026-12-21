@@ -39,15 +39,12 @@ vi.mock('../../src/react/utils/config', () => ({
     isEffortLevelsEnabled: () => false,
     isChatStyleSelectorEnabled: () => false,
     getDefaultChatStyle: () => 'default',
-    isSentinelEnabled: () => false,
     getDefaultProvider: () => 'copilot' as const,
     getActiveProvider: () => 'copilot' as const,
     isSessionContextAttachmentsEnabled: () => false,
     isCanvasEnabled: () => false,
     isChatProviderSwitchingEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
-    getPrewarmDebounceMs: () => 500,
-    getWarmClientTtlMs: () => 300000,
 }));
 
 // Mock useDisplaySettings

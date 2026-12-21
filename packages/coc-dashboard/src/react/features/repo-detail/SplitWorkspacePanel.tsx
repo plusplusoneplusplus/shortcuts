@@ -92,7 +92,7 @@ export interface SplitWorkspacePanelProps {
     /**
      * Extra compact controls on the collapsed desktop rail, below "+ new chat".
      * The repo/group view passes a portal host here so the chat list can mount
-     * its latest-Sentinel shortcut; clicking inside it closes a hover-peek.
+     * its shortcuts; clicking inside it closes a hover-peek.
      */
     railShortcuts?: ReactNode;
     /** Active jobs shown on the collapsed desktop rail. Zero hides the control. */

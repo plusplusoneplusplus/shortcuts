@@ -11,6 +11,7 @@ import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { formatRelativeTime } from '../../utils/format';
 import { GitAutoPullControl, type AutoPullSetting } from './GitAutoPullControl';
 import type { AutoPullStatus } from '@plusplusoneplusplus/coc-api';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 interface GitPanelHeaderProps {
     /** Optional repo-group member selector, placed before the branch pill. */
@@ -72,16 +73,7 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
         return () => clearInterval(id);
     }, [lastRefreshedAt]);
 
-    useEffect(() => {
-        if (!dropdownOpen) return;
-        function handleClickOutside(e: MouseEvent) {
-            if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-                setDropdownOpen(false);
-            }
-        }
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, [dropdownOpen]);
+    useDismiss(dropdownOpen, [dropdownRef], () => setDropdownOpen(false));
 
     function handleAction(fn?: () => void) {
         setDropdownOpen(false);

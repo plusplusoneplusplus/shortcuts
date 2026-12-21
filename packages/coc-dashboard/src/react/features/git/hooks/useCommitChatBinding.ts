@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { isQueueProcessId, toTaskId } from '../../../utils/queue-process-id';
 import type { AttachmentPayload } from '../../../types/attachments';
+import type { EnqueueTaskRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { gitService, isNotFound } from '../gitService';
 import { enqueueTask } from '../../../queue/queueRpc';
 
@@ -20,7 +21,7 @@ export interface ReviewChatComposerSendOptions {
     reasoningEffort?: string;
     /** Response style for this chat; validated server-side at the queue boundary. */
     chatStyle?: string;
-    config?: { effortTier?: string };
+    config?: Pick<NonNullable<EnqueueTaskRequest['config']>, 'effortTier'>;
     workingDirectory?: string;
 }
 

@@ -34,6 +34,7 @@ describe('changedRowIds', () => {
         expect(rowMotionColor({ state: 'needs-you' })).toBe('194,65,12');
         expect(rowMotionColor({ state: 'working' })).toBe('91,75,219');
         expect(rowMotionColor({ state: 'failed' })).toBe('220,38,38');
+        expect(rowMotionColor({ state: 'limited' })).toBe('212,160,23');
         expect(rowMotionColor({ state: 'working', hostState: 'offline' })).toBe('241,76,76');
     });
 });

@@ -71,6 +71,7 @@ import { VoiceDictationButton } from './voice/VoiceDictationButton';
 import { ChatPluginsButton } from './ChatPluginsButton';
 import { useDictationDraft, LISTENING_PLACEHOLDER } from './voice/useDictationDraft';
 import { chatRpc } from '../../api/chatRpc';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 export interface FollowUpInputAreaProps {
     browserOwner?: { workspaceId: string; routingRef: string };
@@ -461,16 +462,7 @@ export function FollowUpInputArea({
     // the desktop layout is unchanged.
     const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
     const toolsMenuRef = useRef<HTMLDivElement>(null);
-    useEffect(() => {
-        if (!toolsMenuOpen) return;
-        function handleClick(e: MouseEvent) {
-            if (toolsMenuRef.current && !toolsMenuRef.current.contains(e.target as Node)) {
-                setToolsMenuOpen(false);
-            }
-        }
-        document.addEventListener('mousedown', handleClick);
-        return () => document.removeEventListener('mousedown', handleClick);
-    }, [toolsMenuOpen]);
+    useDismiss(toolsMenuOpen, [toolsMenuRef], () => setToolsMenuOpen(false));
 
     // Sync programmatic followUpInput changes(draft restore, clear after send) to the editor.
     // Guard prevents re-setting when the change originated from the user typing.
@@ -510,10 +502,6 @@ export function FollowUpInputArea({
         surface: 'follow-up' as const,
         featureFlags: {
             ralph: isRalphEnabled(),
-            // Sentinel is not a follow-up surface mode, so it only ever
-            // shows up here when `allowedModes` pins it — a sentinel chat,
-            // whose locked pill must render regardless of the flag.
-            sentinel: true,
         },
         allowedModes,
     };

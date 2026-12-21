@@ -10,6 +10,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
+        ensureGitSafeDirectoryAsync: vi.fn(),
         getWslExecutablePath: () => 'C:\\Windows\\System32\\wsl.exe'
     };
 });
@@ -21,7 +22,6 @@ vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
         execFileAsync: vi.fn()
     };
 });
-vi.mock('../../src/git/safe-directory', () => ({ ensureGitSafeDirectoryAsync: vi.fn() }));
 const raw = 'diff --git "a/caf\\303\\251.txt" "b/caf\\303\\251.txt"\n@@ -1 +1 @@\n-old\n+new\n';
 
 async function loadWithReversedPlanning<T>(roots: string[], load: (root: string) => Promise<T>): Promise<T[]> {

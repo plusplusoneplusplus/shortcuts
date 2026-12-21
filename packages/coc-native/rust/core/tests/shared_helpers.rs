@@ -74,15 +74,3 @@ fn navigation_approval_keeps_private_suffixes_and_excludes_loopback() {
         json!({"error":"Enter a site, not a public suffix."})
     );
 }
-
-#[test]
-fn wall_clock_authoring_preserves_folds_and_gaps() {
-    assert_eq!(
-        call("dateTimeCandidates", json!(["2026-11-01T01:30", "America/Los_Angeles"])),
-        json!(["2026-11-01T08:30:00.000Z", "2026-11-01T09:30:00.000Z"])
-    );
-    assert_eq!(
-        call("dateTimeCandidates", json!(["2026-03-08T02:30", "America/Los_Angeles"])),
-        json!([])
-    );
-}

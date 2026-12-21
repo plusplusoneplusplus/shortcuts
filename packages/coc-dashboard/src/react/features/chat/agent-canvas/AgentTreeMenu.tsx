@@ -2,13 +2,14 @@
 // -> child structure visible with indentation and routes every agent selection
 // into the shared sub-agent detail view.
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { cn } from '../../../ui/cn';
 import { countRuns } from './buildAgentRunTree';
 import { defaultExpandedIds, flattenVisibleAgentRows, findAgentNode, pathToAgent } from './agentTree';
 import { formatRunDuration } from './format';
 import { AcIcons, roleIcon } from './icons';
 import type { AgentRunNode, AgentRunStatus } from './types';
+import { useDismiss } from '../../../hooks/ui/useDismiss';
 
 export interface AgentTreeMenuProps {
     root: AgentRunNode;
@@ -119,27 +120,7 @@ export function AgentTreeMenu({ root, selectedAgentId, mapOpen, onSelectAgent, o
         });
     }, [selectedAgentId]);
 
-    useEffect(() => {
-        if (!open) {
-            return;
-        }
-        const onDown = (e: MouseEvent) => {
-            if (!wrapRef.current?.contains(e.target as Node)) {
-                setOpen(false);
-            }
-        };
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') {
-                setOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', onDown);
-        document.addEventListener('keydown', onKey);
-        return () => {
-            document.removeEventListener('mousedown', onDown);
-            document.removeEventListener('keydown', onKey);
-        };
-    }, [open]);
+    useDismiss(open, [wrapRef], () => setOpen(false));
 
     const rows = useMemo(() => flattenVisibleAgentRows(root, expanded), [root, expanded]);
     const selectedNode = selectedAgentId ? findAgentNode(root, selectedAgentId) : null;
@@ -205,7 +186,7 @@ export function AgentTreeMenu({ root, selectedAgentId, mapOpen, onSelectAgent, o
         setOpen(false);
     };
 
-    const handleRowKeyDown = (event: KeyboardEvent, index: number) => {
+    const handleRowKeyDown = (event: ReactKeyboardEvent, index: number) => {
         const row = rows[index];
         if (!row) {
             return;

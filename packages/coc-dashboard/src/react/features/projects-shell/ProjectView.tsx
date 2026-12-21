@@ -437,7 +437,7 @@ export function sandboxChildThreads(link: SandboxThread, project?: ShellProject 
             subtitle: threadStatusLine({ ...c, usageLimitRetryAt: isoTime(c.usageLimitRetryAt) }),
             ...accountsFixLink(host, c.needsYouNote),
             state: sandboxChatState(c.status, c.pendingQuestions, c.openDecisions, c.liveStatus, isoTime(c.usageLimitRetryAt), c.lastReplyPreview),
-            lastOutputAt: c.lastOutputAt,
+            lastOutputAt: isoTime(c.lastOutputAt),
             activityAt: isoTime(c.activityAt) ?? isoTime(link.updatedAt),
             ...(resolvedAt ? { resolution: { resolved: true, at: resolvedAt } } : {}),
             ...pinOf(isoTime(c.pinnedAt)),
@@ -483,6 +483,22 @@ export function threadQuestionsSource(
     const summary = found ? (found.thread ?? found.chat).summary : undefined;
     if (!summary) return undefined;
     return { chatId: summary.id, workspaceId: summary.workspaceId ?? project.workspaceId, route: project.workspaceId, open: summary.pendingAskUserCount ?? 0 };
+}
+
+/** The same current state used by the Threads list, for a relay result's thread. */
+export function relayThreadGroup(thread: RelayThreadRef, chats: readonly ShellChat[], links: readonly SandboxThread[]): 'needsYou' | 'done' | 'working' | undefined {
+    const id = thread.chatId ?? linkedChatProcessId(thread.href);
+    const link = (thread.threadId ? links.find(l => l.id === thread.threadId) : undefined)
+        ?? (id ? links.find(l => l.chatId === id || l.sandboxChats.some(c => c.chatId === id)) : undefined);
+    const child = id && link && id !== link.chatId ? link.sandboxChats.find(c => c.chatId === id) : undefined;
+    const listed = id ? findChatForTask(chats, id) : null;
+    const state = child
+        ? sandboxChatState(child.status, child.pendingQuestions, child.openDecisions, child.liveStatus, isoTime(child.usageLimitRetryAt), child.lastReplyPreview)
+        : link ? sandboxThreadState(link) : listed ? (listed.thread ?? listed.chat).state : undefined;
+    if (!state) return undefined;
+    if (state === 'done') return 'done';
+    if (state === 'needs-you' || state === 'failed' || state === 'cancelled' || state === 'limited') return 'needsYou';
+    return 'working';
 }
 
 function sandboxChatTitle(chat: { title?: string; promptPreview?: string }): string {
@@ -560,7 +576,7 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
                 subtitle: notPushedLine(link) ?? remoteChatNote(link) ?? threadStatusLine({ status: link.chatStatus, liveStatus: link.liveStatus, lastReplyPreview: link.lastReplyPreview, usageLimitRetryAt: isoTime(link.usageLimitRetryAt), needsYouNote: link.needsYouNote }),
                 ...accountsFixLink(host, link.needsYouNote),
                 state: sandboxThreadState(link),
-                lastOutputAt: link.lastOutputAt,
+                lastOutputAt: isoTime(link.lastOutputAt),
                 activityAt: isoTime(link.activityAt) ?? isoTime(link.updatedAt),
                 ...(link.pullRequests.length ? { pullRequests: threadPullRequests(link) } : {}),
                 ...(artifacts.length ? { artifacts } : {}),
@@ -1605,6 +1621,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
             return !!id && openChatInPanel(id, href);
         },
         questionsFor: thread => groupScope ? threadQuestionsSource(groupScope, thread, chats, sandboxLinks ?? []) : undefined,
+        groupFor: thread => relayThreadGroup(thread, chats, sandboxLinks ?? []),
     } : null;
     // Narrow screens hide the Threads panel: a `?thread=` link (a shared link, a
     // narrow Threads list row) opens that thread's full page instead.

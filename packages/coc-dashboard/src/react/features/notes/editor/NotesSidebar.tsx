@@ -22,6 +22,7 @@ import {
     useNotesTreeScroll,
     NOTES_STACKED_SCROLL_ROOT_ID,
 } from './NotesTreeExpansion';
+import { useDismiss } from '../../../hooks/ui/useDismiss';
 
 /** Synthetic root node used when right-clicking empty space in the sidebar. */
 const ROOT_NODE: NoteTreeNode = { name: '', path: '', type: 'notebook' };
@@ -360,27 +361,7 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
     );
     const [removingRootId, setRemovingRootId] = useState<string | null>(null);
 
-    // Close dropdown on outside click
-    useEffect(() => {
-        if (!addDropdownOpen) return;
-        function handleClickOutside(e: MouseEvent) {
-            if (addDropdownRef.current && !addDropdownRef.current.contains(e.target as Node)) {
-                setAddDropdownOpen(false);
-            }
-        }
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, [addDropdownOpen]);
-
-    // Close dropdown on Escape
-    useEffect(() => {
-        if (!addDropdownOpen) return;
-        function handleKeyDown(e: KeyboardEvent) {
-            if (e.key === 'Escape') setAddDropdownOpen(false);
-        }
-        document.addEventListener('keydown', handleKeyDown);
-        return () => document.removeEventListener('keydown', handleKeyDown);
-    }, [addDropdownOpen]);
+    useDismiss(addDropdownOpen, [addDropdownRef], () => setAddDropdownOpen(false));
 
     // Auto-expand tree when selectedPath changes (deep-link or selection)
     useEffect(() => {

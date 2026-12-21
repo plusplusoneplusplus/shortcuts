@@ -86,9 +86,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     return {
         ...actual,
         detectRemoteUrl: gitServiceMocks.detectRemoteUrl,
-        BranchService: vi.fn().mockImplementation(function () { return ({
-            getRepositoryStatus: gitServiceMocks.getRepositoryStatus,
-        }); }),
         GitRangeService: vi.fn().mockImplementation(function () { return ({
             getCurrentBranch: vi.fn(async () => 'main'),
         }); }),
@@ -101,6 +98,16 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
             discardChanges: vi.fn(async function () { return ({ success: true }); }),
             getFileDiff: vi.fn(async () => ''),
             deleteUntrackedFile: vi.fn(async function () { return ({ success: true }); }),
+        }); }),
+    };
+});
+
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    return {
+        ...actual,
+        BranchService: vi.fn().mockImplementation(function () { return ({
+            getRepositoryStatus: gitServiceMocks.getRepositoryStatus,
         }); }),
     };
 });

@@ -53,10 +53,9 @@ describe('react in buildChatToolBundle', () => {
         expect(names()).toContain('react');
     });
 
-    it('is left out without a person, in PR outcome reviews, or when disabled', () => {
+    it('is left out without a person or when disabled', () => {
         expect(names({ askUser: undefined })).not.toContain('react');
         expect(names({ unattendedScript: true })).not.toContain('react');
-        expect(names({ sentinelPrOutcomeReview: true })).not.toContain('react');
         writeRepoPreferences(tmpDir, WS, { disabledLlmTools: ['react'] });
         expect(names()).not.toContain('react');
     });

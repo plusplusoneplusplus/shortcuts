@@ -5,6 +5,7 @@ import { CocApiError } from '../../../api/coc-client';
 import { CommitDetailIcon } from './CommitDetailIcon';
 import type { GitCommitItem } from './commitListTypes';
 import { writePointerContextDragData, type GitCommitContextDragPayload } from '../../chat/sessionContextDrag';
+import { useDismiss } from '../../../hooks/ui/useDismiss';
 
 /** Abbreviated (7+) or full hex SHA, matching the Git tab's direct lookup. */
 const SHA_PATTERN = /^[0-9a-f]{7,40}$/;
@@ -62,16 +63,8 @@ export function CommitHashPicker({ hash = '', currentViewId, picker }: { hash?: 
 
     // A late lookup must not navigate after the picker closed or unmounted.
     useEffect(() => () => { generationRef.current += 1; }, []);
-    useEffect(() => {
-        if (!open) return;
-        inputRef.current?.focus();
-        const close = (event: MouseEvent) => {
-            const target = event.target as Node;
-            if (!panelRef.current?.contains(target) && !triggerRef.current?.contains(target)) dismiss(false);
-        };
-        document.addEventListener('mousedown', close);
-        return () => document.removeEventListener('mousedown', close);
-    }, [open]);
+    useDismiss(open, [panelRef, triggerRef], by => dismiss(by === 'escape'));
+    useEffect(() => { if (open) inputRef.current?.focus(); }, [open]);
     // Portaled outside the clipped identity area; clamped to the viewport for narrow panes.
     useLayoutEffect(() => {
         if (!open) return;
