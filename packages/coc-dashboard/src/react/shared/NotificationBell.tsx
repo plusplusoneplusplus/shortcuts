@@ -2,13 +2,14 @@
  * NotificationBell — bell icon button with badge and dropdown notification panel.
  */
 
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import ReactDOM from 'react-dom';
 import { useNotifications, type NotificationEntry } from '../contexts/NotificationContext';
 import { useApp } from '../contexts/AppContext';
 import { useFloatingChats } from '../contexts/FloatingChatsContext';
 import { cn } from '../ui/cn';
 import { useAnchoredPanelPosition } from './useAnchoredPanelPosition';
+import { useDismiss } from '../hooks/ui/useDismiss';
 
 const TYPE_ICONS: Record<NotificationEntry['type'], string> = {
     success: '✅',
@@ -53,30 +54,7 @@ export function NotificationBell({ placement = 'down' }: NotificationBellProps =
 
     const toggle = useCallback(() => setOpen(prev => !prev), []);
 
-    // Close on Escape
-    useEffect(() => {
-        if (!open) return;
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setOpen(false);
-        };
-        document.addEventListener('keydown', handleKeyDown);
-        return () => document.removeEventListener('keydown', handleKeyDown);
-    }, [open]);
-
-    // Close on outside click
-    useEffect(() => {
-        if (!open) return;
-        const handleClick = (e: MouseEvent) => {
-            if (
-                panelRef.current && !panelRef.current.contains(e.target as Node) &&
-                bellRef.current && !bellRef.current.contains(e.target as Node)
-            ) {
-                setOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', handleClick);
-        return () => document.removeEventListener('mousedown', handleClick);
-    }, [open]);
+    useDismiss(open, [panelRef, bellRef], () => setOpen(false));
 
     const navigateToProcess = useCallback(
         (processId: string, workspaceId?: string) => {

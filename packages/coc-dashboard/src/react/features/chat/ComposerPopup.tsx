@@ -9,6 +9,7 @@
 
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { cn } from '../../ui/cn';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 export interface ComposerPopupProps {
     visible: boolean;
@@ -45,14 +46,7 @@ export function ComposerPopup({
 }: ComposerPopupProps) {
     const menuRef = useRef<HTMLDivElement>(null);
 
-    useEffect(() => {
-        if (!visible) return;
-        const handler = (e: MouseEvent) => {
-            if (menuRef.current && !menuRef.current.contains(e.target as Node)) onDismiss();
-        };
-        document.addEventListener('mousedown', handler);
-        return () => document.removeEventListener('mousedown', handler);
-    }, [visible, onDismiss]);
+    useDismiss(visible, [menuRef], onDismiss, { escape: false });
 
     useEffect(() => {
         if (!visible || !menuRef.current) return;

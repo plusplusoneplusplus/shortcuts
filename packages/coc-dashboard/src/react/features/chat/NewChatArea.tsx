@@ -120,6 +120,7 @@ import { inheritDraftPanelTabs } from '../repo-detail/unified-right-panel/unifie
 import { listSkills } from '../skills/skillExtensions';
 import { enqueueTask } from '../../queue/queueRpc';
 import { useNewChatFocus } from './newChatFocus';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 export interface NewChatAreaProps {
     workspaceId?: string;
@@ -578,34 +579,14 @@ export function InitialChatComposer({
             : useEffortTierMode ? EFFORT_TIER_LABELS[selectedEffortTier] : getEffortLabel(effortOverride),
     ].join(' · ');
 
-    useEffect(() => {
-        if (!settingsEditorOpen) return;
-        const closeEditor = () => {
-            setSettingsEditorOpen(false);
-            if (modelCommand.modelMenuVisible) {
-                modelCommand.dismissModelMenu();
-            }
-        };
-        const handleMouseDown = (event: MouseEvent) => {
-            // The provider and effort menus are portaled to document.body; a press
-            // there is still inside the editor, and closing would drop the pick.
-            if ((event.target as Element | null)?.closest?.('[data-testid="agent-selector-menu"], [data-testid="effort-tier-menu"]')) return;
-            if (settingsEditorRef.current && !settingsEditorRef.current.contains(event.target as Node)) {
-                closeEditor();
-            }
-        };
-        const handleKeyDown = (event: globalThis.KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                closeEditor();
-            }
-        };
-        document.addEventListener('mousedown', handleMouseDown);
-        document.addEventListener('keydown', handleKeyDown);
-        return () => {
-            document.removeEventListener('mousedown', handleMouseDown);
-            document.removeEventListener('keydown', handleKeyDown);
-        };
-    }, [modelCommand.dismissModelMenu, modelCommand.modelMenuVisible, settingsEditorOpen]);
+    useDismiss(settingsEditorOpen, [settingsEditorRef], () => {
+        setSettingsEditorOpen(false);
+        if (modelCommand.modelMenuVisible) modelCommand.dismissModelMenu();
+    }, {
+        // The provider and effort menus are portaled to document.body; a press
+        // there is still inside the editor, and closing would drop the pick.
+        keepOpenFor: '[data-testid="agent-selector-menu"], [data-testid="effort-tier-menu"]',
+    });
 
     useEffect(() => {
         if (effectiveSettingsLayout === 'compact' || !settingsEditorOpen) return;

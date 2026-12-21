@@ -9,6 +9,7 @@ import { defaultExpandedIds, flattenVisibleAgentRows, findAgentNode, pathToAgent
 import { formatRunDuration } from './format';
 import { AcIcons, roleIcon } from './icons';
 import type { AgentRunNode, AgentRunStatus } from './types';
+import { useDismiss } from '../../../hooks/ui/useDismiss';
 
 export interface AgentTreeMenuProps {
     root: AgentRunNode;
@@ -119,27 +120,7 @@ export function AgentTreeMenu({ root, selectedAgentId, mapOpen, onSelectAgent, o
         });
     }, [selectedAgentId]);
 
-    useEffect(() => {
-        if (!open) {
-            return;
-        }
-        const onDown = (e: MouseEvent) => {
-            if (!wrapRef.current?.contains(e.target as Node)) {
-                setOpen(false);
-            }
-        };
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') {
-                setOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', onDown);
-        document.addEventListener('keydown', onKey);
-        return () => {
-            document.removeEventListener('mousedown', onDown);
-            document.removeEventListener('keydown', onKey);
-        };
-    }, [open]);
+    useDismiss(open, [wrapRef], () => setOpen(false));
 
     const rows = useMemo(() => flattenVisibleAgentRows(root, expanded), [root, expanded]);
     const selectedNode = selectedAgentId ? findAgentNode(root, selectedAgentId) : null;

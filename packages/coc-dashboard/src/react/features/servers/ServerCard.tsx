@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Card } from '../../ui';
 import { getServerEndpoint, type RemoteServer } from '../../utils/serverRegistry';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 type CardServer = RemoteServer | { id: 'local'; label: string; url: string };
 
@@ -75,16 +76,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
         ? health.effectiveUrl ?? getServerEndpoint(health.server)
         : health.server.url;
 
-    useEffect(() => {
-        if (!menuOpen) { return; }
-        const handler = (e: MouseEvent) => {
-            if (menuWrapRef.current && !menuWrapRef.current.contains(e.target as Node)) {
-                setMenuOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', handler);
-        return () => document.removeEventListener('mousedown', handler);
-    }, [menuOpen]);
+    useDismiss(menuOpen, [menuWrapRef], () => setMenuOpen(false));
 
     const handleCopyUrl = () => {
         setMenuOpen(false);

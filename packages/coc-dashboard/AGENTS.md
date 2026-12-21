@@ -11,6 +11,7 @@ Private React dashboard served by the CoC server.
 - `npm run test:run -w packages/coc-dashboard -- test/react/<test>.test.tsx`. `test/node/**` runs in Node; everything else runs in jsdom.
 - `npm run typecheck -w packages/coc-dashboard`.
 - Client hook mocks keep the same object per owner across renders, matching `useCocClient`; changing that identity restarts dependent effects.
+- A menu or popover closes through `useDismiss` (`src/react/hooks/ui/useDismiss.ts`): a press outside or Escape, with focus back on its trigger. Don't add `mousedown` listeners by hand. Row menus use `RowMenuButton`; right-click menus use `ContextMenu`.
 - The Projects shell's Plugins & Skills page uses the connected server; its Global card embeds the global skill controls. Workspace skill conflicts come from the owning server's ExtensionService.
 
 Remote owner URLs and clone keys stay server-provided. For a non-loopback page origin, `dashboardRemoteBaseUrl` maps the transport to the page server's registered-remote relay; RPC, health reads and WebSockets keep that path prefix. Do not send an off-machine viewer to the host's loopback SSH port or broaden CORS.

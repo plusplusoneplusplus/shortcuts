@@ -7,9 +7,10 @@
  * single trigger. The menu rows carry the same `data-testid`s as the desktop
  * buttons, so anything that drives an action by test id works at either size.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { cn } from '../../ui';
 import type { VirtualWorkspaceHeaderAction } from './virtualWorkspaceHeader';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 export interface VirtualWorkspaceHeaderActionsMenuProps {
     actions: VirtualWorkspaceHeaderAction[];
@@ -30,25 +31,7 @@ export function VirtualWorkspaceHeaderActionsMenu({
 
     // Close on outside click / Escape. Mirrors ChatHeaderOverflowMenu, minus the
     // portal — this menu anchors to a header row that is never clipped.
-    useEffect(() => {
-        if (!open) return;
-        const onPointer = (e: MouseEvent | TouchEvent) => {
-            const target = e.target as Node | null;
-            if (target && rootRef.current?.contains(target)) return;
-            setOpen(false);
-        };
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setOpen(false);
-        };
-        document.addEventListener('mousedown', onPointer);
-        document.addEventListener('touchstart', onPointer);
-        document.addEventListener('keydown', onKey);
-        return () => {
-            document.removeEventListener('mousedown', onPointer);
-            document.removeEventListener('touchstart', onPointer);
-            document.removeEventListener('keydown', onKey);
-        };
-    }, [open]);
+    useDismiss(open, [rootRef], () => setOpen(false));
 
     const handleRun = useCallback((action: VirtualWorkspaceHeaderAction) => {
         setOpen(false);

@@ -14,7 +14,7 @@
  * providers; `AccountMenu` wires it to them.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { cn } from '../../ui';
 import { useApp } from '../../contexts/AppContext';
 import { useTheme, type Theme } from '../../layout/ThemeProvider';
@@ -33,6 +33,7 @@ import {
 } from '../../shared/quotaUtils';
 import { useRunningVersion } from '../../hooks/useRunningVersion';
 import { getHostname } from '../../utils/config';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 /** One provider's line in the menu's Usage section. */
 export interface UsageRow {
@@ -128,14 +129,7 @@ export function AccountMenuView(props: AccountMenuViewProps) {
     const [open, setOpen] = useState(false);
     const rootRef = useRef<HTMLDivElement>(null);
 
-    useEffect(() => {
-        if (!open) return;
-        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-        const onDown = (e: MouseEvent) => { if (!rootRef.current?.contains(e.target as Node)) setOpen(false); };
-        document.addEventListener('keydown', onKey);
-        document.addEventListener('mousedown', onDown);
-        return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('mousedown', onDown); };
-    }, [open]);
+    useDismiss(open, [rootRef], () => setOpen(false));
 
     const ws = wsStatusConfig[wsStatus];
     const rows = useMemo(() => buildUsageRows(quota), [quota]);
