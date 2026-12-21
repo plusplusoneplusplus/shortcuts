@@ -276,6 +276,42 @@ export declare class NativeChangeScopes {
   take(topic: number): NativeChangeScope
 }
 
+/** A live CLI child. Dropping it (or `dispose`) kills the whole process tree. */
+export declare class NativeClaudeCli {
+  /**
+   * Start the CLI. Events arrive in batches through `onEvents`, which is
+   * held until `closed`. Throws when the program can't start.
+   */
+  constructor(launch: ClaudeCliLaunch, onEvents: (arg: Array<ClaudeCliEvent>) => void)
+  /** The child's process id. */
+  get pid(): number
+  /** Why the connection closed, once it has. */
+  get closedReason(): string | null
+  /**
+   * Send a `control_request` with `subtype` and the fields of `params`
+   * (a JSON object's text); its `response` event carries the returned id.
+   * Throws when closed or `params` isn't JSON.
+   */
+  request(subtype: string, params?: string | undefined | null): number
+  /** Write one message (JSON text, a `user` message for one) as a line. */
+  send(message: string): void
+  /** Answer a CLI `request` with `result` (a JSON object's text). */
+  respond(requestId: string, result: string): void
+  /** Answer a CLI `request` with an error. */
+  respondError(requestId: string, message: string): void
+  /**
+   * Close the CLI's stdin (EOF) so it can finish and exit on its own; its
+   * exit arrives as the `closed` event.
+   */
+  endInput(): void
+  /**
+   * Kill the CLI now. No event follows: the connection is closed with
+   * `Claude Code process closed` and requests still waiting are the
+   * caller's to fail.
+   */
+  dispose(): void
+}
+
 /** A Codex client on one `codex app-server` process. */
 export declare class NativeCodexClient {
   /** With `idleClose`, the process stops whenever no turn runs. */
@@ -1493,6 +1529,43 @@ export interface CiFixCheck {
 export interface CiFixOtherChecks {
   cancelledChecks?: readonly CiFixCheck[]
   pendingChecks?: readonly CiFixCheck[]
+}
+
+/**
+ * One thing the CLI did, in order. `kind` names it:
+ * - `message`: `method` (the message `type`: `system`, `assistant`, `user`,
+ *   `result`, `stream_event`, `control_cancel_request`, …), `params` (the
+ *   whole line).
+ * - `request`: a CLI `control_request`: `requestId` (the JSON text to answer
+ *   with), `method` (its `subtype`: `can_use_tool`, `hook_callback`,
+ *   `mcp_message`, …), `params` (the `request` object); answer with
+ *   `respond` or `respondError`.
+ * - `response`: `id` (from `request`), then `result` (the `response`
+ *   object) or `errorMessage`.
+ * - `closed`: `reason`; it comes last, once, and fails every request still
+ *   waiting.
+ */
+export interface ClaudeCliEvent {
+  kind: 'message' | 'request' | 'response' | 'closed'
+  method?: string
+  params?: string
+  requestId?: string
+  id?: number
+  result?: string
+  errorMessage?: string
+  reason?: string
+}
+
+/**
+ * How to start the CLI. `args` come before `--output-format stream-json
+ * --verbose --input-format stream-json` (the CLI reads its flags in any
+ * order); `env` is the whole environment (omitted: this process's).
+ */
+export interface ClaudeCliLaunch {
+  command: string
+  args: Array<string>
+  cwd?: string
+  env?: Record<string, string>
 }
 
 /**

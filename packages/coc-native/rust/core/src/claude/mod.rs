@@ -1,0 +1,11 @@
+//! Claude Code CLI over its stream-json stdio protocol.
+//!
+//! The CLI speaks newline-delimited JSON: user messages and
+//! `control_request` / `control_response` pairs in both directions.
+//! [`connection`] maps that onto the shared JSON-RPC-over-stdio layer.
+
+pub mod connection;
+
+pub use connection::{
+    ClaudeCallError, ClaudeConnection, ClaudeEvent, ClaudeSpawnOptions, STREAM_JSON_ARGS,
+};
