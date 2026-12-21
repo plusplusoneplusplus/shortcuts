@@ -13,12 +13,11 @@
  * `build()` is always async and resolves deferred steps in insertion order.
  */
 
-import type { AutoFolderContext } from '@plusplusoneplusplus/forge';
 import type { SystemMessageConfig } from '../../agents';
-import { buildAutoFolderLocationBlock } from '@plusplusoneplusplus/forge';
 import { loadInstructions, toForwardSlashes, type InstructionMode, type InstructionScope } from '@plusplusoneplusplus/coc-native';
 import type { ChatMode } from '../tasks/task-types';
 import { resolveInstructionMode } from '../tasks/task-types';
+import { buildAutoFolderLocationBlock, type AutoFolderContext } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Internal step types

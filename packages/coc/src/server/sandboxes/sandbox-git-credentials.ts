@@ -14,7 +14,7 @@
 
 import type { AccountContext } from '@plusplusoneplusplus/coc-native';
 import type { SandboxHostAuth } from '@plusplusoneplusplus/coc-shared/coc';
-import type { GitCredentialSource } from '@plusplusoneplusplus/coc-sandboxes';
+import type { GitCredentialSource } from './sandbox-manager';
 import { resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-native';
 import { gitAuthHeader } from '../accounts/git-credentials';
 

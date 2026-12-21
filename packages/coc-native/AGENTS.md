@@ -18,7 +18,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 ## What Rust owns
 
 - **Storage:** the process database, its schema and migrations, search and queue state.
-- **Files:** repo listing, content search, symbol index, watching, notes files and sync planning, skill discovery and installs.
+- **Files:** repo listing, content search, symbol index, watching, notes files and sync planning, skill discovery and installs, task folder scans.
 - **Git and hosting:** Git reads and commands, GitHub and Azure DevOps clients and providers.
 - **Agents:** turn state, stdio protocols for Copilot, Claude, Codex and ACP, transcripts, the tool bridge, warm-client bookkeeping.
 - **Platform:** terminals, process trees, Dev Tunnels, sandbox rules, MCP sign-in stores, webview helpers.

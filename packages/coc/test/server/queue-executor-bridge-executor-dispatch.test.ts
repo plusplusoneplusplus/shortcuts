@@ -85,7 +85,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     return {
         ...actual,
         sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },
-        gatherFeatureContext: vi.fn().mockResolvedValue({}),
     };
 });
 vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
@@ -101,9 +100,12 @@ vi.mock('../../src/agents', async (importOriginal) => {
         ...actual,
         sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },
         resolveSkillSync: vi.fn().mockReturnValue(undefined),
-        gatherFeatureContext: vi.fn().mockResolvedValue({}),
     };
 });
+vi.mock('../../src/server/tasks/task-yaml', async (importOriginal) => ({
+    ...await importOriginal<typeof import('../../src/server/tasks/task-yaml')>(),
+    gatherFeatureContext: vi.fn().mockResolvedValue({}),
+}));
 
 vi.mock('../../src/ai-invoker', function () { return ({
     createCLIAIInvoker: vi.fn().mockReturnValue(vi.fn()),

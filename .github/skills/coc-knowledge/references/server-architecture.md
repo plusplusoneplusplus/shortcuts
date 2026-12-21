@@ -47,7 +47,7 @@ Startup restores queues in a stopped state and starts them only after all servic
 
 - The orchestrator is read-only by tool removal, not only by instruction.
 - `send_message` starts or continues a thread; the result returns to the orchestrator as a message. Delivery is recorded durably so a restart neither loses nor repeats it.
-- Sandboxes come from `coc-sandboxes` through `sandboxes/sandbox-service.ts`. Work that is not on a remote is never deleted: idle sandboxes holding work are parked with their branches kept.
+- Sandboxes come from the sandbox manager (`sandboxes/sandbox-manager.ts`, its decisions in Rust) through `sandboxes/sandbox-service.ts`. Work that is not on a remote is never deleted: idle sandboxes holding work are parked with their branches kept.
 - A project can run its threads on another registered CoC server that hosts sandboxes (`sandboxes.hostEnabled`); see [remote servers](remote-servers.md).
 - Remote delegation is sender-only: the origin makes every network request and the destination never calls back. Requests are idempotent, and an uncertain write is never resent.
 - Saved environments hold setup commands and variables. Secret values stay on their server; reads return names only.

@@ -15,13 +15,13 @@ import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import type { TaskFolder } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { resolveTaskRoot } from '../../src/server/tasks/task-root-resolver';
 import { resolveAllTaskRoots } from '../../src/server/tasks/task-root-resolver';
 import { mergeTaskFoldersAsVirtualRoot, readTasksSettings, writeTasksSettings } from '../../src/server/tasks/tasks-handler-utils';
 import { isTasksUrl, tasksRequest } from '../helpers/tasks-rpc-request';
 import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
+import type { TaskFolder } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Helpers

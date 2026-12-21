@@ -14,8 +14,8 @@ beforeEach(() => {
 
 describe('forge tasks capability loading', () => {
     it('rejects an old addon with no TypeScript fallback', () => {
-        expect(() => native.forgeTasksSanitizeFileName('')).toThrow(/forge tasks capability/);
-        expect(() => native.forgeTasksApplyDeepPrefix('x')).toThrow(/forge tasks capability/);
+        expect(() => native.buildCreateTaskPrompt('d', '/t')).toThrow(/forge tasks capability/);
+        expect(() => native.applyDeepModePrefix('x')).toThrow(/forge tasks capability/);
         expect(native.nativeForgeTasksStatus()).toMatchObject({
             loaded: false, reason: 'Missing forge tasks capability',
         });
@@ -25,6 +25,6 @@ describe('forge tasks capability loading', () => {
         vi.mocked(loadNativeAddon).mockImplementation(() => {
             throw new NativeAddonLoadError('missing fixture binary');
         });
-        expect(() => native.forgeTasksCleanAiResponse('')).toThrow(/missing fixture binary/);
+        expect(() => native.buildAutoFolderLocationBlock('/t', [])).toThrow(/missing fixture binary/);
     });
 });

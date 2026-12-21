@@ -27,9 +27,8 @@
  */
 
 import { READ_ONLY_SYSTEM_MESSAGE } from '../../agents';
-import { buildAutoFolderLocationBlock } from '@plusplusoneplusplus/forge';
 import { loadInstructions, toForwardSlashes } from '@plusplusoneplusplus/coc-native';
-import type { AutoFolderContext, ConversationTurn, ProcessCompactionState, ProcessStore } from '@plusplusoneplusplus/forge';
+import type { ConversationTurn, ProcessCompactionState, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ChatMode, ChatPayload, LegacyChatMode } from '../tasks/task-types';
 import {
     hasCommitChatContext,
@@ -45,6 +44,7 @@ import {
 import { TaskDefs } from '@plusplusoneplusplus/coc-native';
 import { tagBlock } from './prompt-tags';
 import { hasCompactionSince } from './conversation-context-invalidation';
+import { buildAutoFolderLocationBlock, type AutoFolderContext } from '@plusplusoneplusplus/coc-native';
 
 /** Tag wrapping the per-turn mode directive on the user message. */
 export const CHAT_MODE_DIRECTIVE_TAG = 'coc-chat-mode';

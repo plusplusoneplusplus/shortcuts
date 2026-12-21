@@ -29,7 +29,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     return {
         ...actual,
         buildFollowPromptText: (...args: any[]) => mockBuildFollowPromptText(...args),
-        buildAutoFolderLocationBlock: (...args: any[]) => mockBuildAutoFolderLocationBlock(...args),
         toForwardSlashes: (...args: any[]) => mockToForwardSlashes(...args),
         toNativePath: (...args: any[]) => mockToNativePath(...args),
         READ_ONLY_SYSTEM_MESSAGE: 'READ_ONLY',

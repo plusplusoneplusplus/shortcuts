@@ -28,7 +28,6 @@ export const REQUIRED_BUILD_WORKSPACES = [
     '@plusplusoneplusplus/coc-shared',
     '@plusplusoneplusplus/forge',
     '@plusplusoneplusplus/coc-api',
-    '@plusplusoneplusplus/coc-sandboxes',
 ];
 
 export function buildRequiredWorkspacePackages({

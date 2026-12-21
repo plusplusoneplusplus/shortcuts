@@ -48,6 +48,7 @@ pub mod repo_files;
 pub mod repo_index;
 pub mod sandbox_cache;
 pub mod sandbox_lifecycle;
+pub mod sandbox_manager;
 pub mod sandbox_names;
 pub mod sandbox_plan;
 pub mod sandbox_quota;
