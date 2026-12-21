@@ -273,7 +273,7 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
     };
 
     const isImageResponse = preview?.kind === PreviewKind.IMAGE || preview?.kind === PreviewKind.IMAGE_TOO_LARGE;
-    const filePreview = (!isImageResponse && preview) ? preview as FilePreviewResponse : null;
+    const filePreview = isImageResponse ? null : preview;
 
     return (
         <>

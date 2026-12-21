@@ -273,7 +273,7 @@ export function UsageStatsView() {
                     </p>
                 )}
 
-                {!loading && !error && entries && entries.length > 0 && grandTotal && (
+                {!loading && !error && data && entries && entries.length > 0 && grandTotal && (
                     <table className="w-full text-xs border-collapse">
                         <thead className="sticky top-0 bg-[var(--vscode-editor-background)] z-10">
                             <tr>

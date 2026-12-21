@@ -47,7 +47,7 @@ function ThreadQuestions({ source, batchId }: { source: RelayThreadQuestions; ba
         chatReads(client).get(chatId, { workspace: workspaceId, exclude: ['conversation'] })
             .then(data => {
                 if (cancelled) return;
-                const pending: AskUserQuestion[] = data?.process?.pendingAskUser ?? [];
+                const pending = (data?.process?.pendingAskUser ?? []) as AskUserQuestion[];
                 const batch = hydrateAskUserBatch(batchId ? pending.filter(q => q.batchId === batchId) : pending, null);
                 setState(prev => batch
                     ? { kind: 'open', batch: prev.kind === 'open' && prev.batch.batchId === batch.batchId ? prev.batch : batch }

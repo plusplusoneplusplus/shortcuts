@@ -129,9 +129,10 @@ function threadFindingText(thread: CommentThread): string {
 }
 
 function threadLocation(thread: CommentThread): string {
-    const filePath = thread.threadContext?.filePath?.trim();
-    if (!filePath) return `thread ${thread.id}`;
-    const line = thread.threadContext.line ?? thread.threadContext.startLine;
+    const context = thread.threadContext;
+    const filePath = context?.filePath?.trim();
+    if (!context || !filePath) return `thread ${thread.id}`;
+    const line = context.line ?? context.startLine;
     return line == null ? filePath : `${filePath}:${line}`;
 }
 

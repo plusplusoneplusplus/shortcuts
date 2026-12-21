@@ -90,7 +90,7 @@ export function useUnreadDivider(
         return () => document.removeEventListener('visibilitychange', mark);
     }, [chatKey, ready, newest]);
 
-    return frozen?.chatKey === chatKey ? frozen.turnIndex : null;
+    return frozen && frozen.chatKey === chatKey ? frozen.turnIndex : null;
 }
 
 export function UnreadDivider() {

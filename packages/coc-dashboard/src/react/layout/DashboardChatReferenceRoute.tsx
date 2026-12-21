@@ -88,15 +88,15 @@ export function DashboardChatReferenceRoute({ hash }: { hash: string }) {
     }, [hash, attempt, topology]);
 
     if (resolved?.hash === hash && resolved.topology === topology && resolved.target.unlistedOwner) {
-        const { target } = resolved;
+        const { processId, unlistedOwner } = resolved.target;
         // A retained chat does not prove its checkout exists. Reading must not restore
         // a sandbox, select an unrelated workspace, or enable execution controls.
         return (
             <div className="flex min-h-0 flex-1 flex-col" data-testid="chat-reference-transcript">
                 <p className="m-0 px-4 py-2 text-[12px] text-[#616161] dark:text-[#a0a0a0]">Read-only chat. Open its project thread to send a message.</p>
                 <Suspense fallback={<div role="status" className="p-6">Loading chat…</div>}>
-                    <WorkspaceChatView key={`${hash}|${topology.revision}`} taskId={target.processId}
-                        owner={target.unlistedOwner} readOnly />
+                    <WorkspaceChatView key={`${hash}|${topology.revision}`} taskId={processId}
+                        owner={unlistedOwner} readOnly />
                 </Suspense>
             </div>
         );

@@ -2,7 +2,7 @@
 // -> child structure visible with indentation and routes every agent selection
 // into the shared sub-agent detail view.
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { cn } from '../../../ui/cn';
 import { countRuns } from './buildAgentRunTree';
 import { defaultExpandedIds, flattenVisibleAgentRows, findAgentNode, pathToAgent } from './agentTree';
@@ -186,7 +186,7 @@ export function AgentTreeMenu({ root, selectedAgentId, mapOpen, onSelectAgent, o
         setOpen(false);
     };
 
-    const handleRowKeyDown = (event: KeyboardEvent, index: number) => {
+    const handleRowKeyDown = (event: ReactKeyboardEvent, index: number) => {
         const row = rows[index];
         if (!row) {
             return;

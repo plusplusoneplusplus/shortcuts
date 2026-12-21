@@ -7,8 +7,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { formatUsageLimitRetryTime, type UsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button } from '../../ui/Button';
-import type { ChatProvider } from '../../utils/providerSelection';
-import { getProviderLabel } from './ProviderBadge';
+import { getProviderLabel, type ChatProvider } from './ProviderBadge';
 
 export interface UsageLimitRetryBannerProps {
     state: UsageLimitRetryState;

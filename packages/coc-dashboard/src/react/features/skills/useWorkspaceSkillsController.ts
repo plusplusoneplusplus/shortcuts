@@ -12,7 +12,7 @@ import {
 } from './skills-ui-model';
 import { deleteSkill as deleteSkillExtension, getRepoSkillFolder, getSkill, getSkillSettings, listSkills, listSkillConflicts, readSkillFile as readSkillExtensionFile, setSkillSettings, type SkillConflict } from './skillExtensions';
 
-export type WorkspaceSkillsClient = Pick<CocClient, 'preferences' | 'options'>;
+export type WorkspaceSkillsClient = CocClient;
 export type WorkspaceSkillsClientResolver = (workspaceId: string) => WorkspaceSkillsClient;
 export type SkillsNotification = (message: string, type: 'success' | 'error') => void;
 
