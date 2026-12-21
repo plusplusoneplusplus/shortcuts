@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { createPortal } from 'react-dom';
 import { browserEngineName, DESKTOP_BROWSER_PREFERENCES_HASH, type BrowserSiteInfo, type BrowserSiteInfoResult } from '../../../shared/file-path/browser-bridge';
 import { NativeViewIcon, nativeViewIconButton } from './NativeViewTab';
+import { useDismiss } from '../../../hooks/ui/useDismiss';
 
 /** Where site information comes from: an owned desktop view, a local preview, or nowhere. */
 export type BrowserSiteInfoSource =
@@ -159,13 +160,9 @@ export function BrowserSiteInfoButton({ source, scopeKey, enabled }: {
     useEffect(() => {
         if (!open) return;
         panelRef.current?.focus();
-        const outside = (event: PointerEvent) => {
-            const target = event.target as Node;
-            if (!triggerRef.current?.contains(target) && !panelRef.current?.contains(target)) close(false);
-        };
-        document.addEventListener('pointerdown', outside);
-        return () => document.removeEventListener('pointerdown', outside);
     }, [open]);
+
+    useDismiss(open, [triggerRef, panelRef], () => close(false), { escape: false });
 
     const title = content.status === 'ready' ? content.info.host || 'Site information'
         : content.status === 'local-file' ? content.path.split(/[\\/]/).pop() || content.path : 'Site information';

@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { cn } from '../ui/cn';
 import type { RepoGroupMemberGitInfo } from './useRepoGroupMemberGitInfo';
+import { useDismiss } from '../hooks/ui/useDismiss';
 
 export interface RepoGroupGitMemberPickerProps {
     members: readonly Repo[];
@@ -179,24 +180,16 @@ export function RepoGroupGitMemberPicker({
             return;
         }
         updatePosition();
-        const onPointerDown = (event: MouseEvent | TouchEvent) => {
-            const target = event.target as Node;
-            if (!triggerRef.current?.contains(target) && !pickerRef.current?.contains(target)) {
-                close();
-            }
-        };
         const onViewportChange = () => updatePosition();
-        document.addEventListener('mousedown', onPointerDown);
-        document.addEventListener('touchstart', onPointerDown);
         window.addEventListener('resize', onViewportChange);
         window.addEventListener('scroll', onViewportChange, true);
         return () => {
-            document.removeEventListener('mousedown', onPointerDown);
-            document.removeEventListener('touchstart', onPointerDown);
             window.removeEventListener('resize', onViewportChange);
             window.removeEventListener('scroll', onViewportChange, true);
         };
-    }, [open, close, updatePosition]);
+    }, [open, updatePosition]);
+
+    useDismiss(open, [triggerRef, pickerRef], () => close(), { escape: false });
 
     useEffect(() => {
         if (!open) {
