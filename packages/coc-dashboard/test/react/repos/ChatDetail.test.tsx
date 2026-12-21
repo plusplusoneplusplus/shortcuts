@@ -86,6 +86,7 @@ const { mockState } = vi.hoisted(() => ({
 vi.mock('../../../src/react/utils/config', () => ({
     isChatPadEnabled: () => false,
     isFeatureEnabled: () => false,
+    isServerBrowserEnabled: () => false,
     getFeatureValue: () => undefined,
     isVoiceDictationEnabled: () => false,
     getApiBase: () => '/api',
