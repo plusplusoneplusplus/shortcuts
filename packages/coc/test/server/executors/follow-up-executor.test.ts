@@ -561,6 +561,29 @@ describe('FollowUpExecutor', () => {
         expect(lastTurn?.content).toContain('Provider did not resume');
     });
 
+    it('keeps a stopped chat resumable when the user stops the resumed turn again', async () => {
+        const inFlightTurns = new Map<string, any>();
+        sdkMocks.mockSendMessage.mockImplementation(async (opts: any) => {
+            opts.onSessionCreated?.('stopped-session');
+            inFlightTurns.get('proc-strict-stop')!.controller.abort();
+            throw new Error('Codex SDK error: Request aborted');
+        });
+        await store.addProcess(makeProcess({ id: 'proc-strict-stop', sdkSessionId: 'stopped-session' }));
+
+        const executor = makeExecutor(store, { inFlightTurns } as any);
+        await executor.executeFollowUp(
+            'proc-strict-stop', 'continue',
+            undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+            'stopped-session',
+        );
+
+        const updated = store.processes.get('proc-strict-stop');
+        expect(updated?.status).toBe('cancelled');
+        expect(updated?.sdkSessionId).toBe('stopped-session');
+        expect(updated?.metadata?.stoppedChatResume?.resumable).not.toBe(false);
+        expect(updated?.conversationTurns?.at(-1)?.interruptionReason).toBe(USER_STOP_INTERRUPTION_REASON);
+    });
+
     it('passes the composed system message while resuming Claude follow-up sessions', async () => {
         const proc = makeProcess({
             id: 'proc-claude-system-follow',

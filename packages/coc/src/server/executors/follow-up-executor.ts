@@ -1007,6 +1007,10 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 });
             }
 
+            // A stopped continuation resumed fine and the user stopped it
+            // again: the saved session is still good, so the chat stays
+            // resumable. Only a failed resume marks it otherwise.
+            const strictResumeFailed = continuation.strictResume && !turnAbort.signal.aborted;
             const partial = this.capturePartialTurn(processId);
             // A reply the user stopped is kept (even empty) with the Stopped
             // marker, never as an "Error: … aborted" line. A message the agent
@@ -1037,7 +1041,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                             ? 'cancelled' : 'failed',
                         endTime: failedAt,
                         error: errorMsg,
-                        ...(continuation.strictResume
+                        ...(strictResumeFailed
                             ? {
                                 metadata: {
                                     ...(current.metadata ?? {}),
@@ -1066,7 +1070,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             });
             const finalStatus = (await getProcessInfo(this.store, processId))?.status === 'cancelled' ? 'cancelled' : 'failed';
             this.store.emitProcessComplete(processId, finalStatus, `${duration}ms`);
-            if (continuation.strictResume) {
+            if (strictResumeFailed) {
                 throw error instanceof Error ? error : new Error(errorMsg);
             }
         } finally {
