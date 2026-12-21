@@ -43,10 +43,11 @@ import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
 import { addWorktree, execGitAsync, updateSubmodules, worktreeExecutionPath, WORKTREE_TIMEOUT, type UpdateSubmodulesResult, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
 import type { CreateSandboxRequest, SandboxAvailableRepo, SandboxCapabilities, SandboxHostAuth, SandboxHostLoad, SandboxInfo, SandboxManagerStatus, SandboxRepo, SandboxStartupStep, SandboxStartupStepName } from '@plusplusoneplusplus/coc-shared/coc';
-import { isPullRequestSettled, sandboxMatchesCopyPattern, sandboxCloneBytes, sandboxCloneSlug, sandboxLifecycleRoute, sandboxListClones, sandboxParseWorktrees, sandboxRepoKey, sandboxRepoLimits, sandboxReleaseAction, sandboxWorktreeHasUncommittedChanges, sandboxWorktreeHoldsWork } from '@plusplusoneplusplus/coc-native';
+import { isPullRequestSettled, sandboxParseRequestId, sandboxPlanRequest, sandboxMatchesCopyPattern, sandboxCloneBytes, sandboxCloneSlug, sandboxLifecycleRoute, sandboxListClones, sandboxParseWorktrees, sandboxRepoKey, sandboxRepoLimits, sandboxReleaseAction, sandboxWorktreeHasUncommittedChanges, sandboxWorktreeHoldsWork } from '@plusplusoneplusplus/coc-native';
+import type { SandboxPlannedRepo } from '@plusplusoneplusplus/coc-native';
 import { parseSandboxRepoUrl, type ParsedRepoUrl } from './repo-url';
 import { resolveSandboxLocation } from './location';
-import { baseRefError, buildWorktreeBranch } from './refs';
+import { buildWorktreeBranch } from './refs';
 
 /**
  * Runs git with `-C cwd`. `network` marks clone/fetch, which get no timeout and
@@ -276,12 +277,9 @@ export class SandboxError extends Error {
     }
 }
 
-const MAX_REPOS = 20;
-const MAX_SETUP_COMMAND = 2000;
 const SETUP_TIMEOUT_MS = 30 * 60 * 1000;
 const SETUP_OUTPUT_CHARS = 4000;
 const MAX_COPIED = 200;
-const MAX_REQUEST_ID = 200;
 const REQUEST_ID_WINDOW_MS = 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SNAPSHOT_MESSAGE = 'coc: snapshot before cleanup';
@@ -315,6 +313,17 @@ const defaultGit: SandboxGitRunner = (args, cwd, opts) => execGitAsync(args, cwd
  */
 export function matchesCopyPattern(relPath: string, pattern: string): boolean {
     return sandboxMatchesCopyPattern(relPath, pattern);
+}
+
+function toPlanned(repo: SandboxPlannedRepo, copy?: SandboxCopySource): PlannedRepo {
+    return {
+        parsed: repo.parsed,
+        name: repo.name,
+        baseRef: repo.baseRef,
+        readOnly: repo.readOnly,
+        ...(repo.setupCommand ? { setupCommand: repo.setupCommand } : {}),
+        ...(copy ? { copy } : {}),
+    };
 }
 
 interface PlannedRepo {
@@ -459,11 +468,13 @@ export class SandboxManager {
             const earlier = this.list().find(record => record.requestId === requestId && Date.parse(record.createdAt) >= since);
             if (earlier) {return earlier;}
         }
-        const planned = this.planRepos(request).map((repo, index) => {
+        const plan = sandboxPlanRequest(request?.repos, request?.available);
+        if (!plan.ok) {throw new SandboxError(400, plan.error);}
+        const planned = plan.repos.map((repo, index) => {
             const copy = options.copy?.[index];
-            return copy && copy.patterns.length > 0 ? { ...repo, copy } : repo;
+            return toPlanned(repo, copy && copy.patterns.length > 0 ? copy : undefined);
         });
-        const available = this.planAvailable(request, planned);
+        const available = plan.available.map(repo => toPlanned(repo));
         this.assertCapacity(planned.map(repo => repo.parsed));
 
         // A spare checkout of one of the repos lends the sandbox its id and folder.
@@ -1143,52 +1154,6 @@ export class SandboxManager {
         }
     }
 
-    private planRepos(request: CreateSandboxRequest): PlannedRepo[] {
-        const repos = Array.isArray(request?.repos) ? request.repos : undefined;
-        if (!repos || repos.length === 0) {throw new SandboxError(400, 'repos must list at least one repo');}
-        if (repos.length > MAX_REPOS) {throw new SandboxError(400, `repos may list at most ${MAX_REPOS} repos`);}
-        return this.planRepoList(repos, 'repos', new Set<string>());
-    }
-
-    /** Repos the sandbox may add later; their folder names never clash with the checked-out ones. */
-    private planAvailable(request: CreateSandboxRequest, planned: PlannedRepo[]): PlannedRepo[] {
-        if (request?.available === undefined || request.available === null) {return [];}
-        if (!Array.isArray(request.available)) {throw new SandboxError(400, 'available must be a list of repos');}
-        if (planned.length + request.available.length > MAX_REPOS) {throw new SandboxError(400, `repos and available may list at most ${MAX_REPOS} repos together`);}
-        const checkedOut = new Set(planned.map(repo => repoKey(repo.parsed)));
-        const used = new Set(planned.map(repo => repo.name.toLowerCase()));
-        const fresh = request.available.filter(repo => {
-            const parsed = parseSandboxRepoUrl(repo?.url);
-            return !parsed.ok || !checkedOut.has(repoKey(parsed.value));
-        });
-        return this.planRepoList(fresh, 'available', used);
-    }
-
-    private planRepoList(repos: NonNullable<CreateSandboxRequest['available']>, label: string, used: Set<string>): PlannedRepo[] {
-        return repos.map((repo, index) => {
-            const parsed = parseSandboxRepoUrl(repo?.url);
-            if (!parsed.ok) {throw new SandboxError(400, `${label}[${index}]: ${parsed.error}`);}
-            let baseRef: string | undefined;
-            if (repo.baseRef !== undefined && repo.baseRef !== null && repo.baseRef !== '') {
-                if (typeof repo.baseRef !== 'string') {throw new SandboxError(400, `${label}[${index}]: baseRef must be a string`);}
-                const trimmed = repo.baseRef.trim();
-                const error = trimmed ? baseRefError(trimmed) : undefined;
-                if (error) {throw new SandboxError(400, `${label}[${index}]: ${error}`);}
-                baseRef = trimmed || undefined;
-            }
-            let name = parsed.value.name;
-            for (let n = 2; used.has(name.toLowerCase()); n++) {name = `${parsed.value.name}-${n}`;}
-            used.add(name.toLowerCase());
-            let setupCommand: string | undefined;
-            if (repo.setupCommand !== undefined && repo.setupCommand !== null) {
-                if (typeof repo.setupCommand !== 'string') {throw new SandboxError(400, `${label}[${index}]: setupCommand must be a string`);}
-                if (repo.setupCommand.length > MAX_SETUP_COMMAND) {throw new SandboxError(400, `${label}[${index}]: setupCommand is longer than ${MAX_SETUP_COMMAND} characters`);}
-                setupCommand = repo.setupCommand.trim() || undefined;
-            }
-            return { parsed: parsed.value, name, baseRef, readOnly: repo.readOnly === true, ...(setupCommand ? { setupCommand } : {}) };
-        });
-    }
-
     private maxPerRepo(): number {
         return this.options.maxPerRepo?.() ?? 5;
     }
@@ -1626,11 +1591,11 @@ function isInside(child: string, parent: string): boolean {
     return !rel.startsWith('..') && !path.isAbsolute(rel);
 }
 
-/** A create request's retry key, trimmed; undefined when absent. */
+/** A create request's retry key, trimmed (Rust-owned); undefined when absent. */
 function parseRequestId(value: unknown): string | undefined {
-    if (value === undefined || value === null || value === '') {return undefined;}
-    if (typeof value !== 'string' || value.trim().length > MAX_REQUEST_ID) {throw new SandboxError(400, `requestId must be a string of at most ${MAX_REQUEST_ID} characters`);}
-    return value.trim() || undefined;
+    const parsed = sandboxParseRequestId(value);
+    if (!parsed.ok) {throw new SandboxError(400, parsed.error);}
+    return parsed.value;
 }
 
 /** File in a shared clone that names its repo (`host/owner/repo`), for status. */
