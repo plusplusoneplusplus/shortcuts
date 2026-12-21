@@ -68,7 +68,6 @@
     "@plusplusoneplusplus/coc-api": "^0.1.0",
     "@plusplusoneplusplus/coc-core": "^0.1.0",
     "@plusplusoneplusplus/coc-shared": "^0.1.0",
-    "@plusplusoneplusplus/coc-sandboxes": "^0.1.0",
     "@plusplusoneplusplus/coc-native": "^0.1.0",
     "@plusplusoneplusplus/forge": "^1.2.0",
     "azure-kusto-data": "^7.2.0",

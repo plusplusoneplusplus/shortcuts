@@ -93,7 +93,7 @@ describe('server shared-runtime boundary', () => {
                         ? [path.join(dir, entry.name)] : []);
         }
         const runtimeLoads: string[] = [];
-        for (const pkg of ['coc', 'forge', 'coc-core', 'coc-api', 'coc-sandboxes', 'coc-native']) {
+        for (const pkg of ['coc', 'forge', 'coc-core', 'coc-api', 'coc-native']) {
             for (const file of files(path.join(packagesRoot, pkg, 'src'))) {
                 const emitted = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
                     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
