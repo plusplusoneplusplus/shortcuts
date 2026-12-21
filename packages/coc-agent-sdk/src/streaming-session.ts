@@ -404,6 +404,13 @@ export class StreamingSession {
                 }
                 break;
             }
+            case 'assistant.idle':
+            case 'session.background_tasks_changed':
+                this.sessionLog.info(
+                    { type: event.type, agentId: event.agentId, waiting: this.turn.waitingForBackgroundTasks, state: this.turn.state },
+                    'Background work event',
+                );
+                break;
             case 'abort':
                 this.sessionLog.debug({ reason: event.data?.reason }, 'Session aborted — settling with partial result');
                 break;
@@ -609,17 +616,25 @@ export class StreamingSession {
                 list.call((this.session.rpc as { tasks: unknown }).tasks),
                 new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), BACKGROUND_TASKS_READ_MS); }),
             ]);
-            if (!result || !Array.isArray(result.tasks)) return;
+            if (!result || !Array.isArray(result.tasks)) {
+                this.sessionLog.info({ timedOut: !result }, 'Agent idle while waiting for background tasks: no task list');
+                return;
+            }
             const running = result.tasks.filter(task => (task as { status?: unknown }).status === 'running');
             const onlyDetachedShells = running.every(task => {
                 const t = task as { type?: unknown; attachmentMode?: unknown };
                 return t.type === 'shell' && t.attachmentMode === 'detached';
             });
+            this.sessionLog.info({
+                running: running.map(task => {
+                    const t = task as { type?: unknown; attachmentMode?: unknown };
+                    return `${String(t.type)}:${String(t.attachmentMode ?? '')}`;
+                }),
+            }, 'Agent idle while waiting for background tasks');
             if (!onlyDetachedShells || !this.turn) return;
-            this.sessionLog.debug({ runningShells: running.length }, 'Agent idle with only detached shells running — settling');
             this.apply(this.turn.onlyDetachedShellsLeft());
         } catch (error) {
-            this.sessionLog.debug({ err: error instanceof Error ? error.message : String(error) }, 'Could not list background tasks');
+            this.sessionLog.info({ err: error instanceof Error ? error.message : String(error) }, 'Could not list background tasks');
         } finally {
             if (timer) clearTimeout(timer);
         }
