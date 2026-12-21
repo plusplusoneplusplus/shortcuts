@@ -18,12 +18,13 @@
  * {@link checkStatusLabel} / {@link checkStatusClass}) — no copy-pasted
  * check-status logic. The count summary is computed via {@link summarizeCheckRows}.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { cn } from '../../../ui/cn';
 import { checkStatusEmoji, checkStatusLabel, checkSummaryBucket, summarizeCheckRows } from '../../pull-requests/PrChecksSummary';
 import { checkStatusClass } from '../../pull-requests/pr-derived-data';
 import type { PrCheckRow } from '../../pull-requests/pr-derived-data';
+import { useDismiss } from '../../../hooks/ui/useDismiss';
 
 /**
  * CI auto-fix controls surfaced in the failed-checks popover (AC-05). Present
@@ -211,31 +212,7 @@ export function ComposerPrChecksPopover({
         // the badge as the list's height changes instead of drifting off the anchor.
     }, [anchorRef, failed.length, allRows?.length, category]);
 
-    // Close on outside click / touch.
-    useEffect(() => {
-        const handler = (e: MouseEvent | TouchEvent) => {
-            const target = e.target as Node | null;
-            if (!target) return;
-            if (popoverRef.current?.contains(target)) return;
-            if (anchorRef.current?.contains(target)) return;
-            onClose();
-        };
-        document.addEventListener('mousedown', handler);
-        document.addEventListener('touchstart', handler);
-        return () => {
-            document.removeEventListener('mousedown', handler);
-            document.removeEventListener('touchstart', handler);
-        };
-    }, [anchorRef, onClose]);
-
-    // Close on Escape.
-    useEffect(() => {
-        const handler = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onClose();
-        };
-        document.addEventListener('keydown', handler);
-        return () => document.removeEventListener('keydown', handler);
-    }, [onClose]);
+    useDismiss(true, [popoverRef, anchorRef], onClose);
 
     const showArchive = Boolean(onOpenArchiveSettings);
     const showAutoFix = Boolean(autoFix);

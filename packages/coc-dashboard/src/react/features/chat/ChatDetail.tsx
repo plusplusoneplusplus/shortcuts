@@ -168,7 +168,10 @@ const CANCELLING_REFRESH_LIMIT = 30;
 /** Waits before reading again when the stored reply is shorter than the one on screen. */
 const STALE_READ_RETRY_MS = [500, 1_500, 4_000];
 
-function chatTaskFromProcess(taskId: string, processId: string, process: AIProcess) {
+type ChatTaskSource = Pick<AIProcess, 'title' | 'customTitle' | 'lastMessagePreview' | 'promptPreview' | 'metadata'>
+    & { status: string; type?: string; payload?: unknown };
+
+function chatTaskFromProcess(taskId: string, processId: string, process: ChatTaskSource) {
     return {
         id: taskId,
         processId,
@@ -1533,7 +1536,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 });
             });
             // Sync queued follow-ups from server state
-            const serverPending = Array.isArray(data?.process?.pendingMessages) ? data.process.pendingMessages : [];
+            const pendingMessages = (data?.process as { pendingMessages?: unknown } | undefined)?.pendingMessages;
+            const serverPending = Array.isArray(pendingMessages) ? pendingMessages : [];
             setPendingQueue(serverPending.map((m: any) => ({
                 id: m.id,
                 content: m.content,

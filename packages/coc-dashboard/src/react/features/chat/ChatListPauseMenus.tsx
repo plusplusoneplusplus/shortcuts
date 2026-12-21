@@ -2,11 +2,12 @@
  * Queue pause UI for the chat list: the pause-duration menu, task-delay section, pause marker rows and insert zones.
  */
 
-import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useState, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useAnchoredPanelPosition } from '../../shared/useAnchoredPanelPosition';
 import { cn } from '../../ui';
 import { formatQuotaTypeLabel, getMostConstrainedProviderQuota, getQuotaPercent, getTightestFiniteQuotaType, providerQuotas, type ProviderQuotaList } from '../../shared/quotaUtils';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 export type QueuePauseOptions = { durationHours?: number; until?: number | string };
 export type PauseMenuScope = 'all' | 'autopilot';
@@ -392,26 +393,7 @@ export function PauseDurationMenu({
     useLayoutEffect(() => {
         panelRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
     }, []);
-    useEffect(() => {
-        const outside = (event: MouseEvent | TouchEvent) => {
-            const target = event.target as Node;
-            if (!anchorRef.current?.contains(target) && !panelRef.current?.contains(target)) onClose();
-        };
-        const escape = (event: KeyboardEvent) => {
-            if (event.key !== 'Escape') return;
-            event.preventDefault();
-            onClose();
-            anchorRef.current?.focus();
-        };
-        document.addEventListener('mousedown', outside);
-        document.addEventListener('touchstart', outside);
-        document.addEventListener('keydown', escape);
-        return () => {
-            document.removeEventListener('mousedown', outside);
-            document.removeEventListener('touchstart', outside);
-            document.removeEventListener('keydown', escape);
-        };
-    }, [anchorRef, onClose]);
+    useDismiss(true, [anchorRef, panelRef], onClose, { returnFocusTo: anchorRef });
     const now = Date.now();
 
     const mostConstrained = getMostConstrainedProviderQuota(quotaData);

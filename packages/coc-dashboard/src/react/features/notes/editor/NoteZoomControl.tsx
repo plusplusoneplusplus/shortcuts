@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { TOOLBAR_BUTTON_CLASS } from '@plusplusoneplusplus/tiptap-react/toolbar';
 import {
     NOTE_ZOOM_DEFAULT,
     NOTE_ZOOM_PRESETS,
     type UseNoteZoomResult,
 } from './useNoteZoom';
+import { useDismiss } from '../../../hooks/ui/useDismiss';
 
 export interface NoteZoomControlProps {
     /** Zoom state from `useNoteZoom`. */
@@ -25,22 +26,7 @@ export function NoteZoomControl({ zoom }: NoteZoomControlProps) {
     const [menuOpen, setMenuOpen] = useState(false);
     const ref = useRef<HTMLDivElement>(null);
 
-    // Close the preset menu on outside click or Escape.
-    useEffect(() => {
-        if (!menuOpen) return;
-        function handleClick(e: MouseEvent) {
-            if (ref.current && !ref.current.contains(e.target as Node)) setMenuOpen(false);
-        }
-        function handleKey(e: KeyboardEvent) {
-            if (e.key === 'Escape') setMenuOpen(false);
-        }
-        document.addEventListener('mousedown', handleClick);
-        document.addEventListener('keydown', handleKey);
-        return () => {
-            document.removeEventListener('mousedown', handleClick);
-            document.removeEventListener('keydown', handleKey);
-        };
-    }, [menuOpen]);
+    useDismiss(menuOpen, [ref], () => setMenuOpen(false));
 
     const btnCls = TOOLBAR_BUTTON_CLASS + ' w-6';
 

@@ -1,5 +1,6 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import { cn } from './cn';
+import { useDismiss } from '../hooks/ui/useDismiss';
 
 export interface FilterItem {
     value: string;
@@ -19,27 +20,7 @@ export function FilterDropdown({ items, excludedValues, onChange, label = 'Filte
     const [open, setOpen] = useState(false);
     const ref = useRef<HTMLDivElement>(null);
 
-    // Close on outside click
-    useEffect(() => {
-        if (!open) return;
-        const handler = (e: MouseEvent) => {
-            if (ref.current && !ref.current.contains(e.target as Node)) {
-                setOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', handler);
-        return () => document.removeEventListener('mousedown', handler);
-    }, [open]);
-
-    // Close on Escape
-    useEffect(() => {
-        if (!open) return;
-        const handler = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setOpen(false);
-        };
-        document.addEventListener('keydown', handler);
-        return () => document.removeEventListener('keydown', handler);
-    }, [open]);
+    useDismiss(open, [ref], () => setOpen(false));
 
     const toggle = useCallback((value: string, item?: FilterItem) => {
         const next = new Set(excludedValues);

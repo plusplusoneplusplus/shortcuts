@@ -9,7 +9,7 @@
  * without rendering the component.
  */
 
-import type { WhisperSummary } from './toolGroupUtils';
+import type { ToolChunk, ToolGroupChunk, WhisperSummary } from './toolGroupUtils';
 import type { WhisperDiffToolCall } from './buildWhisperFileDiff';
 
 export type WhisperHeaderPartKind =
@@ -24,13 +24,6 @@ export interface WhisperHeaderPart {
 export interface WhisperGroupTool {
     toolName: string;
     args?: Record<string, unknown>;
-}
-
-/** Minimal chunk shape needed to walk a group's captured tool calls. */
-export interface WhisperGroupChunkLike {
-    kind: string;
-    toolId?: string;
-    [key: string]: unknown;
 }
 
 /** Duration between two epoch-ms timestamps ('' when either is missing). */
@@ -128,7 +121,7 @@ export function buildWhisperGroupModel(summary: WhisperSummary): WhisperGroupMod
  * `tool` chunks and `tool-group` chunks (via their `toolIds`), preserving order.
  */
 export function collectGroupToolCalls(
-    precedingChunks: readonly WhisperGroupChunkLike[],
+    precedingChunks: readonly (ToolChunk | ToolGroupChunk)[],
     toolById: Map<string, WhisperGroupTool>,
 ): WhisperDiffToolCall[] {
     const calls: WhisperDiffToolCall[] = [];
@@ -136,8 +129,8 @@ export function collectGroupToolCalls(
         if (c.kind === 'tool' && c.toolId) {
             const tool = toolById.get(c.toolId);
             if (tool) calls.push({ toolName: tool.toolName, args: tool.args });
-        } else if (c.kind === 'tool-group' && Array.isArray((c as any).toolIds)) {
-            for (const id of (c as any).toolIds as string[]) {
+        } else if (c.kind === 'tool-group') {
+            for (const id of c.toolIds) {
                 const tool = toolById.get(id);
                 if (tool) calls.push({ toolName: tool.toolName, args: tool.args });
             }

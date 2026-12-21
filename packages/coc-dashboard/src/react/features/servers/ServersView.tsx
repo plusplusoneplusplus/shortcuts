@@ -46,9 +46,11 @@ const RESTART_OPTIMISTIC_MAX_MS = 90_000;
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function inputToPatch(input: RemoteServerInput): RemoteServerPatch {
-    return input.kind === 'url'
-        ? { kind: 'url', label: input.label, url: input.url }
-        : { kind: 'devtunnel', label: input.label, tunnelId: input.tunnelId };
+    switch (input.kind) {
+        case 'url': return { kind: 'url', label: input.label, url: input.url };
+        case 'devtunnel': return { kind: 'devtunnel', label: input.label, tunnelId: input.tunnelId };
+        case 'ssh': return { kind: 'ssh', label: input.label, host: input.host, localPort: input.localPort };
+    }
 }
 
 function supportsReconnect(kind: ServerKind): boolean {
@@ -59,10 +61,7 @@ function getEndpoint(h: UnifiedHealth): string | undefined {
     if (h.isLocal) { return undefined; }
     if (h.effectiveUrl) { return h.effectiveUrl; }
     const srv = h.server;
-    if ('url' in srv && srv.kind === 'url') {
-        return (srv as RemoteServer & { url: string }).url;
-    }
-    return undefined;
+    return 'kind' in srv && srv.kind === 'url' ? srv.url : undefined;
 }
 
 // ─── Icons ────────────────────────────────────────────────────────────────────

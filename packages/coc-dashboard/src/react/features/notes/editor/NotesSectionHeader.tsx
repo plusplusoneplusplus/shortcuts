@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Spinner } from '../../../ui/Spinner';
+import { useDismiss } from '../../../hooks/ui/useDismiss';
 
 /** One entry in a section header's overflow (⋯) menu. */
 export interface NotesSectionHeaderAction {
@@ -60,23 +61,7 @@ export function NotesSectionHeader({
     const menuRef = useRef<HTMLDivElement>(null);
     const hasActions = Boolean(actions && actions.length > 0);
 
-    useEffect(() => {
-        if (!menuOpen) return;
-        function handleClickOutside(e: MouseEvent) {
-            if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-                setMenuOpen(false);
-            }
-        }
-        function handleKeyDown(e: KeyboardEvent) {
-            if (e.key === 'Escape') setMenuOpen(false);
-        }
-        document.addEventListener('mousedown', handleClickOutside);
-        document.addEventListener('keydown', handleKeyDown);
-        return () => {
-            document.removeEventListener('mousedown', handleClickOutside);
-            document.removeEventListener('keydown', handleKeyDown);
-        };
-    }, [menuOpen]);
+    useDismiss(menuOpen, [menuRef], () => setMenuOpen(false));
 
     return (
         <div

@@ -20,12 +20,6 @@
       "@spa/shared": ["src/react/shared/index.ts"]
     }
   },
-  "files": [
-    "src/react/features/canvas/CanvasPanel.tsx",
-    "src/react/features/canvas/KustoView.tsx",
-    "src/react/features/canvas/KustoChart.tsx",
-    "src/react/features/canvas/kustoCreate.ts",
-    "src/react/shared/InteractiveTable.tsx"
-  ],
+  "include": ["src/**/*"],
   "exclude": ["node_modules", "dist"]
 }

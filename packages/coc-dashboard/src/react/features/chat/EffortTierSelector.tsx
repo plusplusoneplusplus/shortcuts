@@ -25,6 +25,7 @@ import { useAnchoredPanelPosition } from '../../shared/useAnchoredPanelPosition'
 import { HoverTip, useHoverTip } from '../../ui/HoverTip';
 import type { EffortTierKey, LocalEffortTiersMap } from '../../hooks/useProviderEffortTiers';
 import type { ModelInfo } from '../../hooks/useModels';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 /** Exact model + reasoning effort chosen instead of a tier. `null` effort = Auto. */
 export interface CustomModelEffort {
@@ -172,18 +173,12 @@ export function EffortTierSelector({
         if (!open) setView('tiers');
     }, [open]);
 
+    useDismiss(open, [containerRef, menuRef], () => setOpen(false));
     useEffect(() => {
         if (!open) return;
         const selected = menuRef.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]:not(:disabled)');
         const first = menuRef.current?.querySelector<HTMLButtonElement>('[role="option"]:not(:disabled), [data-testid="effort-tier-configure"]:not(:disabled)');
         (selected ?? first)?.focus();
-        function handleClick(e: MouseEvent) {
-            if (containerRef.current && !containerRef.current.contains(e.target as Node) && !menuRef.current?.contains(e.target as Node)) {
-                setOpen(false);
-            }
-        }
-        document.addEventListener('mousedown', handleClick);
-        return () => document.removeEventListener('mousedown', handleClick);
     }, [open]);
 
     const activeCustom = custom && !autoProviderMode ? custom : null;
