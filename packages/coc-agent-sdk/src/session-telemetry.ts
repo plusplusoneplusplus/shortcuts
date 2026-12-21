@@ -1,12 +1,12 @@
 /**
- * SessionTelemetry — token usage accumulation and tool-call tracking.
+ * SessionTelemetry — tool-call tracking for a Copilot run.
  *
- * Pure data accumulator. No async, no I/O, no timers.
+ * Pure data accumulator. No async, no I/O, no timers. Usage and reply text
+ * are summed by the native Copilot turn (`createCopilotTurn`).
  */
 
 import type { ToolCall } from './tool-call';
-import type { TokenUsage, ToolEvent } from './types';
-import type { MidTurnTokenUsage } from './mid-turn-usage';
+import type { ToolEvent } from './types';
 import { tryConvertImageFileToDataUrl } from './image-converter';
 import { serializeToolResultWithImages } from '@plusplusoneplusplus/coc-native';
 import type { CapturedToolExecutionResult } from './tool-result-images';
@@ -26,101 +26,12 @@ export interface ActiveToolCall {
 // ============================================================================
 
 export class SessionTelemetry {
-    // ── Token usage accumulators ─────────────────────────────────────────────
-    private usageInputTokens = 0;
-    private usageOutputTokens = 0;
-    private usageCacheReadTokens = 0;
-    private usageCacheWriteTokens = 0;
-    private usageCost: number | undefined;
-    private usageDuration: number | undefined;
-    private usageTurnCount = 0;
-    private usageTokenLimit: number | undefined;
-    private usageCurrentTokens: number | undefined;
-    private usageSystemTokens: number | undefined;
-    private usageToolDefinitionsTokens: number | undefined;
-    private usageConversationTokens: number | undefined;
-
     // ── Tool call tracking ──────────────────────────────────────────────────
     readonly activeToolCalls = new Map<string, ActiveToolCall>();
     readonly toolCallsMap: Map<string, ToolCall>;
 
-    // ── Response accumulation ───────────────────────────────────────────────
-    response = '';
-    readonly allMessages: string[] = [];
-    turnCount = 0;
-
     constructor(toolCallsMap?: Map<string, ToolCall>) {
         this.toolCallsMap = toolCallsMap ?? new Map<string, ToolCall>();
-    }
-
-    // ── Token usage ─────────────────────────────────────────────────────────
-
-    recordUsage(data: {
-        inputTokens?: number;
-        outputTokens?: number;
-        cacheReadTokens?: number;
-        cacheWriteTokens?: number;
-        cost?: number;
-        duration?: number;
-    }): void {
-        this.usageTurnCount++;
-        this.usageInputTokens      += data.inputTokens      ?? 0;
-        this.usageOutputTokens     += data.outputTokens     ?? 0;
-        this.usageCacheReadTokens  += data.cacheReadTokens  ?? 0;
-        this.usageCacheWriteTokens += data.cacheWriteTokens ?? 0;
-        if (data.cost != null)     { this.usageCost     = (this.usageCost     ?? 0) + data.cost; }
-        if (data.duration != null) { this.usageDuration = (this.usageDuration ?? 0) + data.duration; }
-    }
-
-    recordUsageInfo(data: {
-        tokenLimit?: number;
-        currentTokens?: number;
-        systemTokens?: number;
-        toolDefinitionsTokens?: number;
-        conversationTokens?: number;
-    }): void {
-        if (data.tokenLimit    != null) { this.usageTokenLimit    = data.tokenLimit; }
-        if (data.currentTokens != null) { this.usageCurrentTokens = data.currentTokens; }
-        if (data.systemTokens           != null) { this.usageSystemTokens           = data.systemTokens; }
-        if (data.toolDefinitionsTokens  != null) { this.usageToolDefinitionsTokens  = data.toolDefinitionsTokens; }
-        if (data.conversationTokens     != null) { this.usageConversationTokens     = data.conversationTokens; }
-    }
-
-    /**
-     * The context-window fields alone, for mid-turn reporting.
-     *
-     * Unlike {@link buildTokenUsage} this does not require an `assistant.usage`
-     * event to have landed first: `session.usage_info` routinely arrives before
-     * the turn's first usage event, and that early snapshot is exactly the one
-     * that makes the meter move on the opening turn of a conversation.
-     */
-    buildContextUsageSnapshot(): MidTurnTokenUsage {
-        return {
-            ...(this.usageTokenLimit            != null ? { tokenLimit:            this.usageTokenLimit }            : {}),
-            ...(this.usageCurrentTokens         != null ? { currentTokens:         this.usageCurrentTokens }         : {}),
-            ...(this.usageSystemTokens          != null ? { systemTokens:          this.usageSystemTokens }          : {}),
-            ...(this.usageToolDefinitionsTokens != null ? { toolDefinitionsTokens: this.usageToolDefinitionsTokens } : {}),
-            ...(this.usageConversationTokens    != null ? { conversationTokens:    this.usageConversationTokens }    : {}),
-        };
-    }
-
-    buildTokenUsage(): TokenUsage | undefined {
-        if (this.usageTurnCount === 0) { return undefined; }
-        return {
-            inputTokens: this.usageInputTokens,
-            outputTokens: this.usageOutputTokens,
-            cacheReadTokens: this.usageCacheReadTokens,
-            cacheWriteTokens: this.usageCacheWriteTokens,
-            totalTokens: this.usageInputTokens + this.usageOutputTokens,
-            cost: this.usageCost,
-            duration: this.usageDuration,
-            turnCount: this.usageTurnCount,
-            tokenLimit: this.usageTokenLimit,
-            currentTokens: this.usageCurrentTokens,
-            ...(this.usageSystemTokens          != null ? { systemTokens:           this.usageSystemTokens }          : {}),
-            ...(this.usageToolDefinitionsTokens != null ? { toolDefinitionsTokens:  this.usageToolDefinitionsTokens } : {}),
-            ...(this.usageConversationTokens    != null ? { conversationTokens:     this.usageConversationTokens }    : {}),
-        };
     }
 
     // ── Tool call tracking ──────────────────────────────────────────────────

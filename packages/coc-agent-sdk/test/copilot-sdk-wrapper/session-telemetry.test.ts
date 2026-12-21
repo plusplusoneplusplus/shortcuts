@@ -1,93 +1,9 @@
 /**
- * Verifies token usage accumulation, tool-call tracking, and response handling.
+ * Verifies tool-call tracking.
  */
 
 import { describe, it, expect } from 'vitest';
 import { SessionTelemetry } from '../../src/session-telemetry';
-
-describe('SessionTelemetry — token usage', () => {
-    it('returns undefined token usage when no usage recorded', () => {
-        const t = new SessionTelemetry();
-        expect(t.buildTokenUsage()).toBeUndefined();
-    });
-
-    it('accumulates token usage across multiple calls', () => {
-        const t = new SessionTelemetry();
-        t.recordUsage({ inputTokens: 10, outputTokens: 20, cacheReadTokens: 5, cacheWriteTokens: 2 });
-        t.recordUsage({ inputTokens: 8, outputTokens: 15 });
-
-        const usage = t.buildTokenUsage();
-        expect(usage).toBeDefined();
-        expect(usage!.inputTokens).toBe(18);
-        expect(usage!.outputTokens).toBe(35);
-        expect(usage!.cacheReadTokens).toBe(5);
-        expect(usage!.cacheWriteTokens).toBe(2);
-        expect(usage!.totalTokens).toBe(53);
-        expect(usage!.turnCount).toBe(2);
-    });
-
-    it('accumulates cost and duration when provided', () => {
-        const t = new SessionTelemetry();
-        t.recordUsage({ inputTokens: 10, outputTokens: 20, cost: 0.01, duration: 100 });
-        t.recordUsage({ inputTokens: 5, outputTokens: 10, cost: 0.005, duration: 50 });
-
-        const usage = t.buildTokenUsage();
-        expect(usage!.cost).toBeCloseTo(0.015);
-        expect(usage!.duration).toBe(150);
-    });
-
-    it('records usage info (token limit and current tokens)', () => {
-        const t = new SessionTelemetry();
-        t.recordUsage({ inputTokens: 1, outputTokens: 1 });
-        t.recordUsageInfo({ tokenLimit: 10000, currentTokens: 500 });
-
-        const usage = t.buildTokenUsage();
-        expect(usage!.tokenLimit).toBe(10000);
-        expect(usage!.currentTokens).toBe(500);
-    });
-
-    it('records usage info breakdown (system, tool, conversation tokens)', () => {
-        const t = new SessionTelemetry();
-        t.recordUsage({ inputTokens: 1, outputTokens: 1 });
-        t.recordUsageInfo({
-            tokenLimit: 200000,
-            currentTokens: 70000,
-            systemTokens: 12400,
-            toolDefinitionsTokens: 8100,
-            conversationTokens: 47200,
-        });
-
-        const usage = t.buildTokenUsage();
-        expect(usage!.tokenLimit).toBe(200000);
-        expect(usage!.currentTokens).toBe(70000);
-        expect(usage!.systemTokens).toBe(12400);
-        expect(usage!.toolDefinitionsTokens).toBe(8100);
-        expect(usage!.conversationTokens).toBe(47200);
-    });
-
-    it('omits breakdown fields when not provided', () => {
-        const t = new SessionTelemetry();
-        t.recordUsage({ inputTokens: 1, outputTokens: 1 });
-        t.recordUsageInfo({ tokenLimit: 100000, currentTokens: 5000 });
-
-        const usage = t.buildTokenUsage();
-        expect(usage!.systemTokens).toBeUndefined();
-        expect(usage!.toolDefinitionsTokens).toBeUndefined();
-        expect(usage!.conversationTokens).toBeUndefined();
-    });
-
-    it('keeps last seen breakdown values across multiple recordUsageInfo calls', () => {
-        const t = new SessionTelemetry();
-        t.recordUsage({ inputTokens: 1, outputTokens: 1 });
-        t.recordUsageInfo({ tokenLimit: 100000, systemTokens: 5000 });
-        t.recordUsageInfo({ currentTokens: 20000, toolDefinitionsTokens: 3000 });
-
-        const usage = t.buildTokenUsage();
-        expect(usage!.systemTokens).toBe(5000);
-        expect(usage!.toolDefinitionsTokens).toBe(3000);
-        expect(usage!.conversationTokens).toBeUndefined();
-    });
-});
 
 describe('SessionTelemetry — tool call tracking', () => {
     it('records tool start and creates a ToolCall entry', () => {

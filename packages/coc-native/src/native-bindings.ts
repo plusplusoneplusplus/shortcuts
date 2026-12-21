@@ -338,6 +338,39 @@ export declare class NativeCopilotHttp {
   cleanup(): void
 }
 
+/** One Copilot run (one `session.send` plus the steers sent into it). */
+export declare class NativeCopilotTurn {
+  /**
+   * `streams`: the caller streams reply text, so a message that arrived
+   * without deltas is streamed whole.
+   */
+  constructor(streams: boolean)
+  /**
+   * `Streaming` until the first settle or failure, then `Settled` or
+   * `Cancelled`.
+   */
+  get state(): 'Streaming' | 'Settled' | 'Cancelled'
+  /** A provider-run compaction is in flight. */
+  get compactionPending(): boolean
+  /** Background tasks started and `session.idle` has not arrived since. */
+  get waitingForBackgroundTasks(): boolean
+  /** `assistant.turn_end` events seen so far. */
+  get turnCount(): number
+  /**
+   * One session event as JSON text. `now` is `Date.now()`, used only to
+   * name a compaction that carries no id.
+   */
+  push(eventJson: string, now: number): Array<CopilotTurnOutput>
+  /** About to send a steer: false once the run stopped streaming. */
+  steerStarted(): boolean
+  /** The steer's send failed. */
+  steerFailed(): Array<CopilotTurnOutput>
+  /** The turn-end grace timer fired. */
+  graceFired(): Array<CopilotTurnOutput>
+  /** The run failed outside the event stream (send error, timeout). */
+  fail(message: string): Array<CopilotTurnOutput>
+}
+
 export declare class NativeDatabaseHandle {
   constructor(path: string, options?: NativeDatabaseOptions | undefined | null)
   exec(sql: string): void
@@ -1632,6 +1665,34 @@ export declare function continuePage(offset: number, returned: number, hasMore: 
 
 /** The built-in model bindings, as JSON. */
 export declare function copilotHttpDefaultBindings(): string
+
+/**
+ * One thing to do, in order. `kind` names it; the other fields are set as
+ * each kind lists:
+ * - `chunk`: `text`.
+ * - `activity`, `startGrace`, `cancelGrace`, `backgroundTasks`, `readTodos`.
+ * - `toolStart`: `id?`, `name?` (bare for CoC's tools), `parentId?`,
+ *   `json?` (`data.arguments` as JSON text).
+ * - `toolComplete`: `id?`, `success`, `json?` (`data.result` as JSON text),
+ *   `error?`, `parentId?`.
+ * - `toolProgress`: `id`, `text?` (the progress message).
+ * - `compaction`: `json` (a `ProviderCompactionEvent`).
+ * - `contextUsage`: `json` (a `MidTurnTokenUsage`).
+ * - `settle`: `text` (the response), `json?` (`TokenUsage`), `turnCount`,
+ *   `id?` (the first `user.message` event id).
+ * - `fail`: `error`.
+ */
+export interface CopilotTurnOutput {
+  kind: 'chunk' | 'activity' | 'startGrace' | 'cancelGrace' | 'toolStart' | 'toolComplete' | 'toolProgress' | 'compaction' | 'contextUsage' | 'backgroundTasks' | 'readTodos' | 'settle' | 'fail'
+  text?: string
+  id?: string
+  name?: string
+  parentId?: string
+  json?: string
+  success?: boolean
+  error?: string
+  turnCount?: number
+}
 
 export declare function createAnchorData(content: string, startLine: number, endLine: number, startColumn: number, endColumn: number, options?: AnchorMatchConfig | undefined | null): BaseAnchorData
 
