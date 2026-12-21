@@ -63,7 +63,7 @@ describe('BrowserSiteInfoButton popover', () => {
         await screen.findByRole('dialog');
         const elsewhere = screen.getByLabelText('Elsewhere');
         elsewhere.focus();
-        fireEvent.pointerDown(elsewhere);
+        fireEvent.mouseDown(elsewhere);
         expect(screen.queryByRole('dialog')).toBeNull();
         expect(document.activeElement).toBe(elsewhere);
         fireEvent.click(trigger());

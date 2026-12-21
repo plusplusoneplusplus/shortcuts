@@ -154,7 +154,7 @@ describe('BranchService through the addon', () => {
             checked++;
         }
         expect(checked).toBe(158);
-    });
+    }, 180_000); // ~200 git spawns; Windows runners take about a minute.
 
     it('layers the registered network credentials onto network commands only', async () => {
         const trace = join(base, 'trace.log');

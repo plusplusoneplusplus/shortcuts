@@ -160,13 +160,6 @@ jobs:
       - name: Build messaging consumers
         run: npm run build -w packages/coc-api
 
-      # coc reaches coc-sandboxes through a vitest alias to src/, so its own
-      # typecheck and suite run here. It builds on forge.
-      - name: Build and test coc-sandboxes
-        run: |
-          npm run build -w packages/coc-sandboxes
-          npm run test:run -w packages/coc-sandboxes
-
       - name: Run coc-shared tests
         run: npm run test:run -w packages/coc-shared
 

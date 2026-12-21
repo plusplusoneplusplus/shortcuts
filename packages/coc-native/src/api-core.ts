@@ -177,8 +177,9 @@ export type PrepareSlotCounts = Bindings.NativePrepareSlots;
 export type PrepareSlotStep = Bindings.NativePrepareSlotStep;
 
 /**
- * The sandbox manager's capacity decisions (the shape of coc-sandboxes'
- * `SandboxCapacityRules`), proved in coc-api-core: a sandbox starts only below
+ * The sandbox manager's capacity decisions, proved in coc-api-core (CoC's
+ * `SandboxManager` takes its preparation slots here; admission and the disk
+ * check go through `sandbox_manager`): a sandbox starts only below
  * the server cap and every requested repo's cap; never more preparations
  * than the cap run, and a freed slot goes to a waiter whenever there is one;
  * a checkout is admitted only when it leaves the reserve free.

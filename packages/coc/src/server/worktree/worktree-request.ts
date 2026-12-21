@@ -16,7 +16,7 @@
  */
 
 import type { WorktreeExecutionRequest } from '@plusplusoneplusplus/coc-shared/coc';
-import { baseRefError } from '@plusplusoneplusplus/coc-sandboxes';
+import { sandboxBaseRefError as baseRefError } from '@plusplusoneplusplus/coc-native';
 
 export type { WorktreeExecutionRequest };
 

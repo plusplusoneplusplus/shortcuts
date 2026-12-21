@@ -12,7 +12,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
-import { parseSandboxRepoUrl, repoKey } from '@plusplusoneplusplus/coc-sandboxes';
+import { sandboxParseRepoUrl as parseSandboxRepoUrl, sandboxRepoKeyOf as repoKey } from '@plusplusoneplusplus/coc-native';
 
 const ENVIRONMENTS_FILE = 'environments.json';
 const SECRETS_FILE = 'environments-secrets.json';

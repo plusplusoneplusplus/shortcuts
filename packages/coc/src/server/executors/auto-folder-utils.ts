@@ -1,11 +1,11 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { AutoFolderContext } from '@plusplusoneplusplus/forge';
 import type { ChatMode } from '../tasks/task-types';
 import { normalizeChatMode } from '../tasks/task-types';
 import { getNotesRoot } from '../notes/notes-paths';
 import { resolveTaskRoot } from '../tasks/task-root-resolver';
+import type { AutoFolderContext } from '@plusplusoneplusplus/coc-native';
 
 /**
  * Returns true when a directory name is a valid task folder - i.e. it is

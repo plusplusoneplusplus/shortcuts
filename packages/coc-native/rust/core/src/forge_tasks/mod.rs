@@ -1,16 +1,20 @@
-//! Pure text logic behind forge's `src/tasks`: task file names, the AI prompts
-//! for plan generation, discovery prompt and reply parsing, and the candidate
-//! paths in a "created ..." reply. YAML frontmatter, the scanner, task
-//! operations and every fs read stay in TypeScript. Paths arrive already
-//! converted to forward slashes by the caller.
+//! Forge's `src/tasks` behind the Tasks panel and plan generation: task file
+//! names, the task tree scan (`scan`), the feature folder reads for
+//! from-feature prompts (`feature`) and the AI prompts for plan generation.
+//! YAML stays with the caller: the scan hands back each task's frontmatter
+//! text and the feature reads hand back `related.yaml` as text. Prompt paths
+//! arrive already converted to forward slashes by the caller.
 
-use std::sync::LazyLock;
+mod feature;
+mod scan;
 
-use regress::Regex;
-use serde_json::{Map, Value};
+pub use feature::{read_feature_folder, FeatureFolderFiles, FeatureReadError};
+pub use scan::{
+    frontmatter_of, group_documents, is_context_file, read_frontmatter, scan_archive_folder,
+    scan_documents, scan_task_hierarchy, ScannedTaskDocument, ScannedTaskFolder, ScannedTaskGroup,
+};
 
-use crate::forge_utils::{is_js_whitespace, js_trim};
-
+use crate::forge_utils::js_trim;
 const SAVED_PLAN_LINK_RULE: &str = "- When linking a saved plan in your reply, use its exact absolute file path as the Markdown link destination. Do NOT rewrite it as a repository-relative path or add ../ segments. Use forward slashes and angle brackets: `[plan](<FULL_PATH>)` (replace FULL_PATH with the saved file path).";
 const MAX_CONTENT_LENGTH: usize = 2000;
 
@@ -61,29 +65,6 @@ pub fn parse_file_name(file_name: &str) -> (String, Option<String>) {
         }
     }
     (without_md.to_string(), None)
-}
-
-/// Invalid file name characters and whitespace to single hyphens, no edge hyphens.
-pub fn sanitize_file_name(name: &str) -> String {
-    // Each run of invalid characters, hyphens and whitespace becomes one hyphen.
-    let mut out = String::new();
-    let mut in_run = false;
-    for c in name.chars() {
-        let separator = matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' | '-')
-            || is_js_whitespace(c);
-        if separator {
-            if !in_run {
-                out.push('-');
-            }
-            in_run = true;
-        } else {
-            out.push(c);
-            in_run = false;
-        }
-    }
-    let out = out.strip_prefix('-').unwrap_or(&out);
-    let out = out.strip_suffix('-').unwrap_or(out);
-    out.to_string()
 }
 
 fn truncated(text: &str) -> String {
@@ -268,153 +249,4 @@ pub fn build_plan_generation_system_prompt(
         ),
     };
     format!("You are a plan generator. Your sole responsibility is to produce a .plan.md file(s).\n\n## Output Rules\n{location}\n- File names MUST be kebab-case and end with `.plan.md` (e.g. `oauth2-authentication.plan.md`).\n- You MUST NOT implement the plan. Only create the plan document.\n- Do NOT save files to your session state or any directory other than the specified target.\n\n## Plan Document Structure\nThe plan file should include:\n- A clear title (H1)\n- Problem statement and proposed approach\n- Acceptance criteria\n- Subtasks broken into actionable items\n- Notes or open questions (if any)")
-}
-
-/// A model reply with its markdown code fence removed.
-pub fn clean_ai_response(response: &str) -> String {
-    let mut cleaned = js_trim(response);
-    if let Some(rest) = cleaned.strip_prefix("```markdown") {
-        cleaned = rest;
-    } else if let Some(rest) = cleaned.strip_prefix("```md") {
-        cleaned = rest;
-    } else if let Some(rest) = cleaned.strip_prefix("```") {
-        cleaned = rest;
-    }
-    if let Some(rest) = cleaned.strip_suffix("```") {
-        cleaned = rest;
-    }
-    js_trim(cleaned).to_string()
-}
-
-fn escape_regex(text: &str) -> String {
-    let mut out = String::new();
-    for c in text.chars() {
-        if ".*+?^${}()|[]\\".contains(c) {
-            out.push('\\');
-        }
-        out.push(c);
-    }
-    out
-}
-
-static CREATED_VERB: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::with_flags(
-        r#"(?:created|wrote|saved|generated)[^`\n]*?((?:[A-Za-z]:)?[/\\][^\s`"']+\.md)"#,
-        "gi",
-    )
-    .expect("valid regex")
-});
-static BACKTICKED: LazyLock<Regex> =
-    LazyLock::new(|| Regex::with_flags(r"`([^`]+\.md)`", "g").expect("valid regex"));
-
-/// Markdown paths named in a reply, in the order the old TS tried them: after a
-/// create verb, in backticks, then anything under `target_folder`.
-pub fn created_file_candidates(response: &str, target_folder: &str) -> Vec<String> {
-    let in_folder =
-        Regex::with_flags(&format!(r#"({}[^\s`"']+\.md)"#, escape_regex(target_folder)), "gi");
-    let mut candidates = Vec::new();
-    let patterns = [Some(&*CREATED_VERB), Some(&*BACKTICKED), in_folder.as_ref().ok()];
-    for pattern in patterns.into_iter().flatten() {
-        for found in pattern.find_iter(response) {
-            if let Some(range) = found.group(1) {
-                candidates.push(response[range].to_string());
-            }
-        }
-    }
-    candidates
-}
-
-/// Items from an AI discovery reply as JSON text; `[]` when it does not parse.
-pub fn parse_discovery_response(response: &str) -> String {
-    let parsed = (|| {
-        let mut cleaned = js_trim(response);
-        if let Some(rest) = cleaned.strip_prefix("```json") {
-            cleaned = rest;
-        } else if let Some(rest) = cleaned.strip_prefix("```") {
-            cleaned = rest;
-        }
-        if let Some(rest) = cleaned.strip_suffix("```") {
-            cleaned = rest;
-        }
-        let value: Value = serde_json::from_str(js_trim(cleaned)).ok()?;
-        let Value::Array(items) = value else { return None };
-        let kept: Vec<Value> = items
-            .into_iter()
-            .filter_map(|item| {
-                let object = item.as_object()?;
-                let name = object.get("name").filter(|n| n.is_string())?;
-                let kind = object.get("type")?.as_str()?;
-                if kind != "file" && kind != "commit" {
-                    return None;
-                }
-                let present = |key: &str| object.get(key).filter(|v| !v.is_null()).cloned();
-                let mut out = Map::new();
-                out.insert("name".into(), name.clone());
-                if let Some(path) = present("path") {
-                    out.insert("path".into(), path);
-                }
-                out.insert("type".into(), Value::String(kind.to_string()));
-                out.insert(
-                    "category".into(),
-                    present("category").unwrap_or_else(|| {
-                        Value::String(if kind == "commit" { "commit" } else { "source" }.into())
-                    }),
-                );
-                let relevance = object
-                    .get("relevance")
-                    .filter(|v| v.is_number())
-                    .cloned()
-                    .unwrap_or_else(|| Value::from(50));
-                out.insert("relevance".into(), relevance);
-                out.insert(
-                    "reason".into(),
-                    present("reason").unwrap_or_else(|| Value::String(String::new())),
-                );
-                if let Some(hash) = present("hash") {
-                    out.insert("hash".into(), hash);
-                }
-                Some(Value::Object(out))
-            })
-            .collect();
-        Some(Value::Array(kept))
-    })();
-    parsed.unwrap_or_else(|| Value::Array(Vec::new())).to_string()
-}
-
-pub struct DiscoveryScope {
-    pub include_source_files: bool,
-    pub include_docs: bool,
-    pub include_config_files: bool,
-    pub include_git_history: bool,
-    pub max_commits: String,
-}
-
-/// `max_commits` arrives already rendered the way JS template strings print a number.
-pub fn build_discovery_prompt(
-    feature_description: &str,
-    keywords: &[String],
-    scope: &DiscoveryScope,
-    workspace_root: &str,
-) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    if scope.include_source_files {
-        parts.push("source code files".into());
-    }
-    if scope.include_docs {
-        parts.push("documentation files".into());
-    }
-    if scope.include_config_files {
-        parts.push("configuration files".into());
-    }
-    if scope.include_git_history {
-        parts.push(format!("recent git commits (up to {})", scope.max_commits));
-    }
-    let keywords_section = if keywords.is_empty() {
-        String::new()
-    } else {
-        format!("\nKeywords to guide the search: {}", keywords.join(", "))
-    };
-    let scope_text =
-        if parts.is_empty() { "source code files".to_string() } else { parts.join(", ") };
-    format!("Discover files and commits related to this feature in the workspace at \"{workspace_root}\".\n\nFeature description: {feature_description}{keywords_section}\n\nSearch scope: {scope_text}\n\nFor each related item found, return a JSON array with objects containing:\n- \"name\": display name\n- \"path\": file path relative to workspace root (for files) or null (for commits)\n- \"type\": \"file\" or \"commit\"\n- \"category\": one of \"source\", \"test\", \"doc\", \"config\", \"commit\"\n- \"relevance\": 0-100 score\n- \"reason\": one-sentence explanation of relevance\n- \"hash\": commit hash (for commits only, null for files)\n\nReturn ONLY the JSON array, no other text.")
 }

@@ -330,7 +330,7 @@ describe('ExplorerTabStrip', () => {
             renderStrip(tabs, tabs[0].id);
 
             openMenu(tabs[0]);
-            fireEvent.keyDown(window, { key: 'Escape' });
+            fireEvent.keyDown(document.body, { key: 'Escape' });
             expect(screen.queryByTestId('explorer-tab-menu')).toBeNull();
 
             openMenu(tabs[0]);
