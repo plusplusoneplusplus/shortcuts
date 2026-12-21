@@ -187,8 +187,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     getDefaultChatStyle: () => 'default',
     DASHBOARD_CONFIG_UPDATED_EVENT: 'dashboard-config-updated',
     isSessionContextAttachmentsEnabled: () => mockConfig.sessionContextAttachmentsEnabled,
-    getPrewarmDebounceMs: () => 500,
-    getWarmClientTtlMs: () => 300000,
 }));
 
 vi.mock('../../../../src/react/hooks/useAgentProviders', () => ({

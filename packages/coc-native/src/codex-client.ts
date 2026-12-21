@@ -126,7 +126,7 @@ export class CodexAppServerClient {
         this.native = new NativeCodexClient(options.idleClose === true);
     }
 
-    /** Start the process now (prewarm). */
+    /** Start the process now. */
     async connect(): Promise<void> {
         await this.native.connect(spawnOptions(this.resolveSpawn())).catch((error: Error) => {
             throw turnError(error.message);

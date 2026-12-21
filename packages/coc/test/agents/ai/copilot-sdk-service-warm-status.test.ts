@@ -1,10 +1,6 @@
 /**
- * CopilotSDKService.prewarm() — warm-client prewarming (AC-04).
- *
- * Verifies prewarm warms the client process WITHOUT creating a session, is
- * idempotent (repeated calls don't duplicate the client), reuses the prewarmed
- * process on the next send, no-ops while a turn is active, no-ops when the SDK
- * is unavailable, and no-ops entirely when warming is disabled (TTL <= 0).
+ * CopilotSDKService warm-client status: the snapshot read (`getWarmStatus`), the
+ * pushed transitions (`onWarmStatusChange`), `evictWarm`, and TTL <= 0.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -50,124 +46,6 @@ function warmSend(service: CopilotSDKService, overrides?: Record<string, unknown
 }
 
 // ============================================================================
-// Warming enabled (default TTL)
-// ============================================================================
-
-describe('CopilotSDKService.prewarm — warms without a session (AC-04)', () => {
-    let service: CopilotSDKService;
-
-    beforeEach(() => {
-        resetCopilotSDKService();
-        service = CopilotSDKService.getInstance();
-        vi.clearAllMocks();
-    });
-
-    afterEach(() => {
-        service.dispose();
-        resetCopilotSDKService();
-        resetSDKLogger();
-    });
-
-    function wireMock() {
-        const mod = createMockSDKModule(() => createMockSession());
-        createSdkClientMock.mockImplementation((opts: any) => new mod.MockCopilotClient(opts));
-        (service as any).availabilityCache = { available: true, sdkPath: '/fake/sdk' };
-        return mod;
-    }
-
-    it('warms the client once and parks it, creating no session', async () => {
-        const { mockClient } = wireMock();
-
-        await service.prewarm({ warmKey: PROCESS_A, workingDirectory: WD });
-
-        // The client process is created and started, but NO session is created.
-        expect(createSdkClientMock).toHaveBeenCalledTimes(1);
-        expect(mockClient.start).toHaveBeenCalledTimes(1);
-        expect(mockClient.createSession).not.toHaveBeenCalled();
-        // Parked and ready for reuse.
-        expect((service as any).warmRegistry.isWarm(KEY)).toBe(true);
-        expect((service as any).warmRegistry.size()).toBe(1);
-    });
-
-    it('is idempotent — repeated prewarms do not duplicate the client', async () => {
-        wireMock();
-
-        await service.prewarm({ warmKey: PROCESS_A, workingDirectory: WD });
-        await service.prewarm({ warmKey: PROCESS_A, workingDirectory: WD });
-        await service.prewarm({ warmKey: PROCESS_A, workingDirectory: WD });
-
-        expect(createSdkClientMock).toHaveBeenCalledTimes(1);
-        expect((service as any).warmRegistry.size()).toBe(1);
-    });
-
-    it('reuses the prewarmed client on the next send (no second cold-start)', async () => {
-        const { mockClient } = wireMock();
-
-        await service.prewarm({ warmKey: PROCESS_A, workingDirectory: WD });
-        const result = await warmSend(service);
-
-        expect(result.success).toBe(true);
-        // Still one client created/started across prewarm + send…
-        expect(createSdkClientMock).toHaveBeenCalledTimes(1);
-        expect(mockClient.start).toHaveBeenCalledTimes(1);
-        // …and the send created exactly one session on the warm client.
-        expect(mockClient.createSession).toHaveBeenCalledTimes(1);
-        expect(mockClient.stop).not.toHaveBeenCalled();
-    });
-
-    it('concurrent prewarm and send create exactly one client (mid-warm reuse)', async () => {
-        const { mockClient } = wireMock();
-
-        // Fire both without awaiting between them — whichever reaches the
-        // registry first, the other attaches to the same warm client.
-        const [, sendResult] = await Promise.all([
-            service.prewarm({ warmKey: PROCESS_A, workingDirectory: WD }),
-            warmSend(service),
-        ]);
-
-        expect(sendResult.success).toBe(true);
-        expect(createSdkClientMock).toHaveBeenCalledTimes(1);
-        expect(mockClient.createSession).toHaveBeenCalledTimes(1);
-    });
-
-    it('prewarming one process does not warm another process in the same cwd', async () => {
-        wireMock();
-
-        await service.prewarm({ warmKey: PROCESS_A, workingDirectory: WD });
-
-        expect((service as any).warmRegistry.isWarm(KEY)).toBe(true);
-        expect((service as any).warmRegistry.isWarm(KEY_B)).toBe(false);
-    });
-
-    it('no-ops while a turn is active on the same key', async () => {
-        wireMock();
-
-        // Launch a turn; acquire increments activeCount synchronously, so the
-        // registry is active before prewarm runs.
-        const sendP = warmSend(service);
-        expect((service as any).warmRegistry.isActive(KEY)).toBe(true);
-
-        await service.prewarm({ warmKey: PROCESS_A, workingDirectory: WD });
-
-        // Prewarm must not spawn a second client while a turn holds the key.
-        expect(createSdkClientMock).toHaveBeenCalledTimes(1);
-
-        await sendP;
-    });
-
-    it('no-ops when the SDK is unavailable (no client spawned)', async () => {
-        const mod = createMockSDKModule(() => createMockSession());
-        createSdkClientMock.mockImplementation((opts: any) => new mod.MockCopilotClient(opts));
-        (service as any).availabilityCache = { available: false, error: 'SDK missing' };
-
-        await service.prewarm({ warmKey: PROCESS_A, workingDirectory: WD });
-
-        expect(createSdkClientMock).not.toHaveBeenCalled();
-        expect((service as any).warmRegistry.size()).toBe(0);
-    });
-});
-
-// ============================================================================
 // onWarmStatusChange — registry transitions reach external subscribers (AC-01b)
 // ============================================================================
 
@@ -193,16 +71,6 @@ describe('CopilotSDKService.onWarmStatusChange — bridges registry transitions 
         return mod;
     }
 
-    it('delivers warming→warm for the conversation key on prewarm', async () => {
-        wireMock();
-        const seen: Array<[string, string]> = [];
-        service.onWarmStatusChange((key, status) => seen.push([key, status]));
-
-        await service.prewarm({ warmKey: PROCESS_A, workingDirectory: WD });
-
-        expect(seen).toEqual([[KEY, 'warming'], [KEY, 'warm']]);
-    });
-
     it('delivers active→warm across a warm-eligible send', async () => {
         wireMock();
         const seen: Array<[string, string]> = [];
@@ -219,11 +87,11 @@ describe('CopilotSDKService.onWarmStatusChange — bridges registry transitions 
         const seen: Array<[string, string]> = [];
         const unsub = service.onWarmStatusChange((key, status) => seen.push([key, status]));
 
-        await service.prewarm({ warmKey: PROCESS_A, workingDirectory: WD }); // warming, warm
+        await warmSend(service); // active, warm
         unsub();
         await (service as any).warmRegistry.evict(KEY); // cold — not delivered
 
-        expect(seen).toEqual([[KEY, 'warming'], [KEY, 'warm']]);
+        expect(seen).toEqual([[KEY, 'active'], [KEY, 'warm']]);
     });
 });
 
@@ -255,24 +123,18 @@ describe('CopilotSDKService.getWarmStatus — current warm snapshot (AC-02)', ()
 
     it('returns cold for a never-warmed conversation', () => {
         wireMock();
-        expect(service.getWarmStatus({ warmKey: PROCESS_A, workingDirectory: WD })).toBe('cold');
-    });
-
-    it('returns warm after a prewarm — same key as prewarm()', async () => {
-        wireMock();
-        await service.prewarm({ warmKey: PROCESS_A, workingDirectory: WD });
-        expect(service.getWarmStatus({ warmKey: PROCESS_A, workingDirectory: WD })).toBe('warm');
-        // A different process key in the same cwd is still cold.
-        expect(service.getWarmStatus({ warmKey: PROCESS_B, workingDirectory: WD })).toBe('cold');
+        expect(service.getWarmStatus({ warmKey: PROCESS_A })).toBe('cold');
     });
 
     it('returns active while a turn holds the key', async () => {
         wireMock();
         const sendP = warmSend(service);
-        expect(service.getWarmStatus({ warmKey: PROCESS_A, workingDirectory: WD })).toBe('active');
+        expect(service.getWarmStatus({ warmKey: PROCESS_A })).toBe('active');
         await sendP;
         // Clean completion parks the client → warm.
-        expect(service.getWarmStatus({ warmKey: PROCESS_A, workingDirectory: WD })).toBe('warm');
+        expect(service.getWarmStatus({ warmKey: PROCESS_A })).toBe('warm');
+        // A different process key in the same cwd is still cold.
+        expect(service.getWarmStatus({ warmKey: PROCESS_B })).toBe('cold');
     });
 });
 
@@ -304,7 +166,7 @@ describe('CopilotSDKService.evictWarm — invalidates the warm client (AC-03)', 
 
     it('evicts a warm client so the key goes cold and the process is stopped', async () => {
         const { mockClient } = wireMock();
-        await service.prewarm({ warmKey: PROCESS_A, workingDirectory: WD });
+        await warmSend(service);
         expect((service as any).warmRegistry.isWarm(KEY)).toBe(true);
 
         await service.evictWarm({ warmKey: PROCESS_A });
@@ -313,13 +175,13 @@ describe('CopilotSDKService.evictWarm — invalidates the warm client (AC-03)', 
         expect((service as any).warmRegistry.size()).toBe(0);
         expect(mockClient.stop).toHaveBeenCalledTimes(1);
         // After eviction the next send must cold-start a fresh client.
-        expect(service.getWarmStatus({ warmKey: PROCESS_A, workingDirectory: WD })).toBe('cold');
+        expect(service.getWarmStatus({ warmKey: PROCESS_A })).toBe('cold');
     });
 
     it('only evicts the targeted key, leaving other warm clients parked', async () => {
         wireMock();
-        await service.prewarm({ warmKey: PROCESS_A, workingDirectory: WD });
-        await service.prewarm({ warmKey: PROCESS_B, workingDirectory: WD });
+        await warmSend(service);
+        await warmSend(service, { warmKey: PROCESS_B });
 
         await service.evictWarm({ warmKey: PROCESS_A });
 
@@ -335,7 +197,7 @@ describe('CopilotSDKService.evictWarm — invalidates the warm client (AC-03)', 
 
     it('no-ops without a warmKey', async () => {
         wireMock();
-        await service.prewarm({ warmKey: PROCESS_A, workingDirectory: WD });
+        await warmSend(service);
         await service.evictWarm({ warmKey: '' });
         // The empty-key guard returns early; the real warm client is untouched.
         expect((service as any).warmRegistry.isWarm(KEY)).toBe(true);
@@ -346,7 +208,7 @@ describe('CopilotSDKService.evictWarm — invalidates the warm client (AC-03)', 
 // Warming disabled (TTL = 0)
 // ============================================================================
 
-describe('CopilotSDKService.prewarm — TTL=0 disables warming (AC-04/AC-06)', () => {
+describe('CopilotSDKService — TTL=0 disables warming (AC-06)', () => {
     let service: CopilotSDKService;
 
     beforeEach(() => {
@@ -363,16 +225,15 @@ describe('CopilotSDKService.prewarm — TTL=0 disables warming (AC-04/AC-06)', (
         resetSDKLogger();
     });
 
-    it('prewarm is a no-op: no client spawned, no entry parked', async () => {
+    it('parks nothing after a send', async () => {
         const mod = createMockSDKModule(() => createMockSession());
         createSdkClientMock.mockImplementation((opts: any) => new mod.MockCopilotClient(opts));
         (service as any).availabilityCache = { available: true, sdkPath: '/fake/sdk' };
 
-        await service.prewarm({ warmKey: PROCESS_A, workingDirectory: WD });
+        await warmSend(service);
 
-        expect(createSdkClientMock).not.toHaveBeenCalled();
         expect((service as any).warmRegistry.size()).toBe(0);
         // The snapshot read also reports cold when warming is disabled.
-        expect(service.getWarmStatus({ warmKey: PROCESS_A, workingDirectory: WD })).toBe('cold');
+        expect(service.getWarmStatus({ warmKey: PROCESS_A })).toBe('cold');
     });
 });

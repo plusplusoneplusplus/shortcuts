@@ -42,7 +42,6 @@ type AskUserAddon = ReturnType<typeof buildAskUserAddon>;
 
 export interface ChatToolBundleOptions {
     /** Trusted native outcome turns retain evidence reads and verdict bookkeeping only. */
-    sentinelPrOutcomeReview?: boolean;
     dataDir?: string;
     store: ProcessStore;
     workspaceId?: string;
@@ -158,7 +157,7 @@ export interface ChatToolBundle {
  */
 export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBundle {
     const addons: ToolAddon[] = [];
-    if (!options.sentinelPrOutcomeReview && options.browserRuntime?.getEnabled() && options.browserState && options.workspaceId && options.processId) {
+    if (options.browserRuntime?.getEnabled() && options.browserState && options.workspaceId && options.processId) {
         const deps = { workspaceId: options.workspaceId, processId: options.processId,
             runtime: options.browserRuntime, stateStore: options.browserState,
             inputAllowed: options.browserInputAllowed };
@@ -187,7 +186,7 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
         ));
     }
 
-    if (options.enqueueChat && !options.sentinelPrOutcomeReview) {
+    if (options.enqueueChat) {
         addons.push(buildSendToConversationAddon(
             options.store,
             options.workspaceId,
@@ -206,22 +205,22 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
     if (askUser) {
         addons.push(askUser);
         // Reactions and the progress checklist only mean something when a person is reading the chat.
-        if (!options.sentinelPrOutcomeReview) addons.push({ tools: [createReactTool(), createChecklistTool()], suffix: '' });
+        addons.push({ tools: [createReactTool(), createChecklistTool()], suffix: '' });
     }
 
     if (options.includeTavilyWebSearch !== false) {
         addons.push(buildTavilyWebSearchAddon(options.dataDir));
     }
 
-    if (options.includeScheduleWakeup !== false && !options.sentinelPrOutcomeReview) {
+    if (options.includeScheduleWakeup !== false) {
         addons.push(buildScheduleWakeupAddon(options.scheduleWakeup));
     }
 
-    if (options.cronTools && !options.sentinelPrOutcomeReview) {
+    if (options.cronTools) {
         addons.push(buildCronToolsAddon(options.cronTools));
     }
 
-    if (options.includeCanvasTools !== false && !options.sentinelPrOutcomeReview) {
+    if (options.includeCanvasTools !== false) {
         addons.push(buildCanvasToolsAddon(
             options.dataDir,
             options.store,
@@ -233,15 +232,14 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
         ));
     }
 
-    if (options.canvasExtensionRuntime && options.dataDir && options.workspaceId && options.processId
-        && !options.sentinelPrOutcomeReview) {
+    if (options.canvasExtensionRuntime && options.dataDir && options.workspaceId && options.processId) {
         addons.push({ tools: createCanvasExtensionTools({
             ...options.canvasExtensionRuntime, dataDir: options.dataDir, processStore: options.store,
             workspaceId: options.workspaceId, processId: options.processId,
         }), suffix: '' });
     }
 
-    if (options.includeKustoTools !== false && !options.sentinelPrOutcomeReview) {
+    if (options.includeKustoTools !== false) {
         addons.push(buildKustoToolsAddon(
             options.dataDir,
             options.store,
@@ -264,7 +262,7 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
         ));
     }
 
-    if (options.includeQueryPullRequestTool !== false && !options.sentinelPrOutcomeReview) {
+    if (options.includeQueryPullRequestTool !== false) {
         addons.push(buildQueryPullRequestToolsAddon(
             options.dataDir,
             options.workspaceId,
@@ -273,7 +271,7 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
         ));
     }
 
-    if (options.includePadTool !== false && !options.sentinelPrOutcomeReview) {
+    if (options.includePadTool !== false) {
         addons.push(buildPadToolsAddon(
             options.dataDir,
             options.store,
@@ -283,7 +281,7 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
         ));
     }
 
-    if (options.createPullRequest && !options.sentinelPrOutcomeReview) {
+    if (options.createPullRequest) {
         addons.push(buildCreatePullRequestAddon(options.createPullRequest));
     }
 
@@ -294,8 +292,6 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
         : undefined;
     const disabledWithContextExclusions = mergeDisabledTools(disabledLlmTools, options.excludeTools);
     const { tools: enabledTools, toolGuidance } = applyLlmToolPreferences(addons, disabledWithContextExclusions);
-    const reviewTools = new Set(['search_conversations', 'get_conversation',
-        'tavily_web_search', 'ask_user', 'system_one', 'suggest_follow_ups']);
 
     const approvalRequired = options.dataDir && options.workspaceId
         ? readApprovalRequiredLlmTools(options.dataDir, options.workspaceId)
@@ -311,8 +307,7 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
         getAskApproval: () => (askUserDeps ? askUser?.askApproval : undefined),
         onDecision: options.onLlmToolApprovalDecision,
     };
-    const tools = applyLlmToolApprovalGate(options.sentinelPrOutcomeReview
-        ? enabledTools.filter(tool => reviewTools.has(tool.name)) : enabledTools, approvalGate);
+    const tools = applyLlmToolApprovalGate(enabledTools, approvalGate);
 
     // Built last, over the filtered and gated list: a script reaches only the
     // tools this turn already offers, with the same approval policy.
@@ -320,7 +315,7 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
     // pair even when this owner's turns leave the run_tool_script tool out.
     let mcpScope: McpScriptScope | undefined;
     let scriptMcpTools: Tool<any>[] | undefined;
-    if ((options.includeToolScripting !== false || options.unattendedScript) && !options.sentinelPrOutcomeReview
+    if ((options.includeToolScripting !== false || options.unattendedScript)
         && isToolScriptingEnabled(options)
         && filterDisabledLlmTools([{ name: 'run_tool_script' }], disabledWithContextExclusions).length > 0) {
         if (options.mcpServers && (options.toolScriptingMcpEnabled ?? isToolScriptingMcpEnabled(options.dataDir))) {

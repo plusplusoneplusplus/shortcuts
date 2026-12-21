@@ -502,10 +502,6 @@ export function FollowUpInputArea({
         surface: 'follow-up' as const,
         featureFlags: {
             ralph: isRalphEnabled(),
-            // Sentinel is not a follow-up surface mode, so it only ever
-            // shows up here when `allowedModes` pins it — a sentinel chat,
-            // whose locked pill must render regardless of the flag.
-            sentinel: true,
         },
         allowedModes,
     };

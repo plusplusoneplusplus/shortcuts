@@ -92,7 +92,6 @@ export interface FollowUpTurnOptions {
     browserDemo?: { inputAllowed: false };
     /** Style accepted with this message; omitted programmatic turns retain the recorded selection. */
     chatStyle?: ChatStyle;
-    readonly?: boolean;
     /**
      * Concrete provider this message was accepted for. Omitted means "the
      * conversation's current provider", which keeps older clients and every
@@ -118,8 +117,6 @@ export interface FollowUpTurnOptions {
 
 /** Log prefix for every line this executor writes. */
 const FOLLOW_UP_LOG_LABEL = '[FollowUp]';
-const PR_OUTCOME_REVIEW_PERMISSIONS: PermissionHandler = request =>
-    ({ kind: request.kind === 'read' ? 'approve-once' : 'reject' });
 
 /** Map CoC ChatMode to SDK AgentMode for protocol-level enforcement. */
 const CHAT_MODE_TO_AGENT_MODE: Record<ChatMode, AgentMode> = {
@@ -397,7 +394,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
         // directory, and neither an artifact-bound chat nor a Ralph grilling
         // session (both own their own output contract). Every other turn skips
         // the mkdir + readdir.
-        // Ask and sentinel both run as interactive (read-only) turns: their
+        // Ask runs as interactive (read-only) turns: their
         // questions relay to the phone thread and dangerous commands need
         // approval. Phone threads start sentinel chats, so keying these on
         // `'ask'` alone would drop both for every phone follow-up.
@@ -460,7 +457,6 @@ export class FollowUpExecutor extends ChatBaseExecutor {
         let inventoryCapture: Awaited<ReturnType<FollowUpExecutor['beginToolInventoryCapture']>>;
 
         const turnAbort = this.registerTurnAbortController(processId, continuation.provider);
-        const reviewOnly = options?.readonly === true;
         let imagesAccepted = false;
         try {
             inventoryCapture = await this.beginToolInventoryCapture(
@@ -511,7 +507,6 @@ export class FollowUpExecutor extends ChatBaseExecutor {
 
             const cronDeps = this.buildCronToolDeps(processId);
             chatCtx = await buildChatTurnContext({
-                sentinelPrOutcomeReview: reviewOnly,
                 sessionCarriesHistory: canResumeSession,
                 dataDir: this.dataDir,
                 store: this.store,
@@ -725,7 +720,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             // A review-only turn loads no plugins (they can bring MCP servers
             // and hooks), but still keeps native CLI plugins off.
             const chatPlugins = await this.resolveChatPluginDirectories(sessionProvider, wsId, processId);
-            const pluginDirectories = reviewOnly && chatPlugins ? [] : chatPlugins;
+            const pluginDirectories = chatPlugins;
             // Copilot and Claude compact in the background themselves; the
             // chat's auto-compact threshold becomes their native trigger.
             // A project chat without its own setting starts compacting at the
@@ -779,9 +774,9 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                         ? { backgroundCompactionThreshold: nativeCompaction.backgroundCompactionThreshold }
                         : {}),
                     ...(nativeCompaction.codexThreadConfig ? { codexThreadConfig: nativeCompaction.codexThreadConfig } : {}),
-                    mcpServers: reviewOnly ? {} : resolvedMcpServers,
+                    mcpServers: resolvedMcpServers,
                     approvePermissions: this.approvePermissions,
-                    // Ask/sentinel only, and interactive only: a cron/wakeup/trigger
+                    // Ask only, and interactive only: a cron/wakeup/trigger
                     // follow-up (`turnSource` set) has nobody to approve, which
                     // the wiring turns into an immediate deny with a reason the
                     // model can act on.
@@ -848,7 +843,6 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                         logLabel: FOLLOW_UP_LOG_LABEL,
                     }),
                 }),
-                ...(reviewOnly ? { onPermissionRequest: PR_OUTCOME_REVIEW_PERMISSIONS } : {}),
                 sessionId: sessionIdForSend,
                 ...(continuation.strictResume ? { strictSessionResume: true as const } : {}),
                 attachments,

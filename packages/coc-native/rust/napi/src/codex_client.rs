@@ -86,7 +86,7 @@ impl NativeCodexClient {
         Self { client: CodexClient::new(idle_close) }
     }
 
-    /// Start the process now (prewarm). Rejects with the reason it could not
+    /// Start the process now. Rejects with the reason it could not
     /// start or `Codex app-server client is closed`.
     #[napi(ts_return_type = "Promise<void>")]
     pub fn connect<'env>(

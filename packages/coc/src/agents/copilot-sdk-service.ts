@@ -37,7 +37,7 @@ export type { StreamingResult, IStreamableSession, StreamingState, StreamingSess
 import { SessionManager } from './session-manager';
 import { isStreamDestroyedError } from './stream-error-guard';
 import { RequestRunner } from './request-runner';
-import type { ISDKService, TransformOptions, TransformResult, PrewarmOptions, RewindResult, CompactResult } from './sdk-service-interface';
+import type { ISDKService, TransformOptions, TransformResult, WarmClientRef, RewindResult, CompactResult } from './sdk-service-interface';
 import { sdkServiceRegistry, COPILOT_PROVIDER } from './sdk-service-registry';
 import { makeWarmKey, WarmClientFactory } from './warm-client-registry';
 import type { WarmStateChangeListener, WarmStatus } from './warm-client-registry';
@@ -427,10 +427,8 @@ export class CopilotSDKService implements ISDKService {
     }
 
     /**
-     * Build the warm-client factory for a working directory. Shared by
-     * {@link sendWarm} (cold-miss path) and {@link prewarm} so both spin up an
-     * identical client under the same key — guaranteeing a prewarmed process is
-     * reused by the next send rather than duplicated.
+     * Build the warm-client factory for a working directory (the cold-miss path
+     * of {@link sendWarm}).
      */
     private buildWarmFactory(workingDirectory?: string, env?: Record<string, string>): WarmClientFactory {
         return async () => {
@@ -444,27 +442,12 @@ export class CopilotSDKService implements ISDKService {
     }
 
     /**
-     * Pre-warm the Copilot client process for the next turn without creating a
-     * session (AC-04). Idempotent and best-effort: no-ops when warming is
-     * disabled (TTL <= 0), when the SDK is unavailable, or while a turn is in
-     * flight on the same key (handled by the registry). The client is parked
-     * under `makeWarmKey(COPILOT_PROVIDER, warmKey)` so the next
-     * {@link sendMessage} reuses it; a send arriving mid-warm attaches to the
-     * in-flight warming.
-     */
-    public async prewarm(options: PrewarmOptions): Promise<void> {
-        if (this.disposed) return;
-        await this.warmEngine.prewarm(options, () => this.isAvailable(),
-            () => this.buildWarmFactory(options.workingDirectory, options.environmentVariables));
-    }
-
-    /**
      * Current warm {@link WarmStatus} for a conversation's `(copilot, warmKey)` key —
      * the synchronous snapshot read used by the CoC SSE bridge to emit an initial
-     * warm-status frame. Uses the same key as {@link prewarm}, so a freshly
-     * subscribed stream sees the live state (`warm`/`active`/`warming`/`cold`).
+     * warm-status frame. A freshly subscribed stream sees the live
+     * state (`warm`/`active`/`cold`).
      */
-    public getWarmStatus(options: PrewarmOptions): WarmStatus {
+    public getWarmStatus(options: WarmClientRef): WarmStatus {
         return this.warmEngine.getStatus(options.warmKey);
     }
 
@@ -483,11 +466,10 @@ export class CopilotSDKService implements ISDKService {
      * Evict the warm client parked for a conversation's `(copilot, warmKey)` key
      * (AC-03). Called after a destructive history rewind so the next send resumes
      * the freshly-truncated session from a cold client instead of reusing a warm
-     * client whose in-memory session view is now stale. Uses the same key as
-     * {@link prewarm}. Idempotent and best-effort: evicting an absent key is a
+     * client whose in-memory session view is now stale. Idempotent and best-effort: evicting an absent key is a
      * quiet no-op (the registry handles that).
      */
-    public async evictWarm(options: PrewarmOptions): Promise<void> {
+    public async evictWarm(options: WarmClientRef): Promise<void> {
         if (!options.warmKey) return;
         await this.warmRegistry.evict(makeWarmKey(COPILOT_PROVIDER, options.warmKey));
     }

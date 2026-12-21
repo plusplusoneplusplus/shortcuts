@@ -13,8 +13,6 @@ describe('loadRuntimeConfig', () => {
     let isKustoEnabled: () => boolean;
     let isCommitChatLensEnabled: () => boolean;
     let getHostname: () => string | undefined;
-    let getPrewarmDebounceMs: () => number;
-    let getWarmClientTtlMs: () => number;
     let _resetRuntimeConfig: () => void;
 
     beforeEach(async () => {
@@ -26,8 +24,6 @@ describe('loadRuntimeConfig', () => {
         isKustoEnabled = mod.isKustoEnabled;
         isCommitChatLensEnabled = mod.isCommitChatLensEnabled;
         getHostname = mod.getHostname;
-        getPrewarmDebounceMs = mod.getPrewarmDebounceMs;
-        getWarmClientTtlMs = mod.getWarmClientTtlMs;
         _resetRuntimeConfig = mod._resetRuntimeConfig;
         delete (window as any).__DASHBOARD_CONFIG__;
     });
@@ -73,100 +69,6 @@ describe('loadRuntimeConfig', () => {
         expect(isDreamsEnabled()).toBe(true);
         expect(isKustoEnabled()).toBe(true);
         expect(isCommitChatLensEnabled()).toBe(true);
-    });
-
-    it('reads prewarmDebounceMs from the runtime config API response', async () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws' };
-        // Falls back to the 500ms default before any config is loaded.
-        expect(getPrewarmDebounceMs()).toBe(500);
-
-        vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-            ok: true,
-            json: async () => ({
-                revision: 1,
-                features: { ralphEnabled: false, prewarmDebounceMs: 900 },
-            }),
-        } as Response);
-
-        await loadRuntimeConfig();
-        expect(getPrewarmDebounceMs()).toBe(900);
-    });
-
-    it('falls back to the 500ms default when prewarmDebounceMs is absent or invalid', async () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws' };
-
-        vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-            ok: true,
-            json: async () => ({
-                revision: 1,
-                features: { ralphEnabled: false, prewarmDebounceMs: -5 },
-            }),
-        } as Response);
-
-        await loadRuntimeConfig();
-        expect(getPrewarmDebounceMs()).toBe(500);
-    });
-
-    it('honors prewarmDebounceMs = 0 (no debounce) from the runtime config', async () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws' };
-
-        vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-            ok: true,
-            json: async () => ({
-                revision: 1,
-                features: { ralphEnabled: false, prewarmDebounceMs: 0 },
-            }),
-        } as Response);
-
-        await loadRuntimeConfig();
-        expect(getPrewarmDebounceMs()).toBe(0);
-    });
-
-    it('reads warmClientTtlMs from the runtime config API response', async () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws' };
-        // Falls back to the 300000ms default before any config is loaded.
-        expect(getWarmClientTtlMs()).toBe(300000);
-
-        vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-            ok: true,
-            json: async () => ({
-                revision: 1,
-                features: { ralphEnabled: false, warmClientTtlMs: 120000 },
-            }),
-        } as Response);
-
-        await loadRuntimeConfig();
-        expect(getWarmClientTtlMs()).toBe(120000);
-    });
-
-    it('falls back to the 300000ms default when warmClientTtlMs is absent or invalid', async () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws' };
-
-        vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-            ok: true,
-            json: async () => ({
-                revision: 1,
-                features: { ralphEnabled: false, warmClientTtlMs: -5 },
-            }),
-        } as Response);
-
-        await loadRuntimeConfig();
-        expect(getWarmClientTtlMs()).toBe(300000);
-    });
-
-    it('honors warmClientTtlMs = 0 (warming disabled) from the runtime config', async () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws' };
-
-        vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-            ok: true,
-            json: async () => ({
-                revision: 1,
-                features: { ralphEnabled: false, warmClientTtlMs: 0 },
-            }),
-        } as Response);
-
-        await loadRuntimeConfig();
-        expect(getWarmClientTtlMs()).toBe(0);
     });
 
     it('falls back to bootstrap config on fetch failure', async () => {

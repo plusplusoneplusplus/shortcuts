@@ -88,31 +88,6 @@ export class TitleGenerationService {
         this.options.defaultWorkingDirectory = workingDirectory;
     }
 
-    /**
-     * Best-effort warm-up of the provider so the first real title generation is
-     * fast. Runs an isolated one-shot transform (no MCP/tools, denied
-     * permissions) through the SDK transform boundary, mirroring the real call.
-     */
-    async prewarm(): Promise<void> {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), Math.min(this.timeoutMs, 30_000));
-        try {
-            await this.options.aiService.transform(
-                'Generate a title for: user asked a question and assistant answered.',
-                {
-                    model: TITLE_GENERATION_MODEL,
-                    timeoutMs: Math.min(this.timeoutMs, 30_000),
-                    cwd: this.options.defaultWorkingDirectory,
-                    signal: controller.signal,
-                },
-            );
-        } catch {
-            // Pre-warm is best-effort; normal title generation can retry lazily.
-        } finally {
-            clearTimeout(timeout);
-        }
-    }
-
     generateIfNeeded(processId: string, turns: ConversationTurn[]): void {
         const firstUserContent = (turns ?? []).find(t => t?.role === 'user')?.content ?? '';
         if (!stripInjectedUserBlocks(firstUserContent)) return;

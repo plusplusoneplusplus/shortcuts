@@ -220,7 +220,7 @@ extensions call, from the conversation record and the registry: `model.getCurren
 (the conversation's model only), `metadata.snapshot`/`isProcessing`, `usage.getMetrics`
 (cumulative tokens; costs 0), `canvas.list`/`listOpen` (running runtimes of the owner only:
 listing never starts an extension), `extensions.list` (installed and generated, `running` or
-`dormant`), `mcp.listConfigured`, `mode.get` (`plan`, `autopilot`/`sentinel` → `autopilot`,
+`dormant`), `mcp.listConfigured`, `mode.get` (`plan`, `autopilot` → `autopilot`,
 otherwise `interactive`), `name.get`, `workspaces.getWorkspace`, and empty `skills.list`,
 `agent.list`, `agent.getCurrent` and `plan.read`. Results validate against the SDK's
 `api.schema.json`.
@@ -591,12 +591,8 @@ interactive calls. Persisted `type` selects Excalidraw, desktop-only extension a
 nested references, bounding self/cyclic links. Preview displays saved Kusto results
 without running queries. Historical `.md-excalidraw-embed` placeholders remain supported.
 
-All generic embeds share a title/type disclosure. Sentinel conversations default every
-kind to collapsed, including Kusto's last group member and historical Excalidraw
-placeholders. `ChatDetail` passes its resolved conversation mode through
-`ConversationArea`, both pinned and normal bubbles, and `ChatRenderContext`;
-embed defaults never infer mode from titles or individual turns. Ordinary chats keep
-expanded generic embeds and the Kusto group default. Dedicated panels keep their own state.
+All generic embeds share a title/type disclosure and start expanded, except the Kusto
+group default. Dedicated panels keep their own state.
 
 Collapsed bodies and Kusto connection portals stay mounted, hidden and inert,
 preserving view state and drafts without layout space. Manual choices override
