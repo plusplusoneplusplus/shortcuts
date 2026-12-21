@@ -2,11 +2,13 @@ import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './load
 import type * as Bindings from './native-bindings';
 import type { NativeAddonStatus } from './types';
 
-const FUNCTIONS = ['sandboxReleaseAction', 'sandboxWorktreeHoldsWork'] as const;
+const FUNCTIONS = ['sandboxLifecycleRoute', 'sandboxReleaseAction', 'sandboxWorktreeHoldsWork'] as const;
 
 export type NativeSandboxLifecycleAddon = Pick<typeof Bindings, typeof FUNCTIONS[number]>;
 export type SandboxReleaseAction = 'park' | 'remove' | 'refuse-uncommitted-work';
 export type SandboxParkMode = 'never' | 'if-work' | 'always';
+export type SandboxLifecycleOperation = 'ensure-ready' | 'restore' | 'revive';
+export type SandboxLifecycleRoute = 'ready' | 'restore-parked' | 'revive-removed' | 'recover-missing-ready' | 'not-found' | 'invalid-state' | 'not-ready';
 
 function isSandboxLifecycleAddon(addon: unknown): addon is NativeSandboxLifecycleAddon {
     const candidate = addon as NativeSandboxLifecycleAddon | null;
@@ -26,6 +28,26 @@ export function nativeSandboxLifecycleStatus(): NativeAddonStatus {
     const status = nativeAddonStatus();
     if (!status.loaded || isSandboxLifecycleAddon(loadNativeAddon())) return status;
     return { loaded: false, binaryPath: status.binaryPath, reason: 'Missing sandbox lifecycle capability' };
+}
+
+export function sandboxLifecycleRoute(
+    operation: SandboxLifecycleOperation,
+    status: string | undefined,
+    rootExists = false,
+): SandboxLifecycleRoute {
+    const route = loadNativeSandboxLifecycle().sandboxLifecycleRoute(operation, status ?? '', rootExists);
+    switch (route) {
+        case 'ready':
+        case 'restore-parked':
+        case 'revive-removed':
+        case 'recover-missing-ready':
+        case 'not-found':
+        case 'invalid-state':
+        case 'not-ready':
+            return route;
+        default:
+            throw new Error(`Unknown sandbox lifecycle route: ${route}`);
+    }
 }
 
 export function sandboxWorktreeHoldsWork(input: {

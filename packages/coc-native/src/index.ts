@@ -84,6 +84,14 @@ export type {
     CodexRolloutContextUsage,
     NativeCodexRolloutAddon,
 } from './codex-rollout';
+export {
+    createAutopilotProgress,
+    createTurnTimers,
+    isAgentConnectionDisposed,
+    isAgentStreamDestroyed,
+    loadNativeAgentTurn,
+} from './agent-turn';
+export type { NativeAgentTurnAddon, NativeAutopilotProgress, NativeTurnTimers, TurnTimerKind } from './agent-turn';
 export { NativeCopilotHttpClient, copilotHttpDefaultBindings, loadNativeCopilotHttp, nativeCopilotHttpStatus } from './copilot-http';
 export type {
     CopilotHttpCredential,
@@ -250,9 +258,9 @@ export type { NativeSandboxCacheAddon } from './sandbox-cache';
 export { loadNativeSandboxQuota, nativeSandboxQuotaStatus, sandboxRepoLimits } from './sandbox-quota';
 export type { NativeSandboxQuotaAddon, NativeSandboxRepoLimit } from './sandbox-quota';
 export {
-    loadNativeSandboxLifecycle, nativeSandboxLifecycleStatus, sandboxReleaseAction, sandboxWorktreeHoldsWork,
+    loadNativeSandboxLifecycle, nativeSandboxLifecycleStatus, sandboxLifecycleRoute, sandboxReleaseAction, sandboxWorktreeHoldsWork,
 } from './sandbox-lifecycle';
-export type { NativeSandboxLifecycleAddon, SandboxParkMode, SandboxReleaseAction } from './sandbox-lifecycle';
+export type { NativeSandboxLifecycleAddon, SandboxLifecycleOperation, SandboxLifecycleRoute, SandboxParkMode, SandboxReleaseAction } from './sandbox-lifecycle';
 
 export {
     describeCron,

@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { chatPluginDirectories, resetPluginServicesForTests } from '../../../src/server/plugins';
+import {
+    chatPluginDirectories,
+    chatPluginSkillDirectories,
+    isGlobalSkillsPluginEnabled,
+    resetPluginServicesForTests,
+} from '../../../src/server/plugins';
 
 function plugin(id: string, dir: string, providers: string[]) {
     const [name, marketplace] = id.split('@');
@@ -62,6 +67,38 @@ describe('chatPluginDirectories', () => {
         } finally {
             fs.rmSync(empty, { recursive: true, force: true });
         }
+    });
+
+    it('returns skill folders for enabled plugins across all providers', async () => {
+        const pluginDir = path.join(dataDir, 'plugins', 'cache', 'fmt');
+        const skillsDir = path.join(pluginDir, 'skills');
+        fs.mkdirSync(skillsDir, { recursive: true });
+        fs.writeFileSync(path.join(skillsDir, 'format.md'), '# format');
+
+        const state = JSON.parse(fs.readFileSync(path.join(dataDir, 'plugins', 'state.json'), 'utf8'));
+        state.plugins = [{
+            ...plugin('fmt@mkt', pluginDir, ['claude', 'copilot']),
+            manifest: {
+                name: 'fmt',
+                format: 'claude',
+                components: { skills: ['format'] },
+                providers: ['claude', 'copilot'],
+            },
+        }];
+        fs.writeFileSync(path.join(dataDir, 'plugins', 'state.json'), JSON.stringify(state));
+        resetPluginServicesForTests();
+
+        expect(await chatPluginSkillDirectories(dataDir, {})).toEqual([skillsDir]);
+    });
+
+    it('uses chat, project and global enablement for the built-in Global plugin', async () => {
+        const state = JSON.parse(fs.readFileSync(path.join(dataDir, 'plugins', 'state.json'), 'utf8'));
+        state.enablement.global['global@coc'] = false;
+        fs.writeFileSync(path.join(dataDir, 'plugins', 'state.json'), JSON.stringify(state));
+        resetPluginServicesForTests();
+
+        expect(await isGlobalSkillsPluginEnabled(dataDir, {})).toBe(false);
+        expect(await isGlobalSkillsPluginEnabled(dataDir, { projectId: 'ws1' })).toBe(false);
     });
 });
 
