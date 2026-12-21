@@ -434,13 +434,16 @@ export type {
 } from './mcp-oauth';
 
 export {
+    EFFECTIVE_SKILLS_MARKER,
+    findEffectiveSkillsFolder,
     loadNativeSkills,
     nativeSkillsStatus,
     parseSkillMd,
     readSkillDirectory,
     readSkillFolder,
+    withoutShadowedPluginSkills,
 } from './skills';
-export type { NativeParsedSkillMd, NativeSkillEntry, NativeSkillsAddon } from './skills';
+export type { EffectiveSkillsFolder, NativeParsedSkillMd, NativeSkillEntry, NativeSkillsAddon } from './skills';
 
 export { loadNativeNotesIndex, nativeNotesIndexStatus } from './notes-index';
 export type {
