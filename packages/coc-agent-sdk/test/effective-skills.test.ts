@@ -83,4 +83,29 @@ describe('effective skills folder', () => {
         expect(fs.existsSync(path.join(second, 'agents', 'a.md'))).toBe(true);
         expect(fs.existsSync(first)).toBe(true);
     });
+
+    it('builds a new mirror when an older file changes and the newest mtime and file count stay the same', () => {
+        const plugin = path.join(tmp, 'plug');
+        fs.mkdirSync(path.join(plugin, 'skills', 'keep'), { recursive: true });
+        fs.mkdirSync(path.join(plugin, 'skills', 'lost'), { recursive: true });
+        const older = path.join(plugin, 'skills', 'keep', 'SKILL.md');
+        const newest = path.join(plugin, 'skills', 'lost', 'SKILL.md');
+        fs.writeFileSync(older, 'one');
+        fs.writeFileSync(newest, 'x');
+        const past = new Date(2020, 0, 1);
+        const latest = new Date(2021, 0, 1);
+        fs.utimesSync(older, past, past);
+        fs.utimesSync(newest, latest, latest);
+        const folder = { root: path.join(tmp, 'staged'), claudePlugin: path.join(tmp, 'c'), shadowedPluginSkills: [path.join(plugin, 'skills', 'lost')] };
+        const [first] = withoutShadowedPluginSkills([plugin], folder);
+
+        fs.writeFileSync(older, 'two');
+        fs.utimesSync(older, past, past);
+        fs.utimesSync(plugin, latest, latest);
+        const [second] = withoutShadowedPluginSkills([plugin], folder);
+
+        expect(second).not.toBe(first);
+        expect(fs.readFileSync(path.join(first, 'skills', 'keep', 'SKILL.md'), 'utf8')).toBe('one');
+        expect(fs.readFileSync(path.join(second, 'skills', 'keep', 'SKILL.md'), 'utf8')).toBe('two');
+    });
 });

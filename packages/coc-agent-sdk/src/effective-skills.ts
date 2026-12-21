@@ -68,12 +68,20 @@ export function withoutShadowedPluginSkills(
             );
         }
         if (!skills.some(name => shadowed.has(path.resolve(skillsDir, name)))) return pluginDir;
-        // Keyed by the plugin, its content signature and the hidden skills; never
+        // Keyed by the plugin, its content fingerprint and the hidden skills; never
         // rewritten, since another live turn may be reading the same mirror.
+        let fingerprint: string;
+        try {
+            fingerprint = pluginContentFingerprint(pluginDir);
+        } catch (error) {
+            throw new Error(
+                `Cannot read plugin "${pluginDir}"; refusing to load it unfiltered: ${error instanceof Error ? error.message : String(error)}`,
+            );
+        }
         const key = createHash('sha256')
             .update(path.resolve(pluginDir))
             .update('\0')
-            .update(pluginContentSignature(pluginDir))
+            .update(fingerprint)
             .update('\0')
             .update([...shadowed].filter(dir => skills.some(name => path.resolve(skillsDir, name) === dir)).sort().join('\0'))
             .digest('hex')
@@ -105,37 +113,31 @@ export function withoutShadowedPluginSkills(
     });
 }
 
-/** Cheap change signal: plugin.json text, file count and the newest mtime under the plugin. */
-function pluginContentSignature(pluginDir: string): string {
-    let manifest = '';
-    try {
-        manifest = fs.readFileSync(path.join(pluginDir, '.claude-plugin', 'plugin.json'), 'utf-8');
-    } catch {
-        // No manifest to read.
-    }
-    let newest = 0;
-    let count = 0;
-    const pending = [pluginDir];
-    while (pending.length > 0) {
-        const dir = pending.pop() as string;
-        let entries: fs.Dirent[];
-        try {
-            entries = fs.readdirSync(dir, { withFileTypes: true });
-        } catch {
-            continue;
-        }
+/**
+ * Content fingerprint of what gets mirrored: every file's relative path and
+ * bytes (links followed, like the copy does). Any read error throws; a
+ * partial fingerprint could serve a stale mirror.
+ */
+function pluginContentFingerprint(pluginDir: string): string {
+    const hash = createHash('sha256');
+    const seen = new Set<string>();
+    const walk = (dir: string, relative: string): void => {
+        const real = fs.realpathSync(dir);
+        if (seen.has(real)) return;
+        seen.add(real);
+        const entries = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
         for (const entry of entries) {
             if (entry.name === '.git' || entry.name === 'node_modules') continue;
             const full = path.join(dir, entry.name);
-            try {
-                const stat = fs.statSync(full);
-                count += 1;
-                newest = Math.max(newest, stat.mtimeMs);
-                if (stat.isDirectory()) pending.push(full);
-            } catch {
-                // Entry vanished; the copy step reports real problems.
+            const rel = relative ? `${relative}/${entry.name}` : entry.name;
+            if (fs.statSync(full).isDirectory()) {
+                hash.update(`d:${rel}\0`);
+                walk(full, rel);
+            } else {
+                hash.update(`f:${rel}\0`).update(fs.readFileSync(full)).update('\0');
             }
         }
-    }
-    return `${manifest}\0${count}\0${newest}`;
+    };
+    walk(pluginDir, '');
+    return hash.digest('hex');
 }
