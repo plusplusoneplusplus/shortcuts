@@ -38,6 +38,7 @@ mod forge_tasks;
 mod forge_utils;
 mod git;
 mod github;
+mod mcp_bridge;
 mod mcp_oauth;
 mod notes_fs;
 mod notes_index;

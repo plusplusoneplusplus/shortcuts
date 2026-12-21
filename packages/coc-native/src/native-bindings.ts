@@ -312,6 +312,27 @@ export declare class NativeClaudeCli {
   dispose(): void
 }
 
+export declare class NativeCocToolBridge {
+  /**
+   * `heartbeatMs`: SSE keep-alive interval while a tool call is pending
+   * (default 15 s).
+   */
+  constructor(heartbeatMs?: number | undefined | null)
+  /** Number of registered runtimes. */
+  get activeCount(): number
+  /** `http://127.0.0.1:<port>` while the server is listening. */
+  get endpoint(): string | null
+  /** Register a turn's tool runtime, starting the server if needed. */
+  register(host: (request: string) => Promise<string>): Promise<NativeCocToolBridgeRegistration>
+  /**
+   * Remove a registration; the last one stops the server. False when the
+   * token was not registered.
+   */
+  unregister(token: string): boolean
+  /** Drop every registration and stop the server. */
+  closeAll(): void
+}
+
 /** A Codex client on one `codex app-server` process. */
 export declare class NativeCodexClient {
   /** With `idleClose`, the process stops whenever no turn runs. */
@@ -3131,6 +3152,16 @@ export interface NativeChatRecovery {
   status: string
   /** Schedule the restart "continue" resume for the chat. */
   resume: boolean
+}
+
+/**
+ * A registration: send `token` as a bearer header to `mcpUrl` (HTTP MCP) or
+ * give `endpoint` and `token` to the stdio bridge child.
+ */
+export interface NativeCocToolBridgeRegistration {
+  token: string
+  endpoint: string
+  mcpUrl: string
 }
 
 export interface NativeConversationSearchFilter {

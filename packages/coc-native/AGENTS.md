@@ -220,6 +220,8 @@ Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl
 
 ## MCP OAuth token storage
 
+`rust/core/src/mcp_bridge/` is the LLM-tool bridge: the loopback MCP server (Streamable HTTP `/mcp` with SSE keep-alives for `tools/call`, plus `/list` and `/call` for the stdio bridge child) agents reach CoC's tools through. Tools stay in JavaScript: each registration is one host callback (`NativeCocToolBridge.register`, wrapper `src/coc-tool-bridge.ts`). Nothing times out; a blocking tool can wait for days.
+
 `rust/core/src/mcp_oauth/` reads Claude Code, Codex and Copilot SDK MCP OAuth stores and owns pending OAuth state plus Copilot cache maintenance. The store interface is synchronous; maintenance is asynchronous.
 
 - Pinned to the TypeScript it replaced: `rust/core/tests/fixtures/mcp_oauth/golden.json` (from `generate-golden.cjs`) covers keys, Keychain service/account names, status, secret lookups and the exact bytes `clear` writes. JSON uses `transcripts::json::Json`; rewrites move integer-like keys first, as V8 does.
