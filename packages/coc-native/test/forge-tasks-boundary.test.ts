@@ -83,7 +83,18 @@ function withoutStatus(value: any): any {
     return value;
 }
 
-const skip = (scenario: any) => process.platform === 'win32' && scenario.unixOnly;
+/** Whether the temp volume tells `x` from `X` (macOS and Windows volumes usually don't). */
+const caseSensitiveFs = (() => {
+    const probe = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-tasks-case-'));
+    try {
+        fs.writeFileSync(path.join(probe, 'x'), '');
+        return !fs.existsSync(path.join(probe, 'X'));
+    } finally {
+        fs.rmSync(probe, { recursive: true, force: true });
+    }
+})();
+const skip = (scenario: any) =>
+    (process.platform === 'win32' && scenario.unixOnly) || (scenario.caseSensitiveFs && !caseSensitiveFs);
 /** Only order-sensitive comparisons on hosts whose readdir order the golden recorded. */
 const sameOrder = process.platform !== 'win32';
 
@@ -142,7 +153,7 @@ describe('task tree scan through the wrapper', () => {
 
 describe('feature folder reads through the wrapper', () => {
     for (const scenario of golden.feature) {
-        it(scenario.name, async () => {
+        it.skipIf(skip(scenario))(scenario.name, async () => {
             const folder = newRoot();
             if (scenario.folderIsFile) fs.writeFileSync(folder, 'file');
             else if (!scenario.missingRoot) fs.mkdirSync(folder);

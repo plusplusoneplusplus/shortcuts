@@ -179,7 +179,15 @@ fn compare(actual: Value, want: &Value, name: &str) {
 }
 
 fn skip(scenario: &Value) -> bool {
-    cfg!(not(unix)) && scenario["unixOnly"] == true
+    (cfg!(not(unix)) && scenario["unixOnly"] == true)
+        || (scenario["caseSensitiveFs"] == true && !case_sensitive_fs())
+}
+
+/// Whether the temp volume tells `x` from `X` (macOS and Windows volumes usually don't).
+fn case_sensitive_fs() -> bool {
+    let probe = tempfile::tempdir().unwrap();
+    fs::write(probe.path().join("x"), "").unwrap();
+    !probe.path().join("X").exists()
 }
 
 #[test]
@@ -217,6 +225,9 @@ fn scans_match_the_typescript() {
 fn feature_reads_match_the_typescript() {
     let golden = golden();
     for scenario in golden["feature"].as_array().unwrap() {
+        if skip(scenario) {
+            continue;
+        }
         let name = scenario["name"].as_str().unwrap();
         let base = tempfile::tempdir().unwrap();
         let folder = base.path().join("feature");

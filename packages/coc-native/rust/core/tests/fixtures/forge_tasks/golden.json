@@ -2266,6 +2266,7 @@
   },
   {
    "name": "doc pattern fallbacks in readdir order",
+   "caseSensitiveFs": true,
    "entries": [
     {
      "path": "b.plan.md",

@@ -211,6 +211,8 @@ const featureScenarios = [
     },
     {
         name: 'doc pattern fallbacks in readdir order',
+        // PLAN.MD would shadow plan.md on case-insensitive volumes (macOS, Windows).
+        caseSensitiveFs: true,
         entries: [
             file('b.plan.md', 'b plan'),
             file('a.plan.md', 'a plan'),
