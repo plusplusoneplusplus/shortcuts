@@ -9,7 +9,7 @@ import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 
 import { resetNativeAddonCache } from '../src/loader';
-import { AcpTurn, type AcpTurnOptions, type AcpTurnOutput, loadNativeAcp, nativeAcpStatus, probeAcpAgent } from '../src/acp';
+import { AcpTurn, type AcpTurnOptions, type AcpTurnOutput, definedEnv, loadNativeAcp, nativeAcpStatus, probeAcpAgent } from '../src/acp';
 
 resetNativeAddonCache();
 // Deliberately unguarded: a missing or stale binary fails the suite.
@@ -19,7 +19,8 @@ const MOCK_AGENT = path.join(__dirname, '..', 'rust', 'core', 'tests', 'fixtures
 
 function options(extra: Partial<AcpTurnOptions> = {}, env: Record<string, string> = {}): AcpTurnOptions {
     return {
-        agent: { command: process.execPath, args: [MOCK_AGENT], cwd: __dirname, env: { ...env } },
+        // The whole environment: Node on Windows can't start without SystemRoot.
+        agent: { command: process.execPath, args: [MOCK_AGENT], cwd: __dirname, env: { ...definedEnv(process.env), ...env } },
         cwd: __dirname,
         mcpServers: [],
         ...extra,
@@ -129,6 +130,6 @@ describe('ACP capability', () => {
     });
 
     it('rejects a probe of an unsupported protocol', async () => {
-        await expect(probeAcpAgent({ ...options().agent, env: { MOCK_ACP_PROTOCOL: '99' } }, 10_000)).rejects.toThrow(/protocol version 99/);
+        await expect(probeAcpAgent(options({}, { MOCK_ACP_PROTOCOL: '99' }).agent, 10_000)).rejects.toThrow(/protocol version 99/);
     });
 });
