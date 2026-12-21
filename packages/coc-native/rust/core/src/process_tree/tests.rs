@@ -317,9 +317,10 @@ mod real {
         let dir = tempfile::tempdir().unwrap();
         let pids = dir.path().join("pids");
         // root -> a shell child with a sleeper grandchild, plus a grandchild in
-        // its own session that ignores SIGTERM, like a stubborn dev server.
+        // its own session that ignores SIGTERM, like a stubborn dev server (perl's
+        // setsid: macOS has no setsid command).
         let script = format!(
-            "sh -c 'sleep 300 & wait' & a=$!; setsid sh -c 'trap \"\" TERM; while :; do sleep 1; done' & b=$!; echo \"$a $b\" > {}; wait",
+            "sh -c 'sleep 300 & wait' & a=$!; perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' sh -c 'trap \"\" TERM; while :; do sleep 1; done' & b=$!; echo \"$a $b\" > {}; wait",
             pids.display()
         );
         let mut root =
