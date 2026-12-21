@@ -13,6 +13,8 @@ struct Fake {
     ignore_term: Vec<u32>,
     signals: RefCell<Vec<(u32, Signal)>>,
     taskkills: RefCell<Vec<u32>>,
+    /// A row that appears when this PID is SIGKILLed: it forked just before.
+    fork_on_kill: RefCell<Vec<(u32, ProcessRow)>>,
 }
 
 impl Fake {
@@ -23,6 +25,7 @@ impl Fake {
             ignore_term: Vec::new(),
             signals: RefCell::default(),
             taskkills: RefCell::default(),
+            fork_on_kill: RefCell::default(),
         }
     }
 
@@ -56,6 +59,12 @@ impl ProcessHost for Fake {
             return Ok(());
         }
         rows.retain(|row| row.pid != pid);
+        if signal == Signal::Kill {
+            let mut forks = self.fork_on_kill.borrow_mut();
+            if let Some(at) = forks.iter().position(|(parent, _)| *parent == pid) {
+                rows.push(forks.remove(at).1);
+            }
+        }
         Ok(())
     }
 
@@ -353,4 +362,36 @@ mod real {
         let _ = sibling.kill();
         let _ = sibling.wait();
     }
+}
+
+#[test]
+fn kills_again_when_a_member_forks_just_before_its_sigkill() {
+    let mut fake = Fake::new(false, table());
+    fake.ignore_term = vec![203];
+    // 203 (own group) forks 204 right before SIGKILL lands; 204 is orphaned to
+    // init but stays in group 203.
+    fake.fork_on_kill.borrow_mut().push((203, row(204, 1, Some(203), "sleep")));
+    let snapshot = capture(200, &fake);
+    let result = terminate(&snapshot, Duration::from_millis(10), &fake);
+    assert!(result.survivors.is_empty(), "{result:?}");
+    assert!(result.signalled.contains(&204));
+    assert!(fake.signals.borrow().contains(&(204, Signal::Kill)));
+    assert_eq!(fake.pids(), OTHERS.to_vec());
+}
+
+#[test]
+fn reports_survivors_after_the_last_kill_round() {
+    let mut fake = Fake::new(false, table());
+    fake.ignore_term = vec![203];
+    // Every kill of the newest fork forks again: past the rounds it survives.
+    {
+        let mut forks = fake.fork_on_kill.borrow_mut();
+        forks.push((203, row(204, 1, Some(203), "sleep")));
+        forks.push((204, row(205, 1, Some(203), "sleep")));
+        forks.push((205, row(206, 1, Some(203), "sleep")));
+        forks.push((206, row(207, 1, Some(203), "sleep")));
+    }
+    let snapshot = capture(200, &fake);
+    let result = terminate(&snapshot, Duration::from_millis(10), &fake);
+    assert_eq!(result.survivors, vec![206]);
 }

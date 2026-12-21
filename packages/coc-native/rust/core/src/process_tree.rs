@@ -195,6 +195,9 @@ fn live_targets(snapshot: &Snapshot, rows: &[ProcessRow], self_pid: u32) -> Vec<
         .collect()
 }
 
+/// SIGKILL passes before what is left counts as a survivor.
+const KILL_ROUNDS: usize = 3;
+
 /// Terminate what is left of a snapshot: SIGTERM, wait `grace`, then SIGKILL
 /// whatever survived (Windows: `taskkill /T /F` per top-most remaining
 /// member). Safe to call when the root has already exited.
@@ -235,18 +238,23 @@ pub fn terminate(snapshot: &Snapshot, grace: Duration, host: &dyn ProcessHost) -
     let Ok(after) = host.list() else {
         return TerminateResult { signalled, survivors: Vec::new() };
     };
-    // Includes anything spawned during the grace window.
-    let remaining = live_targets(snapshot, &after, self_pid);
-    if !remaining.is_empty() {
+    // Includes anything spawned during the grace window. A member can fork
+    // between a listing and its SIGKILL (a shell loop's next `sleep`), and the
+    // orphan stays in the member's group, so kill again until a listing comes
+    // back clean.
+    let mut remaining = live_targets(snapshot, &after, self_pid);
+    for _ in 0..KILL_ROUNDS {
+        if remaining.is_empty() {
+            break;
+        }
         end(&remaining, Signal::Kill, &mut signalled);
         host.sleep(grace.min(Duration::from_millis(500)));
+        remaining = match host.list() {
+            Ok(rows) => live_targets(snapshot, &rows, self_pid),
+            Err(_) => Vec::new(),
+        };
     }
-    let survivors = host
-        .list()
-        .map(|rows| {
-            live_targets(snapshot, &rows, self_pid).into_iter().map(|row| row.pid).collect()
-        })
-        .unwrap_or_default();
+    let survivors = remaining.into_iter().map(|row| row.pid).collect();
     TerminateResult { signalled, survivors }
 }
 
