@@ -1,6 +1,6 @@
 # CoC Agent SDK (`coc-agent-sdk`)
 
-Provider-agnostic AI agent SDK for CoC. Manages AI session lifecycle, MCP server configuration, model registry and metadata, reasoning-effort resolution, folder trust, and provider quota snapshots where the backend exposes them. Backends behind one `ISDKService` interface: **Copilot** (`@github/copilot-sdk`), **Codex** (optional `@openai/codex-sdk` plus the bundled `@openai/codex` CLI for quota/model-catalog RPCs), **Claude** (optional `@anthropic-ai/claude-agent-sdk`), and any **ACP** agent (Agent Client Protocol v1 over stdio, no SDK dependency).
+Provider-agnostic AI agent SDK for CoC. Manages AI session lifecycle, MCP server configuration, model registry and metadata, reasoning-effort resolution, folder trust, and provider quota snapshots where the backend exposes them. Backends behind one `ISDKService` interface: **Copilot** (CoC's own client for the pinned Copilot CLI runtime, `copilot-cli/client.ts`), **Codex** (optional `@openai/codex-sdk` plus the bundled `@openai/codex` CLI for quota/model-catalog RPCs), **Claude** (optional `@anthropic-ai/claude-agent-sdk`), and any **ACP** agent (Agent Client Protocol v1 over stdio, no SDK dependency).
 
 Package: `@plusplusoneplusplus/coc-agent-sdk`
 Location: `packages/coc-agent-sdk/src/`
@@ -29,9 +29,10 @@ Forge imports directly from this package.
 | `turn-engine.ts` | Shared turn lifecycle: timers, caller abort-signal linking, usage polling, compaction notifications, and cleanup |
 | `idle-watchdog.ts` | `IdleWatchdog` — shared idle + wall-clock timers used by every provider; `idleTimeoutErrorMessage()` is the single error text |
 | `session-telemetry.ts` | Token usage accumulation, tool-call tracking |
-| `sdk-client-factory.ts` | Per-request `CopilotClient` spawning: cwd validation, folder trust, `resolveCopilotCli` |
-| `sdk-loader.ts` | SDK binary discovery + ESM import workaround |
-| `sdk-esm-loader.ts` | Dynamic ESM import helper (webpack-safe `new Function` indirection) |
+| `copilot-cli/client.ts` | `CopilotCliClient` / `CopilotCliSession`: CoC's Copilot client over the native `CopilotCliConnection` (replaces `@github/copilot-sdk` in this package) |
+| `copilot-cli/types.ts` | Permission, session event, MCP auth and user input types of that client |
+| `sdk-client-factory.ts` | Per-request `CopilotCliClient` creation: cwd validation, folder trust, `resolveCopilotCli` launch |
+| `sdk-esm-loader.ts` | Dynamic ESM import helper for the Codex/Claude SDKs (webpack-safe `new Function` indirection) |
 | `types.ts` | `SendMessageOptions`, MCP configs, permissions, tool contract, token usage |
 | `model-registry.ts` | Static model definitions and context-window fallbacks; SDK model-list client helper |
 | `provider-model-resolver.ts` | `resolveModelForProvider` — provider-aware override validation/coercion |
@@ -81,7 +82,27 @@ supplies context-window fallbacks, not selectable models.
 
 ## CopilotSDKService Architecture
 
-A **facade singleton**; all logic lives in collaborators: `SdkLoader` (binary discovery/loading), `createSdkClient` (client spawning), `RequestRunner` (sendMessage/transform), `SessionManager` (tracking/abort), `StreamingSession` (on the native Copilot turn), `SessionTimerManager`, `SessionTelemetry` (tool calls), `StreamErrorGuard`, `fetchModelsFromClient` (model listing).
+A **facade singleton**; all logic lives in collaborators: `createSdkClient` (client creation), `RequestRunner` (sendMessage/transform), `SessionManager` (tracking/abort), `StreamingSession` (on the native Copilot turn), `SessionTimerManager`, `SessionTelemetry` (tool calls), `StreamErrorGuard`, `fetchModelsFromClient` (model listing).
+
+### CoC's Copilot client
+
+`copilot-cli/client.ts` speaks to `copilot --headless --no-auto-update --stdio`
+(Content-Length JSON-RPC, protocol 3) through `coc-native`'s
+`CopilotCliConnection`, sending what the pinned SDK sent (recorded from real
+turns): `connect` (Entra + task kinds), `session.create` / `session.resume`
+(`sessionWireParams`: the SDK's field list and renames such as
+`configDirectory` -> `configDir`; handlers stay local, unknown keys are dropped),
+`session.send`, `session.abort`, `session.model.switchTo`, `session.detach`
+(two tries) and `runtime.shutdown`. Every other call goes through the `rpc`
+proxies (`session.rpc.a.b(p)` -> `session.a.b` with `sessionId`). Permission
+prompts and MCP OAuth arrive as `session.event`s and are answered by RPC (a
+throwing permission handler answers `user-not-available`); `userInput.request`
+is the only CLI request. There is no `sendAndWait`: turns are `send` plus
+events until `session.idle`. `createClient` fails while `isAvailable()` is
+false. Tests: `test/copilot-cli/client.test.ts` (fake connection) and
+`test/copilot-sdk-wrapper/sdk-runtime.test.ts` (real pinned runtime with a
+scripted BYOK model: tool + permission, resume, model switch, abort, errors);
+`COC_COPILOT_MCP_AUTH_RUNTIME=1` runs MCP OAuth against the real runtime.
 
 ### Per-session client isolation
 
@@ -112,20 +133,21 @@ path and launch provider when testing native extensions.
 
 ### Copilot CLI spawn resolution
 
-`sdk-client-factory.ts`: with no caller `connection`, `resolveCopilotCli()` prefers
+`sdk-client-factory.ts`: `resolveCopilotCli()` prefers
 the SDK runtime at `@github/copilot-sdk-<platform>/prebuilds/<platform>/copilot-runtime`,
 then falls back to the JavaScript `@github/copilot/index.js` entry and standalone
 native `@github/copilot-<platform>-<arch>` package. It rewrites `app.asar` paths
 to `app.asar.unpacked`. An installed standalone CLI cannot displace the pinned SDK
 runtime.
 
-- `index.js` under Electron: connection is overridden to `<node runtime> index.js` (system node preferred, else the Electron binary with `ELECTRON_RUN_AS_NODE=1`). Under plain Node the copilot-sdk default handles it.
-- Native layouts: the unpacked binary is spawned **directly** (`forStdio({ path: binary, args: [] })`; the SDK appends its runtime arguments) under both Electron and plain Node.
+- `index.js` under Electron: `<node runtime> index.js` (system node preferred, else the Electron binary with `ELECTRON_RUN_AS_NODE=1`); under plain Node, this process's Node runs it.
+- Native layouts: the unpacked binary is spawned **directly** (`buildCopilotNativeLaunch`; the client appends `--headless --no-auto-update --stdio`) under both Electron and plain Node.
+- No runtime installed: `createSdkClient` throws `Copilot CLI runtime not found`.
 
 The resolved spawn mode (`system-node | electron-node | native-binary`) is recorded and appended to `getAccountQuota` errors.
-Copilot child processes receive `COPILOT_AUTO_UPDATE=false` through `CopilotClientOptions.env`, keeping the installed CLI version in use without changing the host process or caller-owned connections. The SDK and CLI pins are recorded in [monorepo.md](monorepo.md).
+Copilot child processes receive `COPILOT_AUTO_UPDATE=false` through the launch environment, keeping the installed CLI version in use without changing the host process. The SDK and CLI pins are recorded in [monorepo.md](monorepo.md).
 
-CoC-created child processes default `COPILOT_ENTRA_ONEAUTH_SCOPE_BINDING_MODE` to `allow_unbound_scopes` for Entra MCP compatibility. This relaxes broker resource binding for every MCP server in that child, not authentication or consent. Explicit client environment values take precedence over host values and the default, including Electron/native launches. Caller-owned connection environments and in-process runtimes retain their own policy; the host environment is not mutated.
+CoC-created child processes default `COPILOT_ENTRA_ONEAUTH_SCOPE_BINDING_MODE` to `allow_unbound_scopes` for Entra MCP compatibility. This relaxes broker resource binding for every MCP server in that child, not authentication or consent. Explicit client environment values take precedence over host values and the default, including Electron/native launches; the host environment is not mutated.
 
 `CopilotSDKService.createClient` supplies `CopilotClientOptions.entra.clientId`
 from `coc-native`'s `DEFAULT_MICROSOFT_CLIENT_ID` (the native Teams sign-in
@@ -491,7 +513,7 @@ Workspace MCP loading resolves from the per-request `workingDirectory`, not the 
 
 CoC LLM tools are assembled in the coc package as `Tool<any>[]` (`buildChatToolBundle()` / `applyLlmToolPreferences()`) and passed to every provider via `SendMessageOptions.tools`. Every provider (Copilot, Codex, Claude, ACP agents) consumes the **same already-filtered array** through one provider-neutral MCP bridge, so `ask_user`, conversation search, work-item/bug creation, wakeups/crons, Tavily, comments, and memory tools work uniformly.
 
-The tool contract (`Tool`, `ToolHandler`, `ToolInvocation`, `ToolResultObject`, `ZodSchema`) is owned natively by `coc-agent-sdk/src/types.ts`, keeping runtime + bridge free of a compile-time dependency on `@github/copilot-sdk`. `defineTool()` is a local pure data-merge. A compile-time guard in `types.ts` asserts the contract stays structurally interchangeable with the Copilot SDK's; no `Tool` is handed to the SDK directly. Matching the SDK (>= 1.0.0), `Tool.handler` is optional (declaration-only tools); `CocToolRuntime.callTool` returns an error result for a handler-less tool instead of throwing, while local `defineTool()` still requires one.
+The tool contract (`Tool`, `ToolHandler`, `ToolInvocation`, `ToolResultObject`, `ZodSchema`) is owned natively by `coc-agent-sdk/src/types.ts`, keeping runtime + bridge free of a compile-time dependency on `@github/copilot-sdk`. `defineTool()` is a local pure data-merge. No `Tool` is handed to the Copilot runtime directly (CoC tools reach it over MCP). `Tool.handler` is optional (declaration-only tools); `CocToolRuntime.callTool` returns an error result for a handler-less tool instead of throwing, while local `defineTool()` still requires one.
 
 ### Pipeline (`coc-agent-sdk/src/llm-tools/`)
 

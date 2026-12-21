@@ -4,8 +4,7 @@ import { CopilotHttpClient } from '../../src/copilot-http/client';
 import { testCopilotToken } from './token-fixture';
 import { responsesFixture, startCopilotFixture } from './fixture-server';
 
-const runtime = vi.hoisted(() => ({ load: vi.fn(), create: vi.fn() }));
-vi.mock('../../src/sdk-esm-loader', () => ({ loadCopilotSdk: runtime.load }));
+const runtime = vi.hoisted(() => ({ create: vi.fn() }));
 vi.mock('../../src/sdk-client-factory', () => ({ createSdkClient: runtime.create }));
 const current = vi.fn();
 const users = vi.fn();
@@ -16,7 +15,6 @@ const read = (signal = new AbortController().signal) => readCopilotCredential({ 
 
 beforeEach(() => {
     vi.resetAllMocks();
-    runtime.load.mockResolvedValue({});
     runtime.create.mockResolvedValue({ start, stop, rpc: { account: { getCurrentAuth: current, getAllUsers: users } } });
     start.mockResolvedValue(undefined);
     stop.mockResolvedValue(undefined);

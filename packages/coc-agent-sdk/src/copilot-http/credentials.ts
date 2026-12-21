@@ -1,11 +1,19 @@
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { AuthError, readGitHubCredential } from '@plusplusoneplusplus/coc-native';
-import { loadCopilotSdk } from '../sdk-esm-loader';
 import { createSdkClient } from '../sdk-client-factory';
 import { withAbort } from './transport';
 import { CopilotDirectError } from './errors';
 import type { CopilotCredentialConfig, CopilotCredentialSnapshot } from './types';
+
+/** `account.getCurrentAuth` / `account.getAllUsers` answers, as far as CoC reads them. */
+interface CliAuthInfo {
+    type: string;
+    host?: string;
+    login?: string;
+    token?: string;
+    copilotUser?: { login?: string };
+}
 
 const unavailable = (message: string) => new CopilotDirectError('DIRECT_CREDENTIAL_UNAVAILABLE', message);
 export function getDirectCopilotConfigPath(env: NodeJS.ProcessEnv = process.env, home = homedir()): string {
@@ -49,14 +57,13 @@ export function validateCredentialConfig(config: CopilotCredentialConfig): void 
 }
 /** Read the CLI's selected identity and token without creating or resuming a session. */
 async function readCliCredential(signal: AbortSignal): Promise<CopilotCredentialSnapshot> {
-    await withAbort(loadCopilotSdk(), signal);
     const client = await createSdkClient({});
     const stop = () => { void client.stop().catch(() => {}); };
     signal.addEventListener('abort', stop, { once: true });
     try {
         signal.throwIfAborted();
         await withAbort(client.start(), signal);
-        const { authInfo } = await withAbort(client.rpc.account.getCurrentAuth(), signal);
+        const { authInfo } = await withAbort(client.rpc.account.getCurrentAuth() as Promise<{ authInfo?: CliAuthInfo | null }>, signal);
         if (!authInfo || !['user', 'env', 'gh-cli', 'token'].includes(authInfo.type)) {
             throw unavailable('Sign in with the Copilot CLI using a supported GitHub account.');
         }
@@ -64,7 +71,7 @@ async function readCliCredential(signal: AbortSignal): Promise<CopilotCredential
         const login = 'login' in authInfo ? authInfo.login : authInfo.copilotUser?.login;
         if ('token' in authInfo) token = authInfo.token;
         else {
-            const users = await withAbort(client.rpc.account.getAllUsers(), signal);
+            const users = await withAbort(client.rpc.account.getAllUsers() as Promise<Array<{ authInfo: CliAuthInfo; token?: string }>>, signal);
             token = users.find(user => user.authInfo.type === authInfo.type
                 && user.authInfo.host === authInfo.host
                 && 'login' in user.authInfo && user.authInfo.login === login)?.token;

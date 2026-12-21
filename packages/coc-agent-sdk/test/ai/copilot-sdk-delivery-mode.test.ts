@@ -12,6 +12,7 @@ import { CopilotSDKService, resetCopilotSDKService } from '../../src/copilot-sdk
 import {
     createStreamingMockSDKModule,
     createStreamingMockSession,
+    eventDrivenSession,
 } from '../helpers/mock-sdk';
 
 // Suppress logger output during tests
@@ -246,12 +247,11 @@ describe('CopilotSDKService - Delivery Mode', () => {
     // ========================================================================
 
     it('should NOT forward deliveryMode via sendWithTimeout (non-streaming)', async () => {
-        // Use non-streaming SDK module (no session.on / session.send)
-        const mockSession = {
+        const mockSession = eventDrivenSession({
             sessionId: 'non-streaming-session',
             sendAndWait: vi.fn().mockResolvedValue({ data: { content: 'response' } }),
             disconnect: vi.fn().mockResolvedValue(undefined),
-        };
+        });
 
         const capturedOptions: any[] = [];
         const mockClient = {
@@ -281,10 +281,10 @@ describe('CopilotSDKService - Delivery Mode', () => {
         });
 
         expect(result.success).toBe(true);
-        expect(mockSession.sendAndWait).toHaveBeenCalledTimes(1);
-        const sendAndWaitArgs = mockSession.sendAndWait.mock.calls[0][0];
-        expect(sendAndWaitArgs).not.toHaveProperty('mode');
-        expect(sendAndWaitArgs).not.toHaveProperty('deliveryMode');
+        expect(mockSession.send).toHaveBeenCalledTimes(1);
+        const sendArgs = mockSession.send.mock.calls[0][0];
+        expect(sendArgs).not.toHaveProperty('mode');
+        expect(sendArgs).not.toHaveProperty('deliveryMode');
     });
 
     // ========================================================================

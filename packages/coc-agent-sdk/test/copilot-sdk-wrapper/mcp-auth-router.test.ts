@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CopilotSession } from '@github/copilot-sdk';
+import type { CopilotCliSession as CopilotSession } from '../../src/copilot-cli/client';
 import { McpAuthRouter } from '../../src/mcp-auth-router';
 
 const routers: McpAuthRouter[] = [];

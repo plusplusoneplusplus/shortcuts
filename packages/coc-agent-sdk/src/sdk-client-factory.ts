@@ -1,17 +1,17 @@
 /**
- * SDK Client Factory
+ * Copilot client factory
  *
- * Isolates per-request CopilotClient spawning so it can be unit-tested and
- * mocked independently of CopilotSDKService.
+ * Isolates per-request Copilot CLI spawning so it can be unit-tested and
+ * mocked independently of CopilotSDKService. Clients are CoC's own
+ * `CopilotCliClient` over the native CLI connection.
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import type { CopilotClient, CopilotClientOptions } from '@github/copilot-sdk';
+import { CopilotCliClient, type CopilotCliLaunchOptions } from './copilot-cli/client';
 import { ensureFolderTrusted } from './trusted-folder';
 import { getAIServiceLogger } from './logger';
-import { getCachedCopilotSdk } from './sdk-esm-loader';
 import { preferUnpackedPath } from './asar-path';
 import {
     resolveWorkspaceExecutionContext,
@@ -143,7 +143,7 @@ let cachedSystemNodePath: string | undefined | null = null;
 
 /**
  * Resolve the system `node` binary to an absolute path. Required when running
- * under Electron because the copilot-sdk validates the path via `existsSync`.
+ * under Electron, where the CLI must run under a real Node runtime.
  * The result is cached after the first lookup.
  */
 export function resolveSystemNodePath(): string | undefined {
@@ -214,54 +214,52 @@ export function resolveElectronCopilotSpawn(
         : { nodeRuntime: electronExecPath, cliPath, mode: 'electron-node' };
 }
 
+/** A resolved CLI launch: the executable, its arguments and the child environment. */
+export interface CopilotLaunch {
+    command: string;
+    args: string[];
+    env: Record<string, string>;
+}
+
+/** A copy of `baseEnv` without unset values and without `ELECTRON_RUN_AS_NODE`. */
+function childEnv(baseEnv: NodeJS.ProcessEnv): Record<string, string> {
+    const env: Record<string, string> = {};
+    for (const [k, v] of Object.entries(baseEnv)) {
+        if (v !== undefined && k !== 'ELECTRON_RUN_AS_NODE') env[k] = v;
+    }
+    return env;
+}
+
 /**
- * Build the `{ connection, env }` a `CopilotClient` needs to launch the CLI via
- * `<nodeRuntime> <cliPath> --headless …` under Electron. The env is a clean copy
- * of `baseEnv` with `ELECTRON_RUN_AS_NODE` stripped for a real system node, or
- * forced on so the Electron binary runs as Node. Pure — injectable for testing.
+ * The launch for the JS CLI under Electron: `<nodeRuntime> <cliPath>`. The env
+ * drops `ELECTRON_RUN_AS_NODE` for a real system node, or forces it on so the
+ * Electron binary runs as Node. Pure — injectable for testing.
  */
-export function buildElectronCopilotConnection<TConnection>(
-    forStdio: (opts: { path: string; args: string[] }) => TConnection,
+export function buildElectronCopilotLaunch(
     cliPath: string,
     systemNode: string | undefined,
     electronExecPath: string,
     baseEnv: NodeJS.ProcessEnv,
-): { connection: TConnection; env: Record<string, string>; spawn: CopilotElectronSpawn } {
+): CopilotLaunch & { spawn: CopilotElectronSpawn } {
     const spawn = resolveElectronCopilotSpawn(cliPath, systemNode, electronExecPath);
-    const env: Record<string, string> = {};
-    for (const [k, v] of Object.entries(baseEnv)) {
-        if (v !== undefined && k !== 'ELECTRON_RUN_AS_NODE') {
-            env[k] = v;
-        }
-    }
-    if (spawn.mode === 'electron-node') {
-        env.ELECTRON_RUN_AS_NODE = '1';
-    }
-    return { connection: forStdio({ path: spawn.nodeRuntime, args: [spawn.cliPath] }), env, spawn };
+    const env = childEnv(baseEnv);
+    if (spawn.mode === 'electron-node') env.ELECTRON_RUN_AS_NODE = '1';
+    return { command: spawn.nodeRuntime, args: [spawn.cliPath], env, spawn };
 }
 
 /**
- * Build the `{ connection, env }` a `CopilotClient` needs to launch the native
- * Copilot CLI binary directly. The copilot-sdk spawns a non-`.js` stdio path
- * as the executable itself (appending its own `--headless …` args), so no Node
- * runtime is involved. The env is a clean copy of `baseEnv` with
- * `ELECTRON_RUN_AS_NODE` stripped so any grandchildren spawn normally.
- * Pure — injectable for testing.
+ * The launch for the native Copilot runtime binary: the executable itself, no
+ * Node runtime. The env drops `ELECTRON_RUN_AS_NODE` so grandchildren spawn
+ * normally. Pure — injectable for testing.
  */
-export function buildCopilotNativeConnection<TConnection>(
-    forStdio: (opts: { path: string; args: string[] }) => TConnection,
+export function buildCopilotNativeLaunch(
     binPath: string,
     baseEnv: NodeJS.ProcessEnv,
-): { connection: TConnection; env: Record<string, string>; spawn: CopilotElectronSpawn } {
-    const env: Record<string, string> = {};
-    for (const [k, v] of Object.entries(baseEnv)) {
-        if (v !== undefined && k !== 'ELECTRON_RUN_AS_NODE') {
-            env[k] = v;
-        }
-    }
+): CopilotLaunch & { spawn: CopilotElectronSpawn } {
     return {
-        connection: forStdio({ path: binPath, args: [] }),
-        env,
+        command: binPath,
+        args: [],
+        env: childEnv(baseEnv),
         spawn: { nodeRuntime: binPath, cliPath: binPath, mode: 'native-binary' },
     };
 }
@@ -273,22 +271,60 @@ export function getLastCopilotElectronSpawn(): CopilotElectronSpawn | undefined 
     return lastCopilotElectronSpawn;
 }
 
+/** What a Copilot client is created with. */
+export interface CopilotClientOptions extends Omit<CopilotCliLaunchOptions, 'command' | 'args' | 'cwd' | 'env'> {
+    /** The CLI's working directory (spawn `cwd`). */
+    workingDirectory?: string;
+    /** Added to this process's environment for the CLI. */
+    env?: Record<string, string>;
+}
+
+/** The CLI launch for this process: native runtime directly, or the JS CLI under a Node runtime. */
+function resolveCopilotLaunch(childEnvironment: NodeJS.ProcessEnv): CopilotLaunch {
+    const aiLog = getAIServiceLogger();
+    const isElectron = Boolean((process.versions as Record<string, string | undefined>).electron);
+    const resolution = resolveCopilotCli();
+    if (resolution?.kind === 'js' && isElectron) {
+        // `<node> index.js --headless …`. Prefer a real system node; otherwise
+        // run the Electron binary in Node mode. Never the raw Electron binary.
+        const { spawn, ...launch } = buildElectronCopilotLaunch(
+            resolution.path, resolveSystemNodePath(), process.execPath, childEnvironment,
+        );
+        lastCopilotElectronSpawn = spawn;
+        aiLog.info(
+            { nodeRuntime: spawn.nodeRuntime, copilotCliPath: spawn.cliPath, mode: spawn.mode },
+            'Electron detected: launching copilot CLI via resolved node runtime',
+        );
+        return launch;
+    }
+    if (resolution?.kind === 'js') {
+        return { command: process.execPath, args: [resolution.path], env: childEnv(childEnvironment) };
+    }
+    if (resolution?.kind === 'native') {
+        const { spawn, ...launch } = buildCopilotNativeLaunch(resolution.path, childEnvironment);
+        lastCopilotElectronSpawn = spawn;
+        aiLog.info({ copilotCliPath: spawn.cliPath, mode: spawn.mode }, 'Launching Copilot native runtime directly');
+        return launch;
+    }
+    throw new Error('Copilot CLI runtime not found: install @github/copilot or the Copilot SDK runtime package for this platform.');
+}
+
 /**
- * Spawn a new `CopilotClient`.
+ * Spawn a new Copilot client (the CLI starts on `start()`).
  *
- * Responsibilities:
  * - Validates the working directory exists (warns, but does not throw).
  * - Registers the directory as trusted (non-fatal if it fails).
- * - Constructs and returns a new `CopilotClient` instance.
- *
- * Requires the SDK to have been loaded via `loadCopilotSdk()` before calling.
- *
- * @param options - Client creation options (e.g. `workingDirectory`).
  */
-export function createSdkClient(options: CopilotClientOptions = {}): CopilotClient {
+/**
+ * Create a (not yet started) Copilot client for `options.workingDirectory`.
+ * Warns when the directory is missing, registers it as trusted (non-fatal),
+ * pins the child against auto-update and resolves the CLI launch for this
+ * process. Throws when no Copilot runtime is installed.
+ */
+export function createSdkClient(options: CopilotClientOptions = {}): CopilotCliClient {
     const { workingDirectory } = options;
     const aiLog = getAIServiceLogger();
-    const clientOptions: CopilotClientOptions = { ...options };
+    let cwd = workingDirectory;
 
     if (workingDirectory) {
         const executionContext = resolveWorkspaceExecutionContext(workingDirectory);
@@ -297,107 +333,35 @@ export function createSdkClient(options: CopilotClientOptions = {}): CopilotClie
             if (!fs.existsSync(hostWorkingDirectory)) {
                 aiLog.warn(
                     { workingDirectory, hostWorkingDirectory },
-                    'Translated WSL working directory does not exist on the host filesystem. ' +
-                    'The SDK will fail with ERR_STREAM_DESTROYED because child_process.spawn ' +
-                    'requires an existing cwd. Ensure the caller passes a valid directory.',
+                    'Translated WSL working directory does not exist on the host filesystem; the Copilot CLI cannot start there.',
                 );
             }
-            clientOptions.workingDirectory = hostWorkingDirectory;
-            try {
-                ensureFolderTrusted(hostWorkingDirectory);
-            } catch {
-                // Non-fatal: trust dialog will appear if this fails
-            }
-        } else {
-            if (!fs.existsSync(workingDirectory)) {
-                aiLog.warn(
-                    { workingDirectory },
-                    'Working directory does not exist. ' +
-                    'The SDK will fail with ERR_STREAM_DESTROYED because child_process.spawn ' +
-                    'requires an existing cwd. Ensure the caller passes a valid directory.',
-                );
-            }
-            clientOptions.workingDirectory = workingDirectory;
-            try {
-                ensureFolderTrusted(workingDirectory);
-            } catch {
-                // Non-fatal: trust dialog will appear if this fails
-            }
+            cwd = hostWorkingDirectory;
+        } else if (!fs.existsSync(workingDirectory)) {
+            aiLog.warn({ workingDirectory }, 'Working directory does not exist; the Copilot CLI cannot start there.');
+        }
+        try {
+            ensureFolderTrusted(cwd!);
+        } catch {
+            // Non-fatal: trust dialog will appear if this fails
         }
     }
 
-    const sdk = getCachedCopilotSdk();
-    if (!sdk) throw new Error('Copilot SDK not loaded. Call loadCopilotSdk() first.');
-    const childEnvironment = { ...process.env, ...clientOptions.env };
-
-    // In desktop mode the server runs under Electron Helper
-    // (ELECTRON_RUN_AS_NODE=1). Resolve unpacked runtime assets explicitly so
-    // packaged builds never try to execute a file inside app.asar. Native
-    // platform runtimes are also selected explicitly under plain Node.
-    if (!clientOptions.connection) {
-        const isElectron = Boolean((process.versions as Record<string, string | undefined>).electron);
-        const resolution = resolveCopilotCli();
-        if (resolution?.kind === 'js' && isElectron) {
-            // Launch the CLI via `<node> index.js --headless …` (0 positional
-            // args). Prefer a real system node; otherwise run the Electron binary
-            // in Node mode. Never leave the SDK to resolve its own bundled CLI
-            // under the raw Electron binary, which fails in packaged builds.
-            const { connection, env, spawn } = buildElectronCopilotConnection(
-                (opts) => sdk.RuntimeConnection.forStdio(opts),
-                resolution.path,
-                resolveSystemNodePath(),
-                process.execPath,
-                childEnvironment,
-            );
-            clientOptions.connection = connection;
-            clientOptions.env = env;
-            lastCopilotElectronSpawn = spawn;
-            aiLog.info(
-                { nodeRuntime: spawn.nodeRuntime, copilotCliPath: spawn.cliPath, mode: spawn.mode },
-                'Electron detected: launching copilot CLI via resolved node runtime',
-            );
-        } else if (resolution?.kind === 'native') {
-            const { connection, env, spawn } = buildCopilotNativeConnection(
-                (opts) => sdk.RuntimeConnection.forStdio(opts),
-                resolution.path,
-                childEnvironment,
-            );
-            clientOptions.connection = connection;
-            clientOptions.env = env;
-            lastCopilotElectronSpawn = spawn;
-            aiLog.info(
-                { copilotCliPath: spawn.cliPath, mode: spawn.mode },
-                'Launching Copilot native runtime directly',
-            );
-        } else if (isElectron && !resolution) {
-            aiLog.warn(
-                'Electron detected but no installed Copilot runtime could be resolved.',
-            );
-        }
-        // resolution?.kind === 'js' && !isElectron: leave the SDK default —
-        // under plain Node it resolves and spawns index.js itself.
-    }
-
-    const connection = clientOptions.connection;
-    const defaultInProcess = !connection && process.env.COPILOT_SDK_DEFAULT_CONNECTION?.toLowerCase() === 'inprocess';
-    if (!defaultInProcess
-        && (!connection || connection.kind === 'stdio' || connection.kind === 'tcp')
-        && !(connection && 'env' in connection && connection.env !== undefined)) {
-        clientOptions.env = {
-            ...process.env,
-            ...clientOptions.env,
-            COPILOT_AUTO_UPDATE: 'false',
-            COPILOT_ENTRA_ONEAUTH_SCOPE_BINDING_MODE:
-                clientOptions.env?.COPILOT_ENTRA_ONEAUTH_SCOPE_BINDING_MODE
-                ?? process.env.COPILOT_ENTRA_ONEAUTH_SCOPE_BINDING_MODE
-                ?? 'allow_unbound_scopes',
-        };
-    }
-
+    const childEnvironment: NodeJS.ProcessEnv = {
+        ...process.env,
+        ...options.env,
+        COPILOT_AUTO_UPDATE: 'false',
+        COPILOT_ENTRA_ONEAUTH_SCOPE_BINDING_MODE:
+            options.env?.COPILOT_ENTRA_ONEAUTH_SCOPE_BINDING_MODE
+            ?? process.env.COPILOT_ENTRA_ONEAUTH_SCOPE_BINDING_MODE
+            ?? 'allow_unbound_scopes',
+    };
+    const launch = resolveCopilotLaunch(childEnvironment);
+    const { workingDirectory: _wd, env: _env, ...clientOptions } = options;
     aiLog.debug({
-        workingDirectory: clientOptions.workingDirectory,
-        connectionKind: clientOptions.connection?.kind,
+        workingDirectory: cwd,
+        command: launch.command,
         hasExplicitToken: clientOptions.gitHubToken !== undefined,
-    }, 'Creating new CopilotClient');
-    return new sdk.CopilotClient(clientOptions);
+    }, 'Creating new Copilot client');
+    return new CopilotCliClient({ ...clientOptions, command: launch.command, args: launch.args, cwd, env: launch.env });
 }

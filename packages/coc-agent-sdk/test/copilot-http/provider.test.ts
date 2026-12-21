@@ -7,9 +7,8 @@ import { denyAllPermissions } from '../../src/types';
 import { createMockSDKService } from '../../src/testing';
 import { responsesFixture, startCopilotFixture } from './fixture-server';
 
-const runtime = vi.hoisted(() => ({ load: vi.fn(() => { throw new Error('SDK must not load'); }), create: vi.fn(() => { throw new Error('Copilot must not spawn'); }) }));
-vi.mock('../../src/sdk-esm-loader', () => ({ loadCopilotSdk: runtime.load }));
-vi.mock('../../src/sdk-client-factory', () => ({ createSdkClient: runtime.create, getLastCopilotElectronSpawn: vi.fn() }));
+const runtime = vi.hoisted(() => ({ load: vi.fn(() => undefined), create: vi.fn(() => { throw new Error('Copilot must not spawn'); }) }));
+vi.mock('../../src/sdk-client-factory', () => ({ createSdkClient: runtime.create, resolveCopilotCli: runtime.load, getLastCopilotElectronSpawn: vi.fn() }));
 const catalog = { data: [{ id: 'gpt-5.4-mini', supported_endpoints: ['/responses'] }] };
 const result = { model: 'gpt-5.4-mini-2026-03-17', status: 'completed', output: [{ type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: 'yes' }] }] };
 let service: CopilotSDKService | undefined;
@@ -101,7 +100,7 @@ describe('Copilot transform routing', () => {
         expect(await service.transform('prompt', { model: 'sdk-model' })).toMatchObject({ success: true, text: 'sdk answer', effectiveModel: 'sdk-model' });
         expect(send).toHaveBeenCalledOnce(); expect(send.mock.calls[0][0]).toMatchObject({ prompt: 'prompt', model: 'sdk-model', loadDefaultMcpConfig: false });
     });
-    it('agent availability remains on the SDK even when direct readiness works', async () => {
+    it('agent availability remains on the Copilot CLI even when direct readiness works', async () => {
         direct(); expect((await service!.isTransformAvailable({ model: 'gpt-5.4-mini' })).available).toBe(true);
         expect((await service!.isAvailable()).available).toBe(false); expect(runtime.load).toHaveBeenCalled();
     });

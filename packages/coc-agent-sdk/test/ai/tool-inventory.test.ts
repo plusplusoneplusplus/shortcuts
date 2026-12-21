@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CopilotSession } from '@github/copilot-sdk';
+import type { CopilotCliSession as CopilotSession } from '../../src/copilot-cli/client';
 import { captureCopilotToolInventory, COPILOT_TOOL_INVENTORY_TIMEOUT_MS } from '../../src/copilot-tool-inventory';
 import { createRuntimeToolInventory, TOOL_INVENTORY_MAX_TOOLS, type ToolInventoryDescriptor } from '../../src/tool-inventory';
 

@@ -19,7 +19,7 @@
  *   deny-all or read-only policy keeps letting CoC's own tools run.
  */
 
-import type { SessionConfig } from '@github/copilot-sdk';
+import type { CopilotSessionConfig as SessionConfig } from './copilot-cli/client';
 import { CocToolRuntime } from './llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from './llm-tools/bridge-server';
 import { buildCocLlmToolsHttpMcpConfig, COC_LLM_TOOLS_CALL_TIMEOUT_MS, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';

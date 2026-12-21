@@ -8,7 +8,7 @@ import { RequestRunner } from '../../src/request-runner';
 import { resolveReasoningSelection } from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
 import { denyAllPermissions } from '../../src/types';
 import { SessionManager } from '../../src/session-manager';
-import { createMockSession, createStreamingMockSession } from '../helpers/mock-sdk';
+import { createMockSession, createStreamingMockSession, eventDrivenSession } from '../helpers/mock-sdk';
 import { DEFAULT_AI_TIMEOUT_MS, DEFAULT_AI_IDLE_TIMEOUT_MS } from '../../src/timeout-defaults';
 import { loadEffectiveMcpConfig } from '../../src/mcp-config-loader';
 import * as fs from 'fs';
@@ -16,7 +16,7 @@ import * as os from 'os';
 import * as path from 'path';
 import pino from 'pino';
 import { initSDKLogger, resetSDKLogger } from '../../src/logger';
-import type { SessionConfig } from '@github/copilot-sdk';
+import type { CopilotSessionConfig as SessionConfig } from '../../src/copilot-cli/client';
 
 
 
@@ -729,7 +729,7 @@ describe('RequestRunner.send() — non-streaming path', () => {
     it('disconnects the active session when the abort signal fires', async () => {
         const controller = new AbortController();
         let rejectSend: ((error: Error) => void) | undefined;
-        const mockSession = {
+        const mockSession = eventDrivenSession({
             sessionId: 'abort-session',
             sendAndWait: vi.fn().mockImplementation(() => new Promise((_resolve, reject) => {
                 rejectSend = reject;
@@ -739,7 +739,7 @@ describe('RequestRunner.send() — non-streaming path', () => {
                 rejectSend?.(new Error('destroyed'));
                 return Promise.resolve();
             }),
-        };
+        });
         const mockClient = {
             createSession: vi.fn().mockResolvedValue(mockSession),
             stop: vi.fn().mockResolvedValue(undefined),
@@ -780,9 +780,9 @@ describe('RequestRunner.send() — non-streaming path', () => {
                 loadDefaultMcpConfig: false,
             });
             expect(result.success).toBe(true);
-            expect(mockSession.sendAndWait).toHaveBeenCalledWith({
+            expect(mockSession.send).toHaveBeenCalledWith({
                 prompt: 'describe', attachments: [{ type: 'file', path: imagePath, displayName: 'upload.png' }],
-            }, 5000);
+            });
             if (sessionId) expect(mockClient.resumeSession).toHaveBeenCalled();
             else expect(mockClient.createSession).toHaveBeenCalled();
             expect(fs.readFileSync(imagePath)).toEqual(bytes);
@@ -873,13 +873,10 @@ describe('RequestRunner.send() — non-streaming path', () => {
             loadDefaultMcpConfig: false,
         });
 
-        expect(mockSession.sendAndWait).toHaveBeenCalledWith(
-            {
-                prompt: 'hi',
-                attachments: [{ type: 'file', path: '/home/tester/repo/README.md', displayName: 'README.md' }],
-            },
-            5000,
-        );
+        expect(mockSession.send).toHaveBeenCalledWith({
+            prompt: 'hi',
+            attachments: [{ type: 'file', path: '/home/tester/repo/README.md', displayName: 'README.md' }],
+        });
     });
 
     it('rejects WSL attachments outside the working directory', async () => {
@@ -1569,7 +1566,6 @@ describe('RequestRunner.send() — proactive MCP OAuth probe', () => {
         const loginFn = vi.fn().mockRejectedValue(new Error('probe network error'));
         const mockSession = {
             ...createMockSession({ sessionId: 'error-session' }),
-            on: vi.fn().mockReturnValue(() => {}),
             rpc: { mcp: { oauth: { login: loginFn } } },
         };
         const mockClient = {

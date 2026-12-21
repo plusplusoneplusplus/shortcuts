@@ -2,13 +2,12 @@
  * Verifies that createSdkClient() correctly handles working-directory
  * validation, folder-trust registration, and client instantiation.
  *
- * We mock the @github/copilot-sdk CopilotClient constructor so no real
- * CLI process is spawned.
+ * The Copilot client class is mocked so no CLI process is spawned; the
+ * tests check the launch (command, args, cwd, env) it is created with.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as path from 'path';
-import type { CopilotClientOptions } from '@github/copilot-sdk';
 
 // Suppress logger output during tests
 
@@ -40,27 +39,17 @@ vi.mock('fs', async () => {
     return { ...actual, existsSync: vi.fn().mockReturnValue(true) };
 });
 
-const capturedOptions: any[] = [];
-const mockClientInstance = { start: vi.fn(), stop: vi.fn(), createSession: vi.fn() };
-
-class MockCopilotClient {
-    constructor(options?: any) {
-        capturedOptions.push(options);
-        Object.assign(this, mockClientInstance);
+const { capturedOptions, MockCopilotClient } = vi.hoisted(() => {
+    const capturedOptions: any[] = [];
+    class MockCopilotClient {
+        constructor(options?: any) {
+            capturedOptions.push(options);
+        }
     }
-}
+    return { capturedOptions, MockCopilotClient };
+});
 
-const mockRuntimeConnection = {
-    forStdio: vi.fn((opts?: { path?: string; args?: readonly string[] }) => ({
-        kind: 'stdio' as const,
-        path: opts?.path,
-        args: opts?.args,
-    })),
-};
-
-vi.mock('../../src/sdk-esm-loader', () => ({
-    getCachedCopilotSdk: () => ({ CopilotClient: MockCopilotClient, RuntimeConnection: mockRuntimeConnection }),
-}));
+vi.mock('../../src/copilot-cli/client', () => ({ CopilotCliClient: MockCopilotClient }));
 
 // ---------------------------------------------------------------------------
 // Imports (after mocks)
@@ -70,9 +59,10 @@ import {
     createSdkClient,
     resetSystemNodePathCache,
     resolveElectronCopilotSpawn,
-    buildElectronCopilotConnection,
-    buildCopilotNativeConnection,
+    buildElectronCopilotLaunch,
+    buildCopilotNativeLaunch,
     findCopilotNativeCliPath,
+    type CopilotClientOptions,
     findCopilotSdkRuntimePath,
     resolveCopilotCli,
     getLastCopilotElectronSpawn,
@@ -133,7 +123,7 @@ describe('createSdkClient', () => {
         createSdkClient();
 
         expect(capturedOptions).toHaveLength(1);
-        expect(capturedOptions[0].workingDirectory).toBeUndefined();
+        expect(capturedOptions[0].cwd).toBeUndefined();
     });
 
     it('leaves runtime authentication intact and preserves an explicit token', () => {
@@ -201,7 +191,7 @@ describe('createSdkClient', () => {
         createSdkClient({ workingDirectory: undefined });
 
         expect(capturedOptions).toHaveLength(1);
-        expect(capturedOptions[0].workingDirectory).toBeUndefined();
+        expect(capturedOptions[0].cwd).toBeUndefined();
     });
 
     it('defaults Entra scope binding without changing the host environment', () => {
@@ -231,7 +221,7 @@ describe('createSdkClient', () => {
         createSdkClient({ workingDirectory: '/some/project' });
 
         expect(capturedOptions).toHaveLength(1);
-        expect(capturedOptions[0].workingDirectory).toBe('/some/project');
+        expect(capturedOptions[0].cwd).toBe('/some/project');
     });
 
     it('calls ensureFolderTrusted with workingDirectory when provided', () => {
@@ -256,14 +246,13 @@ describe('createSdkClient', () => {
 
         expect(client).toBeDefined();
         expect(capturedOptions).toHaveLength(1);
-        expect(capturedOptions[0].workingDirectory).toBe('/protected/path');
+        expect(capturedOptions[0].cwd).toBe('/protected/path');
     });
 
     it('returns the created client instance', () => {
         const client = createSdkClient({ workingDirectory: '/project' });
 
-        expect(typeof (client as any).start).toBe('function');
-        expect(typeof (client as any).stop).toBe('function');
+        expect(client).toBeInstanceOf(MockCopilotClient);
     });
 
     it('does NOT warn when workingDirectory exists', () => {
@@ -275,7 +264,7 @@ describe('createSdkClient', () => {
     });
 
     it('checks existsSync when workingDirectory is provided', () => {
-        vi.mocked(fs.existsSync).mockReturnValue(false);
+        vi.mocked(fs.existsSync).mockImplementation(p => String(p) !== '/nonexistent/dir');
 
         const client = createSdkClient({ workingDirectory: '/nonexistent/dir' });
 
@@ -306,8 +295,7 @@ describe('createSdkClient', () => {
                 linuxWorkingDirectory: '/home/tester/repo',
             }),
         );
-        expect(capturedOptions[0].workingDirectory).toBe(workingDirectory);
-        expect(capturedOptions[0].connection).toBeUndefined();
+        expect(capturedOptions[0].cwd).toBe(workingDirectory);
         expect(trustedFolder.ensureFolderTrusted).toHaveBeenCalledWith(workingDirectory);
         expect(fs.existsSync).toHaveBeenCalledWith(workingDirectory);
     });
@@ -322,7 +310,7 @@ describe('createSdkClient', () => {
                 linuxWorkingDirectory: '/home/tester/repo',
             }),
         );
-        expect(capturedOptions[0].workingDirectory).toBe(String.raw`\\wsl$\Ubuntu\home\tester\repo`);
+        expect(capturedOptions[0].cwd).toBe(String.raw`\\wsl$\Ubuntu\home\tester\repo`);
         expect(trustedFolder.ensureFolderTrusted).toHaveBeenCalledWith(String.raw`\\wsl$\Ubuntu\home\tester\repo`);
         expect(fs.existsSync).toHaveBeenCalledWith(String.raw`\\wsl$\Ubuntu\home\tester\repo`);
     });
@@ -345,12 +333,11 @@ function mockNativeOnlyLayout(): void {
     });
 }
 
-describe('createSdkClient — Electron connection override', () => {
+describe('createSdkClient — Electron launch', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         capturedOptions.length = 0;
         vi.mocked(fs.existsSync).mockImplementation(p => !String(p).includes(SDK_RUNTIME_PKG_FRAGMENT));
-        mockRuntimeConnection.forStdio.mockClear();
         resetSystemNodePathCache();
     });
 
@@ -359,60 +346,35 @@ describe('createSdkClient — Electron connection override', () => {
         resetSystemNodePathCache();
     });
 
-    it('sets connection to use system node + copilot CLI when running under Electron', () => {
+    it('launches the JS CLI with the system node when running under Electron', () => {
         (process.versions as Record<string, string | undefined>).electron = '30.0.0';
 
         createSdkClient({ workingDirectory: '/project' });
 
         expect(capturedOptions).toHaveLength(1);
-        const conn = capturedOptions[0].connection;
-        expect(conn).toBeDefined();
-        expect(conn.kind).toBe('stdio');
-        // The path must be an absolute path to the system node binary
-        expect(path.isAbsolute(conn.path)).toBe(true);
-        expect(conn.args).toHaveLength(1);
-        expect(conn.args[0]).toContain(path.join('@github', 'copilot', 'index.js'));
+        const launch = capturedOptions[0];
+        // The command must be an absolute path to the system node binary
+        expect(path.isAbsolute(launch.command)).toBe(true);
+        expect(launch.args).toHaveLength(1);
+        expect(launch.args[0]).toContain(path.join('@github', 'copilot', 'index.js'));
         // Must set env without ELECTRON_RUN_AS_NODE
         expect(capturedOptions[0].env).toBeDefined();
         expect(capturedOptions[0].env.ELECTRON_RUN_AS_NODE).toBeUndefined();
     });
 
-    it('does NOT set connection when not running under Electron', () => {
+    it('runs the JS CLI under this process\'s Node when not running under Electron', () => {
         createSdkClient({ workingDirectory: '/project' });
 
-        expect(capturedOptions[0].connection).toBeUndefined();
+        expect(capturedOptions[0].command).toBe(process.execPath);
+        expect(capturedOptions[0].args[0]).toContain(path.join('@github', 'copilot', 'index.js'));
     });
 
-    it('does NOT override an explicitly provided connection even under Electron', () => {
-        (process.versions as Record<string, string | undefined>).electron = '30.0.0';
-        const callerConnection = { kind: 'tcp' as const, port: 9001 };
-
-        createSdkClient({ connection: callerConnection as any });
-
-        expect(capturedOptions[0].connection).toBe(callerConnection);
-        expect(mockRuntimeConnection.forStdio).not.toHaveBeenCalled();
-    });
-
-    it('keeps a caller-owned connection environment unchanged', () => {
-        const connection = { kind: 'stdio' as const, env: { COPILOT_AUTO_UPDATE: 'true' } };
-        createSdkClient({ connection });
-        expect(capturedOptions[0].connection).toBe(connection);
-        expect(capturedOptions[0].env).toBeUndefined();
-    });
-
-    it('does not set a child environment for an in-process connection', () => {
-        createSdkClient({ connection: { kind: 'inprocess' } });
-        expect(capturedOptions[0].env).toBeUndefined();
-    });
-
-    it('does NOT set connection when copilot CLI cannot be found even under Electron', () => {
-        (process.versions as Record<string, string | undefined>).electron = '30.0.0';
+    it.each([false, true])('throws a clear error when no Copilot runtime is installed (Electron=%s)', electron => {
+        if (electron) (process.versions as Record<string, string | undefined>).electron = '30.0.0';
         vi.mocked(fs.existsSync).mockReturnValue(false);
 
-        createSdkClient();
-
-        expect(capturedOptions[0].connection).toBeUndefined();
-        expect(mockRuntimeConnection.forStdio).not.toHaveBeenCalled();
+        expect(() => createSdkClient()).toThrow(/Copilot CLI runtime not found/);
+        expect(capturedOptions).toHaveLength(0);
     });
 
     it('records the electron spawn resolution for diagnostics', () => {
@@ -434,12 +396,10 @@ describe('createSdkClient — Electron connection override', () => {
 
         createSdkClient({ workingDirectory: '/project' });
 
-        const conn = capturedOptions[0].connection;
-        expect(conn).toBeDefined();
-        expect(conn.kind).toBe('stdio');
-        expect(conn.path).toContain(NATIVE_PKG_FRAGMENT);
-        // The native binary needs no wrapper args; the SDK appends --headless etc.
-        expect(conn.args).toEqual([]);
+        const launch = capturedOptions[0];
+        expect(launch.command).toContain(NATIVE_PKG_FRAGMENT);
+        // The native binary needs no wrapper args; the client appends --headless etc.
+        expect(launch.args).toEqual([]);
         expect(capturedOptions[0].env).toBeDefined();
         expect(capturedOptions[0].env.ELECTRON_RUN_AS_NODE).toBeUndefined();
 
@@ -474,7 +434,6 @@ describe('createSdkClient — native binary override outside Electron', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         capturedOptions.length = 0;
-        mockRuntimeConnection.forStdio.mockClear();
         resetSystemNodePathCache();
     });
 
@@ -482,25 +441,21 @@ describe('createSdkClient — native binary override outside Electron', () => {
         resetSystemNodePathCache();
     });
 
-    it('overrides the connection under plain Node when only the native layout is installed', () => {
-        // The copilot-sdk's own bundled-CLI default requires index.js, so with
-        // the native-only layout it cannot start the CLI even under plain Node.
+    it('spawns the native binary under plain Node when only the native layout is installed', () => {
         mockNativeOnlyLayout();
 
         createSdkClient({ workingDirectory: '/project' });
 
-        const conn = capturedOptions[0].connection;
-        expect(conn).toBeDefined();
-        expect(conn.path).toContain(NATIVE_PKG_FRAGMENT);
-        expect(conn.args).toEqual([]);
+        expect(capturedOptions[0].command).toContain(NATIVE_PKG_FRAGMENT);
+        expect(capturedOptions[0].args).toEqual([]);
     });
 
-    it('leaves the SDK default in place under plain Node when index.js exists', () => {
+    it('runs index.js under this Node when it exists and no SDK runtime is installed', () => {
         vi.mocked(fs.existsSync).mockImplementation(p => !String(p).includes(SDK_RUNTIME_PKG_FRAGMENT));
 
         createSdkClient({ workingDirectory: '/project' });
 
-        expect(capturedOptions[0].connection).toBeUndefined();
+        expect(capturedOptions[0].command).toBe(process.execPath);
         expect(capturedOptions[0].env.COPILOT_AUTO_UPDATE).toBe('false');
     });
 
@@ -511,8 +466,8 @@ describe('createSdkClient — native binary override outside Electron', () => {
         try {
             createSdkClient();
 
-            expect(capturedOptions[0].connection).toMatchObject({
-                kind: 'stdio', path: expect.stringContaining(SDK_RUNTIME_PKG_FRAGMENT), args: [],
+            expect(capturedOptions[0]).toMatchObject({
+                command: expect.stringContaining(SDK_RUNTIME_PKG_FRAGMENT), args: [],
             });
             expect(capturedOptions[0].env.COPILOT_AUTO_UPDATE).toBe('false');
         } finally {
@@ -643,20 +598,16 @@ describe('findCopilotNativeCliPath / resolveCopilotCli', () => {
     });
 });
 
-describe('buildCopilotNativeConnection', () => {
-    const forStdio = (opts: { path: string; args: string[] }) => ({ kind: 'stdio' as const, ...opts });
-
+describe('buildCopilotNativeLaunch', () => {
     it('spawns the binary directly with no wrapper args and strips ELECTRON_RUN_AS_NODE', () => {
-        const { connection, env, spawn } = buildCopilotNativeConnection(
-            forStdio,
+        const { command, args, env, spawn } = buildCopilotNativeLaunch(
             '/unpacked/@github/copilot-darwin-arm64/copilot',
-            { PATH: '/x', ELECTRON_RUN_AS_NODE: '1', FOO: 'bar' },
+            { PATH: '/x', ELECTRON_RUN_AS_NODE: '1', FOO: 'bar', UNSET: undefined },
         );
 
-        expect(connection.path).toBe('/unpacked/@github/copilot-darwin-arm64/copilot');
-        expect(connection.args).toEqual([]);
-        expect(env.ELECTRON_RUN_AS_NODE).toBeUndefined();
-        expect(env.FOO).toBe('bar');
+        expect(command).toBe('/unpacked/@github/copilot-darwin-arm64/copilot');
+        expect(args).toEqual([]);
+        expect(env).toEqual({ PATH: '/x', FOO: 'bar' });
         expect(spawn).toEqual({
             nodeRuntime: '/unpacked/@github/copilot-darwin-arm64/copilot',
             cliPath: '/unpacked/@github/copilot-darwin-arm64/copilot',
@@ -665,12 +616,9 @@ describe('buildCopilotNativeConnection', () => {
     });
 });
 
-describe('buildElectronCopilotConnection', () => {
-    const forStdio = (opts: { path: string; args: string[] }) => ({ kind: 'stdio' as const, ...opts });
-
+describe('buildElectronCopilotLaunch', () => {
     it('uses system node and strips ELECTRON_RUN_AS_NODE from the child env', () => {
-        const { connection, env, spawn } = buildElectronCopilotConnection(
-            forStdio,
+        const { command, args, env, spawn } = buildElectronCopilotLaunch(
             '/unpacked/@github/copilot/index.js',
             '/usr/bin/node',
             '/Apps/CoC/Electron',
@@ -678,15 +626,14 @@ describe('buildElectronCopilotConnection', () => {
         );
 
         expect(spawn.mode).toBe('system-node');
-        expect(connection.path).toBe('/usr/bin/node');
-        expect(connection.args).toEqual(['/unpacked/@github/copilot/index.js']);
+        expect(command).toBe('/usr/bin/node');
+        expect(args).toEqual(['/unpacked/@github/copilot/index.js']);
         expect(env.ELECTRON_RUN_AS_NODE).toBeUndefined();
         expect(env.FOO).toBe('bar');
     });
 
     it('runs the Electron binary in Node mode when no system node is found', () => {
-        const { connection, env, spawn } = buildElectronCopilotConnection(
-            forStdio,
+        const { command, args, env, spawn } = buildElectronCopilotLaunch(
             '/cli/index.js',
             undefined,
             '/Apps/CoC/Electron',
@@ -694,8 +641,8 @@ describe('buildElectronCopilotConnection', () => {
         );
 
         expect(spawn.mode).toBe('electron-node');
-        expect(connection.path).toBe('/Apps/CoC/Electron');
-        expect(connection.args).toEqual(['/cli/index.js']);
+        expect(command).toBe('/Apps/CoC/Electron');
+        expect(args).toEqual(['/cli/index.js']);
         // The child must run the Electron binary AS Node to execute index.js.
         expect(env.ELECTRON_RUN_AS_NODE).toBe('1');
     });

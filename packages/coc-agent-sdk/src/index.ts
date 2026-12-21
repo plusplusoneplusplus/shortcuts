@@ -38,6 +38,8 @@ export {
     createMidTurnUsagePoller,
 } from './mid-turn-usage';
 
+export { CopilotCliClient } from './copilot-cli/client';
+export type { CopilotCliSession, CopilotSessionConfig } from './copilot-cli/client';
 export type { CopilotContextTier } from './model-context-tier';
 export { getCopilotContextTierForModel, getCopilotLongContextPromptLimit } from './model-context-tier';
 

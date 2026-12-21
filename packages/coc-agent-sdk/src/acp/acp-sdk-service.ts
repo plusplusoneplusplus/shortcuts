@@ -20,7 +20,7 @@
  */
 
 import { TurnText } from '../text-blocks';
-import type { PermissionRequest } from '@github/copilot-sdk';
+import type { PermissionRequest } from '../copilot-cli/types';
 import type {
     MCPServerConfig,
     ProviderCompactionEvent,

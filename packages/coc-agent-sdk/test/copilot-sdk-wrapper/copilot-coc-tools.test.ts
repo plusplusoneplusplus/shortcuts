@@ -9,7 +9,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CopilotClient } from '@github/copilot-sdk';
+import type { CopilotCliClient as CopilotClient } from '../../src/copilot-cli/client';
 import { RequestRunner } from '../../src/request-runner';
 import { SessionManager } from '../../src/session-manager';
 import { StreamingSession, type ISessionEvent, type IStreamableSession } from '../../src/streaming-session';

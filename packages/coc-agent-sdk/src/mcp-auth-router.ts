@@ -1,4 +1,4 @@
-import type { CopilotSession, SessionConfig } from '@github/copilot-sdk';
+import type { CopilotCliSession as CopilotSession, CopilotSessionConfig as SessionConfig } from './copilot-cli/client';
 import type { McpOAuthEvent } from './types';
 
 type AuthHandler = NonNullable<SessionConfig['onMcpAuthRequest']>;
