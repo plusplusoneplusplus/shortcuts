@@ -31,7 +31,6 @@ import type {
     TriggerStatus,
 } from './trigger-types';
 import { DEFAULT_CI_POLL_INTERVAL_MS, MAX_CONFLICT_FIX_TOTAL, isTriggerExpired } from './trigger-types';
-import { getPrMergedPollDelay } from './pr-merged-evaluator';
 
 // ============================================================================
 // Pluggable interfaces
@@ -98,7 +97,6 @@ export interface EvaluationOutcome {
 
 export interface EvaluationOptions {
     manualCi?: boolean;
-    refreshOutcome?: boolean;
 }
 
 /** Evaluates a trigger's event each tick. One per event kind. */
@@ -192,9 +190,9 @@ export class TriggerManager {
             this.eventAllowed(trigger) && (trigger.status === 'active' || hasPendingRepair(trigger))));
     }
 
-    /** Sentinel-bound and date/time rules were removed; stored ones stay inert. */
+    /** To-do wake rules (PR merge and date/time) were removed; stored ones stay inert. */
     private eventAllowed(trigger: Trigger): boolean {
-        return trigger.event.type !== 'date-time' && !trigger.binding;
+        return trigger.event.monitor === 'ci-failure' && !trigger.binding;
     }
 
     /**
@@ -663,9 +661,8 @@ export class TriggerManager {
  */
 export const BASE_MOVED_RECHECK_MS = 15_000;
 
-/** Poll cadence for an event; merge watches back off after read errors. */
+/** Poll cadence for an event. */
 function getPollInterval(event: TriggerEvent): number {
-    if (event.type === 'condition-monitor' && event.monitor === 'pr-merged') return getPrMergedPollDelay(event);
     if (event.type === 'condition-monitor') return event.pollIntervalMs;
     return DEFAULT_CI_POLL_INTERVAL_MS;
 }

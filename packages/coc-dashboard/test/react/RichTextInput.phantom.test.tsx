@@ -37,10 +37,8 @@ describe('RichTextInput phantomFrom', () => {
         expect(screen.getByTestId('rich').style.color).toBe('');
     });
 
-    it('is ignored for atomic target text and when disabled', () => {
-        const { rerender } = render(<RichTextInput value="hello" phantomFrom={0} atomicTargets onChange={() => {}} data-testid="rich" />);
-        expect(screen.queryByTestId('rich-ghost-phantom')).toBeNull();
-        rerender(<RichTextInput value="hello" phantomFrom={0} disabled onChange={() => {}} data-testid="rich" />);
+    it('is ignored when disabled', () => {
+        render(<RichTextInput value="hello" phantomFrom={0} disabled onChange={() => {}} data-testid="rich" />);
         expect(screen.queryByTestId('rich-ghost-phantom')).toBeNull();
     });
 });

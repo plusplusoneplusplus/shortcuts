@@ -48,7 +48,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     isVoiceDictationEnabled: () => false,
     getApiBase: () => 'http://localhost:4000/api',
     isRalphEnabled: () => false,
-    isSentinelEnabled: () => false,
     isCronEnabled: () => false,
     isCanvasEnabled: () => false,
     getDefaultProvider: () => mockDefaultProvider,

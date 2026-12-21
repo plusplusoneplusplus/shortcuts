@@ -15,7 +15,6 @@ import {
     hasCommitChatContext,
     hasRalphContext,
     isRalphMode,
-    isTerminalChatMode,
     normalizeChatMode,
     normalizeChatModeOrDefault,
     resolveInstructionMode,
@@ -416,23 +415,5 @@ describe('normalizeChatMode', () => {
 
     it('uses the fallback when a value is invalid', () => {
         expect(normalizeChatModeOrDefault('bogus', 'autopilot')).toBe('autopilot');
-    });
-});
-
-describe('isTerminalChatMode', () => {
-    it('no longer treats the retired sentinel mode as terminal', () => {
-        expect(isTerminalChatMode('sentinel')).toBe(false);
-    });
-
-    it('treats every other mode as switchable', () => {
-        for (const mode of ['ask', 'autopilot', 'ralph', 'plan']) {
-            expect(isTerminalChatMode(mode)).toBe(false);
-        }
-    });
-
-    it('returns false for absent or unknown values', () => {
-        expect(isTerminalChatMode(undefined)).toBe(false);
-        expect(isTerminalChatMode(null)).toBe(false);
-        expect(isTerminalChatMode('garbage')).toBe(false);
     });
 });

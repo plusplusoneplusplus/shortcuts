@@ -115,15 +115,13 @@ await joinSession({ tools: [{ name: 'echo_text', description: 'Echo text.',
         expect(vi.mocked(store.getWorkspaces).mock.calls).toHaveLength(reads);
         expect(startHost).not.toHaveBeenCalled();
     });
-    it.each([{ browserOnly: true }, { sentinelPrOutcomeReview: true }])(
-        'omits tools and catalog for restricted turns: %j', async restrictions => {
-            const ctx = await context(restrictions);
-            expect(extensionNames(ctx)).toEqual([]);
-            expect(ctx.toolGuidance).not.toContain('Installed canvas extensions');
-            expect(store.getWorkspaces).not.toHaveBeenCalled();
-            expect(startHost).not.toHaveBeenCalled();
-        },
-    );
+    it('omits tools and catalog for browser-only turns', async () => {
+        const ctx = await context({ browserOnly: true });
+        expect(extensionNames(ctx)).toEqual([]);
+        expect(ctx.toolGuidance).not.toContain('Installed canvas extensions');
+        expect(store.getWorkspaces).not.toHaveBeenCalled();
+        expect(startHost).not.toHaveBeenCalled();
+    });
     it('exposes native tools and the actual Codex/Claude MCP lists, preserving CanvasError through the bridge', async () => {
         const ctx = await context();
         const tools = ctx.tools.filter(tool => names.includes(tool.name));

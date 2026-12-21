@@ -145,8 +145,7 @@ First turns (`ChatBaseExecutor.execute`) and follow-ups (`FollowUpExecutor.execu
 1. `chat-turn-context-builder.ts`: per-turn tools and interactive handles.
 2. `chat-turn-system-message.ts`: canonical system-message assembly. The shared
    `system-message-builder.ts` prepends default autonomy instructions for every provider
-   and user-facing executor; chat modes and follow-ups share the same text. Sentinel
-   job-review rules come from coc-client `sentinel-job-review-instructions.ts`.
+   and user-facing executor; chat modes and follow-ups share the same text.
 3. `chat-turn-policy-resolver.ts`: provider-aware model, effort and context policy.
 4. `chat-turn-runner.ts`: common `sendMessage` options and callbacks.
 5. `chat-turn-settlement.ts`: token roll-up and turn-end side effects.
@@ -157,11 +156,8 @@ paths. First turns add attachments; follow-ups add continuation/session policy.
 partial-turn capture and cleanup. Durable conversation state belongs to the process
 store, not this execution registry.
 
-Sentinel result envelopes contain a short untrusted-JSON prefix and unchanged result data.
-The central review contract is appended after configurable admin/repo prompts on every
-Sentinel request, including existing/native-resumed, provider-switched and post-compaction
-turns; it never depends on stored initial prompts, summaries or child output. Non-Sentinel
-review recipients receive the same contract inline. Cancellation remains display-only.
+Delegated-job result envelopes contain a short untrusted-JSON prefix, unchanged result data
+and the review contract inline (coc-shared `sentinel-job-review-instructions.ts`). Cancellation remains display-only.
 
 `delegation/delegated-job-store.ts` owns the parent workspace's delegated-job ledger (one
 `delegated-jobs` record in the `documents` table).
@@ -210,7 +206,7 @@ identity brackets and the `senderPolling` capability.
 follow-up admission accepts a strict scalar message body through the gateway.
 `ProcessMessageDeliveryService.deliverRemoteFollowUpOnce` queues with the destination
 execution ID, preserves active provider/strict session resumption, and rechecks exact
-owner/visibility during queue routing. Sentinel/Ralph targets are excluded. No desktop
+owner/visibility during queue routing. Ralph targets are excluded. No desktop
 mirror or caller-selected connector/correlation fields enter this path.
 
 `delegation/remote-delegation-launch.ts` admits ordinary Ask/Autopilot chats and native
@@ -249,8 +245,8 @@ identify exact turns; Ralph uses whole-session evidence, not grilling milestones
 First bounded outcomes persist in admissions. Startup captures before queue activation;
 SQLite retains needed terminal tasks independently of capped history.
 
-`delegation/remote-delegation-return.ts` admits new Sentinel requests under default-on
-`features.sentinelRemoteResults` and a destination advertising `senderPolling: true`; older
+`delegation/remote-delegation-return.ts` admits tracked requests when remote results are
+enabled (off in the server today) and a destination advertising `senderPolling: true`; older
 callback-verifying destinations report `unsupported` before any reservation. Origin
 reservations precede execution. New-input validation failures and failed publication
 with a verified absent claim report `not-started`. Unreadable/corrupt journals and
@@ -438,8 +434,8 @@ failures pass through without automatic replay.
 Relays deliver the captured conversation's final answer to its original destination despite selection changes.
 Receipts preserve progress; uncertain sends require reconciliation rather than automatic replay.
 `teams-channel-binding.ts` persists one
-workspace/Sentinel per opaque account/team/channel identity; it validates the workspace,
-process owner and Sentinel mode at binding and admission. The owning dashboard or a verified
+workspace/chat per opaque account/team/channel identity; it validates the workspace,
+process owner and Ask mode at binding and admission. The owning dashboard or a verified
 own-user Teams command configures the binding. Admission serializes with rebinding; receipts
 retain their original owner and thread. The fixed grammar rejects Teams repo/topic selection
 and explicit chat IDs. Missing bindings never fall back to Global. The separate container
@@ -544,7 +540,7 @@ use native WhatsApp bold or Teams Markdown rendered by the manager as safe HTML;
 `MESSAGING_HELP_TEXT` is the plain-text fallback. Container Teams keeps its own
 command grammar and renders its specs with `formatMessagingHelpCommands` as HTML.
 In Teams, `compact` targets the bound chat,
-and `/binding show` or `/binding set <workspace-id> <sentinel-id>` manage the channel.
+and `/binding show` or `/binding set <workspace-id> <chat-id>` manage the channel.
 `messaging/messaging-commands.ts` answers repo/topic selection, help, quota (from
 `AgentProvidersQuotaCache`), Git status and compact for both routers via a `MessagingSelection`
 adapter; routers keep platform state and transport. WhatsApp and Teams channel/thread
@@ -552,7 +548,7 @@ quota commands share `formatQuotaReply`: every finite normalized snapshot retain
 remaining percentage and reset date, with `5h`/`7d` labels and Codex limit-id prefixes;
 unknown percentages stay unknown. Collection, cache freshness and provider-selection
 thresholds belong to the quota cache and provider router. `compact` targets the quoted
-WhatsApp answer's chat or selected topic, or the bound Teams Sentinel,
+WhatsApp answer's chat or selected topic, or the bound Teams chat,
 and calls `processes/compact-process.ts` `compactProcess` (shared with
 `ChatService.CompactChat`). Busy compaction admits one durable queue operation
 through conversation admission, promoting earlier buffered messages first; later arrivals
@@ -809,7 +805,7 @@ context for gated sends.
 
 `messaging/ask-user-relay.ts` (`AskUserQuestionRelayHub`) is the executor's
 `getAskUserQuestionRelay` capability. Connector `QuestionTransport`s locate
-Ask/sentinel request receipts by `(processId, relayRequestId | taskId)`.
+Ask request receipts by `(processId, relayRequestId | taskId)`.
 Handed-off jobs supply `metadata.messagingOrigin` on every turn, independent
 of mode or receipt: WhatsApp posts to the saved group; Teams replies under
 its saved `threadId`, or posts top-level when unknown. Selection changes do
@@ -911,11 +907,11 @@ errors. Azure CLI sign-in alone does not grant consent; failed reads never fall 
 ### Messaging job completion notices
 
 `messaging/job-notices.ts` (`MessagingJobNotices`) tracks connector-originated jobs by
-workspace/process and terminal task. Ordinary Sentinel first-turn notices wait for the
+workspace/process and terminal task. Ordinary first-turn notices of delegated jobs wait for the
 matching parent-owned delegation, with the same connector/group/thread. A persisted parent
 result outbox receipt suppresses the child notice, including before ledger acknowledgement;
 failed parent delivery releases one safe child fallback. Review admission and settlement
-reconcile held notices. Later child turns and compaction retain direct notices. Non-Sentinel
+reconcile held notices. Later child turns and compaction retain direct notices. Other
 jobs use direct notices immediately. Failures use fixed text or a recognized usage-limit reset.
 
 While a project chat waits for a usage limit (`usageLimitWaitAt`), `ThreadRunReporter`
@@ -952,7 +948,7 @@ Transports:
 `WhatsAppBinding` with `notice: true`, so a quote-reply follows up the job (mode kept by the
 follow-up resolver) without `selectTopic`; `TeamsAnswerRelay.noticeTransport()` posts a
 top-level `CoC ·`-attributed safe-HTML message and saves a `teams-thread-roots` selection.
-Ordinary Teams replies route to the channel Sentinel. User selection is untouched.
+Ordinary Teams replies route to the channel's bound chat. User selection is untouched.
 
 Automatic chat compaction notices (WhatsApp only) track `payload.trigger: 'auto'` tasks on
 `taskAdded`. `messaging/auto-compaction-origins.ts` picks the destination from the request whose
@@ -967,7 +963,7 @@ released or moved bindings suppress, never retarget. Notices wait while the trig
 is undelivered, and the answer relay's `onSettled` wakes them. Mirror origins use
 `authorizeCapturedOrigin(origin, owner)` instead.
 
-Parent Sentinel results use `MessagingJobNotices.queueResult` with the stable review receipt
+Parent review results use `MessagingJobNotices.queueResult` with the stable review receipt
 and the connector origin captured in the delegated-job ledger before admission. The owning
 parent workspace persists the bounded review answer or fixed cancellation notice before
 acknowledging result delivery. Completed review answers come from the matching parent user

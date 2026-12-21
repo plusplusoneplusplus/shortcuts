@@ -1,8 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { cn } from '../ui/cn';
 import { pasteHtmlToMarkdown } from './pasteHtmlToMarkdown';
-import { atomicFragment, atomicPoint, atomicSelection, readAtomicText, replaceAtomicRange } from './atomicTargetText';
-import { targetSpans, targetPlainText } from '@plusplusoneplusplus/coc-shared/coc';
 import { splitFilePathPills } from './richTextPills';
 
 export interface RichTextInputHandle {
@@ -10,14 +8,10 @@ export interface RichTextInputHandle {
     /** Set the text content. Pass cursorPos to place the cursor at that offset after setting. */
     setValue(text: string, cursorPos?: number): void;
     focus(): void;
-    /** Replace a raw serialized range as one native undo operation. */
-    replaceRange?(start: number, end: number, text: string): void;
 }
 
 export interface RichTextInputProps {
     value?: string;
-    atomicTargets?: boolean;
-    onCursorChange?: (position: number) => void;
     role?: string;
     'aria-label'?: string;
     'aria-expanded'?: boolean;
@@ -48,8 +42,7 @@ export interface RichTextInputProps {
      * Offset in `value` where voice-dictated text begins. From there to the
      * end, the text is painted in the grey "phantom" style while dictation
      * runs. Purely visual, like the pills: the overlay draws the text and the
-     * contenteditable's own glyphs turn transparent (its caret stays). Ignored
-     * with `atomicTargets`, whose displayed text differs from `value`.
+     * contenteditable's own glyphs turn transparent (its caret stays).
      */
     phantomFrom?: number;
 }
@@ -117,25 +110,14 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
 
         useImperativeHandle(ref, () => ({
             getValue: () => readValue(),
-            replaceRange: (start, end, text) => {
-                if (!divRef.current) return;
-                replaceAtomicRange(divRef.current, start, end, text);
-                handleInput();
-            },
             setValue: (text, cursorPos) => {
                 const div = divRef.current;
                 if (!div) return;
-                if (props.atomicTargets) div.replaceChildren(atomicFragment(text));
-                else div.innerText = text;
+                div.innerText = text;
                 if (cursorPos == null) return;
                 const sel = window.getSelection?.();
                 if (!sel) return;
                 const range = document.createRange();
-                if (props.atomicTargets) {
-                    range.setStart(...atomicPoint(div, cursorPos));
-                    range.collapse(true); sel.removeAllRanges(); sel.addRange(range);
-                    return;
-                }
                 let remaining = cursorPos;
                 let placed = false;
                 const walk = (node: Node) => {
@@ -168,14 +150,10 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
         }));
 
         useEffect(() => {
-            if (props.value != null && divRef.current) {
-                if (props.atomicTargets) divRef.current.replaceChildren(atomicFragment(props.value));
-                else divRef.current.innerText = props.value;
-            }
-        }, [props.atomicTargets]); // eslint-disable-line react-hooks/exhaustive-deps
+            if (props.value != null && divRef.current) divRef.current.innerText = props.value;
+        }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-        const readValue = () => (props.atomicTargets && divRef.current
-            ? readAtomicText(divRef.current) : divRef.current?.innerText ?? '').replace(/\n+$/, '');
+        const readValue = () => (divRef.current?.innerText ?? '').replace(/\n+$/, '');
 
         const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
             props.onPaste?.(e);
@@ -192,14 +170,6 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
                     return '';
                 }
             };
-            const structured = props.atomicTargets ? getData('application/x-coc-sentinel-target-text') : '';
-            if (structured && targetSpans(structured).length && divRef.current) {
-                const range = atomicSelection(divRef.current);
-                if (range) {
-                    replaceAtomicRange(divRef.current, range.start, range.end, structured);
-                    handleInput(); return;
-                }
-            }
             const plain = getData('text/plain');
             // Rich pastes carry a text/html flavor: convert meaningful markup
             // to markdown source; trivial/absent HTML falls back to text/plain.
@@ -234,7 +204,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
                         const pre = document.createRange();
                         pre.selectNodeContents(divRef.current);
                         pre.setEnd(range.startContainer, range.startOffset);
-                        cursorPos = Math.min(props.atomicTargets ? readAtomicText(pre.cloneContents()).length : pre.toString().length, text.length);
+                        cursorPos = Math.min(pre.toString().length, text.length);
                     }
                 }
             } catch { /* fallback to text.length */ }
@@ -247,8 +217,8 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
         const pillTestId = props['data-testid']
             ? `${props['data-testid']}-pill`
             : 'rich-input-pill';
-        const displayValue = props.atomicTargets ? targetPlainText(props.value ?? '') : props.value ?? '';
-        const phantomFrom = !props.atomicTargets && !props.disabled && props.phantomFrom != null
+        const displayValue = props.value ?? '';
+        const phantomFrom = !props.disabled && props.phantomFrom != null
             && props.phantomFrom < displayValue.length ? Math.max(0, props.phantomFrom) : null;
         const segments = splitAt(props.pillPaths
             ? splitFilePathPills(displayValue)
@@ -274,39 +244,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
                     aria-expanded={props['aria-expanded']}
                     aria-controls={props['aria-controls']}
                     aria-activedescendant={props['aria-activedescendant']}
-                    onKeyDown={e => {
-                        if (props.atomicTargets && divRef.current && !e.nativeEvent.isComposing) {
-                            const selected = atomicSelection(divRef.current);
-                            if (selected && selected.start === selected.end && (e.key === 'Backspace' || e.key === 'Delete')) {
-                                const span = targetSpans(readValue()).find(s => e.key === 'Backspace' ? s.end === selected.start : s.start === selected.start);
-                                if (span) { e.preventDefault(); replaceAtomicRange(divRef.current, span.start, span.end, ''); handleInput(); return; }
-                            }
-                        }
-                        props.onKeyDown?.(e);
-                    }}
-                    onKeyUp={() => { if (divRef.current) { const selection = atomicSelection(divRef.current); if (selection) props.onCursorChange?.(selection.end); } }}
-                    onMouseUp={() => { if (divRef.current) { const selection = atomicSelection(divRef.current); if (selection) props.onCursorChange?.(selection.end); } }}
-                    onCopy={e => {
-                        if (!props.atomicTargets) return;
-                        const selected = window.getSelection();
-                        if (!selected?.rangeCount) return;
-                        const text = readAtomicText(selected.getRangeAt(0).cloneContents());
-                        if (!targetSpans(text).length) return;
-                        e.preventDefault();
-                        e.clipboardData.setData('text/plain', targetPlainText(text));
-                        e.clipboardData.setData('application/x-coc-sentinel-target-text', text);
-                    }}
-                    onCut={e => {
-                        if (!props.atomicTargets || !divRef.current) return;
-                        const selected = atomicSelection(divRef.current);
-                        if (!selected || selected.start === selected.end) return;
-                        const text = readValue().slice(selected.start, selected.end);
-                        if (!targetSpans(text).length) return;
-                        e.preventDefault();
-                        e.clipboardData.setData('text/plain', targetPlainText(text));
-                        e.clipboardData.setData('application/x-coc-sentinel-target-text', text);
-                        replaceAtomicRange(divRef.current, selected.start, selected.end, ''); handleInput();
-                    }}
+                    onKeyDown={props.onKeyDown}
                     onPaste={handlePaste}
                     onBlur={rememberRange}
                     onScroll={e => { if (overlayRef.current) overlayRef.current.scrollTop = e.currentTarget.scrollTop; }}

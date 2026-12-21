@@ -44,8 +44,8 @@ async function route(ops: { teams?: TeamsMessagingOps; whatsapp?: WhatsAppMessag
         if (method === 'GET' && attempt) {return answer(200, teams.getAttempt(decodeURIComponent(attempt[1])));}
         if (method === 'GET' && rest === '/channel-binding') {return answer(200, await teams.getChannelBinding());}
         if (method === 'POST' && rest === '/channel-binding') {return answer(200, await teams.setChannelBinding(body));}
-        if (method === 'GET' && rest === '/channel-binding/sentinels') {
-            return answer(200, await teams.listSentinels({ workspaceId: query.get('workspaceId') ?? '', offset: pageNumber(query.get('offset')) ?? 0 }));
+        if (method === 'GET' && rest === '/channel-binding/chats') {
+            return answer(200, await teams.listBindableChats({ workspaceId: query.get('workspaceId') ?? '', offset: pageNumber(query.get('offset')) ?? 0 }));
         }
     }
     if (whatsapp && path.startsWith('/api/messaging/whatsapp/')) {

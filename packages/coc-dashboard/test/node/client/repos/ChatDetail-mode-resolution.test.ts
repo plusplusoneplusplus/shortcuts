@@ -94,42 +94,14 @@ describe('ChatDetail mode resolution', () => {
     });
 });
 
-// Regression: a follow-up in a sentinel chat used to demote it to Ask. The
-// composer coerced the mode to 'ask' (sentinel was not in the allowed set) and
-// sent it, which rewrote `metadata.mode` and unhooked the sentinel.
-describe('Sentinel is a locked follow-up mode', () => {
-    it('pins the allowed mode set to sentinel for a sentinel chat', () => {
-        const source = readFileSync(CHAT_DETAIL_SOURCE, 'utf-8');
-        expect(source).toContain("if (payloadMode === 'sentinel') return ['sentinel'];");
-    });
-
+describe('restricted mode sets', () => {
     it('coerces to the first allowed mode instead of hardcoding ask', () => {
         const source = readFileSync(CHAT_DETAIL_SOURCE, 'utf-8');
         expect(source).toContain("setSelectedMode(allowed.includes('ask') ? 'ask' : allowed[0]);");
         expect(source).not.toContain('        if (!allowed.includes(selectedMode)) {\n            setSelectedMode(\'ask\');');
     });
 
-    it('does not offer sentinel as a per-turn mode in ordinary chats', () => {
-        expect(getVisibleChatModes({
-            surface: 'follow-up',
-            featureFlags: { sentinel: true },
-        })).not.toContain('sentinel');
-    });
-
-    it('renders only the sentinel pill on the follow-up bar when pinned', () => {
-        expect(getVisibleChatModes({
-            surface: 'follow-up',
-            featureFlags: { sentinel: true },
-            allowedModes: ['sentinel'],
-        })).toEqual(['sentinel']);
-    });
-
-    it('renders the pinned sentinel pill through the follow-up feature flags', () => {
-        const source = readFileSync(FOLLOW_UP_INPUT_SOURCE, 'utf-8');
-        expect(source).toContain('sentinel: true,');
-    });
-
-    it('makes the pill click and Shift+Tab shortcut no-ops', () => {
-        expect(cycleMode('sentinel', ['sentinel'])).toBe('sentinel');
+    it('makes the pill click and Shift+Tab shortcut no-ops with one allowed mode', () => {
+        expect(cycleMode('ask', ['ask'])).toBe('ask');
     });
 });

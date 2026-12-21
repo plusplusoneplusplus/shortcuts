@@ -150,8 +150,6 @@ export function getExhaustedQuotaResetAt(provider: ProviderQuotaResult | undefin
     const pools = provider?.quotaTypes.map(pool => ({ ...pool, parsedResetAt: pool.resetDate ? Date.parse(pool.resetDate) : NaN }));
     return sharedHelperCall<number | null>('exhaustedQuotaResetAt', [pools, now]) ?? undefined;
 }
-export function dateTimeCandidates(localTime: string, timeZone: string): string[] { return sharedHelperCall('dateTimeCandidates', [localTime, timeZone]); }
-export function triggerLocalTime(firesAt: string, timeZone: string): string { return sharedHelperCall('triggerLocalTime', [Date.parse(firesAt), timeZone]); }
 export function validateScrubCron(cron: string, now = new Date()): string | undefined {
     return sharedHelperCall<string | null>('validateScrubCron', [cron, now.getTime(), Intl.DateTimeFormat().resolvedOptions().timeZone]) ?? undefined;
 }
