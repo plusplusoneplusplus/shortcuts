@@ -65,7 +65,9 @@ and `ConversationArea` lands on the "New" divider instead when it sits above the
 Cross-chat messages render through `relayMessages` and `RelayRow`. Sandbox creation
 results keep their project-scoped `threadId` separately from the eventual host chat ID;
 `RelayThreadHost` opens that link through the project's sandbox route while preparing
-and after startup. Incoming relay turns retain their persisted `images` data URLs and
+and after startup. The away summary groups reported threads by the same live state
+as the project thread list, falling back to their last report when not listed.
+Incoming relay turns retain their persisted `images` data URLs and
 render `ImageGallery` with its shared lightbox, opening image-bearing messages by default.
 Images come from the receiving chat's owner-scoped history, never sender-local paths.
 Within one assistant turn, a `not-started` send followed by a confirmed send with the

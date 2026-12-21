@@ -116,13 +116,8 @@
     "@plusplusoneplusplus/coc-core": "^0.1.0",
     "@plusplusoneplusplus/coc-shared": "^0.1.0",
     "@plusplusoneplusplus/coc-native": "^0.1.0",
-    "des.js": "^1.1.0",
-    "diff": "^9.0.0",
-    "js-md4": "^0.3.2",
     "js-yaml": "^4.3.0",
-    "pino": "^9.x",
-    "tunnel": "0.0.6",
-    "underscore": "^1.13.8"
+    "pino": "^9.x"
   },
   "devDependencies": {
     "@ampproject/remapping": "^2.3.0",
