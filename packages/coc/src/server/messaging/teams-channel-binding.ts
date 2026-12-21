@@ -20,7 +20,7 @@ export interface TeamsChannelBinding extends TeamsChannelIdentity {
 
 export class TeamsChannelBindingError extends Error {
     constructor() {
-        super('Teams channel binding is unavailable. Configure an available workspace and Sentinel.');
+        super('Teams channel binding is unavailable. Configure an available workspace and chat.');
         this.name = 'TeamsChannelBindingError';
     }
 }
@@ -106,7 +106,6 @@ export class TeamsChannelBindings {
         const process = await this.store.getProcess(processId, workspaceId);
         if (!process || process.id !== processId || process.type !== 'chat'
             || process.metadata?.workspaceId !== workspaceId
-            // Sentinel is retired: a bound Sentinel continues as a read-only Ask chat.
             || normalizeChatMode(process.metadata?.mode) !== 'ask'
             || ['failed', 'cancelled'].includes(process.status)) {
             throw new TeamsChannelBindingError();

@@ -54,16 +54,14 @@ function renderEmbed({
     host,
     chatId = 'task-A',
     workspaceId = 'ws-1',
-    conversationMode,
 }: {
     host: UnifiedPanelHost | null;
     chatId?: string;
     workspaceId?: string;
-    conversationMode?: string;
 }) {
     return render(
         <UnifiedPanelHostProvider host={host}>
-            <ChatRenderContextProvider value={{ wsId: workspaceId, chatId, conversationMode }}>
+            <ChatRenderContextProvider value={{ wsId: workspaceId, chatId }}>
                 <CanvasEmbed workspaceId={workspaceId} canvasId="canvas-9" />
             </ChatRenderContextProvider>
         </UnifiedPanelHostProvider>,
@@ -114,12 +112,12 @@ describe('canvas embed → unified panel canvas tab', () => {
         expect(visibleTabs(opened, 'task-A').find(tab => tab.kind === 'browser')).toEqual(before.workspaceTabs[0]);
     });
 
-    it.each(['sentinel', 'ask'])('opens a collapsed %s embed as a chat-owned tab in the hosting panel', async conversationMode => {
-        renderEmbed({ host: { workspaceId: 'ws-1', chatId: 'task-A' }, conversationMode });
+    it('opens a collapsed embed as a chat-owned tab in the hosting panel', async () => {
+        renderEmbed({ host: { workspaceId: 'ws-1', chatId: 'task-A' } });
         await screen.findByTestId('canvas-embed-document');
 
         await act(async () => {
-            if (conversationMode !== 'sentinel') screen.getByTestId('canvas-embed-toggle').click();
+            screen.getByTestId('canvas-embed-toggle').click();
         });
         expect(screen.getByTestId('canvas-embed-body')).not.toBeVisible();
         await act(async () => {

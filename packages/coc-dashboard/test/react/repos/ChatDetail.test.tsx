@@ -93,7 +93,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     getWsUrl: () => 'ws://localhost/ws',
     isRalphEnabled: () => true,
     isCronEnabled: () => false,
-    isSentinelEnabled: () => false,
     getDefaultProvider: () => 'copilot' as const,
     getActiveProvider: () => 'copilot' as const,
     isEffortLevelsEnabled: () => mockState.effortLevelsEnabled,
@@ -342,7 +341,6 @@ vi.mock('../../../src/react/features/chat/conversation/ConversationTurnBubble', 
             'data-chat-id': props.taskId,
             'data-testid': `turn-${props.turn?.role}`,
             'data-turn-index': turnIndex,
-            'data-conversation-mode': props.conversationMode,
             'data-conversation-owner': props.conversationOwnerKey,
             'data-pinned': props.turn?.pinnedAt ? 'true' : 'false',
             'data-archived': props.turn?.archived ? 'true' : 'false',
@@ -818,7 +816,7 @@ describe('ChatDetail shared paged hydration', () => {
         await waitFor(() => expect(intersect).toBeDefined());
         await act(async () => intersect?.());
         await waitFor(() => expect(screen.getByText('older-140')).toBeTruthy());
-        expect(!!screen.queryByTestId('conversation-minimap')).toBe(props.mode !== 'sentinel');
+        expect(!!screen.queryByTestId('conversation-minimap')).toBe(true);
     });
     it('routes group/remote/popout page and pin reads exclusively to the concrete owner', async () => {
         const owner = { workspaceId: 'ws-member', selectionId: 'remote:owner:ws-member', baseUrl: 'https://owner.example.test' };
@@ -978,7 +976,6 @@ describe('ChatDetail inline canvas defaults', () => {
             {...(remote ? { sourceSelectionId: 'remote:owner:ws-1', sourceBaseUrl: baseUrl } : {})} />
         </Wrap>);
         const turn = await screen.findByText('canvas://artifact');
-        expect(turn).toHaveAttribute('data-conversation-mode', mode);
         expect(JSON.parse(turn.getAttribute('data-conversation-owner')!)).toEqual([remote ? 'remote:owner:ws-1' : 'ws-1', remote ? baseUrl : null]);
         const reads = fetchMock.mock.calls.filter(([url]) => String(url).includes('/processes/'));
         expect(reads.length).toBeGreaterThan(0);
@@ -4057,7 +4054,6 @@ describe('ChatDetail — thread PR banner', () => {
         setupStandardFetch(makeTask(), makeProcess({ metadata: { mode: 'sentinel', sessionId: 'session' } }));
         render(<Wrap><ChatDetail taskId="queue_banner-sentinel" workspaceId="ws-1" /></Wrap>);
         await screen.findByText('Hi there');
-        expect(screen.getByTestId('turn-assistant')).toHaveAttribute('data-conversation-mode', 'ask');
         expect(screen.getByRole('region', { name: 'Pull requests' })).toBeTruthy();
     });
 });

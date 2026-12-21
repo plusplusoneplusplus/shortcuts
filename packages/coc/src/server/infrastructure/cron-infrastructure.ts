@@ -16,7 +16,6 @@ import { WakeupExecutor, WAKEUP_TIMER_KEY_PREFIX } from '../cron/wakeup-executor
 import type { WakeupEventEmit, WakeupExecuteFollowUp } from '../cron/wakeup-executor';
 import { WAKEUP_RETENTION_MS } from '../cron/wakeup-types';
 import { BackgroundScheduler } from '../schedule/background-scheduler';
-import { cancelLegacySentinelScanCrons } from '../cron/legacy-sentinel-crons';
 
 // ============================================================================
 // Types
@@ -81,9 +80,6 @@ export async function createCronInfrastructure(options: CronInfrastructureOption
         emit,
         resolveWorkspaceId,
     });
-
-    // Retired Sentinel scan crons must never tick again.
-    cancelLegacySentinelScanCrons(cronStore);
 
     // Restore active cron timers from the persisted nextTickAt values.
     cronExecutor.armAll();

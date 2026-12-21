@@ -66,11 +66,8 @@ describe('run_tool_script in buildChatToolBundle', () => {
         expect(names(build({ excludeTools: ['run_tool_script'] }))).not.toContain('run_tool_script');
     });
 
-    it.each([
-        ['includeToolScripting false (Codex code mode, browser-only)', { includeToolScripting: false }],
-        ['PR outcome review turns', { sentinelPrOutcomeReview: true }],
-    ])('is left out for %s', (_label, overrides) => {
-        expect(names(build(overrides))).not.toContain('run_tool_script');
+    it('is left out when includeToolScripting is false (Codex code mode, browser-only)', () => {
+        expect(names(build({ includeToolScripting: false }))).not.toContain('run_tool_script');
     });
 
     it('lists only enabled, scriptable tools as callable', () => {

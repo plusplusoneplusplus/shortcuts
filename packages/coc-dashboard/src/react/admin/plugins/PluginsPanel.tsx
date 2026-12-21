@@ -15,6 +15,7 @@ import { SettingsCard } from '../SettingsCard';
 import { AdminToggle } from '../adminControls';
 import { useAdminServer } from '../adminTarget';
 import { SkillsView } from '../../features/skills/SkillsView';
+import { listGlobalSkills } from '../../features/skills/skillExtensions';
 import { isPluginsOff, pluginsApi, type CatalogEntryView, type InstalledPluginView, type MarketplaceView, type PluginsApi, type PluginsState } from './pluginsApi';
 import { componentSummary, filterCatalog, isGloballyOn, marketplaceSourceLabel, runsCode, suggestedMarketplaces, updateLabel, versionLabel } from './pluginsModel';
 
@@ -99,10 +100,27 @@ export function PluginsPanel({ addToast }: PluginsPanelProps) {
 type Run = (action: () => Promise<unknown>, success?: string) => Promise<boolean>;
 
 function InstalledView({ api, state, run, onBrowse, onChecked }: { api: PluginsApi; state: PluginsState; run: Run; onBrowse: () => void; onChecked: (msg: string) => void }) {
+    const server = useAdminServer();
     const [checking, setChecking] = useState(false);
     const [globalOpen, setGlobalOpen] = useState(false);
+    const [unreadableSkills, setUnreadableSkills] = useState<string[]>([]);
+    const [skillsError, setSkillsError] = useState<string | null>(null);
     const global = state.plugins.find(p => p.id === GLOBAL_SKILLS_PLUGIN_ID);
     const installed = state.plugins.filter(p => p.id !== GLOBAL_SKILLS_PLUGIN_ID);
+
+    useEffect(() => {
+        if (!global || globalOpen) return;
+        let active = true;
+        setUnreadableSkills([]);
+        setSkillsError(null);
+        void listGlobalSkills(server.client).then(skills => {
+            if (active) setUnreadableSkills(skills.filter(skill => skill.readError).map(skill => skill.name));
+        }).catch(err => {
+            if (active) setSkillsError(getSpaCocClientErrorMessage(err, 'Could not load skills'));
+        });
+        return () => { active = false; };
+    }, [server.client, !!global, globalOpen]);
+
     return (
         <>
             {global && <SettingsCard title="Global" description="Skills available to every project and chat." data-testid="global-skills-plugin">
@@ -112,6 +130,13 @@ function InstalledView({ api, state, run, onBrowse, onChecked }: { api: PluginsA
                     <AdminToggle checked={isGloballyOn(state.enablement, global.id)} aria-label="Global skills on"
                         onChange={on => { void run(() => api.setEnabled(global.id, 'global', on ? null : false), `Global turned ${on ? 'on' : 'off'}`); }} />
                 </div>
+                {unreadableSkills.length > 0 && <div className="ar-row">
+                    <a className="ar-teams-error" href={`#skills/installed/${encodeURIComponent(unreadableSkills[0])}`}
+                        onClick={() => setGlobalOpen(false)}>
+                        {unreadableSkills.length} skill{unreadableSkills.length === 1 ? '' : 's'} can&apos;t be read
+                    </a>
+                </div>}
+                {skillsError && <p className="ar-teams-error" role="alert">{skillsError}</p>}
                 {globalOpen && <SkillsView embedded />}
             </SettingsCard>}
             <SettingsCard title="Installed plugins"

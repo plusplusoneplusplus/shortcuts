@@ -102,7 +102,6 @@ vi.mock('../../../src/react/utils/config', async (importOriginal) => ({
     getWsUrl: () => 'ws://localhost/ws',
     isRalphEnabled: () => true,
     isCronEnabled: () => false,
-    isSentinelEnabled: () => false,
     getDefaultProvider: () => 'copilot' as const,
     getActiveProvider: () => 'copilot' as const,
     isEffortLevelsEnabled: () => false,

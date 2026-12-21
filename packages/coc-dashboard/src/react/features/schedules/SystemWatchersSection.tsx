@@ -106,7 +106,7 @@ export function SystemWatchersSection({ workspaceId }: { workspaceId: string }) 
             {!collapsed && (
                 <>
                     <p className="px-3 pb-1 text-[10px] text-[#656d76] dark:text-[#848484]">
-                        Started by chats: CI auto-fix and Sentinel wakes. Edit them from their chat.
+                        Started by chats: CI auto-fix. Edit them from their chat.
                     </p>
                     {error && <div className="px-3 pb-1 text-[11px] text-[#cf222e]" role="alert">{error}</div>}
                     {groups.length === 0 ? (
