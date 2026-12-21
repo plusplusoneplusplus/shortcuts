@@ -194,7 +194,7 @@ export function createSkillOps(deps: SkillOpsDeps) {
     };
     const globalSourceSkills = async (): Promise<SkillInfo[]> => {
         const { skillDirectories = [] } = await resolveSkillConfig(store, dataDir, undefined, undefined, {
-            ...folderConfig(), unifiedSkills: true,
+            ...folderConfig(),
         });
         const seen = new Set<string>();
         const skills: SkillInfo[] = [];

@@ -103,6 +103,10 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
         expect(skills.some(s => s.origin === SkillOrigin.BUNDLED)).toBe(true);
         expect((await rpc.getExtension({ id: 'skill:shared' })).extension?.body).toContain('Instructions');
         await expect(rpc.deleteExtension({ id: 'skill:shared' })).rejects.toMatchObject({ code: Code.NotFound });
+        fs.writeFileSync(path.join(dataDir, 'preferences.json'), JSON.stringify({ globalDisabledSkills: ['shared'] }));
+        const disabled = (await rpc.listExtensions(request)).extensions.find(s => s.name === 'shared');
+        expect(disabled).toMatchObject({ installed: true, enabled: false, globalSetting: ExtensionSetting.OFF, path: extra });
+        expect((await rpc.getExtension({ id: 'skill:shared' })).extension?.body).toContain('Instructions');
     });
 
     it('adds a marketplace, browses, installs, sets scope settings, updates and removes', async () => {
