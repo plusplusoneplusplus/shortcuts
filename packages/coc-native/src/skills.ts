@@ -43,6 +43,7 @@ export interface NativeSkillEntry extends NativeParsedSkillMd {
 export interface NativeSkillsAddon {
     readSkillFolder: typeof Bindings.readSkillFolder;
     readSkillDirectory: typeof Bindings.readSkillDirectory;
+    skillFileReadError: typeof Bindings.skillFileReadError;
     parseSkillMd: typeof Bindings.parseSkillMd;
     findEffectiveSkillsFolder: typeof Bindings.findEffectiveSkillsFolder;
     withoutShadowedPluginSkills: typeof Bindings.withoutShadowedPluginSkills;
@@ -51,6 +52,7 @@ export interface NativeSkillsAddon {
 const FUNCTIONS = [
     'readSkillFolder',
     'readSkillDirectory',
+    'skillFileReadError',
     'parseSkillMd',
     'findEffectiveSkillsFolder',
     'withoutShadowedPluginSkills',
@@ -105,6 +107,11 @@ export async function readSkillFolder(installPath: string): Promise<NativeSkillE
 export async function readSkillDirectory(skillDir: string, name: string): Promise<NativeSkillEntry | null> {
     const json = await loadNativeSkills().readSkillDirectory(skillDir, name);
     return json === null ? null : (JSON.parse(json) as NativeSkillEntry);
+}
+
+/** Inspect placeholder flags without reading the file. */
+export async function skillFileReadError(file: string): Promise<string | null> {
+    return loadNativeSkills().skillFileReadError(file);
 }
 
 /** Parse `SKILL.md` text: frontmatter fields and the prompt body. */

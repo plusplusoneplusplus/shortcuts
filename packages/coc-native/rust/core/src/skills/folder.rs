@@ -69,6 +69,9 @@ fn utf16_order(a: &str, b: &str) -> std::cmp::Ordering {
 /// `readDirectoryFiles`: file names (links to files included), sorted as
 /// `Array.prototype.sort` sorts strings. Unreadable or missing is empty.
 pub fn list_directory_files(dir: &Path) -> Vec<String> {
+    if fs::metadata(dir).is_ok_and(|metadata| is_dataless(&metadata)) {
+        return Vec::new();
+    }
     let mut names: Vec<String> = read_dir_entries(dir)
         .unwrap_or_default()
         .iter()
@@ -121,7 +124,12 @@ fn is_dataless(_metadata: &fs::Metadata) -> bool {
     false
 }
 
-fn read_error(error: &std::io::Error) -> String {
+/// Inspect filesystem flags without opening or hydrating the file.
+pub fn file_is_dataless(file: &Path) -> std::io::Result<bool> {
+    fs::metadata(file).map(|metadata| is_dataless(&metadata))
+}
+
+pub fn read_error(error: &std::io::Error) -> String {
     #[cfg(unix)]
     if error.raw_os_error() == Some(libc::EIO) {
         return "EIO".to_owned();
@@ -153,6 +161,9 @@ fn read_folder_skill(skill_dir: &Path, name: String) -> Option<SkillEntry> {
         Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => return None,
         Err(error) => (JsText::new(), Some(read_error(&error))),
     };
+    if error.as_deref() == Some("dataless placeholder") {
+        return Some(SkillEntry { name, read_error: error, ..SkillEntry::default() });
+    }
     let mut skill = build_skill(skill_dir, name, content);
     skill.read_error = error;
     Some(skill)

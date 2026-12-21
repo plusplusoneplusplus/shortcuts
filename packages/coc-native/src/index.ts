@@ -459,6 +459,7 @@ export {
     nativeSkillsStatus,
     parseSkillMd,
     readSkillDirectory,
+    skillFileReadError,
     readSkillFolder,
     withoutShadowedPluginSkills,
 } from './skills';

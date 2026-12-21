@@ -1476,7 +1476,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             pluginSnapshot: async projectId => {
                 const config = opts.runtimeConfigService?.config ?? opts.resolvedConfig ?? DEFAULT_CONFIG;
                 if (!config.plugins.enabled || !config.plugins.unifiedSkills) return undefined;
-                return pluginSnapshotForSandbox(store, dataDir, projectId, config.skills);
+                const skipped: string[] = [];
+                const snapshot = await pluginSnapshotForSandbox(store, dataDir, projectId, config.skills, skipped);
+                return { snapshot, skipped };
             },
             scheduler: opts.backgroundScheduler,
             sandboxes: sandboxService,

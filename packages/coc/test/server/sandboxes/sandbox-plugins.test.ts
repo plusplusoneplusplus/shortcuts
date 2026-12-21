@@ -13,14 +13,29 @@ import { pluginSnapshotForSandbox } from '../../../src/server/sandboxes/sandbox-
 import { parseSandboxPluginSnapshot, sandboxPlugins, saveSandboxPluginSnapshot, SANDBOX_PLUGIN_SNAPSHOT_MAX_BYTES } from '../../../src/server/sandboxes/sandbox-plugins';
 import { createSandboxRequestJson, createSandboxRequestMessage } from '../../../src/server/sandboxes/sandbox-messages';
 import { fakeGitHub, makeTarball, sha } from '../plugins/fake-github';
+import { getServerLogger } from '../../../src/server/logging/server-logger';
 
-const unavailable = vi.hoisted(() => ({ path: '', reads: 0, probeError: '', statError: false }));
+vi.mock('os', async importOriginal => {
+    const actual = await importOriginal<typeof import('os')>();
+    return { ...actual, homedir: vi.fn(actual.homedir) };
+});
+
+const unavailable = vi.hoisted(() => ({ path: '', reads: 0, probeError: '', statError: false, fileError: '' }));
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
+    return {
+        ...actual,
+        skillFileReadError: (file: string) => file === unavailable.path && unavailable.fileError
+            ? Promise.resolve(unavailable.fileError) : actual.skillFileReadError(file),
+    };
+});
 vi.mock('../../../src/server/skills/skill-handler', async importOriginal => {
     const actual = await importOriginal<typeof import('../../../src/server/skills/skill-handler')>();
     return {
         ...actual,
         inspectGlobalSkill: (folder: string, name: string) => {
             if (path.join(folder, name, 'SKILL.md') === unavailable.path && unavailable.probeError) {
+                if (unavailable.probeError === 'missing') return Promise.resolve(null);
                 return Promise.resolve({ name, readError: unavailable.probeError });
             }
             return actual.inspectGlobalSkill(folder, name);
@@ -61,12 +76,14 @@ describe('remote sandbox plugins', () => {
         tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-plugins-'));
         source = path.join(tmp, 'source');
         host = path.join(tmp, 'host');
+        vi.mocked(os.homedir).mockReturnValue(path.join(tmp, 'home'));
     });
     afterEach(() => {
         unavailable.path = '';
         unavailable.reads = 0;
         unavailable.probeError = '';
         unavailable.statError = false;
+        unavailable.fileError = '';
         vi.restoreAllMocks();
         resetPluginServicesForTests();
         fs.rmSync(tmp, { recursive: true, force: true });
@@ -187,6 +204,107 @@ describe('remote sandbox plugins', () => {
         await expect(pluginSnapshotForSandbox(store, source, 'project', { autoDetectDefaultFolders: false }))
             .rejects.toThrow(/EIO.*#skills\/installed\/offline/);
         expect(unavailable.reads).toBe(0);
+    });
+
+    it.each(['ETIMEDOUT', 'EIO', 'dataless placeholder', 'missing'])('skips an unreadable auto-detected skill (%s)', async error => {
+        const home = path.join(tmp, 'home');
+        vi.mocked(os.homedir).mockReturnValue(home);
+        const root = path.join(home, 'OneDrive', 'skills');
+        const skill = path.join(root, 'offline', 'SKILL.md');
+        write(skill, 'fixture');
+        write(path.join(root, 'working', 'SKILL.md'), 'local fixture');
+        unavailable.path = skill;
+        unavailable.probeError = error;
+        const warn = vi.spyOn(getServerLogger(), 'warn');
+        const skipped: string[] = [];
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+        const result = await pluginSnapshotForSandbox(store, source, 'project', {}, skipped);
+        expect(result.globalSkills.map(item => item.name)).toContain('working');
+        expect(result.globalSkills.map(item => item.name)).not.toContain('offline');
+        const reason = error === 'missing' ? 'SKILL.md is missing' : error;
+        expect(skipped).toEqual([`${path.dirname(skill)} (${reason})`]);
+        expect(warn).toHaveBeenCalledWith(
+            { folder: path.dirname(skill), error: reason },
+            'Skipping unavailable auto-detected skill source',
+        );
+        expect(unavailable.reads).toBe(0);
+    });
+
+    it('does not hydrate another placeholder file in an auto-detected skill', async () => {
+        const home = path.join(tmp, 'home');
+        vi.mocked(os.homedir).mockReturnValue(home);
+        const skill = path.join(home, 'OneDrive', 'skills', 'offline');
+        write(path.join(skill, 'SKILL.md'), 'fixture');
+        unavailable.path = path.join(skill, 'references', 'cloud.md');
+        write(unavailable.path, 'fixture');
+        unavailable.fileError = 'dataless placeholder';
+        const skipped: string[] = [];
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+        const snapshot = await pluginSnapshotForSandbox(store, source, 'project', {}, skipped);
+        expect(snapshot.globalSkills.some(item => item.name === 'offline')).toBe(false);
+        expect(skipped[0]).toContain('dataless placeholder');
+        expect(unavailable.reads).toBe(0);
+    });
+
+    it('skips an auto-detected skill when its SKILL.md cannot be statted', async () => {
+        const home = path.join(tmp, 'home');
+        vi.mocked(os.homedir).mockReturnValue(home);
+        unavailable.path = path.join(home, 'OneDrive', 'skills', 'offline', 'SKILL.md');
+        write(unavailable.path, 'fixture');
+        unavailable.statError = true;
+        const skipped: string[] = [];
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+        const snapshot = await pluginSnapshotForSandbox(store, source, 'project', {}, skipped);
+        expect(snapshot.globalSkills.some(item => item.name === 'offline')).toBe(false);
+        expect(skipped).toEqual([`${path.dirname(unavailable.path)} (EIO)`]);
+    });
+
+    it.skipIf(process.platform === 'win32')('does not skip invalid files in an auto-detected skill', async () => {
+        const home = path.join(tmp, 'home');
+        vi.mocked(os.homedir).mockReturnValue(home);
+        const skill = path.join(home, 'OneDrive', 'skills', 'unsafe');
+        write(path.join(skill, 'SKILL.md'), 'fixture');
+        fs.symlinkSync('SKILL.md', path.join(skill, 'link'));
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+        await expect(pluginSnapshotForSandbox(store, source, 'project', {}))
+            .rejects.toThrow('cannot include a symbolic link');
+    });
+
+    it('keeps an explicitly configured source fail-closed even when also auto-detected', async () => {
+        const home = path.join(tmp, 'home');
+        vi.mocked(os.homedir).mockReturnValue(home);
+        const root = path.join(home, 'OneDrive', 'skills');
+        unavailable.path = path.join(root, 'offline', 'SKILL.md');
+        write(unavailable.path, 'fixture');
+        unavailable.probeError = 'EIO';
+        const skipped: string[] = [];
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+        await expect(pluginSnapshotForSandbox(store, source, 'project', { globalExtraFolders: [root] }, skipped))
+            .rejects.toThrow('EIO');
+        expect(skipped).toEqual([]);
+        expect(unavailable.reads).toBe(0);
+    });
+
+    it('fails closed if a configured extra source is missing', async () => {
+        const missing = path.join(tmp, 'missing-extra');
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+        await expect(pluginSnapshotForSandbox(store, source, 'project', {
+            globalExtraFolders: [missing], autoDetectDefaultFolders: false,
+        })).rejects.toThrow(`Cannot read configured skill source "${missing}"`);
+    });
+
+    it('skips an auto-detected placeholder directory without entering it', async () => {
+        const home = path.join(tmp, 'home');
+        vi.mocked(os.homedir).mockReturnValue(home);
+        const skill = path.join(home, 'OneDrive', 'skills', 'offline');
+        write(path.join(skill, 'SKILL.md'), 'fixture');
+        unavailable.path = skill;
+        unavailable.fileError = 'dataless placeholder';
+        const skipped: string[] = [];
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+        const snapshot = await pluginSnapshotForSandbox(store, source, 'project', {}, skipped);
+        expect(snapshot.globalSkills.some(item => item.name === 'offline')).toBe(false);
+        expect(skipped[0]).toContain('dataless placeholder');
     });
 
     it('installs a marketplace plugin at its pinned commit, only once, in the sandbox', async () => {

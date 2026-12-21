@@ -586,6 +586,8 @@ export interface RemoteProjectChat {
     error?: string;
     /** Bounded first-message omission counts; never local file paths or read errors. */
     attachmentWarning?: string;
+    /** Auto-detected skill sources omitted from the remote snapshot. */
+    skillSnapshotWarning?: string;
     createdAt: string;
     updatedAt: string;
     /** Live fields from the remote when it answered the last listing. */

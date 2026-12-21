@@ -221,19 +221,20 @@ export function commitCountText(count: number): string {
 /** One line on a remote chat's progress, or null once it is plainly running. */
 export function remoteChatNote(chat: SandboxThread): string | null {
     const where = chat.serverLabel || chat.serverId;
-    if (chat.chatLost) return chat.error || `Its chat is not on ${where} any more.`;
-    if (!chat.chatStatus && chat.state === SandboxThreadState.PREPARING) return `Making the sandbox on ${where}…`;
-    if (!chat.chatStatus && chat.state === SandboxThreadState.FAILED) return chat.error ? `Could not start: ${chat.error}` : 'Could not start.';
-    if (!chat.chatStatus && chat.state === SandboxThreadState.UNCERTAIN) return `${where} did not confirm the chat. Check it there before trying again.`;
-    if (!chat.online && !isLocalSandboxChat(chat)) return `${where} is offline.`;
+    const show = (message: string | null) => [message, chat.skillSnapshotWarning].filter(Boolean).join(' ') || null;
+    if (chat.chatLost) return show(chat.error || `Its chat is not on ${where} any more.`);
+    if (!chat.chatStatus && chat.state === SandboxThreadState.PREPARING) return show(`Making the sandbox on ${where}…`);
+    if (!chat.chatStatus && chat.state === SandboxThreadState.FAILED) return show(chat.error ? `Could not start: ${chat.error}` : 'Could not start.');
+    if (!chat.chatStatus && chat.state === SandboxThreadState.UNCERTAIN) return show(`${where} did not confirm the chat. Check it there before trying again.`);
+    if (!chat.online && !isLocalSandboxChat(chat)) return show(`${where} is offline.`);
     // Off this server, a started chat is read through its host's URL, which a listing gives only while the host answers.
-    if (chat.state === SandboxThreadState.STARTED && !isLocalSandboxChat(chat) && !chat.baseUrl) return `${where} can't be reached right now. The thread shows here once it is back.`;
-    if (chat.sandboxState === SandboxState.REMOVED) return 'The sandbox was deleted. Sending a message brings it back from its pushed branch, if it was pushed.';
+    if (chat.state === SandboxThreadState.STARTED && !isLocalSandboxChat(chat) && !chat.baseUrl) return show(`${where} can't be reached right now. The thread shows here once it is back.`);
+    if (chat.sandboxState === SandboxState.REMOVED) return show('The sandbox was deleted. Sending a message brings it back from its pushed branch, if it was pushed.');
     if (chat.sandboxState === SandboxState.PARKED) {
         const unpushed = unpushedCommitCount(chat);
-        return `The sandbox is closed; its work is kept on ${chat.keptBranches.length ? chat.keptBranches.join(', ') : chat.branch || 'its branch'}.${unpushed ? ` ${commitCountText(unpushed)}.` : ''} Send a message to continue and it comes back.`;
+        return show(`The sandbox is closed; its work is kept on ${chat.keptBranches.length ? chat.keptBranches.join(', ') : chat.branch || 'its branch'}.${unpushed ? ` ${commitCountText(unpushed)}.` : ''} Send a message to continue and it comes back.`);
     }
-    return null;
+    return show(null);
 }
 
 const THREAD_STATE_LABEL: Partial<Record<SandboxThreadState, string>> = {

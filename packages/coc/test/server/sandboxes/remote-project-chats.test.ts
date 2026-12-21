@@ -89,7 +89,7 @@ describe('remote project chats', () => {
     let chats: RemoteProjectChats;
     let groupId: string;
     let linksChanged: ReturnType<typeof vi.fn>;
-    let pluginSnapshot: ReturnType<typeof vi.fn<(projectId: string) => Promise<SandboxPluginSnapshot | undefined>>>;
+    let pluginSnapshot: ReturnType<typeof vi.fn<(projectId: string) => Promise<{ snapshot: SandboxPluginSnapshot; skipped: string[] } | undefined>>>;
 
     beforeEach(async () => {
         tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'remote-project-chats-')));
@@ -164,12 +164,24 @@ describe('remote project chats', () => {
             globalSkills: [{ name: 'one', files: [{ path: 'SKILL.md', content: Buffer.from('one').toString('base64') }] }],
             plugins: [],
         };
-        pluginSnapshot.mockResolvedValue(snapshot);
+        pluginSnapshot.mockResolvedValue({ snapshot, skipped: [] });
         const link = await chats.start(groupId, { content: 'Fix it' });
         await settle(link.sandboxId);
         expect(pluginSnapshot).toHaveBeenCalledWith(groupId);
         const forwarded = await sandboxPlugins(path.join(tmp, 'remote'), link.workspaceId);
         expect(fs.readFileSync(path.join(forwarded!.globalSkillsDir, 'one', 'SKILL.md'), 'utf8')).toBe('one');
+    });
+
+    it('starts the sandbox and retains skipped-skill warnings in the thread result', async () => {
+        const snapshot: SandboxPluginSnapshot = { globalEnabled: true, globalDisabledSkills: [], globalSkills: [], plugins: [] };
+        pluginSnapshot.mockResolvedValue({ snapshot, skipped: ['/home/example/OneDrive/skills/offline (EIO)'] });
+        const link = await chats.start(groupId, { content: 'Fix it' });
+        await settle(link.sandboxId);
+        const warning = 'Skipped unavailable auto-detected skills: /home/example/OneDrive/skills/offline (EIO).';
+        expect(link.skillSnapshotWarning).toBe(warning);
+        expect((await chats.list(groupId))[0].skillSnapshotWarning).toBe(warning);
+        expect(sandboxThreadJson(sandboxThreadMessage(link)).skillSnapshotWarning).toBe(warning);
+        expect(await sandboxPlugins(path.join(tmp, 'remote'), link.workspaceId)).toBeDefined();
     });
 
     it('does not contact the host when the local plugin snapshot fails', async () => {

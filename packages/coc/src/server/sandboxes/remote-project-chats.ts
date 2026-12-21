@@ -178,7 +178,7 @@ export interface RemoteProjectChatsOptions {
     /** This server's durable identity, sent as the sandbox origin. */
     serverIdentity: string;
     /** Snapshot enabled plugins and Global skills for a remote sandbox. */
-    pluginSnapshot?: (projectId: string) => Promise<SandboxPluginSnapshot | undefined>;
+    pluginSnapshot?: (projectId: string) => Promise<{ snapshot: SandboxPluginSnapshot; skipped: string[] } | undefined>;
     /** This server's sandboxes, for projects that run on this computer. */
     sandboxes?: Pick<SandboxService, 'create' | 'get' | 'list' | 'applyToFolders' | 'remove'>;
     /** Queue a ChatService.CreateChat (`task`) chat body on this server; resolves to the process id. */
@@ -459,7 +459,7 @@ export class RemoteProjectChats {
             const createBody = {
                 repos: checkout, ...(available.length > 0 ? { available } : {}), title, origin,
                 ...(environment ? { environmentId: environment.id } : {}), ...(projectExtensions ? { projectExtensions } : {}),
-                ...(pluginSnapshot ? { pluginSnapshot } : {}),
+                ...(pluginSnapshot ? { pluginSnapshot: pluginSnapshot.snapshot } : {}),
             };
             sandbox = host.startThread
                 ? await host.startThread({ ...createBody, requestId: linkId, firstChat: firstChat() })
@@ -485,6 +485,7 @@ export class RemoteProjectChats {
             createdAt: stamp,
             updatedAt: stamp,
             ...(attachmentWarning ? { attachmentWarning } : {}),
+            ...(pluginSnapshot?.skipped.length ? { skillSnapshotWarning: `Skipped unavailable auto-detected skills: ${pluginSnapshot.skipped.join('; ')}.` } : {}),
             // From the request to here: mostly the host making its sandbox record.
             recordMs: Math.max(0, Date.now() - requestedAt),
             ...(request.parentProcessId ? { parentProcessId: request.parentProcessId } : {}),

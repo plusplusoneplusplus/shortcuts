@@ -241,7 +241,7 @@ export function sandboxThreadMessage(t: RemoteProjectChat, localMachine = ''): S
     return create(SandboxThreadSchema, {
         id: t.id, projectId: t.projectId, serverId: t.serverId, serverLabel: t.serverLabel ?? '', sandboxId: t.sandboxId,
         workspaceId: t.workspaceId, title: t.title, state: THREAD[t.state] ?? SandboxThreadState.UNSPECIFIED, chatId: t.processId ?? '',
-        error: t.error ?? '', createdAt: time(t.createdAt), updatedAt: time(t.updatedAt), online: t.online === true,
+        error: t.error ?? '', skillSnapshotWarning: t.skillSnapshotWarning ?? '', createdAt: time(t.createdAt), updatedAt: time(t.updatedAt), online: t.online === true,
         baseUrl: t.baseUrl ?? '', branch: t.branch ?? '', keptBranches: t.keptBranches ?? [],
         pullRequests: (t.pullRequests ?? []).map(p => create(SandboxPullRequestSchema, {
             repo: p.name, url: p.url, number: numberFromUrl(p.url), state: p.state ? PR_STATE[p.state] : SandboxPullRequestState.UNSPECIFIED,
@@ -432,7 +432,7 @@ export function sandboxThreadJson(t: SandboxThread): RemoteProjectChat {
     return {
         id: t.id, projectId: t.projectId, serverId: t.serverId, ...opt('serverLabel', t.serverLabel), sandboxId: t.sandboxId,
         workspaceId: t.workspaceId, title: t.title, state: THREAD_JSON[t.state as keyof typeof THREAD_JSON] ?? 'uncertain',
-        ...opt('processId', t.chatId), ...opt('error', t.error), createdAt: iso(t.createdAt) ?? '', updatedAt: iso(t.updatedAt) ?? '',
+        ...opt('processId', t.chatId), ...opt('error', t.error), ...opt('skillSnapshotWarning', t.skillSnapshotWarning), createdAt: iso(t.createdAt) ?? '', updatedAt: iso(t.updatedAt) ?? '',
         // Always set: false tells the dashboard the host is offline (not just unknown).
         online: t.online, ...opt('baseUrl', t.baseUrl), ...opt('branch', t.branch),
         ...(t.keptBranches.length ? { keptBranches: [...t.keptBranches] } : {}),

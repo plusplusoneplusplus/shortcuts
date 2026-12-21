@@ -41,6 +41,19 @@ pub fn read_skill_directory(
     }))
 }
 
+/// Check placeholder flags without reading the file.
+#[napi(ts_return_type = "Promise<string | null>")]
+pub fn skill_file_read_error(file: String) -> AsyncTask<Blocking<Option<String>>> {
+    AsyncTask::new(Blocking::new(move || {
+        use coc_native_core::skills::folder::{file_is_dataless, read_error};
+        Ok(match file_is_dataless(&PathBuf::from(file)) {
+            Ok(true) => Some("dataless placeholder".to_owned()),
+            Ok(false) => None,
+            Err(error) => Some(read_error(&error)),
+        })
+    }))
+}
+
 /// `SKILL.md` text parsed as the JSON text of `{ description?, version?,
 /// variables?, output?, promptBody? }`.
 #[napi]

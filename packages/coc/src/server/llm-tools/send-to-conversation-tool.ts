@@ -336,8 +336,9 @@ export interface SendToConversationProjectThread {
 }
 
 /** Result fields for a started project thread; it reports back only when the server watches it. */
-function projectThreadResult(thread: { id: string; state: string; report?: unknown; attachmentWarning?: string }, note: string): SendToConversationProjectThread {
+function projectThreadResult(thread: { id: string; state: string; report?: unknown; attachmentWarning?: string; skillSnapshotWarning?: string }, note: string): SendToConversationProjectThread {
     if (thread.attachmentWarning) {note = `${note} ${thread.attachmentWarning}`;}
+    if (thread.skillSnapshotWarning) {note = `${note} ${thread.skillSnapshotWarning}`;}
     return thread.report
         ? { threadId: thread.id, state: thread.state, note: `${note} It reports back to this chat each time it finishes a run; do not poll it.`,
             resultDelivery: { status: 'tracked', jobId: thread.id } }
