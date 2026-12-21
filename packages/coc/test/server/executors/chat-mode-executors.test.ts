@@ -2416,4 +2416,32 @@ describe('ChatBaseExecutor user Stop before any output', () => {
         });
         expect(assistant[0].streaming).toBeFalsy();
     });
+
+    it('ends a tool call the first turn left running at Stop as stopped', async () => {
+        const store = createMockProcessStore();
+        const inFlightTurns = new Map<string, InFlightTurn>();
+        const executor = new ChatExecutor(store, makeOptions(store, { provider: 'claude', inFlightTurns }));
+        const task = makeChatTask('ask', 'stop-mid-tool');
+        const cancelledTasks = new Set<string>();
+        sdkMocks.mockSendMessage.mockImplementation(async (send: any) => {
+            send.onToolEvent?.({ type: 'tool-start', toolCallId: 'shell', toolName: 'bash', parameters: { command: 'sleep 60' } });
+            cancelledTasks.add(task.id);
+            inFlightTurns.get(toQueueProcessId(task.id))!.controller.abort();
+            throw new Error('Request aborted');
+        });
+
+        const runner = new ProcessLifecycleRunner(store, undefined, vi.fn());
+        await runner.run(task, {
+            cancelledTasks,
+            executeByTypeFn: (queued, prompt) => executor.execute(queued, prompt),
+            executeFollowUpFn: vi.fn(),
+            getWorkingDirectoryFn: () => process.cwd(),
+        });
+
+        const turns = store.processes.get(toQueueProcessId(task.id))?.conversationTurns ?? [];
+        const assistant = turns.filter(turn => turn.role === 'assistant').at(-1);
+        const rows = (assistant?.timeline ?? []).filter(item => item.toolCall?.id === 'shell');
+        expect(rows.map(item => item.type)).toEqual(['tool-start', 'tool-failed']);
+        expect(rows[1].toolCall).toMatchObject({ status: 'failed', error: USER_STOP_INTERRUPTION_REASON });
+    });
 });

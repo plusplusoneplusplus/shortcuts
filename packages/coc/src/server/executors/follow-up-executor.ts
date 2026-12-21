@@ -869,6 +869,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 : followUpAiService.sendMessage(sendOptions))
                 .finally(() => inventoryCapture?.dispose()) as SDKInvocationResult;
             await this.settleSteering(processId);
+            this.settleStoppedTools(processId, turnAbort.signal);
 
             const duration = Date.now() - startTime;
             logger.debug(LogCategory.AI, `[FollowUp] Completed for ${processId} in ${duration}ms`);
@@ -988,6 +989,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
 
         } catch (error) {
             await this.settleSteering(processId);
+            this.settleStoppedTools(processId, turnAbort.signal);
             const errorMsg = error instanceof Error ? error.message : String(error);
             const duration = Date.now() - startTime;
             const failedAt = new Date();

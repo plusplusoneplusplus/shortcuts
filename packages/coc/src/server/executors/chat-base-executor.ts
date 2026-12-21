@@ -1556,6 +1556,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                 : effectiveAiService.sendMessage(sendOptions))
                 .finally(() => inventoryCapture?.dispose()) as SDKInvocationResult;
             await this.settleSteering(processId);
+            this.settleStoppedTools(processId, turnAbort.signal);
 
             if (!result.success) {
                 throw new Error(result.error || 'AI execution failed');
@@ -1592,6 +1593,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             };
         } catch (err) {
             await this.settleSteering(processId);
+            this.settleStoppedTools(processId, turnAbort.signal);
             // Settle before the interrupted-turn append below so the ordinal
             // counts only the assistant turns that preceded this response.
             this.settleTurnPerformance(processId, {
