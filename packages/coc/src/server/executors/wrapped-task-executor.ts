@@ -31,7 +31,11 @@ export interface ScriptResult {
 export type SkillExecuteFn = (prompt: string, workingDirectory?: string, model?: string) => Promise<string>;
 
 /** Async resolver for skill directories (lazy-loaded when needed). */
-export type ResolveSkillConfigFn = (wsId: string | undefined, workDir?: string) => Promise<{ skillDirectories?: string[]; disabledSkills?: string[] }>;
+export type ResolveSkillConfigFn = (
+    wsId: string | undefined,
+    workDir?: string,
+    context?: { chatId?: string },
+) => Promise<{ skillDirectories?: string[]; disabledSkills?: string[] }>;
 
 /** @deprecated Use {@link ITaskExecutor} from `./executor-types` instead. */
 export type InnerExecutor = ITaskExecutor;

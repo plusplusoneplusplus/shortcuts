@@ -175,7 +175,11 @@ export interface ChatModeExecutorOptions {
     /** Ask-user interactive tool configuration. Ignored when `queueConfig` is supplied. */
     askUser?: { enabled: boolean };
     /** Resolve skill configuration for a workspace */
-    resolveSkillConfig: (wsId: string | undefined, workDir?: string) => Promise<{ skillDirectories?: string[]; disabledSkills?: string[] }>;
+    resolveSkillConfig: (
+        wsId: string | undefined,
+        workDir?: string,
+        context?: { chatId?: string },
+    ) => Promise<{ skillDirectories?: string[]; disabledSkills?: string[] }>;
     /** Resolve workspace ID for a root path */
     resolveWorkspaceIdForPath: (rootPath: string) => Promise<string>;
     /** Active AI provider. Used to detect provider mismatches on follow-up resume. */
@@ -284,7 +288,11 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     }
     /** The `dangerousCommandGuard.enabled` admin flag, read per turn. */
     protected get dangerousCommandGuardEnabled(): boolean { return this.queueConfig.getDangerousCommandGuard().enabled; }
-    protected readonly resolveSkillConfigFn: (wsId: string | undefined, workDir?: string) => Promise<{ skillDirectories?: string[]; disabledSkills?: string[] }>;
+    protected readonly resolveSkillConfigFn: (
+        wsId: string | undefined,
+        workDir?: string,
+        context?: { chatId?: string },
+    ) => Promise<{ skillDirectories?: string[]; disabledSkills?: string[] }>;
     protected readonly resolveWorkspaceIdForPathFn: (rootPath: string) => Promise<string>;
     /**
      * Late-bound runtime capabilities, held by identity. Always defined —
@@ -1378,7 +1386,11 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             const timeoutMs = task.config.timeoutMs ?? this.defaultTimeoutMs;
             const idleTimeoutMs = this.defaultIdleTimeoutMs;
             const taskWorkspaceId = payload.workspaceId;
-            const { skillDirectories, disabledSkills } = await this.resolveSkillConfigFn(taskWorkspaceId, workingDirectory);
+            const { skillDirectories, disabledSkills } = await this.resolveSkillConfigFn(
+                taskWorkspaceId,
+                workingDirectory,
+                { chatId: processId },
+            );
             const decorated = await this.decorateChatTurnPrompt({
                 processId,
                 prompt: effectivePrompt,

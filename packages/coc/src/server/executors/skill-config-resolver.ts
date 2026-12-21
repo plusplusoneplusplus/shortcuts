@@ -23,6 +23,7 @@ import {
 import { getEffectiveEnDevExtraSkillFolders } from '../endev/endev-detector';
 import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
 import { projectSkillsDir, sandboxProjectExtensions } from '../workspaces/project-extensions';
+import { resolveEffectiveSkills, type EffectiveSkillCandidate } from './effective-skills-resolver';
 
 /** Conventional subfolders probed under a user-supplied skill container. */
 export const SKILL_ROOT_SUBDIRS = ['.github/skills', 'skills'] as const;
@@ -71,6 +72,12 @@ export interface SkillFolderOptions {
 export interface SkillConfigOptions extends SkillFolderOptions {
     /** Reject unreadable policy or configured sources rather than resolving a partial configuration. */
     strict?: boolean;
+    /** Resolve project, plugin and Global skills in project > plugin > Global order. */
+    unifiedSkills?: boolean;
+    /** Skill folders from enabled plugins. */
+    pluginSkillDirectories?: string[];
+    /** Whether the built-in Global skill plugin is enabled. Defaults to true. */
+    globalEnabled?: boolean;
 }
 
 /**
@@ -223,9 +230,14 @@ export async function resolveSkillConfig(
     }
 
     const dirs: string[] = [];
+    const projectDirs: string[] = [];
+    const globalDirs: string[] = [];
     const root = workingDirectory;
 
-    async function tryAddSkillDirectory(hostPath: string): Promise<void> {
+    async function tryAddSkillDirectory(
+        hostPath: string,
+        unifiedLayer: 'project' | 'global' = 'global',
+    ): Promise<void> {
         try {
             if (options?.strict) {
                 if (!(await fs.promises.stat(hostPath)).isDirectory()) throw new Error('Skill source is not a directory.');
@@ -238,6 +250,8 @@ export async function resolveSkillConfig(
         }
 
         dirs.push(hostPath);
+        if (unifiedLayer === 'project') projectDirs.push(hostPath);
+        else globalDirs.push(hostPath);
     }
 
     // Repo-group members inherit each live member's `.github/skills`, taking the
@@ -245,7 +259,7 @@ export async function resolveSkillConfig(
     for (const member of await resolveRepoGroupMemberSkillRoots(store, dataDir, workspaceId, options)) {
         try {
             const hostMemberSkillsDir = resolvePathForHostFilesystem(member.rootPath, [DEFAULT_SKILLS_SETTINGS.installPath]);
-            await tryAddSkillDirectory(hostMemberSkillsDir);
+            await tryAddSkillDirectory(hostMemberSkillsDir, 'project');
         } catch (error) {
             if (options?.strict) throw error;
             // Non-fatal: skip a member whose path cannot be translated for this session.
@@ -255,7 +269,7 @@ export async function resolveSkillConfig(
     if (root) {
         try {
             const hostSkillsDir = resolvePathForHostFilesystem(root, [DEFAULT_SKILLS_SETTINGS.installPath]);
-            await tryAddSkillDirectory(hostSkillsDir);
+            await tryAddSkillDirectory(hostSkillsDir, 'project');
         } catch (error) {
             if (options?.strict) throw error;
             // Non-fatal: skip repo-local skills when path translation fails (e.g. Linux path on Windows without WSL)
@@ -266,16 +280,16 @@ export async function resolveSkillConfig(
     // reads them from the project root, a sandbox thread through its project.
     if (workspaceId && isRepoGroupWorkspaceId(workspaceId)) {
         const ws = (await store.getWorkspaces().catch(() => [])).find(w => w.id === workspaceId);
-        if (ws?.rootPath && ws.rootPath !== root) await tryAddSkillDirectory(projectSkillsDir(ws.rootPath));
+        if (ws?.rootPath && ws.rootPath !== root) await tryAddSkillDirectory(projectSkillsDir(ws.rootPath), 'project');
     } else {
         const project = await sandboxProjectExtensions(store, dataDir, workspaceId).catch(() => undefined);
-        if (project?.skillsDir) await tryAddSkillDirectory(project.skillsDir);
+        if (project?.skillsDir) await tryAddSkillDirectory(project.skillsDir, 'project');
         if (project?.skillsOff.length) disabledSkills = [...new Set([...(disabledSkills ?? []), ...project.skillsOff])];
     }
 
     if (dataDir) {
         const globalSkillsDir = path.join(dataDir, 'skills');
-        await tryAddSkillDirectory(globalSkillsDir);
+        await tryAddSkillDirectory(globalSkillsDir, 'global');
     }
 
     const homedir = os.homedir();
@@ -297,7 +311,7 @@ export async function resolveSkillConfig(
                 }
                 const hostPath = resolvePathForHostFilesystem(expanded);
                 for (const candidate of expandSkillFolderCandidates(hostPath)) {
-                    await tryAddSkillDirectory(candidate);
+                    await tryAddSkillDirectory(candidate, 'global');
                 }
             } catch (error) {
                 if (options?.strict) throw error;
@@ -314,7 +328,7 @@ export async function resolveSkillConfig(
                     : (root ? resolvePathForHostFilesystem(root, [folder]) : null);
                 if (hostPath) {
                     for (const candidate of expandSkillFolderCandidates(hostPath)) {
-                        await tryAddSkillDirectory(candidate);
+                        await tryAddSkillDirectory(candidate, 'project');
                     }
                 }
             } catch (error) {
@@ -329,7 +343,7 @@ export async function resolveSkillConfig(
     // disabled.
     if (options?.autoDetectDefaultFolders !== false) {
         for (const oneDriveSkillsDir of await resolveDefaultOneDriveSkillDirs(homedir)) {
-            await tryAddSkillDirectory(oneDriveSkillsDir);
+            await tryAddSkillDirectory(oneDriveSkillsDir, 'global');
         }
     }
 
@@ -338,9 +352,53 @@ export async function resolveSkillConfig(
     try {
         if (await fs.promises.access(bundledDir).then(() => true).catch(() => false)) {
             dirs.push(bundledDir);
+            globalDirs.push(bundledDir);
         }
     } catch {
         // Non-fatal
+    }
+
+    if (options?.unifiedSkills) {
+        const pluginDirs = (options.pluginSkillDirectories ?? []).filter((dir, index, all) =>
+            dir.length > 0 && all.indexOf(dir) === index,
+        );
+        const effectiveGlobalDirs = options.globalEnabled === false ? [] : globalDirs;
+        const unifiedDirs = [...projectDirs, ...pluginDirs, ...effectiveGlobalDirs]
+            .filter((dir, index, all) => all.indexOf(dir) === index);
+        const candidates: EffectiveSkillCandidate[] = [];
+
+        async function addCandidates(dir: string, layer: 'project' | 'plugin' | 'global', source: string): Promise<void> {
+            try {
+                if (await fs.promises.stat(path.join(dir, 'SKILL.md')).then(stat => stat.isFile()).catch(() => false)) {
+                    candidates.push({ name: path.basename(dir), skillFilePath: path.join(dir, 'SKILL.md'), layer, source });
+                    return;
+                }
+                const entries = await fs.promises.readdir(dir, { withFileTypes: true });
+                for (const entry of entries) {
+                    if (!entry.isDirectory()) continue;
+                    const skillFilePath = path.join(dir, entry.name, 'SKILL.md');
+                    if (await fs.promises.access(skillFilePath).then(() => true).catch(() => false)) {
+                        candidates.push({ name: entry.name, skillFilePath, layer, source });
+                    }
+                }
+            } catch {
+                // Missing or unreadable skill roots contribute no candidates.
+            }
+        }
+
+        for (const dir of projectDirs) await addCandidates(dir, 'project', 'Project');
+        for (const dir of pluginDirs) await addCandidates(dir, 'plugin', 'Plugin');
+        for (const dir of effectiveGlobalDirs) await addCandidates(dir, 'global', 'Global');
+
+        const shadowedNames = resolveEffectiveSkills(candidates).shadowed.map(candidate => candidate.name);
+        if (shadowedNames.length > 0) {
+            disabledSkills = [...new Set([...(disabledSkills ?? []), ...shadowedNames])];
+        }
+
+        return {
+            skillDirectories: unifiedDirs.length > 0 ? unifiedDirs : undefined,
+            disabledSkills,
+        };
     }
 
     return {
