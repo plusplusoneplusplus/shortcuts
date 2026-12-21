@@ -2,10 +2,11 @@
  * CronManagementPanel — pause/resume/cancel list for a conversation's crons,
  * positioned below the CronBadge that opens it.
  */
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import { cn } from '../../ui/cn';
 import type { CronEntry } from '@plusplusoneplusplus/coc-shared/coc';
 import { CronIcon } from './icons/CronIcon';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 export interface CronManagementPanelProps {
     crons: CronEntry[];
@@ -57,17 +58,7 @@ export function CronManagementPanel({ crons, isOpen, onClose, onPause, onResume,
     const panelRef = useRef<HTMLDivElement>(null);
     const [pending, setPending] = useState<Record<string, boolean>>({});
 
-    // Close on outside click
-    useEffect(() => {
-        if (!isOpen) return;
-        const handler = (e: MouseEvent) => {
-            if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
-                onClose();
-            }
-        };
-        document.addEventListener('mousedown', handler);
-        return () => document.removeEventListener('mousedown', handler);
-    }, [isOpen, onClose]);
+    useDismiss(isOpen, [panelRef], onClose);
 
     if (!isOpen) return null;
 

@@ -23,6 +23,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '../../../ui/cn';
 import type { DockTarget } from '../WorkspaceDockToggle';
+import { useDismiss } from '../../../hooks/ui/useDismiss';
 
 export interface UnifiedPanelRepoPickerProps {
     /** The repo new resources and file search act on. */
@@ -66,14 +67,7 @@ export function UnifiedPanelRepoPicker({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, target]);
 
-    useEffect(() => {
-        if (!open) return;
-        const onMouseDown = (event: MouseEvent) => {
-            if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-        };
-        document.addEventListener('mousedown', onMouseDown);
-        return () => document.removeEventListener('mousedown', onMouseDown);
-    }, [open]);
+    useDismiss(open, [rootRef], () => setOpen(false));
 
     const select = useCallback((option: DockTarget) => {
         if (option.disabled === true) return;

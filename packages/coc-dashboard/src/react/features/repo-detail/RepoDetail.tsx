@@ -63,6 +63,7 @@ import {
 import { chatRpc } from '../../api/chatRpc';
 import { repoClient } from '../../repos/projectRepos';
 import { setQueuePaused } from '../../queue/queueControls';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 interface RepoDetailProps {
     repo: RepoData;
@@ -275,24 +276,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
         }
     }, [activeSubTab]);
 
-    // Close the action overflow popover when the user clicks outside or hits Escape.
-    useEffect(() => {
-        if (!overflowOpen) return;
-        const onPointerDown = (e: MouseEvent) => {
-            if (overflowContainerRef.current && !overflowContainerRef.current.contains(e.target as Node)) {
-                setOverflowOpen(false);
-            }
-        };
-        const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setOverflowOpen(false);
-        };
-        document.addEventListener('mousedown', onPointerDown);
-        document.addEventListener('keydown', onKeyDown);
-        return () => {
-            document.removeEventListener('mousedown', onPointerDown);
-            document.removeEventListener('keydown', onKeyDown);
-        };
-    }, [overflowOpen]);
+    useDismiss(overflowOpen, [overflowContainerRef], () => setOverflowOpen(false));
 
     useEffect(() => {
         if (!headerContextDropFeedback) return;

@@ -24,6 +24,7 @@ import { hasPullRequestsToReview, itemStage, timeAgo, type ShellChat, type Threa
 import type { SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
 import { useReposOptional } from '../../contexts/ReposContext';
 import { loadLinkChip, readLinkChip, useLinkChipsVersion } from '../../shared/link-chips/linkChipData';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 export interface ThreadItem {
     id: string;
@@ -302,14 +303,7 @@ const SORT_BY_LABELS: Record<ThreadSortBy, string> = { updated: 'Date updated', 
 function ViewOptionsButton({ view, onChange }: { view: ThreadViewOptions; onChange: (view: ThreadViewOptions) => void }) {
     const [open, setOpen] = useState(false);
     const ref = useRef<HTMLDivElement>(null);
-    useEffect(() => {
-        if (!open) return;
-        const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-        document.addEventListener('mousedown', onDown);
-        document.addEventListener('keydown', onKey);
-        return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
-    }, [open]);
+    useDismiss(open, [ref], () => setOpen(false));
     const option = (selected: boolean, label: string, onClick: () => void, testId: string) => (
         <button type="button" role="menuitemradio" aria-checked={selected} onClick={onClick} data-testid={testId}
             className="flex w-full items-center justify-between rounded-md px-2.5 py-1 text-left text-[12.5px] hover:bg-[#e8e8e8] dark:hover:bg-[#37373d]">
