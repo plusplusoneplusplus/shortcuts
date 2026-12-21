@@ -18,9 +18,6 @@ export function useQueueBootstrap() {
         const data = await readQueue(getSpaCocClient()).catch(() => null);
         if (data && Array.isArray(data.queued) && Array.isArray(data.running)) {
             dispatch({ type: 'QUEUE_UPDATED', queue: data });
-            if (data.history) {
-                dispatch({ type: 'SET_HISTORY', history: data.history });
-            }
         }
     }, [dispatch]);
 }

@@ -16,6 +16,7 @@ export { inboxProjects } from './projectStatus';
 import { chatReads } from '../../api/chatReads';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SandboxThread } from '@plusplusoneplusplus/coc-api';
+import type { AIProcessStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient } from '../../api/cocClient';
 import { setChatResolved } from '../../api/chatUpdates';
 import { UnreadableServers, splitServerNames } from './ArtifactsView';
@@ -36,7 +37,7 @@ export const INBOX_SIGNAL_GAP_MS = 3_000;
 export const INBOX_LIMIT = 200;
 const FAILED_WINDOW_MS = 24 * 60 * 60 * 1000;
 /** Statuses read on their own, so a long-running chat is never pushed off the recent page. */
-const WORKING_STATUSES = ['running', 'queued', 'cancelling'];
+const WORKING_STATUSES: AIProcessStatus[] = ['running', 'queued', 'cancelling'];
 
 export interface InboxItem {
     /** Row key, unique across the Inbox. */

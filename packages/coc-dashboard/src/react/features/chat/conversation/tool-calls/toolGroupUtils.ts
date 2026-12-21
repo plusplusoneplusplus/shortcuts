@@ -171,15 +171,15 @@ interface ToolLike {
     progressMessage?: string;
 }
 
-interface ToolChunk {
-    kind: string;
+export interface ToolChunk {
+    kind: 'content' | 'tool';
     key: string;
+    html?: string;
     toolId?: string;
     parentToolId?: string;
-    [key: string]: unknown;
 }
 
-interface ToolGroupChunk {
+export interface ToolGroupChunk {
     kind: 'tool-group';
     key: string;
     category: ToolGroupCategory;
@@ -268,7 +268,7 @@ function isNonBreakingTrailingTool(tool: ToolLike | undefined): boolean {
  * - A run of length ≥ 2 is collapsed; a run of 1 is emitted as-is.
  */
 export function groupConsecutiveToolChunks(
-    chunks: ToolChunk[],
+    chunks: (ToolChunk | ToolGroupChunk)[],
     toolById: Map<string, ToolLike>,
     parentToolIds: Set<string>,
     options?: GroupOptions
@@ -731,7 +731,7 @@ function buildAgentLabel(args: unknown): string {
  * chunks kept visible because they are actively reporting progress — so the
  * running count stays accurate while agents work.
  */
-function collectWhisperAgents(chunks: ToolChunk[], toolById: Map<string, ToolLike>): WhisperAgent[] {
+function collectWhisperAgents(chunks: (ToolChunk | ToolGroupChunk)[], toolById: Map<string, ToolLike>): WhisperAgent[] {
     const agents: WhisperAgent[] = [];
     const add = (id: string) => {
         const tool = toolById.get(id);
@@ -747,8 +747,8 @@ function collectWhisperAgents(chunks: ToolChunk[], toolById: Map<string, ToolLik
     };
     for (const c of chunks) {
         if (c.kind === 'tool' && c.toolId) add(c.toolId);
-        else if (c.kind === 'tool-group' && Array.isArray((c as any).toolIds)) {
-            for (const id of (c as any).toolIds as string[]) add(id);
+        else if (c.kind === 'tool-group') {
+            for (const id of c.toolIds) add(id);
         }
     }
     return agents;
@@ -805,12 +805,12 @@ export interface WhisperGroupChunk {
     kind: 'whisper-group';
     key: string;
     /** Chunks hidden behind the collapsed summary. */
-    precedingChunks: ToolChunk[];
+    precedingChunks: (ToolChunk | ToolGroupChunk)[];
     summary: WhisperSummary;
 }
 
 /** Tool calls that never render as a tool row (reactions, the checklist card, follow-up chips): nothing to summarize. */
-function isHiddenChunk(chunk: ToolChunk, toolById: Map<string, ToolLike>): boolean {
+function isHiddenChunk(chunk: ToolChunk | ToolGroupChunk, toolById: Map<string, ToolLike>): boolean {
     if (chunk.kind !== 'tool' || !chunk.toolId) return false;
     const tool = toolById.get(chunk.toolId);
     return !!tool && (normalizeToolName(tool.toolName) === 'suggest_follow_ups' || isReactToolName(tool.toolName) || isChecklistToolName(tool.toolName));
@@ -830,9 +830,9 @@ function isHiddenChunk(chunk: ToolChunk, toolById: Map<string, ToolLike>): boole
  * Returns the original array unchanged if there are no preceding items to collapse.
  */
 export function filterWhisperChunks(
-    chunks: ToolChunk[],
+    chunks: (ToolChunk | ToolGroupChunk)[],
     toolById: Map<string, ToolLike>,
-): (ToolChunk | WhisperGroupChunk)[] {
+): (ToolChunk | ToolGroupChunk | WhisperGroupChunk)[] {
     if (chunks.length === 0) return [];
 
     // Identify tail items:
@@ -881,8 +881,8 @@ export function filterWhisperChunks(
     const tailIndices = new Set<number>(visibleTailIndices);
     for (const i of finalMessageIndices) tailIndices.add(i);
 
-    const preceding: ToolChunk[] = [];
-    const tail: ToolChunk[] = [];
+    const preceding: (ToolChunk | ToolGroupChunk)[] = [];
+    const tail: (ToolChunk | ToolGroupChunk)[] = [];
 
     for (let i = 0; i < chunks.length; i++) {
         if (tailIndices.has(i)) {
@@ -911,8 +911,8 @@ export function filterWhisperChunks(
             if (tool?.startTime) startTimes.push(new Date(tool.startTime).getTime());
             if (tool?.endTime) endTimes.push(new Date(tool.endTime).getTime());
             else allEnded = false;
-        } else if (c.kind === 'tool-group' && (c as any).toolIds) {
-            const ids = (c as any).toolIds as string[];
+        } else if (c.kind === 'tool-group') {
+            const ids = c.toolIds;
             toolCallCount += ids.length;
             for (const id of ids) {
                 const tool = toolById.get(id);
@@ -937,8 +937,8 @@ export function filterWhisperChunks(
                     status: tool.status,
                 });
             }
-        } else if (c.kind === 'tool-group' && (c as any).toolIds) {
-            for (const id of (c as any).toolIds as string[]) {
+        } else if (c.kind === 'tool-group') {
+            for (const id of c.toolIds) {
                 const tool = toolById.get(id);
                 if (tool) {
                     allToolCalls.push({

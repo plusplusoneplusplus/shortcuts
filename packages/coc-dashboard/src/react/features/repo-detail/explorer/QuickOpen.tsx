@@ -587,8 +587,8 @@ export function QuickOpen({
                             const matched = symbol
                                 ? { dir: [], name: [] }
                                 : splitIndices(result.path, result.indices ?? []);
-                            const repoName = symbol
-                                ? symbol.repoName
+                            const repoName = isSymbolResult(result)
+                                ? result.repoName
                                 : isGroupResult(result) ? result.repoName : undefined;
                             return (
                                 <div

@@ -6,14 +6,14 @@ import { useCurrentChatSend } from '../../repo-detail/unified-right-panel/curren
 export function useSendReviewComments(
     workspaceId: string,
     comments: readonly DiffComment[],
-    context: DiffCommentPromptContext | ReviewCommentScope,
+    context: DiffCommentPromptContext | ReviewCommentScope | null,
 ) {
     const chat = useCurrentChatSend();
     return {
         sendDisabledReason: chat.disabledReason,
         confirmAutopilotBeforeSend: chat.requiresAutopilotConfirmation,
         onSendPrompt: async (switchToAutopilot = false) => {
-            if (!unresolvedReviewComments(comments).length) throw new Error('No unresolved comments to send.');
+            if (!context || !unresolvedReviewComments(comments).length) throw new Error('No unresolved comments to send.');
             const prompt = 'kind' in context
                 ? formatReviewCommentsPrompt(context, comments)
                 : formatDiffCommentsPrompt(context, unresolvedReviewComments(comments));

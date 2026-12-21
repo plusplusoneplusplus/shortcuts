@@ -20,7 +20,7 @@ import { filterGitMetadataFolders } from '../tasks/hooks/useTaskTree';
 import { useMinimizedDialog } from '../contexts/MinimizedDialogsContext';
 import { useSlashCommands } from '../features/chat/hooks/useSlashCommands';
 import { SlashCommandMenu } from '../features/chat/SlashCommandMenu';
-import { useSkillTemplates } from '../features/templates/hooks/useSkillTemplates';
+import { useSkillTemplates, type SkillTemplate } from '../features/templates/hooks/useSkillTemplates';
 import { TemplatesTab } from './TemplatesTab';
 import { useFloatingChats } from '../contexts/FloatingChatsContext';
 import { SkillPicker } from './SkillPicker';
@@ -273,7 +273,7 @@ export function EnqueueDialog() {
         setSelectedTemplateId(null);
     }, []);
 
-    const handleSelectTemplate = useCallback((t: import('../hooks/useSkillTemplates').SkillTemplate) => {
+    const handleSelectTemplate = useCallback((t: SkillTemplate) => {
         setSelectedSkills(t.skills);
         setModel(t.model);
         aiSelection.modelCommand.setModelOverride(t.model || null);
@@ -353,7 +353,7 @@ export function EnqueueDialog() {
             const resolvedAi = aiSelection.resolved;
             const selectedModel = resolvedAi.model || (selectedTemplateId ? model : undefined);
                 const buildConfig = (): EnqueueTaskRequest['config'] | undefined => {
-                    const config: EnqueueTaskRequest['config'] = {
+                    const config: NonNullable<EnqueueTaskRequest['config']> = {
                         ...(selectedModel ? { model: selectedModel } : {}),
                         ...(resolvedAi.reasoningEffort ? { reasoningEffort: resolvedAi.reasoningEffort } : {}),
                         ...(resolvedAi.effortTier ? { effortTier: resolvedAi.effortTier } : {}),
