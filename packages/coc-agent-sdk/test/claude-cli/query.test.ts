@@ -6,7 +6,10 @@ import {
     ABORTED_MESSAGE,
     buildClaudeCliArgs,
     buildClaudeCliEnv,
+    CLAUDE_AGENT_SDK_PACKAGE,
     CLAUDE_AGENT_SDK_VERSION,
+    claudeCodeBinaryName,
+    claudeCodeBinaryPackages,
     query,
     resolveClaudeCodeBinary,
     type ClaudeQuery,
@@ -58,6 +61,8 @@ describe('buildClaudeCliArgs', () => {
             includePartialMessages: true,
             additionalDirectories: ['/a', '/b'],
             plugins: [{ type: 'local', path: '/plugins/p' }],
+            forkSession: true,
+            resumeSessionAt: 'entry-7',
             sessionId: 'new-id',
             settings: { model: 'x' },
             sandbox: { enabled: true, filesystem: { denyWrite: ['/ro'] } },
@@ -78,6 +83,8 @@ describe('buildClaudeCliArgs', () => {
             '--add-dir=/a',
             '--add-dir=/b',
             '--plugin-dir=/plugins/p',
+            '--fork-session',
+            '--resume-session-at=entry-7',
             '--session-id=new-id',
             '--settings',
             '{"model":"x","sandbox":{"enabled":true,"filesystem":{"denyWrite":["/ro"]},"failIfUnavailable":true}}',
@@ -111,11 +118,33 @@ describe('buildClaudeCliEnv', () => {
         });
     });
 
-    it('follows the pinned SDK version', () => {
-        let dir = path.dirname(require.resolve('@anthropic-ai/claude-agent-sdk'));
-        while (!fs.existsSync(path.join(dir, 'package.json'))) dir = path.dirname(dir);
-        const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')) as { version: string };
-        expect(CLAUDE_AGENT_SDK_VERSION).toBe(pkg.version);
+    it('pins every Claude Code CLI package at the version the env marker reports', () => {
+        const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../../package.json'), 'utf8')) as {
+            optionalDependencies: Record<string, string>;
+        };
+        const pins = Object.entries(manifest.optionalDependencies).filter(([name]) => name.startsWith(`${CLAUDE_AGENT_SDK_PACKAGE}-`));
+        expect(pins.map(([name]) => name).sort()).toEqual([
+            'darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-arm64-musl', 'linux-x64', 'linux-x64-musl', 'win32-arm64', 'win32-x64',
+        ].map(p => `${CLAUDE_AGENT_SDK_PACKAGE}-${p}`));
+        for (const [, version] of pins) expect(version).toBe(CLAUDE_AGENT_SDK_VERSION);
+    });
+
+    it('matches the installed Claude Code CLI package', () => {
+        const binary = resolveClaudeCodeBinary();
+        if (!binary) return; // no CLI package for this platform
+        const pkg = JSON.parse(fs.readFileSync(path.join(path.dirname(binary), 'package.json'), 'utf8')) as { version: string };
+        expect(pkg.version).toBe(CLAUDE_AGENT_SDK_VERSION);
+    });
+});
+
+describe('claudeCodeBinaryPackages', () => {
+    it('prefers glibc on Linux unless Node runs on musl, and names one package elsewhere', () => {
+        expect(claudeCodeBinaryPackages('linux', 'x64', false)).toEqual([`${CLAUDE_AGENT_SDK_PACKAGE}-linux-x64`, `${CLAUDE_AGENT_SDK_PACKAGE}-linux-x64-musl`]);
+        expect(claudeCodeBinaryPackages('linux', 'arm64', true)).toEqual([`${CLAUDE_AGENT_SDK_PACKAGE}-linux-arm64-musl`, `${CLAUDE_AGENT_SDK_PACKAGE}-linux-arm64`]);
+        expect(claudeCodeBinaryPackages('darwin', 'arm64')).toEqual([`${CLAUDE_AGENT_SDK_PACKAGE}-darwin-arm64`]);
+        expect(claudeCodeBinaryPackages('win32', 'x64')).toEqual([`${CLAUDE_AGENT_SDK_PACKAGE}-win32-x64`]);
+        expect(claudeCodeBinaryName('win32')).toBe('claude.exe');
+        expect(claudeCodeBinaryName('darwin')).toBe('claude');
     });
 });
 

@@ -11,7 +11,7 @@
  *   - `@openai/codex-sdk` SDK availability check (available flag)
  * Claude status is derived from:
  *   - `claude.enabled` in live runtime config (enabled flag)
- *   - `@anthropic-ai/claude-agent-sdk` SDK availability check (available flag)
+ *   - Claude Code CLI availability check (available flag)
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';

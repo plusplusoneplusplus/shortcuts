@@ -108,7 +108,7 @@ describe('Chat auto-compact lifecycle', () => {
         // Ordinary chats keep provider-default compaction instructions.
         expect(task.payload.customInstructions).toBeUndefined();
         await run(task);
-        expect(compactSession).toHaveBeenCalledWith('session-1', undefined);
+        expect(compactSession).toHaveBeenCalledWith('session-1', undefined, { workingDirectory: process.cwd() });
         expect(await autoState()).toMatchObject({ consecutiveFailures: 0, lastResult: { outcome: 'succeeded', turnIndex: 2 } });
 
         // A later follow-up response is evaluated again with the same saved setting.

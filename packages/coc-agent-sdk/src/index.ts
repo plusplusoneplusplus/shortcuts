@@ -120,6 +120,7 @@ export type {
     PrewarmOptions,
     RewindResult,
     CompactResult,
+    CompactSessionOptions,
 } from './sdk-service-interface';
 export { RewindUnsupportedError, isRewindUnsupportedError } from './sdk-service-interface';
 export { CompactUnsupportedError, isCompactUnsupportedError } from './sdk-service-interface';
@@ -168,6 +169,12 @@ export type {
     ClaudeRateLimitInfo,
     ClaudeAccountInfo,
 } from './claude-sdk-service';
+
+export {
+    CLAUDE_AGENT_SDK_VERSION,
+    claudeCodeBinaryPackages,
+    claudeCodeBinaryName,
+} from './claude-cli/query';
 
 export {
     AcpSDKService,

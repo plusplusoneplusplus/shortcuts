@@ -967,7 +967,7 @@ describe('AIProviderPage', () => {
         renderPage();
         expect(screen.getByText('Built in provider, no SDK install needed')).toBeDefined();
         expect(screen.getByText('@openai/codex-sdk')).toBeDefined();
-        expect(screen.getByText('@anthropic-ai/claude-agent-sdk')).toBeDefined();
+        expect(screen.getByText('Claude Code CLI (bundled)')).toBeDefined();
     });
 
     // ────────────── Table headers ──────────────

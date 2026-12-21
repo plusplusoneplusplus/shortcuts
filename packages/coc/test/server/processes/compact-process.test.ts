@@ -80,6 +80,12 @@ describe('compactProcess', () => {
         }));
     });
 
+    it('runs the compaction in the chat\'s working directory', async () => {
+        compactSession.mockResolvedValue({ success: true, messagesRemoved: 1, tokensRemoved: 10 });
+        await compactProcess(store, makeProcess({ workingDirectory: '/repo/chat' }));
+        expect(compactSession).toHaveBeenCalledWith('sess-1', undefined, { workingDirectory: '/repo/chat' });
+    });
+
     it('maps other provider failures to 500', async () => {
         compactSession.mockRejectedValue(new Error('boom'));
         await expectAPIError(compactProcess(store, makeProcess()), 500, 'INTERNAL_ERROR');

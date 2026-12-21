@@ -18,6 +18,12 @@ export type {
     IModelInfo, IAvailabilityResult, IInvocationResult, RewindResult, CompactResult, PrewarmOptions,
 } from './generated-agent-contract';
 
+/** Per-call options for {@link ISDKService.compactSession}. */
+export interface CompactSessionOptions {
+    /** The chat's working directory; providers that spawn a CLI run the compaction there. */
+    workingDirectory?: string;
+}
+
 /**
  * Error thrown by {@link ISDKService.rewindSession} when the provider does not
  * support history rewind/truncation (currently every provider except Copilot).
@@ -320,7 +326,7 @@ export interface ISDKService {
      * missing/unresumable session surfaces as a thrown error — the implementation
      * never silently creates a new empty session in its place.
      */
-    compactSession(sessionId: string, customInstructions?: string): Promise<CompactResult>;
+    compactSession(sessionId: string, customInstructions?: string, options?: CompactSessionOptions): Promise<CompactResult>;
 
     /** Hard-abort a session — terminates in-flight work immediately. */
     abortSession(sessionId: string): Promise<boolean>;

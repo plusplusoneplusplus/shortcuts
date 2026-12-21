@@ -248,7 +248,10 @@ async function admitCompaction(
     const { sdkServiceRegistry, isCompactUnsupportedError } = await import('@plusplusoneplusplus/coc-agent-sdk');
     try {
         const sdkService = sdkServiceRegistry.getOrThrow(provider);
-        const result = await sdkService.compactSession(activeBinding.sessionId!, instructions);
+        const result = await (proc.workingDirectory
+            // Claude runs the compaction in the chat's folder, as its turns do.
+            ? sdkService.compactSession(activeBinding.sessionId!, instructions, { workingDirectory: proc.workingDirectory })
+            : sdkService.compactSession(activeBinding.sessionId!, instructions));
         const messagesRemoved = result?.messagesRemoved ?? 0;
         const tokensRemoved = result?.tokensRemoved ?? 0;
         // Summary text the provider generated for this compaction, kept

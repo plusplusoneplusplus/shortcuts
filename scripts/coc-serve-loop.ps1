@@ -428,7 +428,7 @@ function Build-Coc {
             return $false
         }
         # Re-run npm install after coc:link — npm link in workspace packages prunes
-        # optional peer deps (@openai/codex-sdk, @anthropic-ai/claude-agent-sdk) from
+        # optional peer deps (@openai/codex-sdk) from
         # root node_modules. A second install restores them cheaply from the local cache.
         npm install 2>&1 | ForEach-Object { Write-Host $_ }
         if ($LASTEXITCODE -ne 0) {

@@ -11,23 +11,43 @@ import * as childProcess from 'child_process';
 import * as fs from 'fs';
 import { createRequire } from 'module';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { registerCodexSDKService, registerClaudeSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
+import {
+    registerCodexSDKService,
+    registerClaudeSDKService,
+    CLAUDE_AGENT_SDK_VERSION,
+    claudeCodeBinaryName,
+    claudeCodeBinaryPackages,
+} from '@plusplusoneplusplus/coc-agent-sdk';
 
 // ============================================================================
 // Provider → package name mapping
 // ============================================================================
 
+// Claude installs this machine's Claude Code CLI package, pinned like the
+// optional dependency CoC ships with.
+const claudeCodePackage = claudeCodeBinaryPackages()[0]!;
+
 const PROVIDER_PACKAGES: Record<string, string> = {
     codex: '@openai/codex-sdk',
-    claude: '@anthropic-ai/claude-agent-sdk',
+    claude: claudeCodePackage,
 };
+
+/** What `npm install` is given, when it is not the bare package name. */
+const PROVIDER_INSTALL_SPECS: Record<string, string> = {
+    claude: `${claudeCodePackage}@${CLAUDE_AGENT_SDK_VERSION}`,
+};
+
+/** The `npm install` argument for a provider, or `undefined` for an unknown one. */
+export function providerInstallSpec(provider: string): string | undefined {
+    return PROVIDER_INSTALL_SPECS[provider] ?? PROVIDER_PACKAGES[provider];
+}
 
 const PROVIDER_INSTALL_PROBES: Record<string, string[]> = {
     // @openai/codex-sdk is ESM import-only, so require.resolve('@openai/codex-sdk')
     // reports ERR_PACKAGE_PATH_NOT_EXPORTED even when installed. Its bundled CLI
     // dependency is required for quota/model RPCs and exposes a resolvable bin.
     codex: ['@openai/codex/bin/codex.js', '@openai/codex/package.json'],
-    claude: ['@anthropic-ai/claude-agent-sdk'],
+    claude: claudeCodeBinaryPackages().map(pkg => `${pkg}/${claudeCodeBinaryName()}`),
 };
 
 // ============================================================================
@@ -81,7 +101,9 @@ const runtimeRequire = createRequire(__filename);
 /** Returns true when the provider's runtime package can be resolved in the current environment. */
 function isPackageInstalled(provider: string): boolean {
     const pkg = PROVIDER_PACKAGES[provider];
-    if (!pkg || !packageJsonExists(pkg)) return false;
+    if (!pkg) return false;
+    // Claude's probes name files of any of its CLI packages (glibc or musl).
+    if (provider !== 'claude' && !packageJsonExists(pkg)) return false;
 
     for (const specifier of PROVIDER_INSTALL_PROBES[provider] ?? [PROVIDER_PACKAGES[provider]!]) {
         try {
@@ -225,6 +247,6 @@ export function installProviderSdk(provider: string, cocInstallDir: string): Pro
     if (installStates.get(provider)?.status === 'installing') {
         throw new ConnectError('Install already in progress', Code.AlreadyExists);
     }
-    runInstall(provider, pkg, cocInstallDir);
+    runInstall(provider, providerInstallSpec(provider)!, cocInstallDir);
     return { status: 'installing', message: `Installing ${pkg} in ${path.basename(cocInstallDir)}` };
 }

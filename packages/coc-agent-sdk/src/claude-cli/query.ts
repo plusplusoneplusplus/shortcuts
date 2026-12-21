@@ -84,6 +84,10 @@ export interface ClaudeQueryOptions {
         disallowedTools?: string[];
         mcpServers?: Record<string, ClaudeMcpServerConfig>;
         resume?: string;
+        /** With `resume`: write the history to a new session (`sessionId`, or a fresh id) instead of appending. */
+        forkSession?: boolean;
+        /** With `resume`: keep the history only up to and including this transcript entry. */
+        resumeSessionAt?: string;
         sessionId?: string;
         /** The CLI binary; omitted: the one the SDK's platform package installs. */
         pathToClaudeCodeExecutable?: string;
@@ -130,8 +134,28 @@ export function query(params: ClaudeQueryOptions): ClaudeQuery {
 }
 
 /**
- * The CLI binary from the SDK's platform package (on Linux the musl build
- * first when Node runs without glibc), or `undefined` when none is installed.
+ * The Claude Code CLI packages for a platform, preferred first: on Linux the
+ * musl build first when Node runs without glibc. CoC pins these at
+ * {@link CLAUDE_AGENT_SDK_VERSION} as optional dependencies.
+ */
+export function claudeCodeBinaryPackages(
+    platform: NodeJS.Platform = process.platform,
+    arch: string = process.arch,
+    preferMusl: boolean = platform === 'linux' && !hasGlibc(),
+): string[] {
+    const base = `${CLAUDE_AGENT_SDK_PACKAGE}-${platform === 'android' ? 'linux' : platform}-${arch}`;
+    if (platform === 'android') return [`${base}-android`];
+    if (platform === 'linux') return preferMusl ? [`${base}-musl`, base] : [base, `${base}-musl`];
+    return [base];
+}
+
+/** The CLI binary's path inside its package. */
+export const claudeCodeBinaryName = (platform: NodeJS.Platform = process.platform): string =>
+    platform === 'win32' ? 'claude.exe' : 'claude';
+
+/**
+ * The installed CLI binary (see {@link claudeCodeBinaryPackages}), or
+ * `undefined` when none is installed.
  */
 export function resolveClaudeCodeBinary(
     resolve: (request: string) => string = request => require.resolve(request),
@@ -139,14 +163,8 @@ export function resolveClaudeCodeBinary(
     arch: string = process.arch,
     preferMusl: boolean = platform === 'linux' && !hasGlibc(),
 ): string | undefined {
-    const base = `${CLAUDE_AGENT_SDK_PACKAGE}-${platform === 'android' ? 'linux' : platform}-${arch}`;
-    const packages = platform === 'android'
-        ? [`${base}-android`]
-        : platform === 'linux'
-            ? (preferMusl ? [`${base}-musl`, base] : [base, `${base}-musl`])
-            : [base];
-    const binary = platform === 'win32' ? 'claude.exe' : 'claude';
-    for (const name of packages) {
+    const binary = claudeCodeBinaryName(platform);
+    for (const name of claudeCodeBinaryPackages(platform, arch, preferMusl)) {
         try {
             const candidate = resolve(`${name}/${binary}`);
             if (existsSync(candidate)) return candidate;
@@ -191,6 +209,8 @@ export function buildClaudeCliArgs(options: NonNullable<ClaudeQueryOptions['opti
         if (plugin.type !== 'local') throw new Error(`Unsupported plugin type: ${(plugin as { type: string }).type}`);
         args.push(flag('--plugin-dir', plugin.path));
     }
+    if (options.forkSession) args.push('--fork-session');
+    if (options.resumeSessionAt) args.push(flag('--resume-session-at', options.resumeSessionAt));
     if (options.sessionId) args.push(flag('--session-id', options.sessionId));
     const settings = mergeSandbox(options.settings, options.sandbox);
     if (settings) args.push(...flagPair('--settings', JSON.stringify(settings)));

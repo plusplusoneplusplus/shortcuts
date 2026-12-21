@@ -401,7 +401,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Register the Claude provider unconditionally so the /api/agent-providers
     // endpoint and per-chat routing can check availability regardless of whether
     // claude.enabled was set at startup. Live config gates actual usage.
-    registerClaudeSDKService();
+    registerClaudeSDKService({ cocHome: dataDir });
 
     // Register the Freehand ACP provider unconditionally; spawning `freehand acp`
     // happens per turn, and live config gates actual usage.
@@ -453,7 +453,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             }
             const svc = sdkServiceRegistry.get(SDK_PROVIDER_CLAUDE);
             if (!svc) {
-                throw new Error('Claude SDK service is not available. Install @anthropic-ai/claude-agent-sdk and restart the server.');
+                throw new Error('Claude SDK service is not available. Install Claude in Settings > AI Provider and restart the server.');
             }
             return svc;
         }

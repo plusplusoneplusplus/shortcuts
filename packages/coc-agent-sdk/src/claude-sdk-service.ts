@@ -41,16 +41,17 @@ import type { ReasoningEffort } from '@plusplusoneplusplus/coc-shared';
 import type { ToolEvent } from './types';
 import { serializeToolResultWithImages } from '@plusplusoneplusplus/coc-native';
 import { denyAllPermissions } from './types';
-import type { ISDKService, IAvailabilityResult, IModelInfo, IInvocationResult, TransformOptions, TransformResult, RewindResult, CompactResult, PrewarmOptions } from './sdk-service-interface';
+import type { ISDKService, IAvailabilityResult, IModelInfo, IInvocationResult, TransformOptions, TransformResult, RewindResult, CompactResult, CompactSessionOptions, PrewarmOptions } from './sdk-service-interface';
 import { resolvePinnedWarmMax } from './warm-client-config';
 import { createClaudeCompactionTracker, type ClaudeStatusFrame } from './claude-compaction';
-import { RewindUnsupportedError, CompactUnsupportedError } from './sdk-service-interface';
+import { CompactUnsupportedError } from './sdk-service-interface';
 import type { IAccountQuotaResult, IAccountQuotaSnapshot } from './copilot-sdk-service';
 import type { ToolCall } from './tool-call';
 import type { ClaudeImageSource, ClaudeImageSkip } from './image-converter';
 import { sdkServiceRegistry, CLAUDE_PROVIDER } from './sdk-service-registry';
 import {
-    CLAUDE_AGENT_SDK_PACKAGE,
+    CLAUDE_AGENT_SDK_VERSION,
+    claudeCodeBinaryPackages,
     resolveClaudeCodeBinary,
     type ClaudeAccountInfo,
     type ClaudeCanUseTool,
@@ -59,12 +60,8 @@ import {
     type ClaudePermissionMode,
     type ClaudeQueryOptions,
 } from './claude-cli/query';
-import {
-    ClaudeCodeNotInstalledError,
-    loadClaudeRuntime,
-    type ClaudeForkSessionFn,
-    type ClaudeGetSessionMessagesFn,
-} from './claude-cli/runtime';
+import { ClaudeCodeNotInstalledError, loadClaudeRuntime } from './claude-cli/runtime';
+import { ClaudeForkStore } from './claude-cli/fork';
 
 export type { ClaudeAccountInfo } from './claude-cli/query';
 import { preferUnpackedPath } from './asar-path';
@@ -677,8 +674,6 @@ function buildClaudePluginOptions(options: SendMessageOptions): ReturnType<typeo
 export class ClaudeSDKService implements ISDKService {
     private availabilityCache: IAvailabilityResult | null = null;
     private queryFn: ((options: ClaudeQueryOptions) => ClaudeQueryHandle) | null = null;
-    private forkSessionFn: ClaudeForkSessionFn | null = null;
-    private getSessionMessagesFn: ClaudeGetSessionMessagesFn | null = null;
     private lastRateLimitInfo: ClaudeRateLimitInfo | null = null;
     private lastAccountInfo: ClaudeAccountInfo | null = null;
     private readonly quotaRequests = new Set<AbortController>();
@@ -692,6 +687,13 @@ export class ClaudeSDKService implements ISDKService {
     private readonly maxLiveSessions = resolvePinnedWarmMax();
     private liveSeq = 0;
 
+    /** Pending forks (rewind): the CLI writes them on the next run. */
+    private readonly forks: ClaudeForkStore;
+
+    constructor(options: { forkStore?: ClaudeForkStore } = {}) {
+        this.forks = options.forkStore ?? new ClaudeForkStore();
+    }
+
     // ── Availability ─────────────────────────────────────────────────────────
 
     public async isTransformAvailable(): Promise<IAvailabilityResult> { return this.isAvailable(); }
@@ -703,8 +705,6 @@ export class ClaudeSDKService implements ISDKService {
         try {
             const runtime = await loadClaudeRuntime();
             this.queryFn = runtime.query;
-            this.forkSessionFn = runtime.forkSession ?? null;
-            this.getSessionMessagesFn = runtime.getSessionMessages ?? null;
             this.availabilityCache = { available: true };
         } catch (err) {
             if (err instanceof ClaudeCodeNotInstalledError) {
@@ -712,7 +712,7 @@ export class ClaudeSDKService implements ISDKService {
                     available: false,
                     error:
                         `Claude Code is not installed (${err.message}). To enable Claude, run:\n` +
-                        `  npm install ${CLAUDE_AGENT_SDK_PACKAGE}\n` +
+                        `  npm install ${claudeCodeBinaryPackages()[0]}@${CLAUDE_AGENT_SDK_VERSION}\n` +
                         'Then authenticate with `claude` and restart CoC.',
                 };
             } else {
@@ -729,8 +729,6 @@ export class ClaudeSDKService implements ISDKService {
     public clearAvailabilityCache(): void {
         this.availabilityCache = null;
         this.queryFn = null;
-        this.forkSessionFn = null;
-        this.getSessionMessagesFn = null;
         this.lastRateLimitInfo = null;
         this.lastAccountInfo = null;
     }
@@ -1291,6 +1289,7 @@ export class ClaudeSDKService implements ISDKService {
             // In a packaged desktop build the SDK's own `require.resolve` of the
             // native binary yields an unspawnable `app.asar` path; pass the
             // unpacked path explicitly so sessions launch.
+            const resumeOptions = options.sessionId ? await this.forks.resumeOptions(options.sessionId) : { sessionId };
             const queryOptions: ClaudeQueryOptions = {
                 prompt: inputGate.stream(),
                 abortController: sessionAbort,
@@ -1320,7 +1319,7 @@ export class ClaudeSDKService implements ISDKService {
                     ...(Object.keys(mcpServers).length > 0 ? { mcpServers } : {}),
                     ...(effectiveAllowedTools.length > 0 ? { allowedTools: effectiveAllowedTools } : {}),
                     ...(disallowedTools.length > 0 ? { disallowedTools } : {}),
-                    ...(options.sessionId ? { resume: options.sessionId } : { sessionId }),
+                    ...resumeOptions,
                     ...(liveCanUseTool ? { canUseTool: liveCanUseTool } : {}),
                     ...buildClaudePluginOptions(options),
                     ...(options.environmentVariables && Object.keys(options.environmentVariables).length > 0
@@ -1524,6 +1523,11 @@ export class ClaudeSDKService implements ISDKService {
                 // Every provider frame counts as activity, whatever its type.
                 watchdog.resetIdleTimer();
                 promptDelivery.onFrame(msg);
+                // Claude Code stores the prompt under the uuid CoC sent with
+                // it, so once the CLI took the prompt that uuid is the turn's
+                // rewind anchor (the CLI echoes user messages only with
+                // --replay-user-messages, which CoC does not pass).
+                if (!userMessageEventId && promptDelivery.stamped) userMessageEventId = promptDelivery.uuid;
                 if (abortController.signal.aborted) break;
                 // The stream is not quiet — a re-invocation (or anything else)
                 // is still arriving, so restart the post-drain window.
@@ -2682,83 +2686,38 @@ export class ClaudeSDKService implements ISDKService {
 
     // ── Session management ────────────────────────────────────────────────────
 
+    /**
+     * Fork a Claude session. Returns the new id at once; Claude Code writes
+     * the forked transcript when that id's first run starts (see
+     * {@link ClaudeForkStore}).
+     */
     public async forkSession(sessionId: string): Promise<string> {
         if (this.disposed) throw new Error('ClaudeSDKService has been disposed');
-        const avail = await this.isAvailable();
-        if (!avail.available) throw new Error(avail.error ?? 'Claude Code SDK is not available');
-        if (!this.forkSessionFn) {
-            throw new Error(
-                'ClaudeSDKService cannot fork sessions because the installed ' +
-                `${CLAUDE_AGENT_SDK_PACKAGE} package does not export forkSession.`,
-            );
-        }
-        const result = await this.forkSessionFn(sessionId);
-        return result.sessionId;
+        return this.forks.fork(sessionId);
     }
 
     /**
      * Rewind a Claude session's chat history to an anchor user-message UUID.
      *
-     * Claude has no in-place truncate the way Copilot does — its native rewind
-     * primitive is `forkSession(sessionId, { upToMessageId })`, which copies the
-     * transcript chain into a BRAND-NEW session up to (and including) the given
-     * entry. So rewind here is a fork: the returned {@link RewindResult} carries
-     * `newSessionId`, and the caller must swap that onto the process. The
-     * original session is left untouched on disk.
+     * Claude has no in-place truncate the way Copilot does; its rewind is a
+     * fork into a BRAND-NEW session that keeps the history up to the message
+     * before the anchor (Claude Code's `--fork-session --resume-session-at`).
+     * The returned {@link RewindResult} carries `newSessionId`, which the
+     * caller swaps onto the process; the new transcript is written on that
+     * id's next run. The original session is left untouched on disk.
      *
-     * `upToMessageId` is inclusive, but rewind semantics are "drop this user
-     * message and everything after it" — so we read the chain with
-     * `getSessionMessages()`, locate the anchor, and fork at its PREDECESSOR.
-     * That is also why the anchor must not be the first entry: there would be
-     * nothing left to fork from.
-     *
-     * Chat-only by contract (AC-05): `Query.rewindFiles()` is deliberately never
-     * called, so files, git state, and edits are untouched.
-     *
-     * Throws {@link RewindUnsupportedError} when the installed
-     * `@anthropic-ai/claude-agent-sdk` build lacks either export — the same
-     * defensive capability check used for `forkSession` and compaction.
+     * Chat-only by contract (AC-05): files, git state, and edits are untouched.
      */
     public async rewindSession(sessionId: string, eventId: string): Promise<RewindResult> {
         if (this.disposed) throw new Error('ClaudeSDKService has been disposed');
         // A live process holds the old transcript in memory; never reuse it after a rewind.
         this.retireLiveSessions(session => session.sessionId === sessionId);
-        const avail = await this.isAvailable();
-        if (!avail.available) throw new Error(avail.error ?? 'Claude Code SDK is not available');
-        if (!this.forkSessionFn || !this.getSessionMessagesFn) {
-            throw new RewindUnsupportedError(
-                CLAUDE_PROVIDER,
-                `Rewind is not supported: the installed ${CLAUDE_AGENT_SDK_PACKAGE} package does not ` +
-                'export both forkSession and getSessionMessages.',
-            );
-        }
-
-        const messages = await this.getSessionMessagesFn(sessionId);
-        const anchorIndex = messages.findIndex((m) => m?.uuid === eventId);
-        if (anchorIndex < 0) {
-            throw new Error(
-                `Claude session '${sessionId}' has no transcript entry '${eventId}' to rewind to.`,
-            );
-        }
-        if (anchorIndex === 0) {
-            throw new Error(
-                `Cannot rewind Claude session '${sessionId}' to its first transcript entry — ` +
-                'the fork would have no history to branch from.',
-            );
-        }
-
-        const forkPoint = messages[anchorIndex - 1]?.uuid;
-        if (!forkPoint) {
-            throw new Error(
-                `Claude session '${sessionId}' transcript entry before '${eventId}' has no uuid to fork at.`,
-            );
-        }
-
-        const forked = await this.forkSessionFn(sessionId, { upToMessageId: forkPoint });
+        const plan = await this.forks.planRewind(sessionId, eventId);
+        const newSessionId = await this.forks.record(plan.fork);
         return {
-            eventsRemoved: messages.length - anchorIndex,
+            eventsRemoved: plan.eventsRemoved,
             upToEventId: eventId,
-            newSessionId: forked.sessionId,
+            newSessionId,
         };
     }
 
@@ -2779,7 +2738,7 @@ export class ClaudeSDKService implements ISDKService {
      * whose CLI does not advertise `/compact` throws {@link CompactUnsupportedError}
      * (AC-04), so the backend returns 422 and the UI shows the "unsupported" path.
      */
-    public async compactSession(sessionId: string, customInstructions?: string): Promise<CompactResult> {
+    public async compactSession(sessionId: string, customInstructions?: string, options: CompactSessionOptions = {}): Promise<CompactResult> {
         if (this.disposed) throw new Error('ClaudeSDKService has been disposed');
         // Compaction runs its own resumed `query()`; a live process on the same
         // session would keep the uncompacted history, so close it first.
@@ -2827,7 +2786,11 @@ export class ClaudeSDKService implements ISDKService {
             abortController,
             options: {
                 ...(claudeExecutable ? { pathToClaudeCodeExecutable: claudeExecutable } : {}),
-                resume: sessionId,
+                // Run in the chat's folder, as its turns do: the CLI keys the
+                // transcript (and a pending fork's new one) by cwd and loads
+                // that folder's CLAUDE.md/AGENTS.md.
+                ...(options.workingDirectory ? { cwd: options.workingDirectory } : {}),
+                ...await this.forks.resumeOptions(sessionId),
                 hooks,
             },
         });
@@ -2988,8 +2951,6 @@ export class ClaudeSDKService implements ISDKService {
         for (const session of [...this.liveSessions.values()]) this.closeLiveSession(session);
         this.availabilityCache = null;
         this.queryFn = null;
-        this.forkSessionFn = null;
-        this.getSessionMessagesFn = null;
         this.lastRateLimitInfo = null;
         this.lastAccountInfo = null;
     }
@@ -3009,8 +2970,12 @@ export class ClaudeSDKService implements ISDKService {
  * level `sdkServiceRegistry`. Call this once during server startup, regardless
  * of whether `claude.enabled` is true — live config gates actual usage.
  */
-export function registerClaudeSDKService(): ClaudeSDKService {
-    const svc = new ClaudeSDKService();
+let registeredCocHome: string | undefined;
+
+export function registerClaudeSDKService(options: { cocHome?: string } = {}): ClaudeSDKService {
+    // A re-register (provider install) keeps the data dir given at startup.
+    if (options.cocHome) registeredCocHome = options.cocHome;
+    const svc = new ClaudeSDKService({ forkStore: new ClaudeForkStore({ cocHome: registeredCocHome }) });
     sdkServiceRegistry.register(CLAUDE_PROVIDER, svc);
     return svc;
 }
