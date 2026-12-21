@@ -235,7 +235,8 @@ fn refuse(message: Message) {
         Message::Wire(..)
         | Message::SetThreadConfig(_)
         | Message::SetSkillRoots(_)
-        | Message::Cancel(_) | Message::Close => {}
+        | Message::Cancel(_)
+        | Message::Close => {}
     }
 }
 
@@ -398,6 +399,10 @@ impl Actor {
             }
             Message::SetSkillRoots(roots) => {
                 self.config_key = roots_config_key(&self.config, &roots);
+                if roots != self.skill_roots {
+                    // A live process must get the new roots even if no restart follows.
+                    self.skill_roots_generation = 0;
+                }
                 self.skill_roots = roots;
             }
             Message::RunTurn(request) => self.start_turn(*request),
@@ -859,7 +864,8 @@ impl Actor {
             return;
         }
         self.skill_roots_generation = generation;
-        let roots = Json::Arr(self.skill_roots.iter().map(|root| Json::Str(root.clone())).collect());
+        let roots =
+            Json::Arr(self.skill_roots.iter().map(|root| Json::Str(root.clone())).collect());
         let params = Json::Obj(vec![("extraRoots".to_owned(), roots)]).stringify();
         self.request("skills/extraRoots/set", &params, Purpose::SkillRoots, REQUEST_TIMEOUT);
     }

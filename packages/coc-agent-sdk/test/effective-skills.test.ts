@@ -34,6 +34,18 @@ describe('effective skills folder', () => {
         expect(result[1]).toBe(other);
         expect(result[0]).not.toBe(plugin);
         expect(fs.readdirSync(path.join(result[0], 'skills'))).toEqual(['keep']);
+
+        // A second turn reuses the mirror; the first one's files are never removed or rewritten.
+        const marker = path.join(result[0], 'skills', 'keep', 'SKILL.md');
+        const before = fs.statSync(marker).mtimeMs;
+        const again = withoutShadowedPluginSkills([plugin, other], {
+            root: path.join(tmp, 'staged'),
+            claudePlugin: path.join(tmp, 'staged-claude-plugin'),
+            shadowedPluginSkills: [path.join(plugin, 'skills', 'lost')],
+        });
+        expect(again[0]).toBe(result[0]);
+        expect(fs.statSync(marker).mtimeMs).toBe(before);
+        expect(fs.readdirSync(path.dirname(result[0])).filter(n => n.includes('.tmp-'))).toEqual([]);
     });
 
     it('throws instead of returning the original plugin when the copy fails', () => {
@@ -47,5 +59,14 @@ describe('effective skills folder', () => {
             claudePlugin,
             shadowedPluginSkills: [path.join(plugin, 'skills', 'lost')],
         })).toThrow(/refusing to load it unfiltered/);
+    });
+
+    it('throws when the plugin skills folder cannot be read', () => {
+        const plugin = path.join(tmp, 'plug');
+        fs.mkdirSync(plugin);
+        fs.writeFileSync(path.join(plugin, 'skills'), 'not a directory');
+        const folder = { root: path.join(tmp, 'staged'), claudePlugin: path.join(tmp, 'c'), shadowedPluginSkills: [path.join(plugin, 'skills', 'x')] };
+        expect(() => withoutShadowedPluginSkills([plugin], folder)).toThrow(/refusing to load it unfiltered/);
+        expect(withoutShadowedPluginSkills([path.join(tmp, 'none')], folder)).toEqual([path.join(tmp, 'none')]);
     });
 });

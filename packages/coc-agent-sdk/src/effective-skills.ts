@@ -8,6 +8,7 @@
  * offers the folder itself as an extra skill root.
  */
 
+import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -55,24 +56,45 @@ export function withoutShadowedPluginSkills(
     if (folder.shadowedPluginSkills.length === 0 || !folder.claudePlugin) return [...pluginDirectories];
     const shadowed = new Set(folder.shadowedPluginSkills.map(dir => path.resolve(dir)));
     const mirrorRoot = `${folder.claudePlugin}-mirrors`;
-    return pluginDirectories.map((pluginDir, index) => {
+    return pluginDirectories.map(pluginDir => {
         const skillsDir = path.join(pluginDir, 'skills');
         let skills: string[];
         try {
             skills = fs.readdirSync(skillsDir);
-        } catch {
-            return pluginDir; // No skills folder, nothing to hide.
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === 'ENOENT') return pluginDir; // No skills folder, nothing to hide.
+            throw new Error(
+                `Cannot read the skills of plugin "${pluginDir}"; refusing to load it unfiltered: ${error instanceof Error ? error.message : String(error)}`,
+            );
         }
         if (!skills.some(name => shadowed.has(path.resolve(skillsDir, name)))) return pluginDir;
-        const mirror = path.join(mirrorRoot, `${index}-${path.basename(pluginDir)}`);
+        // Keyed by the plugin and the hidden skills; never rewritten, since
+        // another live turn may be reading the same mirror.
+        const key = createHash('sha256')
+            .update(path.resolve(pluginDir))
+            .update('\0')
+            .update([...shadowed].filter(dir => skills.some(name => path.resolve(skillsDir, name) === dir)).sort().join('\0'))
+            .digest('hex')
+            .slice(0, 16);
+        const mirror = path.join(mirrorRoot, `${key}-${path.basename(pluginDir)}`);
+        if (fs.existsSync(mirror)) return mirror;
+        const temp = `${mirror}.tmp-${process.pid}-${Date.now()}`;
         try {
-            fs.rmSync(mirror, { recursive: true, force: true });
-            fs.cpSync(pluginDir, mirror, {
+            fs.mkdirSync(mirrorRoot, { recursive: true });
+            fs.cpSync(pluginDir, temp, {
                 recursive: true,
                 dereference: true,
                 filter: source => !shadowed.has(path.resolve(source)),
             });
+            try {
+                fs.renameSync(temp, mirror);
+            } catch (renameError) {
+                // Another turn won the race; its mirror is identical.
+                if (!fs.existsSync(mirror)) throw renameError;
+                fs.rmSync(temp, { recursive: true, force: true });
+            }
         } catch (error) {
+            fs.rmSync(temp, { recursive: true, force: true });
             throw new Error(
                 `Cannot build the skill-filtered copy of plugin "${pluginDir}"; refusing to load it unfiltered: ${error instanceof Error ? error.message : String(error)}`,
             );
