@@ -166,6 +166,8 @@ export {
     loadNativeCopilotCli,
 } from './copilot-cli';
 export type { CopilotCliEvent, CopilotCliLaunch, NativeCopilotCliAddon } from './copilot-cli';
+export { claudeStopsAfterTool, loadNativeClaudeOptions, normalizeClaudeToolName, planClaudeSession } from './claude-options';
+export type { ClaudeSessionInput, ClaudeSessionPlan, NativeClaudeOptionsAddon } from './claude-options';
 export { createClaudeTurn, loadNativeClaudeTurn } from './claude-turn';
 export type { ClaudeTurnOutput, NativeClaudeTurn, NativeClaudeTurnAddon } from './claude-turn';
 export {

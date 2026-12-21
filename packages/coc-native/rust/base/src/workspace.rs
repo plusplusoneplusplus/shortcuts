@@ -640,7 +640,13 @@ fn win32_resolve(base: &str, segments: &[&str]) -> String {
             break;
         }
     }
-    if !win32_split_root(&resolved).0.ends_with('\\') {
+    let root = win32_split_root(&resolved).0;
+    if root == "\\" {
+        // Rooted without a device (`\x`): Node takes the working directory's.
+        let cwd = std::env::current_dir().map(|c| c.display().to_string()).unwrap_or_default();
+        let device = win32_split_root(&cwd).0;
+        resolved = format!("{}{resolved}", device.trim_end_matches('\\'));
+    } else if !root.ends_with('\\') {
         let cwd = std::env::current_dir().map(|c| c.display().to_string()).unwrap_or_default();
         resolved = format!("{cwd}\\{resolved}");
     }
