@@ -15,8 +15,9 @@
  * `options` prop; omit it to show all four known options.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { cn } from '../../ui/cn';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 export type EffortLevel = 'low' | 'medium' | 'high' | 'xhigh';
 
@@ -129,16 +130,7 @@ export function EffortPillSelector({
     const [open, setOpen] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
 
-    useEffect(() => {
-        if (!open) return;
-        function handleClick(e: MouseEvent) {
-            if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-                setOpen(false);
-            }
-        }
-        document.addEventListener('mousedown', handleClick);
-        return () => document.removeEventListener('mousedown', handleClick);
-    }, [open]);
+    useDismiss(open, [containerRef], () => setOpen(false));
 
     const selectedOption = value ? options.find(o => o.value === value) : undefined;
     const triggerLabel = selectedOption?.label ?? 'Auto';

@@ -13,6 +13,7 @@ import type { ClientTokenUsage } from '../../../types/dashboard';
 import { botControlSourceLabel, readBotControl } from '../../../utils/botControl';
 import { resolveActiveChatProvider } from '../../../utils/providerSelection';
 import { CopyIcon } from '../icons/ChatMenuIcons';
+import { useDismiss } from '../../../hooks/ui/useDismiss';
 
 const RALPH_FIELD_TRUNCATE = 200;
 
@@ -673,33 +674,7 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
         }
     }, [open, menuPos.top, menuPos.left]);
 
-    // Close on outside click
-    useEffect(() => {
-        if (!open) return;
-        const handler = (e: MouseEvent | TouchEvent) => {
-            const target = e.target as Node | null;
-            if (!target) return;
-            if (popoverRef.current?.contains(target)) return;
-            if (triggerRef.current?.contains(target)) return;
-            setOpen(false);
-        };
-        document.addEventListener('mousedown', handler);
-        document.addEventListener('touchstart', handler);
-        return () => {
-            document.removeEventListener('mousedown', handler);
-            document.removeEventListener('touchstart', handler);
-        };
-    }, [open]);
-
-    // Close on Escape
-    useEffect(() => {
-        if (!open) return;
-        const handler = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setOpen(false);
-        };
-        document.addEventListener('keydown', handler);
-        return () => document.removeEventListener('keydown', handler);
-    }, [open]);
+    useDismiss(open, [popoverRef, triggerRef], () => setOpen(false));
 
     if (rows.length === 0 && (!extraRows || extraRows.length === 0)) return null;
 

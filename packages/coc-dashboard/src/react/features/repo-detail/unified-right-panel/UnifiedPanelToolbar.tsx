@@ -30,6 +30,7 @@ import { ReloadFromDiskButton } from '../../../shared/file-viewer/ReloadFromDisk
 import type { FileReloadControl } from '../explorer/PreviewPane';
 import { breadcrumbFolderPath } from './unifiedPanelBreadcrumbs';
 import type { UnifiedToolbarBreadcrumbs } from './unifiedPanelBreadcrumbs';
+import { useDismiss } from '../../../hooks/ui/useDismiss';
 
 export interface UnifiedPanelToolbarProps {
     /** What to show, from `unifiedToolbarBreadcrumbs`. */
@@ -108,27 +109,7 @@ export function UnifiedPanelToolbar({
         return () => { cancelled = true; };
     }, [directoryPath, workspaceId, routingRef]);
 
-    useEffect(() => {
-        if (directoryPath === null) {
-            return;
-        }
-        const onPointerDown = (event: MouseEvent) => {
-            if (!toolbarRef.current?.contains(event.target as Node)) {
-                setDirectoryPath(null);
-            }
-        };
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                setDirectoryPath(null);
-            }
-        };
-        document.addEventListener('mousedown', onPointerDown);
-        document.addEventListener('keydown', onKeyDown);
-        return () => {
-            document.removeEventListener('mousedown', onPointerDown);
-            document.removeEventListener('keydown', onKeyDown);
-        };
-    }, [directoryPath]);
+    useDismiss(directoryPath !== null, [toolbarRef], () => setDirectoryPath(null));
 
     const browseSegment = useCallback((segmentIndex: number) => {
         setDirectoryPath(breadcrumbFolderPath(breadcrumbs.segments, segmentIndex) ?? '');
