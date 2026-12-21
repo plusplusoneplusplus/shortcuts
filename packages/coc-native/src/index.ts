@@ -647,3 +647,21 @@ export type {
     TokenUsageStatsResponse,
     UsageProcess,
 } from './usage-cost';
+export {
+    aggregateTurnPerformance,
+    deferSteeringCuts,
+    isTurnPerformanceGroupBy,
+    loadNativeForgeAi,
+    TURN_PERFORMANCE_GROUP_BY_VALUES,
+} from './forge-ai';
+export type {
+    AggregateTurnPerformanceOptions,
+    NativeForgeAiAddon,
+    SteeringCutItem,
+    TurnPerformanceDistribution,
+    TurnPerformanceEvent,
+    TurnPerformanceGroup,
+    TurnPerformanceGroupBy,
+    TurnPerformanceStatsResponse,
+    TurnPerformanceStatus,
+} from './forge-ai';
