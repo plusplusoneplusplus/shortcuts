@@ -451,9 +451,10 @@ describe('delegated success/failure review scheduling', () => {
         queue.enqueue({ id: 'active', processId: parentId, type: 'chat', priority: 'normal', payload: { workspaceId: parentWorkspace } });
         queue.markStarted('active'); queue.markCompleted('active', 'Done');
         await flush();
-        release(); await pending; await flush();
+        release(); await pending;
+        // The recheck runs from the queue's terminal event; slow hosts need longer than one flush.
+        await vi.waitFor(() => expect(row().terminal?.delivery.state).toBe('delivered'), { timeout: 10_000 });
         expect(delivery.deliverNoticeOnce).toHaveBeenCalledTimes(2);
-        expect(row().terminal?.delivery.state).toBe('delivered');
         expect((await store.getProcess(parentId))?.conversationTurns).toHaveLength(1);
     });
 
