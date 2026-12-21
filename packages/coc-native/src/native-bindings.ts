@@ -1785,6 +1785,22 @@ export interface ClaudeContextSnapshot {
 }
 
 /**
+ * One file judged for a Claude base64 image block: `ok` with `mediaType`,
+ * base64 `data` and `byteSize`, or a skip with `reason` (`too-large`,
+ * `not-a-regular-file`, `read-error`, `unsupported-format`) and safe
+ * metadata only.
+ */
+export interface ClaudeImageFileEvaluation {
+  ok: boolean
+  extension: string
+  mediaType?: string
+  data?: string
+  byteSize?: number
+  reason?: string
+  detectedFormat?: string
+}
+
+/**
  * Resolved Claude Code store inputs; path joining and environment defaults
  * stay in Node.
  */
@@ -2457,6 +2473,13 @@ export interface EffectiveSkillsFolder {
   /** Skill folders of plugins that lost a name to a higher layer. */
   shadowedPluginSkills: Array<string>
 }
+
+/**
+ * Whether a file can go to Claude as a base64 image block (content first,
+ * extension as the fallback, 10 MB limit); `null` when it is not an image at
+ * all.
+ */
+export declare function evaluateClaudeImageFile(filePath: string): ClaudeImageFileEvaluation | null
 
 /**
  * Run `git -C <repoRoot> <args>` and resolve with its trimmed stdout.
@@ -3334,6 +3357,12 @@ export declare function hasRasterImageSignature(mimeType: string, data: Buffer):
 export declare function imageDownloadErrorMessage(code: string): string | null
 
 /**
+ * `data:<mime>;base64,...` for a regular image file (by extension) of at
+ * most 10 MB; `null` for anything else or any error.
+ */
+export declare function imageFileDataUrl(filePath: string): string | null
+
+/**
  * Apply the process database schema and migrations, then stamp the current
  * `user_version`. A database below the supported floor is refused, before
  * anything is written, with a `[sqlite-schema:too-old:<version>]` error.
@@ -3364,6 +3393,9 @@ export declare function isExternalImageUrl(line: string): boolean
 
 export declare function isHorizontalRule(line: string): boolean
 
+/** An image by its extension (PNG, JPEG, GIF, WebP or SVG). */
+export declare function isImageFilePath(filePath: string): boolean
+
 export declare function isLinuxAbsolutePath(p: string): boolean
 
 export declare function isOrderedListItem(line: string): boolean
@@ -3374,6 +3406,9 @@ export declare function isRasterImageMimeType(mimeType: string): boolean
 export declare function isSameNormalizedOrigin(a?: string | undefined | null, b?: string | undefined | null): boolean
 
 export declare function isSameRepoClone(source: RepoIdentity, target: RepoIdentity): boolean
+
+/** A raster image Codex and Claude can take, by its extension (no SVG). */
+export declare function isSupportedCodexImagePath(filePath: string): boolean
 
 export declare function isTableRow(line: string): boolean
 
@@ -5086,6 +5121,18 @@ export interface SharedChatConstants {
 export declare function sharedHelper(operation: string, argsJson: string): string
 
 export declare function sharedHelperData(): string
+
+/**
+ * The Claude media type (`image/png`, `image/jpeg`, `image/gif`,
+ * `image/webp`) of image bytes by their magic number, or `null`.
+ */
+export declare function sniffClaudeImageMediaType(bytes: Buffer): string | null
+
+/**
+ * A recognizable image format Claude does not accept (`bmp`, `tiff`, `ico`,
+ * `avif`, `heic`, `heif`), or `null`.
+ */
+export declare function sniffUnsupportedImageFormat(bytes: Buffer): string | null
 
 export declare function sortPullRequestsByCreatedDesc(prs: Array<PullRequestSortFacts>): Array<number>
 

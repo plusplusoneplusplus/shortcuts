@@ -108,6 +108,25 @@ export type { NativeAgentTurnAddon, NativeAutopilotProgress, NativeTurnTimers, T
 export { createWarmScopes, loadNativeWarmScopes } from './warm-scopes';
 export type { NativeWarmScopes, NativeWarmScopesAddon, WarmStatusChange } from './warm-scopes';
 export { createCopilotModelFallback, loadNativeCopilotRequest } from './copilot-request';
+export {
+    evaluateClaudeImageFile,
+    isImageFilePath,
+    isSupportedCodexImagePath,
+    loadNativeImageFile,
+    MAX_CLAUDE_IMAGE_BYTES,
+    MAX_IMAGE_FILE_SIZE,
+    sniffClaudeImageMediaType,
+    sniffUnsupportedImageFormat,
+    tryConvertImageFileToDataUrl,
+    tryReadImageAsBase64,
+} from './image-file';
+export type {
+    ClaudeImageEvaluation,
+    ClaudeImageSkip,
+    ClaudeImageSkipReason,
+    ClaudeImageSource,
+    NativeImageFileAddon,
+} from './image-file';
 export { createMcpConfigCache, loadNativeMcpConfig, mergeMcpServerMaps } from './mcp-config';
 export type { McpConfigFileLoad, McpSkippedServer, NativeMcpConfigAddon, NativeMcpConfigCache } from './mcp-config';
 export type {
