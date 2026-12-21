@@ -44,6 +44,43 @@ describe('resolveSkillConfig', () => {
         fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 
+    it('unifies project, plugin and Global skill folders with project precedence', async () => {
+        const repoDir = path.join(tmpDir, 'repo');
+        const projectSkillsDir = path.join(repoDir, '.github', 'skills');
+        const pluginSkillsDir = path.join(tmpDir, 'plugins', 'fmt', 'skills');
+        const dataDir = path.join(tmpDir, 'data');
+        const globalSkillsDir = path.join(dataDir, 'skills');
+
+        for (const dir of [projectSkillsDir, pluginSkillsDir, globalSkillsDir]) {
+            fs.mkdirSync(dir, { recursive: true });
+        }
+        for (const [dir, name] of [
+            [projectSkillsDir, 'review'],
+            [pluginSkillsDir, 'review'],
+            [pluginSkillsDir, 'format'],
+            [globalSkillsDir, 'review'],
+            [globalSkillsDir, 'deploy'],
+        ] as const) {
+            fs.mkdirSync(path.join(dir, name), { recursive: true });
+            fs.writeFileSync(path.join(dir, name, 'SKILL.md'), `# ${name}\n`);
+        }
+
+        const result = await resolveSkillConfig(store, dataDir, undefined, repoDir, {
+            autoDetectDefaultFolders: false,
+            unifiedSkills: true,
+            pluginSkillDirectories: [pluginSkillsDir],
+            globalEnabled: true,
+        });
+
+        expect(result.skillDirectories?.slice(0, 3)).toEqual([
+            projectSkillsDir,
+            pluginSkillsDir,
+            globalSkillsDir,
+        ]);
+        expect(result.disabledSkills).toEqual(expect.arrayContaining(['review']));
+        expect(result.disabledSkills).not.toContain('format');
+    });
+
     it('includes bundled skills path as lowest-priority directory', async () => {
         const repoDir = path.join(tmpDir, 'repo');
         const repoSkillsDir = path.join(repoDir, '.github', 'skills');

@@ -18,6 +18,7 @@ import { safeRmSync } from '../helpers/safe-rm';
 import { seedProcess as seedProcessRecord } from '../helpers/seed-process';
 import { E2E_SERVER_CONFIG_YAML } from './fixtures/e2e-server-config';
 import { registerRepo } from './fixtures/workspaces-rpc';
+import { createE2EMockSDKService } from './fixtures/mock-ai';
 
 // Import from compiled dist — Playwright doesn't transpile source TS
 const { createExecutionServer } = require('../../dist/server/index');
@@ -44,6 +45,9 @@ async function startServer(): Promise<{
         host: '127.0.0.1',
         dataDir,
         configPath,
+        // Without a mock the queue executor calls the real AI service, so tasks
+        // may stay running (bare task id) instead of completing (`queue_<id>`).
+        aiService: createE2EMockSDKService().service,
     });
     const cleanup = async () => {
         try { await server.close(); } catch { /* ignore */ }
