@@ -33,6 +33,7 @@ import { getCopilotContextTierForModel } from '@plusplusoneplusplus/coc-agent-sd
 import type { ChatProvider } from '../tasks/task-types';
 import { loadConfigFile } from '../../config';
 import { resolveDefaultModel } from '../preferences-handler';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 
 // ============================================================================
 // Types
@@ -182,15 +183,30 @@ export async function resolveChatTurnPolicy(input: ChatTurnPolicyInput): Promise
 
     if (!selection) {
         let requestedEffort: RequestedReasoningEffort = input.requestedEffort;
+        let persistedEffort = false;
         if (!requestedEffort) {
             const persisted = resolvePersistedReasoningEffort(input.provider, modelId);
-            if (persisted) requestedEffort = persisted as NonNullable<RequestedReasoningEffort>;
+            if (persisted) {
+                requestedEffort = persisted as NonNullable<RequestedReasoningEffort>;
+                persistedEffort = true;
+            }
         }
         try {
             selection = resolveReasoningSelection({ modelId, requestedEffort, model: modelMetadata });
         } catch (err) {
-            if (!input.onReasoningSelectionError) throw err;
-            selection = input.onReasoningSelectionError(err, { modelId, requestedEffort, modelMetadata });
+            if (persistedEffort) {
+                // A saved preference the model can't take (it changed, or the
+                // account lost the model's metadata) never fails the turn: run
+                // at the model's own default instead.
+                getLogger().warn(
+                    LogCategory.AI,
+                    `[ChatTurnPolicy] Ignoring saved ${input.provider} effort "${requestedEffort}" for ${modelId ?? 'the default model'}: ${err instanceof Error ? err.message : String(err)}`,
+                );
+                selection = resolveReasoningSelection({ modelId, requestedEffort: undefined, model: modelMetadata });
+            } else {
+                if (!input.onReasoningSelectionError) throw err;
+                selection = input.onReasoningSelectionError(err, { modelId, requestedEffort, modelMetadata });
+            }
         }
     }
 

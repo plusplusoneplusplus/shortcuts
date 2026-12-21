@@ -219,6 +219,43 @@ describe('resolveChatTurnPolicy', () => {
         expect(policy.reasoningEffort).toBe('low');
     });
 
+    it('ignores a saved effort the model has no metadata for instead of failing the turn (default model gone from the catalog)', async () => {
+        mockResolveDefaultModel.mockReturnValue('claude-sonnet-4.6');
+        mockLoadConfigFile.mockReturnValue({
+            models: { providers: { copilot: { reasoningEfforts: { 'claude-sonnet-4.6': 'high' } } } },
+        });
+
+        const policy = await resolveChatTurnPolicy({
+            provider: 'copilot',
+            requestedModel: undefined,
+            dataDir: '/data',
+            workspaceId: 'ws',
+            defaultModelMode: 'ask',
+            requestedEffort: undefined,
+            getModelMetadata: noMetadata,
+        });
+
+        expect(policy.modelId).toBe('claude-sonnet-4.6');
+        expect(policy.reasoningEffort).toBeUndefined();
+    });
+
+    it('ignores a saved effort the model no longer supports, even without a recovery hook', async () => {
+        mockLoadConfigFile.mockReturnValue({
+            models: { providers: { copilot: { reasoningEfforts: { 'gpt-5': 'xhigh' } } } },
+        });
+
+        const policy = await resolveChatTurnPolicy({
+            provider: 'copilot',
+            requestedModel: 'gpt-5',
+            defaultModelMode: 'ask',
+            requestedEffort: undefined,
+            getModelMetadata: async () => copilotModel(),
+        });
+
+        expect(policy.modelId).toBe('gpt-5');
+        expect(policy.reasoningEffort).toBe('high');
+    });
+
     it('runs a fixed-effort turn at the lowest level the model takes, whatever was picked or saved', async () => {
         mockLoadConfigFile.mockReturnValue({
             models: { providers: { copilot: { reasoningEfforts: { 'gpt-5': 'high' } } } },
