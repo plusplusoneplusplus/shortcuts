@@ -1,6 +1,11 @@
-//! Pure text logic behind forge's `src/git`: parsing of git command output,
-//! push failure cleanup and commit hash checks. Process spawning, WSL routing,
-//! temp files and the file system stay in TypeScript.
+//! forge's `src/git` logic: parsing of git command output, push failure
+//! cleanup and commit hash checks, plus the branch service
+//! ([`branch_service`]), its host/WSL command routing ([`transport`]) and the
+//! `safe.directory` entry ([`safe_directory`]).
+
+pub mod branch_service;
+pub mod safe_directory;
+pub mod transport;
 
 use std::sync::LazyLock;
 

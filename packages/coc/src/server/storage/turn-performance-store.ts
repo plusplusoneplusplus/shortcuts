@@ -11,8 +11,7 @@
  * process store setups), every method is a safe no-op.
  */
 
-import type { NativeDatabase, NativeStatement } from '@plusplusoneplusplus/coc-native';
-import type { TurnPerformanceEvent, TurnPerformanceStatus } from '@plusplusoneplusplus/forge';
+import type { NativeDatabase, NativeStatement, TurnPerformanceEvent, TurnPerformanceStatus } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 
 // ============================================================================

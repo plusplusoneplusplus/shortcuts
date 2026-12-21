@@ -1,0 +1,194 @@
+//! Where one repository's git commands run: on the host (`git -C <repo>`) or
+//! inside a WSL distro through `wsl.exe` — the two paths forge's
+//! `BranchService.runGit` chose between in TypeScript.
+//!
+//! Both paths take an argv array (no shell), layer the caller's environment on
+//! the inherited one, strip one trailing newline and fail as
+//! `git <args> failed: <stderr>`, so nothing above can tell them apart. The
+//! WSL path keeps what Node's `execFile` did: `env K=V ... git <args>` inside
+//! the distro, path-shaped arguments translated into the distro's namespace,
+//! the error naming the untranslated arguments, and Node's 1 MiB default
+//! output cap.
+
+use std::path::PathBuf;
+
+use coc_base::workspace::{
+    build_wsl_command_args, translate_for_execution, wsl_executable_path, ExecutionContext,
+};
+
+use crate::git::{run_git, run_program, GitCommandOptions, GitError, GitErrorKind};
+
+/// Node's `execFile` default `maxBuffer`, which the WSL path never overrode.
+const NODE_DEFAULT_MAX_BUFFER: usize = 1024 * 1024;
+
+/// Where a repository's commands run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Route {
+    Host,
+    Wsl {
+        linux_working_directory: String,
+        distro: Option<String>,
+        /// `wsl.exe`'s path, or why it could not be found (`SystemRoot` unset).
+        executable: Result<String, String>,
+        context: ExecutionContext,
+    },
+}
+
+impl Route {
+    /// Route a repository by its execution context; `system_root` locates
+    /// `wsl.exe` for a WSL one.
+    pub fn from_context(context: ExecutionContext, system_root: Option<&str>) -> Route {
+        match &context {
+            ExecutionContext::Windows { .. } => Route::Host,
+            ExecutionContext::Wsl { linux_working_directory, distro, .. } => Route::Wsl {
+                linux_working_directory: linux_working_directory.clone(),
+                distro: distro.clone(),
+                executable: wsl_executable_path(system_root).map_err(|e| e.0),
+                context,
+            },
+        }
+    }
+
+    pub fn is_wsl(&self) -> bool {
+        matches!(self, Route::Wsl { .. })
+    }
+}
+
+/// One process to run, already resolved to a program and its arguments.
+#[derive(Debug, Clone)]
+pub struct Invocation {
+    /// `git` for the host; `wsl.exe` for a distro.
+    pub program: String,
+    /// For the host, the arguments after `git -C <repo>`; otherwise the whole
+    /// argument list.
+    pub argv: Vec<String>,
+    /// What a failure names: `git <error_args> failed: ...`.
+    pub error_args: Vec<String>,
+    /// The host repository `-C` points at; `None` for `wsl.exe`.
+    pub repo_root: Option<PathBuf>,
+    pub options: GitCommandOptions,
+}
+
+/// Runs invocations; a test double records them instead.
+pub trait Spawner: Send + Sync {
+    fn run(&self, invocation: &Invocation) -> Result<String, GitError>;
+}
+
+/// The real thing.
+pub struct ProcessSpawner;
+
+impl Spawner for ProcessSpawner {
+    fn run(&self, invocation: &Invocation) -> Result<String, GitError> {
+        match &invocation.repo_root {
+            Some(repo_root) => run_git(repo_root, &invocation.argv, &invocation.options),
+            None => run_program(
+                &invocation.program,
+                &invocation.argv,
+                &invocation.error_args,
+                &invocation.options,
+            ),
+        }
+    }
+}
+
+/// `{ ...base, ...overrides }`: first-seen key order, last value wins.
+pub fn merge_env(
+    base: &[(String, String)],
+    overrides: &[(String, String)],
+) -> Vec<(String, String)> {
+    let mut merged: Vec<(String, String)> = Vec::new();
+    for (key, value) in base.iter().chain(overrides) {
+        match merged.iter_mut().find(|(k, _)| k == key) {
+            Some(entry) => entry.1 = value.clone(),
+            None => merged.push((key.clone(), value.clone())),
+        }
+    }
+    merged
+}
+
+/// Build the invocation for `git <args>` in `repo_root`.
+///
+/// `env` is the full override set (`GIT_TERMINAL_PROMPT` included); on WSL it
+/// is also spelled into the distro as `env K=V`, since `wsl.exe` does not
+/// forward the Windows environment.
+pub fn git_invocation(
+    route: &Route,
+    repo_root: &str,
+    args: &[String],
+    timeout_ms: u64,
+    env: Vec<(String, String)>,
+) -> Result<Invocation, GitError> {
+    match route {
+        Route::Host => Ok(Invocation {
+            program: "git".into(),
+            argv: args.to_vec(),
+            error_args: args.to_vec(),
+            repo_root: Some(PathBuf::from(repo_root)),
+            options: GitCommandOptions { timeout_ms, env, ..GitCommandOptions::default() },
+        }),
+        Route::Wsl { linux_working_directory, distro, executable, context } => {
+            let executable = executable
+                .clone()
+                .map_err(|_| GitError::from_parts(GitErrorKind::Spawn, args, ""))?;
+            let mut inner: Vec<String> = Vec::new();
+            if !env.is_empty() {
+                inner.push("env".into());
+                inner.extend(env.iter().map(|(k, v)| format!("{k}={v}")));
+            }
+            inner.push("git".into());
+            inner.extend(
+                args.iter().map(|arg| {
+                    translate_for_execution(arg, context).unwrap_or_else(|_| arg.clone())
+                }),
+            );
+            let inner_refs: Vec<&str> = inner.iter().map(String::as_str).collect();
+            Ok(Invocation {
+                program: executable,
+                argv: build_wsl_command_args(
+                    linux_working_directory,
+                    distro.as_deref(),
+                    &inner_refs,
+                ),
+                error_args: args.to_vec(),
+                repo_root: None,
+                options: GitCommandOptions {
+                    timeout_ms,
+                    max_buffer_bytes: NODE_DEFAULT_MAX_BUFFER,
+                    env,
+                    ..GitCommandOptions::default()
+                },
+            })
+        }
+    }
+}
+
+/// Build the invocation for `sh -lc <command>` inside the distro.
+pub fn shell_invocation(
+    route: &Route,
+    command: &str,
+    timeout_ms: u64,
+) -> Result<Invocation, GitError> {
+    let error_args = vec![command.to_owned()];
+    let Route::Wsl { linux_working_directory, distro, executable, .. } = route else {
+        return Err(GitError::from_parts(GitErrorKind::Spawn, &error_args, "not a WSL repository"));
+    };
+    let executable = executable
+        .clone()
+        .map_err(|_| GitError::from_parts(GitErrorKind::Spawn, &error_args, ""))?;
+    Ok(Invocation {
+        program: executable,
+        argv: build_wsl_command_args(
+            linux_working_directory,
+            distro.as_deref(),
+            &["sh", "-lc", command],
+        ),
+        error_args,
+        repo_root: None,
+        options: GitCommandOptions {
+            timeout_ms,
+            max_buffer_bytes: NODE_DEFAULT_MAX_BUFFER,
+            env: vec![("GIT_TERMINAL_PROMPT".into(), "0".into())],
+            ..GitCommandOptions::default()
+        },
+    })
+}

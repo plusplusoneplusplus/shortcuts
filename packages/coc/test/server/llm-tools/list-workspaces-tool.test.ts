@@ -5,11 +5,11 @@
  * mocked through `fetchImpl`; nothing touches the network.
  */
 
+import { BranchService } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { BranchService } from '@plusplusoneplusplus/forge';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createCache } from '../../../src/server/cache';
 import { getRepoDataPath } from '../../../src/server/paths';

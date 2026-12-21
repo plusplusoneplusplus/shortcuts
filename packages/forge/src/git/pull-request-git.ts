@@ -1,5 +1,5 @@
 import { execGitAsync, type ExecGitOptions } from './exec';
-import { gitNetworkEnv } from './network-env';
+import { gitNetworkEnv } from '@plusplusoneplusplus/coc-native';
 import { addWorktree, removeWorktree, worktreeExecutionPath } from './worktrees';
 import {
     forgeGitIsMergeTreeConflict, forgeGitIsPushUpToDate, forgeGitParseSymrefDefaultBranch,

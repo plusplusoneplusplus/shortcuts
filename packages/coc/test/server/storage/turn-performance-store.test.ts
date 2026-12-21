@@ -10,7 +10,7 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
-import type { TurnPerformanceEvent } from '@plusplusoneplusplus/forge';
+import type { TurnPerformanceEvent } from '@plusplusoneplusplus/coc-native';
 import { TurnPerformanceStore } from '../../../src/server/storage/turn-performance-store';
 
 function makeEvent(overrides: Partial<TurnPerformanceEvent> = {}): TurnPerformanceEvent {
