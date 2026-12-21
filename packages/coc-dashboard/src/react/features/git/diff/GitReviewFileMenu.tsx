@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { CommitDetailIcon } from '../commits/CommitDetailIcon';
 import { useReviewToolbarPopover } from './useReviewToolbarPopover';
+import { useDismiss } from '../../../hooks/ui/useDismiss';
 
 /**
  * Compact review-toolbar disclosure: the trigger shows a short file summary and
@@ -21,16 +22,8 @@ export function GitReviewFileMenu({ summary, label, children }: {
     const triggerRef = useRef<HTMLButtonElement>(null);
     const panelRef = useRef<HTMLDivElement>(null);
     const position = useReviewToolbarPopover(open, triggerRef, panelRef, 'start');
-    useEffect(() => {
-        if (!open) return;
-        panelRef.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus();
-        const close = (event: MouseEvent) => {
-            const target = event.target as Node;
-            if (!panelRef.current?.contains(target) && !triggerRef.current?.contains(target)) setOpen(false);
-        };
-        document.addEventListener('mousedown', close);
-        return () => document.removeEventListener('mousedown', close);
-    }, [open]);
+    useDismiss(open, [panelRef, triggerRef], () => setOpen(false), { returnFocusTo: triggerRef });
+    useEffect(() => { if (open) panelRef.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus(); }, [open]);
     return <>
         <button type="button" ref={triggerRef} className="git-review-file-trigger" aria-label={label} title={label}
             aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined}

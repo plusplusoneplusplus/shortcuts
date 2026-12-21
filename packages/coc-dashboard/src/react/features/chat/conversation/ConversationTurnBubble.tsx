@@ -84,6 +84,7 @@ export {
     toContentHtml,
 } from './markdownHtml';
 import { readQueueImages } from '../../../queue/queueRpc';
+import { useDismiss } from '../../../hooks/ui/useDismiss';
 
 const NO_TEXT_RESPONSE = '(No text response)';
 const MAX_LARGE_PASTE_PROMPT_PREFIX_LENGTH = 500;
@@ -1701,19 +1702,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
     // Narrow panes: keep the right-aligned menu from running off the left edge.
     const [moreWidth, setMoreWidth] = useState(256);
     const actionBarRef = useRef<HTMLDivElement>(null);
-    useEffect(() => {
-        if (!moreOpen) return;
-        const onPointerDown = (event: MouseEvent) => {
-            if (!actionBarRef.current?.contains(event.target as Node)) setMoreOpen(false);
-        };
-        const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setMoreOpen(false); };
-        document.addEventListener('mousedown', onPointerDown);
-        document.addEventListener('keydown', onKeyDown);
-        return () => {
-            document.removeEventListener('mousedown', onPointerDown);
-            document.removeEventListener('keydown', onKeyDown);
-        };
-    }, [moreOpen]);
+    useDismiss(moreOpen, [actionBarRef], () => setMoreOpen(false));
     const moreMenuItems = useMemo(
         () => contextMenuItems.filter(item => !item.separator && !item.children && !BAR_OWNED_MENU_LABELS.has(item.label)),
         [contextMenuItems],
