@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { ClaudeForkStore } from '../../src/claude-cli/fork';
+import { ClaudeForkStore } from '../src/claude-session';
 
 const SRC = '11111111-1111-4111-8111-111111111111';
 const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;

@@ -5,9 +5,13 @@
 //! [`connection`] maps that onto the shared JSON-RPC-over-stdio layer.
 
 pub mod connection;
+pub mod fork_store;
+pub mod quota;
 pub mod turn;
 
 pub use connection::{
     ClaudeCallError, ClaudeConnection, ClaudeEvent, ClaudeSpawnOptions, STREAM_JSON_ARGS,
 };
+pub use fork_store::{ForkStore, PendingFork, ResumeOptions, RewindPlan};
+pub use quota::{account_info_quota, oauth_usage_quota, rate_limit_quota, QuotaSnapshot};
 pub use turn::{context_snapshot, ClaudeTurn, ClaudeTurnAction, ClaudeUsage};

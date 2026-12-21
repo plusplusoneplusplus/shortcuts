@@ -26,7 +26,16 @@
  */
 
 import { prepareWslImageOptions } from './wsl-image-attachments';
-import { createClaudeTurn, type ClaudeTurnOutput, type NativeClaudeTurn } from '@plusplusoneplusplus/coc-native';
+import {
+    ClaudeForkStore,
+    claudeAccountInfoQuota,
+    claudeContextSnapshot,
+    claudeOAuthUsageQuota,
+    claudeRateLimitQuota,
+    createClaudeTurn,
+    type ClaudeTurnOutput,
+    type NativeClaudeTurn,
+} from '@plusplusoneplusplus/coc-native';
 import { PROMPT_NOT_DELIVERED_REASON } from '@plusplusoneplusplus/coc-native';
 import type {
     SendMessageOptions,
@@ -42,7 +51,7 @@ import { denyAllPermissions } from './types';
 import type { ISDKService, IAvailabilityResult, IModelInfo, IInvocationResult, TransformOptions, TransformResult, RewindResult, CompactResult, CompactSessionOptions, PrewarmOptions } from './sdk-service-interface';
 import { resolvePinnedWarmMax } from './warm-client-config';
 import { CompactUnsupportedError } from './sdk-service-interface';
-import type { IAccountQuotaResult, IAccountQuotaSnapshot } from './copilot-sdk-service';
+import type { IAccountQuotaResult } from './copilot-sdk-service';
 import type { ToolCall } from './tool-call';
 import type { ClaudeImageSource, ClaudeImageSkip } from './image-converter';
 import { sdkServiceRegistry, CLAUDE_PROVIDER } from './sdk-service-registry';
@@ -58,7 +67,6 @@ import {
     type ClaudeQueryOptions,
 } from './claude-cli/query';
 import { ClaudeCodeNotInstalledError, loadClaudeRuntime } from './claude-cli/runtime';
-import { ClaudeForkStore } from './claude-cli/fork';
 
 export type { ClaudeAccountInfo } from './claude-cli/query';
 import { preferUnpackedPath } from './asar-path';
@@ -2583,6 +2591,13 @@ function buildClaudeResultFailureLogFields(
     return fields;
 }
 
+/** A rate-limit reset time (seconds below 1e10, else ms) as an ISO date, for the log. */
+function toResetDate(value: number | undefined): string | undefined {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return undefined;
+    const date = new Date(value < 10_000_000_000 ? value * 1000 : value);
+    return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+}
+
 function buildClaudeExceptionLogFields(
     err: unknown,
     context: ClaudeExceptionLogContext,
@@ -2819,202 +2834,40 @@ function addStatusField(fields: Record<string, unknown>, key: string, value: unk
     addStringField(fields, key, value);
 }
 
-function claudeUsageNumber(value: number | undefined): number {
-    return typeof value === 'number' && Number.isFinite(value) ? value : 0;
-}
-
-function positiveClaudeUsageNumber(value: number | undefined): number | undefined {
-    const normalized = claudeUsageNumber(value);
-    return normalized > 0 ? normalized : undefined;
-}
-
-function sumClaudeTokenEntries(entries: ClaudeTokenEntry[] | undefined): number | undefined {
-    if (!entries) return undefined;
-    let total = 0;
-    let seen = false;
-    for (const entry of entries) {
-        if (typeof entry.tokens === 'number' && Number.isFinite(entry.tokens)) {
-            total += entry.tokens;
-            seen = true;
-        }
-    }
-    return seen ? total : undefined;
-}
-
-function sumClaudeOptionalNumbers(values: Array<number | undefined>): number | undefined {
-    let total = 0;
-    let seen = false;
-    for (const value of values) {
-        if (typeof value === 'number' && Number.isFinite(value)) {
-            total += value;
-            seen = true;
-        }
-    }
-    return seen ? total : undefined;
-}
-
-function sumClaudeMessageBreakdown(breakdown: ClaudeMessageBreakdown | undefined): number | undefined {
-    if (!breakdown) return undefined;
-    return sumClaudeOptionalNumbers([
-        breakdown.toolCallTokens,
-        breakdown.toolResultTokens,
-        breakdown.attachmentTokens,
-        breakdown.assistantMessageTokens,
-        breakdown.userMessageTokens,
-        breakdown.redirectedContextTokens,
-        breakdown.unattributedTokens,
-    ]);
-}
-
 /**
  * Map a `getContextUsage()` reply onto the context fields of {@link TokenUsage},
- * keeping only the fields the reply actually carries.
- *
- * Used by the mid-turn poll and compaction; the turn-end merge runs the same
- * rules natively (coc-native `claude/turn.rs` `context_snapshot`).
+ * keeping only the fields the reply actually carries (coc-native
+ * `claude/turn.rs` `context_snapshot`, the rule the turn-end merge uses too).
  * Returns `undefined` when the reply carries no context numbers at all.
  */
 export function extractClaudeContextSnapshot(
     context: ClaudeContextUsage | undefined,
 ): MidTurnTokenUsage | undefined {
-    if (!context) return undefined;
-    const tokenLimit = positiveClaudeUsageNumber(context.maxTokens);
-    const currentTokens = positiveClaudeUsageNumber(context.totalTokens);
-    const systemTokens = sumClaudeTokenEntries(context.systemPromptSections);
-    const toolDefinitionsTokens = sumClaudeOptionalNumbers([
-        sumClaudeTokenEntries(context.systemTools),
-        sumClaudeTokenEntries(context.mcpTools),
-        sumClaudeTokenEntries(context.deferredBuiltinTools),
-    ]);
-    const conversationTokens = sumClaudeMessageBreakdown(context.messageBreakdown);
-    const snapshot: MidTurnTokenUsage = {
-        ...(tokenLimit != null ? { tokenLimit } : {}),
-        ...(currentTokens != null ? { currentTokens } : {}),
-        ...(systemTokens != null ? { systemTokens } : {}),
-        ...(toolDefinitionsTokens != null ? { toolDefinitionsTokens } : {}),
-        ...(conversationTokens != null ? { conversationTokens } : {}),
-    };
-    return Object.keys(snapshot).length > 0 ? snapshot : undefined;
+    return claudeContextSnapshot(context);
 }
 
+/** A `rate_limit_event`'s info as one quota window (coc-native `claude/quota.rs`). */
 export function mapClaudeRateLimitInfoToQuota(info: ClaudeRateLimitInfo): IAccountQuotaResult {
-    const quotaType = info.rateLimitType && info.rateLimitType.trim() ? info.rateLimitType : 'claude';
-    return {
-        quotaSnapshots: {
-            [quotaType]: mapClaudeRateLimitSnapshot(info),
-        },
-    };
+    return { quotaSnapshots: claudeRateLimitQuota(info) };
 }
 
 /**
- * Build a synthetic "subscription active, well under all thresholds" snapshot
- * from Claude's `accountInfo()`. Used as a fallback when no `rate_limit_event`
- * has been observed yet (i.e. the user is comfortably under every utilisation
- * threshold), so the UI still shows Claude as a real provider instead of
- * hiding it entirely.
- *
- * The snapshot key is derived from `subscriptionType` (e.g. `pro`, `max`,
- * `team`, `enterprise`, `claude_pro`, `claude_max`, `free`) and falls back to
- * the API provider for 3P-auth setups (`bedrock`, `vertex`, etc.). When
- * neither is known the generic `subscription` key is used.
- *
- * The numeric fields encode "0 of 100 used, 100% remaining" so the UI shows a
- * full-green bar — accurate, since the absence of a `rate_limit_event`
- * implies utilisation is below every warning threshold.
+ * A synthetic "subscription active, well under all thresholds" snapshot from
+ * Claude's account info, used until a `rate_limit_event` is seen; keyed by
+ * the subscription type, else a third-party API provider, else
+ * `subscription` (coc-native `claude/quota.rs`).
  */
 export function mapClaudeAccountInfoToQuota(info: ClaudeAccountInfo): IAccountQuotaResult {
-    const subscription = info.subscriptionType?.trim();
-    const provider = info.apiProvider?.trim();
-    const quotaType = subscription && subscription.length > 0
-        ? subscription
-        : provider && provider.length > 0 && provider !== 'firstParty'
-            ? provider
-            : 'subscription';
-    return {
-        quotaSnapshots: {
-            [quotaType]: {
-                isUnlimitedEntitlement: false,
-                entitlementRequests: 100,
-                usedRequests: 0,
-                usageAllowedWithExhaustedQuota: false,
-                remainingPercentage: 1,
-                overage: 0,
-            },
-        },
-    };
-}
-
-function mapClaudeRateLimitSnapshot(info: ClaudeRateLimitInfo): IAccountQuotaSnapshot {
-    const utilization = normalizeUtilization(info.utilization ?? info.surpassedThreshold, info.status);
-    const entitlementRequests = 100;
-    const usedRequests = Math.round(utilization * entitlementRequests);
-    const resetDate = toResetDate(info.resetsAt);
-    const usageAllowedWithExhaustedQuota = info.isUsingOverage === true
-        || info.overageStatus === 'allowed'
-        || info.overageStatus === 'allowed_warning';
-    return {
-        isUnlimitedEntitlement: false,
-        entitlementRequests,
-        usedRequests,
-        usageAllowedWithExhaustedQuota,
-        remainingPercentage: clamp01(1 - utilization),
-        overage: Math.max(0, usedRequests - entitlementRequests),
-        ...(resetDate ? { resetDate } : {}),
-    };
-}
-
-function normalizeUtilization(value: number | undefined, status: ClaudeRateLimitInfo['status']): number {
-    if (typeof value !== 'number' || !Number.isFinite(value)) {
-        return status === 'rejected' ? 1 : 0;
-    }
-    return clamp01(value > 1 ? value / 100 : value);
-}
-
-function clamp01(value: number): number {
-    if (value < 0) return 0;
-    if (value > 1) return 1;
-    return value;
-}
-
-function toResetDate(value: number | undefined): string | undefined {
-    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return undefined;
-    const millis = value < 10_000_000_000 ? value * 1000 : value;
-    const date = new Date(millis);
-    return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+    return { quotaSnapshots: claudeAccountInfoQuota(info) };
 }
 
 /**
- * Maps the raw JSON response from `https://api.anthropic.com/api/oauth/usage`
- * into `IAccountQuotaResult`. Iterates `five_hour` and `seven_day` windows only.
- * Any window with missing or non-numeric utilization is silently skipped.
+ * The `https://api.anthropic.com/api/oauth/usage` reply's `five_hour` and
+ * `seven_day` windows; a window without a numeric utilization is skipped
+ * (coc-native `claude/quota.rs`).
  */
 export function mapOAuthUsageToQuota(data: Record<string, unknown>): IAccountQuotaResult {
-    const quotaSnapshots: Record<string, IAccountQuotaSnapshot> = {};
-
-    for (const key of ['five_hour', 'seven_day'] as const) {
-        const window = data[key];
-        if (!window || typeof window !== 'object') continue;
-        const w = window as Record<string, unknown>;
-        const utilization = typeof w.utilization === 'number' ? w.utilization : undefined;
-        if (utilization === undefined) continue;
-
-        const entitlementRequests = 100;
-        const normalizedUtil = clamp01(utilization / 100);
-        const usedRequests = Math.round(utilization);
-        const resetDate = typeof w.resets_at === 'string' && w.resets_at ? w.resets_at : undefined;
-
-        quotaSnapshots[key] = {
-            isUnlimitedEntitlement: false,
-            entitlementRequests,
-            usedRequests,
-            usageAllowedWithExhaustedQuota: false,
-            remainingPercentage: clamp01(1 - normalizedUtil),
-            overage: Math.max(0, usedRequests - entitlementRequests),
-            ...(resetDate ? { resetDate } : {}),
-        };
-    }
-
-    return { quotaSnapshots };
+    return { quotaSnapshots: claudeOAuthUsageQuota(data) };
 }
 
 /**
