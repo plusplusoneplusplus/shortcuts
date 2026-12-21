@@ -4185,6 +4185,26 @@ export interface NativeSandboxAdmission {
   index?: number
 }
 
+export interface NativeSandboxCache {
+  repos: Array<NativeSandboxCachedRepo>
+  cacheBytes: number
+}
+
+export interface NativeSandboxCachedRepo {
+  repo: string
+  lastFetchAt?: string
+}
+
+export interface NativeSandboxHostLimits {
+  maxBusy: number
+  minAvailableMemBytes: number
+}
+
+export interface NativeSandboxKeyLimit {
+  repo: string
+  limit: number
+}
+
 export interface NativeSandboxParsedRepoUrl {
   url: string
   host: string
@@ -4207,6 +4227,16 @@ export interface NativeSandboxPlannedRepo {
   setupCommand?: string
 }
 
+export interface NativeSandboxPlannedRepoRef {
+  url: string
+  name: string
+}
+
+export interface NativeSandboxPrewarmPlan {
+  drop: Array<NativeSandboxSpareFile>
+  warm: Array<NativeSandboxWarmTarget>
+}
+
 export interface NativeSandboxRepoLimit {
   target: string
   limit: number
@@ -4218,15 +4248,110 @@ export interface NativeSandboxRepoUrlParse {
   error?: string
 }
 
+export interface NativeSandboxRepoUsage {
+  repo: string
+  active: number
+  limit: number
+}
+
 export interface NativeSandboxRequestId {
   ok: boolean
   value?: string
   error?: string
 }
 
+export interface NativeSandboxSetup {
+  command: string
+  ok: boolean
+  output?: string
+}
+
+export interface NativeSandboxSetupRun {
+  ok: boolean
+  output: string
+}
+
+export interface NativeSandboxSpare {
+  id: string
+  url: string
+  name: string
+  path: string
+  state: string
+  environmentId?: string
+  createdAt: string
+  baseSha?: string
+  setup?: NativeSandboxSetup
+}
+
+export interface NativeSandboxSpareCandidate {
+  index: number
+  file: string
+  spare: NativeSandboxSpare
+}
+
+export interface NativeSandboxSpareFile {
+  file: string
+  spare: NativeSandboxSpare
+}
+
+export interface NativeSandboxStatusInput {
+  enabled: boolean
+  freeBytes?: number
+  minFreeBytes: number
+  maxSandboxes: number
+  maxPerRepo: number
+  repoLimits: string
+  records: Array<NativeSandboxStatusRecord>
+  cached: Array<NativeSandboxCachedRepo>
+  authHosts: Array<string>
+}
+
+export interface NativeSandboxStatusRecord {
+  status: string
+  urls: Array<string>
+}
+
+export interface NativeSandboxStatusSummary {
+  state: string
+  active: number
+  preparing: number
+  parked: number
+  usage: Array<NativeSandboxRepoUsage>
+  cached: Array<NativeSandboxCachedRepo>
+  hosts: Array<string>
+}
+
+export interface NativeSandboxTrashEntry {
+  id: string
+  path: string
+}
+
+export interface NativeSandboxUpkeepRecord {
+  rootPath: string
+  status: string
+  urls: Array<string>
+  updatedAt: string
+}
+
+export interface NativeSandboxWarmTarget {
+  record: number
+  repo: number
+}
+
 export interface NativeSandboxWorktree {
   dir: string
   branch?: string
+}
+
+export interface NativeSandboxWorktreeEntry {
+  dir: string
+  branch?: string
+  real: string
+}
+
+export interface NativeSandboxWorktrees {
+  entries: Array<NativeSandboxWorktreeEntry>
+  mine: string
 }
 
 export interface NativeSeenEntry {
@@ -5331,15 +5456,55 @@ export declare function runtimeHelperConstants(): string
  */
 export declare function sandboxAdmission(active: Array<Array<string>>, maxTotal: number, requested: Array<string>, limits: Array<number>): NativeSandboxAdmission
 
+/**
+ * Why a sandbox holding the `requested` repo URLs may not start (HTTP 429),
+ * given the repo URLs of every sandbox taking a slot; null admits it.
+ */
+export declare function sandboxAdmissionError(active: Array<Array<string>>, maxSandboxes: number, maxPerRepo: number, repoLimits: string, requested: Array<string>): string | null
+
 export declare function sandboxBaseRefCandidates(baseRef?: string | undefined | null, head?: string | undefined | null): Array<string>
 
 export declare function sandboxBaseRefError(value: string): string | null
 
 export declare function sandboxBuildWorktreeBranch(slug: string, id: string): string
 
+/** The shared clones under a location (repo key, last fetch) and their size. */
+export declare function sandboxCachedRepos(location: string): Promise<NativeSandboxCache>
+
+/** Shared clones to drop: unused by any sandbox and older than `cacheDays`. */
+export declare function sandboxCacheToDrop(location: string, records: Array<NativeSandboxUpkeepRecord>, busy: Array<string>, now: string, cacheDays?: number | undefined | null): Promise<string[]>
+
+/** Bytes a checkout takes, from `git ls-tree -r -l` output. */
+export declare function sandboxCheckoutBytes(lsTree: string): number
+
+/** Take a spare by deleting its state file; false when that fails. */
+export declare function sandboxClaimSpareFile(file: string): boolean
+
 export declare function sandboxCloneBytes(root: string): Promise<number>
 
+/**
+ * The shared bare clone of a repo URL under a sandbox location (a clone made
+ * before slugs, at `repos/<host>/<path>.git`, where one exists). Throws the
+ * URL's parse error.
+ */
+export declare function sandboxClonePath(location: string, url: string): string
+
 export declare function sandboxCloneSlug(name: string, key: string): string
+
+/** Whether a checkout's Git common dir is the shared clone itself. */
+export declare function sandboxCommonDirIsClone(checkout: string, commonDir: string, clone: string): boolean
+
+/** The ignored entries to copy, from `git ls-files ... --directory -z`. */
+export declare function sandboxCopyCandidates(listed: string, patterns: Array<string>): Array<string>
+
+/** `Copying ignored files failed: <message>`. */
+export declare function sandboxCopyErrorMessage(message: string): string
+
+/** Free bytes on the disk holding `dir` (its nearest existing ancestor). */
+export declare function sandboxDiskFreeBytes(dir: string): Promise<number | null>
+
+/** The refusal for a checkout the disk cannot take, or null. */
+export declare function sandboxDiskShortfall(free: number | undefined | null, held: number, bytes: number, reserve: number, location: string): string | null
 
 /**
  * Whether writing `bytes` leaves at least `reserve` free on a disk with
@@ -5347,11 +5512,35 @@ export declare function sandboxCloneSlug(name: string, key: string): string
  */
 export declare function sandboxFitsDisk(free: number, held: number, bytes: number, reserve: number): boolean
 
+/** Whether writing `bytes` leaves `reserve` free (`held` taken by others). */
+export declare function sandboxFitsDisk(free: number, held: number, bytes: number, reserve: number): boolean
+
+/**
+ * Git config carrying `header` for clone/fetch of an https `url`; null for
+ * other URLs or no header.
+ */
+export declare function sandboxGitAuthEnv(url: string, host: string, header?: string | undefined | null): Record<string, string> | null
+
+/** `maxBusy` (unset or 0: half the CPUs, at least 1) and the memory to keep. */
+export declare function sandboxHostLimits(cpus: number, maxBusy?: number | undefined | null, minAvailable?: number | undefined | null): NativeSandboxHostLimits
+
+/** Whether a sandbox has been idle `idleDays` (0 or less: never by time). */
+export declare function sandboxIdle(updatedAt: string, activity: number, now: string, idleDays: number): boolean
+
+/** Whether `child` is `parent` or inside it (`path.relative` neither climbs nor is absolute). */
+export declare function sandboxIsInside(child: string, parent: string): boolean
+
 export declare function sandboxLifecycleRoute(operation: string, status: string, rootExists: boolean): string
 
 export declare function sandboxListClones(root: string): Promise<string[]>
 
 export declare function sandboxMatchesCopyPattern(relPath: string, pattern: string): boolean
+
+/** The most ignored entries copied into one checkout. */
+export declare function sandboxMaxCopied(): number
+
+/** Whether a parked sandbox outlived `parkDays` (default 30). */
+export declare function sandboxParkedExpired(parkedAt: string | undefined | null, updatedAt: string, now: string, parkDays?: number | undefined | null): boolean
 
 export declare function sandboxParseRepoUrl(input: string): NativeSandboxRepoUrlParse
 
@@ -5362,19 +5551,81 @@ export declare function sandboxParseWorktrees(output: string): Array<NativeSandb
 /** Plans a create request's `repos` and `available` lists, or the first 400 message. */
 export declare function sandboxPlanRequest(repos?: any | undefined | null, available?: any | undefined | null): NativeSandboxPlan
 
+/** Make a sandbox root to restore into; throws when it is a symbolic link. */
+export declare function sandboxPrepareRoot(root: string): void
+
+/** The spares `prewarm()` drops and the repos (record and repo index) it warms. */
+export declare function sandboxPrewarmPlan(location: string, enabled: boolean, records: Array<NativeSandboxUpkeepRecord>, warming: Array<string>, now: string, cacheDays?: number | undefined | null): Promise<NativeSandboxPrewarmPlan>
+
+/** A spare state file, or null when unreadable or incomplete. */
+export declare function sandboxReadSpare(file: string): NativeSandboxSpare | null
+
+/** `realpathSync.native(p)`, else `path.resolve(p)`. */
+export declare function sandboxRealPath(p: string): string
+
+/** A new sandbox's title: the request's trimmed and cut to 120, else `fallback`. */
+export declare function sandboxRecordTitle(title: string | undefined | null, fallback: string): string
+
 export declare function sandboxReleaseAction(status: string, parkMode: string, hasUnsavedWork: boolean, force: boolean, hasUncommittedWork: boolean): string
 
 export declare function sandboxRepoKey(host: string, segments: Array<string>): string
 
 export declare function sandboxRepoLimits(text: string): Array<NativeSandboxRepoLimit>
 
+/** `sandboxes.repoLimits` keyed by repo key, in first-seen order. */
+export declare function sandboxRepoLimitsByKey(text: string): Array<NativeSandboxKeyLimit>
+
+/**
+ * Where sandboxes and shared clones go (`sandboxes.location`): empty means
+ * `<dataDir>/sandboxes`, a leading `~` is the home folder, a relative path
+ * is taken from the data directory.
+ */
+export declare function sandboxResolveLocation(dataDir: string, location?: string | undefined | null): string
+
+/** The spare's setup run to reuse (same commit, command and environment), or null. */
+export declare function sandboxReusableWarmSetup(spareSetup?: NativeSandboxSetup | undefined | null, spareBaseSha?: string | undefined | null, spareEnvironmentId?: string | undefined | null, baseSha?: string | undefined | null, command?: string | undefined | null, environmentId?: string | undefined | null): NativeSandboxSetup | null
+
 export declare function sandboxSameRepoUrl(a: string, b: string): boolean
 
+/** A repo's recorded setup from the copy error, a reused spare run or its own run. */
+export declare function sandboxSetupOutcome(command?: string | undefined | null, copyError?: string | undefined | null, warm?: NativeSandboxSetup | undefined | null, run?: NativeSandboxSetupRun | undefined | null): NativeSandboxSetup | null
+
 export declare function sandboxSlugifyBranchComponent(input: string): string
+
+/** Ready spares the planned repos could take, in plan order. */
+export declare function sandboxSpareCandidates(location: string, planned: Array<NativeSandboxPlannedRepoRef>, warming: Array<string>): Array<NativeSandboxSpareCandidate>
+
+/** The sandbox folder of a dropped spare to delete, or null when it is not safe. */
+export declare function sandboxSpareRoot(location: string, spare: NativeSandboxSpare): string | null
+
+/**
+ * Status state, capacity, per-repo usage (by `localeCompare`), the cache
+ * sorted the same way and the hosts to check sign-ins for (`sort()`).
+ */
+export declare function sandboxStatusSummary(input: NativeSandboxStatusInput): NativeSandboxStatusSummary
+
+/** Named sandbox folders waiting in `<location>/.trash`. */
+export declare function sandboxTrashEntries(location: string): Array<NativeSandboxTrashEntry>
+
+/** Whether clone/fetch of `url` may carry a sign-in header (https only). */
+export declare function sandboxWantsAuthHeader(url: string): boolean
+
+/** `<location>/warm/<clone slug>.json`. */
+export declare function sandboxWarmStatePath(location: string, clone: string): string
 
 export declare function sandboxWorktreeHasUncommittedChanges(output: string, worktreePath: string, worktreePaths: Array<string>): boolean
 
 export declare function sandboxWorktreeHoldsWork(uncommitted: boolean, unpushedCommits: number, unmergedCommits: number): boolean
+
+/**
+ * A repo's worktrees inside the sandbox root, from the shared clone's
+ * porcelain list; throws when the repo's surviving checkout is not a
+ * registered worktree.
+ */
+export declare function sandboxWorktrees(porcelain: string, rootPath: string, repoPath: string, repoName: string): NativeSandboxWorktrees
+
+/** Write a spare state file (its folder made first). */
+export declare function sandboxWriteSpare(file: string, spare: NativeSandboxSpare): void
 
 export declare function sanitizeRequestScope(scope: string): string
 

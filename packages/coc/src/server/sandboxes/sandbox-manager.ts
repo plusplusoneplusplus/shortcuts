@@ -34,6 +34,15 @@
  * record store, an activity source (is a chat running, when was the last one)
  * and hooks that run when a sandbox becomes ready or is removed (CoC uses them
  * to register and remove the sandbox's hidden workspace).
+ *
+ * Every decision and the location's own file work (paths, quotas, disk
+ * reservations, status, upkeep, spare state, setup outcomes, which ignored
+ * files to copy, which worktrees belong to a sandbox) is coc-native's
+ * (`rust/core/src/sandbox_manager.rs`). This file keeps the async
+ * orchestration around the host's ports: the Git and setup runners, the
+ * per-clone and per-sandbox locks, the preparation slots' waiters,
+ * background work, tree deletions and renames (Node `fs`, whose error codes
+ * the user-facing messages carry).
  */
 
 import * as fs from 'fs';
@@ -43,11 +52,16 @@ import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
 import { addWorktree, execGitAsync, updateSubmodules, worktreeExecutionPath, WORKTREE_TIMEOUT, type UpdateSubmodulesResult, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
 import type { CreateSandboxRequest, SandboxAvailableRepo, SandboxCapabilities, SandboxHostAuth, SandboxHostLoad, SandboxInfo, SandboxManagerStatus, SandboxRepo, SandboxStartupStep, SandboxStartupStepName } from '@plusplusoneplusplus/coc-shared/coc';
-import { isPullRequestSettled, sandboxBaseRefCandidates, sandboxSameRepoUrl, sandboxParseRequestId, sandboxPlanRequest, sandboxMatchesCopyPattern, sandboxCloneBytes, sandboxCloneSlug, sandboxLifecycleRoute, sandboxListClones, sandboxParseWorktrees, sandboxRepoKey, sandboxRepoLimits, sandboxReleaseAction, sandboxWorktreeHasUncommittedChanges, sandboxWorktreeHoldsWork } from '@plusplusoneplusplus/coc-native';
-import type { SandboxPlannedRepo } from '@plusplusoneplusplus/coc-native';
-import { parseSandboxRepoUrl, type ParsedRepoUrl } from './repo-url';
-import { resolveSandboxLocation } from './location';
-import { buildWorktreeBranch } from './refs';
+import {
+    isPullRequestSettled, nativeSandboxCapacityRules, resolveSandboxLocation, sandboxAdmissionError, sandboxBaseRefCandidates, sandboxBuildWorktreeBranch,
+    sandboxCacheToDrop, sandboxCachedRepos, sandboxCheckoutBytes, sandboxClaimSpareFile, sandboxClonePath, sandboxCommonDirIsClone, sandboxCopyCandidates,
+    sandboxCopyErrorMessage, sandboxDiskFreeBytes, sandboxDiskShortfall, sandboxFitsDisk, sandboxGitAuthEnv, sandboxHostLimits, sandboxIdle, sandboxIsInside,
+    sandboxLifecycleRoute, sandboxListClones, sandboxMaxCopied, sandboxParkedExpired, sandboxParseRepoUrl, sandboxParseRequestId, sandboxPlanRequest, sandboxPrepareRoot,
+    sandboxPrewarmPlan, sandboxReadSpare, sandboxRealPath, sandboxRecordTitle, sandboxReleaseAction, sandboxRepoKeyOf, sandboxReusableWarmSetup, sandboxSameRepoUrl,
+    sandboxSetupOutcome, sandboxSpareCandidates, sandboxSpareRoot, sandboxStatusSummary, sandboxTrashEntries, sandboxWantsAuthHeader, sandboxWarmStatePath,
+    sandboxWorktreeHasUncommittedChanges, sandboxWorktreeHoldsWork, sandboxWorktrees, sandboxWriteSpare,
+} from '@plusplusoneplusplus/coc-native';
+import type { ParsedRepoUrl, PrepareSlotCounts, SandboxPlannedRepo, SandboxSpare as WarmSpare, SandboxUpkeepRecord } from '@plusplusoneplusplus/coc-native';
 
 /**
  * Runs git with `-C cwd`. `network` marks clone/fetch, which get no timeout and
@@ -145,80 +159,6 @@ export interface SandboxManagerOptions {
     clock?: () => number;
     /** Keep one set-up spare checkout per recently used repo (`sandboxes.prewarm`). Default off. */
     prewarm?: () => boolean;
-    /** The capacity decisions. CoC passes coc-native's Verus-proved ones; default {@link typescriptCapacityRules}. */
-    capacity?: SandboxCapacityRules;
-}
-
-/** The preparation semaphore's counts: preparations running, and waiting for a slot. */
-export interface PrepareSlotCounts {
-    running: number;
-    waiting: number;
-}
-
-/** A semaphore step: the new counts, and whether the caller runs (take) or the oldest waiter wakes (release). */
-export interface PrepareSlotStep {
-    slots: PrepareSlotCounts;
-    granted: boolean;
-}
-
-/** Why a sandbox may not start, or that it may. */
-export type SandboxAdmission = { kind: 'admit' } | { kind: 'server-full' } | { kind: 'repo-full'; index: number };
-
-/**
- * The manager's capacity decisions as pure functions, so the host can supply
- * proved ones (coc-native's `coc-api-core`, checked by Verus).
- */
-export interface SandboxCapacityRules {
-    /**
-     * May a sandbox holding `requested` (repo keys, `limits[i]` the cap of
-     * `requested[i]`) start, given each active sandbox's repo keys and the
-     * server cap? The server cap is checked first, then repos in order.
-     */
-    admit(active: readonly (readonly string[])[], maxTotal: number, requested: readonly string[], limits: readonly number[]): SandboxAdmission;
-    /** Ask for a preparation slot (`max` at least 1); with `wait` false never wait. */
-    takeSlot(slots: PrepareSlotCounts, max: number, wait: boolean): PrepareSlotStep;
-    /** A preparation finished: hand its slot to the oldest waiter, or free it. */
-    releaseSlot(slots: PrepareSlotCounts, max: number): PrepareSlotStep;
-    /** Whether writing `bytes` leaves `reserve` free on a disk with `free` bytes, `held` of them held by others. */
-    fitsDisk(free: number, held: number, bytes: number, reserve: number): boolean;
-}
-
-/** The TypeScript reference rules (tests and hosts without coc-native). */
-export const typescriptCapacityRules: SandboxCapacityRules = {
-    admit(active, maxTotal, requested, limits) {
-        if (active.length >= maxTotal) {return { kind: 'server-full' };}
-        for (let index = 0; index < requested.length; index++) {
-            const count = active.filter(keys => keys.includes(requested[index])).length;
-            if (count >= (limits[index] ?? 0)) {return { kind: 'repo-full', index };}
-        }
-        return { kind: 'admit' };
-    },
-    takeSlot(slots, max, wait) {
-        if (slots.running < Math.max(1, max)) {return { slots: { ...slots, running: slots.running + 1 }, granted: true };}
-        return { slots: wait ? { ...slots, waiting: slots.waiting + 1 } : slots, granted: false };
-    },
-    releaseSlot(slots) {
-        if (slots.waiting > 0) {return { slots: { ...slots, waiting: slots.waiting - 1 }, granted: true };}
-        return { slots: { running: Math.max(0, slots.running - 1), waiting: 0 }, granted: false };
-    },
-    fitsDisk(free, held, bytes, reserve) {
-        return free - held - bytes >= reserve;
-    },
-};
-
-/** A spare checkout kept ready for a repo's next sandbox (`warm/<clone slug>.json`). */
-interface WarmSpare {
-    /** Sandbox id the spare's folder (`<location>/<id>/<name>`) was made for. */
-    id: string;
-    url: string;
-    name: string;
-    path: string;
-    /** `warming` while it is being made; a leftover one is deleted. */
-    state: 'warming' | 'ready';
-    baseSha?: string;
-    environmentId?: string;
-    setup?: SandboxRepo['setup'];
-    createdAt: string;
 }
 
 /** What {@link readMachineLoad} measures. */
@@ -238,9 +178,6 @@ export function readMachineLoad(platform: NodeJS.Platform = process.platform): M
     };
 }
 
-/** Folder (under a sandbox location) holding the spare checkouts' state files. */
-const WARM_DIR = 'warm';
-
 /** One checked-out worktree of a sandbox repo, and the work it holds. */
 export interface SandboxWorktreeWork {
     repo: string;
@@ -254,11 +191,6 @@ export interface SandboxWorktreeWork {
     unpushedCommits: number;
     /** Commits on the branch that the default branch lacks, unless its pull request was merged. */
     unmergedCommits: number;
-}
-
-/** Whether a worktree holds work that closing the sandbox could cut short. */
-export function holdsWork(work: SandboxWorktreeWork): boolean {
-    return sandboxWorktreeHoldsWork(work);
 }
 
 export interface AcquireOptions {
@@ -278,10 +210,9 @@ export class SandboxError extends Error {
 }
 
 const SETUP_TIMEOUT_MS = 30 * 60 * 1000;
+/** Characters of setup output the default runner keeps while it runs (the record keeps 4000). */
 const SETUP_OUTPUT_CHARS = 4000;
-const MAX_COPIED = 200;
 const REQUEST_ID_WINDOW_MS = 24 * 60 * 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
 const SNAPSHOT_MESSAGE = 'coc: snapshot before cleanup';
 /** Folder under the sandbox location where removed sandboxes wait to be deleted. */
 const TRASH_DIR = '.trash';
@@ -304,16 +235,6 @@ const defaultRunSetup: SandboxSetupRunner = (command, cwd, env) => new Promise(r
 const defaultGit: SandboxGitRunner = (args, cwd, opts) => execGitAsync(args, cwd, opts?.network
     ? { timeout: opts.timeout ?? 0, env: { GIT_TERMINAL_PROMPT: '0', ...opts.env } }
     : opts?.timeout !== undefined || opts?.env ? { ...(opts.timeout !== undefined ? { timeout: opts.timeout } : {}), ...(opts.env ? { env: opts.env } : {}) } : undefined);
-
-/**
- * Whether an ignored path (repo-relative, `/`-separated) matches a copy
- * pattern. `*` and `?` stay within one segment, `**` crosses them; a pattern
- * without `/` matches the last segment at any depth. Patterns that climb out
- * of the repo match nothing.
- */
-export function matchesCopyPattern(relPath: string, pattern: string): boolean {
-    return sandboxMatchesCopyPattern(relPath, pattern);
-}
 
 function toPlanned(repo: SandboxPlannedRepo, copy?: SandboxCopySource): PlannedRepo {
     return {
@@ -397,50 +318,33 @@ export class SandboxManager {
         const freeBytes = await this.freeBytes(location);
         const minFreeBytes = this.minFreeBytes();
         const records = this.list();
-        const active = records.filter(record => record.status !== 'parked');
-        const overrides = parseRepoLimits(this.options.repoLimits?.() ?? '');
-        const usage = new Map<string, number>();
-        for (const record of active) {
-            for (const key of new Set(record.repos.map(repo => {
-                const parsed = parseSandboxRepoUrl(repo.url);
-                return parsed.ok ? repoKey(parsed.value) : '';
-            }))) {if (key) {usage.set(key, (usage.get(key) ?? 0) + 1);}}
-        }
-        const reposRoot = path.join(location, 'repos');
-        const cachedRepos: SandboxManagerStatus['cachedRepos'] = [];
-        let cacheBytes = 0;
-        for (const clone of await this.listClones()) {
-            const named = (await fs.promises.readFile(path.join(clone, CLONE_KEY_FILE), 'utf-8').catch(() => '')).trim();
-            const key = named || path.relative(reposRoot, clone).split(path.sep).join('/').replace(/\.git$/, '').toLowerCase();
-            const fetched = await fs.promises.stat(path.join(clone, 'FETCH_HEAD')).catch(() => undefined);
-            cachedRepos.push({ repo: key, ...(fetched ? { lastFetchAt: new Date(fetched.mtimeMs).toISOString() } : {}) });
-            cacheBytes += await sandboxCloneBytes(clone);
-        }
-        const hosts = new Set([...(this.options.authHosts ?? []), ...cachedRepos.map(entry => entry.repo.split('/')[0])]);
-        const auth = this.options.credentials
-            ? await Promise.all([...hosts].sort().map(host => this.options.credentials!.check(host).catch(() => ({ host, ok: false }))))
-            : [];
+        const cache = await sandboxCachedRepos(location);
         const max = this.options.maxSandboxes();
-        const state: SandboxManagerStatus['state'] = !enabled ? 'hosting-off'
-            : freeBytes !== undefined && freeBytes < minFreeBytes ? 'low-disk'
-                : active.length >= max ? 'full' : 'ok';
+        const summary = sandboxStatusSummary({
+            enabled,
+            freeBytes,
+            minFreeBytes,
+            maxSandboxes: max,
+            maxPerRepo: this.maxPerRepo(),
+            repoLimits: this.options.repoLimits?.() ?? '',
+            records: records.map(record => ({ status: record.status, urls: record.repos.map(repo => repo.url) })),
+            cached: cache.repos,
+            authHosts: this.options.authHosts ?? [],
+        });
+        const auth = this.options.credentials
+            ? await Promise.all(summary.hosts.map(host => this.options.credentials!.check(host).catch(() => ({ host, ok: false }))))
+            : [];
         return {
             version: 1,
-            state,
+            state: summary.state as SandboxManagerStatus['state'],
             enabled,
-            capacity: {
-                max,
-                active: active.length,
-                preparing: records.filter(record => record.status === 'preparing').length,
-                parked: records.length - active.length,
-            },
+            capacity: { max, active: summary.active, preparing: summary.preparing, parked: summary.parked },
             perRepo: {
                 default: this.maxPerRepo(),
-                usage: [...usage.entries()].sort(([a], [b]) => a.localeCompare(b))
-                    .map(([repo, count]) => ({ repo, active: count, limit: overrides.get(repo) ?? this.maxPerRepo() })),
+                usage: summary.usage.map(({ repo, active, limit }) => ({ repo, active, limit })),
             },
-            disk: { location, ...(freeBytes !== undefined ? { freeBytes } : {}), minFreeBytes, cacheBytes },
-            cachedRepos: cachedRepos.sort((a, b) => a.repo.localeCompare(b.repo)),
+            disk: { location, ...(freeBytes !== undefined ? { freeBytes } : {}), minFreeBytes, cacheBytes: cache.cacheBytes },
+            cachedRepos: summary.cached.map(({ repo, lastFetchAt }) => ({ repo, ...(lastFetchAt !== undefined ? { lastFetchAt } : {}) })),
             auth,
             host: await this.hostLoad(records),
         };
@@ -451,12 +355,12 @@ export class SandboxManager {
         const machine = (this.options.machine ?? readMachineLoad)();
         const busy = await Promise.all(records.map(record => record.status === 'preparing'
             || (record.status === 'ready' && this.options.activity.isBusy(record).catch(() => false))));
-        const maxBusy = Math.floor(this.options.maxBusy?.() ?? 0);
+        const limits = sandboxHostLimits(machine.cpus, this.options.maxBusy?.(), this.options.minAvailableMemBytes?.());
         return {
             ...machine,
             busySandboxes: busy.filter(Boolean).length,
-            maxBusy: maxBusy > 0 ? maxBusy : Math.max(1, Math.floor(machine.cpus / 2)),
-            minAvailableMemBytes: Math.max(0, this.options.minAvailableMemBytes?.() ?? 0),
+            maxBusy: limits.maxBusy,
+            minAvailableMemBytes: limits.minAvailableMemBytes,
         };
     }
 
@@ -475,12 +379,12 @@ export class SandboxManager {
             return toPlanned(repo, copy && copy.patterns.length > 0 ? copy : undefined);
         });
         const available = plan.available.map(repo => toPlanned(repo));
-        this.assertCapacity(planned.map(repo => repo.parsed));
+        this.assertCapacity(planned.map(repo => repo.parsed.url));
 
         // A spare checkout of one of the repos lends the sandbox its id and folder.
         const warm = this.takeSpare(planned);
         const id = warm?.spare.id ?? `sb${randomBytes(6).toString('hex')}`;
-        const title = (typeof request.title === 'string' && request.title.trim()) ? request.title.trim().slice(0, 120) : planned[0].parsed.name;
+        const title = sandboxRecordTitle(request.title, planned[0].parsed.name);
         const rootPath = path.join(this.sandboxesDir, id);
         const now = this.now();
         const sandbox: SandboxInfo = {
@@ -489,7 +393,7 @@ export class SandboxManager {
             status: 'preparing',
             workspaceId: `sandbox-${id}`,
             rootPath,
-            branch: buildWorktreeBranch(title, id),
+            branch: sandboxBuildWorktreeBranch(title, id),
             repos: planned.map(repo => ({
                 url: repo.parsed.url,
                 name: repo.name,
@@ -540,7 +444,7 @@ export class SandboxManager {
                     ? `"${wanted}" is not one of this sandbox's repos; it can add ${names.join(', ')}`
                     : `"${wanted}" is not one of this sandbox's repos, and it has none left to add`);
             }
-            const parsed = parseSandboxRepoUrl(entry.url);
+            const parsed = sandboxParseRepoUrl(entry.url);
             if (!parsed.ok) {throw new SandboxError(400, parsed.error);}
             const planned: PlannedRepo = {
                 parsed: parsed.value, name: entry.name, readOnly: entry.readOnly,
@@ -639,10 +543,10 @@ export class SandboxManager {
             const present = record.repos.filter(repo => fs.existsSync(repo.path));
             for (const repo of present) {
                 if (repo.readOnly) {continue;}
-                const clone = clonePath(location, repo.url);
+                const clone = sandboxClonePath(location, repo.url);
                 if (park) {
                     keptBranches.push(...await this.withCloneLock(clone, () => this.snapshotWorktrees(record, repo)));
-                    keptBranches.push(...(await this.worktreeWork(record, repo)).filter(holdsWork).flatMap(work => work.branch ? [work.branch] : []));
+                    keptBranches.push(...(await this.worktreeWork(record, repo)).filter(sandboxWorktreeHoldsWork).flatMap(work => work.branch ? [work.branch] : []));
                 } else {
                     const hasUncommittedWork = !options.force && (await this.worktreeWork(record, repo)).some(work => work.uncommitted);
                     const repoAction = sandboxReleaseAction({
@@ -667,7 +571,7 @@ export class SandboxManager {
             };
             this.save(checkpoint);
             try {
-                for (const clone of new Set(record.repos.map(repo => clonePath(location, repo.url)))) {
+                for (const clone of new Set(record.repos.map(repo => sandboxClonePath(location, repo.url)))) {
                     if (fs.existsSync(clone)) {
                         await this.withCloneLock(clone, () => this.git(['worktree', 'prune', '--expire', 'now'], clone));
                     }
@@ -690,7 +594,7 @@ export class SandboxManager {
         }
         for (const repo of record.repos) {
             if (repo.readOnly) {continue;}
-            const clone = clonePath(location, repo.url);
+            const clone = sandboxClonePath(location, repo.url);
             if (!fs.existsSync(clone)) {continue;}
             await this.withCloneLock(clone, () => this.git(['branch', '-D', record.branch], clone)).catch(() => undefined);
         }
@@ -734,22 +638,21 @@ export class SandboxManager {
         if (saved.status !== 'parked') {throw new SandboxError(409, 'Only a parked sandbox can be restored');}
         const record = { ...saved, repos: saved.repos.map(repo => ({ ...repo, path: path.join(saved.rootPath, repo.name) })) };
         const parsed = record.repos.map(repo => {
-            const result = parseSandboxRepoUrl(repo.url);
+            const result = sandboxParseRepoUrl(repo.url);
             if (!result.ok) {throw new SandboxError(400, result.error);}
             return result.value;
         });
-        this.assertCapacity(parsed);
+        this.assertCapacity(parsed.map(repo => repo.url));
         this.restoring.add(id);
         const location = path.dirname(record.rootPath);
         let sizeBytes = 0;
         try {
-            await fs.promises.mkdir(record.rootPath, { recursive: true });
-            if (fs.lstatSync(record.rootPath).isSymbolicLink()) {throw new Error('The sandbox root is a symbolic link');}
+            sandboxPrepareRoot(record.rootPath);
             for (const [index, repo] of record.repos.entries()) {
-                if (fs.existsSync(repo.path) && !isInside(realPath(repo.path), realPath(record.rootPath))) {
+                if (fs.existsSync(repo.path) && !sandboxIsInside(sandboxRealPath(repo.path), sandboxRealPath(record.rootPath))) {
                     throw new Error('A checkout resolves outside the sandbox');
                 }
-                const clone = clonePath(location, repo.url);
+                const clone = sandboxClonePath(location, repo.url);
                 const target = worktreeExecutionPath(clone, repo.path);
                 const ref = repo.readOnly ? (repo.baseSha ?? 'HEAD') : record.branch;
                 const args = repo.readOnly ? ['worktree', 'add', '--detach', target, ref] : ['worktree', 'add', target, ref];
@@ -757,7 +660,7 @@ export class SandboxManager {
                     if (fs.existsSync(path.join(repo.path, '.git'))) {
                         const common = (await this.git(['rev-parse', '--git-common-dir'], repo.path)).trim();
                         const head = (await this.git(repo.readOnly ? ['rev-parse', 'HEAD'] : ['symbolic-ref', '--short', 'HEAD'], repo.path)).trim();
-                        if (path.relative(fs.realpathSync.native(path.resolve(repo.path, common)), fs.realpathSync.native(clone)) !== '' || head !== ref) {
+                        if (!sandboxCommonDirIsClone(repo.path, common, clone) || head !== ref) {
                             throw new Error('An existing checkout does not match the sandbox repository and branch');
                         }
                     } else {
@@ -806,9 +709,9 @@ export class SandboxManager {
         const location = path.dirname(record.rootPath);
         const missing: string[] = [];
         for (const repo of record.repos) {
-            const parsed = parseSandboxRepoUrl(repo.url);
+            const parsed = sandboxParseRepoUrl(repo.url);
             if (!parsed.ok) {throw new SandboxError(400, parsed.error);}
-            let clone = clonePath(location, repo.url);
+            let clone = sandboxClonePath(location, repo.url);
             const has = async (ref: string) => (await this.git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], clone).catch(() => '')).trim() !== '';
             if (fs.existsSync(path.join(clone, 'HEAD')) && await has(repo.readOnly ? (repo.baseSha ?? 'HEAD') : `refs/heads/${record.branch}`)) {continue;}
             clone = await this.ensureClone(location, parsed.value);
@@ -841,21 +744,20 @@ export class SandboxManager {
      * sandboxes are considered. Returns the ids released.
      */
     async sweepIdle(idleDays: number, include: (sandbox: SandboxInfo) => boolean = () => true): Promise<string[]> {
-        const now = Date.parse(this.now());
-        const cutoff = idleDays > 0 ? now - idleDays * DAY_MS : Number.NEGATIVE_INFINITY;
-        const parkCutoff = now - (this.options.parkDays ?? 30) * DAY_MS;
+        const now = this.now();
         const released: string[] = [];
         for (const record of this.list()) {
             if (!include(record)) {continue;}
             if (this.pending.has(record.id) || record.status === 'preparing') {continue;}
             try {
                 if (record.status === 'parked') {
-                    if (Date.parse(record.parkedAt ?? record.updatedAt) > parkCutoff) {continue;}
+                    if (!sandboxParkedExpired(record.parkedAt, record.updatedAt, now, this.options.parkDays)) {continue;}
                     await this.release(record.id, { force: true });
                     released.push(record.id);
                     continue;
                 }
-                const idle = await this.lastActivity(record) <= cutoff;
+                const activity = await this.options.activity.lastActivity(record).catch(() => 0);
+                const idle = sandboxIdle(record.updatedAt, activity, now, idleDays);
                 if (!idle && !(await this.options.activity.isResolved?.(record).catch(() => false))) {continue;}
                 await this.release(record.id, { force: true, park: true });
                 released.push(record.id);
@@ -879,7 +781,7 @@ export class SandboxManager {
             await fs.promises.rm(record.rootPath, { recursive: true, force: true }).catch(() => undefined);
             this.save({ ...record, status: 'failed', error: 'Preparing was interrupted by a server restart', updatedAt: this.now() });
         }
-        for (const clone of await this.listClones()) {
+        for (const clone of await sandboxListClones(path.join(this.sandboxesDir, 'repos'))) {
             await this.withCloneLock(clone, () => this.git(['worktree', 'prune'], clone)).catch(() => undefined);
         }
         await this.collectTrash();
@@ -887,13 +789,7 @@ export class SandboxManager {
 
     private async collectTrash(): Promise<void> {
         // Only retry named sandbox trash, never an entire shared location.
-        const trashDir = path.join(this.sandboxesDir, TRASH_DIR);
-        if (fs.existsSync(trashDir)) {
-            for (const entry of await fs.promises.readdir(trashDir, { withFileTypes: true })) {
-                const match = /^(sb[0-9a-f]+)-\d+$/.exec(entry.name);
-                if (entry.isDirectory() && match) {this.deleteTrash(match[1], path.join(trashDir, entry.name));}
-            }
-        }
+        for (const entry of sandboxTrashEntries(this.sandboxesDir)) {this.deleteTrash(entry.id, entry.path);}
     }
 
     async isDirty(repo: SandboxRepo): Promise<boolean> {
@@ -925,15 +821,18 @@ export class SandboxManager {
 
     /** This repo's worktrees inside the sandbox, excluding other sandboxes sharing its clone. */
     async worktrees(record: SandboxInfo, repo: SandboxRepo): Promise<{ dir: string; branch?: string }[]> {
-        const root = realPath(record.rootPath);
-        const clone = clonePath(path.dirname(record.rootPath), repo.url);
-        const listed = sandboxParseWorktrees(await this.git(['worktree', 'list', '--porcelain'], clone))
-            .filter(entry => fs.existsSync(entry.dir) && isInside(realPath(entry.dir), root));
-        const mine = realPath(repo.path);
-        if (fs.existsSync(repo.path) && (!fs.existsSync(path.join(repo.path, '.git')) || !listed.some(entry => realPath(entry.dir) === mine))) {
-            throw new SandboxError(409, `Cannot inspect ${repo.name}: its checkout is missing Git metadata or worktree registration. Files and branches have been kept. Recover or inspect the checkout before closing the sandbox.`);
+        return (await this.worktreeSet(record, repo)).entries.map(({ dir, branch }) => ({ dir, ...(branch !== undefined ? { branch } : {}) }));
+    }
+
+    /** {@link worktrees} with each folder's real path, and the real path of the repo's own checkout. */
+    private async worktreeSet(record: SandboxInfo, repo: SandboxRepo): Promise<{ entries: Array<{ dir: string; branch?: string; real: string }>; mine: string }> {
+        const clone = sandboxClonePath(path.dirname(record.rootPath), repo.url);
+        const porcelain = await this.git(['worktree', 'list', '--porcelain'], clone);
+        try {
+            return sandboxWorktrees(porcelain, record.rootPath, repo.path, repo.name);
+        } catch (error) {
+            throw new SandboxError(409, error instanceof Error ? error.message : String(error));
         }
-        return listed;
     }
 
     /**
@@ -943,18 +842,17 @@ export class SandboxManager {
      * are left out. An unreadable worktree counts as holding uncommitted work.
      */
     async worktreeWork(record: SandboxInfo, repo: SandboxRepo, options: { lookupMerged?: boolean } = {}): Promise<SandboxWorktreeWork[]> {
-        const listed = await this.worktrees(record, repo);
-        const mine = realPath(repo.path);
-        const clone = clonePath(path.dirname(record.rootPath), repo.url);
+        const { entries: listed, mine } = await this.worktreeSet(record, repo);
+        const clone = sandboxClonePath(path.dirname(record.rootPath), repo.url);
         const mainRef = await this.defaultBranchRef(clone, repo);
-        const others = listed.map(entry => realPath(entry.dir));
+        const others = listed.map(entry => entry.real);
         const result: SandboxWorktreeWork[] = [];
         for (const entry of listed) {
-            const base = { repo: repo.name, path: entry.dir, main: realPath(entry.dir) === mine, ...(entry.branch ? { branch: entry.branch } : {}) };
+            const base = { repo: repo.name, path: entry.dir, main: entry.real === mine, ...(entry.branch ? { branch: entry.branch } : {}) };
             try {
                 const uncommitted = sandboxWorktreeHasUncommittedChanges(
                     await this.git(['status', '--porcelain'], entry.dir),
-                    realPath(entry.dir),
+                    entry.real,
                     others,
                 );
                 const unpushedCommits = Number((await this.git(['rev-list', '--count', 'HEAD', '--not', '--remotes'], entry.dir)).trim()) || 0;
@@ -990,19 +888,11 @@ export class SandboxManager {
         return merged;
     }
 
-    /** Latest of the record's own update and the host's activity (ms). */
-    private async lastActivity(record: SandboxInfo): Promise<number> {
-        const own = Date.parse(record.updatedAt) || 0;
-        const activity = await this.options.activity.lastActivity(record).catch(() => 0);
-        return Math.max(own, activity);
-    }
-
     /** Extra Git config for a clone/fetch: the host's sign-in header, for https URLs only. */
     private async networkEnv(parsed: ParsedRepoUrl): Promise<Record<string, string> | undefined> {
-        if (!this.options.credentials || !/^https:\/\//i.test(parsed.url)) {return undefined;}
+        if (!this.options.credentials || !sandboxWantsAuthHeader(parsed.url)) {return undefined;}
         const header = await this.options.credentials.headerFor(parsed.host, parsed.url);
-        if (!header) {return undefined;}
-        return { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `http.https://${parsed.host}/.extraheader`, GIT_CONFIG_VALUE_0: header };
+        return sandboxGitAuthEnv(parsed, header);
     }
 
     /**
@@ -1098,18 +988,13 @@ export class SandboxManager {
         }
     }
 
-    /** Waits for one of the `maxPreparing` slots. */
-    private get capacity(): SandboxCapacityRules {
-        return this.options.capacity ?? typescriptCapacityRules;
-    }
-
     private maxPreparing(): number {
         return Math.max(1, this.options.maxPreparing ?? 2);
     }
 
     /** Runs now while a slot is free, else waits for one (FIFO); `wait` false = only take a free slot. */
     private async takePrepareSlot(wait = true): Promise<boolean> {
-        const step = this.capacity.takeSlot(this.slots, this.maxPreparing(), wait);
+        const step = nativeSandboxCapacityRules.takeSlot(this.slots, this.maxPreparing(), wait);
         this.slots = step.slots;
         if (step.granted || !wait) {return step.granted;}
         await new Promise<void>(resolve => this.waiting.push(resolve));
@@ -1118,14 +1003,9 @@ export class SandboxManager {
 
     /** Hands the slot to the next waiting preparation, or frees it. */
     private givePrepareSlot(): void {
-        const step = this.capacity.releaseSlot(this.slots, this.maxPreparing());
+        const step = nativeSandboxCapacityRules.releaseSlot(this.slots, this.maxPreparing());
         this.slots = step.slots;
         if (step.granted) {this.waiting.shift()?.();}
-    }
-
-    /** Every shared clone folder under the current location. */
-    private async listClones(): Promise<string[]> {
-        return sandboxListClones(path.join(this.sandboxesDir, 'repos'));
     }
 
     /**
@@ -1134,22 +1014,9 @@ export class SandboxManager {
      */
     private async collectCache(): Promise<void> {
         const location = this.sandboxesDir;
-        const cutoff = Date.parse(this.now()) - (this.options.cacheDays ?? 30) * DAY_MS;
-        const inUse = new Set<string>();
-        const lastUsed = new Map<string, number>();
-        for (const record of this.options.records.list()) {
-            if (path.dirname(record.rootPath) !== location) {continue;}
-            for (const repo of record.repos) {
-                const clone = (() => { try { return clonePath(location, repo.url); } catch { return undefined; } })();
-                if (!clone) {continue;}
-                if (record.status !== 'removed') {inUse.add(clone);}
-                lastUsed.set(clone, Math.max(lastUsed.get(clone) ?? 0, Date.parse(record.updatedAt) || 0));
-            }
-        }
-        for (const clone of await this.listClones()) {
-            if (inUse.has(clone) || this.cloneLocks.has(clone)) {continue;}
-            const used = lastUsed.get(clone) ?? (await fs.promises.stat(clone)).mtimeMs;
-            if (used > cutoff) {continue;}
+        const drop = await sandboxCacheToDrop(location, this.options.records.list().map(upkeepRecord), [...this.cloneLocks.keys()], this.now(), this.options.cacheDays);
+        for (const clone of drop) {
+            if (this.cloneLocks.has(clone)) {continue;}
             await this.withCloneLock(clone, () => fs.promises.rm(clone, { recursive: true, force: true }));
         }
     }
@@ -1163,37 +1030,19 @@ export class SandboxManager {
     }
 
     private freeBytes(dir: string): Promise<number | undefined> {
-        return (this.options.freeBytes ?? diskFreeBytes)(dir).catch(() => undefined);
+        return (this.options.freeBytes ?? sandboxDiskFreeBytes)(dir).catch(() => undefined);
     }
 
-    /** Refuse when the server, or any of the repos, already has its maximum number of sandboxes. */
-    private assertCapacity(repos: ParsedRepoUrl[]): void {
-        const active = this.active().map(record => [...new Set(record.repos.flatMap(repo => {
-            const parsed = parseSandboxRepoUrl(repo.url);
-            return parsed.ok ? [repoKey(parsed.value)] : [];
-        }))]);
-        const overrides = parseRepoLimits(this.options.repoLimits?.() ?? '');
-        const requested = [...new Set(repos.map(repo => repoKey(repo)))];
-        const limits = requested.map(key => overrides.get(key) ?? this.maxPerRepo());
-        const admission = this.capacity.admit(active, this.options.maxSandboxes(), requested, limits);
-        if (admission.kind === 'server-full') {
-            throw new SandboxError(429, `This server already has ${this.options.maxSandboxes()} sandboxes; discard one first`);
-        }
-        if (admission.kind === 'repo-full') {
-            const key = requested[admission.index];
-            throw new SandboxError(429, `${key} already has ${limits[admission.index]} sandboxes on this server (Admin > Sandboxes); discard one first`);
-        }
+    /** Refuse when the server, or any of the repos (URLs), already has its maximum number of sandboxes. */
+    private assertCapacity(urls: string[]): void {
+        const active = this.active().map(record => record.repos.map(repo => repo.url));
+        const refused = sandboxAdmissionError(active, this.options.maxSandboxes(), this.maxPerRepo(), this.options.repoLimits?.() ?? '', urls);
+        if (refused) {throw new SandboxError(429, refused);}
     }
 
     /** Bytes a checkout of `sha` takes: the sum of its file sizes, read from Git without touching disk. */
     private async checkoutSize(clone: string, sha: string): Promise<number> {
-        const out = await this.git(['ls-tree', '-r', '-l', '--full-tree', sha], clone);
-        let total = 0;
-        for (const line of out.split('\n')) {
-            const size = Number(line.split(/\s+/)[3]);
-            if (Number.isFinite(size)) {total += size;}
-        }
-        return total;
+        return sandboxCheckoutBytes(await this.git(['ls-tree', '-r', '-l', '--full-tree', sha], clone));
     }
 
     /**
@@ -1203,10 +1052,8 @@ export class SandboxManager {
      */
     private async reserveSpace(location: string, bytes: number): Promise<void> {
         const free = await this.freeBytes(location);
-        const reserve = this.minFreeBytes();
-        if (free !== undefined && !this.capacity.fitsDisk(free, this.reservedBytes, bytes, reserve)) {
-            throw new Error(`Not enough disk space: the checkouts need ${formatGb(bytes)}, ${formatGb(Math.max(0, free - this.reservedBytes))} is free at ${location}, and ${formatGb(reserve)} must stay free (Admin > Sandboxes)`);
-        }
+        const refused = sandboxDiskShortfall(free, this.reservedBytes, bytes, this.minFreeBytes(), location);
+        if (refused) {throw new Error(refused);}
         this.reservedBytes += bytes;
     }
 
@@ -1224,7 +1071,7 @@ export class SandboxManager {
             for (const [index, repo] of planned.entries()) {
                 const name = sandbox.repos[index].name;
                 const location = path.dirname(sandbox.rootPath);
-                const cloned = fs.existsSync(path.join(clonePath(location, repo.parsed.url), 'HEAD'));
+                const cloned = fs.existsSync(path.join(sandboxClonePath(location, repo.parsed.url), 'HEAD'));
                 const clone = await timed(cloned ? 'fetch' : 'clone', name, () => this.ensureClone(location, repo.parsed));
                 const { baseSha, size } = await timed('base', name, async () => {
                     const sha = await this.resolveBase(clone, repo.baseRef);
@@ -1284,28 +1131,17 @@ export class SandboxManager {
     async prewarm(): Promise<void> {
         const location = this.sandboxesDir;
         const enabled = this.options.prewarm?.() === true;
-        const clones = new Set(await this.listClones());
-        const cutoff = Date.parse(this.now()) - (this.options.cacheDays ?? 30) * DAY_MS;
-        // Newest sandbox per shared clone: its repo's setup command and environment are the spare's.
-        const latest = new Map<string, { record: SandboxInfo; repo: SandboxRepo }>();
-        for (const record of this.options.records.list()) {
-            if (path.dirname(record.rootPath) !== location || record.status === 'preparing' || record.status === 'failed') {continue;}
-            if ((Date.parse(record.updatedAt) || 0) <= cutoff) {continue;}
-            for (const repo of record.repos) {
-                const clone = tryClonePath(location, repo.url);
-                if (!clone || !clones.has(clone)) {continue;}
-                const seen = latest.get(clone);
-                if (!seen || seen.record.updatedAt < record.updatedAt) {latest.set(clone, { record, repo });}
-            }
-        }
-        for (const [file, spare] of await this.listSpares(location)) {
+        const records = this.options.records.list();
+        const plan = await sandboxPrewarmPlan(location, enabled, records.map(upkeepRecord), [...this.warming.keys()], this.now(), this.options.cacheDays);
+        for (const { file, spare } of plan.drop) {
             if (this.warming.has(file)) {continue;}
-            const clone = tryClonePath(location, spare.url);
-            const wanted = enabled && spare.state === 'ready' && !!clone && latest.has(clone) && fs.existsSync(spare.path);
-            if (!wanted) {await this.dropSpare(location, file, spare).catch(() => undefined);}
+            await this.dropSpare(location, file, spare).catch(() => undefined);
         }
         if (!enabled) {return;}
-        for (const { record, repo } of latest.values()) {this.warmLater(record, repo);}
+        for (const target of plan.warm) {
+            const record = records[target.record];
+            this.warmLater(record, record.repos[target.repo]);
+        }
     }
 
     /** Wait for spares being made (tests, shutdown). */
@@ -1320,10 +1156,10 @@ export class SandboxManager {
         if (path.dirname(record.rootPath) !== location) {return;}
         const clone = tryClonePath(location, repo.url);
         if (!clone) {return;}
-        const file = warmStatePath(location, clone);
+        const file = sandboxWarmStatePath(location, clone);
         if (this.warming.has(file) || fs.existsSync(file)) {return;}
         // Only with a free slot: sandboxes someone is waiting for go first.
-        const step = this.capacity.takeSlot(this.slots, this.maxPreparing(), false);
+        const step = nativeSandboxCapacityRules.takeSlot(this.slots, this.maxPreparing(), false);
         if (!step.granted) {return;}
         this.slots = step.slots;
         const work = this.warm(location, clone, file, record, repo)
@@ -1337,7 +1173,7 @@ export class SandboxManager {
 
     /** Check out the default branch for a future sandbox and run the repo's setup command there. */
     private async warm(location: string, clone: string, file: string, record: SandboxInfo, repo: SandboxRepo): Promise<void> {
-        const parsed = parseSandboxRepoUrl(repo.url);
+        const parsed = sandboxParseRepoUrl(repo.url);
         if (!parsed.ok) {return;}
         const id = `sb${randomBytes(6).toString('hex')}`;
         const target = path.join(location, id, parsed.value.name);
@@ -1346,14 +1182,13 @@ export class SandboxManager {
             ...(record.environmentId ? { environmentId: record.environmentId } : {}),
             createdAt: this.now(),
         };
-        await fs.promises.mkdir(path.dirname(file), { recursive: true });
-        await fs.promises.writeFile(file, JSON.stringify(spare));
+        sandboxWriteSpare(file, spare);
         try {
             await this.ensureClone(location, parsed.value);
             const baseSha = await this.resolveBase(clone);
             const size = await this.checkoutSize(clone, baseSha);
             const free = await this.freeBytes(location);
-            if (free !== undefined && free - this.reservedBytes - size < this.minFreeBytes()) {throw new Error('Not enough disk space for a spare checkout');}
+            if (free !== undefined && !sandboxFitsDisk(free, this.reservedBytes, size, this.minFreeBytes())) {throw new Error('Not enough disk space for a spare checkout');}
             await fs.promises.mkdir(path.dirname(target), { recursive: true });
             await this.withCloneLock(clone, () => addWorktree(clone, { path: target, base: baseSha, detach: true }, this.worktreeGit));
             await this.initSubmodules(clone, target, parsed.value);
@@ -1363,29 +1198,15 @@ export class SandboxManager {
                 const env = await this.options.setupEnv?.(record).catch(() => undefined);
                 const result = await this.runSetup(command, target, env)
                     .catch(error => ({ ok: false, output: error instanceof Error ? error.message : String(error) }));
-                const output = result.output.trim().slice(-SETUP_OUTPUT_CHARS);
-                setup = { command, ok: result.ok, ...(output ? { output } : {}) };
+                setup = sandboxSetupOutcome(command, undefined, undefined, result);
             }
             // A spare taken meanwhile (its state file gone) is no longer ours to finish.
             if (!fs.existsSync(file)) {return;}
-            await fs.promises.writeFile(file, JSON.stringify({ ...spare, state: 'ready', baseSha, ...(setup ? { setup } : {}) } satisfies WarmSpare));
+            sandboxWriteSpare(file, { ...spare, state: 'ready', baseSha, ...(setup ? { setup } : {}) });
         } catch (error) {
             await this.dropSpare(location, file, spare).catch(() => undefined);
             throw error;
         }
-    }
-
-    /** Ready spares, by state file. */
-    private async listSpares(location: string): Promise<Array<[string, WarmSpare]>> {
-        const dir = path.join(location, WARM_DIR);
-        const names = await fs.promises.readdir(dir).catch(() => [] as string[]);
-        const found: Array<[string, WarmSpare]> = [];
-        for (const name of names.filter(n => n.endsWith('.json'))) {
-            const file = path.join(dir, name);
-            const spare = readSpare(file);
-            if (spare) {found.push([file, spare]);} else {await fs.promises.rm(file, { force: true }).catch(() => undefined);}
-        }
-        return found;
     }
 
     /**
@@ -1395,19 +1216,9 @@ export class SandboxManager {
      */
     private takeSpare(planned: PlannedRepo[]): { index: number; spare: WarmSpare } | undefined {
         if (this.options.prewarm?.() !== true) {return undefined;}
-        const location = this.sandboxesDir;
-        for (const [index, repo] of planned.entries()) {
-            const clone = tryClonePath(location, repo.parsed.url);
-            if (!clone) {continue;}
-            const file = warmStatePath(location, clone);
-            if (this.warming.has(file)) {continue;}
-            const spare = readSpare(file);
-            if (!spare || spare.state !== 'ready' || spare.name !== repo.name || this.get(spare.id) || !fs.existsSync(spare.path)) {continue;}
-            try {
-                fs.rmSync(file, { force: true });
-            } catch {
-                continue;
-            }
+        const candidates = sandboxSpareCandidates(this.sandboxesDir, planned.map(repo => ({ url: repo.parsed.url, name: repo.name })), [...this.warming.keys()]);
+        for (const { index, file, spare } of candidates) {
+            if (this.get(spare.id) || !sandboxClaimSpareFile(file)) {continue;}
             return { index, spare };
         }
         return undefined;
@@ -1441,8 +1252,8 @@ export class SandboxManager {
     private async dropSpare(location: string, file: string, spare: WarmSpare): Promise<void> {
         await fs.promises.rm(file, { force: true });
         if (this.get(spare.id)) {return;}
-        const root = path.join(location, spare.id);
-        if (path.dirname(path.resolve(spare.path)) !== path.resolve(root) || !/^sb[0-9a-f]+$/.test(spare.id)) {return;}
+        const root = sandboxSpareRoot(location, spare);
+        if (!root) {return;}
         const clone = tryClonePath(location, spare.url);
         await fs.promises.rm(root, { recursive: true, force: true });
         if (clone && fs.existsSync(clone)) {await this.withCloneLock(clone, () => this.git(['worktree', 'prune'], clone)).catch(() => undefined);}
@@ -1486,9 +1297,9 @@ export class SandboxManager {
         const timed = this.stepTimer(steps);
         let next = repo;
         let copyError: string | undefined;
-        const parsed = parseSandboxRepoUrl(repo.url);
+        const parsed = sandboxParseRepoUrl(repo.url);
         if (parsed.ok && fs.existsSync(path.join(repo.path, '.gitmodules'))) {
-            const clone = clonePath(path.dirname(sandbox.rootPath), parsed.value.url);
+            const clone = sandboxClonePath(path.dirname(sandbox.rootPath), parsed.value.url);
             await timed('submodules', repo.name, () => this.initSubmodules(clone, repo.path, parsed.value), result => result.error !== undefined);
         }
         if (planned.copy) {
@@ -1496,52 +1307,44 @@ export class SandboxManager {
             try {
                 next = { ...next, copied: await timed('copy', repo.name, () => this.copyIgnored(copy, repo.path)) };
             } catch (error) {
-                copyError = `Copying ignored files failed: ${error instanceof Error ? error.message : String(error)}`;
+                copyError = sandboxCopyErrorMessage(error instanceof Error ? error.message : String(error));
             }
         }
         // A spare set up on this very commit, with this command and environment, needs no second run.
-        const warmSetup = spare?.setup && spare.setup.ok && spare.baseSha === repo.baseSha
-            && spare.setup.command === planned.setupCommand && (spare.environmentId ?? '') === (sandbox.environmentId ?? '')
-            ? spare.setup : undefined;
-        if (planned.setupCommand && warmSetup) {
-            const output = [copyError, warmSetup.output?.trim()].filter(Boolean).join('\n').slice(-SETUP_OUTPUT_CHARS);
-            next = { ...next, setup: { command: warmSetup.command, ok: !copyError, ...(output ? { output } : {}) } };
-        } else if (planned.setupCommand) {
+        const warmSetup = sandboxReusableWarmSetup(spare, repo.baseSha, planned.setupCommand, sandbox.environmentId);
+        let run: { ok: boolean; output: string } | undefined;
+        if (planned.setupCommand && !warmSetup) {
             const command = planned.setupCommand;
-            const result = await timed('setup', repo.name, async () => {
+            run = await timed('setup', repo.name, async () => {
                 const env = await this.options.setupEnv?.(sandbox).catch(() => undefined);
                 return this.runSetup(command, repo.path, env)
                     .catch(error => ({ ok: false, output: error instanceof Error ? error.message : String(error) }));
-            }, run => !run.ok);
-            const output = [copyError, result.output.trim()].filter(Boolean).join('\n').slice(-SETUP_OUTPUT_CHARS);
-            next = { ...next, setup: { command, ok: result.ok && !copyError, ...(output ? { output } : {}) } };
-        } else if (copyError) {
-            next = { ...next, setup: { command: '', ok: false, output: copyError } };
+            }, result => !result.ok);
         }
+        const setup = sandboxSetupOutcome(planned.setupCommand, copyError, warmSetup, run);
+        if (setup) {next = { ...next, setup };}
         return next;
     }
 
     /** Copy the ignored entries of `source.from` that match its patterns into `target`, never over existing files. */
     private async copyIgnored(source: SandboxCopySource, target: string): Promise<string[]> {
         const listed = await this.git(['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'], source.from);
+        const max = sandboxMaxCopied();
         const copied: string[] = [];
-        for (const entry of listed.split('\0')) {
-            const rel = entry.replace(/\/+$/, '');
-            if (!rel || rel.split('/').includes('.git')) {continue;}
-            if (!source.patterns.some(pattern => matchesCopyPattern(rel, pattern))) {continue;}
+        for (const rel of sandboxCopyCandidates(listed, source.patterns)) {
             const dest = path.join(target, rel);
             if (fs.existsSync(dest)) {continue;}
             await fs.promises.mkdir(path.dirname(dest), { recursive: true });
             await fs.promises.cp(path.join(source.from, rel), dest, { recursive: true, errorOnExist: false, force: false });
             copied.push(rel);
-            if (copied.length >= MAX_COPIED) {break;}
+            if (copied.length >= max) {break;}
         }
         return copied;
     }
 
     /** The shared bare clone for a URL, cloned on first use and fetched otherwise. */
     private async ensureClone(location: string, parsed: ParsedRepoUrl): Promise<string> {
-        const clone = clonePath(location, parsed.url);
+        const clone = sandboxClonePath(location, parsed.url);
         await this.withCloneLock(clone, async () => {
             const env = await this.networkEnv(parsed);
             if (fs.existsSync(path.join(clone, 'HEAD'))) {
@@ -1554,7 +1357,7 @@ export class SandboxManager {
             // A bare clone maps branches onto local branches; track them as
             // remote-tracking refs instead so fetches never touch sandbox branches.
             await this.git(['config', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*'], clone);
-            await fs.promises.writeFile(path.join(clone, CLONE_KEY_FILE), `${repoKey(parsed)}\n`);
+            await fs.promises.writeFile(path.join(clone, CLONE_KEY_FILE), `${sandboxRepoKeyOf(parsed)}\n`);
             await this.git(['fetch', '--quiet', 'origin'], clone, { network: true, ...(env ? { env } : {}) });
         });
         return clone;
@@ -1572,19 +1375,6 @@ export class SandboxManager {
     }
 }
 
-function realPath(p: string): string {
-    try {
-        return fs.realpathSync.native(p);
-    } catch {
-        return path.resolve(p);
-    }
-}
-
-function isInside(child: string, parent: string): boolean {
-    const rel = path.relative(parent, child);
-    return !rel.startsWith('..') && !path.isAbsolute(rel);
-}
-
 /** A create request's retry key, trimmed (Rust-owned); undefined when absent. */
 function parseRequestId(value: unknown): string | undefined {
     const parsed = sandboxParseRequestId(value);
@@ -1595,83 +1385,17 @@ function parseRequestId(value: unknown): string | undefined {
 /** File in a shared clone that names its repo (`host/owner/repo`), for status. */
 const CLONE_KEY_FILE = 'coc-sandbox-repo';
 
-/**
- * Shared bare clone of a URL under a sandbox location:
- * `<location>/repos/<name>-<8 hex>.git`, a short slug so Windows paths stay
- * short (the hash is of the repo key, so every URL form of one repo shares
- * it). A clone made before slugs, at `<location>/repos/<host>/<path>.git`,
- * is used where it already exists.
- */
-export function clonePath(location: string, url: string): string {
-    const parsed = parseSandboxRepoUrl(url);
-    if (!parsed.ok) {throw new Error(parsed.error);}
-    const segments = [...parsed.value.segments];
-    segments[segments.length - 1] = `${segments[segments.length - 1]}.git`;
-    const legacy = path.join(location, 'repos', parsed.value.host, ...segments);
-    if (fs.existsSync(path.join(legacy, 'HEAD'))) {return legacy;}
-    return path.join(location, 'repos', cloneSlug(parsed.value));
-}
-
 function tryClonePath(location: string, url: string): string | undefined {
     try {
-        return clonePath(location, url);
+        return sandboxClonePath(location, url);
     } catch {
         return undefined;
     }
 }
 
-/** `<location>/warm/<clone slug>.json`: the state of a shared clone's spare checkout. */
-function warmStatePath(location: string, clone: string): string {
-    return path.join(location, WARM_DIR, `${path.basename(clone).replace(/\.git$/, '')}.json`);
-}
-
-function readSpare(file: string): WarmSpare | undefined {
-    try {
-        const value = JSON.parse(fs.readFileSync(file, 'utf-8')) as WarmSpare;
-        return value && typeof value.id === 'string' && typeof value.url === 'string' && typeof value.path === 'string' && typeof value.name === 'string' ? value : undefined;
-    } catch {
-        return undefined;
-    }
-}
-
-/** `<name>-<8 hex>.git` for a repo: lowercased name, safe characters only, at most 40 of them. */
-export function cloneSlug(parsed: ParsedRepoUrl): string {
-    return sandboxCloneSlug(parsed.name, repoKey(parsed));
-}
-
-/** `host/owner/repo` for a parsed URL, lowercased: the key per-repo limits use. */
-export function repoKey(parsed: ParsedRepoUrl): string {
-    return sandboxRepoKey(parsed.host, parsed.segments);
-}
-
-/**
- * Parse `sandboxes.repoLimits`: one `repo = N` per line, where repo is
- * `host/owner/repo` or any URL the sandbox host accepts. Blank lines, `#`
- * comments and lines that do not parse are ignored.
- */
-export function parseRepoLimits(text: string): Map<string, number> {
-    const limits = new Map<string, number>();
-    for (const { target, limit } of sandboxRepoLimits(text)) {
-        const parsed = parseSandboxRepoUrl(/^[a-z][a-z0-9+.-]*:\/\/|^[^/@\s]+@[^:/\s]+:/i.test(target) ? target : `https://${target}`);
-        if (parsed.ok) {limits.set(repoKey(parsed.value), limit);}
-    }
-    return limits;
-}
-
-/** Free bytes on the disk holding `dir` (its nearest existing ancestor). */
-async function diskFreeBytes(dir: string): Promise<number | undefined> {
-    let current = path.resolve(dir);
-    while (!fs.existsSync(current)) {
-        const parent = path.dirname(current);
-        if (parent === current) {return undefined;}
-        current = parent;
-    }
-    const stats = await fs.promises.statfs(current);
-    return Number(stats.bavail) * Number(stats.bsize);
-}
-
-function formatGb(bytes: number): string {
-    return `${(bytes / 1024 ** 3).toFixed(bytes < 1024 ** 3 ? 2 : 1)} GB`;
+/** A record as the cache and prewarm planning read it. */
+function upkeepRecord(record: SandboxInfo): SandboxUpkeepRecord {
+    return { rootPath: record.rootPath, status: record.status, urls: record.repos.map(repo => repo.url), updatedAt: record.updatedAt };
 }
 
 function toAvailableRepo(repo: PlannedRepo): SandboxAvailableRepo {

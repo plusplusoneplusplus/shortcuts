@@ -357,6 +357,18 @@ export type { NativeSandboxPlanAddon, SandboxPlanResult, SandboxPlannedRepo, San
 export { sandboxBuildWorktreeBranch, sandboxMatchesCopyPattern, sandboxSlugifyBranchComponent } from './sandbox-names';
 export type { NativeSandboxNamesAddon } from './sandbox-names';
 export { sandboxParseRepoUrl } from './sandbox-repo-url';
+export {
+    loadNativeSandboxManager, nativeSandboxManagerStatus, parseSandboxRepoLimits, resolveSandboxLocation, sandboxAdmissionError, sandboxCacheToDrop,
+    sandboxCachedRepos, sandboxCheckoutBytes, sandboxClaimSpareFile, sandboxClonePath, sandboxCommonDirIsClone, sandboxCopyCandidates,
+    sandboxCopyErrorMessage, sandboxDiskFreeBytes, sandboxDiskShortfall, sandboxFitsDisk, sandboxGitAuthEnv, sandboxHostLimits, sandboxIdle,
+    sandboxIsInside, sandboxMaxCopied, sandboxParkedExpired, sandboxPrepareRoot, sandboxPrewarmPlan, sandboxReadSpare, sandboxRealPath,
+    sandboxRecordTitle, sandboxRepoKeyOf, sandboxReusableWarmSetup, sandboxSetupOutcome, sandboxSpareCandidates, sandboxSpareRoot,
+    sandboxStatusSummary, sandboxTrashEntries, sandboxWantsAuthHeader, sandboxWarmStatePath, sandboxWorktrees, sandboxWriteSpare,
+} from './sandbox-manager';
+export type {
+    NativeSandboxManagerAddon, SandboxCachedRepo, SandboxPrewarmPlan, SandboxSetupInfo, SandboxSpare, SandboxSpareCandidate, SandboxStatusInput,
+    SandboxStatusSummary, SandboxUpkeepRecord,
+} from './sandbox-manager';
 export type { NativeSandboxRepoUrlAddon, ParsedRepoUrl, SandboxRepoUrlParseResult } from './sandbox-repo-url';
 export {
     loadNativeSandboxLifecycle, nativeSandboxLifecycleStatus, sandboxBaseRefError, sandboxLifecycleRoute, sandboxParseWorktrees, sandboxReleaseAction, sandboxWorktreeHasUncommittedChanges, sandboxWorktreeHoldsWork,

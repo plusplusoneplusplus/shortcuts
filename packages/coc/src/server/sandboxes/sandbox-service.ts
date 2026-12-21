@@ -1,7 +1,7 @@
 import { parseAutoCompactSettings } from '../processes/auto-compact';
 /**
- * Repo sandbox host: CoC's layer over the `coc-sandboxes` package's
- * `SandboxManager`, which makes the worktree sets from repo URLs and owns the
+ * Repo sandbox host: CoC's layer over `SandboxManager` (`sandbox-manager.ts`,
+ * its decisions in coc-native), which makes the worktree sets from repo URLs and owns the
  * clone cache, quotas, disk checks and idle cleanup.
  *
  * Another CoC server asks this one for a sandbox: a set of repo URLs. This
@@ -22,21 +22,17 @@ import { parseAutoCompactSettings } from '../processes/auto-compact';
 import * as fs from 'fs';
 import * as path from 'path';
 import { computeReplyPreview, type AIProcess, type ProcessStore } from '@plusplusoneplusplus/forge';
-import { nativeSandboxCapacityRules } from '@plusplusoneplusplus/coc-native';
+import { sandboxClonePath, sandboxParseRepoUrl, sandboxRepoKeyOf, sandboxWorktreeHoldsWork } from '@plusplusoneplusplus/coc-native';
 import {
     SandboxError,
     SandboxManager,
-    clonePath,
-    holdsWork,
-    parseSandboxRepoUrl,
-    repoKey,
     type GitCredentialSource,
     type MachineLoad,
     type SandboxActivity,
     type SandboxCopySource,
     type SandboxGitRunner,
     type SandboxSetupRunner,
-} from '@plusplusoneplusplus/coc-sandboxes';
+} from './sandbox-manager';
 import type { SandboxApplyResult, SandboxCloseCheck, CreateSandboxPullRequestsRequest, CreateSandboxRequest, SandboxPullRequestResult, SandboxCapabilities, SandboxManagerStatus, SandboxChat, SandboxFirstChat, SandboxFirstChatRequest, SandboxInfo, SandboxOverviewRow, SandboxPullRequest, SandboxPullRequestState, SandboxRepo, SandboxRepoRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { readUsageLimitRetryState, usageLimitWaitAt, isPullRequestSettled, SANDBOX_CLOSED_MESSAGE, readPendingRestartResume } from '@plusplusoneplusplus/coc-native';
 import { DocumentCollection } from '../storage/document-collection';
@@ -55,8 +51,8 @@ import { openAskUserBatchId, openAskUserCount } from '../llm-tools/ask-user-resu
 import { saveSandboxProjectExtensions } from '../workspaces/project-extensions';
 import { parseSandboxPluginSnapshot, saveSandboxPluginSnapshot } from './sandbox-plugins';
 
-export { SandboxError, matchesCopyPattern, parseRepoLimits, repoKey } from '@plusplusoneplusplus/coc-sandboxes';
-export type { SandboxCopySource, SandboxGitRunner, SandboxSetupRunner } from '@plusplusoneplusplus/coc-sandboxes';
+export { SandboxError } from './sandbox-manager';
+export type { SandboxCopySource, SandboxGitRunner, SandboxSetupRunner } from './sandbox-manager';
 
 export interface SandboxServiceOptions {
     dataDir: string;
@@ -225,7 +221,6 @@ export class SandboxService {
             credentials: options.credentials,
             authHosts: ['github.com', 'dev.azure.com'],
             // Admission, preparation slots and the disk reserve, proved in coc-api-core.
-            capacity: nativeSandboxCapacityRules,
             now: options.now,
             ...(options.branchMerged ? { branchMerged: (repo: SandboxRepo, branch: string) => options.branchMerged!(repo.url, branch) } : {}),
             onPrepared: async sandbox => {
@@ -554,7 +549,7 @@ export class SandboxService {
             for (const repo of record.repos) {
                 if (repo.readOnly) {continue;}
                 for (const branch of branches) {
-                    const unpushedCommits = await this.unpushedCommits(repo, clonePath(path.dirname(record.rootPath), repo.url), branch);
+                    const unpushedCommits = await this.unpushedCommits(repo, sandboxClonePath(path.dirname(record.rootPath), repo.url), branch);
                     if (unpushedCommits > 0) {check.repos.push({ name: worktreeLabel(repo, branch === record.branch ? undefined : branch), uncommitted: false, unpushedCommits });}
                 }
             }
@@ -597,7 +592,7 @@ export class SandboxService {
         try {
             for (const repo of record.repos) {
                 if (repo.readOnly || repo.pullRequest?.state === 'merged') {continue;}
-                const cwd = record.status === 'parked' ? clonePath(path.dirname(record.rootPath), repo.url) : repo.path;
+                const cwd = record.status === 'parked' ? sandboxClonePath(path.dirname(record.rootPath), repo.url) : repo.path;
                 const refs: string[] = [];
                 if (record.status === 'parked') {
                     const existing = new Set((await this.manager.git(['for-each-ref', '--format=%(refname)', 'refs/heads/'], cwd)).trim().split(/\r?\n/));
@@ -860,7 +855,7 @@ export class SandboxService {
             // Work in any worktree (not just the main checkout) that is neither pushed and merged nor
             // covered by a settled PR may still become a PR. Unreadable counts as work.
             try {
-                if ((await this.manager.worktreeWork(record, repo)).some(holdsWork)) {return false;}
+                if ((await this.manager.worktreeWork(record, repo)).some(sandboxWorktreeHoldsWork)) {return false;}
             } catch {
                 return false;
             }
@@ -876,10 +871,10 @@ export class SandboxService {
         // The server-wide cap names every sandbox; a per-repo cap only that repo's.
         const serverWide = error.message.startsWith('This server already has');
         const keys = new Set(serverWide ? [] : (requested ?? []).flatMap(repo => {
-            const parsed = repo && typeof repo.url === 'string' ? parseSandboxRepoUrl(repo.url) : undefined;
-            return parsed?.ok ? [repoKey(parsed.value)] : [];
+            const parsed = repo && typeof repo.url === 'string' ? sandboxParseRepoUrl(repo.url) : undefined;
+            return parsed?.ok ? [sandboxRepoKeyOf(parsed.value)] : [];
         }));
-        const keyOf = (url: string) => { const parsed = parseSandboxRepoUrl(url); return parsed.ok ? repoKey(parsed.value) : ''; };
+        const keyOf = (url: string) => { const parsed = sandboxParseRepoUrl(url); return parsed.ok ? sandboxRepoKeyOf(parsed.value) : ''; };
         const holders = this.manager.list().filter(record => record.status !== 'parked'
             && (keys.size === 0 || record.repos.some(repo => keys.has(keyOf(repo.url)))));
         if (holders.length === 0) {return error;}

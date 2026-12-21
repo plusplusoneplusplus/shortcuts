@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as os from 'os';
 import * as path from 'path';
-import { resolveSandboxLocation } from '../src/location';
+import { resolveSandboxLocation } from '../src/sandbox-manager';
 
 describe('resolveSandboxLocation', () => {
     const dataDir = path.join(os.tmpdir(), 'coc-data');

@@ -10,8 +10,8 @@ import * as path from 'path';
 import { execFileSync, spawn } from 'child_process';
 import { once } from 'events';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
-import { SandboxManager, SandboxError, clonePath, readMachineLoad, type SandboxGitRunner } from '../src/manager';
-import { buildWorktreeBranch, baseRefError, slugifyBranchComponent } from '../src/refs';
+import { sandboxBaseRefError as baseRefError, sandboxBuildWorktreeBranch as buildWorktreeBranch, sandboxClonePath as clonePath, sandboxSlugifyBranchComponent as slugifyBranchComponent } from '@plusplusoneplusplus/coc-native';
+import { SandboxManager, SandboxError, readMachineLoad, type SandboxGitRunner } from '../../../../src/server/sandboxes/sandbox-manager';
 
 const URL_APP = 'https://git.example.test/acme/app.git';
 const URL_LIB = 'https://git.example.test/acme/lib.git';
