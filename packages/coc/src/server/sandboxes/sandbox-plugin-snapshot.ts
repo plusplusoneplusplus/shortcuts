@@ -4,6 +4,7 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { SandboxPluginFile, SandboxPluginSnapshot } from '@plusplusoneplusplus/coc-shared/coc';
 import { resolveSkillConfig, type SkillFolderOptions } from '../executors/skill-config-resolver';
 import { getPluginService, GLOBAL_SKILLS_PLUGIN_ID, PluginService } from '../plugins';
+import { inspectGlobalSkill } from '../skills/skill-handler';
 import { parseSandboxPluginSnapshot, SANDBOX_PLUGIN_SNAPSHOT_MAX_BYTES } from './sandbox-plugins';
 
 /** Snapshot enabled plugins and Global skills in their source order. */
@@ -17,7 +18,11 @@ export async function pluginSnapshotForSandbox(
     const context = { projectId };
     const globalEnabled = PluginService.isEnabled(state, GLOBAL_SKILLS_PLUGIN_ID, context);
     let bytes = 0;
-    async function filesIn(root: string): Promise<SandboxPluginFile[]> {
+    function forwardingError(root: string, error: unknown, skillName?: string): Error {
+        const link = skillName ? ` See skill: #skills/installed/${encodeURIComponent(skillName)}` : '';
+        return new Error(`Cannot forward skill or plugin files from "${root}": ${error instanceof Error ? error.message : String(error)}. Make the files available locally or disable the skill or plugin; no remote sandbox was started.${link}`);
+    }
+    async function filesIn(root: string, skillName?: string): Promise<SandboxPluginFile[]> {
         const files: SandboxPluginFile[] = [];
         async function walk(dir: string, prefix: string): Promise<void> {
             const entries = await fs.readdir(dir, { withFileTypes: true });
@@ -47,9 +52,14 @@ export async function pluginSnapshotForSandbox(
             }
         }
         try {
+            if (skillName) {
+                const skill = await inspectGlobalSkill(path.dirname(root), path.basename(root));
+                if (!skill) throw new Error('SKILL.md is missing');
+                if (skill.readError) throw new Error(skill.readError);
+            }
             await walk(root, '');
         } catch (error) {
-            throw new Error(`Cannot forward skill or plugin files from "${root}": ${error instanceof Error ? error.message : String(error)}. Make the files available locally or disable the skill or plugin; no remote sandbox was started.`);
+            throw forwardingError(root, error, skillName);
         }
         return files;
     }
@@ -61,7 +71,8 @@ export async function pluginSnapshotForSandbox(
             return (await fs.stat(file)).isFile();
         } catch (error) {
             if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
-            throw error;
+            const root = path.dirname(file);
+            throw forwardingError(root, error, path.basename(root));
         }
     }
     const globalConfig = await resolveSkillConfig(store, dataDir, undefined, undefined, { ...folders, strict: true });
@@ -72,7 +83,7 @@ export async function pluginSnapshotForSandbox(
             if (isSkill) {
                 const name = path.basename(root);
                 if (!seen.has(name) && !disabled.has(name)) {
-                    globalSkills.push({ name, files: await filesIn(root) });
+                    globalSkills.push({ name, files: await filesIn(root, name) });
                     seen.add(name);
                 }
                 continue;
@@ -83,7 +94,7 @@ export async function pluginSnapshotForSandbox(
                 const skillRoot = path.join(root, entry.name);
                 const present = await isSkillFile(path.join(skillRoot, 'SKILL.md'));
                 if (!present) continue;
-                globalSkills.push({ name: entry.name, files: await filesIn(skillRoot) });
+                globalSkills.push({ name: entry.name, files: await filesIn(skillRoot, entry.name) });
                 seen.add(entry.name);
             }
         }

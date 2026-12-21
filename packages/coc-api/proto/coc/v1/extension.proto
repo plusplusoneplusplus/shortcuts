@@ -319,6 +319,8 @@ message Extension {
 
   // Agent providers (name = label; enabled = turned on in the server's settings).
   AgentProvider agent_provider = 51;
+  // Skills: why SKILL.md cannot be read, empty when available.
+  string skill_read_error = 52;
 }
 
 message LlmToolParam {

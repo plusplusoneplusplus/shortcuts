@@ -395,6 +395,12 @@ function unsentThreadDraft(current: ThreadDraft, sent: ThreadDraft): ThreadDraft
 }
 
 /** Composer for a project that runs its chats remotely: sends the first message to the remote's new sandbox. */
+function SkillErrorLink({ message }: { message: string }) {
+    const match = /#skills\/installed\/[A-Za-z0-9%_.!~*'()-]+/.exec(message);
+    if (!match) return <>{message}</>;
+    return <>{message.slice(0, match.index)}<a className="underline" href={match[0]}>Open skill</a>{message.slice(match.index + match[0].length)}</>;
+}
+
 export function RemoteComposer({ project, serverId, serverLabel, onStarted, draft, onDraftChange, className, pending, externalError, onBusyChange, onLateResult }: {
     project: ShellProject; serverId?: string; serverLabel: string; onStarted?: (chat: SandboxThread) => void;
     /** A closed dialog keeps its text and attachments. */
@@ -426,6 +432,7 @@ export function RemoteComposer({ project, serverId, serverLabel, onStarted, draf
     const [mode, setMode] = useState<'ask' | 'autopilot'>('autopilot');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const startError = error ?? externalError;
     const send = async () => {
         const text = content.trim();
         if (!text || busy || pending) return;
@@ -485,7 +492,7 @@ export function RemoteComposer({ project, serverId, serverLabel, onStarted, draf
                     {busy || pending ? 'Starting…' : 'Send'}
                 </button>
             </div>
-            {(error ?? externalError) && <div role="alert" className="text-[12px] text-[#dc2626]">{error ?? externalError}</div>}
+            {startError && <div role="alert" className="text-[12px] text-[#dc2626]"><SkillErrorLink message={startError} /></div>}
             {attachmentError && <div role="alert" className="text-[12px] text-[#dc2626]">{attachmentError}</div>}
         </div>
     );
@@ -994,7 +1001,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
                     </div>
                 )}
             {owned && chat.state === SandboxThreadState.STARTED && chat.online && reachable && chat.sandboxState === SandboxState.PARKED && <RestoreSandbox chat={chat} onChanged={reload} />}
-            {note && <div role="status" data-testid="projects-remote-note" className="flex-none border-b border-[#e0e0e0] bg-[#f7f7f7] px-4 py-1.5 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:bg-[#1f1f1f] dark:text-[#a0a0a0]">{note}</div>}
+            {note && <div role="status" data-testid="projects-remote-note" className="flex-none border-b border-[#e0e0e0] bg-[#f7f7f7] px-4 py-1.5 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:bg-[#1f1f1f] dark:text-[#a0a0a0]"><SkillErrorLink message={note} /></div>}
             {owned && chat.chatLost && !chat.brief && chat.title && (
                 <details data-testid="projects-remote-lost-brief" className="flex-none border-b border-[#e0e0e0] px-4 py-1.5 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:text-[#a0a0a0]">
                     <summary className="cursor-pointer">Thread title</summary>

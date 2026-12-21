@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 vi.unmock('../../../../src/react/api/rpc');
 import type { CocClient } from '../../../../src/react/api/coc-client';
-import { installSkills, listSkills, readSkillFile, scanSkills, setGlobalSkillEnabled, setGlobalSkillSettings, setSkillSettings } from '../../../../src/react/features/skills/skillExtensions';
+import { installSkills, listGlobalSkills, listSkills, readSkillFile, scanSkills, setGlobalSkillEnabled, setGlobalSkillSettings, setSkillSettings } from '../../../../src/react/features/skills/skillExtensions';
 
 const connectResponse = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
 
@@ -19,6 +19,18 @@ const skill = (name: string, extra: Record<string, unknown> = {}) => ({
 });
 
 describe('skills over ExtensionService', () => {
+    it('keeps global skill read errors and the source path', async () => {
+        const fetchMock = vi.fn().mockImplementation(async () => connectResponse({
+            extensions: [skill('offline', {
+                origin: 'SKILL_ORIGIN_GLOBAL_EXTRA_FOLDER', source: 'global-extra-folder',
+                path: '/extra', skillReadError: 'EIO',
+            })],
+        }));
+        const skills = await listGlobalSkills(clientAt('', fetchMock));
+        expect(bodyOf(fetchMock)).toEqual({ kinds: ['EXTENSION_KIND_SKILL'], globalSkillSources: true });
+        expect(skills).toEqual([expect.objectContaining({ name: 'offline', folderPath: '/extra', readError: 'EIO' })]);
+    });
+
     it("lists a repo's installed skills as SkillInfo on the client's own server", async () => {
         const fetchMock = vi.fn().mockImplementation(async () => connectResponse({
             extensions: [skill('impl', { description: 'Implement', references: ['api.md'] }), skill('gone', { installed: false, globalSetting: 'EXTENSION_SETTING_OFF' })],

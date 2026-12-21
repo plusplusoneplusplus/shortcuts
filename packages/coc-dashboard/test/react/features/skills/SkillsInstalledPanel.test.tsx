@@ -90,6 +90,17 @@ describe('SkillsInstalledPanel', () => {
         });
     });
 
+    it('focuses the skill named by a deep link', async () => {
+        window.location.hash = '#skills/installed/cloud-skill';
+        mockFetchApi
+            .mockResolvedValueOnce({ skills: [makeSkill('cloud-skill', { readError: 'EIO', folderPath: '/skills' })] })
+            .mockResolvedValueOnce({ globalDisabledSkills: [] });
+        render(<SkillsInstalledPanel />);
+        const item = await screen.findByTestId('skills-installed-item-cloud-skill');
+        await waitFor(() => expect(document.activeElement).toBe(item));
+        window.location.hash = '';
+    });
+
     it('shows skill description when present', async () => {
         mockFetchApi
             .mockResolvedValueOnce({ skills: [makeSkill('my-skill', { description: 'Does things' })] })

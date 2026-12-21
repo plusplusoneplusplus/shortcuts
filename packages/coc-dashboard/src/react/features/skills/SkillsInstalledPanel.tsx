@@ -47,6 +47,14 @@ export function SkillsInstalledPanel() {
         loadConfig();
     }, [loadSkills, loadConfig]);
 
+    useEffect(() => {
+        const [view, tab, skill] = location.hash.slice(1).split('/');
+        if (view !== 'skills' || tab !== 'installed' || !skill || loading) return;
+        const item = document.getElementById(`global-skill-${skill}`);
+        item?.scrollIntoView?.({ block: 'center' });
+        item?.focus();
+    }, [loading, skills]);
+
     const handleExpandSkill = useCallback((name: string) => {
         if (expandedSkill === name) {
             setExpandedSkill(null);

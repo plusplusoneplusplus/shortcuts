@@ -85,6 +85,10 @@ fn write_skill(out: &mut String, skill: &SkillEntry) {
     if let Some(parsed) = &skill.parsed {
         write_parsed_fields(out, parsed);
     }
+    if let Some(error) = &skill.read_error {
+        write_key(out, "readError");
+        write_str(out, error);
+    }
     write_key(out, "references");
     write_array(out, &skill.references, |out, name| write_str(out, name));
     write_key(out, "scripts");

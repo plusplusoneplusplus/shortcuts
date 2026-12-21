@@ -214,6 +214,12 @@ describe('RemoteComposer', () => {
         expect(await screen.findByRole('alert')).toHaveTextContent('These repos have no URL: notes');
     });
 
+    it('links a skill forwarding failure to the skill', () => {
+        render(<RemoteComposer project={project} serverLabel="Build box"
+            externalError="Cannot forward skill: EIO. See skill: #skills/installed/google-flights" />);
+        expect(screen.getByRole('link', { name: 'Open skill' })).toHaveAttribute('href', '#skills/installed/google-flights');
+    });
+
     it('sends a picked image as bytes with the first message', async () => {
         sandboxRpc.createSandboxThread.mockResolvedValue({ thread: chat() });
         render(<RemoteComposer project={project} serverLabel="Build box" />);

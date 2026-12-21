@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as http from 'http';
 import * as os from 'os';
@@ -14,6 +14,24 @@ import { createSkillOps } from '../../../src/server/skills/skill-ops';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { enabledSandboxPlugins, saveSandboxPluginSnapshot } from '../../../src/server/sandboxes/sandbox-plugins';
 import { resetPluginServicesForTests } from '../../../src/server/plugins';
+
+const unavailableSkill = vi.hoisted(() => ({
+    dir: '', error: '', reads: 0, finish: undefined as (() => void) | undefined,
+}));
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
+    return {
+        ...actual,
+        readSkillDirectory: (dir: string, name: string) => {
+            if (dir !== unavailableSkill.dir) return actual.readSkillDirectory(dir, name);
+            unavailableSkill.reads++;
+            if (unavailableSkill.error === 'timeout') {
+                return new Promise<null>(resolve => { unavailableSkill.finish = () => resolve(null); });
+            }
+            return Promise.resolve({ name, readError: unavailableSkill.error, references: [], scripts: [] });
+        },
+    };
+});
 
 describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
     let dataDir: string;
@@ -51,6 +69,11 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
     });
 
     afterEach(async () => {
+        unavailableSkill.finish?.();
+        unavailableSkill.finish = undefined;
+        unavailableSkill.dir = '';
+        unavailableSkill.error = '';
+        unavailableSkill.reads = 0;
         server.closeAllConnections();
         await new Promise(resolve => server.close(resolve));
         resetPluginServicesForTests();
@@ -139,6 +162,41 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
         const disabled = (await rpc.listExtensions(request)).extensions.find(s => s.name === 'shared');
         expect(disabled).toMatchObject({ installed: true, enabled: false, globalSetting: ExtensionSetting.OFF, path: extra });
         expect((await rpc.getExtension({ id: 'skill:shared' })).extension?.body).toContain('Instructions');
+    });
+
+    it.each(['EIO', 'ETIMEDOUT', 'dataless placeholder', 'timeout'])('lists an unavailable extra skill with its folder (%s)', async error => {
+        unifiedSkills = true;
+        const extra = path.join(dataDir, 'extra');
+        const skill = path.join(extra, 'offline');
+        fs.mkdirSync(skill, { recursive: true });
+        fs.writeFileSync(path.join(skill, 'SKILL.md'), 'local fixture');
+        unavailableSkill.dir = skill;
+        unavailableSkill.error = error;
+        const request = { kinds: [ExtensionKind.SKILL], globalSkillSources: true };
+        const result = await rpc.listExtensions(request);
+        expect(result.extensions.find(s => s.name === 'offline')).toMatchObject({
+            origin: SkillOrigin.GLOBAL_EXTRA_FOLDER, path: extra, enabled: true, installed: true,
+            skillReadError: error === 'timeout' ? 'ETIMEDOUT' : error,
+        });
+        expect(fs.readFileSync(path.join(skill, 'SKILL.md'), 'utf8')).toBe('local fixture');
+        expect(fs.existsSync(path.join(dataDir, 'preferences.json'))).toBe(false);
+        if (error === 'timeout') {
+            await rpc.listExtensions(request);
+            expect(unavailableSkill.reads).toBe(1);
+        }
+    });
+
+    it('reports the containing folder when an extra source is itself a skill', async () => {
+        unifiedSkills = true;
+        const skill = path.join(dataDir, 'extra');
+        fs.mkdirSync(skill, { recursive: true });
+        fs.writeFileSync(path.join(skill, 'SKILL.md'), 'fixture');
+        unavailableSkill.dir = skill;
+        unavailableSkill.error = 'EIO';
+        const result = await rpc.listExtensions({ kinds: [ExtensionKind.SKILL], globalSkillSources: true });
+        expect(result.extensions.find(s => s.name === 'extra')).toMatchObject({
+            origin: SkillOrigin.GLOBAL_EXTRA_FOLDER, path: dataDir, skillReadError: 'EIO',
+        });
     });
 
     it('adds a marketplace, browses, installs, sets scope settings, updates and removes', async () => {

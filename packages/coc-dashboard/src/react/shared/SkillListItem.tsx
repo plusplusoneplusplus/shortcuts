@@ -43,6 +43,8 @@ export function SkillListItem({
 
     return (
         <li
+            id={testIdPrefix === 'skills-installed' ? `global-skill-${encodeURIComponent(skill.name)}` : undefined}
+            tabIndex={testIdPrefix === 'skills-installed' ? -1 : undefined}
             className={`skill-item flex flex-col rounded border border-[#e0e0e0] dark:border-[#3c3c3c] hover:border-[#5b4bdb]/40 group${!isEnabled ? ' opacity-60' : ''}`}
             data-testid={`${testIdPrefix}-item-${skill.name}`}
         >
@@ -68,6 +70,11 @@ export function SkillListItem({
                     </div>
                     {skill.description && (
                         <div className="text-xs text-[#616161] dark:text-[#999999] mt-0.5 truncate">{skill.description}</div>
+                    )}
+                    {skill.readError && (
+                        <div className="text-xs text-red-600 dark:text-red-400 mt-1" role="status">
+                            Unavailable: files can&apos;t be read ({skill.readError}){skill.folderPath && ` — ${skill.folderPath}`}
+                        </div>
                     )}
                 </div>
                 <div className="flex-shrink-0 flex items-center gap-2" onClick={e => e.stopPropagation()}>

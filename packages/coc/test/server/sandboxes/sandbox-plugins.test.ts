@@ -14,13 +14,34 @@ import { parseSandboxPluginSnapshot, sandboxPlugins, saveSandboxPluginSnapshot, 
 import { createSandboxRequestJson, createSandboxRequestMessage } from '../../../src/server/sandboxes/sandbox-messages';
 import { fakeGitHub, makeTarball, sha } from '../plugins/fake-github';
 
-const unavailable = vi.hoisted(() => ({ path: '' }));
+const unavailable = vi.hoisted(() => ({ path: '', reads: 0, probeError: '', statError: false }));
+vi.mock('../../../src/server/skills/skill-handler', async importOriginal => {
+    const actual = await importOriginal<typeof import('../../../src/server/skills/skill-handler')>();
+    return {
+        ...actual,
+        inspectGlobalSkill: (folder: string, name: string) => {
+            if (path.join(folder, name, 'SKILL.md') === unavailable.path && unavailable.probeError) {
+                return Promise.resolve({ name, readError: unavailable.probeError });
+            }
+            return actual.inspectGlobalSkill(folder, name);
+        },
+    };
+});
 vi.mock('fs/promises', async importOriginal => {
     const actual = await importOriginal<typeof import('fs/promises')>();
     return {
         ...actual,
+        stat: (file: Parameters<typeof actual.stat>[0], options?: Parameters<typeof actual.stat>[1]) => {
+            if (file === unavailable.path && unavailable.statError) {
+                return Promise.reject(Object.assign(new Error('EIO'), { code: 'EIO' }));
+            }
+            return actual.stat(file, options);
+        },
         readFile: (file: Parameters<typeof actual.readFile>[0], options?: Parameters<typeof actual.readFile>[1]) => {
-            if (file === unavailable.path) return Promise.reject(Object.assign(new Error('ETIMEDOUT: connection timed out, read'), { code: 'ETIMEDOUT' }));
+            if (file === unavailable.path) {
+                unavailable.reads++;
+                return Promise.reject(Object.assign(new Error('ETIMEDOUT: connection timed out, read'), { code: 'ETIMEDOUT' }));
+            }
             return actual.readFile(file, options);
         },
     };
@@ -43,6 +64,9 @@ describe('remote sandbox plugins', () => {
     });
     afterEach(() => {
         unavailable.path = '';
+        unavailable.reads = 0;
+        unavailable.probeError = '';
+        unavailable.statError = false;
         vi.restoreAllMocks();
         resetPluginServicesForTests();
         fs.rmSync(tmp, { recursive: true, force: true });
@@ -136,10 +160,33 @@ describe('remote sandbox plugins', () => {
         const snapshot = () => pluginSnapshotForSandbox(store, source, 'project', { autoDetectDefaultFolders: false });
 
         await expect(snapshot()).rejects.toThrow(`Cannot forward skill or plugin files from "${path.dirname(skill)}": ETIMEDOUT`);
+        await expect(snapshot()).rejects.toThrow('#skills/installed/offline');
         write(path.join(source, 'preferences.json'), JSON.stringify({ globalDisabledSkills: ['offline'] }));
         const result = await snapshot();
         expect(result.globalDisabledSkills).toContain('offline');
         expect(result.globalSkills.some(item => item.name === 'offline')).toBe(false);
+    });
+
+    it('does not read a dataless SKILL.md while preparing a sandbox', async () => {
+        const skill = path.join(source, 'skills', 'offline', 'SKILL.md');
+        write(skill, 'fixture');
+        unavailable.path = skill;
+        unavailable.probeError = 'dataless placeholder';
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+        await expect(pluginSnapshotForSandbox(store, source, 'project', { autoDetectDefaultFolders: false }))
+            .rejects.toThrow('dataless placeholder');
+        expect(unavailable.reads).toBe(0);
+    });
+
+    it('links to the skill when checking SKILL.md fails', async () => {
+        const skill = path.join(source, 'skills', 'offline', 'SKILL.md');
+        write(skill, 'fixture');
+        unavailable.path = skill;
+        unavailable.statError = true;
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+        await expect(pluginSnapshotForSandbox(store, source, 'project', { autoDetectDefaultFolders: false }))
+            .rejects.toThrow(/EIO.*#skills\/installed\/offline/);
+        expect(unavailable.reads).toBe(0);
     });
 
     it('installs a marketplace plugin at its pinned commit, only once, in the sandbox', async () => {

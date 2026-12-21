@@ -20,11 +20,11 @@ pub const SKILL_FILE: &str = "SKILL.md";
 pub struct SkillEntry {
     /// The directory name, decoded as Node decodes it (lossy UTF-8).
     pub name: String,
-    /// `None` for an empty or unreadable `SKILL.md`: the TypeScript then set
-    /// no fields at all.
+    /// `None` for an empty or unreadable `SKILL.md`.
     pub parsed: Option<ParsedSkillMd>,
     pub references: Vec<String>,
     pub scripts: Vec<String>,
+    pub read_error: Option<String>,
 }
 
 #[cfg(windows)]
@@ -85,18 +85,77 @@ fn build_skill(skill_dir: &Path, name: String, content: JsText) -> SkillEntry {
         parsed: (!content.is_empty()).then(|| parse_skill_md(&content)),
         references: list_directory_files(&skill_dir.join("references")),
         scripts: list_directory_files(&skill_dir.join("scripts")),
+        read_error: None,
     }
+}
+
+#[cfg(target_os = "macos")]
+fn is_dataless(metadata: &fs::Metadata) -> bool {
+    use std::os::macos::fs::MetadataExt;
+    mac_dataless_flags(metadata.st_flags())
+}
+
+#[cfg(target_os = "macos")]
+fn mac_dataless_flags(flags: u32) -> bool {
+    const SF_DATALESS: u32 = 0x40000000;
+    flags & SF_DATALESS != 0
+}
+
+#[cfg(windows)]
+fn is_dataless(metadata: &fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    windows_dataless_flags(metadata.file_attributes())
+}
+
+#[cfg(windows)]
+fn windows_dataless_flags(flags: u32) -> bool {
+    const FILE_ATTRIBUTE_OFFLINE: u32 = 0x1000;
+    const FILE_ATTRIBUTE_RECALL_ON_OPEN: u32 = 0x40000;
+    const FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: u32 = 0x400000;
+    flags & (FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_OPEN | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS)
+        != 0
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+fn is_dataless(_metadata: &fs::Metadata) -> bool {
+    false
+}
+
+fn read_error(error: &std::io::Error) -> String {
+    #[cfg(unix)]
+    if error.raw_os_error() == Some(libc::EIO) {
+        return "EIO".to_owned();
+    }
+    match error.kind() {
+        ErrorKind::TimedOut => "ETIMEDOUT".to_owned(),
+        _ => error.to_string(),
+    }
+}
+
+fn read_unless_dataless(
+    dataless: bool,
+    read: impl FnOnce() -> std::io::Result<Vec<u8>>,
+) -> std::io::Result<Vec<u8>> {
+    if dataless {
+        return Err(std::io::Error::other("dataless placeholder"));
+    }
+    read()
 }
 
 /// One entry of [`read_skill_folder`]: `None` when `SKILL.md` does not exist;
 /// a `SKILL.md` that exists but cannot be read gives a skill without details.
 fn read_folder_skill(skill_dir: &Path, name: String) -> Option<SkillEntry> {
-    let content = match fs::read(skill_dir.join(SKILL_FILE)) {
-        Ok(bytes) => decode_utf8(&bytes),
-        Err(error) if error.kind() == ErrorKind::NotFound => return None,
-        Err(_) => JsText::new(),
+    let file = skill_dir.join(SKILL_FILE);
+    let result = fs::metadata(&file)
+        .and_then(|metadata| read_unless_dataless(is_dataless(&metadata), || fs::read(&file)));
+    let (content, error) = match result {
+        Ok(bytes) => (decode_utf8(&bytes), None),
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => return None,
+        Err(error) => (JsText::new(), Some(read_error(&error))),
     };
-    Some(build_skill(skill_dir, name, content))
+    let mut skill = build_skill(skill_dir, name, content);
+    skill.read_error = error;
+    Some(skill)
 }
 
 /// `readInstalledSkills(installPath)`: every directory directly under
@@ -114,12 +173,42 @@ pub fn read_skill_folder(install_path: &Path) -> Vec<SkillEntry> {
         .collect()
 }
 
-/// `getSkillDetail(installPath, name)` with the join done by the caller:
-/// `None` unless `<skill_dir>/SKILL.md` `stat`s (`fs.existsSync`); a
-/// `SKILL.md` that cannot be read gives a skill without details.
+/// One skill, or `None` when its `SKILL.md` does not exist.
 pub fn read_skill_directory(skill_dir: &Path, name: &str) -> Option<SkillEntry> {
-    let skill_file = skill_dir.join(SKILL_FILE);
-    fs::metadata(&skill_file).ok()?;
-    let content = fs::read(&skill_file).map(|bytes| decode_utf8(&bytes)).unwrap_or_default();
-    Some(build_skill(skill_dir, name.to_owned(), content))
+    read_folder_skill(skill_dir, name.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dataless_files_are_not_read() {
+        let error = read_unless_dataless(true, || panic!("placeholder was read")).unwrap_err();
+        assert_eq!(read_error(&error), "dataless placeholder");
+        assert_eq!(read_unless_dataless(false, || Ok(b"local".to_vec())).unwrap(), b"local");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_placeholder_flag_is_detected() {
+        assert!(mac_dataless_flags(0x40000000));
+        assert!(!mac_dataless_flags(0));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_placeholder_flags_are_detected() {
+        for flag in [0x1000, 0x40000, 0x400000] {
+            assert!(windows_dataless_flags(flag));
+        }
+        assert!(!windows_dataless_flags(0));
+    }
+
+    #[test]
+    fn timeout_and_io_errors_are_reported() {
+        assert_eq!(read_error(&std::io::Error::from(ErrorKind::TimedOut)), "ETIMEDOUT");
+        #[cfg(unix)]
+        assert_eq!(read_error(&std::io::Error::from_raw_os_error(libc::EIO)), "EIO");
+    }
 }

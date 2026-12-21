@@ -53,6 +53,13 @@ describe('SkillListItem (shared)', () => {
         expect(screen.getByText('A test skill')).toBeTruthy();
     });
 
+    it('shows a read error and source folder without changing enablement', () => {
+        renderItem({ skill: { name: 'offline', folderPath: '/skills', readError: 'ETIMEDOUT' } });
+        expect(screen.getByRole('status').textContent).toContain("Unavailable: files can't be read (ETIMEDOUT)");
+        expect(screen.getByRole('status').textContent).toContain('/skills');
+        expect((screen.getByTestId('skill-toggle-offline') as HTMLInputElement).checked).toBe(true);
+    });
+
     it('does not show description when absent', () => {
         renderItem({ skill: { name: 'no-desc' } });
         expect(screen.queryByText('A test skill')).toBeNull();

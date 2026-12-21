@@ -74,6 +74,7 @@ export function skillInfo(x: Extension, detail = false): SkillInfo {
     const info: SkillInfo = {
         name: x.name,
         description: str(x.description),
+        readError: str(x.skillReadError),
         version: str(x.version),
         variables: some(x.variables),
         output: some(x.output),

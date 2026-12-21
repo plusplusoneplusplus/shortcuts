@@ -32,6 +32,7 @@ export interface NativeParsedSkillMd {
 /** One skill directory. */
 export interface NativeSkillEntry extends NativeParsedSkillMd {
     name: string;
+    readError?: string;
     /** File names in `references/` (links to files included), sorted by UTF-16 code units. */
     references: string[];
     /** File names in `scripts/`, sorted the same way. */
@@ -91,7 +92,7 @@ export function nativeSkillsStatus(): NativeAddonStatus {
 /**
  * Every skill directory directly under `installPath`: a real directory (not a
  * link) holding a `SKILL.md`, in readdir order. A missing or unreadable folder
- * lists nothing; an unreadable `SKILL.md` lists the skill with no fields.
+ * lists nothing; an unreadable `SKILL.md` lists the skill with `readError`.
  */
 export async function readSkillFolder(installPath: string): Promise<NativeSkillEntry[]> {
     return JSON.parse(await loadNativeSkills().readSkillFolder(installPath)) as NativeSkillEntry[];
