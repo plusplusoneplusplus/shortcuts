@@ -16,8 +16,9 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-vi.mock('../../src/sdk-esm-loader', () => ({
-    dynamicImportModule: vi.fn(),
+vi.mock('../../src/claude-cli/runtime', async importOriginal => ({
+    ...await importOriginal<typeof import('../../src/claude-cli/runtime')>(),
+    loadClaudeRuntime: vi.fn(),
 }));
 
 import {
@@ -25,10 +26,10 @@ import {
     applyClaudeTaskInflight,
     type ClaudeTaskSystemMessage,
 } from '../../src/claude-sdk-service';
-import { dynamicImportModule } from '../../src/sdk-esm-loader';
+import { loadClaudeRuntime } from '../../src/claude-cli/runtime';
 import { resetSDKLogger } from '../../src/logger';
 
-const mockDynamicImport = vi.mocked(dynamicImportModule);
+const mockDynamicImport = vi.mocked(loadClaudeRuntime);
 
 /** Flush pending microtasks (real timers). */
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));

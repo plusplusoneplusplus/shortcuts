@@ -49,7 +49,24 @@ import type { IAccountQuotaResult, IAccountQuotaSnapshot } from './copilot-sdk-s
 import type { ToolCall } from './tool-call';
 import type { ClaudeImageSource, ClaudeImageSkip } from './image-converter';
 import { sdkServiceRegistry, CLAUDE_PROVIDER } from './sdk-service-registry';
-import { dynamicImportModule } from './sdk-esm-loader';
+import {
+    CLAUDE_AGENT_SDK_PACKAGE,
+    resolveClaudeCodeBinary,
+    type ClaudeAccountInfo,
+    type ClaudeCanUseTool,
+    type ClaudeHookCallback,
+    type ClaudeMcpServerConfig,
+    type ClaudePermissionMode,
+    type ClaudeQueryOptions,
+} from './claude-cli/query';
+import {
+    ClaudeCodeNotInstalledError,
+    loadClaudeRuntime,
+    type ClaudeForkSessionFn,
+    type ClaudeGetSessionMessagesFn,
+} from './claude-cli/runtime';
+
+export type { ClaudeAccountInfo } from './claude-cli/query';
 import { preferUnpackedPath } from './asar-path';
 import { getSDKLogger } from './logger';
 import { type MidTurnTokenUsage } from './mid-turn-usage';
@@ -382,7 +399,6 @@ interface ClaudeBackgroundTaskEntry {
 }
 
 type ClaudeSDKMessage = ClaudeAssistantMessage | ClaudeUserMessage | ClaudeResultMessage | ClaudeSystemMessage | ClaudeRateLimitEvent | ClaudeSessionStateChangedMessage | ClaudeTaskStartedMessage | ClaudeTaskNotificationMessage | ClaudeTaskUpdatedMessage | ClaudeCompactBoundaryMessage | ClaudePermissionDeniedMessage | Record<string, unknown>;
-type ClaudePermissionMode = 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan' | 'dontAsk' | 'auto';
 
 /**
  * Tools auto-approved in ask/read-only mode. Under `acceptEdits` the SDK only
@@ -399,139 +415,8 @@ type ClaudePermissionMode = 'default' | 'acceptEdits' | 'bypassPermissions' | 'p
 const ASK_MODE_AUTO_APPROVED_TOOLS = ['Bash', 'WebFetch', 'WebSearch'] as const;
 
 /**
- * MCP server config accepted by Claude Code's `query({ options: { mcpServers } })`.
- * Mirrors the published `McpStdioServerConfig | McpHttpServerConfig | McpSSEServerConfig`
- * union (the in-process SDK-server variant is not used here — CoC tools are
- * exposed through the stdio bridge so they round-trip raw JSON Schema).
- */
-type ClaudeMcpServerConfig =
-    | { type?: 'stdio'; command: string; args?: string[]; env?: Record<string, string>; alwaysLoad?: boolean }
-    | { type: 'http'; url: string; headers?: Record<string, string>; alwaysLoad?: boolean; timeout?: number }
-    | { type: 'sse'; url: string; headers?: Record<string, string> };
-
-/**
- * Minimal shape of a Claude Code lifecycle hook callback. The return type is a
- * permissive object (e.g. `{ continue: false }` to end the turn). Mirrors the SDK's
- * `HookCallback` / `HookCallbackMatcher`.
- */
-type ClaudeHookCallback = (input: unknown, toolUseId?: string, options?: unknown) => Promise<Record<string, unknown>>;
-interface ClaudeHookCallbackMatcher {
-    matcher?: string;
-    hooks: ClaudeHookCallback[];
-}
-
-interface ClaudeQueryOptions {
-    prompt: string | AsyncIterable<ClaudeStreamingUserMessage>;
-    abortController?: AbortController;
-    options?: {
-        cwd?: string;
-        /**
-         * Called with the spawned `claude` CLI's PID (SDK runtime option; the
-         * pinned SDK calls it from its local spawn). Used to end the CLI's
-         * whole process tree on Stop.
-         */
-        onProcessSpawned?: (pid: number) => void;
-        model?: string;
-        /**
-         * Reasoning-effort level guiding how much thinking Claude applies.
-         * Mirrors the SDK's `EffortLevel`; the SDK silently downgrades a level
-         * the selected model does not support. (`'max'` is accepted by the SDK
-         * but not yet surfaced by CoC.)
-         */
-        effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-        /** Extra absolute directories Claude may access beyond `cwd`. */
-        additionalDirectories?: string[];
-        sandbox?: {
-            enabled?: boolean;
-            failIfUnavailable?: boolean;
-            allowUnsandboxedCommands?: boolean;
-            filesystem?: {
-                allowWrite?: string[];
-                denyWrite?: string[];
-            };
-        };
-        /**
-         * Unified system-prompt option (claude-agent-sdk >= 0.1). A plain
-         * string fully replaces the system prompt; the preset object keeps
-         * Claude Code's default prompt with CoC instructions appended.
-         * Omitting the field runs with an empty system prompt.
-         */
-        systemPrompt?: string | string[] | { type: 'preset'; preset: 'claude_code'; append?: string };
-        permissionMode?: ClaudePermissionMode;
-        allowDangerouslySkipPermissions?: boolean;
-        /** Tool names auto-allowed without a permission prompt (CoC bridge tools). */
-        allowedTools?: string[];
-        /** Built-in tool names the model is blocked from calling (e.g. native AskUserQuestion CoC supersedes). */
-        disallowedTools?: string[];
-        /** MCP servers to expose to the Claude Code session (CoC LLM-tool bridge + caller servers). */
-        mcpServers?: Record<string, ClaudeMcpServerConfig>;
-        /** Resume a persisted Claude Code transcript session. */
-        resume?: string;
-        /** Use a stable UUID for a newly-created Claude Code transcript session. */
-        sessionId?: string;
-        /**
-         * Absolute path to the Claude Code native binary. Set in packaged
-         * desktop builds so the SDK spawns the unpacked binary instead of its
-         * own `require.resolve` result, which points inside `app.asar` and
-         * fails to spawn (`ENOTDIR`).
-         */
-        pathToClaudeCodeExecutable?: string;
-        /**
-         * Lifecycle hooks keyed by event name. Chat turns register
-         * `PostToolUse` ({@link stopAfterClaudeFollowUps}); compaction registers
-         * `PostCompact` to capture the summary generated during a `/compact`
-         * turn — see {@link ClaudeSDKService.compactSession}.
-         */
-        hooks?: Partial<Record<string, ClaudeHookCallbackMatcher[]>>;
-        /** Emit `stream_event` frames (Messages API deltas) while the model writes. */
-        includePartialMessages?: boolean;
-        /**
-         * Host permission prompt. Installed only by the dangerous-command guard
-         * (see {@link ClaudeSDKService.buildAskModeCanUseTool}); without it the
-         * SDK runs headless and auto-denies anything not in `allowedTools`.
-         */
-        canUseTool?: ClaudeCanUseTool;
-        /**
-         * Filesystem settings sources to load. `[]` skips user/project/local
-         * settings (and their hooks) — used by the credential-refresh probe.
-         */
-        settingSources?: Array<'user' | 'project' | 'local'>;
-        /** Local plugin folders for this session (`--plugin-dir`). */
-        plugins?: Array<{ type: 'local'; path: string }>;
-        /** Flag-level settings; outrank user, project and local settings. */
-        settings?: Record<string, unknown>;
-    };
-}
-
-/**
- * Subset of the SDK's `CanUseTool` this file uses. Resolving `null` leaves the
- * tool parked forever, so every path here returns an explicit allow or deny.
- */
-type ClaudeCanUseTool = (
-    toolName: string,
-    input: Record<string, unknown>,
-    options: { signal: AbortSignal; toolUseID: string },
-) => Promise<
-    | { behavior: 'allow'; updatedInput?: Record<string, unknown> }
-    | { behavior: 'deny'; message: string }
->;
-
-/**
- * Account information returned by the SDK's accountInfo() control method.
- * Available on the Query handle returned by the claude-agent-sdk query() function.
- */
-export interface ClaudeAccountInfo {
-    email?: string;
-    organization?: string;
-    subscriptionType?: string;
-    tokenSource?: string;
-    apiKeySource?: string;
-    apiProvider?: string;
-}
-
-/**
- * The real SDK's query() return value extends AsyncGenerator with extra control
- * methods (accountInfo, interrupt, etc.).
+ * The running query as this service reads it: CoC's own {@link ClaudeQuery}
+ * (or a test double), whose control methods may be missing.
  */
 interface ClaudeQueryHandle extends AsyncIterable<ClaudeSDKMessage> {
     accountInfo?(): Promise<ClaudeAccountInfo>;
@@ -544,37 +429,6 @@ interface ClaudeQueryHandle extends AsyncIterable<ClaudeSDKMessage> {
     supportedCommands?(): Promise<Array<{ name?: string; aliases?: string[] }>>;
     getContextUsage?(): Promise<ClaudeContextUsage>;
     return?(value?: unknown): Promise<{ done: true; value: unknown }>;
-}
-
-/**
- * A single chain entry as returned by the SDK's `getSessionMessages()`. Only the
- * fields the rewind path needs are modelled: the transcript is chronological, so
- * the anchor's position is enough to derive the fork point.
- */
-interface ClaudeSessionMessage {
-    type?: string;
-    uuid?: string;
-}
-
-type ClaudeForkSessionFn = (
-    sessionId: string,
-    options?: { dir?: string; upToMessageId?: string; title?: string },
-) => Promise<{ sessionId: string }>;
-
-type ClaudeGetSessionMessagesFn = (
-    sessionId: string,
-    options?: { dir?: string; includeSystemMessages?: boolean },
-) => Promise<ClaudeSessionMessage[]>;
-
-interface ClaudeSDKModule {
-    query?: (options: ClaudeQueryOptions) => ClaudeQueryHandle;
-    forkSession?: ClaudeForkSessionFn;
-    getSessionMessages?: ClaudeGetSessionMessagesFn;
-    default?: {
-        query?: (options: ClaudeQueryOptions) => ClaudeQueryHandle;
-        forkSession?: ClaudeForkSessionFn;
-        getSessionMessages?: ClaudeGetSessionMessagesFn;
-    } | ((options: ClaudeQueryOptions) => ClaudeQueryHandle);
 }
 
 // ============================================================================
@@ -713,7 +567,6 @@ interface ClaudeExceptionLogContext extends ClaudeDiagnosticLogContext {
 // ClaudeSDKService
 // ============================================================================
 
-const CLAUDE_AGENT_SDK_PACKAGE = '@anthropic-ai/claude-agent-sdk';
 const CLAUDE_MODEL_DISCOVERY_TIMEOUT_MS = 15_000;
 /** One deadline covers native credential acquisition, usage HTTP and its retry. */
 const CLAUDE_QUOTA_TIMEOUT_MS = 30_000;
@@ -848,29 +701,17 @@ export class ClaudeSDKService implements ISDKService {
         if (this.availabilityCache) return this.availabilityCache;
 
         try {
-            const mod = await dynamicImportModule<ClaudeSDKModule>(CLAUDE_AGENT_SDK_PACKAGE);
-            const queryFn = this.resolveQueryFn(mod);
-            if (!queryFn) {
-                throw new Error(
-                    `${CLAUDE_AGENT_SDK_PACKAGE} loaded but did not export a \`query\` function. ` +
-                    'Ensure you have a compatible version installed:\n' +
-                    `  npm install ${CLAUDE_AGENT_SDK_PACKAGE}`,
-                );
-            }
-            this.queryFn = queryFn;
-            this.forkSessionFn = this.resolveForkSessionFn(mod) ?? null;
-            this.getSessionMessagesFn = this.resolveGetSessionMessagesFn(mod) ?? null;
+            const runtime = await loadClaudeRuntime();
+            this.queryFn = runtime.query;
+            this.forkSessionFn = runtime.forkSession ?? null;
+            this.getSessionMessagesFn = runtime.getSessionMessages ?? null;
             this.availabilityCache = { available: true };
         } catch (err) {
-            const isNotInstalled = err instanceof Error && (
-                err.message.includes('Cannot find module') ||
-                err.message.includes('MODULE_NOT_FOUND')
-            );
-            if (isNotInstalled) {
+            if (err instanceof ClaudeCodeNotInstalledError) {
                 this.availabilityCache = {
                     available: false,
                     error:
-                        'Claude Agent SDK not installed. To enable Claude, run:\n' +
+                        `Claude Code is not installed (${err.message}). To enable Claude, run:\n` +
                         `  npm install ${CLAUDE_AGENT_SDK_PACKAGE}\n` +
                         'Then authenticate with `claude` and restart CoC.',
                 };
@@ -878,45 +719,11 @@ export class ClaudeSDKService implements ISDKService {
                 const msg = err instanceof Error ? err.message : String(err);
                 this.availabilityCache = {
                     available: false,
-                    error: `Claude Agent SDK failed to load: ${msg}\n` +
-                        `Ensure ${CLAUDE_AGENT_SDK_PACKAGE} is installed and \`claude\` is authenticated.`,
+                    error: `Claude Code failed to load: ${msg}`,
                 };
             }
         }
         return this.availabilityCache;
-    }
-
-    private resolveQueryFn(
-        mod: ClaudeSDKModule,
-    ): ((options: ClaudeQueryOptions) => ClaudeQueryHandle) | undefined {
-        if (typeof mod.query === 'function') return mod.query;
-        if (typeof mod.default === 'function') {
-            return mod.default as unknown as (options: ClaudeQueryOptions) => ClaudeQueryHandle;
-        }
-        if (mod.default && typeof (mod.default as { query?: unknown }).query === 'function') {
-            return (mod.default as { query: (options: ClaudeQueryOptions) => ClaudeQueryHandle }).query;
-        }
-        return undefined;
-    }
-
-    private resolveForkSessionFn(mod: ClaudeSDKModule): ClaudeForkSessionFn | undefined {
-        if (typeof mod.forkSession === 'function') return mod.forkSession;
-        if (mod.default && typeof mod.default !== 'function' && typeof mod.default.forkSession === 'function') {
-            return mod.default.forkSession;
-        }
-        return undefined;
-    }
-
-    private resolveGetSessionMessagesFn(mod: ClaudeSDKModule): ClaudeGetSessionMessagesFn | undefined {
-        if (typeof mod.getSessionMessages === 'function') return mod.getSessionMessages;
-        if (
-            mod.default &&
-            typeof mod.default !== 'function' &&
-            typeof mod.default.getSessionMessages === 'function'
-        ) {
-            return mod.default.getSessionMessages;
-        }
-        return undefined;
     }
 
     public clearAvailabilityCache(): void {
@@ -1053,23 +860,8 @@ export class ClaudeSDKService implements ISDKService {
      * `app.asar.unpacked` file. A no-op for a normal CLI install.
      */
     private resolveClaudeExecutablePath(): string | undefined {
-        const binaryName = process.platform === 'win32' ? 'claude.exe' : 'claude';
-        const nativePackageName = `${CLAUDE_AGENT_SDK_PACKAGE}-${process.platform}-${process.arch}`;
-        try {
-            const packageJsonPath = runtimeRequire.resolve(`${nativePackageName}/package.json`);
-            const packageDir = path.dirname(packageJsonPath);
-            for (const candidate of [
-                path.join(packageDir, binaryName),
-                path.join(packageDir, 'bin', binaryName),
-            ]) {
-                if (fs.existsSync(candidate)) {
-                    return preferUnpackedPath(candidate);
-                }
-            }
-        } catch {
-            // Fall through — caller handles the undefined case.
-        }
-        return undefined;
+        const binary = resolveClaudeCodeBinary(request => runtimeRequire.resolve(request));
+        return binary ? preferUnpackedPath(binary) : undefined;
     }
 
     private resolveClaudeCliCommand(): { command: string; args: string[] } {

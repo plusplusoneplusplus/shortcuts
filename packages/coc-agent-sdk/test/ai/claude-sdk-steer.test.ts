@@ -12,15 +12,16 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-vi.mock('../../src/sdk-esm-loader', () => ({
-    dynamicImportModule: vi.fn(),
+vi.mock('../../src/claude-cli/runtime', async importOriginal => ({
+    ...await importOriginal<typeof import('../../src/claude-cli/runtime')>(),
+    loadClaudeRuntime: vi.fn(),
 }));
 
 import { ClaudeSDKService } from '../../src/claude-sdk-service';
-import { dynamicImportModule } from '../../src/sdk-esm-loader';
+import { loadClaudeRuntime } from '../../src/claude-cli/runtime';
 import { resetSDKLogger } from '../../src/logger';
 
-const mockDynamicImport = vi.mocked(dynamicImportModule);
+const mockDynamicImport = vi.mocked(loadClaudeRuntime);
 
 function deferred(): { promise: Promise<void>; resolve: () => void } {
     let resolve!: () => void;

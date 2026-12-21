@@ -42,17 +42,18 @@ afterEach(() => { quotaMkdir.mockRestore(); });
 // Module mock for @anthropic-ai/claude-agent-sdk
 // ============================================================================
 
-// The mock factory is hoisted; we control what dynamicImportModule returns.
-vi.mock('../../src/sdk-esm-loader', () => ({
-    dynamicImportModule: vi.fn(),
+// The mock factory is hoisted; we control what loadClaudeRuntime returns.
+vi.mock('../../src/claude-cli/runtime', async importOriginal => ({
+    ...await importOriginal<typeof import('../../src/claude-cli/runtime')>(),
+    loadClaudeRuntime: vi.fn(),
 }));
 
 vi.mock('child_process', () => ({
     spawn: vi.fn(),
 }));
 
-import { dynamicImportModule } from '../../src/sdk-esm-loader';
-const mockDynamicImport = vi.mocked(dynamicImportModule);
+import { ClaudeCodeNotInstalledError, loadClaudeRuntime } from '../../src/claude-cli/runtime';
+const mockDynamicImport = vi.mocked(loadClaudeRuntime);
 const mockSpawn = vi.mocked(spawn);
 
 // ============================================================================
@@ -308,38 +309,22 @@ describe('ClaudeSDKService.isAvailable', () => {
     });
 
     it('returns unavailable with install guidance when SDK is not installed', async () => {
-        mockDynamicImport.mockRejectedValueOnce(new Error("Cannot find module '@anthropic-ai/claude-agent-sdk'"));
+        mockDynamicImport.mockRejectedValueOnce(new ClaudeCodeNotInstalledError());
         const result = await svc.isAvailable();
         expect(result.available).toBe(false);
         expect(result.error).toMatch(/@anthropic-ai\/claude-agent-sdk/);
         expect(result.error).toMatch(/npm install/);
     });
 
-    it('imports the Claude Agent SDK package name', async () => {
-        const queryFn = vi.fn();
-        mockDynamicImport.mockResolvedValueOnce({ query: queryFn });
-        await svc.isAvailable();
-        expect(mockDynamicImport).toHaveBeenCalledWith('@anthropic-ai/claude-agent-sdk');
-    });
-
-    it('returns unavailable when SDK does not export query', async () => {
-        mockDynamicImport.mockResolvedValueOnce({ notQuery: 'foo' });
+    it('returns unavailable with the reason when the runtime fails to load', async () => {
+        mockDynamicImport.mockRejectedValueOnce(new Error('disk on fire'));
         const result = await svc.isAvailable();
-        expect(result.available).toBe(false);
-        // When SDK loads but has no query fn, the error message mentions `query`
-        expect(result.error).toMatch(/query/i);
+        expect(result).toEqual({ available: false, error: 'Claude Code failed to load: disk on fire' });
     });
 
     it('returns available when SDK exports query as named export', async () => {
         const queryFn = vi.fn();
         mockDynamicImport.mockResolvedValueOnce({ query: queryFn });
-        const result = await svc.isAvailable();
-        expect(result.available).toBe(true);
-    });
-
-    it('returns available when SDK exports query via default.query', async () => {
-        const queryFn = vi.fn();
-        mockDynamicImport.mockResolvedValueOnce({ default: { query: queryFn } });
         const result = await svc.isAvailable();
         expect(result.available).toBe(true);
     });
@@ -2201,7 +2186,7 @@ describe('ClaudeSDKService.sendMessage', () => {
     }, 5000);
 
     it('returns unavailable error when SDK is not installed', async () => {
-        mockDynamicImport.mockRejectedValueOnce(new Error("Cannot find module '@anthropic-ai/claude-agent-sdk'"));
+        mockDynamicImport.mockRejectedValueOnce(new ClaudeCodeNotInstalledError());
         const result = await svc.sendMessage({ prompt: 'hi' });
         expect(result.success).toBe(false);
         expect(result.error).toMatch(/npm install/);
@@ -3149,8 +3134,8 @@ describe('ClaudeSDKService.getAccountQuota', () => {
     });
 
     it('throws an availability error when the Claude SDK cannot be loaded', async () => {
-        mockDynamicImport.mockRejectedValueOnce(new Error("Cannot find module '@anthropic-ai/claude-agent-sdk'"));
-        await expect(svc.getAccountQuota()).rejects.toThrow(/Claude Agent SDK not installed/);
+        mockDynamicImport.mockRejectedValueOnce(new ClaudeCodeNotInstalledError());
+        await expect(svc.getAccountQuota()).rejects.toThrow(/Claude Code is not installed/);
     });
 });
 
@@ -3903,7 +3888,7 @@ describe('ClaudeSDKService.transform', () => {
     });
 
     it('returns a failure result (does not throw) when sendMessage fails', async () => {
-        mockDynamicImport.mockRejectedValueOnce(new Error("Cannot find module '@anthropic-ai/claude-agent-sdk'"));
+        mockDynamicImport.mockRejectedValueOnce(new ClaudeCodeNotInstalledError());
         const result = await svc.transform('fail');
         expect(result.success).toBe(false);
         expect(result.error).toBeTruthy();
