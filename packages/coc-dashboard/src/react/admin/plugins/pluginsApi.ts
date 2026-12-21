@@ -125,15 +125,13 @@ export function pluginsApi(client: Pick<CocClient, 'options'>) {
     const rpc = new Proxy({} as ReturnType<typeof rpcClient>, {
         get: (_target, prop) => Reflect.get(rpcClient(), prop),
     });
-    const plugins = async (context: { projectId?: string; chatId?: string }) =>
-        (await rpc.listExtensions({ kinds: [ExtensionKind.PLUGIN], projectId: context.projectId ?? '', chatId: context.chatId ?? '' }));
-
     return {
         async list(context: { projectId?: string; chatId?: string } = {}): Promise<PluginsState> {
             await backgroundReadsReady();
+            const service = rpcClient();
             const [installed, markets] = await Promise.all([
-                plugins(context),
-                rpc.listExtensions({ kinds: [ExtensionKind.MARKETPLACE] }),
+                service.listExtensions({ kinds: [ExtensionKind.PLUGIN], projectId: context.projectId ?? '', chatId: context.chatId ?? '' }),
+                service.listExtensions({ kinds: [ExtensionKind.MARKETPLACE] }),
             ]);
             const enablement: PluginsEnablement = { global: {}, projects: {}, chats: {} };
             for (const x of installed.extensions) {
