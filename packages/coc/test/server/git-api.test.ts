@@ -47,6 +47,15 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
+        BranchService: vi.fn().mockImplementation(function () { return ({
+            getBranchStatus: vi.fn(async (...args: any[]) => mockGetBranchStatus(...args)),
+            getRepositoryStatus: vi.fn(async (...args: any[]) => mockGetRepositoryStatus(...args)),
+            hasUncommittedChanges: vi.fn(async (...args: any[]) => mockHasUncommittedChanges(...args)),
+            exportCommitPatch: vi.fn(async (...args: any[]) => mockExportCommitPatch(...args)),
+            exportCommitPatches: vi.fn(async (...args: any[]) => mockExportCommitPatches(...args)),
+            applyCommitPatch: vi.fn(async (...args: any[]) => mockApplyCommitPatch(...args)),
+            getRepoState: vi.fn((...args: any[]) => mockGetRepoState(...args)),
+        }); }),
         loadNativeGit: () => ({
             gitCommitFiles: (...args: any[]) => mockGitCommitFiles(...args),
             gitFileContentAtCommit: (...args: any[]) => mockGitFileContentAtCommit(...args),
@@ -93,15 +102,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
             const args = await native.prepareGitRevisionPatch('show', commit, undefined, file, options?.contextLines);
             return native.processGitPatch(await mockForgeExecGit(args, root, {}), options?.maxLines);
         },
-        BranchService: vi.fn().mockImplementation(function () { return ({
-            getBranchStatus: vi.fn(async (...args: any[]) => mockGetBranchStatus(...args)),
-            getRepositoryStatus: vi.fn(async (...args: any[]) => mockGetRepositoryStatus(...args)),
-            hasUncommittedChanges: vi.fn(async (...args: any[]) => mockHasUncommittedChanges(...args)),
-            exportCommitPatch: vi.fn(async (...args: any[]) => mockExportCommitPatch(...args)),
-            exportCommitPatches: vi.fn(async (...args: any[]) => mockExportCommitPatches(...args)),
-            applyCommitPatch: vi.fn(async (...args: any[]) => mockApplyCommitPatch(...args)),
-            getRepoState: vi.fn((...args: any[]) => mockGetRepoState(...args)),
-        }); }),
         GitRangeService: vi.fn().mockImplementation(function () { return ({
             getCurrentBranch: vi.fn(async (...args: any[]) => mockGetCurrentBranch(...args)),
             detectCommitRange: vi.fn(),

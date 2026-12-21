@@ -1,8 +1,8 @@
+import { getGitNetworkEnvProvider, gitNetworkEnv } from '@plusplusoneplusplus/coc-native';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { getGitNetworkEnvProvider, gitNetworkEnv } from '@plusplusoneplusplus/forge';
 import { resetAccountsServicesForTests } from '../../../src/server/accounts/accounts-service';
 import {
     accountContextForRoot,

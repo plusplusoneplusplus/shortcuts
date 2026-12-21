@@ -317,6 +317,22 @@ pub fn run_git_global(args: &[String], options: &GitCommandOptions) -> Result<St
     run_command(command, args, options)
 }
 
+/// Run `program argv` and return its trimmed stdout, failing as
+/// `git <error_args> failed: <stderr>`.
+///
+/// For git reached through another program — `wsl.exe` running git inside a
+/// distro — where the command line differs from what the error should name.
+pub fn run_program(
+    program: &str,
+    argv: &[String],
+    error_args: &[String],
+    options: &GitCommandOptions,
+) -> Result<String, GitError> {
+    let mut command = Command::new(program);
+    command.args(argv);
+    run_command(command, error_args, options)
+}
+
 /// Spawn a prepared `git` command, drain both pipes, and render the outcome.
 ///
 /// `args` is carried separately from the command because it is what the error

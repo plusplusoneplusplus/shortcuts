@@ -5,7 +5,7 @@ import { execFileSync } from 'child_process';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
 import { discoverGitRepoRoot } from '../../src/git/discover-repo-root';
-import { ensureGitSafeDirectoryAsync } from '../../src/git/safe-directory';
+import { ensureGitSafeDirectoryAsync } from '@plusplusoneplusplus/coc-native';
 import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
 
@@ -13,13 +13,13 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
+        ensureGitSafeDirectoryAsync: vi.fn(),
         loadNativeGit: vi.fn(actual.loadNativeGit),
         resolveWorkspaceExecutionContext: vi.fn(),
         getWslExecutablePath: vi.fn(() => 'wsl.exe'),
         translatePathForHostFilesystem: (value: string) => value
     };
 });
-vi.mock('../../src/git/safe-directory', () => ({ ensureGitSafeDirectoryAsync: vi.fn() }));
 vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
     return {

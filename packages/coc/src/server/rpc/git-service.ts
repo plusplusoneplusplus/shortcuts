@@ -5,6 +5,7 @@
  * (`BranchService`, `WorkingTreeService`, `GitOperationRunner`) directly.
  */
 
+import { BranchService } from '@plusplusoneplusplus/coc-native';
 import { cloneInto } from '../git/git-clone';
 import { resolveSandboxRepo } from '../sandboxes/sandbox-repo-ids';
 import * as path from 'path';
@@ -16,7 +17,7 @@ import {
     type Commit, type FileChange, type RunRequest, type RunResponseSchema,
 } from '@plusplusoneplusplus/coc-api';
 import type { JsonObject, MessageInitShape } from '@bufbuild/protobuf';
-import { BranchService, GitOpsStore, WorkingTreeService, type ProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { GitOpsStore, WorkingTreeService, type ProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { execGitArgsAsync } from '../core/api-handler';
 import { APIError } from '../errors';
 import { gitCache } from '../git/git-cache';

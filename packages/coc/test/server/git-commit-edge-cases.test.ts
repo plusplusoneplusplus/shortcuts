@@ -42,6 +42,17 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
+        BranchService: vi.fn().mockImplementation(function () { return ({
+            getBranchStatus: mockGetBranchStatus,
+            hasUncommittedChanges: mockHasUncommittedChanges,
+            // The branch-status route reads one status and derives the dirty
+            // flag from it, so `dirty` has to track whatever a case set on
+            // `mockHasUncommittedChanges` or every dirty assertion goes vacuous.
+            getRepositoryStatus: vi.fn(async (...args: any[]) => ({
+                branch: 'main', isDetached: false, dirty: Boolean(await mockHasUncommittedChanges(...args)),
+                ahead: 0, behind: 0, unborn: false,
+            })),
+        }); }),
         loadNativeGit: () => ({
             gitFileContentAtCommit: (...args: any[]) => mockGitFileContentAtCommit(...args),
         }),
@@ -84,17 +95,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
         // execGitArgsAsync delegates to forge execGitAsync.
         // Route it to the same mock; an async wrapper turns sync throws into rejections.
         execGitAsync: async (...args: any[]) => mockExecGit(...args),
-        BranchService: vi.fn().mockImplementation(function () { return ({
-            getBranchStatus: mockGetBranchStatus,
-            hasUncommittedChanges: mockHasUncommittedChanges,
-            // The branch-status route reads one status and derives the dirty
-            // flag from it, so `dirty` has to track whatever a case set on
-            // `mockHasUncommittedChanges` or every dirty assertion goes vacuous.
-            getRepositoryStatus: vi.fn(async (...args: any[]) => ({
-                branch: 'main', isDetached: false, dirty: Boolean(await mockHasUncommittedChanges(...args)),
-                ahead: 0, behind: 0, unborn: false,
-            })),
-        }); }),
         GitRangeService: vi.fn().mockImplementation(function () { return ({
             getCurrentBranch: mockGetCurrentBranch,
             detectCommitRange: vi.fn(),

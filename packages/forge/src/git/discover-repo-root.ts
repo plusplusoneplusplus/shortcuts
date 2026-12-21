@@ -1,8 +1,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
-import { resolveWorkspaceExecutionContext, translatePathForHostFilesystem } from '@plusplusoneplusplus/coc-native';
-import { ensureGitSafeDirectoryAsync } from './safe-directory';
+import { ensureGitSafeDirectoryAsync, resolveWorkspaceExecutionContext, translatePathForHostFilesystem } from '@plusplusoneplusplus/coc-native';
 import { runGitViaWsl } from './exec';
 
 /** Discover from a directory or file; unusable host addons remain visible errors. */
