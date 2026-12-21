@@ -6,6 +6,7 @@
  * CopilotSDKService.
  */
 
+import { abortWithShells, type CopilotTasksSession } from './copilot-background-shells';
 import { createSessionLogger } from './logger';
 import type { Attachment } from './types';
 
@@ -91,7 +92,7 @@ export class SessionManager {
 
         try {
             if ('abort' in session && typeof (session as any).abort === 'function') {
-                await (session as any).abort();
+                await abortWithShells(session as CopilotTasksSession, () => (session as any).abort());
                 sessionLog.debug('Session soft-aborted successfully');
                 return true;
             }
@@ -129,7 +130,7 @@ export class SessionManager {
         sessionLog.debug('Aborting session');
 
         try {
-            await session.disconnect();
+            await abortWithShells(session as CopilotTasksSession, () => session.disconnect());
             this.activeSessions.delete(sessionId);
             sessionLog.debug('Session aborted successfully');
             return true;
