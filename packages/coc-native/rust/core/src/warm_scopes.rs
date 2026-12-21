@@ -19,8 +19,6 @@
 pub enum WarmStatus {
     /// No client for the key.
     Cold,
-    /// A client is starting and no turn holds the key.
-    Warming,
     /// A client is parked, ready for the next turn.
     Warm,
     /// One or more turns hold the key.
@@ -31,7 +29,6 @@ impl WarmStatus {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Cold => "cold",
-            Self::Warming => "warming",
             Self::Warm => "warm",
             Self::Active => "active",
         }
@@ -67,17 +64,6 @@ pub enum ReleaseAction {
     Evict,
 }
 
-/// What a prewarm asks the caller to do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PrewarmAction {
-    /// Warming is off, a turn holds the key, or a client is parked.
-    Skip,
-    /// A start is already in flight: wait for it.
-    Await,
-    /// Start a client now under the returned generation.
-    Start,
-}
-
 #[derive(Debug, Clone)]
 struct Entry {
     key: String,
@@ -100,8 +86,6 @@ impl Entry {
             WarmStatus::Active
         } else if self.has_client {
             WarmStatus::Warm
-        } else if self.warming {
-            WarmStatus::Warming
         } else {
             WarmStatus::Cold
         }
@@ -327,73 +311,6 @@ impl WarmScopes {
             return (ReleaseAction::Park, changes);
         }
         (ReleaseAction::Evict, changes)
-    }
-
-    /// Start a client ahead of the next turn, unless warming is off, a turn
-    /// holds the key, a client is parked or one is starting.
-    pub fn prewarm(
-        &mut self,
-        key: &str,
-        pin: bool,
-        now: f64,
-    ) -> (u64, PrewarmAction, Vec<StatusChange>) {
-        let mut changes = Vec::new();
-        // `<= 0`, so a NaN TTL still warms, as before.
-        if self.ttl_ms <= 0.0 {
-            return (0, PrewarmAction::Skip, changes);
-        }
-        if let Some(index) = self.index(key) {
-            if pin {
-                self.pin(index, now);
-            }
-            let entry = &self.entries[index];
-            if entry.active > 0 || entry.has_client {
-                return (entry.generation, PrewarmAction::Skip, changes);
-            }
-            if entry.warming {
-                return (entry.generation, PrewarmAction::Await, changes);
-            }
-        }
-        let index = self.ensure(key);
-        if pin && self.entries[index].pinned_at.is_none() {
-            self.pin(index, now);
-        }
-        self.entries[index].warming = true;
-        let generation = self.entries[index].generation;
-        self.notify(key, &mut changes);
-        (generation, PrewarmAction::Start, changes)
-    }
-
-    /// A prewarm's start succeeded. `stale`: the key was evicted meanwhile,
-    /// so the caller stops the new client.
-    pub fn prewarmed(&mut self, key: &str, generation: u64, now: f64) -> (bool, Vec<StatusChange>) {
-        let mut changes = Vec::new();
-        let Some(index) = self.index(key).filter(|&i| self.entries[i].generation == generation)
-        else {
-            return (true, changes);
-        };
-        self.entries[index].has_client = true;
-        self.entries[index].warming = false;
-        if self.entries[index].active == 0 {
-            self.start_idle(index, now);
-        }
-        self.notify(key, &mut changes);
-        (false, changes)
-    }
-
-    /// A prewarm's start failed.
-    pub fn prewarm_failed(&mut self, key: &str, generation: u64) -> Vec<StatusChange> {
-        if let Some(entry) =
-            self.entry_mut(key).filter(|entry| entry.generation == generation && !entry.has_client)
-        {
-            entry.warming = false;
-            if entry.active == 0 {
-                self.remove(key);
-            }
-        }
-        let mut changes = Vec::new();
-        self.notify(key, &mut changes);
-        changes
     }
 
     /// Drop the key. Answers the generation whose client (parked, or still

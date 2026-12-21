@@ -180,7 +180,7 @@ export function emitWarmStatus(store: ProcessStore, processId: string, status: W
  *   event: compaction        → ProviderCompactionEvent (id, phase, trigger, execution?, tokensBefore?, tokensAfter?, error?)
  *   event: canvas-updated    → { canvasId, title, revision, editor }
  *   event: pad-updated       → { rows, note, revision, editor, changedRowIds }
- *   event: warm_status       → { status: 'warming' | 'warm' | 'active' | 'cold' }
+ *   event: warm_status       → { status: 'warm' | 'active' | 'cold' }
  *   event: status             → { status, result?, error?, duration? }
  *   event: done               → { processId }
  *   event: heartbeat          → {}
@@ -551,7 +551,7 @@ function streamWarmStatusOnly(
     // Initial snapshot of the current warm status. `cold` is sent too — it is a
     // valid, useful state after reconnects, unsupported providers, TTL expiry, or
     // a server restart, and the SPA hook accepts it.
-    sendWarmStatus(warmBridge.getCurrentStatus(provider, processId, workingDirectory));
+    sendWarmStatus(warmBridge.getCurrentStatus(provider, processId));
 
     // Immediate heartbeat signals the client the stream is ready; periodic
     // heartbeats keep the connection alive and detect stale sockets.

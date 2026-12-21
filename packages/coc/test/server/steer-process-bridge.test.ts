@@ -1,4 +1,3 @@
-import { targetToken } from '@plusplusoneplusplus/coc-shared/coc';
 /**
  * CLITaskExecutor.steerProcess() unit tests
  *
@@ -54,16 +53,6 @@ describe('CLITaskExecutor.steerProcess()', () => {
         store = createMockProcessStore();
         sdkMocks.resetAll();
         executor = new CLITaskExecutor(store, { aiService: sdkMocks.service as any });
-    });
-
-    it('steers a legacy Sentinel chat with the plain message', async () => {
-        const proc = createCompletedProcessWithSession('proc-1', 'sess-1');
-        proc.metadata = { ...proc.metadata, mode: 'sentinel' };
-        store.processes.set('proc-1', proc);
-        sdkMocks.mockSteerSession.mockResolvedValue(true);
-        const content = targetToken({ kind: 'server', serverIdentity: 'durable-target' }, '#ubuntu-arm');
-        await executor.steerProcess('proc-1', content);
-        expect(sdkMocks.mockSteerSession).toHaveBeenCalledWith('sess-1', content);
     });
 
     it('returns true when steerSession succeeds', async () => {

@@ -1,5 +1,5 @@
 import type {
-    Attachment, CompactResult, IInvocationResult, McpOAuthEvent, PrewarmOptions,
+    Attachment, CompactResult, IInvocationResult, McpOAuthEvent,
     TokenUsage, ToolEvent,
 } from '@plusplusoneplusplus/coc-native';
 
@@ -46,10 +46,6 @@ type _Compact = Assert<Equal<CompactResult, {
 type _Invocation = Assert<Equal<IInvocationResult, {
     success: boolean; response?: string; error?: string; sessionId?: string;
     effectiveModel?: string; tokenUsage?: Usage; userMessageEventId?: string;
-}>>;
-type _Prewarm = Assert<Equal<PrewarmOptions, {
-    warmKey: string; workingDirectory?: string; pinWarm?: boolean;
-    environmentVariables?: Record<string, string>;
 }>>;
 type _McpOAuth = Assert<Equal<McpOAuthEvent, {
     serverName: string; serverUrl: string; authorizationUrl?: string; requestId: string; sessionId: string;

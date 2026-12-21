@@ -27,7 +27,6 @@ let mockRepoPreferences: Record<string, unknown> = {};
 let mockModelOverride: string | null = null;
 let mockUseModelsProviders: Array<string | undefined> = [];
 let mockUseDefaultModelArgs: Array<[string | undefined, string, string | undefined]> = [];
-let mockSentinelEnabled = false;
 let mockRalphEnabled = false;
 let mockSessionContextAttachmentsEnabled = false;
 let mockAttachments: any[] = [];
@@ -63,7 +62,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     isVoiceDictationEnabled: () => false,
     getApiBase: () => 'http://localhost:4000/api',
     isRalphEnabled: () => mockRalphEnabled,
-    isSentinelEnabled: () => mockSentinelEnabled,
     isCronEnabled: () => false,
     isCanvasEnabled: () => false,
     isAutoAgentProviderRoutingEnabled: () => mockAutoProviderRoutingEnabled,
@@ -164,25 +162,12 @@ vi.mock('../../../../src/react/repos/modeConfig', () => ({
             category: 'workflow',
             featureFlag: 'ralph',
         },
-        {
-            mode: 'sentinel',
-            icon: '🛡️',
-            label: 'Sentinel',
-            tooltip: 'Sentinel — monitor recent chats and draft follow-ups',
-            dotClass: 'bg-teal-500',
-            border: 'border-teal-500',
-            ring: 'ring-teal-500',
-            text: 'text-teal-600',
-            category: 'workflow',
-            featureFlag: 'sentinel',
-        },
     ],
     DEFAULT_CHAT_MODES: ['ask', 'autopilot'],
     getVisibleChatModes: ({ category, featureFlags }: { category?: string; featureFlags?: Record<string, boolean> }) => {
         if (category === 'workflow') {
             const modes = [];
             if (featureFlags?.ralph) modes.push('ralph');
-            if (featureFlags?.sentinel) modes.push('sentinel');
             return modes;
         }
         return ['ask', 'autopilot'];
@@ -192,28 +177,24 @@ vi.mock('../../../../src/react/repos/modeConfig', () => ({
         ask: { border: 'border-yellow-500', ring: 'ring-yellow-500' },
         plan: { border: 'border-blue-500', ring: 'ring-blue-500' },
         ralph: { border: 'border-purple-500', ring: 'ring-purple-500' },
-        sentinel: { border: 'border-teal-500', ring: 'ring-teal-500' },
     },
     MODE_ICONS: {
         ask: '💡',
         plan: '📋',
         autopilot: '🤖',
         ralph: '🔄',
-        sentinel: '🛡️',
     },
     MODE_LABELS: {
         ask: '💡 Ask',
         plan: '📋 Plan',
         autopilot: '🤖 Autopilot',
         ralph: '🔄 Ralph',
-        sentinel: '🛡️ Sentinel',
     },
     MODE_TOOLTIPS: {
         ask: 'Ask — get answers without making changes',
         plan: 'Plan — create a step-by-step plan',
         autopilot: 'Autopilot — execute changes automatically',
         ralph: 'Ralph — iterative AI coding loop with guided goal setting',
-        sentinel: 'Sentinel — monitor recent chats and draft follow-ups',
     },
     cycleMode: (current: string) => {
         const next: Record<string, string> = { autopilot: 'ask', ask: 'autopilot', plan: 'autopilot' };
@@ -342,7 +323,6 @@ describe('NewChatArea – queue_ prefix in handleSend', () => {
         mockUseDefaultModelArgs = [];
         mockSessionContextAttachmentsEnabled = false;
         mockRalphEnabled = false;
-        mockSentinelEnabled = false;
         mockAttachments = [];
         mockAttachmentPayload = [];
         mockEffortLevelsEnabled = false;
@@ -418,23 +398,6 @@ describe('NewChatArea – queue_ prefix in handleSend', () => {
             expect(screen.getByTestId('new-chat-error')).toBeTruthy();
         });
         expect(mockQueueDispatch).not.toHaveBeenCalled();
-    });
-
-    it('creates a Sentinel chat directly without a replace payload', async () => {
-        mockSentinelEnabled = true;
-        mockEnqueueTask.mockResolvedValueOnce({ task: { id: 'new-sentinel' } });
-
-        renderNewChatArea();
-        fireEvent.click(screen.getByTestId('workflow-mode-trigger'));
-        fireEvent.click(screen.getByTestId('workflow-mode-option-sentinel'));
-        typeInInput('Dispatch for me');
-        await clickSend();
-
-        await waitFor(() => expect(mockEnqueueTask).toHaveBeenCalledOnce());
-        const payload = mockEnqueueTask.mock.calls[0][0].payload;
-        expect(payload.mode).toBe('sentinel');
-        expect(payload).not.toHaveProperty('replaceSentinelProcessId');
-        expect(screen.queryByText('Sentinel already active')).toBeNull();
     });
 
     it('includes provider=copilot in enqueue payload by default', async () => {

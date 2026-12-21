@@ -13,7 +13,6 @@
  *    descriptions) — every URL sanitized, plain code.
  */
 import { Marked, type Token, type Tokens } from 'marked';
-import { parseTargetHref } from '@plusplusoneplusplus/coc-shared/coc';
 import { mathMarkedExtension } from '@plusplusoneplusplus/tiptap-kit/math';
 import { escapeHtmlText as escapeHtml } from '@plusplusoneplusplus/tiptap-kit/html';
 import { htmlLineBreakMarkedExtension } from '../htmlLineBreaks';
@@ -224,7 +223,8 @@ export function createMarkdown(flavor: MarkdownFlavor): Marked {
             link(href: string, title: string | null | undefined, text: string): string {
                 const titleAttr = title ? ` title="${escapeAttr(title)}"` : '';
                 let url = (href ?? '').trim();
-                if (parseTargetHref(url)) {
+                // Repo and server mentions in messages sent to retired Sentinel chats.
+                if (url.startsWith('#sentinel-targets/v1/')) {
                     return `<span class="sentinel-target-token" style="border-radius:4px;background:rgba(20,184,166,.16);padding:1px 3px" title="Target context only">${text}</span>`;
                 }
                 if (inert) return `${text} (${escapeHtml(url)})`;

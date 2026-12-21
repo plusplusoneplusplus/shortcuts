@@ -3,8 +3,7 @@
  *
  * Proves the tiny conversation-warm dot next to the send button reflects the
  * SSE-pushed warm status from useWarmClientStatus: invisible spacer while cold
- * (incl. permanently-cold providers like Claude), amber-pulse while warming,
- * green while warm/active. It exposes an accessible label and never displaces
+ * (incl. permanently-cold providers like Claude), green while warm/active. It exposes an accessible label and never displaces
  * the send button.
  */
 /* @vitest-environment jsdom */
@@ -59,7 +58,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     isRalphEnabled: () => false,
     isSessionContextAttachmentsEnabled: () => false,
-    getPrewarmDebounceMs: () => 0,
 }));
 
 vi.mock('../../../src/react/api/cocClient', () => ({
@@ -138,7 +136,7 @@ function makeProps(overrides: Partial<FollowUpInputAreaProps> = {}): FollowUpInp
 }
 
 describe('FollowUpInputArea — warm indicator dot (AC-02)', () => {
-    it('opens the warm SSE stream and walks cold → warming → warm', () => {
+    it('opens the warm SSE stream and walks cold → warm', () => {
         const props = makeProps();
         const { getByTestId } = render(<FollowUpInputArea {...props} />);
 
@@ -146,11 +144,6 @@ describe('FollowUpInputArea — warm indicator dot (AC-02)', () => {
         expect(MockEventSource.last!.url).toContain('/processes/proc-1/stream?warm=1');
         expect(getByTestId(DOT).getAttribute('data-status')).toBe('cold');
         expect(getByTestId(DOT).getAttribute('aria-hidden')).toBe('true');
-
-        // Backend pushes warming → amber-pulse.
-        act(() => { MockEventSource.last!.emitWarm('warming'); });
-        expect(getByTestId(DOT).getAttribute('data-status')).toBe('warming');
-        expect(getByTestId(DOT).getAttribute('aria-label')).toBe('Warming this conversation...');
 
         // Backend pushes warm → green.
         act(() => { MockEventSource.last!.emitWarm('warm'); });

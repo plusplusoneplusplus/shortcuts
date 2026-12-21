@@ -142,9 +142,9 @@ export function createMessagingConnectionRpcs(ops: MessagingConnectionOps = {}):
         }),
 
         listChannelBindingChats: req => connect(async () => {
-            const answer = await teams(ops).listSentinels({ workspaceId: req.repoId, offset: Math.max(0, req.offset) });
+            const answer = await teams(ops).listBindableChats({ workspaceId: req.repoId, offset: Math.max(0, req.offset) });
             return {
-                chats: answer.sentinels.map(s => binding({ workspaceId: req.repoId, processId: s.id, title: s.title })),
+                chats: answer.chats.map(c => binding({ workspaceId: req.repoId, processId: c.id, title: c.title })),
                 nextOffset: answer.nextOffset ?? -1,
             };
         }),

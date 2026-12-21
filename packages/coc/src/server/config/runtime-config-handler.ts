@@ -10,7 +10,6 @@ import type { RuntimeDashboardConfig } from '@plusplusoneplusplus/coc-shared/coc
 import { shortenHostname } from '../core/hostname-utils';
 import { buildRuntimeFeatureFlags } from '@plusplusoneplusplus/coc-native';
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
-import { resolveWarmPrewarmDebounceMs, resolveWarmClientTtlMs } from '../../agents';
 
 /**
  * Build the dashboard feature-flag map for a (possibly partial) config.
@@ -24,14 +23,6 @@ export function buildRuntimeFeatures(config: Partial<ResolvedCLIConfig>): Runtim
         // Capability signals, not settings: remote dashboards check them
         // because owners older than these features do not advertise them.
         chatHistoryPagingEnabled: true,
-        // Env-driven (COC_WARM_PREWARM_DEBOUNCE_MS), mirroring the warm-client
-        // idle TTL. Surfaced so useTypingPrewarmClient debounces by the configured
-        // window instead of a hardcoded default. Not an admin/CLI setting.
-        prewarmDebounceMs: resolveWarmPrewarmDebounceMs(),
-        // Env-driven (COC_WARM_CLIENT_TTL_MS). Surfaced with runtime config for
-        // warm-client UI/runtime consumers. `0` means warming is disabled. Not an
-        // admin/CLI setting.
-        warmClientTtlMs: resolveWarmClientTtlMs(),
     } as RuntimeDashboardConfig['features'];
 }
 

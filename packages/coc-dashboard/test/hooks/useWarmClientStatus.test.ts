@@ -5,7 +5,7 @@
  * The hook opens a warm-only SSE stream (`/processes/:id/stream?warm=1`) routed
  * through `cloneApiBase`, maps incoming `warm_status` events to WarmClientStatus,
  * and holds no client-side timer/debounce/POST. DoD: subscribes when a process
- * is present; maps cold/warming/warm/active; resets to cold on a dropped stream,
+ * is present; maps cold/warm/active; resets to cold on a dropped stream,
  * a process change, disable, and unmount; routes remote clones correctly.
  */
 /* @vitest-environment jsdom */
@@ -100,9 +100,6 @@ describe('useWarmClientStatus — SSE subscription', () => {
             initialProps: baseProps(),
         });
         expect(result.current).toBe('cold');
-
-        act(() => { MockEventSource.last!.emitWarm('warming'); });
-        expect(result.current).toBe('warming');
 
         act(() => { MockEventSource.last!.emitWarm('warm'); });
         expect(result.current).toBe('warm');
@@ -221,8 +218,8 @@ describe('useWarmClientStatus — SSE subscription', () => {
 });
 
 describe('useWarmClientStatus — WarmClientStatus contract', () => {
-    it('is the four-state WarmStatus union (no idle/unsupported)', () => {
-        const valid: WarmClientStatus[] = ['cold', 'warming', 'warm', 'active'];
-        expect(valid).toHaveLength(4);
+    it('is the three-state WarmStatus union (no idle/unsupported)', () => {
+        const valid: WarmClientStatus[] = ['cold', 'warm', 'active'];
+        expect(valid).toHaveLength(3);
     });
 });

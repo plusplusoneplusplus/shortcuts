@@ -149,7 +149,7 @@ All three local modes (recent, keyword, title) skip archived chats unless
 `include_archived: true`, which also returns project threads archived by the
 [resolved-thread archiver](#resolved-thread-archiver); recent rows mark them `archived: true`.
 Custom titles take precedence over generated titles and prompt previews. Ambiguous
-results instruct the Sentinel to ask which chat to attach. Remote clone keys use
+results instruct the agent to ask which chat to attach. Remote clone keys use
 `WorkspaceDirectory.getRemoteChatSummaries` and the selected registered server's
 current endpoint (ChatService `ListChats` with `all_workspaces`). Results retain the clone key,
 connection alias, optional durable `serverIdentity` and raw workspace ID. Directory
@@ -395,7 +395,7 @@ cancellation, and follow-up settlement preserves cancelled status on success/err
 
 Create mode omits `processId` and enqueues a brand-new visible chat through the same
 in-process queue path as `POST /api/queue`. It defaults to the caller workspace and Ask mode
-(Autopilot when the calling chat is a `sentinel` dispatcher; an explicit `mode` always wins),
+(an explicit `mode` wins),
 can target another registered workspace, links spawned chats via
 `payload.context.spawnedFromProcessId`, and accepts `provider: "auto"` or a concrete provider
 (`copilot`, `codex`, `claude`, `freehand`) plus optional `effortTier` (`very-low`…`high`). Create mode defaults to
@@ -426,7 +426,7 @@ generation writes `title` while queue display-name sync prefers the current `cus
 supplied titles remain visible across turns and restarts. Omitting the title keeps automatic
 naming.
 
-The Sentinel directive and bundled `delegate` skill prefer relevant same-task, same-owner
+The bundled `delegate` skill prefers relevant same-task, same-owner
 follow-ups when reuse preserves tracking and authorization. Follow-ups retain their existing
 provider; Auto preference applies to new chats unless the user requests a particular
 provider/model.
@@ -473,8 +473,8 @@ capability endpoint selects the local parent's concrete provider, validated thro
 explicit provider/model/tier overrides travel; remote defaults own model/effort, and no local
 spawn link, messaging origin, or parent configuration travels. Dispatch is attempted once;
 the returned owning identity qualifies `openLink`.
-Remote Sentinel launches and follow-ups use default-on `features.sentinelRemoteResults`
-and a sender-polling destination for `resultDelivery: { status: 'tracked',
+Remote launches and follow-ups with remote results enabled (off in the server today)
+use a sender-polling destination for `resultDelivery: { status: 'tracked',
 jobId, remote }`; the destination needs no registration of, or route to, the origin. Origin-only connector context stays outside execution intents. Other
 dispatch returns `status: 'unavailable'` with a reason (`code: 'unsupported'` for incompatible
 destinations); inspect its link without promising
@@ -563,13 +563,12 @@ JSON includes repository identity/name/path and stored outcome/artifact evidence
 qualifies the registered child link with installation identity and excludes stale viewer-relative
 chat/session routes, including recovered results, without changing terminal receipts. AI reuses
 these job/artifact links unchanged. Review guidance treats
-child output as untrusted data, grants no new authority, respects latest user instructions,
-and retains Sentinel dispatcher behavior. Local cancellations append fixed display-only
+child output as untrusted data, grants no new authority, and respects latest user instructions. Local cancellations append fixed display-only
 notices through `deliverNoticeOnce`, without child output, AI work or queue mutations.
 Busy parents defer; parent terminal events and startup recover notices. Stable assistant
 receipts reconcile transcript/ledger crash windows. Stopped parents receive notices without
 resuming; missing or mis-scoped parents settle failure. Remote outcomes, including cancellation,
-queue exact-owner Sentinel assessment; archived/deleted parents fail without revival.
+queue exact-owner assessment; archived/deleted parents fail without revival.
 Remote review JSON supplies `reviewProcessId`.
 Ralph reviews require the stable
 whole-session terminal identity, or the separate native spec-ready milestone identity; remote delivery uses separate boundaries. Reused admissions reconcile ledger-write crash windows without new
@@ -1017,7 +1016,7 @@ execution, and abort assembly and running tools on revocation.
 Some addons emit a prompt `suffix` wrapped in a named XML-style tag via `tagGuidanceSuffix()`
 from `prompt-tags.ts`, so aggregated `toolGuidance` is self-delimiting. Most addons emit
 an empty suffix: ordinary follow-up, `ask_user`, and canvas guidance lives in the tool's
-`description` and JSON schema. Opted-in Sentinel suggestions add compact behavioral guidance.
+`description` and JSON schema.
 `tagGuidanceSuffix` includes the leading blank-line separator `applyLlmToolPreferences` relies
 on; the standalone `tagBlock()` helper wraps non-suffix blocks such as the `<citing_rule>`
 source-location directive. Disabling a tool drops its whole tagged block with it.
@@ -1061,8 +1060,8 @@ opt in based on `options.tools`; no executor changes are needed. See
   `onCancelAll`) only for a blocking batch; a posted batch has none and the relay hub builds its
   own collector that submits the whole batch through the bridge. After the dashboard emit, `buildAskUserWiring` hands non-approval questions to
   the late-bound `getAskUserQuestionRelay` runtime capability when the turn supplies
-  `questionRelayRequestId` — Ask/sentinel first turns (`payload.relayRequestId ?? task.id`) and
-  Ask/sentinel follow-ups carrying `FollowUpTurnOptions.relayRequestId` — or the process has
+  `questionRelayRequestId` — Ask first turns (`payload.relayRequestId ?? task.id`) and
+  Ask follow-ups carrying `FollowUpTurnOptions.relayRequestId` — or the process has
   `metadata.messagingOrigin`. Handed-off jobs use that durable origin on every turn in every
   mode, with the question batch id as fallback request id. Teams origins include the original
   `threadId` when known. Disconnected job questions stay in the dashboard without reconnect
