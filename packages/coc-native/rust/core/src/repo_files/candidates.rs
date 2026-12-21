@@ -177,6 +177,28 @@ fn candidate_error(error: GitError, limits: &GitCommandOptions) -> String {
     }
 }
 
+/// ASCII `k` and `s` also match U+212A and U+017F under the matcher's Unicode
+/// case folding, which `git grep -i` only does in a UTF-8 locale. Spell those
+/// alternatives out as bytes so the result does not depend on the locale.
+fn unicode_fold_pattern(query: &str) -> Option<String> {
+    if !query.contains(['k', 'K', 's', 'S']) {
+        return None;
+    }
+    let mut pattern = String::new();
+    for c in query.chars() {
+        match c {
+            'k' | 'K' => pattern.push_str("(k|K|\u{212a})"),
+            's' | 'S' => pattern.push_str("(s|S|\u{17f})"),
+            '\\' | '.' | '[' | ']' | '{' | '}' | '(' | ')' | '*' | '+' | '?' | '^' | '$' | '|' => {
+                pattern.push('\\');
+                pattern.push(c);
+            }
+            _ => pattern.push(c),
+        }
+    }
+    Some(pattern)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,26 +262,4 @@ mod tests {
             "git grep failed: fatal: bad pattern (exit code 2)"
         );
     }
-}
-
-/// ASCII `k` and `s` also match U+212A and U+017F under the matcher's Unicode
-/// case folding, which `git grep -i` only does in a UTF-8 locale. Spell those
-/// alternatives out as bytes so the result does not depend on the locale.
-fn unicode_fold_pattern(query: &str) -> Option<String> {
-    if !query.contains(['k', 'K', 's', 'S']) {
-        return None;
-    }
-    let mut pattern = String::new();
-    for c in query.chars() {
-        match c {
-            'k' | 'K' => pattern.push_str("(k|K|\u{212a})"),
-            's' | 'S' => pattern.push_str("(s|S|\u{17f})"),
-            '\\' | '.' | '[' | ']' | '{' | '}' | '(' | ')' | '*' | '+' | '?' | '^' | '$' | '|' => {
-                pattern.push('\\');
-                pattern.push(c);
-            }
-            _ => pattern.push(c),
-        }
-    }
-    Some(pattern)
 }
