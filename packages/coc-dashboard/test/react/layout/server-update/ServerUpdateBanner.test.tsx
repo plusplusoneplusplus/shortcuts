@@ -16,6 +16,7 @@ vi.mock('../../../../src/react/api/cocClient', async () => {
 
 import { ServerUpdateBanner } from '../../../../src/react/layout/server-update/ServerUpdateBanner';
 import { useServerUpdateNotice, VISIBLE_CHECK_MIN_MS } from '../../../../src/react/layout/server-update/useServerUpdateNotice';
+import { Dialog } from '../../../../src/react/ui/Dialog';
 
 let notice: ReturnType<typeof useServerUpdateNotice>;
 
@@ -68,6 +69,22 @@ describe('ServerUpdateBanner with useServerUpdateNotice', () => {
         expect(reload).not.toHaveBeenCalled();
         fireEvent.click(screen.getByTestId('server-update-reload'));
         expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the banner above the shared dialog backdrop on mobile and desktop', () => {
+        render(
+            <>
+                <ServerUpdateBanner visible onReload={vi.fn()} onDismiss={vi.fn()} />
+                <Dialog open onClose={vi.fn()} title="Search CoC" trapFocus>Search</Dialog>
+            </>,
+        );
+        const banner = screen.getByTestId('server-update-banner');
+        const overlay = screen.getByTestId('dialog-overlay');
+        const zIndex = (element: HTMLElement) => Number(element.className.match(/(?:^|\s)z-\[(\d+)\]/)?.[1]);
+        expect(zIndex(banner)).toBeGreaterThan(zIndex(overlay));
+        expect(banner.className).toContain('fixed');
+        expect(banner.className).toContain('md:relative');
+        expect(banner.className).not.toMatch(/\bmd:z-/);
     });
 
     it('hides on Later and does not come back for the same build', async () => {
