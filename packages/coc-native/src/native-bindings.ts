@@ -3266,6 +3266,11 @@ export interface NativeSandboxRepoLimit {
   limit: number
 }
 
+export interface NativeSandboxWorktree {
+  dir: string
+  branch?: string
+}
+
 export interface NativeSeenEntry {
   processId: string
   /** `null` marks the process unseen. */
@@ -4330,6 +4335,8 @@ export declare function sandboxFitsDisk(free: number, held: number, bytes: numbe
 export declare function sandboxLifecycleRoute(operation: string, status: string, rootExists: boolean): string
 
 export declare function sandboxListClones(root: string): Promise<string[]>
+
+export declare function sandboxParseWorktrees(output: string): Array<NativeSandboxWorktree>
 
 export declare function sandboxReleaseAction(status: string, parkMode: string, hasUnsavedWork: boolean, force: boolean, hasUncommittedWork: boolean): string
 

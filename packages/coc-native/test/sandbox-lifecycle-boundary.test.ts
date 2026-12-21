@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { sandboxLifecycleRoute, sandboxReleaseAction, sandboxWorktreeHoldsWork } from '../src/sandbox-lifecycle';
+import { sandboxLifecycleRoute, sandboxParseWorktrees, sandboxReleaseAction, sandboxWorktreeHoldsWork } from '../src/sandbox-lifecycle';
 
 describe('native sandbox lifecycle routing', () => {
+    it('parses worktree listings while ignoring bare and malformed entries', () => {
+        expect(sandboxParseWorktrees(
+            'worktree /bare.git\r\nbare\r\n\r\nworktree /one\r\nbranch refs/heads/topic\r\n\r\nworktree /two\r\ndetached\r\n\r\nworktree \r\n\r\nworktree /three\nbranch refs/heads/\n',
+        )).toEqual([{ dir: '/one', branch: 'topic' }, { dir: '/two' }, { dir: '/three' }]);
+    });
+
     it('routes ensure-ready based on record status and root presence', () => {
         expect(sandboxLifecycleRoute('ensure-ready', 'ready', true)).toBe('ready');
         expect(sandboxLifecycleRoute('ensure-ready', 'ready', false)).toBe('recover-missing-ready');
