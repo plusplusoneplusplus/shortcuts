@@ -615,7 +615,7 @@ const DEFAULT_TRIGGER_CLASS = 'inline-flex items-center justify-center w-[26px] 
 export function ConversationMetadataPopover({ process, turnsCount, onFork, forking, onStartFreshSameContext, startingFreshSameContext, extraRows, triggerClassName }: ConversationMetadataPopoverProps) {
     const [open, setOpen] = useState(false);
     const [copyState, setCopyState] = useState<{ process: any; status: 'copying' | 'copied' | 'failed' }>();
-    const copyStatus = copyState?.process === process ? copyState.status : undefined;
+    const copyStatus = copyState && copyState.process === process ? copyState.status : undefined;
     const handleCopyMetadata = async () => {
         setCopyState({ process, status: 'copying' });
         try {

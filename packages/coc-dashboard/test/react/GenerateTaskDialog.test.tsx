@@ -1779,6 +1779,21 @@ describe('GenerateTaskDialog', () => {
         expect(onMinimize).not.toHaveBeenCalled();
     });
 
+    it('Escape key does nothing while submitting', async () => {
+        mockUseQueueTaskGeneration.mockReturnValue(makeHookReturn({ status: 'submitting' }));
+        const onClose = vi.fn();
+        const onError = vi.fn((event: ErrorEvent) => event.preventDefault());
+        window.addEventListener('error', onError);
+        try {
+            await act(async () => { renderDialog({ onClose }); });
+            fireEvent.keyDown(document, { key: 'Escape' });
+        } finally {
+            window.removeEventListener('error', onError);
+        }
+        expect(onClose).not.toHaveBeenCalled();
+        expect(onError).not.toHaveBeenCalled();
+    });
+
     it('Escape key does not fire onClose while dialog is minimized (hidden)', async () => {
         const onClose = vi.fn();
         await act(async () => { renderDialog({ minimized: true, onMinimize: vi.fn(), onRestore: vi.fn(), onClose }); });
