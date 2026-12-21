@@ -81,9 +81,20 @@ describe.skipIf(process.platform === 'win32')('task tree scan parity', () => {
     }
 });
 
+/** Whether the temp volume tells `x` from `X` (macOS and Windows volumes usually don't). */
+const caseSensitiveFs = (() => {
+    const probe = fs.mkdtempSync(path.join(os.tmpdir(), 'tasks-scan-case-'));
+    try {
+        fs.writeFileSync(path.join(probe, 'x'), '');
+        return !fs.existsSync(path.join(probe, 'X'));
+    } finally {
+        fs.rmSync(probe, { recursive: true, force: true });
+    }
+})();
+
 describe('feature context parity', () => {
     for (const scenario of golden.feature) {
-        it(scenario.name, async () => {
+        it.skipIf(scenario.caseSensitiveFs && !caseSensitiveFs)(scenario.name, async () => {
             const folder = newRoot();
             if (scenario.folderIsFile) {fs.writeFileSync(folder, 'file');}
             else if (!scenario.missingRoot) {fs.mkdirSync(folder);}
