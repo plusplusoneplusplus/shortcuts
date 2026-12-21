@@ -39,7 +39,7 @@ import { WarmClientEngine } from './warm-client-runner';
 import { getSDKLogger } from './logger';
 import { dynamicImportModule } from './sdk-esm-loader';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
-import { CodexAppServerClient, compactCodexThread, loadNativeGit, readCodexRateLimits, readCodexRolloutModel, readCodexToolItem, type CodexCompaction, type CodexToolPhase, type NativeGitAddon } from '@plusplusoneplusplus/coc-native';
+import { CodexAppServerClient, codexRolloutSize, compactCodexThread, loadNativeGit, readCodexRateLimits, readCodexRolloutModel, readCodexRolloutTailTokens, readCodexToolItem, scanCodexRolloutCompactions, type CodexCompaction, type CodexToolPhase, type NativeGitAddon } from '@plusplusoneplusplus/coc-native';
 import { CocToolRuntime } from './llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from './llm-tools/bridge-server';
 import { buildCocLlmToolsHttpMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
@@ -1758,9 +1758,12 @@ export class CodexSDKService implements ISDKService {
      * which rewrites the rollout under the same thread id and runs a model
      * summarization turn asynchronously. Completion arrives as a
      * `thread/compacted` notification or a `contextCompaction` `item/completed`
-     * (also accepting the snake-case variant). The `thread/tokenUsage/updated`
-     * frames give the totals we diff for `tokensRemoved`: the first (emitted by
-     * resume) is the pre-compaction baseline, the last is the reduced total.
+     * (also accepting the snake-case variant). `tokensRemoved` diffs the
+     * rollout's `token_count` occupancy (`last_token_usage`) right before and
+     * right after the `compacted` record; the `thread/tokenUsage/updated`
+     * frames (first = baseline, last = reduced) are the fallback when the
+     * rollout can't be read. The cumulative `total_token_usage` never drops
+     * on compaction, so it is never diffed.
      *
      * Because the rewrite keeps the thread id, CoC's `resumeThread(sessionId)`
      * follow-ups automatically carry the compacted history — no session remap.
@@ -1802,23 +1805,62 @@ export class CodexSDKService implements ISDKService {
             );
         }
 
+        // The rollout is the record of what the compaction freed: its newest
+        // token_count now is the occupancy before, and the first one after the
+        // `compacted` line written during this call is the occupancy after.
+        // The app-server sends no thread/tokenUsage/updated frames around a
+        // compaction in practice, so those are only the fallback.
+        const rollout = await this.rolloutMark(sessionId);
+
         // thread/resume then thread/compact/start on a fresh app-server
         // (coc-native); done at thread/compacted or a contextCompaction item.
         const done = await this.compactOnAppServer(sessionId);
         if (done.unsupported) throw new CompactUnsupportedError(CODEX_PROVIDER);
-        // The first observed total is the pre-compaction baseline (emitted by
-        // resume); the last is the reduced total. messagesRemoved is not
-        // derivable from the app-server frames (same convention as Claude);
-        // the last total IS the post-compaction usage, so report it as the
-        // snapshot (Codex has no per-segment breakdown).
-        const { firstTotal, latestTotal } = done;
-        const tokensRemoved = firstTotal != null && latestTotal != null ? Math.max(0, firstTotal - latestTotal) : 0;
+        const fromRollout = rollout ? await this.rolloutCompactionTokens(rollout) : undefined;
+        // messagesRemoved is not derivable from either source (same
+        // convention as Claude); the occupancy after IS the post-compaction
+        // usage, so report it as the snapshot (Codex has no per-segment
+        // breakdown).
+        const before = fromRollout?.before ?? done.firstTotal;
+        const after = fromRollout?.after ?? done.latestTotal;
+        const tokensRemoved = before != null && after != null ? Math.max(0, before - after) : 0;
         return {
             success: true,
             tokensRemoved,
             messagesRemoved: 0,
-            ...(latestTotal != null ? { contextUsage: { currentTokens: latestTotal } } : {}),
+            ...(after != null ? { contextUsage: { currentTokens: after } } : {}),
         };
+    }
+
+    /** The thread's rollout, its size and newest occupancy, before a compaction. Best effort. */
+    private async rolloutMark(threadId: string): Promise<{ path: string; offset: number; tokens?: number } | undefined> {
+        try {
+            const rolloutPath = await locateCodexRollout(threadId, {
+                sessionsRoot: this.codexSessionsRoot,
+                cachedPath: this.rolloutPathByThread.get(threadId),
+            });
+            if (!rolloutPath) return undefined;
+            this.rolloutPathByThread.set(threadId, rolloutPath);
+            const offset = await codexRolloutSize(rolloutPath);
+            if (offset === undefined) return undefined;
+            return { path: rolloutPath, offset, tokens: await readCodexRolloutTailTokens(rolloutPath) };
+        } catch {
+            return undefined;
+        }
+    }
+
+    /** Occupancy around the last `compacted` line written after `mark`. Best effort. */
+    private async rolloutCompactionTokens(
+        mark: { path: string; offset: number; tokens?: number },
+    ): Promise<{ before?: number; after?: number } | undefined> {
+        try {
+            const scan = await scanCodexRolloutCompactions(mark.path, mark.offset);
+            const compaction = scan.compactions.at(-1);
+            if (!compaction) return undefined;
+            return { before: compaction.tokensBefore ?? mark.tokens, after: compaction.tokensAfter };
+        } catch {
+            return undefined;
+        }
     }
 
     /** Compact a thread on its own fresh app-server (coc-native). */

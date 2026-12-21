@@ -25,7 +25,7 @@ import { getSDKLogger, initSDKLogger, resetSDKLogger } from '../../src/logger';
 
 const FAKE = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/codex_client/fake-app-server.mjs');
 const THREAD_ID = 'thread-abc123';
-const ENV_KEYS = ['FAKE_RPC', 'FAKE_RESUME_FRAMES', 'FAKE_COMPACT_FRAMES', 'FAKE_CODEX_LOG', 'FAKE_LOG_PARAMS'] as const;
+const ENV_KEYS = ['FAKE_RPC', 'FAKE_RESUME_FRAMES', 'FAKE_COMPACT_FRAMES', 'FAKE_CODEX_LOG', 'FAKE_LOG_PARAMS', 'COC_CODEX_SESSIONS_DIR'] as const;
 
 type Frame = { method: string; params: Record<string, unknown> };
 
@@ -37,6 +37,26 @@ function usageFrame(totalTokens: number, threadId = THREAD_ID): Frame {
 const COMPACTED: Frame = { method: 'thread/compacted', params: { threadId: THREAD_ID, turnId: 't1' } };
 
 let logFile = '';
+let sessionsDir = '';
+
+/** A rollout `token_count` line: `last` is the occupancy, `total` the cumulative usage. */
+function tokenCount(last: number, total = 500_000): string {
+    return JSON.stringify({
+        type: 'event_msg',
+        payload: { type: 'token_count', info: { total_token_usage: { total_tokens: total }, last_token_usage: { total_tokens: last }, model_context_window: 475_000 } },
+    });
+}
+
+const COMPACTED_LINE = JSON.stringify({ type: 'compacted', payload: { message: '', replacement_history: [] } });
+
+/** Write the thread's rollout; returns its path. */
+function writeRollout(lines: string[]): string {
+    const day = path.join(sessionsDir, '2026', '12', '21');
+    fs.mkdirSync(day, { recursive: true });
+    const file = path.join(day, `rollout-2026-12-21T00-00-00-${THREAD_ID}.jsonl`);
+    fs.writeFileSync(file, lines.map(line => `${line}\n`).join(''));
+    return file;
+}
 
 /** A service (available) whose Codex is the fake app-server with these frames. */
 function fakeService(options: { mode?: string; resume?: Frame[]; compact?: Frame[] } = {}): CodexSDKService {
@@ -63,7 +83,12 @@ function requests(): Array<[string, unknown]> {
 
 describe('CodexSDKService.compactSession — app-server stdio RPC', () => {
     beforeEach(() => {
-        logFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'codex-compact-')), 'log.txt');
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-compact-'));
+        logFile = path.join(dir, 'log.txt');
+        // No rollout unless a test writes one, whatever ~/.codex holds.
+        sessionsDir = path.join(dir, 'sessions');
+        fs.mkdirSync(sessionsDir);
+        process.env.COC_CODEX_SESSIONS_DIR = sessionsDir;
     });
 
     afterEach(() => {
@@ -88,6 +113,43 @@ describe('CodexSDKService.compactSession — app-server stdio RPC', () => {
             ['thread/compact/start', { threadId: THREAD_ID }],
         ]);
         svc.dispose();
+    });
+
+    it('reads tokensRemoved from the rollout occupancy around the compacted record (no usage frames)', async () => {
+        // Codex's real sequence: the cumulative total stays put, the occupancy drops.
+        const file = writeRollout([tokenCount(281_820, 34_288_055)]);
+        const svc = fakeService();
+        const compact = (svc as unknown as { compactOnAppServer(id: string): Promise<unknown> }).compactOnAppServer.bind(svc);
+        vi.spyOn(svc as unknown as { compactOnAppServer(id: string): Promise<unknown> }, 'compactOnAppServer').mockImplementation(async (id: string) => {
+            const done = await compact(id);
+            fs.appendFileSync(file, `${COMPACTED_LINE}\n${tokenCount(98_454, 34_288_055)}\n`);
+            return done;
+        });
+        expect(await svc.compactSession(THREAD_ID)).toEqual({
+            success: true, tokensRemoved: 183_366, messagesRemoved: 0, contextUsage: { currentTokens: 98_454 },
+        });
+    });
+
+    it('never reports a negative count when the summary outgrows a tiny chat', async () => {
+        const file = writeRollout([tokenCount(24_944)]);
+        const svc = fakeService();
+        const compact = (svc as unknown as { compactOnAppServer(id: string): Promise<unknown> }).compactOnAppServer.bind(svc);
+        vi.spyOn(svc as unknown as { compactOnAppServer(id: string): Promise<unknown> }, 'compactOnAppServer').mockImplementation(async (id: string) => {
+            const done = await compact(id);
+            fs.appendFileSync(file, `${COMPACTED_LINE}\n${tokenCount(25_019)}\n`);
+            return done;
+        });
+        expect(await svc.compactSession(THREAD_ID)).toEqual({
+            success: true, tokensRemoved: 0, messagesRemoved: 0, contextUsage: { currentTokens: 25_019 },
+        });
+    });
+
+    it('falls back to the usage frames when the rollout gained no compacted record', async () => {
+        writeRollout([tokenCount(5000)]);
+        const svc = fakeService({ resume: [usageFrame(1000)], compact: [usageFrame(400), COMPACTED] });
+        expect(await svc.compactSession(THREAD_ID)).toEqual({
+            success: true, tokensRemoved: 600, messagesRemoved: 0, contextUsage: { currentTokens: 400 },
+        });
     });
 
     it('reports tokensRemoved: 0 (never negative) when token usage is unavailable', async () => {
