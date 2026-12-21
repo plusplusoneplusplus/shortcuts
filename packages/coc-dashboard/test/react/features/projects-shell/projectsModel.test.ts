@@ -42,6 +42,11 @@ import {
 import { buildInbox } from '../../../../src/react/features/projects-shell/InboxView';
 import { folderName } from '../../../../src/react/features/projects-shell/projectActions';
 
+it('routes the Plugins and Skills page without selecting a project', () => {
+    expect(parseShellRoute('#plugins')).toEqual({ kind: 'plugins' });
+    expect(shellRouteSelectionId('#plugins')).toBeNull();
+});
+
 describe('buildProjectSections', () => {
     it('lists local repos and groups, skipping My Work and other virtual workspaces', () => {
         const sections = buildProjectSections([

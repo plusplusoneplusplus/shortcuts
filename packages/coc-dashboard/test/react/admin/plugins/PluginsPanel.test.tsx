@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakePlugin, fakePluginsApi, pluginComponents } from '../../../helpers/fake-plugins-api';
@@ -9,6 +9,7 @@ vi.mock('../../../../src/react/admin/plugins/pluginsApi', async importOriginal =
     ...await importOriginal<typeof import('../../../../src/react/admin/plugins/pluginsApi')>(),
     pluginsApi: () => mocks.fake.api,
 }));
+vi.mock('../../../../src/react/features/skills/SkillsView', () => ({ SkillsView: () => <div data-testid="global-skills-content" /> }));
 
 import { PluginsPanel } from '../../../../src/react/admin/plugins/PluginsPanel';
 
@@ -50,6 +51,18 @@ describe('PluginsPanel', () => {
         expect(mocks.fake.api.setEnabled).toHaveBeenCalledWith('fmt@tools', 'global', null);
     });
 
+    it('shows Global first, manages its skills and does not offer removal', async () => {
+        const global = fakePlugin('global@coc', 'Global', ['claude', 'copilot', 'codex']);
+        mocks.fake = fakePluginsApi(state({ plugins: [fmt, global] }));
+        render(<PluginsPanel addToast={addToast} />);
+        const card = await screen.findByTestId('global-skills-plugin');
+        expect(card.nextElementSibling?.getAttribute('data-testid')).toBe('plugins-installed-card');
+        expect(card.querySelector('[data-testid="plugin-remove"]')).toBeNull();
+        fireEvent.click(within(card).getByRole('button', { name: 'Manage skills' }));
+        expect(screen.getByTestId('global-skills-content')).toBeTruthy();
+        await act(async () => { fireEvent.click(within(card).getByRole('checkbox', { name: 'Global on for all chats' })); });
+        expect(mocks.fake.api.setEnabled).toHaveBeenCalledWith('global@coc', 'global', false);
+    });
     it('removes a plugin only after confirming', async () => {
         render(<PluginsPanel addToast={addToast} />);
         await screen.findByTestId('plugin-row-fmt@tools');

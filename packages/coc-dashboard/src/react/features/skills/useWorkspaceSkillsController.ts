@@ -10,7 +10,7 @@ import {
     normalizeSkillFolderPath,
     type SkillRepoSummary,
 } from './skills-ui-model';
-import { deleteSkill as deleteSkillExtension, getRepoSkillFolder, getSkill, getSkillSettings, listSkills, readSkillFile as readSkillExtensionFile, setSkillSettings } from './skillExtensions';
+import { deleteSkill as deleteSkillExtension, getRepoSkillFolder, getSkill, getSkillSettings, listSkills, listSkillConflicts, readSkillFile as readSkillExtensionFile, setSkillSettings, type SkillConflict } from './skillExtensions';
 
 export type WorkspaceSkillsClient = Pick<CocClient, 'preferences' | 'options'>;
 export type WorkspaceSkillsClientResolver = (workspaceId: string) => WorkspaceSkillsClient;
@@ -28,6 +28,7 @@ export interface WorkspaceSkillsController {
     skills: SkillInfo[];
     skillsLoading: boolean;
     skillsError: string | null;
+    skillConflicts: SkillConflict[];
     disabledSkills: string[];
     extraSkillFolders: string[];
     linkedRepoIds: string[];
@@ -71,6 +72,7 @@ export function useWorkspaceSkillsController({
     const [skills, setSkills] = useState<SkillInfo[]>([]);
     const [skillsLoading, setSkillsLoading] = useState(true);
     const [skillsError, setSkillsError] = useState<string | null>(null);
+    const [skillConflicts, setSkillConflicts] = useState<SkillConflict[]>([]);
     const [disabledSkills, setDisabledSkills] = useState<string[]>([]);
     const [extraSkillFolders, setExtraSkillFolders] = useState<string[]>([]);
     const [linkedRepoIds, setLinkedRepoIds] = useState<string[]>([]);
@@ -112,12 +114,13 @@ export function useWorkspaceSkillsController({
         setSkillsLoading(true);
         setSkillsError(null);
 
-        const requests: [Promise<SkillInfo[]>, ReturnType<typeof getSkillSettings>, Promise<unknown>?] = [
+        const requests: [Promise<SkillInfo[]>, ReturnType<typeof getSkillSettings>, ReturnType<typeof listSkillConflicts>, Promise<unknown>?] = [
             listSkills(client, workspaceId),
             getSkillSettings(client, workspaceId),
+            listSkillConflicts(client, workspaceId),
         ];
         if (loadLinkedRepoPreferences) {requests.push(getRepoPreferences(client, workspaceId));}
-        const [skillsResult, configResult, preferencesResult] = await Promise.allSettled(requests);
+        const [skillsResult, configResult, conflictsResult, preferencesResult] = await Promise.allSettled(requests);
 
         if (requestGeneration !== loadGeneration.current || requestScope !== scopeGeneration.current) {return;}
 
@@ -132,6 +135,12 @@ export function useWorkspaceSkillsController({
             setExtraSkillFolders(configResult.value.extraSkillFolders ?? []);
         } else {
             errors.push(getSpaCocClientErrorMessage(configResult.reason, 'Failed to load skill config'));
+        }
+        if (conflictsResult.status === 'fulfilled') {
+            setSkillConflicts(conflictsResult.value);
+        } else {
+            setSkillConflicts([]);
+            errors.push(getSpaCocClientErrorMessage(conflictsResult.reason, 'Failed to load shadowed skills'));
         }
         if (loadLinkedRepoPreferences && preferencesResult) {
             if (preferencesResult.status === 'fulfilled') {
@@ -155,6 +164,7 @@ export function useWorkspaceSkillsController({
         setSkills([]);
         setSkillsLoading(true);
         setSkillsError(null);
+        setSkillConflicts([]);
         setDisabledSkills([]);
         setExtraSkillFolders([]);
         setLinkedRepoIds([]);
@@ -388,6 +398,7 @@ export function useWorkspaceSkillsController({
         skills,
         skillsLoading,
         skillsError,
+        skillConflicts,
         disabledSkills,
         extraSkillFolders,
         linkedRepoIds,

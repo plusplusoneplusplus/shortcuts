@@ -281,30 +281,30 @@ describe('SkillsConfigPanel', () => {
 
     // ── Error handling ─────────────────────────────────────────────────
 
-    it('renders normally when initial load fails', async () => {
+    it('reports an initial load failure', async () => {
         mockFetchApi.mockRejectedValueOnce(new Error('Network error'));
         render(<SkillsConfigPanel />);
 
-        // Should exit loading state and render the panel (with defaults)
         await waitFor(() => {
-            expect(screen.getByText('No globally disabled skills.')).toBeTruthy();
-            expect(screen.getByText('~/.coc/skills/')).toBeTruthy();
+            expect(screen.getByRole('alert').textContent).toContain('Network error');
+            expect(screen.queryByText('No globally disabled skills.')).toBeNull();
         });
     });
 
-    it('keeps optimistic update when save fails', async () => {
+    it('reports save failure and restores the server settings', async () => {
         mockFetchApi
             .mockResolvedValueOnce(makeConfig())
-            .mockRejectedValueOnce(new Error('Save failed'));
+            .mockRejectedValueOnce(new Error('Save failed'))
+            .mockResolvedValueOnce(makeConfig());
         render(<SkillsConfigPanel />);
 
         const input = await screen.findByPlaceholderText('Skill name to disable…');
         fireEvent.change(input, { target: { value: 'optimistic-skill' } });
         fireEvent.click(screen.getByText('Disable'));
 
-        // Badge stays visible even though save failed (fire-and-forget)
         await waitFor(() => {
-            expect(screen.getByText('optimistic-skill')).toBeTruthy();
+            expect(screen.getByRole('alert').textContent).toContain('Save failed');
+            expect(screen.queryByText('optimistic-skill')).toBeNull();
         });
     });
 
@@ -379,7 +379,7 @@ describe('SkillsConfigPanel', () => {
                 '/skills/config',
                 expect.objectContaining({
                     method: 'PUT',
-                    body: JSON.stringify({ globalDisabledSkills: [], globalExtraFolders: ['/opt/skills'] }),
+                    body: JSON.stringify({ globalExtraFolders: ['/opt/skills'] }),
                 }),
             );
         });
@@ -402,7 +402,7 @@ describe('SkillsConfigPanel', () => {
                 '/skills/config',
                 expect.objectContaining({
                     method: 'PUT',
-                    body: JSON.stringify({ globalDisabledSkills: [], globalExtraFolders: ['~/my/skills'] }),
+                    body: JSON.stringify({ globalExtraFolders: ['~/my/skills'] }),
                 }),
             );
         });
@@ -427,7 +427,7 @@ describe('SkillsConfigPanel', () => {
             expect(mockFetchApi).toHaveBeenCalledWith(
                 '/skills/config',
                 expect.objectContaining({
-                    body: JSON.stringify({ globalDisabledSkills: [], globalExtraFolders: ['/keep'] }),
+                    body: JSON.stringify({ globalExtraFolders: ['/keep'] }),
                 }),
             );
         });
@@ -479,7 +479,7 @@ describe('SkillsConfigPanel', () => {
                 '/skills/config',
                 expect.objectContaining({
                     method: 'PUT',
-                    body: JSON.stringify({ globalDisabledSkills: [], autoDetectDefaultFolders: false }),
+                    body: JSON.stringify({ autoDetectDefaultFolders: false }),
                 }),
             );
         });

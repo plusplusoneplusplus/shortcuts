@@ -6,14 +6,14 @@ const mockFetchApi = vi.hoisted(() => vi.fn());
 
 // The global skill calls the panel makes (repo id '').
 vi.mock('../../../../src/react/features/skills/skillExtensions', () => ({
-    listSkills: async () => {
+    listGlobalSkills: async () => {
         const data = await mockFetchApi('/skills');
         return data?.skills ?? [];
     },
     getGlobalSkillSettings: () => mockFetchApi('/skills/config'),
-    setGlobalSkillSettings: (_client: unknown, body: unknown) => mockFetchApi('/skills/config', {
+    setGlobalSkillEnabled: (_client: unknown, name: string, enabled: boolean) => mockFetchApi('/skills/config', {
         method: 'PUT',
-        body: JSON.stringify(body),
+        body: JSON.stringify({ name, enabled }),
     }),
     getSkill: async (_client: unknown, _repoId: string, name: string) => (await mockFetchApi(`/skills/${encodeURIComponent(name)}`))?.skill ?? null,
     deleteSkill: (_client: unknown, _repoId: string, name: string) => mockFetchApi(`/skills/${encodeURIComponent(name)}`, { method: 'DELETE' }),
@@ -31,6 +31,38 @@ const makeSkill = (name: string, overrides: Record<string, any> = {}) => ({
 });
 
 describe('SkillsInstalledPanel', () => {
+    it('does not allow toggling before skill settings load', async () => {
+        mockFetchApi
+            .mockResolvedValueOnce({ skills: [makeSkill('bundled', { source: 'bundled' })] })
+            .mockReturnValueOnce(new Promise(() => {}));
+        render(<SkillsInstalledPanel />);
+        expect((await screen.findByTestId('skills-installed-toggle-bundled') as HTMLInputElement).disabled).toBe(true);
+    });
+
+    it('can toggle bundled and extra skills without offering to delete them', async () => {
+        mockFetchApi
+            .mockResolvedValueOnce({ skills: [makeSkill('bundled', { source: 'bundled' }), makeSkill('extra', { source: 'global-extra-folder' })] })
+            .mockResolvedValueOnce({ globalDisabledSkills: [] })
+            .mockResolvedValueOnce({});
+        render(<SkillsInstalledPanel />);
+        await screen.findByTestId('skills-installed-item-bundled');
+        expect(screen.queryByTestId('skills-installed-delete-btn-bundled')).toBeNull();
+        expect(screen.queryByTestId('skills-installed-delete-btn-extra')).toBeNull();
+        fireEvent.click(screen.getByTestId('skills-installed-toggle-bundled'));
+        await waitFor(() => expect(mockFetchApi).toHaveBeenCalledWith('/skills/config',
+            expect.objectContaining({ body: JSON.stringify({ name: 'bundled', enabled: false }) })));
+    });
+
+    it('reports a failed skill toggle', async () => {
+        mockFetchApi
+            .mockResolvedValueOnce({ skills: [makeSkill('bundled', { source: 'bundled' })] })
+            .mockResolvedValueOnce({ globalDisabledSkills: [] })
+            .mockRejectedValueOnce(new Error('Save failed'));
+        render(<SkillsInstalledPanel />);
+        fireEvent.click(await screen.findByTestId('skills-installed-toggle-bundled'));
+        expect((await screen.findByRole('alert')).textContent).toContain('Save failed');
+        expect((screen.getByTestId('skills-installed-toggle-bundled') as HTMLInputElement).checked).toBe(true);
+    });
     it('shows loading state initially', () => {
         mockFetchApi.mockReturnValue(new Promise(() => {}));
         render(<SkillsInstalledPanel />);
@@ -84,7 +116,7 @@ describe('SkillsInstalledPanel', () => {
             .mockResolvedValueOnce({ globalDisabledSkills: [] });
         render(<SkillsInstalledPanel />);
         await waitFor(() => {
-            expect(screen.getByText('2 global skill(s) installed')).toBeTruthy();
+            expect(screen.getByText('2 global skill(s)')).toBeTruthy();
         });
     });
 

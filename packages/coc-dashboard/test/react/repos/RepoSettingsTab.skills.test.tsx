@@ -17,6 +17,7 @@ vi.mock('../../../src/react/features/skills/skillExtensions', async (importOrigi
     getSkillSettings: (_client: unknown, ...args: unknown[]) => (mockClient.skills.getSkillSettings as (...a: unknown[]) => unknown)(...args),
     listBundledSkills: (_client: unknown, ...args: unknown[]) => (mockClient.skills.listBundledSkills as (...a: unknown[]) => unknown)(...args),
     listSkills: (_client: unknown, ...args: unknown[]) => (mockClient.skills.listSkills as (...a: unknown[]) => unknown)(...args),
+    listSkillConflicts: async () => [],
     setSkillSettings: (_client: unknown, ...args: unknown[]) => (mockClient.skills.setSkillSettings as (...a: unknown[]) => unknown)(...args),
 }));
 

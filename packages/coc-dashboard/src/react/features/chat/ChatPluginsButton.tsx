@@ -22,7 +22,7 @@ export function ChatPluginsButton({ workspaceId, processId, provider }: { worksp
     const [open, setOpen] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const ref = useRef<HTMLDivElement>(null);
-    const supported = provider === 'claude' || provider === 'copilot';
+    const supported = provider === 'claude' || provider === 'copilot' || provider === 'codex';
 
     const load = useCallback(async () => {
         try {

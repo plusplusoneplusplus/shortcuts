@@ -14,7 +14,7 @@ import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { DiscoveredSkill, ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import {
-    DEFAULT_SKILLS_SETTINGS, detectSource, getBundledSkills, installBundledSkills, installSkills, resolveClawHubToGitHub, scanForSkills,
+    DEFAULT_SKILLS_SETTINGS, detectSource, getBundledSkills, getBundledSkillsPath, installBundledSkills, installSkills, resolveClawHubToGitHub, scanForSkills,
 } from '@plusplusoneplusplus/forge';
 import { isWithinDirectory } from '@plusplusoneplusplus/coc-native';
 import {
@@ -24,7 +24,7 @@ import {
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { loadConfigFile, writeConfigFile, getConfigFilePath } from '../../config';
 import { getEffectiveEnDevExtraSkillFolders } from '../endev/endev-detector';
-import { resolveEffectiveSkillPaths, resolveRepoGroupMemberSkillRoots, type EffectiveSkillPathEntry } from '../executors/skill-config-resolver';
+import { resolveEffectiveSkillPaths, resolveRepoGroupMemberSkillRoots, resolveSkillConfig, type EffectiveSkillPathEntry } from '../executors/skill-config-resolver';
 import {
     filterVisibleSkillsForWorkspace, getCachedWorkspaceSkills, getSkillDetail, getSkillsInstallPath, readInstalledSkills,
     loadSkillsForWorkspace, skillCache, workspaceSkillCacheKey, sortSkillsByUsage, type SkillInfo,
@@ -192,6 +192,27 @@ export function createSkillOps(deps: SkillOpsDeps) {
         }
         return filterVisibleSkillsForWorkspace(await getCachedWorkspaceSkills(ws, dataDir, store, folderConfig()), ws, dataDir);
     };
+    const globalSourceSkills = async (): Promise<SkillInfo[]> => {
+        const { skillDirectories = [] } = await resolveSkillConfig(store, dataDir, undefined, undefined, {
+            ...folderConfig(), unifiedSkills: true,
+        });
+        const seen = new Set<string>();
+        const skills: SkillInfo[] = [];
+        for (const dir of skillDirectories) {
+            const direct = await getSkillDetail(path.dirname(dir), path.basename(dir));
+            const found = direct ? [direct] : await readInstalledSkills(dir);
+            for (const skill of found) {
+                if (seen.has(skill.name)) continue;
+                seen.add(skill.name);
+                skills.push({
+                    ...skill,
+                    source: dir === globalDir ? 'global' : dir === getBundledSkillsPath() ? 'bundled' : 'global-extra-folder',
+                    folderPath: direct ? path.dirname(dir) : dir,
+                });
+            }
+        }
+        return skills;
+    };
     const stateOf = (ws: WorkspaceInfo | undefined) => {
         const global = globalOff();
         const repo = new Set(ws?.disabledSkills ?? []);
@@ -200,9 +221,11 @@ export function createSkillOps(deps: SkillOpsDeps) {
     /** One skill with its body, from the folder it is read from. */
     const detailOf = async (ws: WorkspaceInfo | undefined, name: string): Promise<SkillInfo> => {
         if (!ws) {
-            const skill = isWithinDirectory(path.join(globalDir, name), globalDir) ? await getSkillDetail(globalDir, name) : null;
+            const source = (await globalSourceSkills()).find(s => s.name === name);
+            const folder = source?.folderPath ?? globalDir;
+            const skill = isWithinDirectory(path.join(folder, name), folder) ? await getSkillDetail(folder, name) : null;
             if (!skill) {throw new ConnectError(`skill ${name} not found`, Code.NotFound);}
-            return { ...skill, source: 'global', folderPath: globalDir, folderLabel: 'global' };
+            return { ...skill, source: source?.source ?? 'global', folderPath: folder };
         }
         const skill = (await loadSkillsForWorkspace(ws, dataDir, store, folderConfig())).find(s => s.name === name);
         if (!skill) {throw new ConnectError(`skill ${name} not found`, Code.NotFound);}
@@ -250,10 +273,18 @@ export function createSkillOps(deps: SkillOpsDeps) {
 
         setAutoDetect(on: boolean) { writeFolderConfig({ autoDetectDefaultFolders: on }); },
 
-        async list(repoId: string, available: boolean): Promise<Extension[]> {
+        async shadowed(repoId: string, pluginSkillDirectories: string[], globalEnabled: boolean) {
+            const ws = await workspace(repoId);
+            const result = await resolveSkillConfig(store, dataDir, repoId, ws.rootPath, {
+                ...folderConfig(), unifiedSkills: true, pluginSkillDirectories, globalEnabled, includeShadowed: true,
+            });
+            return result.shadowed ?? [];
+        },
+
+        async list(repoId: string, available: boolean, includeGlobalSources = false): Promise<Extension[]> {
             const ws = await scope(repoId);
             const state = stateOf(ws);
-            const skills = await skillsOf(ws);
+            const skills = !ws && includeGlobalSources ? await globalSourceSkills() : await skillsOf(ws);
             const out = skills.map(s => skillExtension(s, state(s.name)));
             // Names turned off that no folder has (yet): listed as not installed, so they can be turned back on.
             const have = new Set(skills.map(s => s.name));

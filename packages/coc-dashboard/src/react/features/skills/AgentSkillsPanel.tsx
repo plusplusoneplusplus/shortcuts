@@ -213,6 +213,15 @@ export function AgentSkillsPanel({
                 />
 
                 <section className="ask-list">
+                    {controller.skillConflicts.length > 0 && (
+                        <div className="ask-empty-source" data-testid="skills-conflicts">
+                            {controller.skillConflicts.map(conflict => (
+                                <div key={`${conflict.name}:${conflict.source}`}>
+                                    <strong>{conflict.name}</strong> ({conflict.source}) — Shadowed by {conflict.shadowedBy}
+                                </div>
+                            ))}
+                        </div>
+                    )}
                     {controller.skillsError && (
                         <div className="ask-empty-source" role="alert" data-testid="skills-load-error">
                             <div style={{ color: 'var(--ask-danger)', marginBottom: 8 }}>{controller.skillsError}</div>

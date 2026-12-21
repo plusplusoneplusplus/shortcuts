@@ -29,6 +29,7 @@ import {
     GLOBAL_WORKSPACE_ID,
     ARTIFACTS_HASH,
     INBOX_HASH,
+    PLUGINS_HASH,
     MESSAGES_HASH,
     NEW_GLOBAL_CHAT_HASH,
     PROJECTS_HASH,
@@ -126,7 +127,7 @@ const ROW = 'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 [@media(poi
 const ACTIVE = 'bg-[#e4e4e4] dark:bg-[#37373d] font-semibold';
 const HEADING = 'flex w-full items-center gap-1 px-2 pb-1 pt-3 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]';
 
-function Icon({ name }: { name: 'new' | 'search' | 'projects' | 'artifacts' | 'scheduled' | 'inbox' | 'messages' | 'group' | 'repo' | 'chat' }) {
+function Icon({ name }: { name: 'new' | 'search' | 'projects' | 'artifacts' | 'scheduled' | 'inbox' | 'plugins' | 'messages' | 'group' | 'repo' | 'chat' }) {
     const paths: Record<typeof name, JSX.Element> = {
         new: <path d="M8 3v10M3 8h10" />,
         search: <><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14" /></>,
@@ -135,6 +136,7 @@ function Icon({ name }: { name: 'new' | 'search' | 'projects' | 'artifacts' | 's
         scheduled: <><circle cx="8" cy="8" r="5.75" /><path d="M8 4.75V8l2.25 1.5" /></>,
         chat: <path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" />,
         inbox: <><path d="M2 9.5 3.8 3.5h8.4L14 9.5V13H2z" /><path d="M2 9.5h3.5l1 1.5h3l1-1.5H14" /></>,
+        plugins: <path d="M6 2h4v3h3v4h-3v4H6V9H3V5h3z" />,
         messages: <><path d="M2.5 3.5h11v7.5H7l-3 2.5V11H2.5z" /><path d="M5 6.25h6M5 8.5h4" /></>,
         group: <><rect x="1.5" y="3" width="13" height="10" rx="1.5" /><path d="M1.5 6h13" /></>,
         repo: <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3H6l1.5 1.5h5A1.5 1.5 0 0 1 14 6v5.5A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5z" />,
@@ -415,6 +417,9 @@ export function ProjectSidebar({
                 <a href={INBOX_HASH} data-testid="projects-inbox" className={cn(ROW, route.kind === 'inbox' && ACTIVE)}>
                     <Icon name="inbox" /><span className="flex-1">Inbox</span>
                     {inboxCount > 0 && <span className="rounded-full bg-[#c2410c] px-1.5 text-[11px] font-semibold text-white">{inboxCount}</span>}
+                </a>
+                <a href={PLUGINS_HASH} data-testid="projects-plugins" className={cn(ROW, route.kind === 'plugins' && ACTIVE)}>
+                    <Icon name="plugins" /><span>Plugins &amp; Skills</span>
                 </a>
                 {messagesUnread !== null && (
                     <a href={MESSAGES_HASH} data-testid="projects-messages" className={cn(ROW, route.kind === 'messages' && ACTIVE)}>

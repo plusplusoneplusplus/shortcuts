@@ -76,7 +76,13 @@ export async function chatPluginSkillDirectories(
     dataDir: string,
     context: { projectId?: string; chatId?: string },
 ): Promise<string[]> {
-    const service = getPluginService(dataDir);
+    return pluginSkillDirectories(getPluginService(dataDir), context);
+}
+
+export async function pluginSkillDirectories(
+    service: PluginService,
+    context: { projectId?: string; chatId?: string },
+): Promise<string[]> {
     const state = await service.read();
     const dirs: string[] = [];
     for (const plugin of state.plugins) {

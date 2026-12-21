@@ -122,6 +122,22 @@ export async function listSkills(client: Target, repoId: string): Promise<SkillI
     return (await skillEntries(client, repoId)).filter(s => s.installed).map(s => skillInfo(s));
 }
 
+export async function listGlobalSkills(client: Target): Promise<SkillInfo[]> {
+    const result = await skillExtensions(client).listExtensions({ kinds: [ExtensionKind.SKILL], globalSkillSources: true });
+    return result.extensions.filter(s => s.installed).map(s => skillInfo(s));
+}
+
+export interface SkillConflict {
+    name: string;
+    source: string;
+    shadowedBy: string;
+}
+
+export async function listSkillConflicts(client: Target, repoId: string): Promise<SkillConflict[]> {
+    const result = await skillExtensions(client).listExtensions({ kinds: [ExtensionKind.SKILL], repoId, skillConflicts: true });
+    return result.skillConflicts.map(({ name, source, shadowedBy }) => ({ name, source, shadowedBy }));
+}
+
 /** One skill with its prompt body. */
 export async function getSkill(client: Target, repoId: string, name: string): Promise<SkillInfo> {
     const { extension } = await skillExtensions(client).getExtension({ id: skillId(name), repoId });
@@ -232,12 +248,19 @@ export async function getGlobalSkillSettings(client: Target): Promise<GlobalSkil
     };
 }
 
+export async function setGlobalSkillEnabled(client: Target, name: string, enabled: boolean): Promise<void> {
+    await skillExtensions(client).updateExtension({
+        extension: { id: skillId(name), globalSetting: enabled ? ExtensionSetting.UNSPECIFIED : ExtensionSetting.OFF },
+        updateMask: { paths: ['global_setting'] },
+    });
+}
+
 /** Change the global skill settings given; answers the settings after the change. */
 export async function setGlobalSkillSettings(
     client: Target,
-    next: { globalDisabledSkills: string[]; globalExtraFolders?: string[]; autoDetectDefaultFolders?: boolean },
+    next: { globalDisabledSkills?: string[]; globalExtraFolders?: string[]; autoDetectDefaultFolders?: boolean },
 ): Promise<GlobalSkillsConfig> {
-    await setDisabled(client, '', next.globalDisabledSkills);
+    if (next.globalDisabledSkills) {await setDisabled(client, '', next.globalDisabledSkills);}
     if (next.globalExtraFolders) {await setFolders(client, '', next.globalExtraFolders);}
     if (next.autoDetectDefaultFolders !== undefined) {
         await skillExtensions(client).updateExtension({

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 vi.unmock('../../../../src/react/api/rpc');
 import type { CocClient } from '../../../../src/react/api/coc-client';
-import { installSkills, listSkills, readSkillFile, scanSkills, setSkillSettings } from '../../../../src/react/features/skills/skillExtensions';
+import { installSkills, listSkills, readSkillFile, scanSkills, setGlobalSkillEnabled, setGlobalSkillSettings, setSkillSettings } from '../../../../src/react/features/skills/skillExtensions';
 
 const connectResponse = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
 
@@ -39,6 +39,27 @@ describe('skills over ExtensionService', () => {
             { extension: { id: 'skill:draft', repoSetting: 'EXTENSION_SETTING_OFF' }, updateMask: 'repoSetting', repoId: 'ws-1' },
             { extension: { id: 'skill:missing', repoSetting: 'EXTENSION_SETTING_OFF' }, updateMask: 'repoSetting', repoId: 'ws-1' },
         ]);
+    });
+
+    it('updates auto-detection without changing disabled skills', async () => {
+        const fetchMock = vi.fn().mockImplementation(async (url: string) => connectResponse(
+            url.endsWith('/ListExtensions') ? { extensions: [skill('impl', { globalSetting: 'EXTENSION_SETTING_OFF' })] } : {},
+        ));
+        await setGlobalSkillSettings(clientAt('', fetchMock), { autoDetectDefaultFolders: false });
+        const updates = fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/UpdateExtension'));
+        expect(updates).toHaveLength(1);
+        expect(bodyOf(fetchMock)).toEqual({
+            extension: { autoDetect: 'EXTENSION_SETTING_OFF' }, updateMask: 'autoDetect',
+        });
+    });
+
+    it('updates only the selected global skill', async () => {
+        const fetchMock = vi.fn().mockImplementation(async () => connectResponse({}));
+        await setGlobalSkillEnabled(clientAt('', fetchMock), 'impl', false);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(bodyOf(fetchMock)).toEqual({
+            extension: { id: 'skill:impl', globalSetting: 'EXTENSION_SETTING_OFF' }, updateMask: 'globalSetting',
+        });
     });
 
     it('scans a source as a dry-run install and reports failures as success: false', async () => {

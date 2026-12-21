@@ -7,6 +7,7 @@ vi.mock('../../../src/react/features/skills/skillExtensions', () => {
     const on = (client: any) => client.skills;
     return {
         listSkills: (c: any, repoId: string) => on(c).listSkills(repoId),
+        listSkillConflicts: (c: any, repoId: string) => on(c).listSkillConflicts(repoId),
         getSkillSettings: (c: any, repoId: string) => on(c).getSkillSettings(repoId),
         setSkillSettings: (c: any, repoId: string, next: unknown) => on(c).setSkillSettings(repoId, next),
         getSkill: (c: any, repoId: string, name: string) => (repoId ? on(c).detailWorkspace(repoId, name) : on(c).detailGlobal(name)),
@@ -30,6 +31,7 @@ function createClient() {
     return {
         skills: {
             listSkills: vi.fn().mockResolvedValue([]),
+            listSkillConflicts: vi.fn().mockResolvedValue([]),
             getSkillSettings: vi.fn().mockResolvedValue({ disabledSkills: [], extraSkillFolders: [] }),
             setSkillSettings: vi.fn().mockResolvedValue(undefined),
             /** getSkill with no repo id. */
@@ -53,6 +55,7 @@ describe('useWorkspaceSkillsController', () => {
     it('loads list, config, and linked-repo preferences through the injected workspace client', async () => {
         const client = createClient();
         client.skills.listSkills.mockResolvedValue([{ name: 'impl' }]);
+        client.skills.listSkillConflicts.mockResolvedValue([{ name: 'impl', source: '/global', shadowedBy: '/repo' }]);
         client.skills.getSkillSettings.mockResolvedValue({ disabledSkills: ['impl'], extraSkillFolders: ['/shared'] });
         client.preferences.getRepo.mockResolvedValue({ linkedRepoIds: ['repo-b'] });
         const resolveClient = vi.fn(() => client as any);
@@ -65,6 +68,7 @@ describe('useWorkspaceSkillsController', () => {
         await waitFor(() => expect(result.current.skillsLoading).toBe(false));
 
         expect(result.current.skills.map(skill => skill.name)).toEqual(['impl']);
+        expect(result.current.skillConflicts).toEqual([{ name: 'impl', source: '/global', shadowedBy: '/repo' }]);
         expect(result.current.disabledSkills).toEqual(['impl']);
         expect(result.current.extraSkillFolders).toEqual(['/shared']);
         expect(result.current.linkedRepoIds).toEqual(['repo-b']);

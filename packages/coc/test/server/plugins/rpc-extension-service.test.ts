@@ -5,7 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { AddressInfo } from 'net';
 import { Code } from '@connectrpc/connect';
-import { createCocClient, createCocTransport, ExtensionKind, ExtensionService, ExtensionSetting } from '@plusplusoneplusplus/coc-api';
+import { createCocClient, createCocTransport, ExtensionKind, ExtensionService, ExtensionSetting, SkillOrigin } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
 import { registerExtensionService } from '../../../src/server/rpc/extension-service';
 import { PluginService } from '../../../src/server/plugins/plugin-service';
@@ -17,10 +17,12 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
     let dataDir: string;
     let server: http.Server;
     let enabled: boolean;
+    let unifiedSkills: boolean;
     let rpc: ReturnType<typeof createCocClient<typeof ExtensionService>>;
 
     beforeEach(async () => {
         enabled = true;
+        unifiedSkills = false;
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-extension-rpc-'));
         const github = fakeGitHub({
             'acme/market': {
@@ -34,7 +36,13 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
             },
         });
         const store = new PluginService(dataDir, { tokenFor: async url => url.endsWith('/acme/market') ? { token: 't', login: 'me' } : {}, fetch: github.fetch });
-        const handle = createRpcHandler(router => registerExtensionService(router, { dataDir, isEnabled: () => enabled, store, skills: createSkillOps({ store: createMockProcessStore(), dataDir }) }));
+        const workspaceStore = createMockProcessStore({ initialWorkspaces: [{ id: 'p', name: 'Project', rootPath: path.join(dataDir, 'repo') }] });
+        const skills = createSkillOps({ store: workspaceStore, dataDir, config: {
+            loadConfigFile: () => ({ skills: { autoDetectDefaultFolders: false, globalExtraFolders: [path.join(dataDir, 'extra')] } }),
+            writeConfigFile: () => {},
+            getConfigFilePath: () => path.join(dataDir, 'config.yaml'),
+        } });
+        const handle = createRpcHandler(router => registerExtensionService(router, { dataDir, isEnabled: () => enabled, isUnifiedSkillsEnabled: () => unifiedSkills, store, skills }));
         server = http.createServer((req, res) => { if (!handle(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         rpc = createCocClient(ExtensionService, createCocTransport({ baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }));
@@ -50,6 +58,51 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
         enabled = false;
         await expect(rpc.listExtensions({})).rejects.toMatchObject({ code: Code.FailedPrecondition, rawMessage: expect.stringContaining('plugins are turned off') });
         await expect(rpc.installExtension({ kind: ExtensionKind.PLUGIN, source: 'p@team' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+    });
+
+    it('exposes Global only in unified mode, with scoped enablement and no removal', async () => {
+        unifiedSkills = true;
+        const id = 'plugin:global@coc';
+        expect((await rpc.listExtensions({ kinds: [ExtensionKind.PLUGIN] })).extensions[0]).toMatchObject({
+            id, name: 'Global', installed: true, enabled: true, providers: ['claude', 'copilot', 'codex'],
+        });
+        await rpc.updateExtension({ extension: { id, projectSetting: ExtensionSetting.OFF }, updateMask: { paths: ['project_setting'] }, projectId: 'p' });
+        expect((await rpc.getExtension({ id, projectId: 'p' })).extension?.enabled).toBe(false);
+        expect((await rpc.getExtension({ id, projectId: 'other' })).extension?.enabled).toBe(true);
+        const chat = await rpc.updateExtension({ extension: { id, chatSetting: ExtensionSetting.ON }, updateMask: { paths: ['chat_setting'] }, projectId: 'p', chatId: 'c' });
+        expect(chat.extension?.enabled).toBe(true);
+        await expect(rpc.deleteExtension({ id })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        unifiedSkills = false;
+        expect((await rpc.listExtensions({ kinds: [ExtensionKind.PLUGIN] })).extensions).toEqual([]);
+    });
+
+    it('reports the source that shadows a Global skill for a project', async () => {
+        unifiedSkills = true;
+        const projectSkills = path.join(dataDir, 'repo', '.github', 'skills');
+        const globalSkills = path.join(dataDir, 'skills');
+        for (const root of [projectSkills, globalSkills]) {
+            fs.mkdirSync(path.join(root, 'shared'), { recursive: true });
+            fs.writeFileSync(path.join(root, 'shared', 'SKILL.md'), '---\nname: shared\ndescription: Shared skill\n---\nInstructions');
+        }
+        const request = { kinds: [ExtensionKind.SKILL], repoId: 'p', skillConflicts: true };
+        expect((await rpc.listExtensions(request)).skillConflicts).toEqual([
+            expect.objectContaining({ name: 'shared', source: globalSkills, shadowedBy: projectSkills }),
+        ]);
+        await rpc.updateExtension({ extension: { id: 'plugin:global@coc', projectSetting: ExtensionSetting.OFF }, updateMask: { paths: ['project_setting'] }, projectId: 'p' });
+        expect((await rpc.listExtensions(request)).skillConflicts).toEqual([]);
+    });
+
+    it('lists bundled and extra Global skills without treating them as removable installs', async () => {
+        unifiedSkills = true;
+        const extra = path.join(dataDir, 'extra');
+        fs.mkdirSync(path.join(extra, 'shared'), { recursive: true });
+        fs.writeFileSync(path.join(extra, 'shared', 'SKILL.md'), '---\nname: shared\ndescription: Shared skill\n---\nInstructions');
+        const request = { kinds: [ExtensionKind.SKILL], globalSkillSources: true };
+        const skills = (await rpc.listExtensions(request)).extensions;
+        expect(skills.find(s => s.name === 'shared')).toMatchObject({ installed: true, path: extra });
+        expect(skills.some(s => s.origin === SkillOrigin.BUNDLED)).toBe(true);
+        expect((await rpc.getExtension({ id: 'skill:shared' })).extension?.body).toContain('Instructions');
+        await expect(rpc.deleteExtension({ id: 'skill:shared' })).rejects.toMatchObject({ code: Code.NotFound });
     });
 
     it('adds a marketplace, browses, installs, sets scope settings, updates and removes', async () => {

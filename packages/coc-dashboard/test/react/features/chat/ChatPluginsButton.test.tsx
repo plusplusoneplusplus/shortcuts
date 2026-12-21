@@ -34,10 +34,18 @@ describe('ChatPluginsButton', () => {
         expect(screen.getByTestId('chat-plugins-btn').textContent).toBe('2');
     });
 
+    it('lets Codex chats change Global skills', async () => {
+        mocks.fake.holder.state.plugins.unshift(fakePlugin('global@coc', 'Global', ['claude', 'copilot', 'codex']));
+        await act(async () => { render(<ChatPluginsButton workspaceId="ws1" processId="c1" provider="codex" />); });
+        fireEvent.click(screen.getByTestId('chat-plugins-btn'));
+        await act(async () => { fireEvent.change(screen.getByTestId('chat-plugin-select-global@coc'), { target: { value: 'off' } }); });
+        expect(mocks.fake.api.setEnabled).toHaveBeenCalledWith('global@coc', 'chat', false, 'c1');
+    });
+
     it('stays hidden for other providers, before the chat exists, and when plugins are off', async () => {
-        const codex = await act(async () => render(<ChatPluginsButton workspaceId="ws1" processId="c1" provider="codex" />));
-        expect(codex.container.textContent).toBe('');
-        codex.unmount();
+        const other = await act(async () => render(<ChatPluginsButton workspaceId="ws1" processId="c1" provider="other" />));
+        expect(other.container.textContent).toBe('');
+        other.unmount();
         const fresh = await act(async () => render(<ChatPluginsButton workspaceId="ws1" processId={null} provider="claude" />));
         expect(fresh.container.textContent).toBe('');
         fresh.unmount();

@@ -14,6 +14,7 @@ import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { SettingsCard } from '../SettingsCard';
 import { AdminToggle } from '../adminControls';
 import { useAdminServer } from '../adminTarget';
+import { SkillsView } from '../../features/skills/SkillsView';
 import { isPluginsOff, pluginsApi, type CatalogEntryView, type InstalledPluginView, type MarketplaceView, type PluginsApi, type PluginsState } from './pluginsApi';
 import { componentSummary, filterCatalog, isGloballyOn, marketplaceSourceLabel, runsCode, suggestedMarketplaces, updateLabel, versionLabel } from './pluginsModel';
 
@@ -30,6 +31,7 @@ interface PluginsPanelProps {
 }
 
 const TRUST_WARNING = 'Plugins can run hooks, MCP servers and programs on this machine with your permissions. Only install plugins you trust.';
+const GLOBAL_SKILLS_PLUGIN_ID = 'global@coc';
 
 export function PluginsPanel({ addToast }: PluginsPanelProps) {
     const server = useAdminServer();
@@ -96,17 +98,29 @@ type Run = (action: () => Promise<unknown>, success?: string) => Promise<boolean
 
 function InstalledView({ api, state, run, onBrowse, onChecked }: { api: PluginsApi; state: PluginsState; run: Run; onBrowse: () => void; onChecked: (msg: string) => void }) {
     const [checking, setChecking] = useState(false);
+    const [globalOpen, setGlobalOpen] = useState(false);
+    const global = state.plugins.find(p => p.id === GLOBAL_SKILLS_PLUGIN_ID);
+    const installed = state.plugins.filter(p => p.id !== GLOBAL_SKILLS_PLUGIN_ID);
     return (
         <>
+            {global && <SettingsCard title="Global" description="Skills available to every project and chat." data-testid="global-skills-plugin">
+                <div className="ar-row">
+                    <button type="button" className="ar-btn ar-btn-sm" aria-expanded={globalOpen}
+                        onClick={() => setGlobalOpen(open => !open)}>{globalOpen ? 'Hide skills' : 'Manage skills'}</button>
+                    <AdminToggle checked={isGloballyOn(state.enablement, global.id)} aria-label="Global on for all chats"
+                        onChange={on => { void run(() => api.setEnabled(global.id, 'global', on ? null : false), `Global turned ${on ? 'on' : 'off'}`); }} />
+                </div>
+                {globalOpen && <SkillsView embedded />}
+            </SettingsCard>}
             <SettingsCard title="Installed plugins"
                 description="Each plugin is on for every Claude and Copilot chat unless you turn it off here, in a project, or in a chat. Plugins installed straight into Claude Code or Copilot CLI are not loaded in CoC."
                 data-testid="plugins-installed-card">
-                {state.plugins.length === 0 && (
+                {installed.length === 0 && (
                     <div className="ar-row ar-hint" data-testid="plugins-installed-empty">
                         <span>No plugins yet. <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={onBrowse}>Browse plugins</button></span>
                     </div>
                 )}
-                {state.plugins.map(p => (
+                {installed.map(p => (
                     <InstalledRow key={p.id} plugin={p} on={isGloballyOn(state.enablement, p.id)}
                         onToggle={on => run(() => api.setEnabled(p.id, 'global', on ? null : false), `${p.name} turned ${on ? 'on' : 'off'}`)}
                         onUpdate={() => run(() => api.update(p.id), `Updated ${p.name}`)}
