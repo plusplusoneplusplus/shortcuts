@@ -2437,6 +2437,16 @@ export interface DiffCommentSelection {
   endColumn: number
 }
 
+/** A staged "effective skills" folder (`core::skills::effective`). */
+export interface EffectiveSkillsFolder {
+  /** The staged folder: one subfolder per winning skill. */
+  root: string
+  /** Claude plugin folder holding the project and Global winners, when there are any. */
+  claudePlugin?: string
+  /** Skill folders of plugins that lost a name to a higher layer. */
+  shadowedPluginSkills: Array<string>
+}
+
 /**
  * Run `git -C <repoRoot> <args>` and resolve with its trimmed stdout.
  *
@@ -2481,6 +2491,14 @@ export interface FileMatchRanking {
 }
 
 export declare function findAllOccurrences(content: string, search: string): Array<number>
+
+/**
+ * The first of `skillDirectories` holding a readable
+ * `.coc-effective-skills.json` marker, read like `JSON.parse` would (a
+ * marker that is `null` or does not parse does not count); `null` when none
+ * does. Synchronous.
+ */
+export declare function findEffectiveSkillsFolder(skillDirectories?: Array<string> | undefined | null): EffectiveSkillsFolder | null
 
 export declare function findFuzzyMatch(content: string, search: string, startLine: number, options?: AnchorMatchConfig | undefined | null): FuzzyMatch | null
 
@@ -5379,6 +5397,15 @@ export interface WindowsExecutionContext {
 }
 
 export declare function windowsPathToWslPath(p: string): string | null
+
+/**
+ * `pluginDirectories` with every plugin that holds one of the folder's
+ * shadowed skills swapped for a copy without them, under
+ * `<claudePlugin>-mirrors` (keyed by plugin, content and hidden skills; never
+ * rewritten). Throws when a plugin can't be read or copied: handing Claude
+ * the original would show the hidden skills. Synchronous.
+ */
+export declare function withoutShadowedPluginSkills(pluginDirectories: Array<string>, folder: EffectiveSkillsFolder): Array<string>
 
 /**
  * Autosave one note through a `.tmp` sibling and a rename, so no reader ever
