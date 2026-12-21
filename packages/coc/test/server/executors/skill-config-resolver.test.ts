@@ -104,11 +104,43 @@ describe('resolveSkillConfig', () => {
             globalEnabled: true,
         });
 
-        const remaining = fs.readdirSync(stagedRoot);
+        const remaining = fs.readdirSync(stagedRoot).filter(name => !name.endsWith('-claude-plugin'));
         expect(remaining).toHaveLength(20);
         expect(remaining).toContain(path.basename(result.skillDirectories![0]));
         expect(remaining).toContain('old-24');
         expect(remaining).not.toContain('old-0');
+    });
+
+    it('stages winners only, excluding disabled names, with a Claude plugin', async () => {
+        const dataDir = path.join(tmpDir, 'data');
+        const repoDir = path.join(tmpDir, 'repo');
+        const write = (dir: string, name: string) => {
+            fs.mkdirSync(path.join(dir, name), { recursive: true });
+            fs.writeFileSync(path.join(dir, name, 'SKILL.md'), `# ${name}\n`);
+        };
+        write(path.join(repoDir, '.github', 'skills'), 'review');
+        write(path.join(dataDir, 'skills'), 'review');
+        write(path.join(dataDir, 'skills'), 'globonly');
+        write(path.join(dataDir, 'skills'), 'off');
+
+        const ws = createMockProcessStore({ initialWorkspaces: [{ id: 'w1', name: 'w', rootPath: repoDir, disabledSkills: ['off'] } as any] });
+        const result = await resolveSkillConfig(ws, dataDir, 'w1', repoDir, {
+            autoDetectDefaultFolders: false,
+            unifiedSkills: true,
+            globalEnabled: true,
+        });
+
+        const staged = result.skillDirectories![0];
+        const names = fs.readdirSync(staged);
+        expect(names).toEqual(expect.arrayContaining(['globonly', 'review']));
+        expect(names).not.toContain('off');
+        expect(fs.readFileSync(path.join(staged, 'review', 'SKILL.md'), 'utf8')).toBe('# review\n');
+        expect(fs.existsSync(path.join(staged, '.coc-effective-skills.json'))).toBe(true);
+        const plugin = `${staged}-claude-plugin`;
+        expect(fs.existsSync(path.join(plugin, '.claude-plugin', 'plugin.json'))).toBe(true);
+        const pluginSkills = fs.readdirSync(path.join(plugin, 'skills'));
+        expect(pluginSkills).toEqual(expect.arrayContaining(['globonly', 'review']));
+        expect(pluginSkills).not.toContain('off');
     });
 
     it('includes bundled skills path as lowest-priority directory', async () => {

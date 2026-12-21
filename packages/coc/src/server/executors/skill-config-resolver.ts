@@ -24,6 +24,7 @@ import {
 import { getEffectiveEnDevExtraSkillFolders } from '../endev/endev-detector';
 import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
 import { projectSkillsDir, sandboxProjectExtensions } from '../workspaces/project-extensions';
+import { EFFECTIVE_SKILLS_MARKER } from '@plusplusoneplusplus/coc-agent-sdk';
 import { resolveEffectiveSkills, type EffectiveSkillCandidate } from './effective-skills-resolver';
 
 /** Conventional subfolders probed under a user-supplied skill container. */
@@ -172,37 +173,74 @@ export async function resolveRepoGroupMemberSkillRoots(
     }
 }
 
+const CLAUDE_PLUGIN_SUFFIX = '-claude-plugin';
+const MAX_STAGED_SKILL_FOLDERS = 20;
+
+async function linkOrCopy(target: string, link: string): Promise<void> {
+    if (process.platform === 'win32') {
+        // Junctions are not reported as directories by Dirent, so scanners may skip them.
+        await fs.promises.rm(link, { recursive: true, force: true });
+        await fs.promises.cp(target, link, { recursive: true });
+        return;
+    }
+    const existing = await fs.promises.readlink(link).catch(() => undefined);
+    if (existing === target) return;
+    if (existing !== undefined) await fs.promises.rm(link, { force: true });
+    await fs.promises.symlink(target, link, 'dir');
+}
+
 /**
- * Build a folder of symlinks to the winning skill of each name, keyed by a hash
- * of the winners so equal resolutions share one folder. Returns undefined when
- * the folder cannot be created.
+ * Stage the winning skill of each name as one folder (a link per skill), keyed
+ * by a hash of the winners so equal resolutions share it. Providers read it
+ * through the skill channel they support: Copilot as a skill directory, Codex
+ * as an extra skill root, Claude as a plugin made from the project and Global
+ * winners (enabled plugins already reach Claude natively). Returns undefined
+ * when staging fails.
  */
 async function stageEffectiveSkills(
     dataDir: string,
     winners: readonly EffectiveSkillCandidate[],
+    shadowedPluginSkills: readonly string[],
 ): Promise<string | undefined> {
-    const entries = winners.map(winner => ({ name: winner.name, target: path.dirname(winner.skillFilePath) }));
+    const entries = winners.map(winner => ({
+        name: winner.name,
+        layer: winner.layer,
+        target: path.dirname(winner.skillFilePath),
+    }));
     const hash = createHash('sha256')
-        .update(JSON.stringify(entries.map(entry => [entry.name, entry.target])))
+        .update(JSON.stringify([entries.map(entry => [entry.name, entry.layer, entry.target]), shadowedPluginSkills]))
         .digest('hex')
         .slice(0, 16);
     const root = path.join(dataDir, 'skills-effective');
     const stagedDir = path.join(root, hash);
+    const claudeDir = path.join(root, `${hash}${CLAUDE_PLUGIN_SUFFIX}`);
     try {
         await fs.promises.mkdir(stagedDir, { recursive: true });
         for (const { name, target } of entries) {
-            const link = path.join(stagedDir, name);
-            if (process.platform === 'win32') {
-                // Junctions are not reported as directories by Dirent, so scanners may skip them.
-                await fs.promises.rm(link, { recursive: true, force: true });
-                await fs.promises.cp(target, link, { recursive: true });
-                continue;
-            }
-            const existing = await fs.promises.readlink(link).catch(() => undefined);
-            if (existing === target) continue;
-            if (existing !== undefined) await fs.promises.rm(link, { force: true });
-            await fs.promises.symlink(target, link, 'dir');
+            await linkOrCopy(target, path.join(stagedDir, name));
         }
+
+        const claudeEntries = entries.filter(entry => entry.layer !== 'plugin');
+        if (claudeEntries.length > 0) {
+            await fs.promises.mkdir(path.join(claudeDir, '.claude-plugin'), { recursive: true });
+            await fs.promises.mkdir(path.join(claudeDir, 'skills'), { recursive: true });
+            await fs.promises.writeFile(
+                path.join(claudeDir, '.claude-plugin', 'plugin.json'),
+                JSON.stringify({ name: 'coc-skills', description: 'Project and Global skills selected by CoC', version: '1.0.0' }),
+            );
+            for (const { name, target } of claudeEntries) {
+                await linkOrCopy(target, path.join(claudeDir, 'skills', name));
+            }
+        }
+        await fs.promises.writeFile(
+            path.join(stagedDir, EFFECTIVE_SKILLS_MARKER),
+            JSON.stringify({
+                version: 1,
+                ...(claudeEntries.length > 0 ? { claudePlugin: claudeDir } : {}),
+                ...(shadowedPluginSkills.length > 0 ? { shadowedPluginSkills } : {}),
+            }),
+        );
+
         const now = new Date();
         await fs.promises.utimes(stagedDir, now, now);
         await pruneStagedSkills(root, hash);
@@ -212,17 +250,17 @@ async function stageEffectiveSkills(
     }
 }
 
-const MAX_STAGED_SKILL_FOLDERS = 20;
-
-/** Keep only the most recently used staged folders. */
+/** Keep only the most recently used staged folders (and their Claude plugins). */
 async function pruneStagedSkills(root: string, keep: string): Promise<void> {
     try {
         const dirs = await Promise.all((await fs.promises.readdir(root, { withFileTypes: true }))
-            .filter(entry => entry.isDirectory() && entry.name !== keep)
+            .filter(entry => entry.isDirectory() && !entry.name.includes(CLAUDE_PLUGIN_SUFFIX) && entry.name !== keep)
             .map(async entry => ({ name: entry.name, mtime: (await fs.promises.stat(path.join(root, entry.name))).mtimeMs })));
         dirs.sort((a, b) => b.mtime - a.mtime);
         for (const old of dirs.slice(MAX_STAGED_SKILL_FOLDERS - 1)) {
             await fs.promises.rm(path.join(root, old.name), { recursive: true, force: true });
+            await fs.promises.rm(path.join(root, `${old.name}${CLAUDE_PLUGIN_SUFFIX}`), { recursive: true, force: true });
+            await fs.promises.rm(path.join(root, `${old.name}${CLAUDE_PLUGIN_SUFFIX}-mirrors`), { recursive: true, force: true });
         }
     } catch {
         // Cleanup is best effort.
@@ -448,18 +486,24 @@ export async function resolveSkillConfig(
         for (const dir of pluginDirs) await addCandidates(dir, 'plugin', 'Plugin');
         for (const dir of effectiveGlobalDirs) await addCandidates(dir, 'global', 'Global');
 
+        const disabled = new Set(disabledSkills ?? []);
         const resolution = resolveEffectiveSkills(candidates);
-        // Providers treat `disabledSkills` as a name deny-list, which would also
-        // hide the winning skill of a collision. Deliver only the winners from a
-        // staged folder instead.
-        if (resolution.shadowed.length > 0) {
-            const staged = await stageEffectiveSkills(
-                dataDir ?? path.join(homedir, '.coc'),
-                resolution.effective,
-            );
-            if (staged) {
-                return { skillDirectories: [staged], disabledSkills };
-            }
+        const winners = resolution.effective.filter(winner => !disabled.has(winner.name));
+        // Plugin skills that lost a name or are disabled stay inside their plugin, which Claude loads whole.
+        const shadowedPluginSkills = [...resolution.shadowed, ...candidates]
+            .filter(candidate => candidate.layer === 'plugin' && (disabled.has(candidate.name)
+                || resolution.shadowed.some(shadowed => shadowed.skillFilePath === candidate.skillFilePath)))
+            .map(candidate => path.dirname(candidate.skillFilePath))
+            .filter((dir, index, all) => all.indexOf(dir) === index);
+        // Providers differ: Copilot treats `disabledSkills` as a name deny-list
+        // (which would also hide a collision's winner), and Claude and Codex
+        // ignore it. So every provider gets a folder of only the enabled winners.
+        if (winners.length > 0) {
+            const staged = await stageEffectiveSkills(dataDir ?? path.join(homedir, '.coc'), winners, shadowedPluginSkills);
+            if (staged) return { skillDirectories: [staged], disabledSkills };
+        }
+        if (winners.length === 0 && candidates.length > 0) {
+            return { skillDirectories: undefined, disabledSkills };
         }
 
         return {

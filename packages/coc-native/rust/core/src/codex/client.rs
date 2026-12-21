@@ -98,6 +98,7 @@ enum Message {
     Wire(u64, Vec<CodexAppServerEvent>),
     Connect(CodexAppServerSpawnOptions, oneshot::Sender<Result<(), String>>),
     SetThreadConfig(Option<String>),
+    SetSkillRoots(Vec<String>),
     RunTurn(Box<TurnRequest>),
     Cancel(TurnId),
     Steer(String, String, oneshot::Sender<bool>),
@@ -155,6 +156,12 @@ impl CodexClient {
     /// The `config` (JSON object text, e.g. `mcp_servers`) threads load with.
     pub fn set_thread_config(&self, config: Option<String>) {
         self.send(Message::SetThreadConfig(config));
+    }
+
+    /// Skill folders (one subfolder per skill) the process offers on top of
+    /// Codex's own; a change restarts a process that loaded threads.
+    pub fn set_skill_roots(&self, roots: Vec<String>) {
+        self.send(Message::SetSkillRoots(roots));
     }
 
     /// Run a turn on `thread_id` (`None` starts a thread). `input` is the
@@ -225,13 +232,28 @@ fn refuse(message: Message) {
         Message::Steer(_, _, reply) => {
             let _ = reply.send(false);
         }
-        Message::Wire(..) | Message::SetThreadConfig(_) | Message::Cancel(_) | Message::Close => {}
+        Message::Wire(..)
+        | Message::SetThreadConfig(_)
+        | Message::SetSkillRoots(_)
+        | Message::Cancel(_) | Message::Close => {}
     }
+}
+
+/// The key a process's loaded threads are compared with: the thread config
+/// plus the skill roots, so a change to either reloads them.
+fn roots_config_key(config: &Option<String>, roots: &[String]) -> String {
+    let mut key = config.clone().unwrap_or_default();
+    if !roots.is_empty() {
+        key.push_str("\u{0}skill-roots:");
+        key.push_str(&roots.join("\u{0}"));
+    }
+    key
 }
 
 /// What a pending request is for.
 enum Purpose {
     Initialize,
+    SkillRoots,
     ThreadStart(TurnId),
     ThreadResume(TurnId),
     TurnStart(TurnId),
@@ -291,6 +313,9 @@ struct Actor {
     config: Option<String>,
     config_key: String,
     loaded_config_key: String,
+    skill_roots: Vec<String>,
+    /// Process generation that last got `skill_roots`.
+    skill_roots_generation: u64,
 }
 
 impl Actor {
@@ -313,6 +338,8 @@ impl Actor {
             config: None,
             config_key: String::new(),
             loaded_config_key: String::new(),
+            skill_roots: Vec::new(),
+            skill_roots_generation: 0,
         }
     }
 
@@ -366,8 +393,12 @@ impl Actor {
                 }
             }
             Message::SetThreadConfig(config) => {
-                self.config_key = config.clone().unwrap_or_default();
                 self.config = config;
+                self.config_key = roots_config_key(&self.config, &self.skill_roots);
+            }
+            Message::SetSkillRoots(roots) => {
+                self.config_key = roots_config_key(&self.config, &roots);
+                self.skill_roots = roots;
             }
             Message::RunTurn(request) => self.start_turn(*request),
             Message::Cancel(id) => self.cancel(id),
@@ -617,6 +648,7 @@ impl Actor {
                             ),
                         }
                     }
+                    Purpose::SkillRoots => {}
                     Purpose::Steer(reply) => {
                         let _ = reply.send(true);
                     }
@@ -635,7 +667,7 @@ impl Actor {
             Purpose::Steer(reply) => {
                 let _ = reply.send(false);
             }
-            Purpose::Interrupt => {}
+            Purpose::SkillRoots | Purpose::Interrupt => {}
         }
     }
 
@@ -794,6 +826,10 @@ impl Actor {
     /// Load the turn's thread on the ready process, then start the turn.
     fn load_thread(&mut self, id: TurnId) {
         let generation = self.live.as_ref().map_or(0, |live| live.generation);
+        if !self.turns.contains_key(&id) {
+            return;
+        }
+        self.send_skill_roots(generation);
         let Some(turn) = self.turns.get_mut(&id) else {
             return;
         };
@@ -814,6 +850,18 @@ impl Actor {
             }
             Some(_) => self.send_turn_start(id),
         }
+    }
+
+    /// Offer the skill roots to a process that has not got them yet. The
+    /// process handles requests in order, so threads loaded after this see them.
+    fn send_skill_roots(&mut self, generation: u64) {
+        if self.skill_roots.is_empty() || self.skill_roots_generation == generation {
+            return;
+        }
+        self.skill_roots_generation = generation;
+        let roots = Json::Arr(self.skill_roots.iter().map(|root| Json::Str(root.clone())).collect());
+        let params = Json::Obj(vec![("extraRoots".to_owned(), roots)]).stringify();
+        self.request("skills/extraRoots/set", &params, Purpose::SkillRoots, REQUEST_TIMEOUT);
     }
 
     fn send_turn_start(&mut self, id: TurnId) {
