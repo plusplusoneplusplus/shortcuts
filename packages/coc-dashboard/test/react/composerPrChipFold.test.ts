@@ -15,7 +15,7 @@ import {
     sortNewestFirst,
     DEFAULT_ACTIVE_CAP,
 } from '../../src/react/features/chat/conversation/composerPrChipFold';
-import type { PrStatusCardItem } from '../../src/react/features/chat/conversation/PrStatusCard';
+import type { PrStatusCardItem } from '../../src/react/features/chat/conversation/prStatusItem';
 
 /** A `ready` chip whose PR is in `status`. `n` doubles as key, number, and age. */
 function ready(n: number, status: string): PrStatusCardItem {

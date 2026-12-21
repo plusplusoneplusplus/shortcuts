@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import type { HTMLAttributes } from 'react';
 import { listDiffCommentsForRange } from '../../../utils/diffCommentApi';
-import type { BranchRangeFile } from './BranchAllFilesDiff';
+import type { FileChange } from '../diff/FileTree';
 import type { GitCommitItem } from '../commits/CommitList';
 import type { BranchRangeInfo } from './BranchChanges';
 import { useGitReviewPopOut, gitReviewBranchPopOutKey } from '../../../contexts/GitReviewPopOutContext';
@@ -25,7 +25,7 @@ export interface BranchRangeOverviewProps {
     attachmentDestinationId?: string;
     range: BranchRangeInfo;
     commits?: GitCommitItem[];
-    files?: BranchRangeFile[];
+    files?: FileChange[];
     unpushedCount?: number;
     onFileSelect?: (filePath: string) => void;
     onNavigateToFile?: (filePath: string, target: 'first' | 'last') => void;

@@ -1,11 +1,10 @@
 /**
- * prStatusFreshness — pure freshness / smart-polling logic for the chat PR
- * status card (AC-05).
+ * prStatusFreshness — pure smart-polling logic for a chat's PR rows (AC-05).
  *
- * No React, no I/O — just the predicate that decides whether the card should
- * keep auto-polling and the "updated Xs ago" label formatter, so both can be
- * unit-tested independently of {@link ./usePrChatStatusItems} (the async layer
- * that drives the actual `setInterval` + force-refresh fetches).
+ * No React, no I/O — just the predicate that decides whether to keep
+ * auto-polling, so it can be unit-tested independently of
+ * {@link ./usePrChatStatusItems} (the async layer that drives the actual
+ * `setInterval` + force-refresh fetches).
  *
  * The smart-polling rule (from the spec): poll ONLY while at least one PR is
  * non-terminal AND its checks are pending/running, its auto-merge is armed/queued,
@@ -14,7 +13,7 @@
  */
 import type { PrCheckRow } from '../../pull-requests/pr-derived-data';
 import { hasUnresolvedReviewerApproval } from '../../pull-requests/pr-utils';
-import type { PrStatusCardItem } from './PrStatusCard';
+import type { PrStatusCardItem } from './prStatusItem';
 import { isTerminalPrStatus } from './prTerminalStatus';
 
 /**
@@ -56,22 +55,4 @@ export function isPrItemActive(item: PrStatusCardItem): boolean {
  */
 export function shouldPollPrStatusItems(items: readonly PrStatusCardItem[]): boolean {
     return items.some(isPrItemActive);
-}
-
-/**
- * Human "updated Xs ago" freshness label (AC-05). Pure — takes an explicit `now`
- * (epoch ms) so it is deterministic in tests. Returns '' when there is no recorded
- * update yet.
- */
-export function formatUpdatedAgo(updatedAt: number | undefined, now: number): string {
-    if (updatedAt === undefined) return '';
-    const deltaSec = Math.max(0, Math.round((now - updatedAt) / 1000));
-    if (deltaSec < 5) return 'updated just now';
-    if (deltaSec < 60) return `updated ${deltaSec}s ago`;
-    const mins = Math.floor(deltaSec / 60);
-    if (mins < 60) return `updated ${mins}m ago`;
-    const hours = Math.floor(mins / 60);
-    if (hours < 24) return `updated ${hours}h ago`;
-    const days = Math.floor(hours / 24);
-    return `updated ${days}d ago`;
 }

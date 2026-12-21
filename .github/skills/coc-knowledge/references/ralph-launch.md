@@ -62,15 +62,6 @@ admitted pointer, never implicit execution authority. Remote automatic result de
 unavailable; this protocol adds no callbacks. Legacy direct launch and unmanaged Start behavior
 retain their existing contracts.
 
-Work Items can start a Ralph loop through
-`WorkItemService.RunWorkItem` (the `/execute` handler) with `executionMode='ralph'`,
-gated by `workItems.workflow.enabled` and limited to local-only `work-item` and `goal` items.
-Local-only Goals default to Ralph when the mode is omitted; Work Items default to one-shot.
-The executor initializes the repo-scoped journal, enqueues the first iteration with the
-standard Ralph task shape, preserves top-level `payload.workItemId` for completion hooks, and
-records `ralphSessionId`, content version, execution mode, skills, and AI settings in the
-Work Item execution history.
-
 ## Worktree Execution Mode
 
 Launches can opt into running inside an isolated per-run Git worktree so autonomous coding

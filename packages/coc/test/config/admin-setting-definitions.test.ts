@@ -925,7 +925,6 @@ describe('feature toggle settings-tab placement', () => {
         'features.mcpServer': 'integrations',
         'mcpOauth.autoRefresh.enabled': 'integrations',
         'kusto.enabled': 'integrations',
-        'workItems.sync.enabled': 'integrations',
         // Features (module/tool-level toggles stay)
         'myWork.enabled': 'features',
         'myWork.todayView': 'features',
@@ -935,9 +934,6 @@ describe('feature toggle settings-tab placement', () => {
         'servers.enabled': 'features',
         'serve.devTunnelPhonePortEnabled': 'server',
         'showPlanDepTab': 'features',
-        'workItems.hierarchy.enabled': 'features',
-        'workItems.aiAuthoring.enabled': 'features',
-        'workItems.workflow.enabled': 'features',
         'cron.enabled': 'features',
         'canvas.enabled': 'features',
         'canvasExtensions.enabled': 'features',

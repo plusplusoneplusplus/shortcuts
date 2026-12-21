@@ -5,7 +5,7 @@ import { Spinner } from '../../ui';
 import { getGitReviewClient } from '../../features/git/diff/diffSource';
 import { BranchRangeOverview } from '../../features/git/branches/BranchRangeOverview';
 import type { BranchRangeInfo } from '../../features/git/branches/BranchChanges';
-import type { BranchRangeFile } from '../../features/git/branches/BranchAllFilesDiff';
+import type { FileChange } from '../../features/git/diff/FileTree';
 import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
 import { gitService } from '../../features/git/gitService';
 import { compareBaseOf } from '../../features/git/gitModels';
@@ -19,7 +19,7 @@ export interface BranchRangeReviewContentProps {
 
 export function BranchRangeReviewContent({ workspaceId, baseMode = 'default-branch', attachmentDestinationId }: BranchRangeReviewContentProps) {
     const [range, setRange] = useState<BranchRangeInfo | null>(null);
-    const [files, setFiles] = useState<BranchRangeFile[]>([]);
+    const [files, setFiles] = useState<FileChange[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
