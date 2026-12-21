@@ -94,21 +94,6 @@ export type {
     NativeCodexRolloutAddon,
 } from './codex-rollout';
 export {
-    codexRolloutSize,
-    loadNativeCodexRollout,
-    locateCodexRollout,
-    readCodexRolloutContextUsage,
-    readCodexRolloutModel,
-    readCodexRolloutTailTokens,
-    scanCodexRolloutCompactions,
-} from './codex-rollout';
-export type {
-    CodexRolloutCompaction,
-    CodexRolloutCompactionScan,
-    CodexRolloutContextUsage,
-    NativeCodexRolloutAddon,
-} from './codex-rollout';
-export {
     createAutopilotProgress,
     createTurnTimers,
     isAgentConnectionDisposed,
