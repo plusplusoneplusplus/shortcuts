@@ -26,6 +26,8 @@ import type {
     SandboxOverviewRow, SandboxProjectExtensions, SandboxPullRequest, SandboxPullRequestResult, SandboxRepoRequest, SandboxStartup, SandboxStartupStepName,
 } from '@plusplusoneplusplus/coc-shared/coc';
 import { parsePullRequestUrl } from '@plusplusoneplusplus/coc-native';
+import { parseSandboxPluginSnapshotJson } from './sandbox-plugins';
+import { Code, ConnectError } from '@connectrpc/connect';
 
 type SandboxArtifactJson = { id: string; title: string; kind: string; updatedAt?: string };
 
@@ -280,6 +282,7 @@ export function createSandboxRequestMessage(body: CreateSandboxRequest): Omit<Cr
         }) : undefined,
         environmentId: body.environmentId ?? '',
         projectExtensions: body.projectExtensions ? projectExtensionsMessage(body.projectExtensions) : undefined,
+        pluginSnapshotJson: body.pluginSnapshot ? JSON.stringify(body.pluginSnapshot) : '',
     };
 }
 
@@ -319,6 +322,14 @@ export function createSandboxRequestJson(req: CreateSandboxRequestMessage): Crea
         try { attachments = JSON.parse(req.firstChat.attachmentsJson) as unknown[]; } catch { attachments = undefined; }
     }
     const fc = req.firstChat;
+    let pluginSnapshot: CreateSandboxRequest['pluginSnapshot'];
+    if (req.pluginSnapshotJson) {
+        try {
+            pluginSnapshot = parseSandboxPluginSnapshotJson(req.pluginSnapshotJson);
+        } catch (error) {
+            throw new ConnectError(`Invalid plugin snapshot: ${error instanceof Error ? error.message : String(error)}`, Code.InvalidArgument);
+        }
+    }
     return {
         repos: req.repos.map(repoSpecJson),
         ...(req.available.length ? { available: req.available.map(repoSpecJson) } : {}),
@@ -334,6 +345,7 @@ export function createSandboxRequestJson(req: CreateSandboxRequestMessage): Crea
         } } : {}),
         ...opt('environmentId', req.environmentId),
         ...(req.projectExtensions ? { projectExtensions: projectExtensionsJson(req.projectExtensions) } : {}),
+        ...(pluginSnapshot ? { pluginSnapshot } : {}),
     };
 }
 

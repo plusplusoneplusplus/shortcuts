@@ -32,7 +32,7 @@ import { resolveRelaySender } from '../processes/relay-sender';
 import { randomBytes } from 'crypto';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import { ChatService, ChatView, MessageView, turnFromProto } from '@plusplusoneplusplus/coc-api';
-import type { ApplySandboxRequest, CreateSandboxRequest, SandboxApplyResult, RemoteProjectChat, SandboxChat, SandboxInfo, SandboxPullRequestState, SandboxRepoRequest, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
+import type { ApplySandboxRequest, CreateSandboxRequest, SandboxApplyResult, RemoteProjectChat, SandboxChat, SandboxInfo, SandboxPluginSnapshot, SandboxPullRequestState, SandboxRepoRequest, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { DocumentCollection } from '../storage/document-collection';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { projectFilesRoot, readRepoGroup } from '../workspaces/repo-group-workspace';
@@ -177,6 +177,8 @@ export interface RemoteProjectChatsOptions {
     directory: Pick<WorkspaceDirectory, 'startRemoteChat'>;
     /** This server's durable identity, sent as the sandbox origin. */
     serverIdentity: string;
+    /** Snapshot enabled plugins and Global skills for a remote sandbox. */
+    pluginSnapshot?: (projectId: string) => Promise<SandboxPluginSnapshot | undefined>;
     /** This server's sandboxes, for projects that run on this computer. */
     sandboxes?: Pick<SandboxService, 'create' | 'get' | 'list' | 'applyToFolders' | 'remove'>;
     /** Queue a ChatService.CreateChat (`task`) chat body on this server; resolves to the process id. */
@@ -448,6 +450,7 @@ export class RemoteProjectChats {
                 ...(prepared.attachments.length > 0 ? { attachments: prepared.attachments } : {}),
             };
         };
+        const pluginSnapshot = serverId === LOCAL_SANDBOX_SERVER_ID ? undefined : await this.options.pluginSnapshot?.(projectId);
         let sandbox: SandboxInfo | undefined;
         try {
             // Another server gets a copy of the project's own MCP servers and skills; a local sandbox reads them live.
@@ -456,6 +459,7 @@ export class RemoteProjectChats {
             const createBody = {
                 repos: checkout, ...(available.length > 0 ? { available } : {}), title, origin,
                 ...(environment ? { environmentId: environment.id } : {}), ...(projectExtensions ? { projectExtensions } : {}),
+                ...(pluginSnapshot ? { pluginSnapshot } : {}),
             };
             sandbox = host.startThread
                 ? await host.startThread({ ...createBody, requestId: linkId, firstChat: firstChat() })

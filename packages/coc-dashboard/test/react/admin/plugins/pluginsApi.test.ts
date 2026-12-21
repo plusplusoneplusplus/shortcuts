@@ -49,10 +49,10 @@ describe('pluginsApi over ExtensionService', () => {
     it('sets and clears scope settings with one mask path', async () => {
         const fetchMock = vi.fn().mockImplementation(async () => ok({ extension: fmt }));
         const api = pluginsApi(client(fetchMock));
-        await api.setEnabled('fmt@tools', 'chat', true, 'c1');
+        await api.setEnabled('fmt@tools', 'chat', true, 'c1', 'sandbox-test');
         await api.setEnabled('fmt@tools', 'global', null);
         await api.setAutoUpdate(false);
-        expect(bodyOf(fetchMock, 0)).toMatchObject({ extension: { id: 'plugin:fmt@tools', chatSetting: 'EXTENSION_SETTING_ON' }, updateMask: 'chatSetting', chatId: 'c1' });
+        expect(bodyOf(fetchMock, 0)).toMatchObject({ extension: { id: 'plugin:fmt@tools', chatSetting: 'EXTENSION_SETTING_ON' }, updateMask: 'chatSetting', chatId: 'c1', projectId: 'sandbox-test' });
         expect(bodyOf(fetchMock, 1)).toMatchObject({ extension: { id: 'plugin:fmt@tools' }, updateMask: 'globalSetting' });
         expect(bodyOf(fetchMock, 1).extension.globalSetting).toBeUndefined();
         expect(bodyOf(fetchMock, 2)).toEqual({ extension: { autoUpdate: 'EXTENSION_SETTING_OFF' }, updateMask: 'autoUpdate' });

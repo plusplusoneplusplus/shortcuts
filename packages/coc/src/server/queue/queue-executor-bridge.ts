@@ -36,7 +36,8 @@ import type { FollowUpTurnOptions } from '../executors/follow-up-executor';
 import { resolveSkillConfig } from '../executors/skill-config-resolver';
 import { TitleGenerationService } from '../executors/title-generator';
 import { ExecutorRegistry } from '../executors/executor-registry';
-import { chatPluginSkillDirectories, isGlobalSkillsPluginEnabled } from '../plugins';
+import { chatPluginSkillDirectories, isGlobalSkillsPluginEnabled, skillDirectoriesForPlugins } from '../plugins';
+import { enabledSandboxPlugins } from '../sandboxes/sandbox-plugins';
 import { RalphSessionStore } from '../ralph/ralph-session-store';
 import { orchestrateRalphIteration } from '../ralph/orchestrate-iteration';
 import { orchestrateFinalCheck } from '../ralph/orchestrate-final-check';
@@ -311,7 +312,11 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             const plugins = this.queueConfig.getPlugins();
             const unifiedSkills = plugins.enabled && plugins.unifiedSkills;
             const pluginContext = { projectId: wsId, chatId: context?.chatId };
-            const [pluginSkillDirectories, globalEnabled] = unifiedSkills
+            const forwarded = await enabledSandboxPlugins(this.dataDir ?? path.join(os.homedir(), '.coc'), wsId, context?.chatId);
+            if (forwarded && !unifiedSkills) throw new Error('Remote sandbox plugins require plugins.enabled and plugins.unifiedSkills on this server');
+            const [pluginSkillDirectories, globalEnabled] = forwarded
+                ? [await skillDirectoriesForPlugins(forwarded.plugins), forwarded.globalEnabled]
+                : unifiedSkills
                 ? await Promise.all([
                     chatPluginSkillDirectories(this.dataDir ?? path.join(os.homedir(), '.coc'), pluginContext),
                     isGlobalSkillsPluginEnabled(this.dataDir ?? path.join(os.homedir(), '.coc'), pluginContext),
@@ -323,6 +328,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                 unifiedSkills,
                 pluginSkillDirectories,
                 globalEnabled,
+                ...(forwarded ? { forwardedGlobal: { skillDirectory: forwarded.globalSkillsDir, disabledSkills: forwarded.globalDisabledSkills } } : {}),
             });
         };
         this.executors = new ExecutorRegistry(store, {

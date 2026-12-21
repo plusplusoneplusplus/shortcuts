@@ -412,6 +412,8 @@ message CreateSandboxRequest {
   // The requesting project's own MCP servers and skills and its off lists,
   // for the sandbox's chats. Kept in the sandbox's data folder; never read back.
   SandboxProjectExtensions project_extensions = 8;
+  // Enabled plugins and Global skill files sent by the requesting server.
+  string plugin_snapshot_json = 9;
 }
 
 // What a project adds to, or turns off for, the chats of a sandbox another

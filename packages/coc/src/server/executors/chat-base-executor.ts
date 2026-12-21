@@ -86,6 +86,7 @@ import { assertIncomingImageFiles, assertChatImageTransport, assertCopilotImageM
 import { chatImageIdsBlock } from '../processes/chat-image-ids';
 import { buildChatTurnSendOptions, buildMcpOAuthHandler } from './chat-turn-runner';
 import { chatPluginDirectories } from '../plugins';
+import { enabledSandboxPlugins } from '../sandboxes/sandbox-plugins';
 import { resolveChatEnvironmentVariables } from '../environments/chat-environment';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
 import { resolveRepoGroupChatContext, appendRepoGroupContext, persistRepoGroupContextOnUserTurn } from '../workspaces/repo-group-chat-context';
@@ -273,6 +274,14 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         workspaceId: string | undefined,
         processId: string,
     ): Promise<string[] | undefined> {
+        const forwarded = await enabledSandboxPlugins(this.dataDir ?? path.join(os.homedir(), '.coc'), workspaceId, processId);
+        if (forwarded) {
+            if (!this.queueConfig.getPlugins().enabled || !this.queueConfig.getPlugins().unifiedSkills) {
+                throw new Error('Remote sandbox plugins require plugins.enabled and plugins.unifiedSkills on this server');
+            }
+            if (provider !== 'claude' && provider !== 'copilot') return undefined;
+            return forwarded.plugins.filter(plugin => plugin.manifest.providers.includes(provider)).map(plugin => plugin.dir);
+        }
         if (!this.queueConfig.getPlugins().enabled) return undefined;
         return chatPluginDirectories(
             this.dataDir ?? path.join(os.homedir(), '.coc'),

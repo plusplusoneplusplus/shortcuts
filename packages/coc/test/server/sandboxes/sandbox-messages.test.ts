@@ -120,4 +120,14 @@ describe('sandbox first chat compaction wire settings', () => {
         const request = { repos: [], firstChat: { content: 'Fix it', autoCompact } };
         expect(createSandboxRequestJson(fromBinary(CreateSandboxRequestSchema, toBinary(CreateSandboxRequestSchema, create(CreateSandboxRequestSchema, createSandboxRequestMessage(request)))))).toEqual(request);
     });
+
+    describe('sandbox plugin snapshot wire validation', () => {
+        it('rejects malformed snapshot JSON as invalid input', async () => {
+            const { createSandboxRequestJson } = await import('../../../src/server/sandboxes/sandbox-messages');
+            const { CreateSandboxRequestSchema } = await import('@plusplusoneplusplus/coc-api');
+            const { Code } = await import('@connectrpc/connect');
+            expect(() => createSandboxRequestJson(create(CreateSandboxRequestSchema, { pluginSnapshotJson: '{' })))
+                .toThrow(expect.objectContaining({ code: Code.InvalidArgument }));
+        });
+    });
 });
