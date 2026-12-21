@@ -80,6 +80,8 @@ export interface SkillConfigOptions extends SkillFolderOptions {
     pluginSkillDirectories?: string[];
     /** Whether the built-in Global skill plugin is enabled. Defaults to true. */
     globalEnabled?: boolean;
+    /** A remote sandbox uses its origin's Global skills, not the host's. */
+    forwardedGlobal?: { skillDirectory: string; disabledSkills: string[] };
     /** Include shadowed candidates for settings diagnostics. */
     includeShadowed?: boolean;
 }
@@ -351,7 +353,9 @@ export async function resolveSkillConfig(
         }
     }
 
-    if (dataDir) {
+    if (options?.forwardedGlobal) {
+        disabledSkills = [...new Set([...(disabledSkills ?? []), ...options.forwardedGlobal.disabledSkills])];
+    } else if (dataDir) {
         try {
             const prefsPath = path.join(dataDir, 'preferences.json');
             const prefsExists = await fs.promises.access(prefsPath).then(() => true).catch(error => {
@@ -434,7 +438,9 @@ export async function resolveSkillConfig(
         if (project?.skillsOff.length) disabledSkills = [...new Set([...(disabledSkills ?? []), ...project.skillsOff])];
     }
 
-    if (dataDir) {
+    if (options?.forwardedGlobal) {
+        await tryAddSkillDirectory(options.forwardedGlobal.skillDirectory, 'global');
+    } else if (dataDir) {
         const globalSkillsDir = path.join(dataDir, 'skills');
         await tryAddSkillDirectory(globalSkillsDir, 'global');
     }
@@ -444,7 +450,7 @@ export async function resolveSkillConfig(
     // Configured global extra skill folders (read-only, apply across all
     // workspaces). Ordered before per-workspace and auto-detected folders.
     // Absolute or `~`-prefixed; relative/malformed entries skip.
-    if (Array.isArray(options?.globalExtraFolders)) {
+    if (!options?.forwardedGlobal && Array.isArray(options?.globalExtraFolders)) {
         for (const folder of options.globalExtraFolders) {
             if (typeof folder !== 'string' || folder.trim().length === 0) {
                 continue;
@@ -488,21 +494,23 @@ export async function resolveSkillConfig(
     // Default OneDrive skill directories have lower precedence than explicit
     // global and per-workspace folders, and are omitted when auto-detection is
     // disabled.
-    if (options?.autoDetectDefaultFolders !== false) {
+    if (!options?.forwardedGlobal && options?.autoDetectDefaultFolders !== false) {
         for (const oneDriveSkillsDir of await resolveDefaultOneDriveSkillDirs(homedir)) {
             await tryAddSkillDirectory(oneDriveSkillsDir, 'global');
         }
     }
 
     // Bundled skills (lowest priority — shipped with forge)
-    const bundledDir = getBundledSkillsPath();
-    try {
-        if (await fs.promises.access(bundledDir).then(() => true).catch(() => false)) {
-            dirs.push(bundledDir);
-            globalDirs.push(bundledDir);
+    if (!options?.forwardedGlobal) {
+        const bundledDir = getBundledSkillsPath();
+        try {
+            if (await fs.promises.access(bundledDir).then(() => true).catch(() => false)) {
+                dirs.push(bundledDir);
+                globalDirs.push(bundledDir);
+            }
+        } catch {
+            // Non-fatal
         }
-    } catch {
-        // Non-fatal
     }
 
     if (options?.unifiedSkills) {

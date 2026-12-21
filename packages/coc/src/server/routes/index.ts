@@ -119,6 +119,7 @@ import { launchRalphSession, type LaunchRalphFn } from '../ralph/ralph-launch-se
 import { createRemoteDelegationLaunch } from '../delegation/remote-delegation-launch';
 import type { GitServiceDeps } from '../rpc/git-service';
 import { RemoteProjectChats, projectCopySource } from '../sandboxes/remote-project-chats';
+import { pluginSnapshotForSandbox } from '../sandboxes/sandbox-plugin-snapshot';
 import { isRepoGroupWorkspaceId, readRepoGroup, updateRepoGroup } from '../workspaces/repo-group-workspace';
 import { createProjectPauseOps } from '../workspaces/project-pause';
 import { createProjectUsageOps } from '../workspaces/project-usage';
@@ -1472,6 +1473,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             remoteServers: remoteServerRuntime,
             directory: workspaceDirectory,
             serverIdentity: getOrCreateServerIdentity(dataDir),
+            pluginSnapshot: async projectId => {
+                const config = opts.runtimeConfigService?.config ?? opts.resolvedConfig ?? DEFAULT_CONFIG;
+                if (!config.plugins.enabled || !config.plugins.unifiedSkills) return undefined;
+                return pluginSnapshotForSandbox(store, dataDir, projectId, config.skills);
+            },
             scheduler: opts.backgroundScheduler,
             sandboxes: sandboxService,
             enqueueLocalChat: enqueueChatSpec,

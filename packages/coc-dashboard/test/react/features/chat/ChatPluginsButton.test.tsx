@@ -30,7 +30,7 @@ describe('ChatPluginsButton', () => {
         const review = screen.getByTestId('chat-plugin-select-review@tools') as HTMLSelectElement;
         expect(review.querySelector('option[value="default"]')?.textContent).toBe('Default (off)');
         await act(async () => { fireEvent.change(review, { target: { value: 'on' } }); });
-        expect(mocks.fake.api.setEnabled).toHaveBeenCalledWith('review@tools', 'chat', true, 'c1');
+        expect(mocks.fake.api.setEnabled).toHaveBeenCalledWith('review@tools', 'chat', true, 'c1', 'ws1');
         expect(screen.getByTestId('chat-plugins-btn').textContent).toBe('2');
     });
 
@@ -39,7 +39,15 @@ describe('ChatPluginsButton', () => {
         await act(async () => { render(<ChatPluginsButton workspaceId="ws1" processId="c1" provider="codex" />); });
         fireEvent.click(screen.getByTestId('chat-plugins-btn'));
         await act(async () => { fireEvent.change(screen.getByTestId('chat-plugin-select-global@coc'), { target: { value: 'off' } }); });
-        expect(mocks.fake.api.setEnabled).toHaveBeenCalledWith('global@coc', 'chat', false, 'c1');
+        expect(mocks.fake.api.setEnabled).toHaveBeenCalledWith('global@coc', 'chat', false, 'c1', 'ws1');
+    });
+
+    it('sends the remote sandbox workspace id with chat overrides', async () => {
+        await act(async () => { render(<ChatPluginsButton workspaceId="remote:server:sandbox-test" processId="c1" provider="copilot" />); });
+        expect(mocks.fake.api.list).toHaveBeenCalledWith({ projectId: 'sandbox-test', chatId: 'c1' });
+        fireEvent.click(screen.getByTestId('chat-plugins-btn'));
+        await act(async () => { fireEvent.change(screen.getByTestId('chat-plugin-select-fmt@tools'), { target: { value: 'off' } }); });
+        expect(mocks.fake.api.setEnabled).toHaveBeenCalledWith('fmt@tools', 'chat', false, 'c1', 'sandbox-test');
     });
 
     it('stays hidden for other providers, before the chat exists, and when plugins are off', async () => {

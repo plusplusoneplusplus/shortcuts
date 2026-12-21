@@ -12,11 +12,13 @@ import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { pluginsApi, type PluginsState } from '../../admin/plugins/pluginsApi';
 import { isOnForChat, isPluginsState } from '../../admin/plugins/pluginsModel';
 import { cn } from '../../ui';
+import { getWorkspaceIdFromSelectionId } from '../../repos/cloneIdentity';
 
 type Choice = 'default' | 'on' | 'off';
 
 export function ChatPluginsButton({ workspaceId, processId, provider }: { workspaceId?: string; processId?: string | null; provider: string }) {
     const client = useCocClient(workspaceId);
+    const hostWorkspaceId = workspaceId ? getWorkspaceIdFromSelectionId(workspaceId) : undefined;
     const api = useMemo(() => pluginsApi(client), [client]);
     const [state, setState] = useState<PluginsState | null>(null);
     const [open, setOpen] = useState(false);
@@ -26,10 +28,10 @@ export function ChatPluginsButton({ workspaceId, processId, provider }: { worksp
 
     const load = useCallback(async () => {
         try {
-            const next = await api.list({ projectId: workspaceId, chatId: processId ?? undefined });
+            const next = await api.list({ projectId: hostWorkspaceId, chatId: processId ?? undefined });
             setState(isPluginsState(next) ? next : null);
         } catch { setState(null); }
-    }, [api, workspaceId, processId]);
+    }, [api, hostWorkspaceId, processId]);
     useEffect(() => { if (supported && processId) void load(); }, [supported, processId, load]);
     useEffect(() => {
         if (!open) return;
@@ -41,7 +43,7 @@ export function ChatPluginsButton({ workspaceId, processId, provider }: { worksp
     if (!supported || !processId || !state) return null;
     const plugins = state.plugins.filter(p => p.providers.includes(provider));
     if (plugins.length === 0) return null;
-    const context = { projectId: workspaceId, chatId: processId };
+    const context = { projectId: hostWorkspaceId, chatId: processId };
     const onCount = plugins.filter(p => isOnForChat(state.enablement, p.id, context)).length;
     const chatOverrides = state.enablement.chats?.[processId] ?? {};
 
@@ -63,7 +65,7 @@ export function ChatPluginsButton({ workspaceId, processId, provider }: { worksp
                     {plugins.map(p => {
                         const override = chatOverrides[p.id];
                         const value: Choice = override === undefined ? 'default' : override ? 'on' : 'off';
-                        const inherited = isOnForChat(state.enablement, p.id, { projectId: workspaceId });
+                        const inherited = isOnForChat(state.enablement, p.id, { projectId: hostWorkspaceId });
                         return (
                             <div key={p.id} className="flex items-center justify-between gap-2 px-2.5 py-1" data-testid={`chat-plugin-${p.id}`}>
                                 <span className={cn('min-w-0 truncate text-[12px]', !isOnForChat(state.enablement, p.id, context) && 'text-[#9a9a9a]')}>{p.name}</span>
@@ -73,7 +75,7 @@ export function ChatPluginsButton({ workspaceId, processId, provider }: { worksp
                                         const next = e.target.value as Choice;
                                         setError(null);
                                         try {
-                                            await api.setEnabled(p.id, 'chat', next === 'default' ? null : next === 'on', processId);
+                                            await api.setEnabled(p.id, 'chat', next === 'default' ? null : next === 'on', processId, hostWorkspaceId);
                                             await load();
                                         } catch (err) {
                                             setError(getSpaCocClientErrorMessage(err, 'Could not save.'));

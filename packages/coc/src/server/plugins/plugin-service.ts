@@ -576,9 +576,9 @@ export class PluginService {
     }
 
     /** Turn a plugin on or off at a scope; `null` removes the override (inherit). */
-    setEnabled(id: string, scope: EnablementScope, enabled: boolean | null, key?: string): Promise<void> {
+    setEnabled(id: string, scope: EnablementScope, enabled: boolean | null, key?: string, allowUninstalled = false): Promise<void> {
         return this.exclusive(async state => {
-            if (id !== GLOBAL_SKILLS_PLUGIN_ID && !state.plugins.some(p => p.id === id)) {
+            if (id !== GLOBAL_SKILLS_PLUGIN_ID && !state.plugins.some(p => p.id === id) && !(allowUninstalled && scope !== 'global')) {
                 throw new PluginNotFoundError(`Plugin ${id}`);
             }
             let map: Record<string, boolean>;
