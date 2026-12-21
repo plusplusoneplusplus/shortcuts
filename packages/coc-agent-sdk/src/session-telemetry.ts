@@ -8,7 +8,8 @@ import type { ToolCall } from './tool-call';
 import type { TokenUsage, ToolEvent } from './types';
 import type { MidTurnTokenUsage } from './mid-turn-usage';
 import { tryConvertImageFileToDataUrl } from './image-converter';
-import { serializeToolResultWithImages, type CapturedToolExecutionResult } from './tool-result-images';
+import { serializeToolResultWithImages } from '@plusplusoneplusplus/coc-native';
+import type { CapturedToolExecutionResult } from './tool-result-images';
 
 // ============================================================================
 // Types
