@@ -13,6 +13,7 @@ import { mergeImplementationPrAnnotations, parseImplementationPrAnnotation } fro
 import { chatReads } from '../../../api/chatReads';
 import { chatRpc } from '../../../api/chatRpc';
 import type { JsonObject } from '@bufbuild/protobuf';
+import { startLiveRead } from '../../../api/liveRead';
 
 export interface UseImplementationRunsOptions {
     client: CocClient;
@@ -40,10 +41,7 @@ export function useImplementationRuns({ client, processId, taskId, task, setTask
         if (gatedRuns.length === 0) return;
 
         let cancelled = false;
-        let syncing = false;
         const syncPrRecords = async () => {
-            if (syncing) return;
-            syncing = true;
             try {
                 const annotations = await Promise.all(gatedRuns.map(async (run) => {
                     const runClient = run.isRemoteTarget
@@ -87,16 +85,13 @@ export function useImplementationRuns({ client, processId, taskId, task, setTask
                 }
             } catch (error) {
                 console.warn('Failed to synchronize implementation PR record:', error);
-            } finally {
-                syncing = false;
             }
         };
 
-        void syncPrRecords();
-        const timer = setInterval(() => { void syncPrRecords(); }, 60_000);
+        const live = startLiveRead({ read: syncPrRecords, everyMs: 60_000 });
         return () => {
             cancelled = true;
-            clearInterval(timer);
+            live.stop();
         };
     }, [client, processId, rawImplementations]);
 

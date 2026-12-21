@@ -9,8 +9,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { chatReads } from '../../api/chatReads';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import { buildChats, type ProcessSummaryLike, type ShellChat } from './projectsModel';
-import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
-import { serverChangesLive, subscribeServerChanges } from '../../api/serverChanges';
+import { changeConcerns } from '../../api/serverChanges';
+import { startLiveRead } from '../../api/liveRead';
 
 export const PROJECT_CHATS_LIMIT = 200;
 export const PROJECT_CHATS_REFRESH_MS = 5000;
@@ -51,23 +51,19 @@ export function useProjectChats(selectionId: string | null, workspaceId: string 
             reload.current = () => {};
             return;
         }
-        // One request at a time per project. A refresh tick that lands while a
-        // read is still out is skipped rather than aborting it: aborting made
-        // any server slower than the refresh interval never show a list.
         const controller = new AbortController();
-        let pending = false;
-        let again = false;
         const client = getCocClientForWorkspace(selectionId);
         const processes = chatReads(client);
-        let loadedAt = 0;
-        const load = () => {
-            if (controller.signal.aborted) return;
-            pending = true;
-            loadedAt = Date.now();
-            setLoading(true);
-            processes
-                .summaries({ workspace: workspaceId, limit }, { signal: controller.signal })
-                .then(page => {
+        const live = startLiveRead({
+            everyMs: PROJECT_CHATS_REFRESH_MS,
+            signals: {
+                client, topics: ['chats'], gapMs: PROJECT_CHATS_SIGNAL_GAP_MS, everyMs: PROJECT_CHATS_SIGNALLED_REFRESH_MS,
+                concerns: workspaceIds => changeConcerns(workspaceIds, workspaceId),
+            },
+            read: async () => {
+                setLoading(true);
+                try {
+                    const page = await processes.summaries({ workspace: workspaceId, limit }, { signal: controller.signal });
                     if (controller.signal.aborted) return;
                     setData({
                         key: selectionId,
@@ -75,46 +71,16 @@ export function useProjectChats(selectionId: string | null, workspaceId: string 
                         truncated: typeof page.total === 'number' && page.total > page.summaries.length,
                     });
                     setFailure(null);
-                })
-                .catch(err => {
-                    if (controller.signal.aborted) return;
-                    setFailure({ key: selectionId, message: err instanceof Error ? err.message : String(err) });
-                })
-                .finally(() => {
-                    pending = false;
-                    if (controller.signal.aborted) return;
-                    setLoading(false);
-                    // A manual refresh asked for during the read gets one fresh read.
-                    if (again) {
-                        again = false;
-                        load();
-                    }
-                });
-        };
-        reload.current = () => {
-            if (pending) again = true;
-            else load();
-        };
-        load();
-        let trailing: number | undefined;
-        const unsubscribe = subscribeServerChanges(client, 'chats', workspaceIds => {
-            if (workspaceIds.length > 0 && !workspaceIds.includes(workspaceId)) return;
-            if (backgroundRefreshPaused() || trailing !== undefined) return;
-            trailing = window.setTimeout(() => {
-                trailing = undefined;
-                reload.current();
-            }, Math.max(0, loadedAt + PROJECT_CHATS_SIGNAL_GAP_MS - Date.now()));
+                } catch (err) {
+                    if (!controller.signal.aborted) setFailure({ key: selectionId, message: err instanceof Error ? err.message : String(err) });
+                }
+                if (!controller.signal.aborted) setLoading(false);
+            },
         });
-        const timer = window.setInterval(() => {
-            if (pending || backgroundRefreshPaused()) return;
-            if (serverChangesLive(client) && Date.now() - loadedAt < PROJECT_CHATS_SIGNALLED_REFRESH_MS) return;
-            load();
-        }, PROJECT_CHATS_REFRESH_MS);
+        reload.current = live.refresh;
         return () => {
             controller.abort();
-            unsubscribe();
-            window.clearTimeout(trailing);
-            window.clearInterval(timer);
+            live.stop();
         };
     }, [selectionId, workspaceId, limit]);
 

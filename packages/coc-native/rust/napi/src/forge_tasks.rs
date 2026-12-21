@@ -1,17 +1,9 @@
-use coc_native_core::forge_tasks::{self, DiscoveryScope, SelectedContext};
+use coc_native_core::forge_tasks::{self, FeatureFolderFiles, ScannedTaskFolder, SelectedContext};
+use napi::bindgen_prelude::AsyncTask;
+use napi::{Error, Status};
 use napi_derive::napi;
 
-/// `[baseName, docType | null]`.
-#[napi]
-pub fn forge_tasks_parse_file_name(file_name: String) -> Vec<Option<String>> {
-    let (base, doc_type) = forge_tasks::parse_file_name(&file_name);
-    vec![Some(base), doc_type]
-}
-
-#[napi]
-pub fn forge_tasks_sanitize_file_name(name: String) -> String {
-    forge_tasks::sanitize_file_name(&name)
-}
+use crate::task::Blocking;
 
 #[napi]
 pub fn forge_tasks_build_create_prompt(description: String, target_path: String) -> String {
@@ -79,38 +71,27 @@ pub fn forge_tasks_build_system_prompt(
     forge_tasks::build_plan_generation_system_prompt(&target_path, auto)
 }
 
-#[napi]
-pub fn forge_tasks_clean_ai_response(response: String) -> String {
-    forge_tasks::clean_ai_response(&response)
+/// The active task tree under `tasks_folder` (`getFullTaskHierarchy`).
+#[napi(ts_return_type = "Promise<ScannedTaskFolder>")]
+pub fn forge_tasks_scan_hierarchy(tasks_folder: String) -> AsyncTask<Blocking<ScannedTaskFolder>> {
+    AsyncTask::new(Blocking::new(move || Ok(forge_tasks::scan_task_hierarchy(&tasks_folder))))
 }
 
-#[napi]
-pub fn forge_tasks_created_file_candidates(response: String, target_folder: String) -> Vec<String> {
-    forge_tasks::created_file_candidates(&response, &target_folder)
+/// The `archive` folder node for `archive_dir` (coc's `buildArchiveFolderNode`).
+#[napi(ts_return_type = "Promise<ScannedTaskFolder>")]
+pub fn forge_tasks_scan_archive_folder(
+    archive_dir: String,
+) -> AsyncTask<Blocking<ScannedTaskFolder>> {
+    AsyncTask::new(Blocking::new(move || Ok(forge_tasks::scan_archive_folder(&archive_dir))))
 }
 
-/// JSON array text of the usable discovery items.
-#[napi]
-pub fn forge_tasks_parse_discovery_response(response: String) -> String {
-    forge_tasks::parse_discovery_response(&response)
-}
-
-/// `flags` is `[includeSourceFiles, includeDocs, includeConfigFiles, includeGitHistory]`.
-#[napi]
-pub fn forge_tasks_build_discovery_prompt(
-    feature_description: String,
-    keywords: Vec<String>,
-    flags: Vec<bool>,
-    max_commits: String,
-    workspace_root: String,
-) -> String {
-    let flag = |i: usize| flags.get(i).copied().unwrap_or(false);
-    let scope = DiscoveryScope {
-        include_source_files: flag(0),
-        include_docs: flag(1),
-        include_config_files: flag(2),
-        include_git_history: flag(3),
-        max_commits,
-    };
-    forge_tasks::build_discovery_prompt(&feature_description, &keywords, &scope, &workspace_root)
+/// The feature folder files for a from-feature prompt. Rejects when a plan or
+/// spec exists but does not read: the Node error code, a newline, the message.
+#[napi(ts_return_type = "Promise<FeatureFolderFiles>")]
+pub fn forge_tasks_read_feature_folder(folder: String) -> AsyncTask<Blocking<FeatureFolderFiles>> {
+    AsyncTask::new(Blocking::new(move || {
+        forge_tasks::read_feature_folder(&folder).map_err(|error| {
+            Error::new(Status::GenericFailure, format!("{}\n{}", error.code, error.message))
+        })
+    }))
 }

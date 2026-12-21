@@ -1,6 +1,8 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { browserEngineName, type BrowserEngine, type BrowserPreferences, type DesktopBrowserBridge } from '../../../shared/file-path/browser-bridge';
+import { useDismiss } from '../../../hooks/ui/useDismiss';
+import { useAnchoredPanelPosition } from '../../../shared/useAnchoredPanelPosition';
 import { NativeViewIcon, nativeViewIconButton, nativeViewToolbarButton } from './NativeViewTab';
 
 export function BrowserToolbarMenu({ open, onOpenChange, engine, canOpenExternal, onOpenExternal, onImportCookies, onHistory, onDownloads, bridge, gitZoom }: {
@@ -19,7 +21,7 @@ export function BrowserToolbarMenu({ open, onOpenChange, engine, canOpenExternal
     const triggerRef = useRef<HTMLButtonElement>(null);
     const panelRef = useRef<HTMLDivElement>(null);
     const id = useId();
-    const [position, setPosition] = useState({ top: 0, right: 0 });
+    const position = useAnchoredPanelPosition({ open, placement: 'down', triggerRef, panelRef, margin: 4 });
     const [preferences, setPreferences] = useState<BrowserPreferences | null>(null);
     const [zoomError, setZoomError] = useState<string | null>(null);
     const [zoomBusy, setZoomBusy] = useState(false);
@@ -78,31 +80,12 @@ export function BrowserToolbarMenu({ open, onOpenChange, engine, canOpenExternal
         }
     };
 
-    useLayoutEffect(() => {
-        if (!open) return;
-        const update = () => {
-            const rect = triggerRef.current?.getBoundingClientRect();
-            if (rect) setPosition({ top: rect.bottom + 4, right: Math.max(4, window.innerWidth - rect.right) });
-        };
-        update();
-        window.addEventListener('resize', update);
-        window.addEventListener('scroll', update, true);
-        return () => {
-            window.removeEventListener('resize', update);
-            window.removeEventListener('scroll', update, true);
-        };
-    }, [open]);
-
     useEffect(() => {
         if (!open) return;
         (panelRef.current?.querySelector<HTMLButtonElement>('button[role="menuitem"]:not(:disabled)') ?? panelRef.current)?.focus();
-        const outside = (event: PointerEvent) => {
-            const target = event.target as Node;
-            if (!triggerRef.current?.contains(target) && !panelRef.current?.contains(target)) onOpenChange(false);
-        };
-        document.addEventListener('pointerdown', outside);
-        return () => document.removeEventListener('pointerdown', outside);
-    }, [open, canOpenExternal, onOpenChange]);
+    }, [open, canOpenExternal]);
+
+    useDismiss(open, [triggerRef, panelRef], () => onOpenChange(false), { escape: false });
 
     return <>
         <button

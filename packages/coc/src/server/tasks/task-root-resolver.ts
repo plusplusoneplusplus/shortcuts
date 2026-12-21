@@ -6,7 +6,7 @@ export interface TaskRootInfo {
     absolutePath: string;
     /** Workspace ID used as the repo identifier, e.g. "ws-kss6a7" */
     repoId: string;
-    /** Value to pass as TasksViewerSettings.folderPath (same as absolutePath since TaskManager accepts absolute paths) */
+    /** Value to pass as TasksViewerSettings.folderPath (same as absolutePath; task scans take absolute paths) */
     relativeFolderPath: string;
 }
 

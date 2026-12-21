@@ -38,7 +38,7 @@ import {
     type ProjectFile,
     type ProjectFilesListing,
 } from './projectFilesService';
-import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
+import { startLiveRead } from '../../api/liveRead';
 
 /** Drag payload type for a project file row (dropped on Pinned to pin it). */
 export const PROJECT_FILE_DRAG_TYPE = 'application/x-coc-project-file';
@@ -98,10 +98,9 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
 
     useEffect(() => { void load(folder); }, [load, folder]);
     useEffect(() => {
-        const refresh = () => { if (!backgroundRefreshPaused()) void load(); };
-        const timer = window.setInterval(refresh, REFRESH_MS);
-        window.addEventListener('focus', refresh);
-        return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh); };
+        const live = startLiveRead({ read: () => load(), everyMs: REFRESH_MS, readNow: false });
+        window.addEventListener('focus', live.refresh);
+        return () => { live.stop(); window.removeEventListener('focus', live.refresh); };
     }, [load]);
 
     /** Run a change, then reload; errors show under the section. */

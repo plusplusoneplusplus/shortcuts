@@ -6,6 +6,7 @@ import { Dialog } from '../ui/Dialog';
 import { AdminWorkspaceSelect } from './AdminWorkspaceSelect';
 import { useAdminDirtyGuard, useAdminServer, type AdminServerAccess } from './adminTarget';
 import { messagingFetch } from '../api/messagingConnections';
+import { startLiveRead } from '../api/liveRead';
 
 interface TeamsStatus {
     connectionId?: string | null;
@@ -352,12 +353,12 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
     useEffect(() => {
         mounted.current = true;
         void load(true);
-        const timer = setInterval(() => void load(), 5000);
+        const live = startLiveRead({ read: () => load(), everyMs: 5000, readNow: false, inAdmin: true });
         return () => {
             mounted.current = false;
             historyRequest.current++;
             detailRequest.current++;
-            clearInterval(timer);
+            live.stop();
             oauth.current.stopAll();
         };
     }, [load]);

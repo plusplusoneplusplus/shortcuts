@@ -77,6 +77,7 @@ await esbuild.build({
     // does not.
     conditions: ['production'],
     loader: {
+        '.txt': 'text',
         '.ttf': 'dataurl',
         '.woff': 'dataurl',
         '.woff2': 'dataurl',

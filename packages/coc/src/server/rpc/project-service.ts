@@ -36,13 +36,13 @@ import { readSavedProjectOrder, writeSavedProjectOrder } from '../workspaces/pro
 import { getRepoGroupAccess, withRepoGroupMutation, type RepoGroupWriterConflict } from '../workspaces/repo-group-exclusive-writer';
 import { APIError } from '../errors';
 import type { TasksFileOps } from '../tasks/tasks-file-ops';
-import type { TaskFolder } from '@plusplusoneplusplus/forge';
 import {
     REPO_GROUP_FILE_NAME, RepoGroupValidationError, createRepoGroup, deleteRepoGroup, isProjectAppearanceKey, isRepoGroupWorkspaceId,
     readRepoGroup, resolveRepoGroupMembers, updateRepoGroup, updateRepoGroupThreadPins, updateRepoGroupThreads,
     type RepoGroupFile, type RepoGroupModelChoice,
 } from '../workspaces/repo-group-workspace';
 import { checkUpdateMask } from './paging';
+import type { TaskFolder } from '@plusplusoneplusplus/coc-native';
 
 export interface ProjectServiceDeps {
     dataDir: string;

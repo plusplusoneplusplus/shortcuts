@@ -9,6 +9,7 @@ import {
     type CloneRegistryLookup,
     type CloneRouteResolution,
 } from '../repos/cloneRegistry';
+import { startLiveRead } from '../api/liveRead';
 
 export const AGENT_PROVIDER_QUOTA_POLL_MS = 5 * 60 * 1000;
 
@@ -121,10 +122,8 @@ export function useAgentProvidersQuota(
 
     useEffect(() => {
         requestGenerationRef.current += 1;
-        void refresh();
-        if (route.kind === 'unresolved-remote') return;
-        const timer = window.setInterval(() => void refresh(), AGENT_PROVIDER_QUOTA_POLL_MS);
-        return () => window.clearInterval(timer);
+        if (route.kind === 'unresolved-remote') { void refresh(); return; }
+        return startLiveRead({ read: () => refresh(), everyMs: AGENT_PROVIDER_QUOTA_POLL_MS }).stop;
     }, [ownerKey, refresh, route.kind]);
 
     useEffect(() => {

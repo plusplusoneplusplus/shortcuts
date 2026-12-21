@@ -16,11 +16,17 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type {
-    AutoFolderContext,
     ProcessStore,
     QueuedTask,
-    SelectedContext,
 } from '@plusplusoneplusplus/forge';
+import { toQueueProcessId } from '@plusplusoneplusplus/forge';
+import type { ChatPayload } from '../tasks/task-types';
+import { resolveTaskRoot } from '../tasks/task-root-resolver';
+import { gatherFeatureContext } from '../tasks/task-yaml';
+import type { ChatModeAIOptions, ChatModeExecutionResult, ChatModeExecutorOptions } from './chat-base-executor';
+import { ChatBaseExecutor } from './chat-base-executor';
+import { systemMessageBuilder } from './system-message-builder';
+import { isValidTaskFolder } from './auto-folder-utils';
 import {
     applyDeepModePrefix,
     AUTO_FOLDER_SENTINEL,
@@ -29,15 +35,9 @@ import {
     buildCreateTaskPromptWithName,
     buildDeepModePrompt,
     buildPlanGenerationSystemPrompt,
-    gatherFeatureContext,
-    toQueueProcessId,
-} from '@plusplusoneplusplus/forge';
-import type { ChatPayload } from '../tasks/task-types';
-import { resolveTaskRoot } from '../tasks/task-root-resolver';
-import type { ChatModeAIOptions, ChatModeExecutionResult, ChatModeExecutorOptions } from './chat-base-executor';
-import { ChatBaseExecutor } from './chat-base-executor';
-import { systemMessageBuilder } from './system-message-builder';
-import { isValidTaskFolder } from './auto-folder-utils';
+    type AutoFolderContext,
+    type SelectedContext,
+} from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // TaskGenerationExecutor
@@ -101,7 +101,7 @@ export class TaskGenerationExecutor extends ChatBaseExecutor {
 
         let aiPrompt: string;
         if (tg.mode === 'from-feature') {
-            const context = await gatherFeatureContext(resolvedTarget, workingDirectory);
+            const context = await gatherFeatureContext(resolvedTarget);
             const selectedContext: SelectedContext = {
                 description: context.description,
                 planContent: context.planContent,
@@ -109,7 +109,7 @@ export class TaskGenerationExecutor extends ChatBaseExecutor {
                 relatedFiles: context.relatedFiles,
             };
             aiPrompt = tg.depth === 'deep'
-                ? buildDeepModePrompt(selectedContext, payload.prompt, tg.name, resolvedTarget, workingDirectory)
+                ? buildDeepModePrompt(selectedContext, payload.prompt, tg.name, resolvedTarget)
                 : buildCreateFromFeaturePrompt(selectedContext, payload.prompt, tg.name, resolvedTarget);
         } else if (tg.name?.trim()) {
             aiPrompt = buildCreateTaskPromptWithName(tg.name, payload.prompt, resolvedTarget, autoFolderContext);

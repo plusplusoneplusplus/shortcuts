@@ -22,6 +22,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import type { RalphSessionView } from './RalphWorkflowPane';
 import { ralphSessions } from '../../api/ralphSessions';
+import { startLiveRead } from '../../api/liveRead';
 
 const DEFAULT_POLL_MS = 5000;
 
@@ -101,8 +102,7 @@ export function useRalphSessionView(
             (s) => s.status === 'queued' || s.status === 'running',
         );
         if (!view || (view.record.phase !== 'executing' && !hasActiveSubmit)) return;
-        const id = setInterval(() => setTick((n) => n + 1), pollMs);
-        return () => clearInterval(id);
+        return startLiveRead({ read: () => setTick((n) => n + 1), everyMs: pollMs, readNow: false }).stop;
     }, [sessionId, view, pollMs]);
 
     return { view, refresh: () => setTick((n) => n + 1) };

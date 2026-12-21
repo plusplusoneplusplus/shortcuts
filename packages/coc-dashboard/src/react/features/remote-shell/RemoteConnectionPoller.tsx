@@ -12,8 +12,7 @@ import { fetchRemoteServers } from '../../utils/serverRegistry';
 import { useEffect, useRef } from 'react';
 import { getSpaCocClient } from '../../api/cocClient';
 import { setRemoteServerStatuses } from './remoteConnectionStatus';
-import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
-import { serverChangesLive, subscribeServerChanges } from '../../api/serverChanges';
+import { startLiveRead } from '../../api/liveRead';
 
 export const REMOTE_CONNECTION_POLL_MS = 15_000;
 /** Safety re-read while the server signals server changes. */
@@ -33,9 +32,7 @@ export function RemoteConnectionPoller({ onStatusChanged, refreshKey }: RemoteCo
     useEffect(() => {
         let cancelled = false;
         let first = true;
-        let polledAt = 0;
         const poll = async () => {
-            polledAt = Date.now();
             let list;
             try {
                 list = await fetchRemoteServers();
@@ -55,19 +52,14 @@ export function RemoteConnectionPoller({ onStatusChanged, refreshKey }: RemoteCo
             if (changed && !first) onChangedRef.current?.();
             first = false;
         };
-        pollRef.current = () => { void poll(); };
-        void poll();
-        const client = getSpaCocClient();
-        const unsubscribe = subscribeServerChanges(client, 'servers', () => { void poll(); });
-        const id = setInterval(() => {
-            if (backgroundRefreshPaused()) return;
-            if (serverChangesLive(client) && Date.now() - polledAt < REMOTE_CONNECTION_SIGNALLED_POLL_MS) return;
-            void poll();
-        }, REMOTE_CONNECTION_POLL_MS);
+        const live = startLiveRead({
+            read: poll, everyMs: REMOTE_CONNECTION_POLL_MS,
+            signals: { client: getSpaCocClient(), topics: ['servers'], everyMs: REMOTE_CONNECTION_SIGNALLED_POLL_MS },
+        });
+        pollRef.current = live.refresh;
         return () => {
             cancelled = true;
-            unsubscribe();
-            clearInterval(id);
+            live.stop();
             pollRef.current = undefined;
         };
     }, []);

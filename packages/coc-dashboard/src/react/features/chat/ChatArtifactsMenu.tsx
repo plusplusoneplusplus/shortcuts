@@ -21,6 +21,7 @@ import { Dialog } from '../../ui/Dialog';
 import { cn } from '../../ui/cn';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { CanvasPanel } from '../canvas/CanvasPanel';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 const PANEL_WIDTH = 400;
 
@@ -72,29 +73,21 @@ function ArtifactsMenu({ artifacts, referenceCount, workspaceId, chatId, planPat
     useEffect(() => {
         if (!open) return;
         const close = () => setOpen(false);
-        const outside = (event: MouseEvent | TouchEvent) => {
-            const target = event.target as Node;
-            if (!rootRef.current?.contains(target) && !panelRef.current?.contains(target)) close();
-        };
-        const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
         // A reference row opening its file closes the list, like any other pick.
         window.addEventListener('coc-open-markdown-review', close);
-        document.addEventListener('keydown', escape);
         if (!isMobile) {
-            document.addEventListener('mousedown', outside);
-            document.addEventListener('touchstart', outside);
             window.addEventListener('resize', updatePlacement);
             window.addEventListener('scroll', updatePlacement, true);
         }
         return () => {
             window.removeEventListener('coc-open-markdown-review', close);
-            document.removeEventListener('keydown', escape);
-            document.removeEventListener('mousedown', outside);
-            document.removeEventListener('touchstart', outside);
             window.removeEventListener('resize', updatePlacement);
             window.removeEventListener('scroll', updatePlacement, true);
         };
     }, [open, isMobile, updatePlacement]);
+
+    // The mobile sheet closes itself.
+    useDismiss(open && !isMobile, [rootRef, panelRef], () => setOpen(false));
 
     const onPick = (ref: ChatArtifactRef) => {
         setOpen(false);

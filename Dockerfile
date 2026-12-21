@@ -37,7 +37,6 @@ COPY packages/coc-api/package.json         packages/coc-api/
 COPY packages/coc-dashboard/package.json   packages/coc-dashboard/
 COPY packages/coc-desktop/package.json     packages/coc-desktop/
 COPY packages/coc-shared/package.json      packages/coc-shared/
-COPY packages/coc-sandboxes/package.json packages/coc-sandboxes/
 COPY packages/coc-native/package.json      packages/coc-native/
 COPY packages/monaco-kit/package.json      packages/monaco-kit/
 RUN --mount=type=cache,target=/root/.npm npm ci
@@ -73,7 +72,6 @@ COPY packages/coc-api/package.json         packages/coc-api/
 COPY packages/coc-dashboard/package.json   packages/coc-dashboard/
 COPY packages/coc-desktop/package.json     packages/coc-desktop/
 COPY packages/coc-shared/package.json      packages/coc-shared/
-COPY packages/coc-sandboxes/package.json packages/coc-sandboxes/
 COPY packages/coc-native/package.json      packages/coc-native/
 COPY packages/monaco-kit/package.json      packages/monaco-kit/
 # Production deps only; optional deps (agent CLI binaries) are kept.

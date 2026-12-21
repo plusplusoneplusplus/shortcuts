@@ -10,8 +10,8 @@ import {
     MIN_WORD_HINT_GAIN,
     MIN_WORD_HINT_PREFIX,
 } from '../../../src/react/utils/wordHint';
-import { ENGLISH_WORDS } from '../../../src/react/data/english-words';
-import { TECH_WORDS } from '../../../src/react/data/tech-words';
+import ENGLISH_WORDS from '../../../src/react/data/english-words.txt?raw';
+import TECH_WORDS from '../../../src/react/data/tech-words.txt?raw';
 
 // Frequency order: earlier = more common.
 const dict = buildWordHintDictionary([
