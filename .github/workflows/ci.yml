@@ -110,6 +110,7 @@ jobs:
           submodules: recursive
       - uses: ./.github/actions/node-deps
       - run: npm run lint
+      - run: node packages/coc-native/scripts/agent-contract-types.mjs --check
       - name: Protobuf lint and generated code check
         run: |
           npm run lint:proto -w packages/coc-api

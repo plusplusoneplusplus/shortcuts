@@ -1,7 +1,7 @@
 import type {
     Attachment, CompactResult, IInvocationResult, McpOAuthEvent, PrewarmOptions,
     TokenUsage, ToolEvent,
-} from '../../../coc-agent-sdk/src/generated-agent-contract';
+} from '../../src/generated-agent-contract';
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends
     (<T>() => T extends B ? 1 : 2) ? true : false;
