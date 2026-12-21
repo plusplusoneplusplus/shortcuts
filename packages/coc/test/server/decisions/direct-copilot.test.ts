@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { CopilotSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
+import { CopilotSDKService } from '../../../src/agents';
 import { CopilotDecisionBackend } from '../../../src/server/decisions/copilot-decision-backend';
 import { validateDecisionRequest } from '../../../src/server/decisions/decision-validation';
 import { createDecisionService } from '../../../src/server/decisions/decision-service';

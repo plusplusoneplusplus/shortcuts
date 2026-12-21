@@ -1,6 +1,6 @@
 /**
  * One Claude turn's stream-json frames as CoC actions, decided natively
- * (`rust/core/src/claude/turn.rs`). coc-agent-sdk's Claude service feeds
+ * (`rust/core/src/claude/turn.rs`). coc's agent Claude service feeds
  * each frame in (`push`, then `process` unless the turn was aborted in
  * between) and runs the actions that come back, in order.
  *

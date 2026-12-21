@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { modelMetadataStore } from '@plusplusoneplusplus/coc-agent-sdk';
+import { modelMetadataStore } from '../../src/agents';
 import {
     clearProviderModelCache,
     listProviderModels,

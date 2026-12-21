@@ -2,7 +2,7 @@
 //! continue a conversation) or `session/new`, wait for the caller's prompt,
 //! `session/prompt`, and translate the agent's updates on the way.
 //!
-//! Ported from coc-agent-sdk's `AcpSDKService.sendMessage`. Each turn is
+//! Ported from coc's agent `AcpSDKService.sendMessage`. Each turn is
 //! cold: a fresh agent process, disposed when the turn ends; conversation
 //! continuity is the agent's own session store. One thread per turn owns
 //! the connection; the caller's calls and the agent's messages go through

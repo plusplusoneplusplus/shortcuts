@@ -123,8 +123,8 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
         },
     };
 });
-vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
-    const original = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();
+vi.mock('@plusplusoneplusplus/coc/agents', async (importOriginal) => {
+    const original = await importOriginal<typeof import('@plusplusoneplusplus/coc/agents')>();
     const throwingStub = {
         sendMessage: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
         isAvailable: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },

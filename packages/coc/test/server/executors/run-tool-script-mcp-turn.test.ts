@@ -8,7 +8,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { Tool, ToolEvent } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { Tool, ToolEvent } from '../../../src/agents';
 import { buildChatTurnContext, type ChatTurnContext, type ChatTurnContextInput } from '../../../src/server/executors/chat-turn-context-builder';
 import { buildChatToolBundle, isToolScriptingMcpEnabled } from '../../../src/server/executors/chat-tool-builder';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';

@@ -3,7 +3,7 @@
 CoC (`packages/coc/`) is a Node.js CLI and HTTP server for AI chats and queued
 work. The server serves the dashboard and owns runtime orchestration.
 `forge` supplies shared
-process and queue utilities, the skill resolver and the template engine; `coc-agent-sdk` owns provider sessions; `coc-native`
+process and queue utilities, the skill resolver and the template engine; coc's `src/agents` owns provider sessions; `coc-native`
 supplies native SQLite and indexes. See [monorepo.md](monorepo.md) for package boundaries.
 
 ## CLI and Source Layout

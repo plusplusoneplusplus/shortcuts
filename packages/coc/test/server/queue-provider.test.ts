@@ -6,8 +6,8 @@ import { initializeDatabase, RepoQueueRegistry, SqliteQueueStore } from '@pluspl
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 const sdk = createMockSDKService();
-vi.mock('@plusplusoneplusplus/coc-agent-sdk', async importOriginal => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>(),
+vi.mock('../../src/agents', async importOriginal => ({
+    ...await importOriginal<typeof import('../../src/agents')>(),
     sdkServiceRegistry: { getOrThrow: () => sdk.service },
 }));
 import { MultiRepoQueueRouter } from '../../src/server/queue/multi-repo-queue-router';

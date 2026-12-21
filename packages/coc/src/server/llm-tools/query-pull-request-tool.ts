@@ -15,8 +15,8 @@
  * Gated by the `features.queryPullRequestTool` admin flag at the addon level.
  */
 
-import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool } from '../../agents';
+import type { Tool } from '../../agents';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import {
     createPrProviderClientFactory,

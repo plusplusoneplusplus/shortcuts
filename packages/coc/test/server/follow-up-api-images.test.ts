@@ -10,7 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
-import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { Attachment } from '../../src/agents';
 import { createRequestHandler, generateDashboardHtml } from '../../src/server/index';
 import { registerApiTestRoutes } from '../helpers/api-routes-with-messages';
 import type { QueueExecutorBridge } from '../../src/server/queue/queue-executor-bridge';

@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, rm, copyFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, it, vi } from 'vitest';
-import { CopilotSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
+import { CopilotSDKService } from '../../../src/agents';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../../src/server/index';
 import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';

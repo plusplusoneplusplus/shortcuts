@@ -3,7 +3,7 @@
  * server hosts, this one or a remote (see `servers/sandbox-actions.ts`).
  */
 
-import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool } from '../../agents';
 import {
     MANAGE_SANDBOX_DESCRIPTION, SANDBOX_ACTIONS, type ManageSandbox, type SandboxActionArgs, type SandboxActionResult,
 } from '../servers/sandbox-actions';

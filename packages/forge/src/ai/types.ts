@@ -3,7 +3,8 @@
  * and can be used in CLI tools, tests, and other Node.js environments.
  */
 
-import type { Tool, ToolEvent, SystemMessageConfig, TokenUsage, BackgroundTasksInfo } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ToolEvent, SystemMessageConfig, TokenUsage } from '@plusplusoneplusplus/coc-native';
+import type { Tool, BackgroundTasksInfo } from './agent-contract';
 
 /**
  * Supported AI backends for invocation.

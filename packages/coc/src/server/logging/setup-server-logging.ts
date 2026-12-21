@@ -24,7 +24,7 @@ import { resolveLoggingConfig } from '../../config';
 import type { LoggingConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { setLogger } from '@plusplusoneplusplus/coc-core';
 import { initAIServiceLogger } from '@plusplusoneplusplus/forge';
-import { initSDKLogger } from '@plusplusoneplusplus/coc-agent-sdk';
+import { initSDKLogger } from '../../agents';
 import { setServerLogger, withLogCapture } from './server-logger';
 
 export interface SetupServerLoggingOptions {
@@ -61,7 +61,7 @@ export function setupServerLogging(
     // "store" key.
     const aiCaptured = withLogCapture(ai);
     initAIServiceLogger(aiCaptured.child({ component: 'ai-service' }));
-    // Route coc-agent-sdk getSDKLogger() through the same capture chain so
+    // Route the agent providers' getSDKLogger() through the same capture chain so
     // Claude SDK debug logs appear in the dashboard log stream.
     initSDKLogger(aiCaptured.child({ component: 'claude-sdk' }));
     // Route forge getLogger() through the same capture chain so MCP/AI debug

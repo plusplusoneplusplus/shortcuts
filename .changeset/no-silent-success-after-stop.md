@@ -1,5 +1,4 @@
 ---
-"@plusplusoneplusplus/coc-agent-sdk": patch
 "@plusplusoneplusplus/coc": patch
 "@plusplusoneplusplus/coc-dashboard": patch
 "@plusplusoneplusplus/coc-shared": patch

@@ -4,7 +4,7 @@
  * shows the emoji under the user's bubble, so nothing else is stored.
  */
 
-import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool } from '../../agents';
 
 export const REACT_TOOL_DESCRIPTION =
     'React to the user message you are answering with one emoji, shown under their message. ' +

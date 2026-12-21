@@ -1,6 +1,6 @@
 import type { ConversationTurn, ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
-import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
-import { approveAllPermissions } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ISDKService } from '../../agents';
+import { approveAllPermissions } from '../../agents';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { ChatPayload } from '../tasks/task-types';
 import { isChatPayload, isChatFollowUp, isRunScriptPayload, hasTaskGenerationContext, hasResolveCommentsContext, hasResolveDiffCommentsMultiContext, hasCommitChatContext, hasNoteChatContext, isDreamRunPayload, normalizeChatModeOrDefault } from '../tasks/task-types';

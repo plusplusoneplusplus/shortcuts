@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { SDKInvocationResult, SendMessageOptions } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { SDKInvocationResult, SendMessageOptions } from '../../../src/agents';
 import type { GoalCheckEvent } from '@plusplusoneplusplus/forge';
 import {
     buildGoalCheckPrompt,

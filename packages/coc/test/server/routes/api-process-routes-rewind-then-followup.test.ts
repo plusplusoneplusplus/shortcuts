@@ -33,8 +33,8 @@ import type { QueueExecutorBridge } from '../../../src/server/core/api-handler';
 const mockRewindSession = vi.fn();
 const mockEvictWarm = vi.fn();
 
-vi.mock('@plusplusoneplusplus/coc-agent-sdk', async () => {
-    const actual = await vi.importActual('@plusplusoneplusplus/coc-agent-sdk');
+vi.mock('../../../src/agents', async () => {
+    const actual = await vi.importActual('../../../src/agents');
     return {
         ...actual as object,
         sdkServiceRegistry: {

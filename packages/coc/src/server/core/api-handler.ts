@@ -16,7 +16,7 @@ import * as fs from 'fs';
 import type { AIProcess, ProcessStore, ProcessFilter, AIProcessStatus, AIProcessType, TurnSource } from '@plusplusoneplusplus/forge';
 import { GitOpsStore, execGitAsync } from '@plusplusoneplusplus/forge';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { Attachment } from '../../agents';
 import type { CreateTaskInput } from '@plusplusoneplusplus/forge';
 import type { Route } from '../types';
 import type { AskUserAnswerInput, AskUserAnswerValue } from '../llm-tools/ask-user-tool';

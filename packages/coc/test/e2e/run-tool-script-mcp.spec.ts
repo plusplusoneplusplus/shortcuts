@@ -12,7 +12,7 @@ import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { seedQueueTask, seedWorkspace, request, updateServerSettings } from './fixtures/seed';
 import { E2E_SERVER_CONFIG_YAML } from './fixtures/e2e-server-config';
 import type { Page } from '@playwright/test';
-import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { Tool } from '../../src/agents';
 import { setMcpPolicy } from './fixtures/mcp-rpc';
 import { setLlmToolApprovals } from './fixtures/llm-tools-rpc';
 

@@ -27,9 +27,9 @@
  */
 
 import type { ModelInfo } from '@plusplusoneplusplus/coc-native';
-import { resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
+import { resolveModelForProvider } from '../../agents';
 import { getSupportedReasoningEfforts, KNOWN_REASONING_EFFORTS, resolveReasoningSelection } from '@plusplusoneplusplus/coc-native';
-import { getCopilotContextTierForModel } from '@plusplusoneplusplus/coc-agent-sdk';
+import { getCopilotContextTierForModel } from '../../agents';
 import type { ChatProvider } from '../tasks/task-types';
 import { loadConfigFile } from '../../config';
 import { resolveDefaultModel } from '../preferences-handler';

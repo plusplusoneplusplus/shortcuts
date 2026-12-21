@@ -112,7 +112,7 @@ function requiredBuildWorkspaces(pkg) {
 
 // build-shared has three build steps, but packs five directories: `npm run build`
 // in packages/forge runs forge's prebuild first, which builds coc-core,
-// coc-native and coc-agent-sdk. That is load-bearing and easy to
+// coc-native and coc-shared. That is load-bearing and easy to
 // lose -- if forge ever drops its prebuild, the tarball would ship three empty
 // slots and every coc-test shard would fail on a runner. Tie the packed list to
 // what the job can actually produce.
@@ -286,7 +286,7 @@ test("macOS coc tests leave time for diagnostics after a stalled test step", () 
     assert.match(body, /if: runner\.os == 'macOS'/);
     assert.match(body, /shell: bash/);
     assert.match(body, /set -o pipefail/);
-    assert.match(body, /npm run test:run -- --shard=\$\{\{ matrix\.shard \}\}\/5/);
+    assert.match(body, /npm run test:run -- --project node --shard=\$\{\{ matrix\.shard \}\}\/5/);
     assert.match(body, /--reporter=verbose --reporter=hanging-process --logHeapUsage/);
     assert.match(body, /--logHeapUsage > "\$log" 2>&1 \|\| status=\$\?/);
     assert.match(body, /tail -c 32768 "\$log"/);
@@ -388,7 +388,7 @@ test("prebuild still covers every workspace build-server relies on it for", () =
     );
     const list = /REQUIRED_BUILD_WORKSPACES = \[(?<body>[^\]]+)\]/.exec(prebuild);
     assert.ok(list, "could not read REQUIRED_BUILD_WORKSPACES from prebuild.mjs");
-    for (const pkg of ["coc-core", "coc-native", "coc-agent-sdk", "forge"]) {
+    for (const pkg of ["coc-core", "coc-native", "coc-shared", "forge"]) {
         assert.match(
             list.groups.body,
             new RegExp(`@plusplusoneplusplus/${pkg}'`),

@@ -10,7 +10,7 @@
 //! journals `compaction` (`tokens_before`, `estimated_tokens_after`,
 //! `reason`) and `compaction_failed` (`error`) records.
 //!
-//! Ported from coc-agent-sdk's `acp/freehand-usage.ts`. Display metadata
+//! Ported from coc's agent `acp/freehand-usage.ts`. Display metadata
 //! only: a missing journal, a changed format or an unreadable line is `None`
 //! or skipped, never an error. Only whole lines count, so a record still
 //! being written is left for the next read.

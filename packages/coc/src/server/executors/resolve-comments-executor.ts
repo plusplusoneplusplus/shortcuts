@@ -12,7 +12,7 @@
  */
 
 import type { ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
-import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { Tool } from '../../agents';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { ChatPayload } from '../tasks/task-types';
 import { createResolveCommentTool } from '../llm-tools/resolve-comment-tool';

@@ -25,7 +25,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import type { GenericProcessMetadata } from '@plusplusoneplusplus/forge';
-import { screenDangerousCommand } from '@plusplusoneplusplus/coc-agent-sdk';
+import { screenDangerousCommand } from '../../../src/agents';
 import { buildAskUserAddon } from '../../../src/server/executors/prompt-builder';
 import {
     buildDangerousCommandGuardWiring,

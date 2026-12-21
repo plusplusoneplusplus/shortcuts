@@ -1,6 +1,6 @@
 /**
  * One Copilot run's session events as CoC actions, decided natively
- * (`rust/core/src/copilot/turn.rs`). coc-agent-sdk's `StreamingSession`
+ * (`rust/core/src/copilot/turn.rs`). coc's agent `StreamingSession`
  * feeds each `session.event` in and runs the actions that come back.
  *
  * Rust owns the run's decisions: reply text and its paragraph breaks, the

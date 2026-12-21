@@ -27,9 +27,9 @@ import {
 import {
     sdkServiceRegistry,
     SDK_PROVIDER_COPILOT,
-} from '@plusplusoneplusplus/coc-agent-sdk';
+} from '../../agents';
 import type { ProcessStore, QueueChangeEvent, CreateTaskInput, QueuedTask, QueueStats, TurnSource } from '@plusplusoneplusplus/forge';
-import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { Attachment } from '../../agents';
 import { applyFollowUpToTask } from '../shared/queue-utils';
 import {
     QueueExecutorBridgeOptions,

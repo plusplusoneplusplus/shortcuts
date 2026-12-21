@@ -18,8 +18,8 @@
 
 import * as os from 'os';
 import * as path from 'path';
-import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool } from '../../agents';
+import type { Tool } from '../../agents';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import {
     createPullRequest as defaultCreatePullRequest,

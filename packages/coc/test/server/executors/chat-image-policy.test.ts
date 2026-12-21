@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { getRepoDataPath } from '../../../src/server/paths';
 import { cleanupTempDir, MAX_IMAGE_BYTES, saveImagesToTempFiles } from '../../../src/server/core/image-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { Attachment } from '../../../src/agents';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { getLogger } from '@plusplusoneplusplus/coc-core';
 import { resolveWorkspaceExecutionContext, translatePathForExecution } from '@plusplusoneplusplus/coc-native';

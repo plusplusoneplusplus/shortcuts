@@ -7,7 +7,7 @@ import { parseSSEFrames } from '../helpers/sse-test-utils';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { PassThrough } from 'node:stream';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { BackgroundTasksInfo } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { BackgroundTasksInfo } from '../../src/agents';
 import type { ProcessStore, ProcessOutputEvent } from '@plusplusoneplusplus/forge';
 import { handleProcessStream } from '../helpers/sse-chat-stream';
 import { BackgroundTasksRegistry } from '../../src/server/streaming/background-tasks-registry';

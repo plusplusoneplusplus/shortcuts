@@ -6,7 +6,7 @@ import {
     type ToolInventoryCategory,
     type ToolInventoryDescriptor,
     type ToolInventorySource,
-} from '@plusplusoneplusplus/coc-agent-sdk';
+} from '../../agents';
 
 const MAX_SNAPSHOT_BYTES = 1024 * 1024;
 const SOURCES: readonly ToolInventorySource[] = ['builtin', 'coc', 'mcp'];

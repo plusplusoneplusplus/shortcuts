@@ -15,7 +15,7 @@
 import type { DashboardDiscoveryRuntime, DashboardWorkspaceTarget } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ConversationTurn, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
 import { parseRemoteCloneKey, type RemoteChatReadTarget, type WorkspaceDirectory } from '../servers/workspace-directory';
-import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool } from '../../agents';
 
 export interface SearchConversationsArgs {
     query?: string;

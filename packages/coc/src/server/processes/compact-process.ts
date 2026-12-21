@@ -245,7 +245,7 @@ async function admitCompaction(
         ...(instructions ? { customInstructions: instructions } : {}),
     });
 
-    const { sdkServiceRegistry, isCompactUnsupportedError } = await import('@plusplusoneplusplus/coc-agent-sdk');
+    const { sdkServiceRegistry, isCompactUnsupportedError } = await import('../../agents');
     try {
         const sdkService = sdkServiceRegistry.getOrThrow(provider);
         const result = await (proc.workingDirectory

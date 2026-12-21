@@ -53,12 +53,6 @@ describe('prebuild script', () => {
                 cwd: '/repo/root',
                 shell: undefined,
             },
-            {
-                command: 'npm-test',
-                args: ['run', 'build', '-w', '@plusplusoneplusplus/coc-agent-sdk'],
-                cwd: '/repo/root',
-                shell: undefined,
-            },
         ]);
     });
 
@@ -80,12 +74,10 @@ describe('prebuild script', () => {
         }
     });
 
-    it('builds coc-native before coc-agent-sdk, which imports its git capability', () => {
+    it('builds coc-native first, whose agent contract types forge imports', () => {
         const order: string[] = script.REQUIRED_BUILD_WORKSPACES;
-        expect(order.indexOf('@plusplusoneplusplus/coc-native')).toBeLessThan(
-            order.indexOf('@plusplusoneplusplus/coc-agent-sdk'),
-        );
-        expect(workspaceDependencies('@plusplusoneplusplus/coc-agent-sdk')).toContain(
+        expect(order[0]).toBe('@plusplusoneplusplus/coc-native');
+        expect(workspaceDependencies('@plusplusoneplusplus/forge')).toContain(
             '@plusplusoneplusplus/coc-native',
         );
     });
@@ -117,12 +109,6 @@ describe('prebuild script', () => {
             {
                 command: 'npm.cmd',
                 args: ['run', 'build', '-w', '@plusplusoneplusplus/coc-shared'],
-                cwd: '/repo/root',
-                shell: true,
-            },
-            {
-                command: 'npm.cmd',
-                args: ['run', 'build', '-w', '@plusplusoneplusplus/coc-agent-sdk'],
                 cwd: '/repo/root',
                 shell: true,
             },

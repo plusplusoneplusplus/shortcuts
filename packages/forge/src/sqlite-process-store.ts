@@ -44,7 +44,7 @@ import {
 import type { BotControlMetadata, PendingMessage, ActiveProviderSession } from './ai/process-interfaces';
 import type { AIBackendType } from './ai/types';
 import type { ProcessOwnerProjection, RelayRequestProjection } from './relay-request-projection';
-import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { TokenUsage } from '@plusplusoneplusplus/coc-native';
 import { checkpointWal, initializeDatabase, type WalCheckpointResult } from './sqlite-schema';
 
 /** How often the store checks that the WAL is being checkpointed. */

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AIProcess, QueuedTask } from '@plusplusoneplusplus/forge';
-import type { SendMessageOptions } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { SendMessageOptions } from '../../../src/agents';
 import { initializeDatabase, toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { unavailableToolInventory, createRuntimeToolInventory } from '@plusplusoneplusplus/coc-agent-sdk';
+import { unavailableToolInventory, createRuntimeToolInventory } from '../../../src/agents';
 import { ChatExecutor } from '../../../src/server/executors/chat-executor';
 import { AutopilotExecutor } from '../../../src/server/executors/autopilot-executor';
 import { FollowUpExecutor } from '../../../src/server/executors/follow-up-executor';

@@ -1,4 +1,4 @@
-import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { TokenUsage } from '@plusplusoneplusplus/coc-native';
 import type { SerializedAIProcess } from './process-types';
 import { estimateCopilotTokenCost } from './copilot-token-cost';
 import { withDisplayedUsdCost } from './displayed-usd-cost';

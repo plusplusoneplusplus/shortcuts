@@ -255,10 +255,11 @@ test("Windows desktop CI launches the real app against a late-ready forked serve
     assert.ok(delay > 30 && delay < 120, "the readiness delay must sit between 30s and the 120s allowance");
 });
 
-// coc-agent-sdk and forge compile against @plusplusoneplusplus/coc-native, and
-// its dist/ is generated, not committed — so a job that runs `tsc` over either
-// before building the addon package fails with TS2307 rather than a test
-// failure. Ordering, not just presence, is what the build depends on.
+// forge compiles against @plusplusoneplusplus/coc-native (git and the agent
+// contract types), and its dist/ is generated, not committed — so a job that
+// runs `tsc` over forge before building the addon package fails with TS2307
+// rather than a test failure. Ordering, not just presence, is what the build
+// depends on.
 //
 // Only the jobs that still name both steps are in this list. coc-test unpacks
 // the tarball build-shared produced; build-shared and e2e both delegate the
@@ -266,16 +267,16 @@ test("Windows desktop CI launches the real app against a late-ready forked serve
 // REQUIRED_BUILD_WORKSPACES order prebuild.test.ts checks against the real
 // package.json dependency edges. scripts/shared-build-workflow.test.mjs pins
 // that those jobs really do go through prebuild.
-const BUILDS_THE_SDK = ["forge-test"];
+const BUILDS_FORGE = ["forge-test"];
 
-test("every job that builds coc-agent-sdk builds the addon package first", () => {
-    for (const name of BUILDS_THE_SDK) {
+test("every job that builds forge builds the addon package first", () => {
+    for (const name of BUILDS_FORGE) {
         const job = jobBlock(ci, name);
         const native = job.indexOf("npm run build -w packages/coc-native");
-        const sdk = job.indexOf("npm run build -w packages/coc-agent-sdk");
+        const forge = job.indexOf("npm run build -w packages/forge");
         assert.notEqual(native, -1, `${name} must build the coc-native package`);
-        assert.notEqual(sdk, -1, `${name} must build the coc-agent-sdk package`);
-        assert.ok(native < sdk, `${name} must build coc-native before coc-agent-sdk`);
+        assert.notEqual(forge, -1, `${name} must build the forge package`);
+        assert.ok(native < forge, `${name} must build coc-native before forge`);
     }
 });
 
@@ -571,16 +572,24 @@ test('messaging consumer builds and tests follow the matching addon and dependen
     }
 });
 
-// coc's suites mock the agent SDK, so its own suite is the only place its
-// regressions show. It needs the addon (Copilot direct HTTP, credentials).
-test('coc-agent-sdk tests run on all three platforms after the addon arrives', () => {
+// coc's server suites mock the agent providers, so the `agents` vitest project
+// is the only place their regressions show. It needs the addon (Copilot direct
+// HTTP, credentials) and runs in forge-test on every OS; coc-test runs only the
+// `node` project so the agent suites do not run twice.
+test('agent provider tests run on all three platforms after the addon arrives', () => {
     const steps = stepsOf('forge-test');
     const download = steps.findIndex((step) => step.uses === 'actions/download-artifact@v4' || step.uses === './.github/actions/native-artifact');
-    const run = steps.findIndex((step) => step.run === 'npm run test:run -w packages/coc-agent-sdk');
-    assert.notEqual(run, -1, 'forge-test must run the coc-agent-sdk suite');
+    const run = steps.findIndex((step) => step.run === 'npm run test:run -- --project agents');
+    assert.notEqual(run, -1, 'forge-test must run the agents vitest project');
+    assert.equal(steps[run]['working-directory'], 'packages/coc');
     assert.ok(download !== -1 && download < run, 'the suite runs after the addon download');
     assert.equal(steps[run].if, undefined);
     assert.equal(steps[run]['continue-on-error'], undefined);
+    for (const step of stepsOf('coc-test')) {
+        if (step['working-directory'] === 'packages/coc' && typeof step.run === 'string' && step.run.includes('npm run test:run --')) {
+            assert.match(step.run, /--project node/, 'coc-test runs only the node project');
+        }
+    }
 });
 
 test('messaging workflow guard stays in required checks', () => {

@@ -1,6 +1,6 @@
 /**
  * The Codex service's turn bookkeeping and pure rules, decided natively
- * (`rust/core/src/codex/exec_turn.rs`, `service.rs`). coc-agent-sdk's Codex
+ * (`rust/core/src/codex/exec_turn.rs`, `service.rs`). coc's agent Codex
  * service feeds each exec-style event of a turn in and runs the outputs that
  * come back, in order: reply text and its paragraph breaks, tool events and
  * `ToolCall` records, checklist snapshots, token usage, failures. It keeps

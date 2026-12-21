@@ -1,4 +1,4 @@
-import { defineTool, type Tool, type ToolResultObject } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool, type Tool, type ToolResultObject } from '../../agents';
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';

@@ -22,7 +22,7 @@ import { registerMcpRpcRoutes } from './helpers/mcp-rpc-routes';
 
 const mockLoadDefaultMcpConfig = vi.hoisted(() => vi.fn());
 const mockLoadWorkspaceMcpConfig = vi.hoisted(() => vi.fn());
-vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
+vi.mock('../../src/agents', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,

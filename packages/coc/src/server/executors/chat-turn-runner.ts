@@ -25,10 +25,10 @@
  */
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { SendMessageOptions, SystemMessageConfig } from '@plusplusoneplusplus/coc-agent-sdk';
-import { approveAllPermissions, loadEffectiveMcpConfig } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { SendMessageOptions, SystemMessageConfig } from '../../agents';
+import { approveAllPermissions, loadEffectiveMcpConfig } from '../../agents';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import type { AgentMode, Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { AgentMode, Tool } from '../../agents';
 import type { ReasoningEffort } from '@plusplusoneplusplus/coc-shared';
 import type { McpOauthManager } from '../mcp-oauth';
 import { buildTeamsMcpAuthHandler, isTeamsMcpServer } from '../messaging/teams-native-auth';

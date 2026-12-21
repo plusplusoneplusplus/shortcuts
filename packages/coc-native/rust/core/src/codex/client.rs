@@ -2,7 +2,7 @@
 //! resumed on it stay loaded, turns run on them and stream exec-style events,
 //! a running turn can be steered or interrupted.
 //!
-//! Ported from coc-agent-sdk's `CodexAppServerClient`. One actor thread owns
+//! Ported from coc's agent `CodexAppServerClient`. One actor thread owns
 //! the [`CodexAppServerConnection`] and all state; callers talk to it through
 //! a channel, and the connection's events come through the same channel, so
 //! every decision sees events in wire order. Turn output goes to the caller's

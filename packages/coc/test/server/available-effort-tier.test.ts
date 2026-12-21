@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { sdkServiceRegistry } from '@plusplusoneplusplus/coc-agent-sdk';
+import { sdkServiceRegistry } from '../../src/agents';
 import { availableEffortTier } from '../../src/server/tasks/available-effort-tier';
 import { prepareTaskForEnqueue } from '../../src/server/routes/queue-enqueue';
 import { ProcessLifecycleRunner } from '../../src/server/executors/process-lifecycle-runner';

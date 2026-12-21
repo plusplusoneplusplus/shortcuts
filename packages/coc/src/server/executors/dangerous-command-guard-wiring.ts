@@ -1,7 +1,7 @@
 /**
  * Host side of the dangerous-command guard.
  *
- * `@plusplusoneplusplus/coc-agent-sdk` owns the matcher call and the
+ * The agent providers (`packages/coc/src/agents`) own the matcher call and the
  * allow/deny decision; everything it cannot know — is anyone watching this
  * turn, how do we ask them, what did they already approve — lives here.
  *
@@ -16,7 +16,7 @@ import type {
     DangerousCommandAuditDecision,
     DangerousCommandDecision,
     DangerousCommandGuardOptions,
-} from '@plusplusoneplusplus/coc-agent-sdk';
+} from '../../agents';
 import type { AskUserApprovalDecision, AskUserDangerousCommandApproval } from '../llm-tools/ask-user-tool';
 import type { DangerousCommandSessionApprovals } from './dangerous-command-session-approvals';
 import { dangerousCommandSessionApprovals } from './dangerous-command-session-approvals';

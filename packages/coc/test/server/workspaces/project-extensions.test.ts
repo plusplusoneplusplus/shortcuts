@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { setHomeDirectoryOverride, clearMcpConfigCache } from '@plusplusoneplusplus/coc-agent-sdk';
+import { setHomeDirectoryOverride, clearMcpConfigCache } from '../../../src/agents';
 import { createRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 import { projectExtensionsForSandbox, readProjectExtensions, saveSandboxProjectExtensions, sandboxProjectExtensions, withProjectMcpServers } from '../../../src/server/workspaces/project-extensions';
 import { resolveChatMcpServersForWorkspace } from '../../../src/server/executors/mcp-tool-enforcement';

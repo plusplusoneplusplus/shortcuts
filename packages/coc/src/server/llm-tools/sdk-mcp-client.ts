@@ -1,4 +1,4 @@
-import { CopilotSDKService, type CopilotSessionConfig, type MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
+import { CopilotSDKService, type CopilotSessionConfig, type MCPServerConfig } from '../../agents';
 import { setTimeout as delay } from 'node:timers/promises';
 import { buildTeamsMcpAuthHandler, isTeamsMcpServer } from '../messaging/teams-native-auth';
 

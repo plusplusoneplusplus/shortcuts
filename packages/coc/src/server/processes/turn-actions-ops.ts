@@ -181,7 +181,7 @@ export function createTurnActions(deps: TurnActionsDeps): TurnActions {
 
                     // Provider session FIRST; CoC turns only after it succeeded, so a
                     // resume never brings removed turns back.
-                    const { sdkServiceRegistry, isRewindUnsupportedError } = await import('@plusplusoneplusplus/coc-agent-sdk');
+                    const { sdkServiceRegistry, isRewindUnsupportedError } = await import('../../agents');
                     const sdkService = sdkServiceRegistry.get(provider);
                     if (!sdkService || typeof sdkService.rewindSession !== 'function') {
                         throw new APIError(409, `Rewind is not supported for provider '${provider}'.`, 'REWIND_UNSUPPORTED');

@@ -1,4 +1,4 @@
-//! MCP server configuration files, read the way coc-agent-sdk's
+//! MCP server configuration files, read the way coc's agent
 //! `mcp-config-loader.ts` read them (layer 5 step 8 slice 6a).
 //!
 //! Two files feed a request: the global `~/.copilot/mcp-config.json`

@@ -5,7 +5,7 @@ import {
     type EffortTierDefaultKey,
     type IModelInfo,
     type StoredEffortTierEntry,
-} from '@plusplusoneplusplus/coc-agent-sdk';
+} from '../../agents';
 import { getSupportedReasoningEfforts } from '@plusplusoneplusplus/coc-native';
 import type { ChatProvider } from './task-types';
 

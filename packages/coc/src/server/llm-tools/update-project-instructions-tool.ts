@@ -8,7 +8,7 @@
  * "Updated project instructions · Manage" row rather than a tool card.
  */
 
-import { defineTool, type Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool, type Tool } from '../../agents';
 
 export const UPDATE_PROJECT_INSTRUCTIONS_TOOL_NAME = 'update_project_instructions';
 

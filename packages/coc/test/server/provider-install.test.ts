@@ -15,7 +15,7 @@ import {
     getResolvedInstallState,
     providerInstallSpec,
 } from '../../src/server/providers/provider-install';
-import { CLAUDE_AGENT_SDK_VERSION, claudeCodeBinaryPackages } from '@plusplusoneplusplus/coc-agent-sdk';
+import { CLAUDE_AGENT_SDK_VERSION, claudeCodeBinaryPackages } from '../../src/agents';
 
 describe('Provider SDK installs', () => {
     let dataDir: string;

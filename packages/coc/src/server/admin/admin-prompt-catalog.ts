@@ -3,7 +3,7 @@
  * (ExtensionService, EXTENSION_KIND_PROMPT). No route or HTTP concerns live here.
  */
 
-import { READ_ONLY_SYSTEM_MESSAGE } from '@plusplusoneplusplus/coc-agent-sdk';
+import { READ_ONLY_SYSTEM_MESSAGE } from '../../agents';
 import { SUGGEST_FOLLOW_UPS_DESCRIPTION } from '../llm-tools/suggest-follow-ups-tool';
 
 export interface BuiltInPrompt {
@@ -22,7 +22,7 @@ export function getBuiltInPrompts(): Record<string, BuiltInPrompt> {
             id: 'read-only-mode',
             title: 'Read-only Mode',
             group: 'Pipeline',
-            source: 'coc-agent-sdk/src/types.ts',
+            source: 'coc/src/agents/types.ts',
             description: 'Directive prepended to Ask-mode user turns blocking file edits',
             text: READ_ONLY_SYSTEM_MESSAGE,
         },

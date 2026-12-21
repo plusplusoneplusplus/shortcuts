@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { Tool } from '../../src/agents';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { request, seedWorkspace, seedQueueTask, updateServerSettings } from './fixtures/seed';
 

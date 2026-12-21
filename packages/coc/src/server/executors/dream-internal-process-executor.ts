@@ -3,7 +3,7 @@ import type {
     ISDKService,
     SDKInvocationResult,
     SystemMessageConfig,
-} from '@plusplusoneplusplus/coc-agent-sdk';
+} from '../../agents';
 import type {
     ProcessStore,
     QueuedTask,
@@ -11,7 +11,7 @@ import type {
 import {
     denyAllPermissions,
     resolveModelForProvider,
-} from '@plusplusoneplusplus/coc-agent-sdk';
+} from '../../agents';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { ChatProvider } from '../tasks/task-types';
 import type {

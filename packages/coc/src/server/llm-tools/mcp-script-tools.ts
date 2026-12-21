@@ -17,7 +17,7 @@
  * Gated by the `features.toolScriptingMcp` admin flag at the call sites.
  */
 
-import { defineTool, type MCPServerConfig, type Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool, type MCPServerConfig, type Tool } from '../../agents';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';

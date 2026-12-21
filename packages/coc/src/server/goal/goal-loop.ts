@@ -10,7 +10,7 @@
  */
 
 import type { GoalCheckEvent } from '@plusplusoneplusplus/forge';
-import type { ISDKService, SDKInvocationResult, SendMessageOptions, TokenUsage, ToolCall } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ISDKService, SDKInvocationResult, SendMessageOptions, TokenUsage, ToolCall } from '../../agents';
 import { stripInjectedUserBlocks } from '../executors/title-generator';
 import { invokeOneShotAI, type OneShotAIResult } from '../core/one-shot-ai';
 

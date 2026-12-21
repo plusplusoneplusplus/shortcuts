@@ -4,7 +4,7 @@
  */
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { StoredEffortTiersMap } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { StoredEffortTiersMap } from '../../agents';
 import type { Route } from '../types';
 import type { MultiRepoQueueRouter } from './multi-repo-queue-router';
 import type { QueueGlobalState } from '../routes/queue-shared';

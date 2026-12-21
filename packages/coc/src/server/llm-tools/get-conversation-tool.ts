@@ -16,7 +16,7 @@
  * bound to the store instance, avoiding cross-request contamination.
  */
 
-import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool } from '../../agents';
 import type { ProcessStore, ConversationTurn, ToolCall } from '@plusplusoneplusplus/forge';
 import { buildRemoteCloneKey, parseRemoteCloneKey, type WorkspaceDirectory } from '../servers/workspace-directory';
 

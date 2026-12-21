@@ -2,7 +2,7 @@
  * Image files handed to agent providers (`rust/core/src/image_file.rs`):
  * which paths count as images, the data URL of a `view` tool result, and
  * whether a file can go to Claude as a base64 image block. Synchronous, as
- * before. Replaces coc-agent-sdk's `image-converter.ts`.
+ * before. Replaces coc's agent `image-converter.ts`.
  */
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';

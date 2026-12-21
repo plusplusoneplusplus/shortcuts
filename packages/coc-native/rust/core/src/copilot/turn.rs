@@ -1,6 +1,6 @@
 //! What one Copilot run's `session.event` stream means to CoC, sans IO.
 //!
-//! Ported from coc-agent-sdk's `StreamingSession` event handling. A run is
+//! Ported from coc's agent `StreamingSession` event handling. A run is
 //! one `session.send` (one CoC user turn, plus any steers sent into it). The
 //! caller feeds every session event in wire order, tells the turn when its
 //! own things happen (a steer was sent or failed, the turn-end grace timer

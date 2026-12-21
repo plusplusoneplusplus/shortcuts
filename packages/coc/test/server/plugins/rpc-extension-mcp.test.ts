@@ -4,7 +4,7 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code, createClient, createRouterTransport } from '@connectrpc/connect';
 import { ExtensionKind, ExtensionService } from '@plusplusoneplusplus/coc-api';
-import { setHomeDirectoryOverride } from '@plusplusoneplusplus/coc-agent-sdk';
+import { setHomeDirectoryOverride } from '../../../src/agents';
 import { createExtensionService } from '../../../src/server/rpc/extension-service';
 import { createMcpExtensions } from '../../../src/server/rpc/mcp-extensions';
 import { createMcpConfigOps } from '../../../src/server/routes/mcp-config-ops';

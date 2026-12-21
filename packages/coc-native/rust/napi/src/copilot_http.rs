@@ -1,7 +1,7 @@
 //! N-API bindings for direct Copilot HTTP inference
 //! (`coc_native_core::copilot_http`).
 //!
-//! The TypeScript client (`coc-agent-sdk/src/copilot-http/client.ts`) keeps
+//! The TypeScript client (`coc/src/agents/copilot-http/client.ts`) keeps
 //! what needs JavaScript: reading the credential (the Copilot CLI and custom
 //! resolvers), an embedder's endpoint policy callback, the caller's
 //! `AbortSignal`, and logging. Everything else is here:

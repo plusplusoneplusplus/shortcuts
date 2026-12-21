@@ -14,7 +14,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
-import { READ_ONLY_SYSTEM_MESSAGE } from '@plusplusoneplusplus/coc-agent-sdk';
+import { READ_ONLY_SYSTEM_MESSAGE } from '../../../src/agents';
 import { TaskGenerationExecutor } from '../../../src/server/executors/task-generation-executor';
 import { ResolveCommentsExecutor } from '../../../src/server/executors/resolve-comments-executor';
 import { DEFAULT_AGENT_INSTRUCTIONS, GLOBAL_SYSTEM_PROMPT_TAG } from '../../../src/server/executors/system-message-builder';

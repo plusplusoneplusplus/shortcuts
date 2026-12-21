@@ -4,8 +4,8 @@
  * vs approve-for-session, and the non-interactive immediate deny.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { screenDangerousCommand } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { DangerousCommandMatcher } from '@plusplusoneplusplus/coc-agent-sdk';
+import { screenDangerousCommand } from '../../../src/agents';
+import type { DangerousCommandMatcher } from '../../../src/agents';
 import { buildAskUserAddon } from '../../../src/server/executors/prompt-builder';
 import {
     buildDangerousCommandGuardWiring,

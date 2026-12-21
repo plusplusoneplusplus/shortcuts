@@ -15,7 +15,7 @@
  * admission and result delivery in one place.
  */
 
-import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool } from '../../agents';
 import { isQueueProcessId, toTaskId, type ProcessStore } from '@plusplusoneplusplus/forge';
 import {
     createSendToConversationTool,

@@ -1,5 +1,5 @@
 /**
- * Thin wrapper around the shared `@plusplusoneplusplus/coc-agent-sdk/testing`
+ * Thin wrapper around the shared `@plusplusoneplusplus/coc/agents/testing`
  * mock, binding `vi.fn` so all mock handles are real vitest spies.
  *
  * The import path (`../helpers/mock-sdk-service`) is preserved — no callers
@@ -15,14 +15,14 @@ import {
     createSubAgentMock as _createSubAgentMock,
     createMockBridge as _createMockBridge,
     createExpiredSessionBridge as _createExpiredSessionBridge,
-} from '@plusplusoneplusplus/coc-agent-sdk/testing';
+} from '../../src/agents/testing';
 import type {
     MockSDKServiceOptions,
     MockSDKServiceResult,
     MockSDKService,
     MockFnFactory,
     SubAgentSpec,
-} from '@plusplusoneplusplus/coc-agent-sdk/testing';
+} from '../../src/agents/testing';
 import type { QueueExecutorBridge } from '../../src/server/queue/queue-executor-bridge';
 
 // ---------------------------------------------------------------------------
@@ -62,7 +62,7 @@ const viFnFactory: MockFnFactory = (impl) => {
 // Re-export types for backward compat
 // ---------------------------------------------------------------------------
 
-/** @deprecated Use `MockSDKService` from `@plusplusoneplusplus/coc-agent-sdk/testing` */
+/** @deprecated Use `MockSDKService` from `@plusplusoneplusplus/coc/agents/testing` */
 export type MockCopilotSDKService = MockSDKService;
 
 export type { MockSDKServiceOptions, MockSDKServiceResult, SubAgentSpec };

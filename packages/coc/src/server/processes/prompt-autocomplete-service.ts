@@ -1,13 +1,13 @@
 import type {
     ISDKService,
     SDKInvocationResult,
-} from '@plusplusoneplusplus/coc-agent-sdk';
+} from '../../agents';
 import type {
     ProcessStore,
     PromptAutocompleteContext,
     PromptAutocompleteHistoryItem,
 } from '@plusplusoneplusplus/forge';
-import { denyAllPermissions } from '@plusplusoneplusplus/coc-agent-sdk';
+import { denyAllPermissions } from '../../agents';
 import { readGlobalPreferences, type GlobalPreferences } from '../preferences-handler';
 
 export type PromptAutocompleteSurface = 'queue' | 'follow-up';

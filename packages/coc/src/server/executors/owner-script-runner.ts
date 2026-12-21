@@ -15,7 +15,7 @@ import {
     RUN_TOOL_SCRIPT_TOOL_NAME,
     runToolScript,
     type ToolScriptRunResult,
-} from '@plusplusoneplusplus/coc-agent-sdk';
+} from '../../agents';
 import { buildChatTurnContext, type ChatTurnContextInput } from './chat-turn-context-builder';
 import { readApprovalRequiredLlmTools } from '../preferences-handler';
 import { isExtensionScriptTool } from '../canvas-extensions/script-tools';

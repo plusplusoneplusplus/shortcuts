@@ -8,7 +8,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { aggregateChatUsage, sumTokenUsage, type AIProcess, type ProcessStore } from '@plusplusoneplusplus/forge';
-import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { TokenUsage } from '../../agents';
 import { PullRequestState } from '@plusplusoneplusplus/coc-api';
 import { bareTaskIdForProcess } from '../processes/record-pull-request-binding';
 import { CanvasStore } from '../canvas/canvas-store';

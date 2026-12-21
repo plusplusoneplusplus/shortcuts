@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { setHomeDirectoryOverride } from '@plusplusoneplusplus/coc-agent-sdk';
+import { setHomeDirectoryOverride } from '../../../src/agents';
 import { createMcpOauthInfrastructure, nativeTeamsMcpServerUrls } from '../../../src/server/mcp-oauth/mcp-oauth-infrastructure';
 
 describe('createMcpOauthInfrastructure', () => {

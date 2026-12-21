@@ -7,7 +7,7 @@
  * avoiding cross-request contamination.
  */
 
-import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool } from '../../agents';
 
 interface ResolveCommentArgs {
     commentId: string;

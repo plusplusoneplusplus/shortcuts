@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { normalizeToolResult } from '@plusplusoneplusplus/coc-agent-sdk';
+import { normalizeToolResult } from '../../src/agents';
 import { createCreatePullRequestTool } from '../../src/server/llm-tools/create-pull-request-tool';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import { initializeDatabase, type ConversationTurn, type WorkspaceInfo } from '@plusplusoneplusplus/forge';

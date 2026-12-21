@@ -17,7 +17,7 @@ import { setupServerLogging, type SetupServerLoggingOptions } from '../../src/se
 import { getServerLogger } from '../../src/server/logging/server-logger';
 import { clearLogBuffer, getLogHistory } from '../../src/server/logging/server-log-capture';
 import { getLogger, LogCategory, resetLogger } from '@plusplusoneplusplus/coc-core';
-import { getSDKLogger, resetSDKLogger } from '@plusplusoneplusplus/coc-agent-sdk';
+import { getSDKLogger, resetSDKLogger } from '../../src/agents';
 import { getAIServiceLogger } from '@plusplusoneplusplus/forge';
 
 function makeTempLogDir(): string {
@@ -107,7 +107,7 @@ describe('setupServerLogging', () => {
         expect(msgs.some(m => m.includes('[McpOauthManager] wired via setupServerLogging'))).toBe(true);
     });
 
-    it('routes coc-agent-sdk getSDKLogger() through the ring buffer (claude-sdk logs)', () => {
+    it('routes the agent providers getSDKLogger() through the ring buffer (claude-sdk logs)', () => {
         setup({ logLevel: 'debug', logDir });
 
         getSDKLogger().info('sdk debug line');

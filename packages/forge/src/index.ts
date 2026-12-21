@@ -152,6 +152,11 @@ export {
     withDisplayedUsdCost,
 } from './ai';
 export type { AIInvoker, AIInvokerOptions, AIInvokerResult, ProcessTracker, SessionMetadata, JobProgress, PromptItem } from './ai';
+export { DEFAULT_AI_TIMEOUT_MS, DEFAULT_AI_IDLE_TIMEOUT_MS } from './ai/timeout-defaults';
+export type {
+    SupportedProvider, BackgroundTasksInfo,
+    Tool, ToolHandler, ToolInvocation, ToolResultObject, ToolResultType, ToolBinaryResult, ToolTelemetry, JsonValue, ZodSchema,
+} from './ai/agent-contract';
 
 // ============================================================================
 // Process Store
@@ -311,7 +316,6 @@ export {
 // Review (Unified Diff Review)
 // ============================================================================
 
-export * from './review';
 
 // ============================================================================
 // Memory

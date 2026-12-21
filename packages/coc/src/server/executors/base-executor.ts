@@ -15,8 +15,8 @@
  */
 
 import type { ConversationTurn, GenericProcessMetadata, ProcessStore, TimelineItem, GoalCheckEvent } from '@plusplusoneplusplus/forge';
-import type { ToolEvent, BackgroundTasksInfo, ProviderCompactionEvent } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { MidTurnTokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ToolEvent, BackgroundTasksInfo, ProviderCompactionEvent } from '../../agents';
+import type { MidTurnTokenUsage } from '../../agents';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import { currentChecklistStep, formatResidualTasksStatus, isChecklistToolName, isResidualTasksStatus, toolActivityStatus } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';

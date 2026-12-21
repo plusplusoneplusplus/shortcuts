@@ -1,4 +1,4 @@
-import { defineTool, type Tool, type ToolInvocation } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool, type Tool, type ToolInvocation } from '../../agents';
 import { resolveOwnerCanvasExtensions, listGeneratedPackages } from '../canvas-extensions/generated-packages';
 import { publishGeneratedCanvas, deleteGeneratedCanvas, type PublishGeneratedCanvasArgs } from '../canvas-extensions/generated-publication';
 import { listCanvasExtensionInstances } from '../canvas-extensions/instance-records';

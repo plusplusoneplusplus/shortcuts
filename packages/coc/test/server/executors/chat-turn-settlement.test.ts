@@ -18,7 +18,7 @@ vi.mock('../../../src/server/processes/process-metadata-read-model', async (impo
 });
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { TokenUsage } from '../../../src/agents';
 import {
     buildCumulativeTokenUsage,
     buildSessionTokenUpdates,

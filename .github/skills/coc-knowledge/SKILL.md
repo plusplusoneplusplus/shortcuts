@@ -31,7 +31,7 @@ Connect RPC contracts and clients, and `coc-shared` holds browser-safe helpers.
 | Cron | [cron.md](references/cron.md) | Recurring follow-ups, executor, circuit breakers, REST API, dashboard integration |
 | Memory Primitives | [memory-system.md](references/memory-system.md) | Forge file-store primitives and provider memory-tool policy |
 | LLM Tools | [llm-tools.md](references/llm-tools.md) | Tool registry, per-invocation factories, permissions, web search |
-| SDK Wrapper | [sdk-wrapper.md](references/sdk-wrapper.md) | `coc-agent-sdk` package: Copilot + Codex providers, `ISDKService`, `SDKServiceRegistry`, session lifecycle, streaming state machine, MCP config, model registry |
+| SDK Wrapper | [sdk-wrapper.md](references/sdk-wrapper.md) | `packages/coc/src/agents` (was the `coc-agent-sdk` package): Copilot + Codex providers, `ISDKService`, `SDKServiceRegistry`, session lifecycle, streaming state machine, MCP config, model registry |
 | Process Store | [process-store.md](references/process-store.md) | SQLite schema, FTS5 search, seen-state, pin/archive, prompt autocomplete |
 | API | [rest-api.md](references/rest-api.md) | Connect RPC services catalog, conventions, and the remaining REST routes |
 | Streaming & Real-Time | [streaming-architecture.md](references/streaming-architecture.md) | SSE, WebSocket, ProcessStore event channels, container relay |
@@ -90,7 +90,7 @@ link; a retired feature needs its obsolete description removed.
 ## Key Invariants
 
 - **Multi-repo required** — never design a feature that breaks multi-repo scenarios
-- **No session caching** — `coc-agent-sdk` must NEVER add keep-alive or session-object caching
+- **No session caching** — the agent providers (`coc/src/agents`) must NEVER add keep-alive or session-object caching
 - **File paths in prompts** — prefer file path references over expanding file content inline
 - **Session-per-request** — each turn creates or resumes a fresh session object;
   supported providers may reuse only a scoped, bounded-lifetime client process

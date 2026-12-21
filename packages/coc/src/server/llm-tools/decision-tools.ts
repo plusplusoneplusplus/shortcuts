@@ -12,7 +12,7 @@
  */
 
 import { randomUUID } from 'crypto';
-import { defineTool, type Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool, type Tool } from '../../agents';
 import { getProcessInfo, type ProcessDecision, type ProcessStore } from '@plusplusoneplusplus/forge';
 
 export const REQUEST_DECISION_TOOL_NAME = 'request_decision';

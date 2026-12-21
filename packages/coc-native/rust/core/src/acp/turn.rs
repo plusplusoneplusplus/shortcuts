@@ -1,6 +1,6 @@
 //! What an ACP `session/update` means to a CoC turn, sans IO.
 //!
-//! Ported from coc-agent-sdk's `AcpSDKService` update handling. Reply text
+//! Ported from coc's agent `AcpSDKService` update handling. Reply text
 //! arrives as `agent_message_chunk`s (the first chunk after a tool call starts
 //! a new block), tool calls as `tool_call` / `tool_call_update` (started once,
 //! then progress, completed or failed), and context size and cost as

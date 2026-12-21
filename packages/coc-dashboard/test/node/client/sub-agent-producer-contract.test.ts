@@ -1,7 +1,7 @@
 /**
  * Producer ↔ parser contract guard.
  *
- * `createSubAgentToolEvents` (in `@plusplusoneplusplus/coc-agent-sdk/testing`) is
+ * `createSubAgentToolEvents` (in `@plusplusoneplusplus/coc/agents/testing`) is
  * the SINGLE source for the two result-string formats the chat agent-canvas
  * parser consumes:
  *   - the background-startup acknowledgement carrying `agent_id: <id>`
@@ -24,8 +24,8 @@ import {
     formatBackgroundStartedResult,
     formatAgentCompletedResult,
     type SubAgentSpec,
-} from '@plusplusoneplusplus/coc-agent-sdk/testing';
-import type { ToolEvent } from '@plusplusoneplusplus/coc-agent-sdk';
+} from '@plusplusoneplusplus/coc/agents/testing';
+import type { ToolEvent } from '@plusplusoneplusplus/coc-native';
 import {
     buildAgentCompletionByTaskId,
     collectToolCalls,

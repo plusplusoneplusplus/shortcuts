@@ -19,7 +19,7 @@
  * execution) does not belong here.
  */
 
-import type { Attachment, ISDKService, SystemMessageConfig } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { Attachment, ISDKService, SystemMessageConfig } from '../../agents';
 
 /** Timeout for a one-shot lookup (ms). Kept short — this is a cheap ask. */
 export const ONE_SHOT_AI_TIMEOUT_MS = 60000;
@@ -103,7 +103,7 @@ export async function invokeOneShotAI(
         }
 
         // Lazy-import forge so a server that never asks never loads the SDK stack.
-        const { sdkServiceRegistry, SDK_PROVIDER_COPILOT } = await import('@plusplusoneplusplus/coc-agent-sdk');
+        const { sdkServiceRegistry, SDK_PROVIDER_COPILOT } = await import('../../agents');
         const service = sdkServiceRegistry.getOrThrow(SDK_PROVIDER_COPILOT);
         const model = options.model?.trim() || ONE_SHOT_DEFAULT_MODEL;
         let result = await service.transform(prompt, { model, timeoutMs });

@@ -4,7 +4,7 @@
  * actions only when useful. The handler preserves their order and count.
  */
 
-import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool } from '../../agents';
 
 const FOLLOW_UP_ACTION_GUIDANCE =
     'Write your full answer as normal visible text before calling this tool — never leave the answer only in your reasoning. ' +

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveDisplayedUsdCost, withDisplayedUsdCost } from '../../src/ai/displayed-usd-cost';
-import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { TokenUsage } from '@plusplusoneplusplus/coc-native';
 
 function usage(overrides: Partial<TokenUsage> = {}): TokenUsage {
     return {

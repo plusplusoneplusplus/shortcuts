@@ -34,7 +34,7 @@ vi.mock('../../src/config', async (importOriginal) => {
 
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
-import { modelMetadataStore } from '@plusplusoneplusplus/coc-agent-sdk';
+import { modelMetadataStore } from '../../src/agents';
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { createMockProcessStore, createCompletedProcessWithSession } from '../helpers/mock-process-store';
@@ -45,8 +45,8 @@ import { createMockProcessStore, createCompletedProcessWithSession } from '../he
 
 const sdkMocks = createMockSDKService();
 
-vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();
+vi.mock('../../src/agents', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../src/agents')>();
     return {
         ...actual,
         sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },

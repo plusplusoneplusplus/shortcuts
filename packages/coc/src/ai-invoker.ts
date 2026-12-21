@@ -9,8 +9,8 @@ import {
     SDK_PROVIDER_COPILOT,
     approveAllPermissions,
     denyAllPermissions,
-} from '@plusplusoneplusplus/coc-agent-sdk';
-import { DEFAULT_AI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-agent-sdk';
+} from './agents';
+import { DEFAULT_AI_TIMEOUT_MS } from './agents';
 import type {
     AIInvoker,
     AIInvokerOptions,
@@ -20,8 +20,8 @@ import type {
     Attachment,
     MCPServerConfig,
     SendMessageOptions,
-} from '@plusplusoneplusplus/coc-agent-sdk';
-import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+} from './agents';
+import type { Tool } from './agents';
 
 // ============================================================================
 // Types
@@ -51,7 +51,7 @@ export interface CLIAIInvokerOptions {
      */
     attachments?: Attachment[];
     /** Optional AI service override; if omitted, resolves via sdkServiceRegistry */
-    aiService?: import('@plusplusoneplusplus/coc-agent-sdk').ISDKService;
+    aiService?: import('./agents').ISDKService;
 }
 
 export interface AIAvailabilityResult {

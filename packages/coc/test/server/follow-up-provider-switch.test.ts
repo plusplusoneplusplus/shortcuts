@@ -13,7 +13,7 @@ import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { createMockProcessStore } from '../helpers/mock-process-store';
-import { READ_ONLY_SYSTEM_MESSAGE } from '@plusplusoneplusplus/coc-agent-sdk';
+import { READ_ONLY_SYSTEM_MESSAGE } from '../../src/agents';
 
 const sdkMocks = createMockSDKService();
 const { mockSendMessage, mockIsAvailable, mockSoftAbortSession } = sdkMocks;
@@ -21,8 +21,8 @@ const { mockRecordProviderSwitchServerTelemetry } = vi.hoisted(() => ({
     mockRecordProviderSwitchServerTelemetry: vi.fn(),
 }));
 
-vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();
+vi.mock('../../src/agents', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../src/agents')>();
     return {
         ...actual,
         sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },

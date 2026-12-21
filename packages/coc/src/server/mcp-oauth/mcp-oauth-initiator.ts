@@ -19,8 +19,8 @@
  */
 
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { denyAllPermissions } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { ISDKService, MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
+import { denyAllPermissions } from '../../agents';
+import type { ISDKService, MCPServerConfig } from '../../agents';
 import { readMcpServerAuthInfo, type McpOauthManager, type PendingMcpOAuth } from '@plusplusoneplusplus/coc-native';
 
 /**

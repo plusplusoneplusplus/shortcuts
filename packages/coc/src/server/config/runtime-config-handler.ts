@@ -10,7 +10,7 @@ import type { RuntimeDashboardConfig } from '@plusplusoneplusplus/coc-shared/coc
 import { shortenHostname } from '../core/hostname-utils';
 import { buildRuntimeFeatureFlags } from '@plusplusoneplusplus/coc-native';
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
-import { resolveWarmPrewarmDebounceMs, resolveWarmClientTtlMs } from '@plusplusoneplusplus/coc-agent-sdk';
+import { resolveWarmPrewarmDebounceMs, resolveWarmClientTtlMs } from '../../agents';
 
 /**
  * Build the dashboard feature-flag map for a (possibly partial) config.

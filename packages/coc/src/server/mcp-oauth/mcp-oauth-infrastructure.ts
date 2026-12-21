@@ -5,7 +5,7 @@ import {
     type MaintenanceTimerHandle,
     type MaintenanceTimerOptions,
 } from '@plusplusoneplusplus/coc-native';
-import { loadDefaultMcpConfig } from '@plusplusoneplusplus/coc-agent-sdk';
+import { loadDefaultMcpConfig } from '../../agents';
 import { isTeamsMcpServer } from '../messaging/teams-native-auth';
 
 export interface McpOauthInfrastructure {

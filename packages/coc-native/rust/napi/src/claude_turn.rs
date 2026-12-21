@@ -1,6 +1,6 @@
 //! N-API binding for the Claude turn translator (`coc_native_core::claude::turn`).
 //!
-//! coc-agent-sdk's Claude service feeds each stream-json frame from the CLI in
+//! coc's agent Claude service feeds each stream-json frame from the CLI in
 //! as JSON text, in two halves (`push`, then `process` unless the turn was
 //! aborted in between), and runs the actions that come back, in order.
 //! Timers, the live session, the input gate, context-usage requests,

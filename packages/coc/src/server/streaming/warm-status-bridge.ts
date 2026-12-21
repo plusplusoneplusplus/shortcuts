@@ -16,8 +16,8 @@
  */
 
 import type { ProcessStore, ProcessOutputEvent } from '@plusplusoneplusplus/forge';
-import { sdkServiceRegistry } from '@plusplusoneplusplus/coc-agent-sdk';
-import { makeWarmKey, type WarmStatus } from '@plusplusoneplusplus/coc-agent-sdk';
+import { sdkServiceRegistry } from '../../agents';
+import { makeWarmKey, type WarmStatus } from '../../agents';
 
 /**
  * Minimal registry surface the bridge depends on. Mirrors `SDKServiceRegistry.get`

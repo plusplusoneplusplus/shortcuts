@@ -4,8 +4,8 @@ vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => ({
     ...await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>(),
     execFileAsync: vi.fn()
 }));
-vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>(),
+vi.mock('../../src/agents', async (importOriginal) => ({
+    ...await importOriginal<typeof import('../../src/agents')>(),
     // Importing server-fs transitively loads sse-handler, whose module-level
     // WarmStatusBridge singleton defaults its registry to `sdkServiceRegistry`
     // (the bridge only calls `.get()`, defensively).

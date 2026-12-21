@@ -3,7 +3,7 @@
 //! base64 image (`png`, `jpeg`, `jpg`, `gif`, `webp`). Results without an
 //! image keep the caller's own formatting (`None`).
 //!
-//! Ported from `coc-agent-sdk`'s `serializeToolResultWithImages`
+//! Ported from coc's agent `serializeToolResultWithImages`
 //! (`tool-result-images.ts`), which now calls this.
 
 use crate::transcripts::json::Json;

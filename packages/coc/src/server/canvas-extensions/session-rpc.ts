@@ -1,4 +1,4 @@
-import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { TokenUsage } from '../../agents';
 import type { CanvasDeclaration } from '@github/copilot-sdk';
 import type { ConversationSnapshot } from './session-events';
 import type { CanvasMcpServerList } from './mcp-server-list';

@@ -10,7 +10,7 @@
  */
 
 import * as crypto from 'crypto';
-import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool } from '../../agents';
 import type { CronEntry, CronChangeEvent } from '../cron/cron-types';
 import {
     MIN_CRON_INTERVAL_MS,

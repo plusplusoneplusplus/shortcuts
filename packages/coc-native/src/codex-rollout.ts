@@ -1,6 +1,6 @@
 /**
  * Codex rollout reader, run natively (`rust/core/src/codex/rollout.rs`).
- * coc-agent-sdk's Codex service reads a thread's context meter, the model
+ * coc's agent Codex service reads a thread's context meter, the model
  * codex ran with and its auto-compactions through it.
  *
  * Every function resolves (`undefined` or an empty scan) for a missing or

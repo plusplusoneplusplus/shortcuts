@@ -1,7 +1,7 @@
 //! N-API binding for the Codex service's turn bookkeeping and pure rules
 //! (`coc_native_core::codex::{exec_turn, options, service}`).
 //!
-//! coc-agent-sdk's Codex service feeds each exec-style event in as JSON text
+//! coc's agent Codex service feeds each exec-style event in as JSON text
 //! and runs the outputs that come back, in order. The stream, timers, the
 //! file-change diff enrichment (working tree reads), the tool bridge and
 //! logging stay in TypeScript.

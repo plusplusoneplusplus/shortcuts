@@ -31,7 +31,7 @@ import { CANVAS_EXTENSION_LLM_TOOL_NAMES } from '../llm-tools/llm-tool-registry'
 import { createExtensionSessionTools } from '../llm-tools/extension-session-tools';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { getProcessInfo, type ProcessStore } from '@plusplusoneplusplus/forge';
-import type { Tool, ToolEvent } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { Tool, ToolEvent } from '../../agents';
 import type { EnqueueChatFn, SendMessageFn, SendToConversationRuntimeOptions, SendToConversationToolOptions } from '../llm-tools/send-to-conversation-tool';
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
 import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';

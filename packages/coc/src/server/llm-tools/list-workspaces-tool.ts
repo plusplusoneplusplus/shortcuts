@@ -7,7 +7,7 @@
  * time only — it never enters the system prompt or the tool schema.
  */
 
-import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool } from '../../agents';
 import type { DashboardDiscoveryRuntime, DashboardVisibleWorkspace, DashboardWorkspaceTarget } from '@plusplusoneplusplus/coc-shared/coc';
 import type {
     WorkspaceGitSummary,

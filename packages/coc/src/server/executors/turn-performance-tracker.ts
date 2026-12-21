@@ -17,7 +17,7 @@
  */
 
 import type { ConversationTurn, TurnPerformanceEvent, TurnPerformanceStatus } from '@plusplusoneplusplus/forge';
-import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { TokenUsage } from '../../agents';
 
 // ============================================================================
 // Types

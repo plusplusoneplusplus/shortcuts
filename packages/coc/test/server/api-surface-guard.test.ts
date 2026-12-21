@@ -42,6 +42,8 @@ const SKIP_DIRS = new Set(['node_modules', 'gen', 'mock', 'dist', 'out']);
  * entry commented with why it is here.
  */
 const ALLOWLIST = new Map<string, string>([
+    // Claude plan usage is read from Anthropic's own API, not from a CoC route.
+    ['packages/coc/src/agents/claude-sdk-service.ts /api.anthropic.com/api/oauth/usage', 'external Anthropic API'],
 ]);
 
 // ---------------------------------------------------------------------------

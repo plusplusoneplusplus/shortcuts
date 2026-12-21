@@ -1,6 +1,6 @@
 /**
  * Re-bases the e2e fixture onto the single canonical ISDKService mock
- * (`createMockSDKService` from `@plusplusoneplusplus/coc-agent-sdk/testing`).
+ * (`createMockSDKService` from `@plusplusoneplusplus/coc/agents/testing`).
  * The fixture no longer defines its own service object or mock-fn; it only
  * injects a background-aware mock-fn factory (so title / follow-up prompts don't
  * consume per-test one-shot overrides) and layers Playwright-specific streaming /
@@ -15,8 +15,8 @@ import {
     type MockSDKService,
     type MockFnHandle,
     type MockFnFactory,
-} from '@plusplusoneplusplus/coc-agent-sdk/testing';
-import type { IInvocationResult, ToolEvent } from '@plusplusoneplusplus/coc-agent-sdk';
+} from '../../../src/agents/testing';
+import type { IInvocationResult, ToolEvent } from '../../../src/agents';
 
 // ---------------------------------------------------------------------------
 // Background-aware mock-fn factory (Vitest-free)

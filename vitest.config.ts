@@ -37,7 +37,7 @@ export default defineConfig({
             // Source aliases for the coc workspace packages so that test
             // imports resolve to TypeScript sources (same as packages/coc/vitest.config.ts).
             '@plusplusoneplusplus/coc-server': path.resolve(__dirname, 'packages/coc/src/server/index.ts'),
-            '@plusplusoneplusplus/coc-agent-sdk/testing': path.resolve(__dirname, 'packages/coc-agent-sdk/src/testing/index.ts'),
+            '@plusplusoneplusplus/coc/agents/testing': path.resolve(__dirname, 'packages/coc/src/agents/testing/index.ts'),
         },
     },
     test: {

@@ -17,7 +17,7 @@ export function getNpmExecutable(platform = process.platform) {
  * a package has to appear after everything in here that it imports — on a clean
  * checkout the earlier `dist` directories do not exist yet, and `tsc` fails with
  * TS2307 rather than with anything that names the ordering. `coc-native` leads
- * because `coc-agent-sdk` imports its git capability. `prebuild.test.ts` checks
+ * because the others import it. `prebuild.test.ts` checks
  * the invariant against the real `package.json` files, so a new edge between
  * two of these fails there rather than in CI.
  */
@@ -25,7 +25,6 @@ export const REQUIRED_BUILD_WORKSPACES = [
     '@plusplusoneplusplus/coc-native',
     '@plusplusoneplusplus/coc-core',
     '@plusplusoneplusplus/coc-shared',
-    '@plusplusoneplusplus/coc-agent-sdk',
 ];
 
 export function buildRequiredWorkspacePackages({

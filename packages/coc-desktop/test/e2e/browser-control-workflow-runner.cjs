@@ -69,7 +69,7 @@ const { registerBrowserViewIpc, registerBrowserEmbedder, disposeBrowserViews } =
 const { ProcessWebSocketServer } = require('../../../coc/dist/server/streaming/websocket');
 const { buildChatTurnContext } = require('../../../coc/dist/server/executors/chat-turn-context-builder');
 const { BrowserToolStateStore } = require('../../../coc/dist/server/llm-tools/browser-tools');
-const { CocToolRuntime } = require('@plusplusoneplusplus/coc-agent-sdk');
+const { CocToolRuntime } = require('@plusplusoneplusplus/coc/agents');
 const fixtureConfig = { browserControl: { enabled: true, framesEnabled: frameWorkflow } };
 const renderer = buildSync({
     entryPoints: [path.join(__dirname, 'browser-control-workflow-renderer.tsx')],

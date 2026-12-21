@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { serializeProcess, deserializeProcess } from '../../src/ai/process-types';
 import type { AIProcess, ConversationTurn } from '../../src/ai/process-types';
-import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { TokenUsage } from '@plusplusoneplusplus/coc-native';
 
 function makeProcess(overrides?: Partial<AIProcess>): AIProcess {
     return {

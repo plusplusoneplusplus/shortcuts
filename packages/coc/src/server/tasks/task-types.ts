@@ -18,7 +18,7 @@
  * ----------------------------------------------------------------------------
  */
 
-import type { Attachment, MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { Attachment, MCPServerConfig } from '../../agents';
 import type { ChatStyle } from '@plusplusoneplusplus/coc-native';
 import { type CommitChatContext, type PostAction, type PullRequestChatContext } from '@plusplusoneplusplus/coc-shared/coc';
 import { readCommitChatContext, readPullRequestChatContext } from '@plusplusoneplusplus/coc-native';

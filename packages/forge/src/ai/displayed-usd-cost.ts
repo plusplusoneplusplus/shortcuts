@@ -1,4 +1,4 @@
-import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { TokenUsage } from '@plusplusoneplusplus/coc-native';
 
 export type DisplayedUsdCostSource = 'native' | 'estimated';
 

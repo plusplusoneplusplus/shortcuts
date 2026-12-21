@@ -3,7 +3,7 @@
  * this machine's link to a remote CoC server (see `servers/server-actions.ts`).
  */
 
-import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool } from '../../agents';
 import {
     REMOTE_SERVER_ACTIONS, UPDATE_REMOTE_SERVER_DESCRIPTION, type RemoteServerActionResult, type UpdateRemoteServer,
 } from '../servers/server-actions';

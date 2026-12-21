@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { IAvailabilityResult } from '@plusplusoneplusplus/coc-agent-sdk';
-import { SDKServiceRegistry } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { IAvailabilityResult } from '../../../src/agents';
+import { SDKServiceRegistry } from '../../../src/agents';
 import { checkSdkAvailability } from '../../../src/server/agent-providers/sdk-availability';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 

@@ -5,7 +5,7 @@
  * cancels a reminder. The project id is bound by the server.
  */
 
-import { defineTool, type Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool, type Tool } from '../../agents';
 import { readRepoGroup, updateRepoGroupThreads } from '../workspaces/repo-group-workspace';
 
 export const SET_THREAD_REMINDER_TOOL_NAME = 'set_thread_reminder';

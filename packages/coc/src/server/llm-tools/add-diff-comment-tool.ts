@@ -9,8 +9,8 @@
  */
 
 import type { DiffCommentContext, DiffCommentSelection } from '@plusplusoneplusplus/coc-shared';
-import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
-import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { Tool } from '../../agents';
+import { defineTool } from '../../agents';
 import type { DiffCommentsManager } from '../tasks/comments/diff-comments-manager';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import {

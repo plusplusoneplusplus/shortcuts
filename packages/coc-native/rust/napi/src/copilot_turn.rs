@@ -1,6 +1,6 @@
 //! N-API binding for the Copilot run translator (`coc_native_core::copilot::turn`).
 //!
-//! coc-agent-sdk's `StreamingSession` feeds each Copilot session event in as
+//! coc's agent `StreamingSession` feeds each Copilot session event in as
 //! JSON text and runs the actions that come back, in order. Timers, the
 //! session calls, tool-call records and todo reads stay in TypeScript.
 

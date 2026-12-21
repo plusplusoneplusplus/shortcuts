@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RepoQueueRegistry, SqliteProcessStore, toQueueProcessId } from '@plusplusoneplusplus/forge';
-import { type SendMessageOptions } from '@plusplusoneplusplus/coc-agent-sdk';
+import { type SendMessageOptions } from '../../../src/agents';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
 import type { InboundWAMessage } from '@plusplusoneplusplus/coc-native';
 import { createNativeWhatsAppImage } from '../../helpers/native-whatsapp-image';

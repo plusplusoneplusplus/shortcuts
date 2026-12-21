@@ -1,6 +1,6 @@
 /**
  * The shared agent turn engine, run natively (`rust/core/src/agent_turn`).
- * coc-agent-sdk's `IdleWatchdog`, `TurnEngine`, Autopilot guard and stream
+ * coc's agent `IdleWatchdog`, `TurnEngine`, Autopilot guard and stream
  * error checks drive it.
  *
  * Rust owns the decisions: which timer is due and when, whether an idle fire

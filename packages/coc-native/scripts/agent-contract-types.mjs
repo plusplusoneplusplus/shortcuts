@@ -42,7 +42,7 @@ export function renderAgentContractTypes(bindings) {
 
 export function writeAgentContractTypes(packageRoot) {
     const bindings = fs.readFileSync(path.join(packageRoot, 'src/native-bindings.ts'), 'utf8');
-    const destination = path.resolve(packageRoot, '../coc-agent-sdk/src/generated-agent-contract.ts');
+    const destination = path.join(packageRoot, 'src/generated-agent-contract.ts');
     fs.writeFileSync(destination, renderAgentContractTypes(bindings));
 }
 
@@ -50,7 +50,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (process.argv[2] !== '--check') throw new Error('Expected --check');
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
     const bindings = fs.readFileSync(path.join(root, 'src/native-bindings.ts'), 'utf8');
-    const destination = path.resolve(root, '../coc-agent-sdk/src/generated-agent-contract.ts');
+    const destination = path.join(root, 'src/generated-agent-contract.ts');
     if (fs.readFileSync(destination, 'utf8') !== renderAgentContractTypes(bindings)) {
         throw new Error('Agent contract types are stale. Run npm run build:native:core -w packages/coc-native');
     }
