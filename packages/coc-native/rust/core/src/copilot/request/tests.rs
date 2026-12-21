@@ -186,3 +186,22 @@ fn answer_outcomes() {
     assert_eq!(answer_outcome(true, 2), AnswerOutcome::ToolsOnly);
     assert_eq!(answer_outcome(true, 0), AnswerOutcome::NoResponse);
 }
+
+#[test]
+fn resolve_roots_against_the_working_directory() {
+    assert_eq!(resolve_roots(false, Some("/w/a"), None), None);
+    assert_eq!(resolve_roots(false, Some("/w/a"), Some(&[])), Some(vec![]));
+    let win = vec![r"..\b".to_owned(), r"D:\x".to_owned()];
+    assert_eq!(resolve_roots(true, Some(r"C:\w\a"), Some(&win)).unwrap(), [r"C:\w\b", r"D:\x"]);
+}
+
+/// POSIX resolution prints backslashes on Windows hosts.
+#[cfg(unix)]
+#[test]
+fn resolve_posix_roots_against_the_working_directory() {
+    let roots = vec!["../b".to_owned(), "/abs".to_owned(), "c/./d".to_owned()];
+    assert_eq!(
+        resolve_roots(false, Some("/w/a"), Some(&roots)).unwrap(),
+        ["/w/b", "/abs", "/w/a/c/d"]
+    );
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createCopilotModelFallback, loadNativeCopilotRequest } from '../src';
+import { copilotCompactContextUsage, createCopilotModelFallback, loadNativeCopilotRequest, normalizeCopilotAccountQuota } from '../src';
 
 const base = {
     hasModel: false,
@@ -11,6 +11,7 @@ const base = {
     hasExplicitMcp: false,
     cocHome: '/home/u/.coc',
     tempDir: '/tmp',
+    platform: 'linux',
 };
 
 describe('Copilot request capability', () => {
@@ -88,5 +89,42 @@ describe('Copilot request capability', () => {
         expect(fallback.retryOnAuto('gpt-x', true, 'gpt-x', 'Model "gpt-x" is not available')).toBe(true);
         expect(fallback.startOnAuto('gpt-x', true)).toBe(true);
         expect(fallback.startOnAuto('gpt-y', true)).toBe(false);
+    });
+});
+
+describe('Copilot roots, quota and compaction numbers through the addon', () => {
+    const base = {
+        hasModel: false, hasReasoningEffort: false, streaming: false, hasChunkCallback: false,
+        hasPluginDirectories: false, loadDefaultMcp: true, hasExplicitMcp: false,
+        cocHome: '/home/u/.coc', tempDir: '/tmp', platform: 'linux',
+    };
+
+    it.skipIf(process.platform === 'win32')('resolves extra roots against the working directory', () => {
+        const plan = loadNativeCopilotRequest().copilotPlanSession({
+            ...base, workingDirectory: '/w/a', additionalDirectories: ['../b'], readOnlyDirectories: ['ro'],
+        });
+        expect(plan.allowPaths).toEqual(['/w/b', '/w/a/ro']);
+        expect(plan.sandbox?.readonlyPaths).toEqual(['/w/a/ro']);
+    });
+
+    it('resolves Windows roots with win32 rules', () => {
+        const plan = loadNativeCopilotRequest().copilotPlanSession({
+            ...base, platform: 'win32', workingDirectory: 'C:\\w\\a', additionalDirectories: ['..\\b'],
+        });
+        expect(plan.allowPaths).toEqual(['C:\\w\\b']);
+    });
+
+    it('maps quota percentages to fractions', () => {
+        expect(normalizeCopilotAccountQuota({
+            quotaSnapshots: { chat: { entitlement: 10, remainingPercentage: 25 }, over: { remainingPercentage: 140 } },
+        })).toEqual({ quotaSnapshots: { chat: { entitlement: 10, remainingPercentage: 0.25 }, over: { remainingPercentage: 1 } } });
+        expect(normalizeCopilotAccountQuota(undefined)).toEqual({ quotaSnapshots: {} });
+    });
+
+    it('keeps usable compaction context numbers', () => {
+        expect(copilotCompactContextUsage({ tokenLimit: 100, currentTokens: -1, conversationTokens: 4 }))
+            .toEqual({ tokenLimit: 100, conversationTokens: 4 });
+        expect(copilotCompactContextUsage({})).toBeUndefined();
+        expect(copilotCompactContextUsage(undefined)).toBeUndefined();
     });
 });

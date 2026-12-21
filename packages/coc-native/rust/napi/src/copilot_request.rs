@@ -1,24 +1,30 @@
 //! N-API binding for the Copilot request decisions (`core::copilot::request`).
 //!
 //! coc-agent-sdk's `RequestRunner` asks these before and around its session
-//! calls; path resolution, the calls themselves and callbacks stay there.
+//! calls; the calls themselves and callbacks stay there.
 
+use coc_native_core::copilot::quota;
 use coc_native_core::copilot::request::{
     self, AnswerOutcome, McpServerFacts, McpServersChoice, ModelFallback, PermissionRoute,
     RequestFacts,
 };
+use coc_native_core::transcripts::json::Json;
 use napi_derive::napi;
 
-/// One request's choices, with every directory already resolved.
+/// One request's choices. Extra roots are resolved here against the working
+/// directory (Node's `path.resolve`).
 #[napi(object)]
 pub struct CopilotRequestFacts {
     pub has_model: bool,
     pub has_reasoning_effort: bool,
     pub streaming: bool,
     pub has_chunk_callback: bool,
-    /// `additionalDirectories`, resolved; absent when not given.
+    /// The request's working directory; relative roots resolve against it,
+    /// else against this process's working directory.
+    pub working_directory: Option<String>,
+    /// `additionalDirectories` as given; absent when not given.
     pub additional_directories: Option<Vec<String>>,
-    /// `readOnlyDirectories`, resolved; absent when not given.
+    /// `readOnlyDirectories` as given; absent when not given.
     pub read_only_directories: Option<Vec<String>>,
     pub has_plugin_directories: bool,
     /// `loadDefaultMcpConfig !== false`.
@@ -29,6 +35,8 @@ pub struct CopilotRequestFacts {
     pub coc_home: String,
     /// `os.tmpdir()`.
     pub temp_dir: String,
+    /// `process.platform`.
+    pub platform: String,
 }
 
 /// The read-only sandbox (`options.update({ sandboxConfig })`).
@@ -57,13 +65,23 @@ pub struct CopilotSessionPlan {
 
 #[napi]
 pub fn copilot_plan_session(facts: CopilotRequestFacts) -> CopilotSessionPlan {
+    let win32 = facts.platform == "win32";
+    let working_directory = facts.working_directory.as_deref();
     let plan = request::plan_session(&RequestFacts {
         has_model: facts.has_model,
         has_reasoning_effort: facts.has_reasoning_effort,
         streaming: facts.streaming,
         has_chunk_callback: facts.has_chunk_callback,
-        additional_directories: facts.additional_directories,
-        read_only_directories: facts.read_only_directories,
+        additional_directories: request::resolve_roots(
+            win32,
+            working_directory,
+            facts.additional_directories.as_deref(),
+        ),
+        read_only_directories: request::resolve_roots(
+            win32,
+            working_directory,
+            facts.read_only_directories.as_deref(),
+        ),
         has_plugin_directories: facts.has_plugin_directories,
         load_default_mcp: facts.load_default_mcp,
         has_explicit_mcp: facts.has_explicit_mcp,
@@ -191,4 +209,20 @@ impl NativeCopilotModelFallback {
             &error,
         )
     }
+}
+
+/// `account.getQuota`'s result (JSON text) with each `remainingPercentage`
+/// as a clamped 0-1 fraction (`null` where `Number()` gives `NaN`).
+#[napi]
+pub fn copilot_normalize_account_quota(raw_json: String) -> String {
+    let raw = Json::parse(&raw_json).unwrap_or(Json::Null);
+    quota::normalize_account_quota(&raw).stringify()
+}
+
+/// A compaction reply's `contextWindow` (JSON text) as CoC's context fields,
+/// or `null` when it carries no usable numbers.
+#[napi]
+pub fn copilot_compact_context_usage(context_window_json: Option<String>) -> Option<String> {
+    let window = context_window_json.as_deref().and_then(Json::parse);
+    quota::compact_context_usage(window.as_ref()).map(|usage| usage.stringify())
 }
