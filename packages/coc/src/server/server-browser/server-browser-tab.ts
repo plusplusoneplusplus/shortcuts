@@ -20,7 +20,7 @@ export function isLocalPage(url: string): boolean {
 
 /** Whether back or forward may go there; the tab's own starting page is not somewhere to go back to. */
 function isStep(entry: { url: string } | undefined): boolean {
-    return entry !== undefined && entry.url !== 'about:blank';
+    return !!entry?.url && entry.url !== 'about:blank';
 }
 
 /** One page of the server's Chromium. Its top-level document is always a local page (or blank). */
@@ -68,11 +68,14 @@ export class ServerBrowserTab implements BrowserCommandView, BrowserCdpTransport
     async refresh(): Promise<{ title: string; url: string }> {
         const { currentIndex, entries } = await this.history();
         const { title, url } = entries[currentIndex];
-        this.title = title;
-        this.url = url;
+        // A new popup starts on an entry without an address, even just after its page arrived.
+        if (url) {
+            this.title = title;
+            this.url = url;
+        }
         this.canGoBack = isStep(entries[currentIndex - 1]);
         this.canGoForward = isStep(entries[currentIndex + 1]);
-        return { title, url };
+        return { title: this.title, url: this.url };
     }
 
     /** What viewers show about the page. */
