@@ -8,11 +8,14 @@
  * the tool bridge and logging.
  */
 
+import * as os from 'os';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 
 export type NativeCodexExecTurn = Bindings.NativeCodexExecTurn;
 export type CodexExecOutput = Bindings.CodexExecOutput;
+export type CodexThreadPlan = Bindings.CodexThreadPlan;
+export type CodexTurnInput = Bindings.CodexTurnInput;
 
 /** The slice of the addon this capability needs. */
 export interface NativeCodexServiceAddon {
@@ -20,6 +23,8 @@ export interface NativeCodexServiceAddon {
     codexNormalizeModel: typeof Bindings.codexNormalizeModel;
     codexCatalogModels: typeof Bindings.codexCatalogModels;
     codexRateLimitsQuota: typeof Bindings.codexRateLimitsQuota;
+    codexPlanThread: typeof Bindings.codexPlanThread;
+    codexTurnInput: typeof Bindings.codexTurnInput;
 }
 
 function isCodexServiceAddon(addon: unknown): addon is NativeCodexServiceAddon {
@@ -27,7 +32,9 @@ function isCodexServiceAddon(addon: unknown): addon is NativeCodexServiceAddon {
     return typeof candidate?.NativeCodexExecTurn === 'function'
         && typeof candidate.codexNormalizeModel === 'function'
         && typeof candidate.codexCatalogModels === 'function'
-        && typeof candidate.codexRateLimitsQuota === 'function';
+        && typeof candidate.codexRateLimitsQuota === 'function'
+        && typeof candidate.codexPlanThread === 'function'
+        && typeof candidate.codexTurnInput === 'function';
 }
 
 let cached: NativeCodexServiceAddon | undefined;
@@ -61,4 +68,45 @@ export function codexCatalogModels(stdout: string): Array<Record<string, unknown
 /** An `account/rateLimits/read` result as `{ quotaSnapshots }`. */
 export function codexRateLimitsQuota(result: unknown): { quotaSnapshots: Record<string, Record<string, unknown>> } {
     return JSON.parse(loadNativeCodexService().codexRateLimitsQuota(JSON.stringify(result ?? null)));
+}
+
+/** The turn options a Codex thread's settings come from. */
+export interface CodexThreadInput {
+    model?: string;
+    reasoningEffort?: string;
+    workingDirectory?: string;
+    skillDirectories?: string[];
+    additionalDirectories?: string[];
+    /** Defaults to `os.homedir()`. */
+    homeDir?: string;
+    /** Defaults to `process.platform`. */
+    platform?: string;
+}
+
+/**
+ * A Codex thread's settings: the model to send (none for Codex's default),
+ * the working directory, the extra folders (skill folders, the real folders
+ * behind their symlinked skills, the caller's, then `~/.coc`), the effort,
+ * and the fixed `never` approvals with a full-access sandbox. Optional
+ * fields are `undefined` when unset.
+ */
+export function planCodexThread(input: CodexThreadInput): CodexThreadPlan {
+    const plan = loadNativeCodexService().codexPlanThread({
+        ...input,
+        homeDir: input.homeDir ?? os.homedir(),
+        platform: input.platform ?? process.platform,
+    });
+    return {
+        model: plan.model ?? undefined,
+        workingDirectory: plan.workingDirectory ?? undefined,
+        additionalDirectories: plan.additionalDirectories,
+        modelReasoningEffort: plan.modelReasoningEffort ?? undefined,
+        approvalPolicy: plan.approvalPolicy,
+        sandboxMode: plan.sandboxMode,
+    };
+}
+
+/** A turn's text (system message in front of the prompt) and the attached images Codex can read. */
+export function codexTurnInput(prompt: string, systemMessage: string | undefined, filePaths: string[]): CodexTurnInput {
+    return loadNativeCodexService().codexTurnInput(prompt, systemMessage, filePaths);
 }

@@ -19,6 +19,7 @@
 //! - [`turn`]: one turn's notifications as exec-style events, sans IO.
 //! - [`exec_turn`]: those events as the service reads them: reply text, tool
 //!   events and `ToolCall` records, checklists and token usage, sans IO.
+//! - [`options`]: thread settings, extra folders and turn input.
 //! - [`service`]: model id normalization, the model catalog and rate-limit
 //!   quota snapshots.
 
@@ -26,6 +27,7 @@ pub mod client;
 pub mod connection;
 pub mod exec_turn;
 pub mod items;
+pub mod options;
 pub mod rollout;
 pub mod rpc;
 pub mod service;

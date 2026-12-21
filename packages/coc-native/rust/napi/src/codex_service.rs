@@ -1,5 +1,5 @@
 //! N-API binding for the Codex service's turn bookkeeping and pure rules
-//! (`coc_native_core::codex::{exec_turn, service}`).
+//! (`coc_native_core::codex::{exec_turn, options, service}`).
 //!
 //! coc-agent-sdk's Codex service feeds each exec-style event in as JSON text
 //! and runs the outputs that come back, in order. The stream, timers, the
@@ -7,7 +7,7 @@
 //! logging stay in TypeScript.
 
 use coc_native_core::codex::exec_turn::{ExecAction, ExecTurn};
-use coc_native_core::codex::service;
+use coc_native_core::codex::{options, service};
 use coc_native_core::transcripts::json::Json;
 use napi::{Error, Result, Status};
 use napi_derive::napi;
@@ -133,4 +133,80 @@ pub fn codex_catalog_models(stdout: String) -> Result<String> {
 #[napi]
 pub fn codex_rate_limits_quota(result_json: String) -> Result<String> {
     Ok(service::rate_limits_quota(&parse(&result_json, "rate limits")?).stringify())
+}
+
+/// The turn options a Codex thread's settings come from.
+#[napi(object)]
+pub struct CodexThreadInput {
+    pub model: Option<String>,
+    pub reasoning_effort: Option<String>,
+    pub working_directory: Option<String>,
+    pub skill_directories: Option<Vec<String>>,
+    pub additional_directories: Option<Vec<String>>,
+    pub home_dir: String,
+    /// `process.platform`.
+    pub platform: String,
+}
+
+/// A Codex thread's settings. `skipGitRepoCheck`, `approvalPolicy`,
+/// `sandboxMode` and `networkAccessEnabled` are always the same.
+#[napi(object)]
+pub struct CodexThreadPlan {
+    pub model: Option<String>,
+    pub working_directory: Option<String>,
+    /// Skill folders, the real folders behind their symlinked skills, the
+    /// caller's extra folders, then `~/.coc` unless one of them is it.
+    pub additional_directories: Vec<String>,
+    pub model_reasoning_effort: Option<String>,
+    #[napi(ts_type = "'never'")]
+    pub approval_policy: String,
+    #[napi(ts_type = "'danger-full-access'")]
+    pub sandbox_mode: String,
+}
+
+/// Plans a Codex thread's settings. Reads each skill folder for symlinked
+/// skills (an unreadable folder has none).
+#[napi]
+pub fn codex_plan_thread(input: CodexThreadInput) -> CodexThreadPlan {
+    let skill_directories = input.skill_directories.unwrap_or_default();
+    let linked_skill_targets =
+        skill_directories.iter().flat_map(|dir| options::linked_skill_targets(dir)).collect();
+    let plan = options::plan_thread(&options::ThreadInput {
+        model: input.model,
+        reasoning_effort: input.reasoning_effort,
+        working_directory: input.working_directory,
+        skill_directories,
+        linked_skill_targets,
+        additional_directories: input.additional_directories.unwrap_or_default(),
+        home_dir: input.home_dir,
+        platform: input.platform,
+    });
+    CodexThreadPlan {
+        model: plan.model,
+        working_directory: plan.working_directory,
+        additional_directories: plan.additional_directories,
+        model_reasoning_effort: plan.model_reasoning_effort,
+        approval_policy: options::APPROVAL_POLICY.to_owned(),
+        sandbox_mode: options::SANDBOX_MODE.to_owned(),
+    }
+}
+
+/// A Codex turn's input: the prompt with the system message in front, and
+/// the attached images Codex can read.
+#[napi(object)]
+pub struct CodexTurnInput {
+    pub text: String,
+    pub image_paths: Vec<String>,
+}
+
+/// Codex has no system-prompt option, so the system message goes in front of
+/// the prompt; file attachments that are not supported images are dropped.
+#[napi]
+pub fn codex_turn_input(
+    prompt: String,
+    system_message: Option<String>,
+    file_paths: Vec<String>,
+) -> CodexTurnInput {
+    let turn = options::turn_input(&prompt, system_message.as_deref(), &file_paths);
+    CodexTurnInput { text: turn.text, image_paths: turn.image_paths }
 }

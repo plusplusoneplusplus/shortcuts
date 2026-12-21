@@ -6,6 +6,7 @@
 
 pub mod connection;
 pub mod fork_store;
+pub mod options;
 pub mod quota;
 pub mod turn;
 

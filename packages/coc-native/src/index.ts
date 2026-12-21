@@ -70,8 +70,8 @@ export type {
 } from './ado';
 export { loadNativeCodexItems, readCodexToolItem, serializeToolResultWithImages } from './codex-items';
 export type { CodexToolCall, CodexToolItemView, CodexToolPhase, NativeCodexItemsAddon } from './codex-items';
-export { codexCatalogModels, codexNormalizeModel, codexRateLimitsQuota, createCodexExecTurn, loadNativeCodexService } from './codex-service';
-export type { CodexExecOutput, NativeCodexExecTurn, NativeCodexServiceAddon } from './codex-service';
+export { codexCatalogModels, codexNormalizeModel, codexRateLimitsQuota, codexTurnInput, createCodexExecTurn, loadNativeCodexService, planCodexThread } from './codex-service';
+export type { CodexExecOutput, CodexThreadInput, CodexThreadPlan, CodexTurnInput, NativeCodexExecTurn, NativeCodexServiceAddon } from './codex-service';
 export { CodexAppServerClient, compactCodexThread, loadNativeCodexClient, nativeCodexClientStatus, readCodexRateLimits } from './codex-client';
 export type {
     CodexAppServerEvent,
@@ -166,6 +166,8 @@ export {
     loadNativeCopilotCli,
 } from './copilot-cli';
 export type { CopilotCliEvent, CopilotCliLaunch, NativeCopilotCliAddon } from './copilot-cli';
+export { claudeStopsAfterTool, loadNativeClaudeOptions, normalizeClaudeToolName, planClaudeSession } from './claude-options';
+export type { ClaudeSessionInput, ClaudeSessionPlan, NativeClaudeOptionsAddon } from './claude-options';
 export { createClaudeTurn, loadNativeClaudeTurn } from './claude-turn';
 export type { ClaudeTurnOutput, NativeClaudeTurn, NativeClaudeTurnAddon } from './claude-turn';
 export {

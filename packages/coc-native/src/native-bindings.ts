@@ -1818,6 +1818,12 @@ export interface ClaudeMcpOAuthStoreOptions {
 }
 
 /**
+ * A Claude tool name as CoC reports it (bridged tools bare, `Agent`/`Task`
+ * as `task`, `TaskOutput` as `read_agent`).
+ */
+export declare function claudeNormalizeToolName(name: string): string
+
+/**
  * The OAuth usage endpoint's reply (JSON text) as its `five_hour` and
  * `seven_day` windows.
  */
@@ -1834,6 +1840,12 @@ export interface ClaudePendingFork {
   /** ISO time; absent when recording: now. */
   createdAt?: string
 }
+
+/**
+ * Plans a Claude Code session's model, effort, permissions, folders,
+ * write sandbox, blocked built-ins and system prompt.
+ */
+export declare function claudePlanSession(input: ClaudeSessionInput): ClaudeSessionPlan
 
 /** A quota window and the key it goes under in `quotaSnapshots`. */
 export interface ClaudeQuotaEntry {
@@ -1872,6 +1884,56 @@ export interface ClaudeRewindPlan {
   eventsRemoved: number
 }
 
+/** The turn options a Claude session's settings come from. */
+export interface ClaudeSessionInput {
+  model?: string
+  reasoningEffort?: string
+  mode?: string
+  workingDirectory?: string
+  additionalDirectories?: Array<string>
+  readOnlyDirectories?: Array<string>
+  excludedTools?: Array<string>
+  /** Names of the CoC tools offered this turn. */
+  toolNames?: Array<string>
+  systemMessage?: string
+  /** `replace` replaces Claude Code's prompt; anything else appends. */
+  systemMessageMode?: string
+  dangerousCommandGuard?: boolean
+  homeDir: string
+  tempDir: string
+  /** `process.platform`. */
+  platform: string
+}
+
+/** A Claude Code session's fixed settings. */
+export interface ClaudeSessionPlan {
+  model?: string
+  effort?: string
+  /** `bypassPermissions` in autopilot, else `acceptEdits`. */
+  permissionMode: string
+  allowDangerouslySkipPermissions: boolean
+  /** Ask mode's auto-approved tools (without `Bash` when the guard screens it). */
+  askModeAllowedTools: Array<string>
+  /** Ask mode with the guard on: shell calls go through the permission callback. */
+  guardsAskModeShell: boolean
+  additionalDirectories: Array<string>
+  /** `Read(//<folder>/**)` per read-only folder (allowed tools). */
+  readOnlyAllowRules: Array<string>
+  /** `Edit(//<folder>/**)` per read-only folder (disallowed tools). */
+  readOnlyDenyRules: Array<string>
+  sandbox?: ClaudeWriteSandbox
+  disallowedTools: Array<string>
+  /** CoC's system text and whether it `replace`s or `append`s to Claude Code's. */
+  systemPrompt?: string
+  systemPromptMode?: string
+}
+
+/**
+ * Whether the `PostToolUse` hook ends the turn: the main agent called
+ * `suggest_follow_ups`.
+ */
+export declare function claudeStopsAfterTool(toolName: string | undefined | null, agentId: boolean): boolean
+
 /**
  * One thing to do, in order. `kind` names it; the other fields are set as
  * each kind lists:
@@ -1891,6 +1953,12 @@ export interface ClaudeTurnOutput {
   text?: string
   json?: string
   args?: string
+}
+
+/** The write sandbox of a chat with read-only folders. */
+export interface ClaudeWriteSandbox {
+  allowWrite: Array<string>
+  denyWrite: Array<string>
 }
 
 /** Delete every metadata/token file pair for `serverUrl`; whether any went. */
@@ -1987,6 +2055,12 @@ export interface CodexMcpOAuthStoreOptions {
 export declare function codexNormalizeModel(model?: string | undefined | null): string | null
 
 /**
+ * Plans a Codex thread's settings. Reads each skill folder for symlinked
+ * skills (an unreadable folder has none).
+ */
+export declare function codexPlanThread(input: CodexThreadInput): CodexThreadPlan
+
+/**
  * An `account/rateLimits/read` result (JSON text) as `IAccountQuotaResult`
  * JSON.
  */
@@ -2030,6 +2104,35 @@ export interface CodexRolloutContextUsage {
 /** A file's size in bytes, or `null` when it cannot be read. */
 export declare function codexRolloutSize(rolloutPath: string): Promise<number | null>
 
+/** The turn options a Codex thread's settings come from. */
+export interface CodexThreadInput {
+  model?: string
+  reasoningEffort?: string
+  workingDirectory?: string
+  skillDirectories?: Array<string>
+  additionalDirectories?: Array<string>
+  homeDir: string
+  /** `process.platform`. */
+  platform: string
+}
+
+/**
+ * A Codex thread's settings. `skipGitRepoCheck`, `approvalPolicy`,
+ * `sandboxMode` and `networkAccessEnabled` are always the same.
+ */
+export interface CodexThreadPlan {
+  model?: string
+  workingDirectory?: string
+  /**
+   * Skill folders, the real folders behind their symlinked skills, the
+   * caller's extra folders, then `~/.coc` unless one of them is it.
+   */
+  additionalDirectories: Array<string>
+  modelReasoningEffort?: string
+  approvalPolicy: 'never'
+  sandboxMode: 'danger-full-access'
+}
+
 /** One Codex item as a CoC tool call. */
 export interface CodexToolCall {
   id: string
@@ -2063,6 +2166,21 @@ export interface CodexToolItemView {
   completed: boolean
   /** The tool call, absent for items that are not one. */
   tool?: CodexToolCall
+}
+
+/**
+ * Codex has no system-prompt option, so the system message goes in front of
+ * the prompt; file attachments that are not supported images are dropped.
+ */
+export declare function codexTurnInput(prompt: string, systemMessage: string | undefined | null, filePaths: Array<string>): CodexTurnInput
+
+/**
+ * A Codex turn's input: the prompt with the system message in front, and
+ * the attached images Codex can read.
+ */
+export interface CodexTurnInput {
+  text: string
+  imagePaths: Array<string>
 }
 
 /** Index-based merge plan so host-specific fields and references stay in JS. */
