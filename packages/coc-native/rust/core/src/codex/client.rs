@@ -27,8 +27,8 @@
 //! - With `idle_close`, the process stops whenever no turn runs.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -124,7 +124,13 @@ impl CodexClient {
             .name("codex-client".into())
             .spawn(move || actor.run(rx))
             .expect("spawn codex-client thread");
-        Self { tx, active, closed: AtomicBool::new(false), next_turn: Mutex::new(0), worker: Mutex::new(Some(worker)) }
+        Self {
+            tx,
+            active,
+            closed: AtomicBool::new(false),
+            next_turn: Mutex::new(0),
+            worker: Mutex::new(Some(worker)),
+        }
     }
 
     /// Hand `message` to the actor, or refuse it once the client is closed.
@@ -137,7 +143,10 @@ impl CodexClient {
     }
 
     /// Start the process now (prewarm); resolves once `initialize` answered.
-    pub fn connect(&self, spawn: CodexAppServerSpawnOptions) -> oneshot::Receiver<Result<(), String>> {
+    pub fn connect(
+        &self,
+        spawn: CodexAppServerSpawnOptions,
+    ) -> oneshot::Receiver<Result<(), String>> {
         let (reply, rx) = oneshot::channel();
         self.send(Message::Connect(spawn, reply));
         rx
@@ -210,7 +219,9 @@ fn refuse(message: Message) {
         Message::Connect(_, reply) => {
             let _ = reply.send(Err(CLIENT_CLOSED.into()));
         }
-        Message::RunTurn(mut request) => (request.sink)(vec![TurnOutput::Error(CLIENT_CLOSED.into())]),
+        Message::RunTurn(mut request) => {
+            (request.sink)(vec![TurnOutput::Error(CLIENT_CLOSED.into())])
+        }
         Message::Steer(_, _, reply) => {
             let _ = reply.send(false);
         }
@@ -283,7 +294,11 @@ struct Actor {
 }
 
 impl Actor {
-    fn new(tx: Sender<Message>, active: Arc<Mutex<HashMap<String, String>>>, idle_close: bool) -> Self {
+    fn new(
+        tx: Sender<Message>,
+        active: Arc<Mutex<HashMap<String, String>>>,
+        idle_close: bool,
+    ) -> Self {
         Self {
             tx,
             active,
@@ -304,11 +319,13 @@ impl Actor {
     fn run(mut self, rx: Receiver<Message>) {
         loop {
             let message = match self.next_deadline() {
-                Some(deadline) => match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-                    Ok(message) => Some(message),
-                    Err(RecvTimeoutError::Timeout) => None,
-                    Err(RecvTimeoutError::Disconnected) => break,
-                },
+                Some(deadline) => {
+                    match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+                        Ok(message) => Some(message),
+                        Err(RecvTimeoutError::Timeout) => None,
+                        Err(RecvTimeoutError::Disconnected) => break,
+                    }
+                }
                 None => match rx.recv() {
                     Ok(message) => Some(message),
                     Err(_) => break,
@@ -394,7 +411,13 @@ impl Actor {
                 let initialize = connection.request("initialize", Some(CLIENT_INFO));
                 self.live = Some(Live { connection, generation, ready: false, alive: true });
                 match initialize {
-                    Ok(id) => self.track(generation, id, "initialize", Purpose::Initialize, REQUEST_TIMEOUT),
+                    Ok(id) => self.track(
+                        generation,
+                        id,
+                        "initialize",
+                        Purpose::Initialize,
+                        REQUEST_TIMEOUT,
+                    ),
                     Err(error) => self.connect_failed(&error.to_string()),
                 }
             }
@@ -452,7 +475,8 @@ impl Actor {
     /// answered `initialize`) also what waited for it to come up. A process
     /// stopped for a reload leaves the waiting turns to its successor.
     fn fail_generation(&mut self, generation: u64, reason: &str, connecting: bool) {
-        let keys: Vec<(u64, u32)> = self.pending.keys().filter(|(g, _)| *g == generation).copied().collect();
+        let keys: Vec<(u64, u32)> =
+            self.pending.keys().filter(|(g, _)| *g == generation).copied().collect();
         for key in keys {
             if let Some(pending) = self.pending.remove(&key) {
                 self.on_failure(pending, reason);
@@ -461,7 +485,9 @@ impl Actor {
         let ids: Vec<TurnId> = self
             .turns
             .iter()
-            .filter(|(_, turn)| turn.generation == generation && !matches!(turn.phase, Phase::Connecting))
+            .filter(|(_, turn)| {
+                turn.generation == generation && !matches!(turn.phase, Phase::Connecting)
+            })
             .map(|(id, _)| *id)
             .collect();
         for id in ids {
@@ -499,22 +525,36 @@ impl Actor {
 
     // ── Requests ────────────────────────────────────────────────────────────
 
-    fn track(&mut self, generation: u64, id: u32, method: &'static str, purpose: Purpose, timeout: Duration) {
-        self.pending.insert((generation, id), Pending { method, purpose, deadline: Instant::now() + timeout });
+    fn track(
+        &mut self,
+        generation: u64,
+        id: u32,
+        method: &'static str,
+        purpose: Purpose,
+        timeout: Duration,
+    ) {
+        self.pending.insert(
+            (generation, id),
+            Pending { method, purpose, deadline: Instant::now() + timeout },
+        );
     }
 
     /// Send a request on the current process.
     fn request(&mut self, method: &'static str, params: &str, purpose: Purpose, timeout: Duration) {
         let sent = match &self.live {
-            Some(live) if live.alive => {
-                live.connection.request(method, Some(params)).map(|id| (live.generation, id)).map_err(|e| e.to_string())
-            }
+            Some(live) if live.alive => live
+                .connection
+                .request(method, Some(params))
+                .map(|id| (live.generation, id))
+                .map_err(|e| e.to_string()),
             Some(live) => Err(live.connection.closed_reason().unwrap_or_else(|| CLOSED.into())),
             None => Err(CLOSED.into()),
         };
         match sent {
             Ok((generation, id)) => self.track(generation, id, method, purpose, timeout),
-            Err(reason) => self.on_failure(Pending { method, purpose, deadline: Instant::now() }, &reason),
+            Err(reason) => {
+                self.on_failure(Pending { method, purpose, deadline: Instant::now() }, &reason)
+            }
         }
     }
 
@@ -532,14 +572,16 @@ impl Actor {
                         self.on_ready();
                     }
                     Purpose::ThreadStart(id) => {
-                        let thread_id = result.get("thread").and_then(|t| t.get("id")).and_then(Json::as_str);
+                        let thread_id =
+                            result.get("thread").and_then(|t| t.get("id")).and_then(Json::as_str);
                         match thread_id {
                             Some(thread_id) => {
                                 let thread_id = thread_id.to_owned();
                                 self.loaded.insert(thread_id.clone());
                                 self.loaded_config_key = self.config_key.clone();
                                 if let Some(turn) = self.turns.get_mut(&id) {
-                                    let mut event = String::from(r#"{"type":"thread.started","thread_id":"#);
+                                    let mut event =
+                                        String::from(r#"{"type":"thread.started","thread_id":"#);
                                     write_js_string(&mut event, &thread_id);
                                     event.push('}');
                                     turn.out.push(TurnOutput::Event(event));
@@ -547,21 +589,32 @@ impl Actor {
                                 }
                                 self.send_turn_start(id);
                             }
-                            None => self.fail(id, "Codex app-server thread/start answered without a thread id", false),
+                            None => self.fail(
+                                id,
+                                "Codex app-server thread/start answered without a thread id",
+                                false,
+                            ),
                         }
                     }
                     Purpose::ThreadResume(id) => {
-                        if let Some(thread_id) = self.turns.get(&id).and_then(|t| t.thread_id.clone()) {
+                        if let Some(thread_id) =
+                            self.turns.get(&id).and_then(|t| t.thread_id.clone())
+                        {
                             self.loaded.insert(thread_id);
                             self.loaded_config_key = self.config_key.clone();
                         }
                         self.send_turn_start(id);
                     }
                     Purpose::TurnStart(id) => {
-                        let turn_id = result.get("turn").and_then(|t| t.get("id")).and_then(Json::as_str);
+                        let turn_id =
+                            result.get("turn").and_then(|t| t.get("id")).and_then(Json::as_str);
                         match turn_id {
                             Some(turn_id) => self.on_turn_started(id, turn_id.to_owned()),
-                            None => self.fail(id, "Codex app-server turn/start answered without a turn id", false),
+                            None => self.fail(
+                                id,
+                                "Codex app-server turn/start answered without a turn id",
+                                false,
+                            ),
                         }
                     }
                     Purpose::Steer(reply) => {
@@ -576,7 +629,9 @@ impl Actor {
     fn on_failure(&mut self, pending: Pending, reason: &str) {
         match pending.purpose {
             Purpose::Initialize => self.connect_failed(reason),
-            Purpose::ThreadStart(id) | Purpose::ThreadResume(id) | Purpose::TurnStart(id) => self.fail(id, reason, false),
+            Purpose::ThreadStart(id) | Purpose::ThreadResume(id) | Purpose::TurnStart(id) => {
+                self.fail(id, reason, false)
+            }
             Purpose::Steer(reply) => {
                 let _ = reply.send(false);
             }
@@ -618,7 +673,9 @@ impl Actor {
         }
         for event in events {
             match event {
-                CodexAppServerEvent::Notification { method, params } => self.on_notification(&method, params),
+                CodexAppServerEvent::Notification { method, params } => {
+                    self.on_notification(&method, params)
+                }
                 // Already refused on the wire (-32601).
                 CodexAppServerEvent::Request { .. } => {}
                 CodexAppServerEvent::Response { id, outcome } => {
@@ -652,7 +709,9 @@ impl Actor {
             }
             match turn.phase {
                 Phase::Connecting => {}
-                Phase::Loading | Phase::Starting => turn.buffer.push((method.to_owned(), params.clone())),
+                Phase::Loading | Phase::Starting => {
+                    turn.buffer.push((method.to_owned(), params.clone()))
+                }
                 Phase::Running => {
                     if let Some(end) = Self::translate(turn, method, params.as_deref()) {
                         ended.push((*id, end));
@@ -684,7 +743,9 @@ impl Actor {
         let input = match Json::parse(&input).as_ref().and_then(app_server_input) {
             Some(input) => input,
             None => {
-                sink(vec![TurnOutput::Error("Codex input must be a string or an array of parts".into())]);
+                sink(vec![TurnOutput::Error(
+                    "Codex input must be a string or an array of parts".into(),
+                )]);
                 return;
             }
         };
@@ -779,7 +840,10 @@ impl Actor {
             return;
         };
         let thread_id = turn.thread_id.clone().unwrap_or_default();
-        self.active.lock().unwrap_or_else(|e| e.into_inner()).insert(thread_id.clone(), turn_id.clone());
+        self.active
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(thread_id.clone(), turn_id.clone());
         turn.phase = Phase::Running;
         turn.translator = Some(CodexTurn::new(thread_id, turn_id.clone()));
         turn.turn_id = Some(turn_id);
@@ -829,7 +893,8 @@ impl Actor {
     }
 
     fn steer(&mut self, thread_id: String, input: String, reply: oneshot::Sender<bool>) {
-        let turn_id = self.active.lock().unwrap_or_else(|e| e.into_inner()).get(&thread_id).cloned();
+        let turn_id =
+            self.active.lock().unwrap_or_else(|e| e.into_inner()).get(&thread_id).cloned();
         let alive = self.live.as_ref().is_some_and(|live| live.alive && live.ready);
         let input = Json::parse(&input).as_ref().and_then(app_server_input);
         let (Some(turn_id), true, Some(input)) = (turn_id, alive, input) else {
@@ -857,7 +922,9 @@ impl Actor {
                 turn.out.push(TurnOutput::Done);
             }
             TurnEnd::Interrupted => turn.out.push(TurnOutput::Error(ABORTED.into())),
-            TurnEnd::Completed { .. } if turn.cancelled => turn.out.push(TurnOutput::Error(ABORTED.into())),
+            TurnEnd::Completed { .. } if turn.cancelled => {
+                turn.out.push(TurnOutput::Error(ABORTED.into()))
+            }
             TurnEnd::Completed { event } => {
                 turn.out.push(TurnOutput::Event(event));
                 turn.out.push(TurnOutput::Done);

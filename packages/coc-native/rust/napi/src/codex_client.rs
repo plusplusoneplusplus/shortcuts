@@ -53,9 +53,13 @@ pub struct CodexClientTurnOutput {
 impl From<TurnOutput> for CodexClientTurnOutput {
     fn from(output: TurnOutput) -> Self {
         match output {
-            TurnOutput::Event(event) => Self { kind: "event".into(), event: Some(event), message: None },
+            TurnOutput::Event(event) => {
+                Self { kind: "event".into(), event: Some(event), message: None }
+            }
             TurnOutput::Done => Self { kind: "done".into(), event: None, message: None },
-            TurnOutput::Error(message) => Self { kind: "error".into(), event: None, message: Some(message) },
+            TurnOutput::Error(message) => {
+                Self { kind: "error".into(), event: None, message: Some(message) }
+            }
         }
     }
 }
@@ -85,13 +89,19 @@ impl NativeCodexClient {
     /// Start the process now (prewarm). Rejects with the reason it could not
     /// start or `Codex app-server client is closed`.
     #[napi(ts_return_type = "Promise<void>")]
-    pub fn connect<'env>(&self, env: &'env Env, spawn: CodexAppServerConnectionOptions) -> Result<PromiseRaw<'env, ()>> {
+    pub fn connect<'env>(
+        &self,
+        env: &'env Env,
+        spawn: CodexAppServerConnectionOptions,
+    ) -> Result<PromiseRaw<'env, ()>> {
         let reply = self.client.connect(spawn_options(spawn));
         env.spawn_future(async move {
             match reply.await {
                 Ok(Ok(())) => Ok(()),
                 Ok(Err(reason)) => Err(napi::Error::from_reason(reason)),
-                Err(_) => Err(napi::Error::from_reason(coc_native_core::codex::client::CLIENT_CLOSED)),
+                Err(_) => {
+                    Err(napi::Error::from_reason(coc_native_core::codex::client::CLIENT_CLOSED))
+                }
             }
         })
     }
@@ -154,7 +164,12 @@ impl NativeCodexClient {
     /// Steer the running turn of `threadId`; `false` when no turn is live or
     /// Codex refused.
     #[napi(ts_return_type = "Promise<boolean>")]
-    pub fn steer<'env>(&self, env: &'env Env, thread_id: String, input_json: String) -> Result<PromiseRaw<'env, bool>> {
+    pub fn steer<'env>(
+        &self,
+        env: &'env Env,
+        thread_id: String,
+        input_json: String,
+    ) -> Result<PromiseRaw<'env, bool>> {
         let reply = self.client.steer(thread_id, input_json);
         env.spawn_future(async move { Ok(reply.await.unwrap_or(false)) })
     }

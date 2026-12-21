@@ -28,7 +28,8 @@ impl Fake {
         let node = node()?;
         let dir = tempfile::tempdir().expect("tempdir");
         let log = dir.path().join("log.txt");
-        let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/codex_client/fake-app-server.mjs");
+        let script = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/codex_client/fake-app-server.mjs");
         let mut env: Vec<(String, String)> = std::env::vars().collect();
         env.push(("FAKE_CODEX_LOG".into(), log.to_string_lossy().into_owned()));
         let spawn = CodexAppServerSpawnOptions {
@@ -85,7 +86,10 @@ impl Run {
             match self.next() {
                 Ok(event) => events.push(event),
                 Err(end) => {
-                    assert!(self.rx.recv_timeout(Duration::from_millis(100)).is_err(), "output after the turn's end");
+                    assert!(
+                        self.rx.recv_timeout(Duration::from_millis(100)).is_err(),
+                        "output after the turn's end"
+                    );
                     return (events, end);
                 }
             }
@@ -97,9 +101,17 @@ fn start(client: &CodexClient, fake: &Fake, thread: Option<&str>, prompt: &str) 
     start_with(client, &fake.spawn, thread, prompt)
 }
 
-fn start_with(client: &CodexClient, spawn: &CodexAppServerSpawnOptions, thread: Option<&str>, prompt: &str) -> Run {
+fn start_with(
+    client: &CodexClient,
+    spawn: &CodexAppServerSpawnOptions,
+    thread: Option<&str>,
+    prompt: &str,
+) -> Run {
     let (tx, rx) = mpsc::channel();
-    let options = ThreadOptions { working_directory: Some(std::env::temp_dir().to_string_lossy().into_owned()), ..Default::default() };
+    let options = ThreadOptions {
+        working_directory: Some(std::env::temp_dir().to_string_lossy().into_owned()),
+        ..Default::default()
+    };
     let input = Json::Str(prompt.into()).stringify();
     let id = client.run_turn(
         spawn.clone(),
@@ -147,19 +159,35 @@ fn starts_a_thread_and_translates_a_turn() {
     let client = CodexClient::new(false);
     let events = run(&client, &fake, None, "hello files");
     assert_eq!(events[0], json(r#"{"type":"thread.started","thread_id":"thread-1"}"#));
-    let file_change = events.iter().find(|e| kind(e) == "item.completed" && item_type(e) == "fileChange").expect("fileChange");
+    let file_change = events
+        .iter()
+        .find(|e| kind(e) == "item.completed" && item_type(e) == "fileChange")
+        .expect("fileChange");
     assert_eq!(
         file_change.get("item").and_then(|i| i.get("changes")),
         Some(&json(r#"[{"path":"a.txt","kind":"add","diff":"+a"}]"#))
     );
     let plan = events.iter().find(|e| kind(e) == "item.updated").expect("todo list");
     let items = plan.get("item").and_then(|i| i.get("items"));
-    assert_eq!(items, Some(&json(r#"[{"text":"write a.txt","completed":true},{"text":"test","completed":false}]"#)));
-    let message = events.iter().find(|e| kind(e) == "item.completed" && item_type(e) == "agentMessage").expect("message");
-    assert_eq!(message.get("item").and_then(|i| i.get("text")).and_then(Json::as_str), Some("echo: hello files"));
+    assert_eq!(
+        items,
+        Some(&json(
+            r#"[{"text":"write a.txt","completed":true},{"text":"test","completed":false}]"#
+        ))
+    );
+    let message = events
+        .iter()
+        .find(|e| kind(e) == "item.completed" && item_type(e) == "agentMessage")
+        .expect("message");
+    assert_eq!(
+        message.get("item").and_then(|i| i.get("text")).and_then(Json::as_str),
+        Some("echo: hello files")
+    );
     assert_eq!(
         events.last(),
-        Some(&json(r#"{"type":"turn.completed","usage":{"input_tokens":10,"cached_input_tokens":2,"output_tokens":5,"reasoning_output_tokens":1}}"#))
+        Some(&json(
+            r#"{"type":"turn.completed","usage":{"input_tokens":10,"cached_input_tokens":2,"output_tokens":5,"reasoning_output_tokens":1}}"#
+        ))
     );
     assert!(!client.has_active_turn("thread-1"));
 }
@@ -268,14 +296,19 @@ fn reports_a_failed_turn_as_turn_failed() {
     let fake = fake!();
     let client = CodexClient::new(false);
     let events = run(&client, &fake, None, "fail please");
-    assert_eq!(events.last(), Some(&json(r#"{"type":"turn.failed","error":{"message":"model refused"}}"#)));
+    assert_eq!(
+        events.last(),
+        Some(&json(r#"{"type":"turn.failed","error":{"message":"model refused"}}"#))
+    );
 }
 
 #[test]
 fn passes_thread_config_and_restarts_when_it_changes() {
     let fake = fake!();
     let client = CodexClient::new(false);
-    let config = |port: u16| Some(format!(r#"{{"mcp_servers":{{"coc":{{"url":"http://127.0.0.1:{port}/mcp"}}}}}}"#));
+    let config = |port: u16| {
+        Some(format!(r#"{{"mcp_servers":{{"coc":{{"url":"http://127.0.0.1:{port}/mcp"}}}}}}"#))
+    };
     client.set_thread_config(config(1));
     run(&client, &fake, None, "one");
     client.set_thread_config(config(1));
@@ -317,7 +350,11 @@ fn two_threads_run_turns_at_once() {
 fn fails_the_turn_when_the_process_exits() {
     let Some(node) = node() else { return };
     let client = CodexClient::new(false);
-    let spawn = CodexAppServerSpawnOptions { command: node, prefix_args: vec!["-e".into(), "process.exit(3)".into()], env: None };
+    let spawn = CodexAppServerSpawnOptions {
+        command: node,
+        prefix_args: vec!["-e".into(), "process.exit(3)".into()],
+        env: None,
+    };
     let (_, end) = start_with(&client, &spawn, None, "hi").finish();
     let message = end.expect_err("turn fails");
     assert!(message.contains("exited"), "{message}");
@@ -329,7 +366,11 @@ fn fails_the_turn_when_the_process_exits() {
 #[test]
 fn fails_the_turn_when_codex_cannot_start() {
     let client = CodexClient::new(false);
-    let spawn = CodexAppServerSpawnOptions { command: "coc-no-such-codex-binary".into(), prefix_args: Vec::new(), env: None };
+    let spawn = CodexAppServerSpawnOptions {
+        command: "coc-no-such-codex-binary".into(),
+        prefix_args: Vec::new(),
+        env: None,
+    };
     let (events, end) = start_with(&client, &spawn, None, "hi").finish();
     assert!(events.is_empty());
     assert!(end.is_err());
@@ -381,11 +422,17 @@ fn bad_input_fails_the_turn() {
     let fake = fake!();
     let client = CodexClient::new(false);
     let (tx, rx) = mpsc::channel();
-    client.run_turn(fake.spawn.clone(), None, ThreadOptions::default(), "not json".into(), Box::new(move |b| {
-        for o in b {
-            let _ = tx.send(o);
-        }
-    }));
+    client.run_turn(
+        fake.spawn.clone(),
+        None,
+        ThreadOptions::default(),
+        "not json".into(),
+        Box::new(move |b| {
+            for o in b {
+                let _ = tx.send(o);
+            }
+        }),
+    );
     let end = Run { id: 0, rx }.finish().1;
     assert!(end.is_err());
 }
