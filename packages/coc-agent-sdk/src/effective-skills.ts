@@ -68,10 +68,12 @@ export function withoutShadowedPluginSkills(
             );
         }
         if (!skills.some(name => shadowed.has(path.resolve(skillsDir, name)))) return pluginDir;
-        // Keyed by the plugin and the hidden skills; never rewritten, since
-        // another live turn may be reading the same mirror.
+        // Keyed by the plugin, its content signature and the hidden skills; never
+        // rewritten, since another live turn may be reading the same mirror.
         const key = createHash('sha256')
             .update(path.resolve(pluginDir))
+            .update('\0')
+            .update(pluginContentSignature(pluginDir))
             .update('\0')
             .update([...shadowed].filter(dir => skills.some(name => path.resolve(skillsDir, name) === dir)).sort().join('\0'))
             .digest('hex')
@@ -101,4 +103,39 @@ export function withoutShadowedPluginSkills(
         }
         return mirror;
     });
+}
+
+/** Cheap change signal: plugin.json text, file count and the newest mtime under the plugin. */
+function pluginContentSignature(pluginDir: string): string {
+    let manifest = '';
+    try {
+        manifest = fs.readFileSync(path.join(pluginDir, '.claude-plugin', 'plugin.json'), 'utf-8');
+    } catch {
+        // No manifest to read.
+    }
+    let newest = 0;
+    let count = 0;
+    const pending = [pluginDir];
+    while (pending.length > 0) {
+        const dir = pending.pop() as string;
+        let entries: fs.Dirent[];
+        try {
+            entries = fs.readdirSync(dir, { withFileTypes: true });
+        } catch {
+            continue;
+        }
+        for (const entry of entries) {
+            if (entry.name === '.git' || entry.name === 'node_modules') continue;
+            const full = path.join(dir, entry.name);
+            try {
+                const stat = fs.statSync(full);
+                count += 1;
+                newest = Math.max(newest, stat.mtimeMs);
+                if (stat.isDirectory()) pending.push(full);
+            } catch {
+                // Entry vanished; the copy step reports real problems.
+            }
+        }
+    }
+    return `${manifest}\0${count}\0${newest}`;
 }

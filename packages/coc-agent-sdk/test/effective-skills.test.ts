@@ -69,4 +69,18 @@ describe('effective skills folder', () => {
         expect(() => withoutShadowedPluginSkills([plugin], folder)).toThrow(/refusing to load it unfiltered/);
         expect(withoutShadowedPluginSkills([path.join(tmp, 'none')], folder)).toEqual([path.join(tmp, 'none')]);
     });
+
+    it('builds a new mirror when the plugin changes in place', () => {
+        const plugin = path.join(tmp, 'plug');
+        fs.mkdirSync(path.join(plugin, 'skills', 'keep'), { recursive: true });
+        fs.mkdirSync(path.join(plugin, 'skills', 'lost'), { recursive: true });
+        const folder = { root: path.join(tmp, 'staged'), claudePlugin: path.join(tmp, 'c'), shadowedPluginSkills: [path.join(plugin, 'skills', 'lost')] };
+        const [first] = withoutShadowedPluginSkills([plugin], folder);
+        fs.mkdirSync(path.join(plugin, 'agents'));
+        fs.writeFileSync(path.join(plugin, 'agents', 'a.md'), 'new');
+        const [second] = withoutShadowedPluginSkills([plugin], folder);
+        expect(second).not.toBe(first);
+        expect(fs.existsSync(path.join(second, 'agents', 'a.md'))).toBe(true);
+        expect(fs.existsSync(first)).toBe(true);
+    });
 });
