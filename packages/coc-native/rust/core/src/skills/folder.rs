@@ -115,7 +115,10 @@ fn windows_dataless_flags(flags: u32) -> bool {
     const FILE_ATTRIBUTE_OFFLINE: u32 = 0x1000;
     const FILE_ATTRIBUTE_RECALL_ON_OPEN: u32 = 0x40000;
     const FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: u32 = 0x400000;
-    flags & (FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_OPEN | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS)
+    flags
+        & (FILE_ATTRIBUTE_OFFLINE
+            | FILE_ATTRIBUTE_RECALL_ON_OPEN
+            | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS)
         != 0
 }
 
@@ -158,7 +161,9 @@ fn read_folder_skill(skill_dir: &Path, name: String) -> Option<SkillEntry> {
         .and_then(|metadata| read_unless_dataless(is_dataless(&metadata), || fs::read(&file)));
     let (content, error) = match result {
         Ok(bytes) => (decode_utf8(&bytes), None),
-        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => return None,
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            return None
+        }
         Err(error) => (JsText::new(), Some(read_error(&error))),
     };
     if error.as_deref() == Some("dataless placeholder") {

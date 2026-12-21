@@ -80,13 +80,12 @@ fn folders_match_typescript() {
         assert_eq!(skills_to_json(&skills), folder["skills"].as_str().unwrap(), "{label}");
         for detail in folder["details"].as_array().unwrap() {
             let name = detail["name"].as_str().unwrap();
-            let actual = read_skill_directory(&root.path().join(name), name)
-                .map(|mut s| {
-                    if name == "skill-md-dir" {
-                        assert!(s.read_error.take().is_some());
-                    }
-                    coc_native_core::skills::skill_to_json(&s)
-                });
+            let actual = read_skill_directory(&root.path().join(name), name).map(|mut s| {
+                if name == "skill-md-dir" {
+                    assert!(s.read_error.take().is_some());
+                }
+                coc_native_core::skills::skill_to_json(&s)
+            });
             assert_eq!(actual.as_deref(), detail["json"].as_str(), "{label}: detail {name}");
         }
     }
