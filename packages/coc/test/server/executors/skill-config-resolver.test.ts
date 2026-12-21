@@ -72,13 +72,15 @@ describe('resolveSkillConfig', () => {
             globalEnabled: true,
         });
 
-        expect(result.skillDirectories?.slice(0, 3)).toEqual([
-            projectSkillsDir,
-            pluginSkillsDir,
-            globalSkillsDir,
-        ]);
-        expect(result.disabledSkills).toEqual(expect.arrayContaining(['review']));
-        expect(result.disabledSkills).not.toContain('format');
+        // Collisions never go through the name deny-list: it would also hide the winner.
+        expect(result.disabledSkills).toBeUndefined();
+        expect(result.skillDirectories).toHaveLength(1);
+        const staged = result.skillDirectories![0];
+        expect(staged.startsWith(path.join(dataDir, 'skills-effective'))).toBe(true);
+        expect(fs.readdirSync(staged)).toEqual(expect.arrayContaining(['deploy', 'format', 'review']));
+        expect(fs.realpathSync(path.join(staged, 'review'))).toBe(fs.realpathSync(path.join(projectSkillsDir, 'review')));
+        expect(fs.realpathSync(path.join(staged, 'format'))).toBe(fs.realpathSync(path.join(pluginSkillsDir, 'format')));
+        expect(fs.realpathSync(path.join(staged, 'deploy'))).toBe(fs.realpathSync(path.join(globalSkillsDir, 'deploy')));
     });
 
     it('includes bundled skills path as lowest-priority directory', async () => {
