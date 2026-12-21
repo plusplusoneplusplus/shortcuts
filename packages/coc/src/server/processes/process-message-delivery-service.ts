@@ -31,7 +31,6 @@ import type { ChatProvider } from '../tasks/task-types';
 import {
     normalizeChatMode,
     normalizeChatModeOrDefault,
-    isTerminalChatMode,
     resolveChatProvider,
     VALID_CHAT_PROVIDERS,
 } from '../tasks/task-types';
@@ -251,7 +250,7 @@ export interface FollowUpMessageInput {
     /** Opaque origin request identifier; not derived from sender or message content. */
     relayRequestId?: string;
     /**
-     * Server-assigned stable request receipt (tracked Sentinel posts). It becomes the
+     * Server-assigned stable request receipt (tracked posts). It becomes the
      * relay request ID, pending-message ID and queue task ID so results can be recovered.
      */
     requestReceiptId?: string;
@@ -357,9 +356,6 @@ function validateFollowUpModeBoundary(proc: AIProcess, mode: string | undefined)
     const current = normalizeChatModeOrDefault(proc.metadata?.mode);
     if (mode !== 'ask' && mode !== 'autopilot') {
         throw new FollowUpModeTransitionError('A follow-up mode must be ask or autopilot.');
-    }
-    if (isTerminalChatMode(current) && mode !== current) {
-        throw new FollowUpModeTransitionError(`Cannot change the mode of a ${current} conversation.`);
     }
     if ((getRalphContext(proc) || current === 'ralph') && mode !== current) {
         throw new FollowUpModeTransitionError('Cannot change the mode of a Ralph conversation through send_message.');
@@ -549,7 +545,7 @@ export class ProcessMessageDeliveryService {
     }
 
     /**
-     * Admit a server-owned review or Sentinel wake once, using a stable receipt ID.
+     * Admit a server-owned review or PR repair once, using a stable receipt ID.
      * The existing request correlation persists through pending-message drain and
      * execution. This entry point always queues and never resumes a stopped parent.
      */
@@ -598,10 +594,10 @@ export class ProcessMessageDeliveryService {
                 throw new ReviewDeliveryRejectedError('Review parent is unavailable in its originating workspace');
             }
             if (input.turnSource?.source === 'trigger' && (
-                (!prRepair && proc.metadata?.mode !== 'sentinel') || input.turnSource.deliveryId !== receiptId
+                !prRepair || input.turnSource.deliveryId !== receiptId
                 || !input.turnSource.triggerId
             )) {
-                throw new ReviewDeliveryRejectedError('Sentinel wake requires its owning chat and delivery identity');
+                throw new ReviewDeliveryRejectedError('A trigger delivery must be a PR repair with its delivery identity');
             }
             validateAdmission?.(proc);
             const pending = proc.pendingMessages?.find(message => message.relayRequestId === receiptId

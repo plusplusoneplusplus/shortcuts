@@ -23,7 +23,6 @@ export const CHAT_MODE_LABELS: Record<string, string> = {
     'ask': 'Ask',
     'autopilot': 'Autopilot',
     'ralph': 'Ralph',
-    'sentinel': 'Sentinel',
 };
 
 /**
@@ -115,7 +114,6 @@ export function getTaskTypeIcon(task: any): string {
         const normalizedMode = normalizeChatMode(mode);
         if (normalizedMode === 'ask') return '💡';
         if (normalizedMode === 'ralph') return '🔄';
-        if (normalizedMode === 'sentinel') return '🛡️';
         return '🤖';
     }
     if (type === 'run-workflow') return payload.workItemId ? '📦' : '▶️';
@@ -132,7 +130,7 @@ export function getTaskTypeIcon(task: any): string {
  *   - run-script → SCRP (scheduled / one-shot script)
  *   - run-workflow / replicate-template / memory-promote / generate / default → AUTO
  */
-export function getTaskModeKey(task: any): 'ask' | 'auto' | 'script' | 'ralph' | 'sentinel' {
+export function getTaskModeKey(task: any): 'ask' | 'auto' | 'script' | 'ralph' {
     const type = task.type as string;
     if (type === 'run-script') return 'script';
     if (type === 'chat') {
@@ -141,18 +139,16 @@ export function getTaskModeKey(task: any): 'ask' | 'auto' | 'script' | 'ralph' |
         const normalizedMode = normalizeChatMode(mode);
         if (normalizedMode === 'ralph') return 'ralph';
         if (normalizedMode === 'ask') return 'ask';
-        if (normalizedMode === 'sentinel') return 'sentinel';
         return 'auto';
     }
     return 'auto';
 }
 
-export function getTaskModeLabel(task: any): 'A' | 'S' | 'R' | 'SN' {
+export function getTaskModeLabel(task: any): 'A' | 'S' | 'R' {
     const key = getTaskModeKey(task);
     if (key === 'ask') return 'A';
     if (key === 'script') return 'S';
     if (key === 'ralph') return 'R';
-    if (key === 'sentinel') return 'SN';
     return 'A';
 }
 

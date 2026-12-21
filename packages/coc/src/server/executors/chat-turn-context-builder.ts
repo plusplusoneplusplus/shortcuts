@@ -54,7 +54,6 @@ import { isProjectThreadWorkspace } from '../triggers/pr-auto-repair';
 // ============================================================================
 
 export interface ChatTurnContextInput {
-    sentinelPrOutcomeReview?: boolean;
     /** Background scripts omit questions and automatically deny approval-gated tools. */
     unattendedScript?: boolean;
     dataDir?: string;
@@ -355,29 +354,22 @@ export async function projectThreadsTurnDigest(
 export async function buildChatTurnContext(input: ChatTurnContextInput): Promise<ChatTurnContext> {
     // Scripts reach the same MCP servers the turn resolves for its workspace;
     // nothing is started until a script uses one.
-    const orchestrator = !input.sentinelPrOutcomeReview && await isOrchestratorProcess(input.store, input.processId, input.workspaceId);
+    const orchestrator = await isOrchestratorProcess(input.store, input.processId, input.workspaceId);
     const scriptsMayUseMcp = !orchestrator && (input.includeToolScripting !== false || input.unattendedScript === true) && !input.browserOnly
-        && !input.sentinelPrOutcomeReview && isToolScriptingMcpEnabled(input.dataDir);
+        && isToolScriptingMcpEnabled(input.dataDir);
     const mcpServers = scriptsMayUseMcp
         ? await resolveChatMcpServersForWorkspace({
             store: input.store, dataDir: input.dataDir, workspaceId: input.workspaceId, workingDirectory: input.workingDirectory,
         })
         : undefined;
 
-    const excludedTools: string[] = input.sentinelPrOutcomeReview ? [...new Set([
-        'bash', 'powershell', 'create', 'edit', 'write', 'apply_patch', 'task',
-        'Bash', 'Write', 'Edit', 'NotebookEdit', 'Task', 'Agent',
-        'run_in_terminal', 'terminal', 'execute', 'run_subagent',
-        'create_pull_request', 'send_message', 'cancel_thread', 'cron', 'scheduleWakeup',
-        'store_memory', 'vote_memory', 'save_memory', 'skill',
-    ])] : orchestrator ? [...ORCHESTRATOR_EXCLUDED_BUILT_IN_TOOLS] : [];
+    const excludedTools: string[] = orchestrator ? [...ORCHESTRATOR_EXCLUDED_BUILT_IN_TOOLS] : [];
 
     // Project threads and orchestrators publish their documents as artifacts, as Claude app threads do,
     // whatever the global Artifacts setting says: their rows in the Threads list show them.
-    const projectChat = !input.sentinelPrOutcomeReview && isProjectThreadWorkspace(input.workspaceId);
+    const projectChat = isProjectThreadWorkspace(input.workspaceId);
     const projectThread = projectChat && !orchestrator ? projectThreadOf(input) : undefined;
     const toolBundle = buildChatToolBundle({
-        sentinelPrOutcomeReview: input.sentinelPrOutcomeReview,
         ...(projectChat ? { canvasToolsEnabled: true } : {}),
         unattendedScript: input.unattendedScript,
         dataDir: input.dataDir,

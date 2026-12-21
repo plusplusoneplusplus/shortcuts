@@ -32,8 +32,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     isRalphEnabled: () => false,
     isSessionContextAttachmentsEnabled: () => false,
-    getPrewarmDebounceMs: () => 500,
-    getWarmClientTtlMs: () => 300000,
 }));
 
 vi.mock('../../../src/react/features/chat/hooks/useContainerWidth', () => ({

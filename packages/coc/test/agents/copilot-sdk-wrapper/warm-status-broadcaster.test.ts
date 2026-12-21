@@ -6,8 +6,8 @@
  *      subscriber-error isolation, mid-dispatch unsubscribe safety, clear().
  *   2. The broadcaster wired to a real WarmClientRegistry exactly as the SDK
  *      services wire it (`onStateChange: broadcaster.emit`), proving that driving
- *      the registry's public lifecycle (prewarm → evict) delivers the
- *      cold→warming→warm→cold transitions to subscribers.
+ *      the registry's public lifecycle (turn → evict) delivers the
+ *      cold→active→warm→cold transitions to subscribers.
  */
 
 import { describe, it, expect, vi } from 'vitest';
@@ -33,11 +33,11 @@ describe('WarmStatusBroadcaster — fan-out and lifecycle', () => {
         b.subscribe(a.listener);
         b.subscribe(c.listener);
 
-        b.emit(KEY, 'warming');
+        b.emit(KEY, 'active');
         b.emit(KEY, 'warm');
 
-        expect(a.calls).toEqual([[KEY, 'warming'], [KEY, 'warm']]);
-        expect(c.calls).toEqual([[KEY, 'warming'], [KEY, 'warm']]);
+        expect(a.calls).toEqual([[KEY, 'active'], [KEY, 'warm']]);
+        expect(c.calls).toEqual([[KEY, 'active'], [KEY, 'warm']]);
         expect(b.size).toBe(2);
     });
 
@@ -96,17 +96,23 @@ describe('WarmStatusBroadcaster — wired to a real WarmClientRegistry', () => {
         return { client: {}, stop: vi.fn(async () => undefined) };
     }
 
-    it('relays cold→warming→warm→cold across a prewarm + evict lifecycle', async () => {
+    /** One clean turn: starts a client, then parks it. */
+    async function runTurn(reg: WarmClientRegistry): Promise<void> {
+        await reg.acquire(KEY, async () => makeHandle());
+        await reg.release(KEY, { keep: true });
+    }
+
+    it('relays cold→active→warm→cold across a turn + evict lifecycle', async () => {
         const b = new WarmStatusBroadcaster();
         const reg = new WarmClientRegistry({ ttlMs: 60_000, onStateChange: b.emit });
         const a = record();
         b.subscribe(a.listener);
 
-        await reg.prewarm(KEY, async () => makeHandle()); // absent→warming→warm
+        await runTurn(reg); // absent→active→warm
         await reg.evict(KEY); // warm→cold
 
         expect(a.calls).toEqual([
-            [KEY, 'warming'],
+            [KEY, 'active'],
             [KEY, 'warm'],
             [KEY, 'cold'],
         ]);
@@ -120,10 +126,10 @@ describe('WarmStatusBroadcaster — wired to a real WarmClientRegistry', () => {
         b.subscribe(a.listener);
         b.subscribe(c.listener);
 
-        await reg.prewarm(KEY, async () => makeHandle());
+        await runTurn(reg);
 
-        expect(a.calls).toEqual([[KEY, 'warming'], [KEY, 'warm']]);
-        expect(c.calls).toEqual([[KEY, 'warming'], [KEY, 'warm']]);
+        expect(a.calls).toEqual([[KEY, 'active'], [KEY, 'warm']]);
+        expect(c.calls).toEqual([[KEY, 'active'], [KEY, 'warm']]);
     });
 
     it('an unsubscribed listener receives no further registry transitions', async () => {
@@ -132,10 +138,10 @@ describe('WarmStatusBroadcaster — wired to a real WarmClientRegistry', () => {
         const a = record();
         const unsub = b.subscribe(a.listener);
 
-        await reg.prewarm(KEY, async () => makeHandle()); // warming, warm
+        await runTurn(reg); // active, warm
         unsub();
         await reg.evict(KEY); // cold — not delivered
 
-        expect(a.calls).toEqual([[KEY, 'warming'], [KEY, 'warm']]);
+        expect(a.calls).toEqual([[KEY, 'active'], [KEY, 'warm']]);
     });
 });

@@ -128,18 +128,6 @@ export class WhatsAppBindings {
 
     entries(): WhatsAppBinding[] { return [...this.receipts.values()].flat(); }
 
-    /** Conversation ownership comes from request receipts, never mutable topic selection or job notices. */
-    sentinelMirrorBindings(workspaceId: string, processId: string): WhatsAppBinding[] {
-        this.load(workspaceId);
-        const destinations = new Map<string, WhatsAppBinding>();
-        for (const row of this.entries()) {
-            if (row.workspaceId !== workspaceId || row.processId !== processId || row.notice || row.admissionPending
-                || row.releaseState !== undefined || destinations.has(row.groupJid)) continue;
-            destinations.set(row.groupJid, row);
-        }
-        return [...destinations.values()];
-    }
-
     findMessage(messageId: string): WhatsAppBinding | undefined {
         return this.entries().find(binding => binding.inboundId === messageId || binding.outboundIds.includes(messageId)
             || binding.sourceMessageIds?.includes(messageId));

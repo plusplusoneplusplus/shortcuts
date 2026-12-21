@@ -34,6 +34,7 @@ import { IncomingImagesError, prepareIncomingImages, type PreparedIncomingImages
 import { cleanupTempDir } from '../core/image-utils';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
 import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
+import { normalizeChatMode } from '../tasks/task-types';
 import { TeamsChannelBindingError, TeamsChannelBindings, type TeamsChannelIdentity } from './teams-channel-binding';
 import type { ProjectOrchestratorLookup } from './project-orchestrator';
 
@@ -96,7 +97,7 @@ export interface TeamsMessagingOps {
     getStatus(): Record<string, unknown>;
     getChannelBinding(): Promise<{ binding: { workspaceId: string; processId: string; title: string } | null; unavailable: boolean }>;
     setChannelBinding(body: { workspaceId?: unknown; processId?: unknown; expectedBinding?: unknown }): Promise<{ workspaceId: string; processId: string }>;
-    listSentinels(query: { workspaceId: string; offset: number }): Promise<{ sentinels: Array<{ id: string; title: string }>; nextOffset: number | null }>;
+    listBindableChats(query: { workspaceId: string; offset: number }): Promise<{ chats: Array<{ id: string; title: string }>; nextOffset: number | null }>;
     listAttempts(query?: { offset?: number; limit?: number }): { attempts: unknown[]; total: number; nextOffset: number | null };
     getAttempt(id: string): { attempt: unknown };
     /** Present only when the Teams OAuth flow is configured. */
@@ -211,7 +212,7 @@ export function createTeamsMessaging(opts: TeamsMessagingOptions): TeamsMessagin
                         .catch(() => console.error('[teams-answer-relay] Config reconciliation failed'));
                 }
             });
-            manager.setAnswerRelay(relay, unsubscribe, getAnswerRelayEnabled, ensureBindingsReady);
+            manager.setAnswerRelay(relay, unsubscribe, getAnswerRelayEnabled);
             opts.questionRelay?.register(relay.questionTransport());
             opts.jobNotices?.register(relay.noticeTransport());
         }
@@ -506,7 +507,7 @@ export function createTeamsMessaging(opts: TeamsMessagingOptions): TeamsMessagin
                     }
                 });
             } catch {
-                throw new APIError(409, 'The channel binding is unavailable. Select an existing Sentinel.');
+                throw new APIError(409, 'The channel binding is unavailable. Select an existing chat.');
             }
         },
 
@@ -514,7 +515,7 @@ export function createTeamsMessaging(opts: TeamsMessagingOptions): TeamsMessagin
             if (!channelBindings) throw unavailableBinding();
             const { workspaceId, processId } = body;
             if (typeof workspaceId !== 'string' || typeof processId !== 'string') {
-                throw new APIError(400, 'Provide a workspace and Sentinel');
+                throw new APIError(400, 'Provide a workspace and chat');
             }
             const expected = body.expectedBinding as { workspaceId?: unknown; processId?: unknown } | null | undefined;
             if (expected !== undefined && expected !== null
@@ -543,25 +544,25 @@ export function createTeamsMessaging(opts: TeamsMessagingOptions): TeamsMessagin
                 if (error instanceof TeamsChannelBindingConflict) {
                     throw new APIError(409, 'The channel binding changed. Reload the page before saving.');
                 }
-                throw new APIError(400, 'Unable to bind this channel. Select an available Sentinel in the chosen workspace.');
+                throw new APIError(400, 'Unable to bind this channel. Select an available Ask chat in the chosen workspace.');
             }
         },
 
-        async listSentinels({ workspaceId, offset }) {
+        async listBindableChats({ workspaceId, offset }) {
             if (!opts.store) throw unavailableBinding();
             if (!workspaceId || !isPageNumber(offset, Number.MAX_SAFE_INTEGER)) {
-                throw new APIError(400, 'Invalid Sentinel pagination');
+                throw new APIError(400, 'Invalid chat pagination');
             }
             try {
                 if (!(await opts.store.getWorkspaces()).some(ws => ws.id === workspaceId)) {
                     throw new APIError(400, 'Select an available workspace');
                 }
                 const store = opts.store;
-                if (!store.getProcessSummaries || !store.getProcessOwnerProjection) throw new Error('Sentinel summaries unavailable.');
+                if (!store.getProcessSummaries || !store.getProcessOwnerProjection) throw new Error('Chat summaries unavailable.');
                 const projectOwner = store.getProcessOwnerProjection.bind(store);
                 const { entries, total } = await store.getProcessSummaries({ workspaceId, type: 'chat', limit: 100, offset });
-                if (!entries.length && offset < total) throw new Error('Sentinel summary page is incomplete.');
-                const sentinels: Array<{ id: string; title: string }> = [];
+                if (!entries.length && offset < total) throw new Error('Chat summary page is incomplete.');
+                const chats: Array<{ id: string; title: string }> = [];
                 for (let i = 0; i < entries.length; i += 8) {
                     const batch = entries.slice(i, i + 8);
                     const owners: Array<ProcessOwnerProjection | undefined> = await Promise.all(
@@ -570,17 +571,17 @@ export function createTeamsMessaging(opts: TeamsMessagingOptions): TeamsMessagin
                     for (let j = 0; j < batch.length; j++) {
                         const process = batch[j], owner = owners[j];
                         if (process.workspaceId === workspaceId && process.type === 'chat' && owner?.id === process.id
-                            && owner.workspaceId === workspaceId && owner.mode === 'sentinel'
+                            && owner.workspaceId === workspaceId && normalizeChatMode(owner.mode) === 'ask'
                             && !['failed', 'cancelled'].includes(owner.status)) {
-                            sentinels.push({ id: process.id, title: process.customTitle ?? process.title ?? process.id });
+                            chats.push({ id: process.id, title: process.customTitle ?? process.title ?? process.id });
                         }
                     }
                 }
-                return { sentinels,
+                return { chats,
                     nextOffset: offset + entries.length < total && entries.length ? offset + entries.length : null };
             } catch (error) {
                 if (error instanceof APIError) throw error;
-                throw new APIError(500, 'Unable to list Sentinel chats.');
+                throw new APIError(500, 'Unable to list chats.');
             }
         },
 
