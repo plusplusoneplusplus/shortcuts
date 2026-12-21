@@ -10,14 +10,15 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../src/sdk-esm-loader', () => ({
-    dynamicImportModule: vi.fn(),
+vi.mock('../../src/claude-cli/runtime', async importOriginal => ({
+    ...await importOriginal<typeof import('../../src/claude-cli/runtime')>(),
+    loadClaudeRuntime: vi.fn(),
 }));
 
 import { ClaudeSDKService } from '../../src/claude-sdk-service';
-import { dynamicImportModule } from '../../src/sdk-esm-loader';
+import { loadClaudeRuntime } from '../../src/claude-cli/runtime';
 
-const mockDynamicImport = vi.mocked(dynamicImportModule);
+const mockDynamicImport = vi.mocked(loadClaudeRuntime);
 
 const SUCCESS = { type: 'result', subtype: 'success', result: 'ok', session_id: 's1' };
 

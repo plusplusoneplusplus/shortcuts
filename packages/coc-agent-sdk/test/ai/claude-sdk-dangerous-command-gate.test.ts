@@ -11,8 +11,9 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../src/sdk-esm-loader', () => ({
-    dynamicImportModule: vi.fn(),
+vi.mock('../../src/claude-cli/runtime', async importOriginal => ({
+    ...await importOriginal<typeof import('../../src/claude-cli/runtime')>(),
+    loadClaudeRuntime: vi.fn(),
 }));
 
 vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
@@ -24,11 +25,11 @@ vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
 }));
 
 import { ClaudeSDKService } from '../../src/claude-sdk-service';
-import { dynamicImportModule } from '../../src/sdk-esm-loader';
+import { loadClaudeRuntime } from '../../src/claude-cli/runtime';
 import { tryMatchDangerousCommand } from '@plusplusoneplusplus/coc-native';
 import type { SendMessageOptions } from '../../src/types';
 
-const mockDynamicImport = vi.mocked(dynamicImportModule);
+const mockDynamicImport = vi.mocked(loadClaudeRuntime);
 const mockMatch = vi.mocked(tryMatchDangerousCommand);
 
 const SUCCESS = { type: 'result', subtype: 'success', result: 'ok', session_id: 's1' };

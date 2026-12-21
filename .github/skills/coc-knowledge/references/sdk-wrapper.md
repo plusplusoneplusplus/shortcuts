@@ -1,6 +1,6 @@
 # CoC Agent SDK (`coc-agent-sdk`)
 
-Provider-agnostic AI agent SDK for CoC. Manages AI session lifecycle, MCP server configuration, model registry and metadata, reasoning-effort resolution, folder trust, and provider quota snapshots where the backend exposes them. Backends behind one `ISDKService` interface: **Copilot** (CoC's own client for the pinned Copilot CLI runtime, `copilot-cli/client.ts`), **Codex** (optional `@openai/codex-sdk` plus the bundled `@openai/codex` CLI for quota/model-catalog RPCs), **Claude** (optional `@anthropic-ai/claude-agent-sdk`), and any **ACP** agent (Agent Client Protocol v1 over stdio, no SDK dependency).
+Provider-agnostic AI agent SDK for CoC. Manages AI session lifecycle, MCP server configuration, model registry and metadata, reasoning-effort resolution, folder trust, and provider quota snapshots where the backend exposes them. Backends behind one `ISDKService` interface: **Copilot** (CoC's own client for the pinned Copilot CLI runtime, `copilot-cli/client.ts`), **Codex** (optional `@openai/codex-sdk` plus the bundled `@openai/codex` CLI for quota/model-catalog RPCs), **Claude** (CoC's own client for the Claude Code CLI, `claude-cli/query.ts`; the binary and rewind helpers still come from `@anthropic-ai/claude-agent-sdk`), and any **ACP** agent (Agent Client Protocol v1 over stdio, no SDK dependency).
 
 Package: `@plusplusoneplusplus/coc-agent-sdk`
 Location: `packages/coc-agent-sdk/src/`
@@ -32,7 +32,7 @@ Forge imports directly from this package.
 | `copilot-cli/client.ts` | `CopilotCliClient` / `CopilotCliSession`: CoC's Copilot client over the native `CopilotCliConnection` (replaces `@github/copilot-sdk` in this package) |
 | `copilot-cli/types.ts` | Permission, session event, MCP auth and user input types of that client |
 | `sdk-client-factory.ts` | Per-request `CopilotCliClient` creation: cwd validation, folder trust, `resolveCopilotCli` launch |
-| `sdk-esm-loader.ts` | Dynamic ESM import helper for the Codex/Claude SDKs (webpack-safe `new Function` indirection) |
+| `sdk-esm-loader.ts` | Dynamic ESM import helper for the Codex SDK and the Claude SDK transcript helpers (webpack-safe `new Function` indirection) |
 | `types.ts` | `SendMessageOptions`, MCP configs, permissions and tool contract; selected shared data types come from coc-native Rust |
 | `model-registry.ts` | Static model definitions and context-window fallbacks; SDK model-list client helper |
 | `provider-model-resolver.ts` | `resolveModelForProvider` — provider-aware override validation/coercion |
@@ -314,7 +314,7 @@ For file changes the adapter snapshots dirty worktree files before the turn and 
 
 ## ClaudeSDKService Architecture
 
-Backed by the **optional** `@anthropic-ai/claude-agent-sdk` peer dependency. It lazy-loads the SDK's `query` export, streams Claude messages into the common invocation result shape, and reports `{ available: false }` with install guidance when the import fails.
+Runs on CoC's own Claude client (`claude-cli/query.ts`, layer 5 step 7): `query()` speaks the Claude Code CLI's stream-json control protocol over the native `ClaudeCliConnection` (`@plusplusoneplusplus/coc-native`), with the same flags, environment markers (`CLAUDE_CODE_ENTRYPOINT=sdk-ts`, `CLAUDE_AGENT_SDK_VERSION` = the pinned SDK version, `CLAUDE_CODE_SDK_READS_SESSION_STATE=1`) and `initialize` fields (hooks as `hook_N` callback ids, system prompt) the pinned `@anthropic-ai/claude-agent-sdk` sends for the options CoC sets. CLI `can_use_tool` / `hook_callback` requests reach `canUseTool` and the hooks; `control_cancel_request` aborts their signal. As in the SDK, stdin stays open after the input stream ends until the run ends (a `result` with `session_state_changed: idle`, or 10 min after the result), the iterator ends on exit 0, an exit after an error `result` reads `Claude Code returned an error result: …`, an abort ends with `AbortError` `Claude Code process aborted by user`, and `return()` closes stdin and kills the CLI after 2 s. The CLI binary still comes from the SDK's per-platform package (`resolveClaudeCodeBinary`, musl first on a musl Linux; packaged desktop builds pass the `app.asar.unpacked` path). `claude-cli/runtime.ts` `loadClaudeRuntime()` is the service's seam (tests mock it): it fails with `ClaudeCodeNotInstalledError` when no binary is installed (the service reports `{ available: false }` with install guidance) and still takes `forkSession` / `getSessionMessages` (rewind) from the SDK. Tests: `test/claude-cli/query.test.ts` against a scripted CLI and the real pinned CLI against a scripted Messages API.
 
 ### Streaming-input mode and background drain
 

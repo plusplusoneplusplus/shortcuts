@@ -18,17 +18,18 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-vi.mock('../../src/sdk-esm-loader', () => ({
-    dynamicImportModule: vi.fn(),
+vi.mock('../../src/claude-cli/runtime', async importOriginal => ({
+    ...await importOriginal<typeof import('../../src/claude-cli/runtime')>(),
+    loadClaudeRuntime: vi.fn(),
 }));
 
 import { ClaudeSDKService } from '../../src/claude-sdk-service';
 import { CodexSDKService } from '../../src/codex-sdk-service';
-import { dynamicImportModule } from '../../src/sdk-esm-loader';
+import { loadClaudeRuntime } from '../../src/claude-cli/runtime';
 import type { IInvocationResult } from '../../src/sdk-service-interface';
 import { resetSDKLogger } from '../../src/logger';
 
-const mockDynamicImport = vi.mocked(dynamicImportModule);
+const mockDynamicImport = vi.mocked(loadClaudeRuntime);
 
 const IDLE_MS = 80;
 /** Comfortably longer than the idle window, so a quiet stream is provably idle. */
