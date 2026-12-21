@@ -1,3 +1,4 @@
+import { BranchService } from '@plusplusoneplusplus/coc-native';
 import { stat } from 'node:fs/promises';
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { JsonObject } from '@bufbuild/protobuf';
@@ -6,7 +7,6 @@ import { randomUUID } from 'node:crypto';
 import {
     ChatService, ChatView, MessageView, turnFromProto, httpStatusOf, createCocClient, createCocTransport, ServerService,
 } from '@plusplusoneplusplus/coc-api';
-import { BranchService } from '@plusplusoneplusplus/forge';
 import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-native';
 import { remoteChatLaunchBody, remoteRalphLaunchBody } from '../delegation/remote-delegation-launch';
 import { levenshteinDistance } from '@plusplusoneplusplus/coc-native';

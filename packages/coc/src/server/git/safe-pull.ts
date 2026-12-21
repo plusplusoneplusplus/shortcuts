@@ -24,12 +24,11 @@
  * Neither `startSafePull` nor `result` ever rejects.
  */
 
+import { BranchService, type RepoOperationType } from '@plusplusoneplusplus/coc-native';
 import {
-    BranchService,
     GitOpsStore,
     WorkingTreeService,
     type GitChange,
-    type RepoOperationType,
 } from '@plusplusoneplusplus/forge';
 import { execGitAsync } from '@plusplusoneplusplus/forge/git';
 import { GitOperationRunner, type GitChangeBroadcaster, type GitOperationOutcome } from './git-operation-runner';
