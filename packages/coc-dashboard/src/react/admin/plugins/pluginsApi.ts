@@ -179,12 +179,12 @@ export function pluginsApi(client: Pick<CocClient, 'options'>) {
             await rpc.updateExtension({ extension: { autoUpdate: toSetting(autoUpdate) }, updateMask: { paths: ['auto_update'] } });
         },
         /** `enabled: null` clears the scope's setting; `key` is the project or chat id. */
-        async setEnabled(id: string, scope: PluginScopeName, enabled: boolean | null, key?: string): Promise<void> {
+        async setEnabled(id: string, scope: PluginScopeName, enabled: boolean | null, key?: string, projectId?: string): Promise<void> {
             const value = toSetting(enabled);
             await rpc.updateExtension({
                 extension: { id: `plugin:${id}`, globalSetting: value, projectSetting: value, chatSetting: value },
                 updateMask: { paths: [SCOPE_PATH[scope]] },
-                projectId: scope === 'project' ? key ?? '' : '', chatId: scope === 'chat' ? key ?? '' : '',
+                projectId: scope === 'project' ? key ?? '' : projectId ?? '', chatId: scope === 'chat' ? key ?? '' : '',
             });
         },
         async remove(id: string): Promise<void> {

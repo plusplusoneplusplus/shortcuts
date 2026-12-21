@@ -84,10 +84,14 @@ export async function pluginSkillDirectories(
     context: { projectId?: string; chatId?: string },
 ): Promise<string[]> {
     const state = await service.read();
+    return skillDirectoriesForPlugins(state.plugins.filter(plugin => PluginService.isEnabled(state, plugin.id, context))
+        .map(plugin => ({ dir: plugin.dir, hasSkills: plugin.manifest.components.skills.length > 0 })));
+}
+
+export async function skillDirectoriesForPlugins(plugins: ReadonlyArray<{ dir: string; hasSkills: boolean }>): Promise<string[]> {
     const dirs: string[] = [];
-    for (const plugin of state.plugins) {
-        if (!PluginService.isEnabled(state, plugin.id, context)) continue;
-        if (!(plugin.manifest.components.skills?.length)) continue;
+    for (const plugin of plugins) {
+        if (!plugin.hasSkills) continue;
         const skillsDir = path.join(plugin.dir, 'skills');
         if (await fs.promises.access(skillsDir).then(() => true).catch(() => false)) {
             dirs.push(skillsDir);

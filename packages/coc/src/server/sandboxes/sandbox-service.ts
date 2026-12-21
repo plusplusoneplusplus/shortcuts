@@ -53,6 +53,7 @@ import { sandboxExecutionPath } from './sandbox-execution-path';
 import { cleanupSandboxSimulators } from './sandbox-simulators';
 import { openAskUserBatchId, openAskUserCount } from '../llm-tools/ask-user-resume';
 import { saveSandboxProjectExtensions } from '../workspaces/project-extensions';
+import { parseSandboxPluginSnapshot, saveSandboxPluginSnapshot } from './sandbox-plugins';
 
 export { SandboxError, matchesCopyPattern, parseRepoLimits, repoKey } from '@plusplusoneplusplus/coc-sandboxes';
 export type { SandboxCopySource, SandboxGitRunner, SandboxSetupRunner } from '@plusplusoneplusplus/coc-sandboxes';
@@ -270,7 +271,13 @@ export class SandboxService {
      */
     async create(request: CreateSandboxRequest, options: { local?: boolean; copy?: Array<SandboxCopySource | undefined> } = {}): Promise<SandboxInfo> {
         if (!options.local) {this.assertEnabled();}
-        const { firstChat: rawFirstChat, projectExtensions, ...sandboxRequest } = request ?? ({} as CreateSandboxRequest);
+        const { firstChat: rawFirstChat, projectExtensions, pluginSnapshot: rawPluginSnapshot, ...sandboxRequest } = request ?? ({} as CreateSandboxRequest);
+        let pluginSnapshot: CreateSandboxRequest['pluginSnapshot'];
+        try {
+            pluginSnapshot = rawPluginSnapshot === undefined ? undefined : parseSandboxPluginSnapshot(rawPluginSnapshot);
+        } catch (error) {
+            throw new SandboxError(400, `Invalid plugin snapshot: ${error instanceof Error ? error.message : String(error)}`);
+        }
         const firstChat = rawFirstChat === undefined ? undefined : sanitizeFirstChat(rawFirstChat);
         if (firstChat && !this.options.startChat) {throw new SandboxError(400, 'This server cannot start chats in sandboxes');}
         const origin = sandboxRequest.origin ? sanitizeOrigin(sandboxRequest.origin) : undefined;
@@ -299,6 +306,9 @@ export class SandboxService {
         if (projectExtensions && !options.local) {
             await saveSandboxProjectExtensions(this.options.dataDir, sandbox.workspaceId, projectExtensions)
                 .catch(() => undefined);
+        }
+        if (pluginSnapshot && !options.local) {
+            await saveSandboxPluginSnapshot(this.options.dataDir, sandbox.workspaceId, pluginSnapshot);
         }
         // A retried request (same requestId) returns the same sandbox and keeps its first chat.
         if (firstChat && !this.firstChats.get(RECORDS_KEY, sandbox.id)) {

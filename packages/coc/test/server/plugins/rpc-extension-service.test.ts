@@ -12,6 +12,8 @@ import { PluginService } from '../../../src/server/plugins/plugin-service';
 import { fakeGitHub, sha } from './fake-github';
 import { createSkillOps } from '../../../src/server/skills/skill-ops';
 import { createMockProcessStore } from '../helpers/mock-process-store';
+import { enabledSandboxPlugins, saveSandboxPluginSnapshot } from '../../../src/server/sandboxes/sandbox-plugins';
+import { resetPluginServicesForTests } from '../../../src/server/plugins';
 
 describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
     let dataDir: string;
@@ -51,7 +53,37 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
     afterEach(async () => {
         server.closeAllConnections();
         await new Promise(resolve => server.close(resolve));
+        resetPluginServicesForTests();
         fs.rmSync(dataDir, { recursive: true, force: true });
+    });
+
+    it('shows forwarded plugins and applies sandbox chat overrides without changing host plugins', async () => {
+        unifiedSkills = true;
+        const projectId = 'sandbox-test';
+        await saveSandboxPluginSnapshot(dataDir, projectId, {
+            globalEnabled: true, globalDisabledSkills: [], globalSkills: [],
+            plugins: [{ id: 'remote@team', source: { kind: 'files', files: [
+                { path: '.claude-plugin/plugin.json', content: Buffer.from('{"name":"remote"}').toString('base64') },
+                { path: 'skills/a/SKILL.md', content: Buffer.from('a').toString('base64') },
+            ] } }],
+        });
+        const request = { kinds: [ExtensionKind.PLUGIN], projectId, chatId: 'c' };
+        expect((await rpc.listExtensions(request)).extensions.map(x => x.id)).toEqual(['plugin:global@coc', 'plugin:remote@team']);
+        await rpc.updateExtension({
+            extension: { id: 'plugin:remote@team', chatSetting: ExtensionSetting.OFF },
+            updateMask: { paths: ['chat_setting'] }, projectId, chatId: 'c',
+        });
+        await rpc.updateExtension({
+            extension: { id: 'plugin:global@coc', chatSetting: ExtensionSetting.OFF },
+            updateMask: { paths: ['chat_setting'] }, projectId, chatId: 'c',
+        });
+        expect(await enabledSandboxPlugins(dataDir, projectId, 'c')).toMatchObject({ globalEnabled: false, plugins: [] });
+        expect((await enabledSandboxPlugins(dataDir, projectId, 'other'))?.plugins).toHaveLength(1);
+        expect((await rpc.listExtensions({ kinds: [ExtensionKind.PLUGIN] })).extensions.map(x => x.id)).toEqual(['plugin:global@coc']);
+        await expect(rpc.updateExtension({
+            extension: { id: 'plugin:remote@team', globalSetting: ExtensionSetting.OFF },
+            updateMask: { paths: ['global_setting'] }, projectId,
+        })).rejects.toMatchObject({ code: Code.FailedPrecondition });
     });
 
     it('refuses every call while plugins.enabled is off', async () => {

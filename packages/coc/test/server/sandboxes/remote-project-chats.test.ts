@@ -35,6 +35,8 @@ const remoteFetch = chatRpcOverRest((input, init) => fetch(input, init)) as type
 import { DocumentCollection } from '../../../src/server/storage/document-collection';
 import { createSandboxService } from '../../../src/server/rpc/sandbox-service';
 import { sandboxThreadJson, sandboxThreadMessage } from '../../../src/server/sandboxes/sandbox-messages';
+import { sandboxPlugins } from '../../../src/server/sandboxes/sandbox-plugins';
+import type { SandboxPluginSnapshot } from '@plusplusoneplusplus/coc-shared/coc';
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' }).replace(/\r?\n$/, '');
@@ -87,6 +89,7 @@ describe('remote project chats', () => {
     let chats: RemoteProjectChats;
     let groupId: string;
     let linksChanged: ReturnType<typeof vi.fn>;
+    let pluginSnapshot: ReturnType<typeof vi.fn<(projectId: string) => Promise<SandboxPluginSnapshot | undefined>>>;
 
     beforeEach(async () => {
         tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'remote-project-chats-')));
@@ -125,6 +128,7 @@ describe('remote project chats', () => {
         remoteKind = 'url';
         startRemoteChat = vi.fn(async () => ({ serverIdentity: 'remote-identity', processId: 'queue_task-1' }));
         linksChanged = vi.fn();
+        pluginSnapshot = vi.fn(async () => undefined);
         chats = new RemoteProjectChats({
             onLinksChanged: linksChanged,
             dataDir: localData,
@@ -132,6 +136,7 @@ describe('remote project chats', () => {
             remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: remoteKind, url: remote.url, addedAt: 0, updatedAt: 0, ...(remoteOnline ? { effectiveUrl: remote.url } : {}) } as any] },
             directory: { startRemoteChat },
             serverIdentity: 'local-identity',
+            pluginSnapshot,
             fetchImpl: remoteFetch,
         });
         const localRoutes: Route[] = [];
@@ -151,6 +156,21 @@ describe('remote project chats', () => {
         await chats.advance();
         await chats.advance();
     }
+
+    it.each(['url', 'devtunnel'] as const)('forwards a plugin snapshot to a %s sandbox', async kind => {
+        remoteKind = kind;
+        const snapshot: SandboxPluginSnapshot = {
+            globalEnabled: true, globalDisabledSkills: [],
+            globalSkills: [{ name: 'one', files: [{ path: 'SKILL.md', content: Buffer.from('one').toString('base64') }] }],
+            plugins: [],
+        };
+        pluginSnapshot.mockResolvedValue(snapshot);
+        const link = await chats.start(groupId, { content: 'Fix it' });
+        await settle(link.sandboxId);
+        expect(pluginSnapshot).toHaveBeenCalledWith(groupId);
+        const forwarded = await sandboxPlugins(path.join(tmp, 'remote'), link.workspaceId);
+        expect(fs.readFileSync(path.join(forwarded!.globalSkillsDir, 'one', 'SKILL.md'), 'utf8')).toBe('one');
+    });
 
     it.each(['url', 'devtunnel'] as const)('propagates compaction settings through a %s host', async kind => {
         remoteKind = kind;

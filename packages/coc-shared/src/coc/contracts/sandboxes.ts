@@ -65,6 +65,26 @@ export interface CreateSandboxRequest {
      * for the sandbox's chats. Kept in the sandbox's data folder.
      */
     projectExtensions?: SandboxProjectExtensions;
+    /** The requesting project's enabled plugins and Global skills for a remote sandbox. */
+    pluginSnapshot?: SandboxPluginSnapshot;
+}
+
+export interface SandboxPluginFile {
+    path: string;
+    content: string;
+    executable?: boolean;
+}
+
+export interface SandboxPluginSnapshot {
+    globalEnabled: boolean;
+    globalDisabledSkills: string[];
+    globalSkills: Array<{ name: string; files: SandboxPluginFile[] }>;
+    plugins: Array<{
+        id: string;
+        source:
+            | { kind: 'github'; host: string; owner: string; repo: string; sha: string; path?: string }
+            | { kind: 'files'; files: SandboxPluginFile[] };
+    }>;
 }
 
 /** What a project adds to, or turns off for, a sandbox's chats. */

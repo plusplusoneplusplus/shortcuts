@@ -360,6 +360,27 @@ export declare class NativeClaudeTurn {
   addContextUsage(contextJson: string): void
 }
 
+export declare class NativeCocToolBridge {
+  /**
+   * `heartbeatMs`: SSE keep-alive interval while a tool call is pending
+   * (default 15 s).
+   */
+  constructor(heartbeatMs?: number | undefined | null)
+  /** Number of registered runtimes. */
+  get activeCount(): number
+  /** `http://127.0.0.1:<port>` while the server is listening. */
+  get endpoint(): string | null
+  /** Register a turn's tool runtime, starting the server if needed. */
+  register(host: (request: string) => Promise<string>): Promise<NativeCocToolBridgeRegistration>
+  /**
+   * Remove a registration; the last one stops the server. False when the
+   * token was not registered.
+   */
+  unregister(token: string): boolean
+  /** Drop every registration and stop the server. */
+  closeAll(): void
+}
+
 /** A Codex client on one `codex app-server` process. */
 export declare class NativeCodexClient {
   /** With `idleClose`, the process stops whenever no turn runs. */
@@ -3202,6 +3223,16 @@ export interface NativeChatRecovery {
   resume: boolean
 }
 
+/**
+ * A registration: send `token` as a bearer header to `mcpUrl` (HTTP MCP) or
+ * give `endpoint` and `token` to the stdio bridge child.
+ */
+export interface NativeCocToolBridgeRegistration {
+  token: string
+  endpoint: string
+  mcpUrl: string
+}
+
 export interface NativeConversationSearchFilter {
   workspaceId?: string
   statuses?: Array<string>
@@ -3477,9 +3508,22 @@ export interface NativeSandboxAdmission {
   index?: number
 }
 
+export interface NativeSandboxParsedRepoUrl {
+  url: string
+  host: string
+  segments: Array<string>
+  name: string
+}
+
 export interface NativeSandboxRepoLimit {
   target: string
   limit: number
+}
+
+export interface NativeSandboxRepoUrlParse {
+  ok: boolean
+  value?: NativeSandboxParsedRepoUrl
+  error?: string
 }
 
 export interface NativeSandboxWorktree {
@@ -4553,6 +4597,8 @@ export declare function sandboxFitsDisk(free: number, held: number, bytes: numbe
 export declare function sandboxLifecycleRoute(operation: string, status: string, rootExists: boolean): string
 
 export declare function sandboxListClones(root: string): Promise<string[]>
+
+export declare function sandboxParseRepoUrl(input: string): NativeSandboxRepoUrlParse
 
 export declare function sandboxParseWorktrees(output: string): Array<NativeSandboxWorktree>
 

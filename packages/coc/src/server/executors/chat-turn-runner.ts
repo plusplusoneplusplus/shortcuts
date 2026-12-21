@@ -145,6 +145,8 @@ export interface ChatTurnSendOptionsInput {
         modelId?: string;
         reasoningEffort?: ReasoningEffort;
         contextTier?: 'default' | 'long_context';
+        /** The model is the per-repo default (see `ChatTurnPolicy.modelIsDefault`). */
+        modelIsDefault?: boolean;
     };
     workingDirectory: string | undefined;
     /** Writable repo-group member roots, when the workspace is a group. */
@@ -243,6 +245,7 @@ export function buildChatTurnSendOptions(input: ChatTurnSendOptionsInput): SendM
         prompt: input.prompt,
         mode: input.agentMode,
         ...(input.policy.modelId ? { model: input.policy.modelId } : {}),
+        ...(input.policy.modelId && input.policy.modelIsDefault ? { modelIsDefault: true } : {}),
         ...(input.policy.reasoningEffort ? { reasoningEffort: input.policy.reasoningEffort } : {}),
         ...(input.policy.contextTier ? { contextTier: input.policy.contextTier } : {}),
         infiniteSessions: {

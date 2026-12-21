@@ -221,6 +221,11 @@ describe('buildChatTurnSendOptions', () => {
         expect(full.model).toBe('gpt-5');
         expect(full.reasoningEffort).toBe('high');
         expect(full.contextTier).toBe('long_context');
+        expect('modelIsDefault' in full).toBe(false);
+
+        const fromDefault = buildChatTurnSendOptions(sendInput({ policy: { modelId: 'gpt-5', modelIsDefault: true } }));
+        expect(fromDefault.modelIsDefault).toBe(true);
+        expect('modelIsDefault' in buildChatTurnSendOptions(sendInput({ policy: { modelIsDefault: true } }))).toBe(false);
     });
 
     it('passes a native background-compaction threshold only when given', () => {

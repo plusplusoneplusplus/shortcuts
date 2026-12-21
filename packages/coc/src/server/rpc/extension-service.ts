@@ -29,6 +29,7 @@ import type { McpOauthOps } from '../mcp-oauth/mcp-oauth-ops';
 import { getPromptExtension, listPromptExtensions } from './prompt-extensions';
 import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-ops';
 import { createProviderExtensions, type ProviderExtensionDeps } from './provider-extensions';
+import { sandboxPlugins, type PreparedSandboxPlugins } from '../sandboxes/sandbox-plugins';
 
 export interface ExtensionServiceDeps {
     dataDir: string;
@@ -107,16 +108,32 @@ export function pluginExtension(p: InstalledPlugin, e: Enablement, projectId: st
     });
 }
 
-function globalSkillsExtension(e: Enablement, projectId: string, chatId: string): Extension {
-    const global = e.global?.[GLOBAL_SKILLS_PLUGIN_ID];
+function globalSkillsExtension(e: Enablement, projectId: string, chatId: string, forwardedGlobal?: boolean): Extension {
+    const global = forwardedGlobal ?? e.global?.[GLOBAL_SKILLS_PLUGIN_ID];
     const project = projectId ? e.projects?.[projectId]?.[GLOBAL_SKILLS_PLUGIN_ID] : undefined;
     const chat = chatId ? e.chats?.[chatId]?.[GLOBAL_SKILLS_PLUGIN_ID] : undefined;
     return create(ExtensionSchema, {
         id: pluginExtensionId(GLOBAL_SKILLS_PLUGIN_ID), kind: ExtensionKind.PLUGIN, name: 'Global',
         marketplace: 'CoC', description: 'Global and bundled skills',
         installed: true, supported: true, providers: ['claude', 'copilot', 'codex'],
-        enabled: chat ?? project ?? global ?? true,
+        enabled: forwardedGlobal === false ? false : chat ?? project ?? global ?? true,
         globalSetting: setting(global), projectSetting: setting(project), chatSetting: setting(chat),
+    });
+}
+
+function forwardedPluginExtension(plugin: PreparedSandboxPlugins['plugins'][number], e: Enablement, projectId: string, chatId: string): Extension {
+    const project = projectId ? e.projects?.[projectId]?.[plugin.id] : undefined;
+    const chat = chatId ? e.chats?.[chatId]?.[plugin.id] : undefined;
+    const [name, marketplace] = plugin.id.split('@');
+    const c = plugin.manifest.components;
+    return create(ExtensionSchema, {
+        id: pluginExtensionId(plugin.id), kind: ExtensionKind.PLUGIN, name, marketplace,
+        description: plugin.manifest.description ?? '', version: plugin.manifest.version ?? '',
+        installed: true, supported: true, providers: [...plugin.manifest.providers],
+        enabled: chat ?? project ?? true, globalSetting: ExtensionSetting.ON,
+        projectSetting: setting(project), chatSetting: setting(chat),
+        skills: c.skills, commands: c.commands, agents: c.agents, mcpServers: c.mcpServers,
+        hooks: c.hooks, lspServers: c.lspServers, programs: c.bin,
     });
 }
 
@@ -162,8 +179,14 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
         }
     };
     const pluginView = async (s: PluginStore, id: string, projectId: string, chatId: string) => {
+        const forwarded = await sandboxPlugins(deps.dataDir, projectId);
         if (id === GLOBAL_SKILLS_PLUGIN_ID && deps.isUnifiedSkillsEnabled?.()) {
-            return globalSkillsExtension(await s.enablement(), projectId, chatId);
+            return globalSkillsExtension(await s.enablement(), projectId, chatId, forwarded?.globalEnabled);
+        }
+        if (forwarded) {
+            const plugin = forwarded.plugins.find(p => p.id === id);
+            if (!plugin) throw new ConnectError(`plugin ${id} not found`, Code.NotFound);
+            return forwardedPluginExtension(plugin, await s.enablement(), projectId, chatId);
         }
         const plugin = (await s.list()).find(p => p.id === id);
         if (!plugin) {throw new ConnectError(`plugin ${id} not found`, Code.NotFound);}
@@ -182,11 +205,16 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
             const extensions: Extension[] = [];
             if (kinds.includes(ExtensionKind.PLUGIN)) {
                 const enablement = await s.enablement();
+                const forwarded = await sandboxPlugins(deps.dataDir, req.projectId);
                 if (deps.isUnifiedSkillsEnabled?.()) {
-                    extensions.push(globalSkillsExtension(enablement, req.projectId, req.chatId));
+                    extensions.push(globalSkillsExtension(enablement, req.projectId, req.chatId, forwarded?.globalEnabled));
                 }
-                extensions.push(...(await s.list()).map(p => pluginExtension(p, enablement, req.projectId, req.chatId)));
-                if (req.available) {extensions.push(...(await s.browse()).filter(e => !e.installed).map(catalogExtension));}
+                if (forwarded) {
+                    extensions.push(...forwarded.plugins.map(p => forwardedPluginExtension(p, enablement, req.projectId, req.chatId)));
+                } else {
+                    extensions.push(...(await s.list()).map(p => pluginExtension(p, enablement, req.projectId, req.chatId)));
+                    if (req.available) {extensions.push(...(await s.browse()).filter(e => !e.installed).map(catalogExtension));}
+                }
             }
             if (kinds.includes(ExtensionKind.MARKETPLACE)) {extensions.push(...(await s.listMarketplaces()).map(marketplaceExtension));}
             return { extensions, autoUpdate: (await s.settings()).autoUpdate };
@@ -242,10 +270,21 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
                 await s.setMarketplaceAutoUpdate(key, fromSetting(x.autoUpdate));
                 return { extension: await marketplaceView(s, key) };
             }
+            const forwarded = await sandboxPlugins(deps.dataDir, req.projectId);
+            if (forwarded) {
+                if (paths.includes('global_setting')) throw new ConnectError('A remote sandbox cannot change the origin global setting', Code.FailedPrecondition);
+                if (key !== GLOBAL_SKILLS_PLUGIN_ID && !forwarded.plugins.some(plugin => plugin.id === key)) {
+                    throw new ConnectError(`plugin ${key} not found`, Code.NotFound);
+                }
+                if (key === GLOBAL_SKILLS_PLUGIN_ID && !forwarded.globalEnabled
+                    && paths.some(path => (path === 'project_setting' ? x.projectSetting : x.chatSetting) === ExtensionSetting.ON)) {
+                    throw new ConnectError('Global skills were disabled by the origin', Code.FailedPrecondition);
+                }
+            }
             for (const path of paths) {
                 const scope = PLUGIN_PATHS[path];
                 const value = scope === 'global' ? x.globalSetting : scope === 'project' ? x.projectSetting : x.chatSetting;
-                await s.setEnabled(key, scope, fromSetting(value), scope === 'project' ? req.projectId : scope === 'chat' ? req.chatId : undefined);
+                await s.setEnabled(key, scope, fromSetting(value), scope === 'project' ? req.projectId : scope === 'chat' ? req.chatId : undefined, !!forwarded);
             }
             return { extension: await pluginView(s, key, req.projectId, req.chatId) };
         }),
