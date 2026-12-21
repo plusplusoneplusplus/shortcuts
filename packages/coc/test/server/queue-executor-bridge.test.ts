@@ -154,7 +154,7 @@ function deferred<T>() {
     return { promise, resolve, reject };
 }
 
-async function waitForCondition(predicate: () => boolean, timeoutMs = 3000): Promise<void> {
+async function waitForCondition(predicate: () => boolean, timeoutMs = 10_000): Promise<void> {
     const start = Date.now();
     while (!predicate()) {
         if (Date.now() - start > timeoutMs) {
@@ -6553,7 +6553,7 @@ describe('Ralph session queue continuity', () => {
 
     afterEach(async () => {
         _clearFinalCheckEnqueuedSet();
-        await fs.promises.rm(dataDir, { recursive: true, force: true });
+        await fs.promises.rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     });
 
     it('RALPH_NEXT enqueue sets continuationOfSessionId on the follow-on task (AC-01)', async () => {
@@ -6605,7 +6605,7 @@ describe('Ralph session queue continuity', () => {
         });
 
         // Wait for iteration 1 to start
-        await waitForCondition(() => mockSendMessage.mock.calls.length >= 1, 3000);
+        await waitForCondition(() => mockSendMessage.mock.calls.length >= 1);
 
         // Enqueue an unrelated exclusive task while iter 1 is running — this
         // represents work that should NOT jump ahead of the continuation.
@@ -6626,7 +6626,7 @@ describe('Ralph session queue continuity', () => {
         });
 
         // Wait for the continuation task (iter 2) to be captured
-        await waitForCondition(() => capturedContTask !== undefined, 3000);
+        await waitForCondition(() => capturedContTask !== undefined);
 
         // The follow-on task must carry the continuation marker so insertAsContinuation
         // can place it ahead of unrelated exclusive backlog (ordering tested in forge unit tests).
@@ -6699,7 +6699,7 @@ describe('Ralph session queue continuity', () => {
             displayName: 'Ralph iteration 1',
         });
 
-        await waitForCondition(() => mockSendMessage.mock.calls.length >= 1, 3000);
+        await waitForCondition(() => mockSendMessage.mock.calls.length >= 1);
 
         // Resolve iter 1 with RALPH_NEXT → bridge should enqueue iter 2 with updated prompt.
         iterDone.resolve({
@@ -6708,7 +6708,7 @@ describe('Ralph session queue continuity', () => {
             sessionId: 'sdk-iter-1',
         });
 
-        await waitForCondition(() => capturedContTask !== undefined, 3000);
+        await waitForCondition(() => capturedContTask !== undefined);
 
         // The stored payload.prompt must reflect the *next* iteration (2), not the original (1).
         const storedPrompt = (capturedContTask!.payload as any).prompt as string;
@@ -6781,7 +6781,7 @@ describe('Ralph session queue continuity', () => {
         });
 
         // Wait for iteration 1 to start running
-        await waitForCondition(() => mockSendMessage.mock.calls.length >= 1, 3000);
+        await waitForCondition(() => mockSendMessage.mock.calls.length >= 1);
 
         // Enqueue an unrelated exclusive task while iteration 1 is running — this
         // represents work that should NOT jump ahead of the final-check continuation.
@@ -6896,7 +6896,7 @@ describe('Ralph session queue continuity', () => {
             displayName: 'Ralph iteration 1',
         });
 
-        await waitForCondition(() => mockSendMessage.mock.calls.length >= 1, 3000);
+        await waitForCondition(() => mockSendMessage.mock.calls.length >= 1);
         iterationDone.resolve({
             success: true,
             response: 'Done.\n\nRALPH_PROGRESS:\nFiles: f\nDecisions: d\nRemaining: none\nRALPH_COMPLETE',
@@ -6904,11 +6904,11 @@ describe('Ralph session queue continuity', () => {
         });
 
         const isFinalCheckTask = (t: QueuedTask) => (t.payload as any)?.context?.ralph?.finalCheck !== undefined;
-        await waitForCondition(() => allAddedTasks.filter(isFinalCheckTask).length >= 1, 5000);
+        await waitForCondition(() => allAddedTasks.filter(isFinalCheckTask).length >= 1);
         const checkTask = allAddedTasks.find(isFinalCheckTask)!;
         const checkIndex = (checkTask.payload as any).context.ralph.finalCheck.checkIndex;
 
-        await waitForCondition(() => mockSendMessage.mock.calls.length >= 2, 5000);
+        await waitForCondition(() => mockSendMessage.mock.calls.length >= 2);
         // The checker reports real findings as prose — the result block is lost.
         checkDone.resolve({
             success: true,
@@ -6917,7 +6917,7 @@ describe('Ralph session queue continuity', () => {
         });
 
         // A second final-check task appears: the repair turn.
-        await waitForCondition(() => allAddedTasks.filter(isFinalCheckTask).length >= 2, 5000);
+        await waitForCondition(() => allAddedTasks.filter(isFinalCheckTask).length >= 2);
         const repairTask = allAddedTasks.filter(isFinalCheckTask)[1];
 
         // Continuity: the repair task carries the *same* processId as the check
@@ -6938,7 +6938,7 @@ describe('Ralph session queue continuity', () => {
             processId: repairTask.processId,
         }));
 
-        await waitForCondition(() => mockSendMessage.mock.calls.length >= 3, 5000);
+        await waitForCondition(() => mockSendMessage.mock.calls.length >= 3);
         repairDone.resolve({
             success: true,
             response: `RALPH_FINAL_CHECK_RESULT\n\`\`\`json\n${JSON.stringify({

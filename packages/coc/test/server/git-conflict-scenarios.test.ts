@@ -59,6 +59,17 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
         ...actual,
         execGit: (...args: any[]) => mockForgeExecGit(...args),
         execGitAsync: (...args: any[]) => Promise.resolve(mockForgeExecGit(...args)),
+        GitRangeService: vi.fn().mockImplementation(function () { return ({
+            getCurrentBranch: vi.fn().mockResolvedValue('main'),
+            detectCommitRange: vi.fn(),
+        }); }),
+    };
+});
+
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    return {
+        ...actual,
         BranchService: vi.fn().mockImplementation(function () { return ({
             getBranchStatus: vi.fn(async (...args: any[]) => mockGetBranchStatus(...args)),
             hasUncommittedChanges: vi.fn(async (...args: any[]) => mockHasUncommittedChanges(...args)),
@@ -84,10 +95,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
             push: mockPush,
             pull: mockPull,
             fetch: mockFetch,
-        }); }),
-        GitRangeService: vi.fn().mockImplementation(function () { return ({
-            getCurrentBranch: vi.fn().mockResolvedValue('main'),
-            detectCommitRange: vi.fn(),
         }); }),
     };
 });

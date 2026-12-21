@@ -137,7 +137,7 @@ export function useHoverPopover<T extends HTMLElement = HTMLSpanElement>(): Hove
 /** Handlers a summary span passes down to its portaled popover component. */
 export interface HoverPopoverAnchorProps {
     anchorRef: React.RefObject<HTMLSpanElement | null>;
-    popoverRef: React.RefObject<HTMLDivElement | null>;
+    popoverRef: React.RefObject<HTMLDivElement>;
     onMouseEnter: () => void;
     onMouseLeave: () => void;
 }

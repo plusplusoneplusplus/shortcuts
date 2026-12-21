@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 
 /**
  * ModePillSelector — rectangular segmented control for picking the chat mode.
@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 import { cn } from '../../ui/cn';
 import { DEFAULT_CHAT_MODES, MODE_TOOLTIPS, WORKFLOW_REGISTRY, getVisibleChatModes } from '../../repos/modeConfig';
 import type { ChatMode, VisibleChatModeOptions } from '../../repos/modeConfig';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 export interface ModePillOption {
     /** Mode value. Must be one of the registered ChatMode strings. */
@@ -79,16 +80,7 @@ export function ModePillSelector({
     const workflowTriggerDotClass = activeWorkflowOption?.dotClass ?? 'bg-purple-500';
     const hasWorkflowOptions = workflowOptions.length > 0;
 
-    useEffect(() => {
-        if (!workflowOpen) return;
-        const handleMouseDown = (e: MouseEvent) => {
-            if (workflowRef.current && !workflowRef.current.contains(e.target as Node)) {
-                setWorkflowOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', handleMouseDown);
-        return () => document.removeEventListener('mousedown', handleMouseDown);
-    }, [workflowOpen]);
+    useDismiss(workflowOpen, [workflowRef], () => setWorkflowOpen(false));
 
     function handleChange(nextValue: ChatMode) {
         setWorkflowOpen(false);

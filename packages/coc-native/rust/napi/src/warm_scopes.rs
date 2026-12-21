@@ -4,16 +4,14 @@
 //! and one `setTimeout` to `nextDeadline()` (with `Date.now()`, so fake timers
 //! in tests still drive it); every decision comes from here.
 
-use coc_native_core::warm_scopes::{
-    AcquirePath, PrewarmAction, ReleaseAction, StatusChange, WarmScopes,
-};
+use coc_native_core::warm_scopes::{AcquirePath, ReleaseAction, StatusChange, WarmScopes};
 use napi_derive::napi;
 
 /// A key's status changed to `status`.
 #[napi(object)]
 pub struct WarmStatusChange {
     pub key: String,
-    #[napi(ts_type = "'cold' | 'warming' | 'warm' | 'active'")]
+    #[napi(ts_type = "'cold' | 'warm' | 'active'")]
     pub status: String,
 }
 
@@ -36,25 +34,6 @@ pub struct WarmRelease {
     /// `evict`: tear the key down now.
     #[napi(ts_type = "'none' | 'park' | 'evict'")]
     pub action: String,
-    pub changes: Vec<WarmStatusChange>,
-}
-
-/// What a prewarm asks for.
-#[napi(object)]
-pub struct WarmPrewarm {
-    pub generation: f64,
-    /// `skip`, `await` (the start in flight) or `start` (start one now and
-    /// report `prewarmed` or `prewarmFailed`).
-    #[napi(ts_type = "'skip' | 'await' | 'start'")]
-    pub action: String,
-    pub changes: Vec<WarmStatusChange>,
-}
-
-/// A prewarm's start finished.
-#[napi(object)]
-pub struct WarmPrewarmed {
-    /// The key was evicted meanwhile: stop the new client.
-    pub stale: bool,
     pub changes: Vec<WarmStatusChange>,
 }
 
@@ -150,35 +129,6 @@ impl NativeWarmScopes {
         WarmRelease { action: action.to_owned(), changes: changes(list) }
     }
 
-    /// Start a client ahead of the next turn.
-    #[napi]
-    pub fn prewarm(&mut self, key: String, pin: bool, now: f64) -> WarmPrewarm {
-        let (generation, action, list) = self.inner.prewarm(&key, pin, now);
-        let action = match action {
-            PrewarmAction::Skip => "skip",
-            PrewarmAction::Await => "await",
-            PrewarmAction::Start => "start",
-        };
-        WarmPrewarm {
-            generation: generation as f64,
-            action: action.to_owned(),
-            changes: changes(list),
-        }
-    }
-
-    /// A prewarm's start succeeded.
-    #[napi]
-    pub fn prewarmed(&mut self, key: String, generation_id: f64, now: f64) -> WarmPrewarmed {
-        let (stale, list) = self.inner.prewarmed(&key, generation(generation_id), now);
-        WarmPrewarmed { stale, changes: changes(list) }
-    }
-
-    /// A prewarm's start failed.
-    #[napi]
-    pub fn prewarm_failed(&mut self, key: String, generation_id: f64) -> Vec<WarmStatusChange> {
-        changes(self.inner.prewarm_failed(&key, generation(generation_id)))
-    }
-
     /// Drop the key.
     #[napi]
     pub fn evict(&mut self, key: String) -> WarmEviction {
@@ -198,7 +148,7 @@ impl NativeWarmScopes {
         self.inner.take_due(now)
     }
 
-    #[napi(ts_return_type = "'cold' | 'warming' | 'warm' | 'active'")]
+    #[napi(ts_return_type = "'cold' | 'warm' | 'active'")]
     pub fn status(&self, key: String) -> &'static str {
         self.inner.status(&key).as_str()
     }

@@ -12,7 +12,6 @@ import {
     getModePillOption,
 } from '../../../src/react/features/chat/ModePillSelector';
 
-const SENTINEL_MODE_PILL_OPTION = getModePillOption('sentinel');
 
 describe('ModePillSelector', () => {
     it('renders one button per option using the default mode set', () => {
@@ -214,7 +213,7 @@ describe('ModePillSelector', () => {
         render(
             <ModePillSelector
                 options={DEFAULT_MODE_PILL_OPTIONS}
-                workflowOptions={[RALPH_MODE_PILL_OPTION, SENTINEL_MODE_PILL_OPTION]}
+                workflowOptions={[RALPH_MODE_PILL_OPTION]}
                 value="ask"
                 onChange={() => {}}
             />,
@@ -225,26 +224,25 @@ describe('ModePillSelector', () => {
         expect(group.contains(workflowTrigger)).toBe(true);
         expect(workflowTrigger.textContent?.trim()).toBe('Workflow');
         expect(screen.queryByTestId('mode-pill-ralph')).toBeNull();
-        expect(screen.queryByTestId('mode-pill-sentinel')).toBeNull();
     });
 
     it('shows the active workflow mode label and dot on the workflow segment', () => {
         render(
             <ModePillSelector
                 options={DEFAULT_MODE_PILL_OPTIONS}
-                workflowOptions={[RALPH_MODE_PILL_OPTION, SENTINEL_MODE_PILL_OPTION]}
-                value="sentinel"
+                workflowOptions={[RALPH_MODE_PILL_OPTION]}
+                value="ralph"
                 onChange={() => {}}
             />,
         );
 
         const workflowTrigger = screen.getByTestId('workflow-mode-trigger');
         const workflowDot = workflowTrigger.querySelector('span[aria-hidden="true"]');
-        expect(workflowTrigger.textContent?.trim()).toBe('Sentinel');
+        expect(workflowTrigger.textContent?.trim()).toBe('Ralph');
         expect(workflowTrigger.getAttribute('data-active')).toBe('true');
-        expect(workflowTrigger.getAttribute('data-selected-mode')).toBe('sentinel');
+        expect(workflowTrigger.getAttribute('data-selected-mode')).toBe('ralph');
         expect(workflowTrigger.className).toContain('shadow-[inset_0_0_0_1px_#d0d0d0]');
-        expect(workflowDot?.className).toContain('bg-teal-500');
+        expect(workflowDot?.className).toContain('bg-purple-500');
     });
 
     it('opens the workflow menu and changes to the selected workflow option', () => {
@@ -252,7 +250,7 @@ describe('ModePillSelector', () => {
         render(
             <ModePillSelector
                 options={DEFAULT_MODE_PILL_OPTIONS}
-                workflowOptions={[RALPH_MODE_PILL_OPTION, SENTINEL_MODE_PILL_OPTION]}
+                workflowOptions={[RALPH_MODE_PILL_OPTION]}
                 value="ask"
                 onChange={onChange}
             />,
@@ -269,7 +267,7 @@ describe('ModePillSelector', () => {
         render(
             <ModePillSelector
                 options={DEFAULT_MODE_PILL_OPTIONS}
-                workflowOptions={[RALPH_MODE_PILL_OPTION, SENTINEL_MODE_PILL_OPTION]}
+                workflowOptions={[RALPH_MODE_PILL_OPTION]}
                 value="ask"
                 onChange={() => {}}
             />,
@@ -286,7 +284,7 @@ describe('ModePillSelector', () => {
         render(
             <ModePillSelector
                 options={DEFAULT_MODE_PILL_OPTIONS}
-                workflowOptions={[RALPH_MODE_PILL_OPTION, SENTINEL_MODE_PILL_OPTION]}
+                workflowOptions={[RALPH_MODE_PILL_OPTION]}
                 value="ask"
                 onChange={() => {}}
             />,
@@ -309,11 +307,6 @@ describe('ModePillSelector', () => {
             value: 'ralph',
             label: 'Ralph',
             dotClass: 'bg-purple-500',
-        }));
-        expect(SENTINEL_MODE_PILL_OPTION).toEqual(expect.objectContaining({
-            value: 'sentinel',
-            label: 'Sentinel',
-            dotClass: 'bg-teal-500',
         }));
     });
 });

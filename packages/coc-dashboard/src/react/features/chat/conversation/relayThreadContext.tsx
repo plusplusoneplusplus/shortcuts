@@ -35,6 +35,8 @@ export interface RelayThreadHost {
     open(thread: RelayThreadRef): boolean;
     /** The thread's questions source, when the view lists that thread. */
     questionsFor?(thread: RelayThreadRef): RelayThreadQuestions | undefined;
+    /** The current group from the view's thread listing, when it lists the thread. */
+    groupFor?(thread: RelayThreadRef): 'needsYou' | 'done' | 'working' | undefined;
 }
 
 const RelayThreadContext = createContext<RelayThreadHost | null>(null);

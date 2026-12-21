@@ -14,6 +14,7 @@ import { ServerService } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 import { isTerminalNotFound } from './terminalErrors';
 import type { TerminalSessionInfo } from './hooks/useTerminalWebSocket';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 export interface TerminalViewProps {
     workspaceId: string;
@@ -314,23 +315,7 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
     // Close the picker menu on outside click (anywhere below the toolbar) or Escape.
     // The toolbar itself — including the "+" button — counts as "inside" so those
     // clicks don't dismiss it mid-interaction.
-    useEffect(() => {
-        if (!menuOpen) return;
-        function handlePointerDown(event: MouseEvent) {
-            if (toolbarRef.current && !toolbarRef.current.contains(event.target as Node)) {
-                setMenuOpen(false);
-            }
-        }
-        function handleKeyDown(event: KeyboardEvent) {
-            if (event.key === 'Escape') setMenuOpen(false);
-        }
-        document.addEventListener('mousedown', handlePointerDown);
-        document.addEventListener('keydown', handleKeyDown);
-        return () => {
-            document.removeEventListener('mousedown', handlePointerDown);
-            document.removeEventListener('keydown', handleKeyDown);
-        };
-    }, [menuOpen]);
+    useDismiss(menuOpen, [toolbarRef], () => setMenuOpen(false));
 
     const activeTab = terminals.find(t => t.id === activeId) ?? null;
 

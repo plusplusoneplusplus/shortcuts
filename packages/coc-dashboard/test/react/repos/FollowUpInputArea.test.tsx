@@ -57,8 +57,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     isRalphEnabled: () => mockRalphEnabled.value,
     isSessionContextAttachmentsEnabled: () => mockSessionContextAttachmentsEnabled.value,
-    getPrewarmDebounceMs: () => 500,
-    getWarmClientTtlMs: () => 300000,
 }));
 
 vi.mock('../../../src/react/api/cocClient', () => ({

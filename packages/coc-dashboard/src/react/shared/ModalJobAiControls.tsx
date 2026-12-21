@@ -41,11 +41,13 @@ import { ModelCommandMenu } from '../features/chat/ModelCommandMenu';
 import { selectPickableModels, useModelCommand } from '../features/chat/hooks/useModelCommand';
 
 export type ResolvedModalJobAiSelection = ResolvedComposerAiSelection;
+/** A saved selection to start from, where routing may be an explicit `false`. */
+export type InitialModalJobAiSelection = Omit<ResolvedModalJobAiSelection, 'autoProviderRouting'> & { autoProviderRouting?: boolean };
 
 export interface UseModalJobAiSelectionOptions {
     workspaceId?: string;
     mode?: ChatModeForModel;
-    initialSelection?: ResolvedModalJobAiSelection;
+    initialSelection?: InitialModalJobAiSelection;
     /**
      * When set, overrides the locally-fetched provider list.
      * Pass this when the available providers should come from a remote target server.
@@ -99,14 +101,14 @@ function isEffortTierKey(value: unknown): value is EffortTierKey {
     return value === 'very-low' || value === 'low' || value === 'medium' || value === 'high';
 }
 
-function getInitialProvider(selection: ResolvedModalJobAiSelection | undefined): ChatProvider | undefined {
+function getInitialProvider(selection: InitialModalJobAiSelection | undefined): ChatProvider | undefined {
     if (!selection) {
         return undefined;
     }
     return selection.autoProviderRouting ? 'auto' : selection.provider;
 }
 
-function getInitialSelectionKey(selection: ResolvedModalJobAiSelection | undefined): string {
+function getInitialSelectionKey(selection: InitialModalJobAiSelection | undefined): string {
     if (!selection) {
         return '';
     }
@@ -120,7 +122,7 @@ function getInitialSelectionKey(selection: ResolvedModalJobAiSelection | undefin
 }
 
 function findMatchingEffortTier(
-    selection: ResolvedModalJobAiSelection,
+    selection: InitialModalJobAiSelection,
     tiers: ReturnType<typeof useProviderEffortTiers>['tiers'],
 ): EffortTierKey | undefined {
     if (!selection.model) {

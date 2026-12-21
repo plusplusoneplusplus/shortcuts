@@ -18,6 +18,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '../../../ui/cn';
 import type { ContentSearchResultView } from './types';
+import { useDismiss } from '../../../hooks/ui/useDismiss';
 
 export interface ContentSearchToolbarProps {
     /** False disables every button — no query means nothing to act on. */
@@ -104,14 +105,7 @@ export function ContentSearchToolbar({
 
     // A menu left hanging over the results after a click elsewhere is worse than
     // no menu; it also has to close when the whole strip goes inert.
-    useEffect(() => {
-        if (!menuOpen) return;
-        const onPointerDown = (event: MouseEvent) => {
-            if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
-        };
-        document.addEventListener('mousedown', onPointerDown);
-        return () => document.removeEventListener('mousedown', onPointerDown);
-    }, [menuOpen]);
+    useDismiss(menuOpen, [menuRef], () => setMenuOpen(false));
     useEffect(() => {
         if (!narrow || !enabled) setMenuOpen(false);
     }, [narrow, enabled]);

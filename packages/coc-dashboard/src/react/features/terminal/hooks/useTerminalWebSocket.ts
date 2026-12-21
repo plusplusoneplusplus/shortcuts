@@ -249,12 +249,9 @@ export function useTerminalWebSocket({
     const connect = useCallback((workspaceId: string, cols: number, rows: number, options?: TerminalConnectOptions) => {
         manualCloseRef.current = false;
         adoptedRef.current = false;
-        const mode = options?.mode ?? 'create';
-        if (mode === 'attach') {
-            connectParamsRef.current = { workspaceId, cols, rows, mode, sessionId: options.sessionId };
-        } else {
-            connectParamsRef.current = { workspaceId, cols, rows, mode };
-        }
+        connectParamsRef.current = options?.mode === 'attach'
+            ? { workspaceId, cols, rows, mode: 'attach', sessionId: options.sessionId }
+            : { workspaceId, cols, rows, mode: 'create' };
         doConnect();
     }, [doConnect]);
 

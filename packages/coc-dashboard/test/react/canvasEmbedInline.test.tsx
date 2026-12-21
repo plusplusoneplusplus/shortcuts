@@ -249,74 +249,53 @@ describe('inline canvas:// embed', () => {
         { type: 'kusto', content: kustoCanvas('sample').content },
     ];
 
-    it.each(canvasKinds)('defaults $type/$language closed only in Sentinel and retains choices through HTML updates', async kind => {
+    it.each(canvasKinds)('defaults $type/$language open and retains choices through HTML updates', async kind => {
         mocks.get.mockResolvedValue({ ...kustoCanvas('artifact'), ...kind });
-        const fixture = (mode: string, suffix = '') => (
-            <ChatRenderContextProvider value={{ wsId: 'ws-1', chatId: 'chat-1', conversationMode: mode }}>
+        const fixture = (suffix = '') => (
+            <ChatRenderContextProvider value={{ wsId: 'ws-1', chatId: 'chat-1' }}>
                 <KustoEmbedGroupProvider>
                     <MarkdownView html={chatMarkdownToHtml(`canvas://artifact${suffix}`, 'ws-1', { canvasEmbedEnabled: true })} />
                 </KustoEmbedGroupProvider>
             </ChatRenderContextProvider>
         );
-        const view = render(fixture('sentinel'));
+        const view = render(fixture());
         const toggleId = kind.type === 'kusto' ? 'canvas-embed-kusto-toggle' : 'canvas-embed-toggle';
         await screen.findByRole('button', { name: 'Query artifact' });
-        expect(screen.getByTestId(toggleId)).toHaveAttribute('aria-expanded', 'false');
+        await waitFor(() => expect(screen.getByTestId(toggleId)).toHaveAttribute('aria-expanded', 'true'));
+        fireEvent.click(screen.getByTestId(toggleId));
         expect(screen.getByTestId('canvas-embed-body')).not.toBeVisible();
         expect(screen.getByTestId('canvas-embed-body')).toHaveAttribute('inert');
         expect(screen.getByTestId('canvas-embed-body')).toHaveStyle({ display: 'none' });
-        fireEvent.click(screen.getByTestId(toggleId));
-        expect(screen.getByTestId('canvas-embed-body')).toBeVisible();
-        view.rerender(fixture('sentinel', '\n\nMore response text'));
-        await screen.findByRole('button', { name: 'Query artifact' });
-        expect(screen.getByTestId(toggleId)).toHaveAttribute('aria-expanded', 'true');
-        fireEvent.click(screen.getByTestId(toggleId));
-        view.rerender(fixture('sentinel', '\n\nUpdated again'));
+        view.rerender(fixture('\n\nMore response text'));
         await screen.findByRole('button', { name: 'Query artifact' });
         expect(screen.getByTestId(toggleId)).toHaveAttribute('aria-expanded', 'false');
-        view.unmount();
-        render(fixture('ask'));
+        fireEvent.click(screen.getByTestId(toggleId));
+        view.rerender(fixture('\n\nUpdated again'));
         await screen.findByRole('button', { name: 'Query artifact' });
-        await waitFor(() => expect(screen.getByTestId(toggleId)).toHaveAttribute('aria-expanded', 'true'));
+        expect(screen.getByTestId(toggleId)).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByTestId('canvas-embed-body')).toBeVisible();
     });
 
-    it('keeps every Sentinel Kusto closed as group members arrive, honoring manual expansion', async () => {
-        mocks.get.mockImplementation((req: { path: string }) => Promise.resolve(kustoCanvas(parseDocumentId(req.path)!.artifactId)));
-        const fixture = (ids: string[]) => (
-            <ChatRenderContextProvider value={{ conversationMode: 'sentinel', chatId: 'chat-1' }}>
-                <KustoEmbedGroupProvider>
-                    {ids.map(id => <CanvasEmbed key={id} workspaceId="ws-1" canvasId={id} />)}
-                </KustoEmbedGroupProvider>
-            </ChatRenderContextProvider>
-        );
-        const view = render(fixture(['k1', 'k2']));
-        await screen.findByRole('button', { name: 'Query k2' });
-        expect(screen.getAllByTestId('canvas-embed-kusto-toggle').map(el => el.getAttribute('aria-expanded'))).toEqual(['false', 'false']);
-        fireEvent.click(screen.getByRole('button', { name: 'Query k1' }));
-        view.rerender(fixture(['k1', 'k2', 'k3']));
-        await screen.findByRole('button', { name: 'Query k3' });
-        expect(screen.getAllByTestId('canvas-embed-kusto-toggle').map(el => el.getAttribute('aria-expanded'))).toEqual(['true', 'false', 'false']);
-    });
-
-    it.each(['workspace', 'chat', 'canvas', 'owner'] as const)('isolates Sentinel choices across %s routing and portal remounts', async scope => {
+    it.each(['workspace', 'chat', 'canvas', 'owner'] as const)('isolates disclosure choices across %s routing and portal remounts', async scope => {
         mocks.get.mockResolvedValue({ ...kustoCanvas('artifact'), type: 'markdown' });
         const fixture = (next: boolean) => {
             const workspaceId = scope === 'workspace' && next ? 'remote:owner:ws-1' : 'ws-1';
-            return <ChatRenderContextProvider value={{ wsId: workspaceId, chatId: scope === 'chat' && next ? 'chat-2' : 'chat-1', conversationMode: 'sentinel', conversationOwnerKey: scope === 'owner' && next ? 'https://remote.example/ws-1' : 'local/ws-1' }}>
+            return <ChatRenderContextProvider value={{ wsId: workspaceId, chatId: scope === 'chat' && next ? 'chat-2' : 'chat-1', conversationOwnerKey: scope === 'owner' && next ? 'https://remote.example/ws-1' : 'local/ws-1' }}>
                 <MarkdownView html={chatMarkdownToHtml(`canvas://${scope === 'canvas' && next ? 'other' : 'artifact'}`, workspaceId, { canvasEmbedEnabled: true })} />
             </ChatRenderContextProvider>;
         };
         const view = render(fixture(false));
         await screen.findByRole('button', { name: 'Query artifact' });
         fireEvent.click(screen.getByTestId('canvas-embed-toggle'));
+        expect(screen.getByTestId('canvas-embed-toggle')).toHaveAttribute('aria-expanded', 'false');
         view.rerender(fixture(true));
-        await waitFor(() => expect(screen.getByTestId('canvas-embed-toggle')).toHaveAttribute('aria-expanded', 'false'));
+        await waitFor(() => expect(screen.getByTestId('canvas-embed-toggle')).toHaveAttribute('aria-expanded', 'true'));
         expect(mocks.get).toHaveBeenLastCalledWith(recordRequest('ws-1', scope === 'canvas' ? 'other' : 'artifact'));
     });
 
-    it('retains separate Sentinel choices for repeated references after HTML replacement', async () => {
+    it('retains separate disclosure choices for repeated references after HTML replacement', async () => {
         mocks.get.mockResolvedValue({ ...kustoCanvas('same'), type: 'markdown' });
-        const fixture = (tail = '') => <ChatRenderContextProvider value={{ wsId: 'ws-1', chatId: 'chat-1', conversationMode: 'sentinel' }}>
+        const fixture = (tail = '') => <ChatRenderContextProvider value={{ wsId: 'ws-1', chatId: 'chat-1' }}>
             <MarkdownView html={chatMarkdownToHtml(`canvas://same\n\ncanvas://same${tail}`, 'ws-1', { canvasEmbedEnabled: true })} />
         </ChatRenderContextProvider>;
         const view = render(fixture());
@@ -324,51 +303,17 @@ describe('inline canvas:// embed', () => {
         fireEvent.click(screen.getAllByTestId('canvas-embed-toggle')[0]);
         view.rerender(fixture('\n\nMore text'));
         await waitFor(() => expect(screen.getAllByRole('button', { name: 'Query same' })).toHaveLength(2));
-        expect(screen.getAllByTestId('canvas-embed-toggle').map(el => el.getAttribute('aria-expanded'))).toEqual(['true', 'false']);
+        expect(screen.getAllByTestId('canvas-embed-toggle').map(el => el.getAttribute('aria-expanded'))).toEqual(['false', 'true']);
     });
 
-    it('starts collapsed during loading and retains a manual expand through completion and mode updates', async () => {
+    it('retains a choice made while loading through completion', async () => {
         let resolveLoad!: (canvas: Canvas) => void;
         mocks.get.mockReturnValue(new Promise(resolve => { resolveLoad = resolve; }));
-        const fixture = (conversationMode: string) => <ChatRenderContextProvider value={{ conversationMode }}>
-            <CanvasEmbed workspaceId="ws-1" canvasId="loading" />
-        </ChatRenderContextProvider>;
-        const view = render(fixture('sentinel'));
-        expect(screen.getByTestId('canvas-embed-loading')).not.toBeVisible();
+        render(<CanvasEmbed workspaceId="ws-1" canvasId="loading" />);
+        expect(screen.getByTestId('canvas-embed-loading')).toBeVisible();
         fireEvent.click(screen.getByTestId('canvas-embed-toggle'));
         await act(async () => { resolveLoad({ ...kustoCanvas('loading'), type: 'markdown' }); });
-        expect(screen.getByTestId('canvas-embed-toggle')).toHaveAttribute('aria-expanded', 'true');
-        fireEvent.click(screen.getByTestId('canvas-embed-toggle'));
-        view.rerender(fixture('ask'));
         expect(screen.getByTestId('canvas-embed-toggle')).toHaveAttribute('aria-expanded', 'false');
-    });
-
-    it('gives historical Excalidraw placeholders the Sentinel disclosure', async () => {
-        mocks.get.mockResolvedValue({ ...kustoCanvas('legacy'), type: 'excalidraw', content: SCENE });
-        render(<ChatRenderContextProvider value={{ conversationMode: 'sentinel' }}>
-            <MarkdownView html='<div class="md-excalidraw-embed" data-ws-id="ws-1" data-canvas-id="legacy"></div>' />
-        </ChatRenderContextProvider>);
-        await screen.findByRole('button', { name: 'Query legacy' });
-        expect(screen.getByTestId('canvas-embed-toggle')).toHaveAttribute('aria-expanded', 'false');
-        fireEvent.click(screen.getByTestId('canvas-embed-toggle'));
-        expect(await screen.findByTestId('mock-excalidraw')).toBeVisible();
-    });
-
-    it.each(['sentinel', 'ask'])('passes actual %s conversation mode through normal and pinned turn bodies', async conversationMode => {
-        mocks.get.mockResolvedValue({ ...kustoCanvas('artifact'), type: 'markdown' });
-        vi.stubGlobal('__DASHBOARD_CONFIG__', { canvasEnabled: true });
-        render(<ConversationArea
-            loading={false} error={null} pendingQueue={[]} isScrolledUp={false}
-            scrollRef={createRef<HTMLDivElement>()} onScrollToBottom={() => {}}
-            isPending={false} task={{ status: 'completed', displayName: 'Sentinel' }} fullTask={null}
-            onCancel={() => {}} onMoveToTop={() => {}} variant="inline" taskId="chat-1" wsId="ws-1"
-            conversationMode={conversationMode} onPinTurn={() => {}}
-            turns={[{ role: 'assistant', content: 'canvas://artifact', timestamp: '2026-01-01T00:00:00Z', turnIndex: 0, mode: 'ask', pinnedAt: '2026-01-01T00:00:00Z' }]}
-        />);
-        await waitFor(() => expect(screen.getAllByRole('button', { name: 'Query artifact', hidden: true })).toHaveLength(2));
-        for (const toggle of screen.getAllByTestId('canvas-embed-toggle')) {
-            expect(toggle).toHaveAttribute('aria-expanded', String(conversationMode !== 'sentinel'));
-        }
     });
 
     function renderGroupedKustoEmbeds() {

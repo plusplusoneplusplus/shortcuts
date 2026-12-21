@@ -8,7 +8,7 @@ import { create } from '@bufbuild/protobuf';
 import { formatResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { SandboxPullRequestState, SandboxState, SandboxThreadState, ThreadMarkSchema } from '@plusplusoneplusplus/coc-api';
 import { sandboxThread as thread, ts } from '../../../helpers/sandbox-rpc';
-import { filterRepoChats, groupThreads, panelThreads, prLabel, sandboxChatState, sandboxChildThreads, sandboxThreadState, scopeHasThreads, threadQuestionsSource, threadStatusLine, timeAgo, type ThreadItem } from '../../../../src/react/features/projects-shell/ProjectView';
+import { filterRepoChats, groupThreads, panelThreads, prLabel, relayThreadGroup, sandboxChatState, sandboxChildThreads, sandboxThreadState, scopeHasThreads, threadQuestionsSource, threadStatusLine, timeAgo, type ThreadItem } from '../../../../src/react/features/projects-shell/ProjectView';
 import { SandboxChatSchema } from '@plusplusoneplusplus/coc-api';
 import { buildChats, buildProjectSections, isMarkedResolved, isThreadResolved, itemStage, threadStage, threadState } from '../../../../src/react/features/projects-shell/projectsModel';
 
@@ -270,6 +270,16 @@ describe('panelThreads with an orchestrator', () => {
         expect(items[0].subtitle).toBe('Renamed the tab.');
     });
 
+    it('gives a sandbox thread and its chats their last output time as ISO text', () => {
+        const link = thread({
+            id: 'rc1', projectId: 'group-p', serverId: 'local', sandboxId: 's', workspaceId: 'sandbox-s', title: 'Plan perf',
+            chatId: 'p1', chatStatus: 'running', updatedAt: ts('2026-12-10T11:00:00Z'), lastOutputAt: ts('2026-12-10T11:05:00Z'),
+            sandboxChats: [{ chatId: 'p2', status: 'running', lastOutputAt: ts('2026-12-10T11:06:00Z') }],
+        });
+        expect(panelThreads([], { kind: 'project', project }, null, { sandbox: [link] }).map(i => i.lastOutputAt))
+            .toEqual(['2026-12-10T11:05:00.000Z', '2026-12-10T11:06:00.000Z']);
+    });
+
     it('lists a sandbox thread\'s artifacts and those of the other chats in its sandbox, read from the sandbox', () => {
         const link = thread({
             id: 'rc1', projectId: 'group-p', serverId: 'local', sandboxId: 's', workspaceId: 'sandbox-s', title: 'Plan perf',
@@ -494,6 +504,21 @@ describe('threadQuestionsSource', () => {
     it('reads a local sandbox thread on this server, counting its listed open questions', () => {
         expect(threadQuestionsSource(project, { threadId: 'l1' }, chats, [local, remote]))
             .toEqual({ chatId: 'p1', workspaceId: 'sandbox-1', route: 'sandbox-1', open: 1 });
+    });
+
+    describe('relayThreadGroup', () => {
+        it('uses the listed sandbox, child, and project thread states', () => {
+            const link = thread({ id: 'l1', chatId: 'p1', chatStatus: 'completed', sandboxChats: [
+                create(SandboxChatSchema, { chatId: 'child', status: 'failed' }),
+            ] });
+            expect(relayThreadGroup({ threadId: 'l1', chatId: 'p1' }, chats, [link])).toBe('done');
+            expect(relayThreadGroup({ chatId: 'p1' }, chats, [link])).toBe('done');
+            expect(relayThreadGroup({ threadId: 'l1', chatId: 'child' }, chats, [link])).toBe('needsYou');
+            expect(relayThreadGroup({ chatId: 't1' }, chats, [link])).toBe('working');
+            expect(relayThreadGroup({ chatId: 'c3' }, chats, [link])).toBe('needsYou');
+            expect(relayThreadGroup({ chatId: 'missing' }, chats, [link])).toBeUndefined();
+            expect(relayThreadGroup({ threadId: 'l1' }, chats, [thread({ id: 'l1', chatStatus: 'completed', pendingQuestions: 1 })])).toBe('needsYou');
+        });
     });
 
     it('routes a remote thread (or its child chat) to the server that hosts it', () => {

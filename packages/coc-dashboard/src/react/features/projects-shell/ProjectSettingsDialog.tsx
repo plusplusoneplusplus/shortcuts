@@ -394,7 +394,7 @@ function ModelRow({ label, sub, role, value, note, onChange }: {
     onChange: (value: ResolvedComposerAiSelection | null) => Promise<boolean>;
 }) {
     const [editing, setEditing] = useState(!!value);
-    const selection = useModalJobAiSelection({ mode: 'task', initialSelection: value });
+    const selection = useModalJobAiSelection({ mode: 'autopilot', initialSelection: value });
     const resolvedKey = JSON.stringify(selection.resolved);
     const savedKey = useRef(JSON.stringify(value ?? null));
     const onChangeRef = useRef(onChange);

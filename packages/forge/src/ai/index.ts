@@ -8,7 +8,6 @@ export {
     AIBackendType,
     AIInvocationResult,
     DEFAULT_PROMPTS,
-    InteractiveToolType,
     // Shared AI execution types (relocated from map-reduce)
     type PromptItem,
     type AIInvoker,
@@ -19,34 +18,20 @@ export {
     type JobProgress,
 } from './types';
 
-
 // AI Command Types
 export {
     AICommand,
     AICommandMode,
-    AICommandsConfig,
     DEFAULT_AI_COMMANDS,
     SerializedAICommand,
-    SerializedAIMenuConfig,
-    serializeCommand,
-    serializeCommands
+    SerializedAIMenuConfig
 } from './command-types';
 
 // Prompt Builder (Pure)
 export {
     PromptContext,
-    substitutePromptVariables,
-    buildPromptFromContext,
-    usesTemplateVariables,
-    getAvailableVariables
+    buildPromptFromContext
 } from './prompt-builder';
-
-// Program Utilities
-export {
-    checkProgramExists,
-    clearProgramExistsCache,
-    parseCopilotOutput
-} from './program-utils';
 
 // Process Types
 export {
@@ -97,32 +82,6 @@ export {
     ProcessCounts
 } from './process-types';
 
-// CLI Utilities
-export {
-    PROMPT_LENGTH_THRESHOLD,
-    PROBLEMATIC_CHARS_PATTERN,
-    COPILOT_BASE_FLAGS,
-    escapeShellArg,
-    shouldUseFileDelivery,
-    writePromptToTempFile,
-    buildCliCommand,
-    BuildCliCommandResult,
-    BuildCliCommandOptions
-} from './cli-utils';
-
 // Timeline Utilities
 export { mergeConsecutiveContentItems } from './timeline-utils';
-export { deferSteeringCuts, type SteeringCutItem } from './steering-cuts';
 
-// Turn Performance (TTFT / TPS raw metric events)
-export { TurnPerformanceEvent, TurnPerformanceStatus } from './turn-performance-types';
-export {
-    AggregateTurnPerformanceOptions,
-    TURN_PERFORMANCE_GROUP_BY_VALUES,
-    TurnPerformanceDistribution,
-    TurnPerformanceGroup,
-    TurnPerformanceGroupBy,
-    TurnPerformanceStatsResponse,
-    aggregateTurnPerformance,
-    isTurnPerformanceGroupBy,
-} from './turn-performance-stats';

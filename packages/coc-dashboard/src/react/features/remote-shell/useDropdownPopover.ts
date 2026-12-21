@@ -12,6 +12,7 @@
  * refocus), and the returned `searchRef` to the search input (for auto-focus).
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 export interface DropdownPopover {
     open: boolean;
@@ -30,29 +31,9 @@ export function useDropdownPopover(
     const [open, setOpen] = useState(false);
     const searchRef = useRef<HTMLInputElement>(null);
 
-    useEffect(() => {
-        if (!open) return;
-        const onDown = (e: MouseEvent) => {
-            // A row-level context menu is portaled to <body>, so it is "outside"
-            // the popover root even though it belongs to it. Clicking it must not
-            // close the dropdown underneath.
-            const target = e.target as Element | null;
-            if (target?.closest?.('[data-testid="context-menu"]')) return;
-            if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
-        };
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') {
-                setOpen(false);
-                triggerRef.current?.focus();
-            }
-        };
-        document.addEventListener('mousedown', onDown);
-        document.addEventListener('keydown', onKey);
-        return () => {
-            document.removeEventListener('mousedown', onDown);
-            document.removeEventListener('keydown', onKey);
-        };
-    }, [open, rootRef, triggerRef]);
+    // A row-level context menu is portaled to <body>, but belongs to the popover:
+    // a press there must not close the dropdown underneath.
+    useDismiss(open, [rootRef], () => setOpen(false), { keepOpenFor: '[data-testid="context-menu"]', returnFocusTo: triggerRef });
 
     // Focus the search field once the popover has rendered.
     useEffect(() => {

@@ -90,14 +90,12 @@ describe('direct Copilot product integration', () => {
         const prompts = requests.filter(r => r.path === '/responses').map(r => r.body.input[0].content);
         expect(prompts).toHaveLength(2); expect(prompts.some(p => p.includes('workspace A source') && p.includes('workspace B source'))).toBe(false);
     });
-    it('titles and prewarm use Luna through the default HTTP transport without an agent client', async () => {
+    it('titles use Luna through the default HTTP transport without an agent client', async () => {
         complete = (_data, res) => json(res, response('Useful Title'));
         const title = new TitleGenerationService({ store: {} as any, aiService: service });
-        await title.prewarm();
         expect(await (title as any).generateTitle('title prompt')).toBe('Useful Title');
         const inference = requests.filter(r => r.path === '/responses');
-        expect(inference).toHaveLength(2);
-        expect(inference.every(r => r.body.model === 'gpt-6-luna')).toBe(true);
+        expect(inference.map(r => r.body.model)).toEqual(['gpt-6-luna']);
         expect(service.createClient).not.toHaveBeenCalled();
     });
     it.each([undefined, 'gpt-6-luna-2099-01-01', 'gpt-5.4-mini', 'gpt-4.1'])('titles reject missing/unlisted/mismatched identity %s', async reportedModel => {

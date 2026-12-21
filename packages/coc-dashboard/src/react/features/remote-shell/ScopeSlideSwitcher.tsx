@@ -14,7 +14,7 @@
  * globally (`usePinnedScopes`), and toggled from the picker rows in
  * `WorkspaceIdentityChip`.
  */
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../contexts/AppContext';
 import { useQueue } from '../../contexts/QueueContext';
 import { useRepos } from '../../contexts/ReposContext';
@@ -35,6 +35,7 @@ import { useShellNavigation } from './useShellNavigation';
 import { useRepoHoverPrefetch } from '../../repos/useHoverPrefetch';
 import { WorkspaceCloneLabel, getWorkspaceCloneLabel } from './WorkspaceCloneLabel';
 import { WorkspaceIdentityChip } from './WorkspaceIdentityChip';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 export interface ScopeSlideSwitcherProps {
     repo?: RepoData;
@@ -106,19 +107,7 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
     };
     const [menu, setMenu] = useState<ScopeMenuState | null>(null);
     const menuRef = useRef<HTMLDivElement>(null);
-    useEffect(() => {
-        if (!menu) return;
-        const onDown = (e: MouseEvent) => {
-            if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenu(null);
-        };
-        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(null); };
-        document.addEventListener('mousedown', onDown);
-        document.addEventListener('keydown', onKey);
-        return () => {
-            document.removeEventListener('mousedown', onDown);
-            document.removeEventListener('keydown', onKey);
-        };
-    }, [menu]);
+    useDismiss(menu !== null, [menuRef], () => setMenu(null));
 
     const openScopeMenu = useCallback((
         e: { preventDefault: () => void; clientX: number; clientY: number },

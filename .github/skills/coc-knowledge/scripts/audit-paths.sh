@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Quarterly path audit for the coc-knowledge KB.
+# Path, link and size audit for the coc-knowledge KB and AGENTS.md files.
 #
 # Reference files cite source files as backticked path fragments that are relative to
 # whichever package the surrounding section is about (`features/chat/ChatListPane.tsx`,

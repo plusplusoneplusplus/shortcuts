@@ -222,7 +222,7 @@ export interface AddTaskCommentReplyRequest {
 
 export interface DocumentContext {
   surroundingLines?: string;
-  nearestHeading?: string;
+  nearestHeading?: string | null;
   allHeadings?: string[];
   filePath?: string;
 }

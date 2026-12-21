@@ -36,6 +36,7 @@ mod copilot_turn;
 mod cron;
 mod dangerous_command;
 mod devtunnel;
+mod forge_ai;
 mod forge_connectors;
 mod forge_git;
 mod forge_queue;

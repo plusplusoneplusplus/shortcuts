@@ -55,6 +55,7 @@ import type { PullRequest, PullRequestCommit, CommentThread, PullRequestCheck } 
 import { parseDiffFileList, type FileChange } from '../git/diff';
 import type { PrDetailTab } from '../../types/dashboard';
 import { popOutOpened } from '../../utils/popOutWindow';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 export interface PullRequestDetailProps {
     repoId: string;
@@ -114,14 +115,7 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
     const [moreMenuOpen, setMoreMenuOpen] = useState(false);
     const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
-    useEffect(() => {
-        if (!moreMenuOpen) return;
-        const handlePointerDown = (event: MouseEvent) => {
-            if (!moreMenuRef.current?.contains(event.target as Node)) setMoreMenuOpen(false);
-        };
-        document.addEventListener('mousedown', handlePointerDown);
-        return () => document.removeEventListener('mousedown', handlePointerDown);
-    }, [moreMenuOpen]);
+    useDismiss(moreMenuOpen, [moreMenuRef], () => setMoreMenuOpen(false));
 
     // Pop-out context for opening PR review in a separate window
     const { markPoppedOut } = useGitReviewPopOut();

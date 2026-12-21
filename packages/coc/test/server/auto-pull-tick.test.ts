@@ -12,11 +12,12 @@
  * temp dir; no git, no timers.
  */
 
+import { type RepoOperationType } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { GitChange, RepoOperationType } from '@plusplusoneplusplus/forge';
+import type { GitChange } from '@plusplusoneplusplus/forge';
 import { GitOperationRunner, type GitOperationOutcome } from '../../src/server/git/git-operation-runner';
 import { AUTO_PULL_MESSAGES, hasBlockingChanges, runAutoPullTick } from '../../src/server/git/auto-pull-tick';
 import { readAutoPullState } from '../../src/server/git/auto-pull-state';

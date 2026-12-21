@@ -21,6 +21,7 @@ import { ContextMenu } from '../tasks/comments/ContextMenu';
 import { InlineCommentPopup } from '../tasks/comments/InlineCommentPopup';
 import { CommentPopover } from '../tasks/comments/CommentPopover';
 import { ResponsiveSidebar } from '../ui/ResponsiveSidebar';
+import { isDiffComment, type AnyComment } from '../../comments/shared-comment-types';
 import type { TaskComment, TaskCommentCategory, CommentSelection } from '../../comments/task-comments-types';
 import { DASHBOARD_AI_COMMANDS } from './ai-commands';
 import { extractDocumentContext } from '../utils/document-context';
@@ -318,7 +319,7 @@ export function MarkdownReviewEditor({
         containerRef: previewRef,
         loading,
         stripFrontmatter: true,
-        viewMode,
+        viewMode: viewMode === 'source' ? 'source' : 'review',
         comments: renderComments,
     });
 
@@ -493,8 +494,8 @@ export function MarkdownReviewEditor({
         setPendingSelection(null);
     }, []);
 
-    const handleCommentClick = useCallback((comment: TaskComment) => {
-        if (!previewRef.current) return;
+    const handleCommentClick = useCallback((comment: AnyComment) => {
+        if (!previewRef.current || isDiffComment(comment)) return;
 
         const span = previewRef.current.querySelector(`[data-comment-id="${comment.id}"]`);
         if (!span) return;
@@ -909,6 +910,7 @@ export function MarkdownReviewEditor({
                             label: 'Ask AI',
                             icon: '🤖',
                             disabled: !savedSelection,
+                            onClick: () => {},
                             children: DASHBOARD_AI_COMMANDS.filter(c => !c.isCustomInput).map(cmd => ({
                                 label: `${cmd.icon ?? ''} ${cmd.label}`.trim(),
                                 onClick: () => handleAskAIFromSelection(cmd.id),
