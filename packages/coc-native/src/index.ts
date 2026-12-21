@@ -103,6 +103,13 @@ export {
     loadNativeAgentTurn,
 } from './agent-turn';
 export type { NativeAgentTurnAddon, NativeAutopilotProgress, NativeTurnTimers, TurnTimerKind } from './agent-turn';
+export {
+    CopilotCliClosedError,
+    CopilotCliConnection,
+    CopilotCliRpcError,
+    loadNativeCopilotCli,
+} from './copilot-cli';
+export type { CopilotCliEvent, CopilotCliLaunch, NativeCopilotCliAddon } from './copilot-cli';
 export { createCopilotTurn, loadNativeCopilotTurn } from './copilot-turn';
 export type { CopilotTurnOutput, NativeCopilotTurn, NativeCopilotTurnAddon } from './copilot-turn';
 export { NativeCopilotHttpClient, copilotHttpDefaultBindings, loadNativeCopilotHttp, nativeCopilotHttpStatus } from './copilot-http';

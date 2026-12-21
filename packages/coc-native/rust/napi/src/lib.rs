@@ -22,6 +22,7 @@ mod codex_client;
 mod codex_items;
 mod codex_rollout;
 mod connector;
+mod copilot_cli;
 mod copilot_http;
 mod copilot_turn;
 mod cron;
