@@ -4584,6 +4584,8 @@ export declare function sandboxAdmission(active: Array<Array<string>>, maxTotal:
 
 export declare function sandboxBaseRefError(value: string): string | null
 
+export declare function sandboxBuildWorktreeBranch(slug: string, id: string): string
+
 export declare function sandboxCloneBytes(root: string): Promise<number>
 
 export declare function sandboxCloneSlug(name: string, key: string): string
@@ -4598,6 +4600,8 @@ export declare function sandboxLifecycleRoute(operation: string, status: string,
 
 export declare function sandboxListClones(root: string): Promise<string[]>
 
+export declare function sandboxMatchesCopyPattern(relPath: string, pattern: string): boolean
+
 export declare function sandboxParseRepoUrl(input: string): NativeSandboxRepoUrlParse
 
 export declare function sandboxParseWorktrees(output: string): Array<NativeSandboxWorktree>
@@ -4607,6 +4611,8 @@ export declare function sandboxReleaseAction(status: string, parkMode: string, h
 export declare function sandboxRepoKey(host: string, segments: Array<string>): string
 
 export declare function sandboxRepoLimits(text: string): Array<NativeSandboxRepoLimit>
+
+export declare function sandboxSlugifyBranchComponent(input: string): string
 
 export declare function sandboxWorktreeHasUncommittedChanges(output: string, worktreePath: string, worktreePaths: Array<string>): boolean
 

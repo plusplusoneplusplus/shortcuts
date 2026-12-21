@@ -3,29 +3,16 @@
  * Work Item / Ralph worktrees alike.
  */
 
-import { createHash } from 'crypto';
-import { sandboxBaseRefError } from '@plusplusoneplusplus/coc-native';
+import { sandboxBaseRefError, sandboxBuildWorktreeBranch, sandboxSlugifyBranchComponent } from '@plusplusoneplusplus/coc-native';
 
-/** Max branch-slug length so branch names stay reasonable. */
-const MAX_SLUG_LENGTH = 40;
-/**
- * Turn arbitrary text into a safe Git branch path component: lowercase,
- * non-alphanumerics collapsed to `-`, trimmed, length-capped. Falls back to
- * `run` when nothing usable remains.
- */
+/** A safe Git branch path component (Rust-owned): lowercase, collapsed to `-`, capped at 40; `run` when empty. */
 export function slugifyBranchComponent(input: string | undefined): string {
-    const s = (input ?? '')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, MAX_SLUG_LENGTH)
-        .replace(/-+$/g, '');
-    return s.length > 0 ? s : 'run';
+    return sandboxSlugifyBranchComponent(input);
 }
 
 /** The dedicated branch name `coc/<slug>-<8hex>`; the hex comes from `id`, so it is stable across retries. */
 export function buildWorktreeBranch(slug: string | undefined, id: string): string {
-    return `coc/${slugifyBranchComponent(slug)}-${createHash('sha1').update(id).digest('hex').slice(0, 8)}`;
+    return sandboxBuildWorktreeBranch(slug, id);
 }
 
 /**
