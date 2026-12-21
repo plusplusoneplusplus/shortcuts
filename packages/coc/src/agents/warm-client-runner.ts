@@ -3,7 +3,7 @@
  *
  * Wraps a single turn in the acquire → run → release dance against a
  * {@link WarmClientRegistry}:
- *   1. Acquire a client for the key — reusing a parked/warming one when
+ *   1. Acquire a client for the key — reusing a parked/starting one when
  *      available (a warm hit), cold-starting otherwise (a cold miss).
  *   2. Run the turn with that client.
  *   3. Release it — parking the client on clean completion (`keepWarm: true`)
@@ -24,7 +24,6 @@
 import { WarmClientRegistry, makeWarmKey, type WarmClientFactory, type WarmClientHandle, type WarmClientRegistryOptions, type WarmStateChangeListener, type WarmStatus } from './warm-client-registry';
 import { resolvePinnedWarmMax, resolveWarmClientTtlMs } from './warm-client-config';
 import { WarmStatusBroadcaster } from './warm-status-broadcaster';
-import type { PrewarmOptions } from './sdk-service-interface';
 
 /** Outcome of a warm turn: the provider result plus whether to keep the client warm. */
 export interface WarmRunOutcome<T> {
@@ -98,9 +97,7 @@ export class WarmClientEngine {
 
     constructor(
         private readonly provider: string,
-        private readonly logger: NonNullable<WarmClientRegistryOptions['logger']> & {
-            warn(obj: unknown, msg?: string): void;
-        },
+        logger: NonNullable<WarmClientRegistryOptions['logger']>,
     ) {
         this.registry = new WarmClientRegistry({
             ttlMs: resolveWarmClientTtlMs(),
@@ -112,23 +109,6 @@ export class WarmClientEngine {
 
     run<T>(params: Omit<WarmRunParams<T>, 'registry'>): Promise<T> {
         return runWithWarmClient({ ...params, registry: this.registry });
-    }
-
-    async prewarm(
-        options: PrewarmOptions,
-        isAvailable: () => Promise<{ available: boolean }>,
-        factory: () => WarmClientFactory,
-    ): Promise<void> {
-        if (!this.registry.warmingEnabled) return;
-        if (!options.warmKey) {
-            this.logger.warn(
-                { provider: this.provider, workingDirectory: options.workingDirectory },
-                'Prewarm requested without warmKey; skipping',
-            );
-            return;
-        }
-        if (!(await isAvailable()).available) return;
-        await this.registry.prewarm(makeWarmKey(this.provider, options.warmKey), factory(), { pin: options.pinWarm === true });
     }
 
     getStatus(warmKey?: string): WarmStatus {

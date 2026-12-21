@@ -59,8 +59,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     getDefaultChatStyle: () => 'default',
     DASHBOARD_CONFIG_UPDATED_EVENT: 'dashboard-config-updated',
     isSessionContextAttachmentsEnabled: () => false,
-    getPrewarmDebounceMs: () => 500,
-    getWarmClientTtlMs: () => 300000,
 }));
 
 vi.mock('../../../../src/react/api/cocClient', () => ({
