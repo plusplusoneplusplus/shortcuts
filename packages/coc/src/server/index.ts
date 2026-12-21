@@ -401,7 +401,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Register the Claude provider unconditionally so the /api/agent-providers
     // endpoint and per-chat routing can check availability regardless of whether
     // claude.enabled was set at startup. Live config gates actual usage.
-    registerClaudeSDKService();
+    registerClaudeSDKService({ cocHome: dataDir });
 
     // Register the Freehand ACP provider unconditionally; spawning `freehand acp`
     // happens per turn, and live config gates actual usage.

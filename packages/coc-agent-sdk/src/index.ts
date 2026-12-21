@@ -120,6 +120,7 @@ export type {
     PrewarmOptions,
     RewindResult,
     CompactResult,
+    CompactSessionOptions,
 } from './sdk-service-interface';
 export { RewindUnsupportedError, isRewindUnsupportedError } from './sdk-service-interface';
 export { CompactUnsupportedError, isCompactUnsupportedError } from './sdk-service-interface';

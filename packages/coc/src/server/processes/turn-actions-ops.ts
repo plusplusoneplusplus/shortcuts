@@ -174,7 +174,7 @@ export function createTurnActions(deps: TurnActionsDeps): TurnActions {
                         throw new APIError(409, 'This turn belongs to an earlier provider session. Cross-provider rewind is not available yet.', 'CROSS_PROVIDER_REWIND_UNAVAILABLE');
                     }
                     if (!target.sdkEventId) {
-                        throw new APIError(400, 'This turn has no captured rewind anchor and cannot be rewound (legacy or pre-fork turn).', 'TURN_NOT_REWINDABLE');
+                        throw new APIError(400, 'This message has no rewind point (for example the first message of a chat, or one sent before rewind support), so it can\'t be edited in place.', 'TURN_NOT_REWINDABLE');
                     }
                     if (!activeBinding.sessionId) {throw new APIError(400, 'Conversation has no SDK session to rewind.', 'TURN_NOT_REWINDABLE');}
                     if (!store.truncateConversationTurns) {throw badRequest('Rewind not supported by this store');}

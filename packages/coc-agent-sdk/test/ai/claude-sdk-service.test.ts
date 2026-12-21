@@ -291,6 +291,13 @@ describe('registerClaudeSDKService', () => {
         const svc = registerClaudeSDKService();
         expect(svc).toBeInstanceOf(ClaudeSDKService);
     });
+
+    it('keeps pending forks under the given data dir, also after a re-register', () => {
+        const forksDir = (svc: ClaudeSDKService) => (svc as unknown as { forks: { forksDir: string } }).forks.forksDir;
+        const dataDir = path.join(os.tmpdir(), 'coc-data-dir-test');
+        expect(forksDir(registerClaudeSDKService({ cocHome: dataDir }))).toBe(path.join(dataDir, 'claude', 'forks'));
+        expect(forksDir(registerClaudeSDKService())).toBe(path.join(dataDir, 'claude', 'forks'));
+    });
 });
 
 // ============================================================================
@@ -3405,6 +3412,7 @@ describe('ClaudeSDKService session operations', () => {
 interface CompactCapture {
     prompt?: string;
     resume?: string;
+    cwd?: string;
 }
 
 /**
@@ -3426,8 +3434,11 @@ function makeCompactQuery(config: {
     /** When set, the handle exposes `getContextUsage()` returning this reply. */
     contextUsage?: object;
 }) {
-    return (queryOptions: { prompt: unknown; options?: { hooks?: any; resume?: string } }) => {
-        if (config.capture) config.capture.resume = queryOptions.options?.resume;
+    return (queryOptions: { prompt: unknown; options?: { hooks?: any; resume?: string; cwd?: string } }) => {
+        if (config.capture) {
+            config.capture.resume = queryOptions.options?.resume;
+            config.capture.cwd = queryOptions.options?.cwd;
+        }
         const postCompactHook = queryOptions.options?.hooks?.PostCompact?.[0]?.hooks?.[0];
         const handle: Record<string, unknown> = {
             async *[Symbol.asyncIterator]() {
@@ -3565,6 +3576,19 @@ describe('ClaudeSDKService.compactSession (native /compact)', () => {
 
         expect(capture.prompt).toBe('/compact focus on the auth refactor');
         expect(capture.resume).toBe('session-xyz');
+    });
+
+    it('runs /compact in the chat\'s working directory, and in none when not given', async () => {
+        const capture: CompactCapture = {};
+        queryFn.mockImplementation(
+            makeCompactQuery({ messages: compactSuccessMessages(9000, 1000), postCompactSummary: 's', capture }),
+        );
+
+        await svc.compactSession('session-xyz', undefined, { workingDirectory: '/repo/chat' });
+        expect(capture.cwd).toBe('/repo/chat');
+
+        await svc.compactSession('session-xyz');
+        expect(capture.cwd).toBeUndefined();
     });
 
     it('AC-03: issues a bare /compact when no instructions are given', async () => {

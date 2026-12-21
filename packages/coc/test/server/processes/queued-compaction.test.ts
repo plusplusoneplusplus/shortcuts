@@ -103,7 +103,7 @@ describe('queued conversation compaction admission', () => {
         for (let n = 0; n < 3; n++) await runNext();
         expect(executed).toEqual(['already-queued', 'before-1', 'before-2']);
         expect((await runNext()).id).toBe(outcome.taskId);
-        expect(compactSession).toHaveBeenCalledWith('session-before-2', 'keep decisions');
+        expect(compactSession).toHaveBeenCalledWith('session-before-2', 'keep decisions', { workingDirectory: process.cwd() });
         await runNext();
         expect(executed).toEqual(['already-queued', 'before-1', 'before-2', 'after']);
         expect((await store.getProcess(proc.id))!.pendingMessages).toEqual([]);
@@ -143,7 +143,7 @@ describe('queued conversation compaction admission', () => {
         await vi.waitFor(() => expect(compactSession).toHaveBeenCalledTimes(1));
         finish({ success: true, tokensRemoved: 20, messagesRemoved: 1 });
         expect(await repeated).toEqual(await first);
-        expect(compactSession).toHaveBeenCalledWith('session-original', 'original');
+        expect(compactSession).toHaveBeenCalledWith('session-original', 'original', { workingDirectory: process.cwd() });
         expect(queue.getQueued()).toHaveLength(0);
     });
 
@@ -161,7 +161,7 @@ describe('queued conversation compaction admission', () => {
         const outcome = await compactProcess(store as any, proc, customInstructions, bridge);
         expect(queue.getTask(outcome.taskId!)!.payload.customInstructions).toBe(customInstructions);
         await finishActive(); await runNext(); await runNext(); await runNext();
-        expect(compactSession).toHaveBeenCalledWith('session-before-2', customInstructions?.trim() ? customInstructions : undefined);
+        expect(compactSession).toHaveBeenCalledWith('session-before-2', customInstructions?.trim() ? customInstructions : undefined, { workingDirectory: process.cwd() });
     });
 
     it('cancel removes only compaction and preserves earlier turn dependencies', async () => {
@@ -306,7 +306,7 @@ describe('queued conversation compaction admission', () => {
         const blocked = compactProcess(store as any, (await store.getProcess(proc.id))!, undefined, bridge);
         await entered.promise;
         await compactProcess(otherStore as any, other);
-        expect(compactSession).toHaveBeenCalledWith('other-owner', undefined);
+        expect(compactSession).toHaveBeenCalledWith('other-owner', undefined, { workingDirectory: process.cwd() });
         finish.resolve({ success: true });
         await blocked;
     });
@@ -318,7 +318,7 @@ describe('queued conversation compaction admission', () => {
             pendingMessages: [], metadata: { type: 'chat', workspaceId: 'ws-b', mode: 'ask', provider: 'copilot' } };
         await store.addProcess(other);
         await compactProcess(store as any, other, undefined, bridge);
-        expect(compactSession).toHaveBeenCalledExactlyOnceWith('other-session', undefined);
+        expect(compactSession).toHaveBeenCalledExactlyOnceWith('other-session', undefined, { workingDirectory: process.cwd() });
         expect((await store.getProcess(other.id))!.metadata).toMatchObject({ workspaceId: 'ws-b',
             compaction: { state: 'completed' } });
         expect((await store.getProcess(other.id))!.metadata!.compaction!.customInstructions).toBeUndefined();

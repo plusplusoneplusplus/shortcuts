@@ -41,7 +41,7 @@ import type { ReasoningEffort } from '@plusplusoneplusplus/coc-shared';
 import type { ToolEvent } from './types';
 import { serializeToolResultWithImages } from '@plusplusoneplusplus/coc-native';
 import { denyAllPermissions } from './types';
-import type { ISDKService, IAvailabilityResult, IModelInfo, IInvocationResult, TransformOptions, TransformResult, RewindResult, CompactResult, PrewarmOptions } from './sdk-service-interface';
+import type { ISDKService, IAvailabilityResult, IModelInfo, IInvocationResult, TransformOptions, TransformResult, RewindResult, CompactResult, CompactSessionOptions, PrewarmOptions } from './sdk-service-interface';
 import { resolvePinnedWarmMax } from './warm-client-config';
 import { createClaudeCompactionTracker, type ClaudeStatusFrame } from './claude-compaction';
 import { CompactUnsupportedError } from './sdk-service-interface';
@@ -2738,7 +2738,7 @@ export class ClaudeSDKService implements ISDKService {
      * whose CLI does not advertise `/compact` throws {@link CompactUnsupportedError}
      * (AC-04), so the backend returns 422 and the UI shows the "unsupported" path.
      */
-    public async compactSession(sessionId: string, customInstructions?: string): Promise<CompactResult> {
+    public async compactSession(sessionId: string, customInstructions?: string, options: CompactSessionOptions = {}): Promise<CompactResult> {
         if (this.disposed) throw new Error('ClaudeSDKService has been disposed');
         // Compaction runs its own resumed `query()`; a live process on the same
         // session would keep the uncompacted history, so close it first.
@@ -2786,6 +2786,10 @@ export class ClaudeSDKService implements ISDKService {
             abortController,
             options: {
                 ...(claudeExecutable ? { pathToClaudeCodeExecutable: claudeExecutable } : {}),
+                // Run in the chat's folder, as its turns do: the CLI keys the
+                // transcript (and a pending fork's new one) by cwd and loads
+                // that folder's CLAUDE.md/AGENTS.md.
+                ...(options.workingDirectory ? { cwd: options.workingDirectory } : {}),
                 ...await this.forks.resumeOptions(sessionId),
                 hooks,
             },
@@ -2966,8 +2970,12 @@ export class ClaudeSDKService implements ISDKService {
  * level `sdkServiceRegistry`. Call this once during server startup, regardless
  * of whether `claude.enabled` is true — live config gates actual usage.
  */
-export function registerClaudeSDKService(): ClaudeSDKService {
-    const svc = new ClaudeSDKService();
+let registeredCocHome: string | undefined;
+
+export function registerClaudeSDKService(options: { cocHome?: string } = {}): ClaudeSDKService {
+    // A re-register (provider install) keeps the data dir given at startup.
+    if (options.cocHome) registeredCocHome = options.cocHome;
+    const svc = new ClaudeSDKService({ forkStore: new ClaudeForkStore({ cocHome: registeredCocHome }) });
     sdkServiceRegistry.register(CLAUDE_PROVIDER, svc);
     return svc;
 }
