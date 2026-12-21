@@ -81,7 +81,9 @@ function defined<T extends object>(value: T): T {
  * transcripts are only read.
  */
 export class ClaudeForkStore {
-    private readonly native: Bindings.NativeClaudeForkStore;
+    private nativeStore: Bindings.NativeClaudeForkStore | undefined;
+    private readonly cocHome: string;
+    private readonly configDir: string;
     /** Where pending fork records live. */
     readonly forksDir: string;
 
@@ -90,8 +92,18 @@ export class ClaudeForkStore {
         const configDir = options.claudeConfigDir
             ?? process.env['CLAUDE_CONFIG_DIR']
             ?? path.join(os.homedir(), '.claude');
+        this.cocHome = cocHome;
+        this.configDir = configDir;
         this.forksDir = path.join(cocHome, 'claude', 'forks');
-        this.native = new (loadNativeClaudeSession().NativeClaudeForkStore)(cocHome, configDir);
+    }
+
+    /**
+     * The native store, loaded on first use: the Claude service builds this
+     * at server startup, which must not need the addon before a Claude call.
+     */
+    private get native(): Bindings.NativeClaudeForkStore {
+        this.nativeStore ??= new (loadNativeClaudeSession().NativeClaudeForkStore)(this.cocHome, this.configDir);
+        return this.nativeStore;
     }
 
     /** The session's transcript in any project folder, or `undefined`. */
