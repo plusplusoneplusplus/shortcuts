@@ -1019,12 +1019,12 @@ export class SandboxService {
             const preview = FINISHED_STATUSES.has(chat.status)
                 ? await this.finalReplyPreview(chat, workspaceId)
                 : entry?.lastReplyPreview;
-            return {
+            return withRunningProgress({
                 ...chat,
                 ...(preview ? { lastReplyPreview: preview } : {}),
                 ...(entry?.liveStatus ? { liveStatus: entry.liveStatus } : {}),
                 ...(entry?.lastOutputAt ? { lastOutputAt: entry.lastOutputAt } : {}),
-            };
+            });
         }));
     }
 
@@ -1139,6 +1139,24 @@ function formatAge(ms: number): string {
     if (minutes < 60) {return `${minutes}m`;}
     const hours = Math.round(minutes / 60);
     return hours < 48 ? `${hours}h` : `${Math.round(hours / 24)}d`;
+}
+
+/**
+ * A running chat's `lastEventAt` does not move while it works, so thread lists
+ * would show a busy chat as stuck. Its activity follows its last output (tool
+ * call or streamed text), rounded down to the minute so listings change at most
+ * once a minute, and until it has a reply its preview is the live status line.
+ */
+export function withRunningProgress(chat: SandboxChat): SandboxChat {
+    if (chat.status !== 'running') {return chat;}
+    const output = Date.parse(chat.lastOutputAt ?? '');
+    const current = Date.parse(chat.activityAt ?? '');
+    const next = Number.isNaN(output) ? undefined : Math.floor(output / 60_000) * 60_000;
+    return {
+        ...chat,
+        ...(next !== undefined && (Number.isNaN(current) || next > current) ? { activityAt: new Date(next).toISOString() } : {}),
+        ...(!chat.lastReplyPreview && chat.liveStatus ? { lastReplyPreview: chat.liveStatus } : {}),
+    };
 }
 
 /** A sandbox chat as listings show it: enough for a thread row and its stage. */
