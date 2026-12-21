@@ -294,6 +294,13 @@ Batches dedupe and sort, at most 4,096 paths and 1 MiB of path bytes. Ingress ov
 - Exit message: `Codex app-server exited (exit code N): <last 500 of trimmed stderr>`, stderr kept while under 8,192 UTF-16 units. A failed spawn is `spawn <cmd> ENOENT` with `code`. `close()` is `Codex app-server closed` and kills the process tree.
 
 
+## Agent turn engine
+
+`rust/core/src/agent_turn/` holds the turn decisions every agent provider shares (layer 5 step 3): `timers` (wall-clock cap, idle window with suppression, turn-end grace), `autopilot` (stop Autopilot nudges after a continuation that made no progress) and `stream_errors` (broken stdio and disposed-connection messages). Pure state machines: the caller passes the time in ms and runs the effects. `src/agent-turn.ts` exposes them (`createTurnTimers`, `createAutopilotProgress`, `isAgentStreamDestroyed`, `isAgentConnectionDisposed`); coc-agent-sdk's `IdleWatchdog` keeps one `setTimeout` to `nextDeadline()` with `Date.now()` (so fake timers in tests still drive it), `TurnEngine`'s grace period goes through it, and the Autopilot guard and stream error guard only wire session events and process handlers.
+
+- Lengths that are zero, negative or not finite turn a timer off; the wall-clock cap arms only when the caller has a callback for it. Due timers come earliest first, ties wall-clock, idle, grace. A suppressed idle fire starts a fresh window; a real one leaves the window off until the next activity. Nothing arms or fires after `dispose()`.
+- Tests: `core/src/agent_turn/**` unit tests, `test/agent-turn.test.ts` through the addon, and coc-agent-sdk's suites through the wrappers.
+
 ### Copilot direct HTTP
 
 `rust/core/src/copilot_http/` is the direct Copilot HTTP path under coc-agent-sdk's `CopilotHttpClient` (titles, commit messages, side notes, comment drafts, `system_one`). `src/copilot-http.ts` `NativeCopilotHttpClient` wraps the napi `NativeCopilotHttp`. Rust owns the endpoint policy, model bindings (`copilotHttpDefaultBindings`), request bodies and the JSON schema subset, the shared `/models` catalog (per credential identity and model, 5 min, own 30 s deadline, cleared on 401), the request (CLI header profile, no redirects, 8 MiB body cap, status categories, safe request ids) and the strict response parser. TypeScript keeps credential reading (Copilot CLI, resolvers, env), an embedder's `endpointPolicy` (passed as `trusted`), the caller's deadline/`AbortSignal` and logging.
