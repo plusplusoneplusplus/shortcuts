@@ -1,0 +1,316 @@
+//! Process-tree cleanup for one provider CLI process.
+//!
+//! Stop must end everything a chat's CLI started (background shells, test
+//! runners, dev servers and their children) and nothing else. The CLI's own
+//! shutdown does not reliably do that: a backgrounded shell can outlive it,
+//! get reparented to init, and keep running (and holding memory) for hours.
+//!
+//! [`capture`] snapshots the root and every descendant while the root is
+//! still alive (once it exits, orphans can no longer be found by parent id).
+//! [`terminate`] later signals that set plus anything that still descends from
+//! it or shares a process group led by one of its members. It never signals
+//! the calling process, its ancestors, or its process group, and it only
+//! signals a PID whose command name still matches the snapshot, so a recycled
+//! PID that now belongs to another program is left alone.
+//!
+//! The machine is reached through [`ProcessHost`]: [`SystemHost`] lists with
+//! `ps` on POSIX and `Get-CimInstance` on Windows, signals with `kill(2)` and
+//! ends trees with `taskkill /T /F`; tests use an in-memory table.
+
+use std::collections::{HashMap, HashSet};
+use std::io;
+use std::thread;
+use std::time::Duration;
+
+use crate::child_process;
+
+/// One process as listed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProcessRow {
+    pub pid: u32,
+    pub ppid: u32,
+    /// Process group id (POSIX only).
+    pub pgid: Option<u32>,
+    /// Executable name, used to detect a recycled PID.
+    pub name: String,
+}
+
+/// A frozen set of processes that belonged to one root when captured.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Snapshot {
+    pub root_pid: u32,
+    pub members: Vec<ProcessRow>,
+}
+
+/// What [`terminate`] did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TerminateResult {
+    /// PIDs that were signalled.
+    pub signalled: Vec<u32>,
+    /// PIDs still alive after the forced kill.
+    pub survivors: Vec<u32>,
+}
+
+/// The default wait between the polite and the forced kill.
+pub const DEFAULT_GRACE: Duration = Duration::from_millis(1500);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Signal {
+    Term,
+    Kill,
+}
+
+/// The machine's process table and signals; tests supply a fake.
+pub trait ProcessHost {
+    /// Whether ending a tree is `taskkill /T /F` rather than signals.
+    fn windows(&self) -> bool;
+    /// Every process on the machine.
+    fn list(&self) -> io::Result<Vec<ProcessRow>>;
+    /// Send `signal` to one PID.
+    fn signal(&self, pid: u32, signal: Signal) -> io::Result<()>;
+    /// `taskkill /PID <pid> /T /F`. Best-effort.
+    fn taskkill(&self, pid: u32);
+    fn self_pid(&self) -> u32;
+    fn sleep(&self, duration: Duration);
+}
+
+/// Parse `ps -A -o pid=,ppid=,pgid=,stat=,comm=` output. Zombies (already
+/// dead, waiting to be reaped) are dropped: they cannot be signalled further.
+pub fn parse_ps_output(text: &str) -> Vec<ProcessRow> {
+    text.lines()
+        .filter_map(|line| {
+            let mut rest = line.trim_start();
+            let mut field = || {
+                let end = rest.find(char::is_whitespace)?;
+                let value = &rest[..end];
+                rest = rest[end..].trim_start();
+                Some(value)
+            };
+            let pid = field()?.parse().ok()?;
+            let ppid = field()?.parse().ok()?;
+            let pgid = field()?.parse().ok()?;
+            let stat = field()?;
+            let name = rest.trim();
+            if stat.starts_with('Z') || name.is_empty() {
+                return None;
+            }
+            Some(ProcessRow { pid, ppid, pgid: Some(pgid), name: name.to_owned() })
+        })
+        .collect()
+}
+
+/// Parse `pid,ppid,name` lines (quotes allowed) from the Windows listing.
+pub fn parse_windows_process_list(text: &str) -> Vec<ProcessRow> {
+    text.lines()
+        .filter_map(|line| {
+            let mut parts = line.trim().splitn(3, ',');
+            let unquote = |value: &str| value.trim_matches('"').to_owned();
+            let pid = unquote(parts.next()?).parse().ok()?;
+            let ppid = unquote(parts.next()?).parse().ok()?;
+            let name = unquote(parts.next()?);
+            Some(ProcessRow { pid, ppid, pgid: None, name })
+        })
+        .collect()
+}
+
+/// `roots` and their descendants in `rows`.
+fn descendants(rows: &[ProcessRow], roots: impl IntoIterator<Item = u32>) -> HashSet<u32> {
+    let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
+    for row in rows.iter().filter(|row| row.pid != row.ppid) {
+        children.entry(row.ppid).or_default().push(row.pid);
+    }
+    let mut seen = HashSet::new();
+    let mut stack: Vec<u32> = roots.into_iter().collect();
+    while let Some(pid) = stack.pop() {
+        if seen.insert(pid) {
+            stack.extend(children.get(&pid).into_iter().flatten().copied());
+        }
+    }
+    seen
+}
+
+/// PIDs that must never be signalled: this process and its ancestors.
+fn protected_pids(rows: &[ProcessRow], self_pid: u32) -> HashSet<u32> {
+    let by_pid: HashMap<u32, &ProcessRow> = rows.iter().map(|row| (row.pid, row)).collect();
+    let mut out: HashSet<u32> = [self_pid, 0, 1].into();
+    let mut current = by_pid.get(&self_pid);
+    while let Some(row) = current {
+        if !out.insert(row.ppid) {
+            break;
+        }
+        current = by_pid.get(&row.ppid);
+    }
+    out
+}
+
+/// Snapshot `root_pid` and its descendants. Empty when the root is gone, is
+/// this process or one of its ancestors, or the listing fails (nothing safe
+/// to kill).
+pub fn capture(root_pid: u32, host: &dyn ProcessHost) -> Snapshot {
+    let empty = Snapshot { root_pid, members: Vec::new() };
+    let Ok(rows) = host.list() else { return empty };
+    if !rows.iter().any(|row| row.pid == root_pid) {
+        return empty;
+    }
+    let guard = protected_pids(&rows, host.self_pid());
+    if guard.contains(&root_pid) {
+        return empty;
+    }
+    let tree = descendants(&rows, [root_pid]);
+    let members = rows
+        .into_iter()
+        .filter(|row| tree.contains(&row.pid) && !guard.contains(&row.pid))
+        .collect();
+    Snapshot { root_pid, members }
+}
+
+/// Live processes that still belong to the snapshot: members whose name still
+/// matches, their current descendants, and members of process groups led by a
+/// member (catches children already reparented away from the tree).
+fn live_targets(snapshot: &Snapshot, rows: &[ProcessRow], self_pid: u32) -> Vec<ProcessRow> {
+    let guard = protected_pids(rows, self_pid);
+    let self_group = rows.iter().find(|row| row.pid == self_pid).and_then(|row| row.pgid);
+    let by_pid: HashMap<u32, &ProcessRow> = rows.iter().map(|row| (row.pid, row)).collect();
+    let mut seeds: HashSet<u32> = snapshot
+        .members
+        .iter()
+        .filter(|member| by_pid.get(&member.pid).is_some_and(|row| row.name == member.name))
+        .map(|member| member.pid)
+        .collect();
+    let groups: HashSet<u32> = snapshot
+        .members
+        .iter()
+        .filter(|member| member.pgid == Some(member.pid) && member.pgid != self_group)
+        .map(|member| member.pid)
+        .collect();
+    seeds.extend(
+        rows.iter()
+            .filter(|row| row.pgid.is_some_and(|pgid| groups.contains(&pgid)))
+            .map(|row| row.pid),
+    );
+    let tree = descendants(rows, seeds);
+    rows.iter()
+        .filter(|row| tree.contains(&row.pid) && !guard.contains(&row.pid))
+        .cloned()
+        .collect()
+}
+
+/// Terminate what is left of a snapshot: SIGTERM, wait `grace`, then SIGKILL
+/// whatever survived (Windows: `taskkill /T /F` per top-most remaining
+/// member). Safe to call when the root has already exited.
+pub fn terminate(snapshot: &Snapshot, grace: Duration, host: &dyn ProcessHost) -> TerminateResult {
+    if snapshot.members.is_empty() {
+        return TerminateResult::default();
+    }
+    let self_pid = host.self_pid();
+    let mut signalled: Vec<u32> = Vec::new();
+    // Polite then forced: signals (an error means already gone or not ours),
+    // or on Windows `taskkill /T /F` from each top-most member (tree walk).
+    let end = |rows: &[ProcessRow], signal: Signal, signalled: &mut Vec<u32>| {
+        let pids: HashSet<u32> = rows.iter().map(|row| row.pid).collect();
+        for row in rows {
+            let done = if host.windows() {
+                let top = signal == Signal::Kill || !pids.contains(&row.ppid);
+                if top {
+                    host.taskkill(row.pid);
+                }
+                top
+            } else {
+                host.signal(row.pid, signal).is_ok()
+            };
+            if done && !signalled.contains(&row.pid) {
+                signalled.push(row.pid);
+            }
+        }
+    };
+
+    let Ok(first) = host.list() else { return TerminateResult::default() };
+    let targets = live_targets(snapshot, &first, self_pid);
+    if targets.is_empty() {
+        return TerminateResult::default();
+    }
+    end(&targets, Signal::Term, &mut signalled);
+
+    host.sleep(grace);
+    let Ok(after) = host.list() else {
+        return TerminateResult { signalled, survivors: Vec::new() };
+    };
+    // Includes anything spawned during the grace window.
+    let remaining = live_targets(snapshot, &after, self_pid);
+    if !remaining.is_empty() {
+        end(&remaining, Signal::Kill, &mut signalled);
+        host.sleep(grace.min(Duration::from_millis(500)));
+    }
+    let survivors = host
+        .list()
+        .map(|rows| {
+            live_targets(snapshot, &rows, self_pid).into_iter().map(|row| row.pid).collect()
+        })
+        .unwrap_or_default();
+    TerminateResult { signalled, survivors }
+}
+
+/// This machine.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SystemHost;
+
+const PS_TIMEOUT: Duration = Duration::from_secs(10);
+const WINDOWS_LIST_TIMEOUT: Duration = Duration::from_secs(20);
+
+impl ProcessHost for SystemHost {
+    fn windows(&self) -> bool {
+        cfg!(windows)
+    }
+
+    fn list(&self) -> io::Result<Vec<ProcessRow>> {
+        if cfg!(windows) {
+            let script = "Get-CimInstance Win32_Process | ForEach-Object { \"{0},{1},{2}\" -f $_.ProcessId,$_.ParentProcessId,$_.Name }";
+            let args = ["-NoProfile", "-NonInteractive", "-Command", script].map(String::from);
+            Ok(parse_windows_process_list(&child_process::output_text(
+                "powershell.exe",
+                &args,
+                WINDOWS_LIST_TIMEOUT,
+            )?))
+        } else {
+            let args = ["-A", "-o", "pid=,ppid=,pgid=,stat=,comm="].map(String::from);
+            Ok(parse_ps_output(&child_process::output_text("ps", &args, PS_TIMEOUT)?))
+        }
+    }
+
+    #[cfg(unix)]
+    fn signal(&self, pid: u32, signal: Signal) -> io::Result<()> {
+        let pid = i32::try_from(pid).map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
+        let signal = match signal {
+            Signal::Term => libc::SIGTERM,
+            Signal::Kill => libc::SIGKILL,
+        };
+        // SAFETY: `kill(2)` has no memory effects; `pid` is positive (one
+        // process, never a group or every process).
+        if pid > 0 && unsafe { libc::kill(pid, signal) } == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+
+    #[cfg(not(unix))]
+    fn signal(&self, _pid: u32, _signal: Signal) -> io::Result<()> {
+        Err(io::Error::from(io::ErrorKind::Unsupported))
+    }
+
+    fn taskkill(&self, pid: u32) {
+        let args = ["/PID".to_owned(), pid.to_string(), "/T".to_owned(), "/F".to_owned()];
+        let _ = child_process::output_text("taskkill", &args, PS_TIMEOUT);
+    }
+
+    fn self_pid(&self) -> u32 {
+        std::process::id()
+    }
+
+    fn sleep(&self, duration: Duration) {
+        thread::sleep(duration);
+    }
+}
+
+#[cfg(test)]
+mod tests;

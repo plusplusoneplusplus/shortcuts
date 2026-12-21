@@ -147,6 +147,35 @@ pub fn exit_code_and_signal(status: Option<ExitStatus>) -> (Option<i32>, Option<
     }
 }
 
+/// Run `program` with stdin and stderr closed and return its stdout as text,
+/// killing its tree (`SIGKILL`) after `timeout`. A non-zero exit is an error.
+pub fn output_text(program: &str, args: &[String], timeout: Duration) -> io::Result<String> {
+    let mut child = command(program, args, Stdio::null()).stderr(Stdio::null()).spawn()?;
+    let mut stdout = child.stdout.take().ok_or_else(|| io::Error::other("no stdout"))?;
+    let reader = thread::spawn(move || {
+        let mut text = String::new();
+        io::Read::read_to_string(&mut stdout, &mut text).map(|_| text)
+    });
+    let deadline = Instant::now() + timeout;
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            kill_tree(&mut child, SIGKILL);
+            let _ = child.wait();
+            return Err(io::Error::new(io::ErrorKind::TimedOut, format!("{program} timed out")));
+        }
+        thread::sleep(WAIT_POLL);
+    };
+    let text = reader.join().map_err(|_| io::Error::other("output reader panicked"))??;
+    if status.success() {
+        Ok(text)
+    } else {
+        Err(io::Error::other(format!("{program} exited with {status}")))
+    }
+}
+
 /// A spawned child watched by a waiter thread: [`Supervised::kill`] reaches
 /// its whole tree until the waiter reaps it, and is a no-op afterwards.
 pub struct Supervised {

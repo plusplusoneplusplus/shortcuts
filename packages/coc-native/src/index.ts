@@ -151,6 +151,8 @@ export type {
     ClaudeRewindPlan,
     NativeClaudeSessionAddon,
 } from './claude-session';
+export { captureProcessTree, loadNativeProcessTree, terminateProcessTree } from './process-tree';
+export type { NativeProcessTreeAddon, ProcessTreeRow, ProcessTreeSnapshot, ProcessTreeTermination, TerminateProcessTreeOptions } from './process-tree';
 export { createCopilotTurn, loadNativeCopilotTurn } from './copilot-turn';
 export type { CopilotTurnOutput, NativeCopilotTurn, NativeCopilotTurnAddon } from './copilot-turn';
 export { NativeCopilotHttpClient, copilotHttpDefaultBindings, loadNativeCopilotHttp, nativeCopilotHttpStatus } from './copilot-http';
