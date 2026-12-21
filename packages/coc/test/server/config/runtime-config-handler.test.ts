@@ -3,7 +3,7 @@
  * and ETag config-revision awareness.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { buildRuntimeDashboardConfig } from '../../../src/server/config/runtime-config-handler';
 import type { RuntimeConfigService } from '../../../src/config/runtime-config-service';
 import { CLIConfigSchema } from '../../../src/config/schema';
