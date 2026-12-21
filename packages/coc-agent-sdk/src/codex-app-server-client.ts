@@ -3,9 +3,11 @@
  * process (JSON-RPC over stdio) instead of a one-shot `codex exec`.
  *
  * It exposes the same `startThread` / `resumeThread` / `runStreamed` shape the
- * `@openai/codex-sdk` client has, and translates app-server notifications into
- * the SDK's exec-style events (`thread.started`, `item.*`, `turn.*`), so
- * `CodexSDKService` keeps one event mapper for both. What the app-server adds
+ * `@openai/codex-sdk` client has, and yields the SDK's exec-style events
+ * (`thread.started`, `item.*`, `turn.*`), so `CodexSDKService` keeps one event
+ * mapper for both. Which notifications belong to a turn, what each becomes,
+ * the summed usage and how the turn ends are decided in coc-native
+ * (`CodexTurnTranslator`, `rust/core/src/codex/turn.rs`). What the app-server adds
  * is {@link CodexAppServerClient.steer}: `turn/steer` injects input into the
  * running turn.
  *
@@ -26,9 +28,15 @@
  * turn orchestration on top of it.
  */
 
-import { CodexAppServerConnection, type CodexAppServerSpawnSpec } from '@plusplusoneplusplus/coc-native';
+import {
+    CodexAppServerConnection,
+    CodexTurnTranslator,
+    codexAppServerInput,
+    type CodexAppServerEvent,
+    type CodexAppServerSpawnSpec,
+} from '@plusplusoneplusplus/coc-native';
 
-export type { CodexAppServerSpawnSpec };
+export type { CodexAppServerEvent, CodexAppServerSpawnSpec };
 
 /** Thread options, in the SDK's `ThreadOptions` vocabulary. */
 export interface CodexAppServerThreadOptions {
@@ -42,45 +50,11 @@ export interface CodexAppServerThreadOptions {
 
 type CodexAppServerInput = string | Array<{ type: 'text'; text: string } | { type: 'local_image'; path: string }>;
 
-/**
- * Exec-style events, as `@openai/codex-sdk` streams them, plus
- * `agent_message.delta`: app-server's token-by-token reply text, which exec
- * never reports (it only sends the completed agent_message).
- */
-export type CodexAppServerEvent =
-    | { type: 'agent_message.delta'; item_id: string; delta: string }
-    | { type: 'thread.started'; thread_id: string }
-    | { type: 'turn.completed'; usage?: { input_tokens?: number; cached_input_tokens?: number; output_tokens?: number; reasoning_output_tokens?: number } }
-    | { type: 'turn.failed'; error?: { message?: string } }
-    | { type: 'item.started' | 'item.updated' | 'item.completed'; item: Record<string, unknown> & { id?: string; type?: string } };
-
 interface Logger {
     debug(obj: unknown, msg?: string): void;
 }
 
 const INTERRUPT_GRACE_MS = 5_000;
-
-/** Map SDK-style input onto app-server `UserInput` items. */
-export function toAppServerInput(input: CodexAppServerInput): Array<Record<string, unknown>> {
-    if (typeof input === 'string') return [{ type: 'text', text: input, text_elements: [] }];
-    return input.map(part => part.type === 'text'
-        ? { type: 'text', text: part.text, text_elements: [] }
-        : { type: 'localImage', path: part.path });
-}
-
-/** App-server items carry `kind: { type }` for file changes; the mapper reads the flat SDK `kind`. */
-function toExecItem(item: Record<string, any>): Record<string, any> {
-    if (item?.type === 'fileChange' && Array.isArray(item.changes)) {
-        return {
-            ...item,
-            changes: item.changes.map((change: any) => ({
-                ...change,
-                kind: typeof change?.kind === 'string' ? change.kind : change?.kind?.type ?? 'update',
-            })),
-        };
-    }
-    return item;
-}
 
 interface ActiveTurn {
     threadId: string;
@@ -155,7 +129,7 @@ export class CodexAppServerClient {
             await connection.request('turn/steer', {
                 threadId,
                 expectedTurnId: active.turnId,
-                input: toAppServerInput(text),
+                input: codexAppServerInput(text),
             }, 15_000);
             return true;
         } catch (error) {
@@ -272,16 +246,16 @@ export class CodexAppServerClient {
 
             const started = await connection.request<{ turn: { id: string } }>('turn/start', {
                 threadId,
-                input: toAppServerInput(input),
+                input: codexAppServerInput(input),
                 ...(options.model ? { model: options.model } : {}),
                 ...(options.modelReasoningEffort ? { effort: options.modelReasoningEffort } : {}),
             });
             turnId = started.turn.id;
             this.activeTurns.set(threadId, { threadId, turnId });
 
-            // Per-request usage; summed into the exec-style turn total.
-            const usage = { input_tokens: 0, cached_input_tokens: 0, output_tokens: 0, reasoning_output_tokens: 0 };
-            let sawUsage = false;
+            // Rust decides which notifications are this turn's, what each
+            // becomes, the summed usage and how the turn ends.
+            const translator = new CodexTurnTranslator(threadId, turnId);
             let interruptSent = false;
             let interruptDeadline = 0;
 
@@ -301,53 +275,17 @@ export class CodexAppServerClient {
                     });
                     continue;
                 }
-                const { method, params } = next;
-                if (params?.threadId !== threadId) continue;
-                if (params?.turnId !== undefined && params.turnId !== turnId) continue;
-                switch (method) {
-                    case 'item/started':
-                        yield { type: 'item.started', item: toExecItem(params.item) };
-                        break;
-                    case 'item/completed':
-                        yield { type: 'item.completed', item: toExecItem(params.item) };
-                        break;
-                    case 'item/agentMessage/delta':
-                        if (typeof params.delta === 'string' && params.delta && typeof params.itemId === 'string') {
-                            yield { type: 'agent_message.delta', item_id: params.itemId, delta: params.delta };
-                        }
-                        break;
-                    case 'turn/plan/updated': {
-                        const items = (Array.isArray(params.plan) ? params.plan : [])
-                            .map((step: any) => ({ text: String(step?.step ?? ''), completed: step?.status === 'completed' }));
-                        yield { type: 'item.updated', item: { id: `plan-${turnId}`, type: 'todo_list', items } };
-                        break;
-                    }
-                    case 'thread/tokenUsage/updated': {
-                        const last = params.tokenUsage?.last;
-                        if (last) {
-                            sawUsage = true;
-                            usage.input_tokens += last.inputTokens ?? 0;
-                            usage.cached_input_tokens += last.cachedInputTokens ?? 0;
-                            usage.output_tokens += last.outputTokens ?? 0;
-                            usage.reasoning_output_tokens += last.reasoningOutputTokens ?? 0;
-                        }
-                        break;
-                    }
-                    case 'turn/completed': {
-                        if (params.turn?.id !== turnId) break;
-                        const status = params.turn?.status;
-                        settled = true;
-                        if (status === 'failed') {
-                            yield { type: 'turn.failed', error: { message: params.turn?.error?.message ?? 'Codex turn failed' } };
-                            return;
-                        }
-                        if (status === 'interrupted' || signal?.aborted) throw new Error('Request aborted');
-                        yield { type: 'turn.completed', ...(sawUsage ? { usage } : {}) };
-                        return;
-                    }
-                    default:
-                        break;
+                const step = translator.push(next.method, next.params);
+                for (const event of step.events) yield event;
+                if (!step.end) continue;
+                settled = true;
+                if (step.end.kind === 'failed') {
+                    yield step.end.event;
+                    return;
                 }
+                if (step.end.kind === 'interrupted' || signal?.aborted) throw new Error('Request aborted');
+                yield step.end.event;
+                return;
             }
         } finally {
             offNotification();

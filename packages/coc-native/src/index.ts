@@ -66,7 +66,7 @@ export type {
     NativeAdoRateLimit,
     NativeAdoRestClientOptions,
 } from './ado';
-export { CodexAppServerConnection, loadNativeCodexAppServer, nativeCodexAppServerStatus } from './codex-app-server';
+export { CodexAppServerConnection, CodexTurnTranslator, codexAppServerInput, loadNativeCodexAppServer, nativeCodexAppServerStatus } from './codex-app-server';
 export {
     codexRolloutSize,
     loadNativeCodexRollout,
@@ -94,7 +94,9 @@ export type {
     NativeCopilotHttpOptions,
 } from './copilot-http';
 export type {
+    CodexAppServerEvent,
     CodexAppServerLogger,
+    CodexTurnStep,
     CodexAppServerSpawnSpec,
     NativeCodexAppServerAddon,
     NativeCodexAppServerWireEvent,

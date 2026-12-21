@@ -299,6 +299,18 @@ export declare class NativeCodexAppServerConnection {
   dispose(): void
 }
 
+/**
+ * One running turn: which notifications belong to it, the exec-style events
+ * they become, the summed usage and how it ended.
+ */
+export declare class NativeCodexTurn {
+  constructor(threadId: string, turnId: string)
+  /** Whether this turn's `turn/completed` arrived. */
+  get ended(): boolean
+  /** Translate one notification; `params` is its JSON text. */
+  push(method: string, params?: string | undefined | null): CodexTurnStep
+}
+
 /** A direct Copilot HTTP client with its catalog cache. */
 export declare class NativeCopilotHttp {
   /**
@@ -1350,6 +1362,12 @@ export interface CodexAppServerConnectionOptions {
   env?: Record<string, string>
 }
 
+/**
+ * SDK-style input (a string, or `text` / `local_image` parts) as app-server
+ * `UserInput` items, both as JSON text. `null` for anything else.
+ */
+export declare function codexAppServerInput(input: string): string | null
+
 /** A JSON-RPC error the app-server answered with. */
 export interface CodexAppServerWireError {
   /** `error.code` as JSON text, when present (any JSON value). */
@@ -1420,6 +1438,19 @@ export interface CodexRolloutContextUsage {
 
 /** A file's size in bytes, or `null` when it cannot be read. */
 export declare function codexRolloutSize(rolloutPath: string): Promise<number | null>
+
+/** What one notification produced. */
+export interface CodexTurnStep {
+  /** Exec-style events as JSON text, in order. */
+  events: Array<string>
+  /**
+   * Set once, by this turn's `turn/completed`: `completed`, `failed` or
+   * `interrupted`.
+   */
+  end?: string
+  /** The `turn.completed` or `turn.failed` event that goes with `end`. */
+  endEvent?: string
+}
 
 /** Index-based merge plan so host-specific fields and references stay in JS. */
 export declare function collectToolCallMergePlan(turnsJson: string): Array<ToolCallMergePlan>

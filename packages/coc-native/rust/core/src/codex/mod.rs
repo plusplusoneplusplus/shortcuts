@@ -13,12 +13,14 @@
 //!   (`Codex app-server exited (exit code 3): <stderr>`).
 //! - [`rollout`]: the thread's session rollout JSONL: context meter, model and
 //!   auto-compactions.
+//! - [`turn`]: one turn's notifications as exec-style events, sans IO.
 //!
-//! Threads, turns, steering, event translation and usage stay in TypeScript:
-//! they are provider policy over the caller's turn loop.
+//! Thread loading, turn start, steering, interrupts and the Codex service's
+//! item mapping stay in TypeScript for now.
 
 pub mod connection;
 pub mod rollout;
+pub mod turn;
 pub mod wire;
 
 pub use connection::{

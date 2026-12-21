@@ -34,12 +34,16 @@ export interface CodexAppServerLogger {
 /** The slice of the addon this capability needs. */
 export interface NativeCodexAppServerAddon {
     NativeCodexAppServerConnection: typeof Bindings.NativeCodexAppServerConnection;
+    NativeCodexTurn: typeof Bindings.NativeCodexTurn;
+    codexAppServerInput: typeof Bindings.codexAppServerInput;
 }
 
 function isCodexAppServerAddon(addon: unknown): addon is NativeCodexAppServerAddon {
     const candidate = addon as Partial<NativeCodexAppServerAddon> | null;
     return typeof candidate?.NativeCodexAppServerConnection === 'function' &&
-        typeof candidate.NativeCodexAppServerConnection.prototype?.notify === 'function';
+        typeof candidate.NativeCodexAppServerConnection.prototype?.notify === 'function' &&
+        typeof candidate.NativeCodexTurn === 'function' &&
+        typeof candidate.codexAppServerInput === 'function';
 }
 
 /** Required Codex app-server capability; a missing or stale addon is a hard error. */
@@ -206,4 +210,57 @@ export class CodexAppServerConnection {
         this.exitListeners.clear();
         this.listeners.clear();
     }
+}
+
+/** Exec-style events, as `@openai/codex-sdk` streams them, plus `agent_message.delta`. */
+export type CodexAppServerEvent =
+    | { type: 'agent_message.delta'; item_id: string; delta: string }
+    | { type: 'thread.started'; thread_id: string }
+    | { type: 'turn.completed'; usage?: { input_tokens?: number; cached_input_tokens?: number; output_tokens?: number; reasoning_output_tokens?: number } }
+    | { type: 'turn.failed'; error?: { message?: string } }
+    | { type: 'item.started' | 'item.updated' | 'item.completed'; item: Record<string, unknown> & { id?: string; type?: string } };
+
+/** What one notification produced for a {@link CodexTurnTranslator}. */
+export interface CodexTurnStep {
+    events: CodexAppServerEvent[];
+    /** Set once, by the turn's own `turn/completed`. */
+    end?: { kind: 'completed' | 'failed'; event: CodexAppServerEvent } | { kind: 'interrupted' };
+}
+
+/**
+ * One app-server turn's notifications as exec-style events, decided natively
+ * (`rust/core/src/codex/turn.rs`): which notifications belong to the turn,
+ * what each becomes, the summed token usage and how the turn ended.
+ */
+export class CodexTurnTranslator {
+    private readonly native: Bindings.NativeCodexTurn;
+
+    constructor(threadId: string, turnId: string, addon?: NativeCodexAppServerAddon) {
+        this.native = new (addon ?? loadNativeCodexAppServer()).NativeCodexTurn(threadId, turnId);
+    }
+
+    get ended(): boolean {
+        return this.native.ended;
+    }
+
+    /** Translate one notification (`params` as the connection parsed it). */
+    push(method: string, params: unknown): CodexTurnStep {
+        const step = this.native.push(method, toJson(params));
+        const events = step.events.map(event => JSON.parse(event) as CodexAppServerEvent);
+        if (step.end === 'interrupted') return { events, end: { kind: 'interrupted' } };
+        if (step.end === 'completed' || step.end === 'failed') {
+            return { events, end: { kind: step.end, event: JSON.parse(step.endEvent!) as CodexAppServerEvent } };
+        }
+        return { events };
+    }
+}
+
+/** SDK-style input (a string, or `text` / `local_image` parts) as app-server `UserInput` items. */
+export function codexAppServerInput(
+    input: string | Array<{ type: 'text'; text: string } | { type: 'local_image'; path: string }>,
+    addon?: NativeCodexAppServerAddon,
+): Array<Record<string, unknown>> {
+    const items = (addon ?? loadNativeCodexAppServer()).codexAppServerInput(JSON.stringify(input));
+    if (items === null) throw new TypeError('Codex input must be a string or an array of parts');
+    return JSON.parse(items) as Array<Record<string, unknown>>;
 }
