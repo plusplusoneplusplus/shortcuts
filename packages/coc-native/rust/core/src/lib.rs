@@ -32,6 +32,7 @@ pub mod git;
 pub mod github;
 pub mod jsonrpc_stdio;
 pub mod mcp_bridge;
+pub mod mcp_config;
 pub mod mcp_oauth;
 pub mod notes_fs;
 pub mod notes_index;

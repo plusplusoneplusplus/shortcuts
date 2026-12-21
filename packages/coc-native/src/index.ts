@@ -110,6 +110,8 @@ export type { NativeWarmScopes, NativeWarmScopesAddon, WarmStatusChange } from '
 export { createCopilotModelFallback, loadNativeCopilotRequest } from './copilot-request';
 export { loadNativeCopilotTrust } from './copilot-trust';
 export type { CopilotFolderTrust, NativeCopilotTrustAddon } from './copilot-trust';
+export { createMcpConfigCache, loadNativeMcpConfig, mergeMcpServerMaps } from './mcp-config';
+export type { McpConfigFileLoad, McpSkippedServer, NativeMcpConfigAddon, NativeMcpConfigCache } from './mcp-config';
 export type {
     CopilotMcpServerFacts,
     CopilotRequestFacts,
