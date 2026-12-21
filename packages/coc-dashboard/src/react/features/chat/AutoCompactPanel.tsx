@@ -19,16 +19,8 @@ import { chatRpc } from '../../api/chatRpc';
 interface CompactionRecord { state?: string; taskId?: string; error?: string }
 
 const RUNNING_DETAILS = 'Codex: 120s; Copilot/Claude: no overall deadline. Cancellation is queued-only.';
-const JOB_MANAGED = 'Set by this job. Edit the job to change it.';
 const PROVIDER_UNSUPPORTED = 'This provider does not support compaction.';
 const READ_ONLY = 'Read-only in this view.';
-
-/** Refrain job chats (owner-matching job metadata on an Ask/Autopilot chat) follow their job's threshold. */
-export function isJobManagedChat(metadata: { workspaceId?: unknown; mode?: unknown; sentinelScheduledJob?: unknown } | undefined): boolean {
-    const job = metadata?.sentinelScheduledJob as { jobId?: unknown; processId?: unknown; workspaceId?: unknown } | undefined;
-    return !!job && typeof job.jobId === 'string' && typeof job.processId === 'string'
-        && job.workspaceId === metadata?.workspaceId && (metadata?.mode === 'ask' || metadata?.mode === 'autopilot');
-}
 
 /** The panel's state from the Chat's auto_compact field. */
 export function autoCompactState(auto: AutoCompact | undefined): ProcessAutoCompactState {
@@ -88,8 +80,6 @@ export interface AutoCompactPanelProps {
     actionError?: string;
     configurationError?: boolean;
     actionPending?: boolean;
-    /** Refrain job chat: the job owns the setting, so the controls are read-only. */
-    jobManaged?: boolean;
     /** Read-only view or unresolved owner: no setting writes, resume or cancel. */
     readOnly?: boolean;
     /** The chat's provider cannot compact; turning on is blocked, turning off stays possible. */
@@ -107,7 +97,7 @@ export function AutoCompactPanel(props: AutoCompactPanelProps) {
     const invalid = threshold === undefined;
     const id = useId();
     const runtime = describeAutoCompact(state, status, usedTokens);
-    const locked = !!props.jobManaged || !!props.readOnly;
+    const locked = !!props.readOnly;
     const switchDisabled = locked || (!!props.providerUnsupported && !draftEnabled);
     const warning = tokenLimit === undefined ? 'Context limit unknown; this threshold may not fire before the window fills.' : undefined;
     let message: string | undefined;
@@ -118,7 +108,7 @@ export function AutoCompactPanel(props: AutoCompactPanelProps) {
     else if (props.configurationError) message = 'Stored threshold is invalid. Set a token threshold to configure this chat.';
     else if (status === 'queued' || status === 'running' || status === 'paused') message = runtime;
     else if (props.providerUnsupported) message = PROVIDER_UNSUPPORTED;
-    else if (locked) message = runtime ?? (props.readOnly ? READ_ONLY : JOB_MANAGED);
+    else if (locked) message = runtime ?? READ_ONLY;
     else if (warning) message = warning;
     else if (dirty) message = 'Unsaved. Press Enter or leave the input to retry.';
     else if (runtime) message = runtime;
@@ -184,10 +174,9 @@ interface PanelSession {
     actionPending: boolean;
 }
 
-export function useChatAutoCompact({ available, jobManaged, readOnly, providerUnsupported, processId, workspaceId, client, metadata, usedTokens, tokenLimit, onState, onCancelQueued, manualCompact }: {
+export function useChatAutoCompact({ available, readOnly, providerUnsupported, processId, workspaceId, client, metadata, usedTokens, tokenLimit, onState, onCancelQueued, manualCompact }: {
     /** A loaded chat conversation; every chat mode qualifies. */
     available: boolean;
-    jobManaged?: boolean;
     readOnly?: boolean;
     providerUnsupported?: boolean;
     processId: string | null | undefined;
@@ -201,7 +190,7 @@ export function useChatAutoCompact({ available, jobManaged, readOnly, providerUn
     onCancelQueued: () => Promise<void>;
 }): ContextAutoCompact | undefined {
     const session = useMemo<PanelSession>(() => ({ draft: null, saved: undefined, saveState: { kind: 'idle' },
-        inFlight: false, commitPending: false, actionPending: false }), [client, processId, workspaceId, available, jobManaged, readOnly]);
+        inFlight: false, commitPending: false, actionPending: false }), [client, processId, workspaceId, available, readOnly]);
     const active = useRef<PanelSession>();
     active.current = session;
     const [, render] = useState(0);
@@ -216,7 +205,7 @@ export function useChatAutoCompact({ available, jobManaged, readOnly, providerUn
     const notify = () => { if (active.current === session) render(value => value + 1); };
 
     async function save() {
-        if (active.current !== session || !available || jobManaged || readOnly || !processId) return;
+        if (active.current !== session || !available || readOnly || !processId) return;
         if (session.inFlight || session.actionPending) { session.commitPending = true; return; }
         const submitted = draft();
         // Turning off must remain possible even while the token draft is invalid.
@@ -284,7 +273,7 @@ export function useChatAutoCompact({ available, jobManaged, readOnly, providerUn
         panel: <AutoCompactPanel manualCompact={manualCompact} state={state} status={status} tokenLimit={limit} usedTokens={usage}
             draftEnabled={current.enabled} draftThreshold={current.threshold} dirty={dirty()} saveState={session.saveState}
             actionError={session.actionError} actionPending={session.actionPending} configurationError={!!metadata?.autoCompact && !state}
-            jobManaged={jobManaged} readOnly={readOnly} providerUnsupported={providerUnsupported}
+            readOnly={readOnly} providerUnsupported={providerUnsupported}
             onDraftChange={change => {
                 const prior = draft();
                 session.draft = { enabled: change.enabled ?? prior.enabled, threshold: change.threshold ?? prior.threshold };

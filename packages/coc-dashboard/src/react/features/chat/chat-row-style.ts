@@ -8,7 +8,7 @@
 import { cn } from '../../ui/cn';
 import { getProviderDotClasses, type ChatProvider } from './ProviderBadge';
 
-export type ChatRowModeKey = 'ask' | 'auto' | 'script' | 'ralph' | 'sentinel';
+export type ChatRowModeKey = 'ask' | 'auto' | 'script' | 'ralph';
 
 /** Row grid: status dot, mode pill, title, trailing time/actions. */
 export const CHAT_ROW_LAYOUT_CLASSES = cn(
@@ -40,12 +40,10 @@ export function getChatRowModeBadgeClasses(modeKey: ChatRowModeKey, isGroupChild
         !isGroupChild && modeKey === 'auto' && 'text-emerald-600 dark:text-emerald-400 border-emerald-500/70 dark:border-emerald-500/60 bg-emerald-50/60 dark:bg-emerald-500/10',
         !isGroupChild && modeKey === 'script' && 'text-[#1e1e1e] dark:text-[#dcdcdc] border-[#3c3c3c]/55 dark:border-[#9d9d9d]/45 bg-[#1e1e1e]/[0.06] dark:bg-[#dcdcdc]/[0.06]',
         !isGroupChild && modeKey === 'ralph' && 'text-purple-600 dark:text-purple-400 border-purple-500/70 dark:border-purple-500/60 bg-purple-50/60 dark:bg-purple-500/10',
-        !isGroupChild && modeKey === 'sentinel' && 'text-teal-600 dark:text-teal-400 border-teal-500/70 dark:border-teal-500/60 bg-teal-50/60 dark:bg-teal-500/10',
         isGroupChild && modeKey === 'ask' && 'text-amber-600 dark:text-amber-400 border-amber-400/30 dark:border-amber-500/25 bg-transparent',
         isGroupChild && modeKey === 'auto' && 'text-emerald-600 dark:text-emerald-400 border-emerald-500/30 dark:border-emerald-500/25 bg-transparent',
         isGroupChild && modeKey === 'script' && 'text-[#1e1e1e] dark:text-[#dcdcdc] border-[#3c3c3c]/25 dark:border-[#9d9d9d]/20 bg-transparent',
         isGroupChild && modeKey === 'ralph' && 'text-purple-600 dark:text-purple-400 border-purple-500/30 dark:border-purple-500/25 bg-transparent',
-        isGroupChild && modeKey === 'sentinel' && 'text-teal-600 dark:text-teal-400 border-teal-500/30 dark:border-teal-500/25 bg-transparent',
     );
 }
 

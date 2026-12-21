@@ -551,7 +551,7 @@ by panel scope, concrete server route, endpoint and conversation/provider bindin
 Ask requires explicit confirmation to switch that exact chat to Autopilot through
 its mode selector and supported follow-up mode override. Cancel and dismissal do
 nothing; changed targets revoke confirmation. Autopilot sends directly. Mode-locked
-workflows cannot elevate, and Sentinel retains its terminal mode.
+workflows cannot elevate.
 
 Admission uses the captured client and normal enqueue follow-up flow. Unavailable
 owners, read-only chats and empty unresolved sets disable sending; failures stay

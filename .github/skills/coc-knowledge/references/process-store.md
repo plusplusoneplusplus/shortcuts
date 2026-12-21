@@ -317,7 +317,7 @@ unauthorized links are omitted without discarding valid provenance.
   turn and the next user turn. The Rust process reader accepts schema versions 38–42.
 - **Automation attribution** — `ConversationTurn.turnSource` is JSON in `turn_source`.
   Cron, wakeup and trigger identifiers survive SQLite, JSON serialization and fork
-  copies. Sentinel wakes carry their fixed `deliveryId` on queue/pending context,
+  copies. PR repairs carry their fixed `deliveryId` on queue/pending context,
   turn source and `relayRequestId`, allowing shared message admission to reconcile
   accepted receipts even after queue history is cleared.
 - **Active provider/session binding** — `AIProcess.activeProviderSession` (`active_provider_session`,

@@ -18,7 +18,7 @@ import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './load
 import type * as Bindings from './native-bindings';
 import type { NativeAddonStatus } from './types';
 
-export type MessagingChatMode = 'ask' | 'autopilot' | 'ralph' | 'sentinel';
+export type MessagingChatMode = 'ask' | 'autopilot' | 'ralph';
 export type MessagingPlatform = 'teams' | 'whatsapp';
 
 export type MessagingCommand =
@@ -63,7 +63,7 @@ export interface MessagingHelpFormat {
     escape?: (text: string) => string;
     /** Includes this connector's platform-limited commands. */
     platform?: MessagingPlatform;
-    /** A Teams channel with a fixed repo and Sentinel does not support selection. */
+    /** A Teams channel with a fixed repo and chat does not support selection. */
     fixedTeamsChannel?: boolean;
 }
 

@@ -26,7 +26,6 @@ interface DashboardConfig {
     pullRequestsEnabled?: boolean;
     serversEnabled?: boolean;
     ralphEnabled?: boolean;
-    sentinelEnabled?: boolean;
     dangerousCommandGuardEnabled?: boolean;
     vimNavigationEnabled?: boolean;
     cronEnabled?: boolean;
@@ -375,10 +374,6 @@ export function isServersEnabled(): boolean {
 
 export function isRalphEnabled(): boolean {
     return getConfig().ralphEnabled === true;
-}
-
-export function isSentinelEnabled(): boolean {
-    return getConfig().sentinelEnabled === true;
 }
 
 export function isVimNavigationEnabled(): boolean {

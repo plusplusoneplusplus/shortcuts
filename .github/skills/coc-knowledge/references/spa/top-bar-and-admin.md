@@ -106,7 +106,7 @@ MessagingService actions; Ctrl+S there saves only the card. The IC3 workspace pi
 the selected Admin server. Saving enabled IC3 settings starts the
 [Ask launcher](../admin-config.md#ic3-own-command-configuration).
 The connection card binds the current channel to a local
-workspace and Sentinel, confirms changes, and shows unavailable owners. Its draft uses
+workspace and Ask chat, confirms changes, and shows unavailable owners. Its draft uses
 the owning Admin server and dirty guard. The registry exposes `teamsRouting.workspaceId`
 as the shared mention and reaction workspace; the dispatcher skill picker
 and save validation use that shared workspace. The Reaction delegation group uses the same responsive admin rows and page-scoped
@@ -167,9 +167,6 @@ second dock. A repo group always defers to its Workspace footer.
 
 Hash parsing stays in `dashboardRoutes.ts` (`parseAdminSubTab`,
 `parseSettingsSubTabFromHash`, `parseAdminDatabaseDeepLink`) and `adminNavigation.ts`.
-Configure includes a registry-driven Sentinel settings tab at `#admin/settings/sentinel`;
-its inventory, discovery and draft boundaries are documented in
-[Admin Config](../admin-config.md#sentinel-settings).
 Below the shell's 600px container breakpoint the sidebar collapses into
 `.ar-mobile-tab-select`; the nav buttons still exist but are hidden, so at phone width
 sections are reached with `selectOption('settings:appearance')`.

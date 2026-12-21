@@ -22,7 +22,6 @@ import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ConversationTurn, PendingMessage, ProcessStore } from '@plusplusoneplusplus/forge';
 import { emitMessageQueued, emitMessageSteering } from '../streaming/sse-handler';
 import { readActiveProviderSession, turnProviderAttribution, type ProcessBindingSource } from './active-provider-session';
-import { isLegacyPrOutcomeReview } from './legacy-sentinel-tasks';
 
 export interface IdlePendingDeliveryDeps {
     store: ProcessStore;
@@ -60,7 +59,7 @@ export function pendingSteerRefusal(message: PendingMessage, provider?: string):
     // Server-owned reviews use their receipt as the message id and never steer.
     if (message.relayRequestId !== undefined && message.relayRequestId === message.id) return 'is a server-owned review';
     const context = message.context as Record<string, unknown> | undefined;
-    if (context && (context.browserDemo || context.sentinelRemoteResultReview || isLegacyPrOutcomeReview(context))) return 'has a review context';
+    if (context?.browserDemo) return 'has a review context';
     if (provider && message.provider && message.provider !== provider) return `provider ${message.provider} differs from the running turn's ${provider}`;
     if (message.content.trim().length === 0) return 'is empty';
     return undefined;

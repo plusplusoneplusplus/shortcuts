@@ -39,7 +39,6 @@ vi.mock('../../src/react/utils/config', () => ({
     isEffortLevelsEnabled: () => false,
     isChatStyleSelectorEnabled: () => false,
     getDefaultChatStyle: () => 'default',
-    isSentinelEnabled: () => false,
     getDefaultProvider: () => 'copilot' as const,
     getActiveProvider: () => 'copilot' as const,
     isSessionContextAttachmentsEnabled: () => false,
