@@ -1,13 +1,21 @@
+/**
+ * Forge tasks: the task tree scan behind the Tasks panel, the feature folder
+ * reads and the AI prompts for plan generation (was forge's `src/tasks`).
+ *
+ * YAML stays with the caller: the scan cuts each task's frontmatter and the
+ * caller's `parseStatus` reads `status` from it; the feature read hands back
+ * `related.yaml` as text.
+ */
+
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
+import { toForwardSlashes } from './generated-base';
 import type { NativeAddonStatus } from './types';
 
 const FUNCTIONS = [
-    'forgeTasksParseFileName', 'forgeTasksSanitizeFileName', 'forgeTasksBuildCreatePrompt',
-    'forgeTasksBuildCreatePromptWithName', 'forgeTasksBuildFromFeaturePrompt',
+    'forgeTasksBuildCreatePrompt', 'forgeTasksBuildCreatePromptWithName', 'forgeTasksBuildFromFeaturePrompt',
     'forgeTasksApplyDeepPrefix', 'forgeTasksBuildAutoFolderBlock', 'forgeTasksBuildSystemPrompt',
-    'forgeTasksCleanAiResponse', 'forgeTasksCreatedFileCandidates',
-    'forgeTasksParseDiscoveryResponse', 'forgeTasksBuildDiscoveryPrompt',
+    'forgeTasksScanHierarchy', 'forgeTasksScanArchiveFolder', 'forgeTasksReadFeatureFolder',
 ] as const;
 
 export type NativeForgeTasksAddon = Pick<typeof Bindings, typeof FUNCTIONS[number]>;
@@ -32,83 +40,235 @@ export function nativeForgeTasksStatus(): NativeAddonStatus {
     return { loaded: false, binaryPath: status.binaryPath, reason: 'Missing forge tasks capability' };
 }
 
-/** `task1.plan.md` to `{ baseName: 'task1', docType: 'plan' }`. */
-export function forgeTasksParseFileName(fileName: string): { baseName: string; docType?: string } {
-    const [baseName, docType] = loadNativeForgeTasks().forgeTasksParseFileName(fileName);
-    return { baseName: baseName as string, docType: docType ?? undefined };
+// ============================================================================
+// Task tree
+// ============================================================================
+
+/**
+ * Task workflow status: `pending` (default), `in-progress`, `done`, or
+ * `future` (captured, not ready to work on).
+ */
+export type TaskStatus = 'pending' | 'in-progress' | 'done' | 'future';
+
+/** Reads `status` from a task's frontmatter text (YAML), or `undefined`. */
+export type TaskStatusParser = (frontmatter: string) => TaskStatus | undefined;
+
+/** One markdown file: `task1.plan.md` has `baseName` `task1`, `docType` `plan`. */
+export interface TaskDocument {
+    baseName: string;
+    docType?: string;
+    fileName: string;
+    /** Absolute path, joined with the host's separator. */
+    filePath: string;
+    modifiedTime: Date;
+    isArchived: boolean;
+    /** Folder path from the tasks root with `/`; undefined at the root. */
+    relativePath?: string;
+    /** From the frontmatter; context documents have none. */
+    status?: TaskStatus;
+    /** Absolute filesystem path of the task root this document belongs to. */
+    taskRootPath?: string;
 }
 
-export function forgeTasksSanitizeFileName(name: string): string {
-    return loadNativeForgeTasks().forgeTasksSanitizeFileName(name);
+/** Documents sharing a base name in one folder. */
+export interface TaskDocumentGroup {
+    baseName: string;
+    documents: TaskDocument[];
+    isArchived: boolean;
+    latestModifiedTime: Date;
 }
 
-/** Paths must already use forward slashes. */
-export function forgeTasksBuildCreatePrompt(description: string, targetPath: string): string {
-    return loadNativeForgeTasks().forgeTasksBuildCreatePrompt(description, targetPath);
+export interface TaskFolder {
+    name: string;
+    folderPath: string;
+    relativePath: string;
+    isArchived: boolean;
+    children: TaskFolder[];
+    /** Never filled by a scan; kept for the wire shape. */
+    tasks: never[];
+    documentGroups: TaskDocumentGroup[];
+    singleDocuments: TaskDocument[];
+    /** Context files in this folder (README.md, CONTEXT.md, ...), when any. */
+    contextDocuments?: TaskDocument[];
+    /** Absolute filesystem path of the task root this folder belongs to. */
+    taskRootPath?: string;
 }
 
-export function forgeTasksBuildCreatePromptWithName(
+function toDocument(doc: Bindings.ScannedTaskDocument, parseStatus: TaskStatusParser | undefined): TaskDocument {
+    const out: TaskDocument = {
+        baseName: doc.baseName,
+        docType: doc.docType ?? undefined,
+        fileName: doc.fileName,
+        filePath: doc.filePath,
+        modifiedTime: new Date(doc.modifiedTime),
+        isArchived: doc.isArchived,
+        relativePath: doc.relativePath ?? undefined,
+    };
+    if (parseStatus) {
+        out.status = doc.frontmatter !== undefined && doc.frontmatter !== null
+            ? parseStatus(doc.frontmatter)
+            : undefined;
+    }
+    return out;
+}
+
+function toFolder(folder: Bindings.ScannedTaskFolder, parseStatus: TaskStatusParser): TaskFolder {
+    const out: TaskFolder = {
+        name: folder.name,
+        folderPath: folder.folderPath,
+        relativePath: folder.relativePath,
+        isArchived: folder.isArchived,
+        children: folder.children.map(child => toFolder(child, parseStatus)),
+        tasks: [],
+        documentGroups: folder.documentGroups.map(group => ({
+            baseName: group.baseName,
+            documents: group.documents.map(doc => toDocument(doc, parseStatus)),
+            isArchived: group.isArchived,
+            latestModifiedTime: new Date(group.latestModifiedTime),
+        })),
+        singleDocuments: folder.singleDocuments.map(doc => toDocument(doc, parseStatus)),
+    };
+    if (folder.contextDocuments) {
+        out.contextDocuments = folder.contextDocuments.map(doc => toDocument(doc, undefined));
+    }
+    return out;
+}
+
+/**
+ * The active task tree under `tasksFolder` (no `archive` folders): empty
+ * folders included, documents grouped by base name in their folders, context
+ * files listed per folder. A missing or unreadable folder is an empty root.
+ */
+export async function getFullTaskHierarchy(tasksFolder: string, parseStatus: TaskStatusParser): Promise<TaskFolder> {
+    return toFolder(await loadNativeForgeTasks().forgeTasksScanHierarchy(tasksFolder), parseStatus);
+}
+
+/**
+ * The `archive` folder as one navigable node: every archived document as its
+ * own groups and singles (relative paths start with `archive`), its folder
+ * tree as empty children, no context documents.
+ */
+export async function scanTaskArchiveFolder(archiveDir: string, parseStatus: TaskStatusParser): Promise<TaskFolder> {
+    return toFolder(await loadNativeForgeTasks().forgeTasksScanArchiveFolder(archiveDir), parseStatus);
+}
+
+// ============================================================================
+// Feature folder
+// ============================================================================
+
+export type FeatureFolderFiles = Bindings.FeatureFolderFiles;
+
+/**
+ * `related.yaml` (as text, or why it did not read), `plan.md`, `spec.md`,
+ * else the first `*.plan.md` / `*.spec.md` in the folder. Rejects with a
+ * Node-style error (`code`, `EISDIR: ...`) when a plan or spec exists but
+ * does not read.
+ */
+export async function readFeatureFolder(folderPath: string): Promise<FeatureFolderFiles> {
+    try {
+        return await loadNativeForgeTasks().forgeTasksReadFeatureFolder(folderPath);
+    } catch (error) {
+        const text = error instanceof Error ? error.message : String(error);
+        const newline = text.indexOf('\n');
+        if (newline < 0) throw error;
+        const failure = new Error(text.slice(newline + 1)) as NodeJS.ErrnoException;
+        failure.code = text.slice(0, newline);
+        throw failure;
+    }
+}
+
+// ============================================================================
+// Prompts
+// ============================================================================
+
+/** Sentinel value indicating the AI should choose the target subfolder automatically. */
+export const AUTO_FOLDER_SENTINEL = '__auto__';
+
+/** When the AI should pick or create the target subfolder. */
+export interface AutoFolderContext {
+    /** Absolute path to the target root directory (tasks root or notes/Plans). */
+    tasksRoot: string;
+    /** Existing subfolder paths relative to tasksRoot (e.g. ["coc", "coc/chat", "forge"]). */
+    existingFolders: string[];
+}
+
+/** The parts of a feature folder to put in a from-feature prompt. */
+export interface SelectedContext {
+    description?: string;
+    planContent?: string;
+    specContent?: string;
+    relatedFiles?: string[];
+}
+
+export function buildCreateTaskPrompt(description: string, targetPath: string): string {
+    return loadNativeForgeTasks().forgeTasksBuildCreatePrompt(description, toForwardSlashes(targetPath));
+}
+
+/**
+ * An empty name asks the AI to pick the file name. With `autoFolderContext`
+ * the AI picks or creates the subfolder instead of a fixed save path.
+ */
+export function buildCreateTaskPromptWithName(
     name: string | undefined,
     description: string,
     targetPath: string,
-    autoFolder?: { tasksRoot: string; existingFolders: string[] },
+    autoFolderContext?: AutoFolderContext,
 ): string {
     return loadNativeForgeTasks().forgeTasksBuildCreatePromptWithName(
-        name, description, targetPath, autoFolder?.tasksRoot, autoFolder?.existingFolders,
+        name, description, toForwardSlashes(targetPath),
+        autoFolderContext && toForwardSlashes(autoFolderContext.tasksRoot),
+        autoFolderContext?.existingFolders,
     );
 }
 
-export function forgeTasksBuildFromFeaturePrompt(
-    context: { description?: string; planContent?: string; specContent?: string; relatedFiles?: string[] },
+export function buildCreateFromFeaturePrompt(
+    context: SelectedContext,
     focus: string,
     name: string | undefined,
     targetPath: string,
 ): string {
     return loadNativeForgeTasks().forgeTasksBuildFromFeaturePrompt(
         context.description, context.planContent, context.specContent, context.relatedFiles,
-        focus, name, targetPath,
+        focus, name, toForwardSlashes(targetPath),
     );
 }
 
-export function forgeTasksApplyDeepPrefix(prompt: string): string {
+/** Prepends the go-deep skill instruction; idempotent. */
+export function applyDeepModePrefix(prompt: string): string {
     return loadNativeForgeTasks().forgeTasksApplyDeepPrefix(prompt);
 }
 
-export function forgeTasksBuildAutoFolderBlock(tasksRoot: string, existingFolders: string[]): string {
-    return loadNativeForgeTasks().forgeTasksBuildAutoFolderBlock(tasksRoot, existingFolders);
-}
-
-export function forgeTasksBuildSystemPrompt(
+export function buildDeepModePrompt(
+    context: SelectedContext,
+    focus: string,
+    name: string | undefined,
     targetPath: string,
-    autoFolder?: { tasksRoot?: string; existingFolders?: string[] },
 ): string {
+    return applyDeepModePrefix(buildCreateFromFeaturePrompt(context, focus, name, targetPath));
+}
+
+export interface PlanSystemPromptOptions {
+    /** Absolute path to the target directory for the plan file. */
+    targetPath: string;
+    /** When true, the AI should auto-select or create a subfolder. */
+    autoFolder?: boolean;
+    /** Absolute path to the tasks root (required when autoFolder is true). */
+    tasksRoot?: string;
+    /** Existing subfolder names for auto-folder selection hints. */
+    existingFolders?: string[];
+}
+
+/** The plan generator's system prompt (append mode): location, naming, structure, plan only. */
+export function buildPlanGenerationSystemPrompt(options: PlanSystemPromptOptions): string {
+    const { autoFolder, tasksRoot, existingFolders } = options;
+    const auto = autoFolder && tasksRoot;
     return loadNativeForgeTasks().forgeTasksBuildSystemPrompt(
-        targetPath, autoFolder?.tasksRoot, autoFolder?.existingFolders,
+        toForwardSlashes(options.targetPath),
+        auto ? toForwardSlashes(tasksRoot) : undefined,
+        auto ? existingFolders || [] : undefined,
     );
 }
 
-export function forgeTasksCleanAiResponse(response: string): string {
-    return loadNativeForgeTasks().forgeTasksCleanAiResponse(response);
-}
-
-/** Markdown paths named in a reply, in the order they should be tried. */
-export function forgeTasksCreatedFileCandidates(response: string, targetFolder: string): string[] {
-    return loadNativeForgeTasks().forgeTasksCreatedFileCandidates(response, targetFolder);
-}
-
-export function forgeTasksParseDiscoveryResponse(response: string): Array<Record<string, unknown>> {
-    return JSON.parse(loadNativeForgeTasks().forgeTasksParseDiscoveryResponse(response));
-}
-
-export function forgeTasksBuildDiscoveryPrompt(
-    featureDescription: string,
-    keywords: string[],
-    scope: { includeSourceFiles: boolean; includeDocs: boolean; includeConfigFiles: boolean; includeGitHistory: boolean; maxCommits: unknown },
-    workspaceRoot: string,
-): string {
-    return loadNativeForgeTasks().forgeTasksBuildDiscoveryPrompt(
-        featureDescription, keywords,
-        [!!scope.includeSourceFiles, !!scope.includeDocs, !!scope.includeConfigFiles, !!scope.includeGitHistory],
-        `${scope.maxCommits}`, workspaceRoot,
-    );
+export function buildAutoFolderLocationBlock(tasksRoot: string, existingFolders: string[]): string {
+    return loadNativeForgeTasks().forgeTasksBuildAutoFolderBlock(tasksRoot, existingFolders);
 }

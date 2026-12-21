@@ -9,11 +9,11 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { AddressInfo } from 'net';
-import type { TaskFolder } from '@plusplusoneplusplus/forge';
 import { ProjectService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { countPlans, registerProjectService } from '../../src/server/rpc/project-service';
 import { createMockProcessStore } from './helpers/mock-process-store';
+import type { TaskFolder } from '@plusplusoneplusplus/coc-native';
 
 function folder(name: string, relativePath: string, parts: Partial<TaskFolder> = {}): TaskFolder {
     return {

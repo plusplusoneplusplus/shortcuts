@@ -1,5 +1,5 @@
 /**
- * Forge: queue and process stores, Git, diff, tasks, map-reduce and connectors.
+ * Forge: queue and process stores, Git, diff, map-reduce and connectors.
  * Agent SDK, workflow and memory APIs are imported from their own packages.
  */
 
@@ -204,12 +204,6 @@ export type { SkillResolutionResult, SkillMetadata } from './skills/skill-resolv
 // ============================================================================
 
 export * from './queue';
-
-// ============================================================================
-// Tasks
-// ============================================================================
-
-export * from './tasks';
 
 // ============================================================================
 // Discovery
