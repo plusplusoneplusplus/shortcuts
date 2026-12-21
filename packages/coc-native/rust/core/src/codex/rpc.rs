@@ -47,9 +47,10 @@ struct Exchange {
 impl Exchange {
     fn start(spawn: &CodexAppServerSpawnOptions) -> Result<Self, String> {
         let (tx, events) = mpsc::channel();
-        let connection = CodexAppServerConnection::spawn(&spawn.to_spawn_options(), move |batch| {
-            let _ = tx.send(batch);
-        })?;
+        let connection =
+            CodexAppServerConnection::spawn(&spawn.to_spawn_options(), move |batch| {
+                let _ = tx.send(batch);
+            })?;
         let exchange = Self { connection, events };
         exchange.connection.request("initialize", Some(CLIENT_INFO)).map_err(|e| e.to_string())?;
         exchange.connection.notify("initialized", Some("{}")).map_err(|e| e.to_string())?;
@@ -63,7 +64,9 @@ impl Exchange {
     /// The next batch, or `None` at the deadline.
     fn next(&self, deadline: Option<Instant>) -> Option<Vec<CodexAppServerEvent>> {
         match deadline {
-            Some(deadline) => self.events.recv_timeout(deadline.saturating_duration_since(Instant::now())).ok(),
+            Some(deadline) => {
+                self.events.recv_timeout(deadline.saturating_duration_since(Instant::now())).ok()
+            }
             None => self.events.recv().ok(),
         }
     }
@@ -86,7 +89,10 @@ fn exit_error(reason: &str, prefix: &str) -> String {
 
 /// `account/rateLimits/read` on a fresh app-server: its `result` as JSON text
 /// (`None` when the answer had none).
-pub fn read_rate_limits(spawn: &CodexAppServerSpawnOptions, timeout: Duration) -> Result<Option<String>, String> {
+pub fn read_rate_limits(
+    spawn: &CodexAppServerSpawnOptions,
+    timeout: Duration,
+) -> Result<Option<String>, String> {
     let deadline = Instant::now() + timeout;
     let exchange = Exchange::start(spawn)?;
     let id = exchange.request("account/rateLimits/read", "{}")?;
@@ -100,7 +106,10 @@ pub fn read_rate_limits(spawn: &CodexAppServerSpawnOptions, timeout: Duration) -
                     return outcome.map_err(|error| error.message);
                 }
                 CodexAppServerEvent::Closed { reason } => {
-                    return Err(exit_error(&reason, "Codex app-server stdio exited before returning rate limits"));
+                    return Err(exit_error(
+                        &reason,
+                        "Codex app-server stdio exited before returning rate limits",
+                    ));
                 }
                 _ => {}
             }
@@ -112,7 +121,10 @@ pub fn read_rate_limits(spawn: &CodexAppServerSpawnOptions, timeout: Duration) -
 /// `thread/compact/start`, done at the thread's `thread/compacted` or its
 /// `contextCompaction` item. No deadline: compaction takes as long as it
 /// takes. `customInstructions` are not supported by the app-server.
-pub fn compact_thread(spawn: &CodexAppServerSpawnOptions, thread_id: &str) -> Result<Compaction, CompactError> {
+pub fn compact_thread(
+    spawn: &CodexAppServerSpawnOptions,
+    thread_id: &str,
+) -> Result<Compaction, CompactError> {
     let exchange = Exchange::start(spawn).map_err(CompactError::Failed)?;
     let mut params = String::from(r#"{"threadId":"#);
     write_js_string(&mut params, thread_id);
@@ -122,7 +134,9 @@ pub fn compact_thread(spawn: &CodexAppServerSpawnOptions, thread_id: &str) -> Re
     let mut totals = Compaction::default();
     loop {
         let Some(batch) = exchange.next(None) else {
-            return Err(CompactError::Failed("Codex app-server stdio exited before completing compaction".into()));
+            return Err(CompactError::Failed(
+                "Codex app-server stdio exited before completing compaction".into(),
+            ));
         };
         for event in batch {
             match event {
@@ -134,10 +148,16 @@ pub fn compact_thread(spawn: &CodexAppServerSpawnOptions, thread_id: &str) -> Re
                         )))
                     }
                     Ok(_) => {
-                        compact = Some(exchange.request("thread/compact/start", &params).map_err(CompactError::Failed)?);
+                        compact = Some(
+                            exchange
+                                .request("thread/compact/start", &params)
+                                .map_err(CompactError::Failed)?,
+                        );
                     }
                 },
-                CodexAppServerEvent::Response { id, outcome: Err(error) } if Some(id) == compact => {
+                CodexAppServerEvent::Response { id, outcome: Err(error) }
+                    if Some(id) == compact =>
+                {
                     return Err(if error.code.as_deref() == Some("-32601") {
                         CompactError::Unsupported
                     } else {
@@ -147,7 +167,8 @@ pub fn compact_thread(spawn: &CodexAppServerSpawnOptions, thread_id: &str) -> Re
                 CodexAppServerEvent::Notification { method, params } => {
                     let params = params.as_deref().and_then(Json::parse);
                     let params = params.as_ref();
-                    let on_thread = params.and_then(|p| p.get("threadId")).and_then(Json::as_str) == Some(thread_id);
+                    let on_thread = params.and_then(|p| p.get("threadId")).and_then(Json::as_str)
+                        == Some(thread_id);
                     if !on_thread {
                         continue;
                     }
@@ -159,7 +180,9 @@ pub fn compact_thread(spawn: &CodexAppServerSpawnOptions, thread_id: &str) -> Re
                             }
                         }
                         "thread/compacted" => return Ok(totals),
-                        "item/completed" if params.is_some_and(is_compaction_item) => return Ok(totals),
+                        "item/completed" if params.is_some_and(is_compaction_item) => {
+                            return Ok(totals)
+                        }
                         _ => {}
                     }
                 }
@@ -178,7 +201,9 @@ pub fn compact_thread(spawn: &CodexAppServerSpawnOptions, thread_id: &str) -> Re
 /// `tokenUsage.last.totalTokens ?? tokenUsage.total.totalTokens`, when a number.
 fn usage_total(params: &Json) -> Option<f64> {
     let usage = params.get("tokenUsage")?;
-    let pick = |key: &str| usage.get(key).and_then(|part| part.get("totalTokens")).filter(|v| !matches!(v, Json::Null));
+    let pick = |key: &str| {
+        usage.get(key).and_then(|part| part.get("totalTokens")).filter(|v| !matches!(v, Json::Null))
+    };
     match pick("last").or_else(|| pick("total"))? {
         Json::Num(n) => Some(*n),
         _ => None,

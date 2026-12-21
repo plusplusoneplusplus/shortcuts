@@ -217,7 +217,10 @@ where
 /// `account/rateLimits/read` on a fresh app-server (10 s): the `result` as
 /// JSON text, `null` when the answer had none. Rejects with the error text.
 #[napi(ts_return_type = "Promise<string | null>")]
-pub fn codex_read_rate_limits<'env>(env: &'env Env, spawn: CodexAppServerConnectionOptions) -> Result<PromiseRaw<'env, Option<String>>> {
+pub fn codex_read_rate_limits<'env>(
+    env: &'env Env,
+    spawn: CodexAppServerConnectionOptions,
+) -> Result<PromiseRaw<'env, Option<String>>> {
     let spawn = spawn_options(spawn);
     on_thread(env, move || rpc::read_rate_limits(&spawn, rpc::RATE_LIMITS_TIMEOUT))
 }
@@ -232,8 +235,14 @@ pub fn codex_compact_thread<'env>(
 ) -> Result<PromiseRaw<'env, CodexCompaction>> {
     let spawn = spawn_options(spawn);
     on_thread(env, move || match rpc::compact_thread(&spawn, &thread_id) {
-        Ok(done) => Ok(CodexCompaction { unsupported: false, first_total: done.first_total, latest_total: done.latest_total }),
-        Err(rpc::CompactError::Unsupported) => Ok(CodexCompaction { unsupported: true, first_total: None, latest_total: None }),
+        Ok(done) => Ok(CodexCompaction {
+            unsupported: false,
+            first_total: done.first_total,
+            latest_total: done.latest_total,
+        }),
+        Err(rpc::CompactError::Unsupported) => {
+            Ok(CodexCompaction { unsupported: true, first_total: None, latest_total: None })
+        }
         Err(rpc::CompactError::Failed(message)) => Err(message),
     })
 }
