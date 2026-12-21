@@ -579,6 +579,8 @@ message SandboxThread {
   bool chat_lost = 42;
   // Its first message, for "Start again"; set only while chat_lost.
   string brief = 43;
+  // Auto-detected skill sources omitted from the remote sandbox snapshot.
+  string skill_snapshot_warning = 44;
 }
 
 // Where a chat runs, as the desktop's run-location icon shows it.

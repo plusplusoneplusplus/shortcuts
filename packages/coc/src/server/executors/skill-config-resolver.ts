@@ -74,6 +74,12 @@ export interface SkillFolderOptions {
 export interface SkillConfigOptions extends SkillFolderOptions {
     /** Reject unreadable policy or configured sources rather than resolving a partial configuration. */
     strict?: boolean;
+    /** In a sandbox snapshot, a user-configured extra folder must still exist. */
+    requireExplicitSkillFolders?: boolean;
+    /** Identify automatically discovered sources without changing explicit-source precedence. */
+    onAutoDetectedSource?: (folder: string) => void;
+    /** Report an auto-detected source that exists but cannot be inspected. */
+    onUnavailableAutoDetectedSource?: (folder: string, error: unknown) => void;
     /** Resolve project, plugin and Global skills in project > plugin > Global order. */
     unifiedSkills?: boolean;
     /** Skill folders from enabled plugins. */
@@ -84,6 +90,21 @@ export interface SkillConfigOptions extends SkillFolderOptions {
     forwardedGlobal?: { skillDirectory: string; disabledSkills: string[] };
     /** Include shadowed candidates for settings diagnostics. */
     includeShadowed?: boolean;
+}
+
+/** Bound a filesystem operation on an optional auto-detected source. */
+export async function withAutoDetectedSourceTimeout<T>(operation: Promise<T>): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        return await Promise.race([
+            operation,
+            new Promise<T>((_, reject) => {
+                timer = setTimeout(() => reject(Object.assign(new Error('ETIMEDOUT'), { code: 'ETIMEDOUT' })), 750);
+            }),
+        ]);
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
 }
 
 /**
@@ -99,7 +120,10 @@ export function expandHomePath(folder: string, homedir: string): string {
     return folder;
 }
 
-export async function resolveDefaultOneDriveSkillDirs(homedir: string): Promise<string[]> {
+export async function resolveDefaultOneDriveSkillDirs(
+    homedir: string,
+    onUnavailable?: (folder: string, error: unknown) => void,
+): Promise<string[]> {
     const roots: string[] = [];
 
     // Windows-style fixed OneDrive roots.
@@ -110,14 +134,16 @@ export async function resolveDefaultOneDriveSkillDirs(homedir: string): Promise<
     // macOS CloudStorage OneDrive roots (dynamically named under Library/CloudStorage).
     const cloudStorageDir = path.join(homedir, 'Library', 'CloudStorage');
     try {
-        const entries = await fs.promises.readdir(cloudStorageDir, { withFileTypes: true });
+        const listing = fs.promises.readdir(cloudStorageDir, { withFileTypes: true });
+        const entries = await (onUnavailable ? withAutoDetectedSourceTimeout(listing) : listing);
         for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
             if ((entry.isDirectory() || entry.isSymbolicLink()) && entry.name.startsWith('OneDrive')) {
                 roots.push(path.join(cloudStorageDir, entry.name));
             }
         }
-    } catch {
-        // Non-fatal: no CloudStorage directory (non-macOS host or OneDrive not installed).
+    } catch (error) {
+        if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) onUnavailable?.(cloudStorageDir, error);
+        // A missing CloudStorage directory is normal on hosts without OneDrive.
     }
 
     const seen = new Set<string>();
@@ -388,18 +414,31 @@ export async function resolveSkillConfig(
     async function tryAddSkillDirectory(
         hostPath: string,
         unifiedLayer: 'project' | 'global' = 'global',
+        autoDetected = false,
+        required = false,
     ): Promise<void> {
         try {
             if (options?.strict) {
-                if (!(await fs.promises.stat(hostPath)).isDirectory()) throw new Error('Skill source is not a directory.');
+                const stat = fs.promises.stat(hostPath);
+                if (!(await (autoDetected ? withAutoDetectedSourceTimeout(stat) : stat)).isDirectory()) throw new Error('Skill source is not a directory.');
             } else if (!await fs.promises.access(hostPath).then(() => true).catch(() => false)) {
                 return;
             }
         } catch (error) {
+            if (autoDetected && options?.onUnavailableAutoDetectedSource) {
+                if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+                    options.onUnavailableAutoDetectedSource(hostPath, error);
+                }
+                return;
+            }
+            if (required && options?.strict) {
+                throw new Error(`Cannot read configured skill source "${hostPath}": ${error instanceof Error ? error.message : String(error)}`);
+            }
             if (options?.strict && !(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
             return;
         }
 
+        if (autoDetected && !dirs.includes(hostPath)) options?.onAutoDetectedSource?.(hostPath);
         dirs.push(hostPath);
         if (unifiedLayer === 'project') projectDirs.push(hostPath);
         else globalDirs.push(hostPath);
@@ -463,8 +502,8 @@ export async function resolveSkillConfig(
                     continue; // global folders must be absolute (no repo root to anchor to)
                 }
                 const hostPath = resolvePathForHostFilesystem(expanded);
-                for (const candidate of expandSkillFolderCandidates(hostPath)) {
-                    await tryAddSkillDirectory(candidate, 'global');
+                for (const [index, candidate] of expandSkillFolderCandidates(hostPath).entries()) {
+                    await tryAddSkillDirectory(candidate, 'global', false, index === 0 && options?.requireExplicitSkillFolders === true);
                 }
             } catch (error) {
                 if (options?.strict) throw error;
@@ -495,8 +534,8 @@ export async function resolveSkillConfig(
     // global and per-workspace folders, and are omitted when auto-detection is
     // disabled.
     if (!options?.forwardedGlobal && options?.autoDetectDefaultFolders !== false) {
-        for (const oneDriveSkillsDir of await resolveDefaultOneDriveSkillDirs(homedir)) {
-            await tryAddSkillDirectory(oneDriveSkillsDir, 'global');
+        for (const oneDriveSkillsDir of await resolveDefaultOneDriveSkillDirs(homedir, options?.onUnavailableAutoDetectedSource)) {
+            await tryAddSkillDirectory(oneDriveSkillsDir, 'global', true);
         }
     }
 

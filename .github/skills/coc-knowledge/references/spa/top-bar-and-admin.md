@@ -242,6 +242,9 @@ sub-tab (`features/skills/SkillsConfigPanel.tsx`) covers global skill configurat
   global-only — repo-local and per-repo paths do not apply globally.
 - Globally Disabled Skills writes send only `{ globalDisabledSkills }`.
 
+The installed list shows skill read errors and source folders without changing
+enablement. Sandbox skill-forwarding errors link to the affected installed row.
+
 ### Skill source taxonomy
 
 `SkillInfo.source` on the server (`skill-handler.ts`) and `SkillSource` in coc-client

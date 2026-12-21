@@ -95,6 +95,12 @@ describe('remote chat routes', () => {
 });
 
 describe('remoteChatNote / remoteChatLabel', () => {
+    it('shows auto-detected skills skipped during sandbox creation', () => {
+        expect(remoteChatNote(chat({ skillSnapshotWarning: 'Skipped unavailable auto-detected skills: /home/skill (EIO).' })))
+            .toBe('Skipped unavailable auto-detected skills: /home/skill (EIO).');
+        expect(remoteChatNote(chat({ state: SandboxThreadState.PREPARING, skillSnapshotWarning: 'Skipped skill: /home/skill (EIO).' })))
+            .toBe('Making the sandbox on Build box… Skipped skill: /home/skill (EIO).');
+    });
     it('adds the commits not pushed to the parked sandbox note', () => {
         const parked = chat({ sandboxState: SandboxState.PARKED, branch: 'coc/x', keptBranches: [], unpushedCommits: 1 });
         expect(remoteChatNote(parked)).toBe('The sandbox is closed; its work is kept on coc/x. 1 commit not pushed. Send a message to continue and it comes back.');
@@ -212,6 +218,12 @@ describe('RemoteComposer', () => {
         fireEvent.change(screen.getByTestId('projects-remote-input'), { target: { value: 'go' } });
         fireEvent.click(screen.getByTestId('projects-remote-send'));
         expect(await screen.findByRole('alert')).toHaveTextContent('These repos have no URL: notes');
+    });
+
+    it('links a skill forwarding failure to the skill', () => {
+        render(<RemoteComposer project={project} serverLabel="Build box"
+            externalError="Cannot forward skill: EIO. See skill: #skills/installed/google-flights" />);
+        expect(screen.getByRole('link', { name: 'Open skill' })).toHaveAttribute('href', '#skills/installed/google-flights');
     });
 
     it('sends a picked image as bytes with the first message', async () => {

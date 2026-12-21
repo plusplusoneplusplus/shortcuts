@@ -12,6 +12,7 @@ export type SkillSource =
 export interface SkillInfo {
   name: string;
   description?: string;
+  readError?: string;
   version?: string;
   variables?: string[];
   output?: string[];

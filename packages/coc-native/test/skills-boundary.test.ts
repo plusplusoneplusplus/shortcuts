@@ -20,6 +20,7 @@ import {
     parseSkillMd,
     readSkillDirectory,
     readSkillFolder,
+    skillFileReadError,
     withoutShadowedPluginSkills,
 } from '../src/skills';
 
@@ -71,9 +72,20 @@ describe('skills capability', () => {
             }
             const pending = readSkillFolder(dir);
             expect(pending).toBeInstanceOf(Promise);
-            expect(JSON.stringify(await pending), folder.label).toBe(folder.skills);
+            const skills = await pending;
+            for (const skill of skills) {
+                if (skill.name === 'skill-md-dir') {
+                    expect(skill.readError).toBeTruthy();
+                    delete skill.readError;
+                }
+            }
+            expect(JSON.stringify(skills), folder.label).toBe(folder.skills);
             for (const detail of folder.details) {
                 const skill = await readSkillDirectory(path.join(dir, detail.name), detail.name);
+                if (skill && detail.name === 'skill-md-dir') {
+                    expect(skill.readError).toBeTruthy();
+                    delete skill.readError;
+                }
                 expect(skill === null ? null : JSON.stringify(skill), `${folder.label}: ${detail.name}`).toBe(detail.json);
             }
         }
@@ -82,6 +94,14 @@ describe('skills capability', () => {
     it('lists nothing for a missing folder', async () => {
         expect(await readSkillFolder(path.join(root, 'missing'))).toEqual([]);
         expect(await readSkillDirectory(path.join(root, 'missing'), 'missing')).toBeNull();
+    });
+
+    it('checks a file or directory without reading it and reports a missing path', async () => {
+        const file = path.join(root, 'file');
+        fs.writeFileSync(file, 'fixture');
+        expect(await skillFileReadError(file)).toBeNull();
+        expect(await skillFileReadError(root)).toBeNull();
+        expect(await skillFileReadError(path.join(root, 'missing'))).toBeTruthy();
     });
 
     it('reads a plain skill tree on every platform', async () => {

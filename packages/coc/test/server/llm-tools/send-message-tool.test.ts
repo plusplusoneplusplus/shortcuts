@@ -79,6 +79,14 @@ describe('send_message', () => {
         });
     });
 
+    it('includes skipped auto-detected skills in the sandbox start result', async () => {
+        const start = vi.fn().mockResolvedValue({ ...thread, skillSnapshotWarning: 'Skipped unavailable auto-detected skills: /home/skill (EIO).' });
+        const { sendMessage } = makeTools({ workspaceId: 'group-p', orchestrator: true, runtime: { projectThreads: { start, list: vi.fn() } } });
+        expect(await sendMessage.handler!({ content: 'Fix it' }, invocation)).toMatchObject({
+            threadId: 'rc1', note: expect.stringContaining('Skipped unavailable auto-detected skills: /home/skill (EIO).'),
+        });
+    });
+
     it('starts a new thread in place and names it `thread`', async () => {
         const { sendMessage, enqueueChat } = makeTools();
         const result = await sendMessage.handler!({ content: 'Review the plan', title: 'Review' }, invocation) as any;

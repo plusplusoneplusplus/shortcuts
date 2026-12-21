@@ -32,6 +32,7 @@ export interface NativeParsedSkillMd {
 /** One skill directory. */
 export interface NativeSkillEntry extends NativeParsedSkillMd {
     name: string;
+    readError?: string;
     /** File names in `references/` (links to files included), sorted by UTF-16 code units. */
     references: string[];
     /** File names in `scripts/`, sorted the same way. */
@@ -42,6 +43,7 @@ export interface NativeSkillEntry extends NativeParsedSkillMd {
 export interface NativeSkillsAddon {
     readSkillFolder: typeof Bindings.readSkillFolder;
     readSkillDirectory: typeof Bindings.readSkillDirectory;
+    skillFileReadError: typeof Bindings.skillFileReadError;
     parseSkillMd: typeof Bindings.parseSkillMd;
     findEffectiveSkillsFolder: typeof Bindings.findEffectiveSkillsFolder;
     withoutShadowedPluginSkills: typeof Bindings.withoutShadowedPluginSkills;
@@ -50,6 +52,7 @@ export interface NativeSkillsAddon {
 const FUNCTIONS = [
     'readSkillFolder',
     'readSkillDirectory',
+    'skillFileReadError',
     'parseSkillMd',
     'findEffectiveSkillsFolder',
     'withoutShadowedPluginSkills',
@@ -91,7 +94,7 @@ export function nativeSkillsStatus(): NativeAddonStatus {
 /**
  * Every skill directory directly under `installPath`: a real directory (not a
  * link) holding a `SKILL.md`, in readdir order. A missing or unreadable folder
- * lists nothing; an unreadable `SKILL.md` lists the skill with no fields.
+ * lists nothing; an unreadable `SKILL.md` lists the skill with `readError`.
  */
 export async function readSkillFolder(installPath: string): Promise<NativeSkillEntry[]> {
     return JSON.parse(await loadNativeSkills().readSkillFolder(installPath)) as NativeSkillEntry[];
@@ -104,6 +107,11 @@ export async function readSkillFolder(installPath: string): Promise<NativeSkillE
 export async function readSkillDirectory(skillDir: string, name: string): Promise<NativeSkillEntry | null> {
     const json = await loadNativeSkills().readSkillDirectory(skillDir, name);
     return json === null ? null : (JSON.parse(json) as NativeSkillEntry);
+}
+
+/** Inspect placeholder flags without reading the file. */
+export async function skillFileReadError(file: string): Promise<string | null> {
+    return loadNativeSkills().skillFileReadError(file);
 }
 
 /** Parse `SKILL.md` text: frontmatter fields and the prompt body. */

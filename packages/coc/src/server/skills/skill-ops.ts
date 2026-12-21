@@ -26,7 +26,7 @@ import { loadConfigFile, writeConfigFile, getConfigFilePath } from '../../config
 import { getEffectiveEnDevExtraSkillFolders } from '../endev/endev-detector';
 import { resolveEffectiveSkillPaths, resolveRepoGroupMemberSkillRoots, resolveSkillConfig, type EffectiveSkillPathEntry } from '../executors/skill-config-resolver';
 import {
-    filterVisibleSkillsForWorkspace, getCachedWorkspaceSkills, getSkillDetail, getSkillsInstallPath, readInstalledSkills,
+    filterVisibleSkillsForWorkspace, getCachedWorkspaceSkills, getSkillDetail, getSkillsInstallPath, inspectGlobalSkill, readInstalledSkills,
     loadSkillsForWorkspace, skillCache, workspaceSkillCacheKey, sortSkillsByUsage, type SkillInfo,
 } from './skill-handler';
 
@@ -45,7 +45,6 @@ export interface SkillOpsDeps {
 
 const DEFAULT_CONFIG: SkillConfigAccess = { loadConfigFile, writeConfigFile, getConfigFilePath };
 const MAX_FILE_BYTES = 1024 * 1024;
-
 const ORIGIN: Record<NonNullable<SkillInfo['source']>, SkillOrigin> = {
     'global': SkillOrigin.GLOBAL,
     'repo': SkillOrigin.REPO,
@@ -98,6 +97,7 @@ export function skillExtension(s: SkillInfo, state: { global: boolean; repo: boo
         globalSetting: off(state.global), repoSetting: off(state.repo),
         origin: ORIGIN[s.source ?? 'global'] ?? SkillOrigin.UNSPECIFIED, originRepoId: s.sourceRepoId ?? '',
         source: s.folderLabel ?? s.source ?? 'global', path: s.folderPath ?? '',
+        skillReadError: s.readError ?? '',
         variables: s.variables ?? [], output: s.output ?? [], references: s.references ?? [], scripts: s.scripts ?? [],
         ...(detail ? { body: s.promptBody ?? '', relativePath: s.relativePath ?? '' } : {}),
     });
@@ -199,8 +199,18 @@ export function createSkillOps(deps: SkillOpsDeps) {
         const seen = new Set<string>();
         const skills: SkillInfo[] = [];
         for (const dir of skillDirectories) {
-            const direct = await getSkillDetail(path.dirname(dir), path.basename(dir));
-            const found = direct ? [direct] : await readInstalledSkills(dir);
+            const direct = await inspectGlobalSkill(path.dirname(dir), path.basename(dir));
+            const found: SkillInfo[] = [];
+            if (direct) {
+                found.push(direct);
+            } else {
+                const entries = await fs.promises.readdir(dir, { withFileTypes: true });
+                for (const entry of entries) {
+                    if (!entry.isDirectory()) continue;
+                    const skill = await inspectGlobalSkill(dir, entry.name);
+                    if (skill) found.push(skill);
+                }
+            }
             for (const skill of found) {
                 if (seen.has(skill.name)) continue;
                 seen.add(skill.name);

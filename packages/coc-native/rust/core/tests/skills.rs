@@ -71,15 +71,21 @@ fn folders_match_typescript() {
         let root = tempfile::tempdir().unwrap();
         materialize(root.path(), folder["entries"].as_array().unwrap());
 
-        assert_eq!(
-            skills_to_json(&read_skill_folder(root.path())),
-            folder["skills"].as_str().unwrap(),
-            "{label}"
-        );
+        let mut skills = read_skill_folder(root.path());
+        for skill in &mut skills {
+            if skill.name == "skill-md-dir" {
+                assert!(skill.read_error.take().is_some());
+            }
+        }
+        assert_eq!(skills_to_json(&skills), folder["skills"].as_str().unwrap(), "{label}");
         for detail in folder["details"].as_array().unwrap() {
             let name = detail["name"].as_str().unwrap();
-            let actual = read_skill_directory(&root.path().join(name), name)
-                .map(|s| coc_native_core::skills::skill_to_json(&s));
+            let actual = read_skill_directory(&root.path().join(name), name).map(|mut s| {
+                if name == "skill-md-dir" {
+                    assert!(s.read_error.take().is_some());
+                }
+                coc_native_core::skills::skill_to_json(&s)
+            });
             assert_eq!(actual.as_deref(), detail["json"].as_str(), "{label}: detail {name}");
         }
     }
@@ -135,12 +141,8 @@ fn unreadable_skill_md_is_listed_without_details() {
     if fs::read(&file).is_ok() {
         return; // root ignores file modes
     }
-    let expected = r#"{"name":"locked","references":[],"scripts":[]}"#;
-    assert_eq!(skills_to_json(&read_skill_folder(root.path())), format!("[{expected}]"));
-    assert_eq!(
-        read_skill_directory(&skill, "locked")
-            .map(|s| coc_native_core::skills::skill_to_json(&s))
-            .as_deref(),
-        Some(expected)
-    );
+    let listed = read_skill_folder(root.path());
+    assert_eq!(listed.len(), 1);
+    assert!(listed[0].read_error.is_some());
+    assert_eq!(read_skill_directory(&skill, "locked").as_ref(), listed.first());
 }

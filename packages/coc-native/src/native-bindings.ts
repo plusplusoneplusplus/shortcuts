@@ -5335,6 +5335,9 @@ export declare function sharedHelper(operation: string, argsJson: string): strin
 
 export declare function sharedHelperData(): string
 
+/** Check placeholder flags without reading the file. */
+export declare function skillFileReadError(file: string): Promise<string | null>
+
 /**
  * The Claude media type (`image/png`, `image/jpeg`, `image/gif`,
  * `image/webp`) of image bytes by their magic number, or `null`.
