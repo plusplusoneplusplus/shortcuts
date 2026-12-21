@@ -26,7 +26,6 @@ interface DashboardConfig {
     pullRequestsEnabled?: boolean;
     serversEnabled?: boolean;
     ralphEnabled?: boolean;
-    sentinelEnabled?: boolean;
     dangerousCommandGuardEnabled?: boolean;
     vimNavigationEnabled?: boolean;
     cronEnabled?: boolean;
@@ -115,10 +114,6 @@ interface DashboardConfig {
     browserSearchEngine?: 'off' | 'google' | 'bing' | 'duckduckgo';
     /** Whether the owning server allows confirmed permanent Explorer deletion. Default true. */
     explorerDeleteEnabled?: boolean;
-    /** Typing-driven client prewarm debounce (ms), resolved from env on the server. */
-    prewarmDebounceMs?: number;
-    /** Warm-client idle TTL (ms), resolved from env on the server. `0` means warming is disabled. */
-    warmClientTtlMs?: number;
 }
 
 /** Cached runtime config loaded from the API. */
@@ -345,27 +340,6 @@ export function isMyWorkTodayViewEnabled(): boolean {
     return getConfig().myWorkTodayViewEnabled === true;
 }
 
-/**
- * Typing-driven client prewarm debounce (ms), resolved from env on the server
- * (COC_WARM_PREWARM_DEBOUNCE_MS) and surfaced via runtime config. Falls back to
- * the 500ms default when the value is missing or invalid.
- */
-export function getPrewarmDebounceMs(): number {
-    const raw = (getConfig() as unknown as Record<string, unknown>).prewarmDebounceMs;
-    return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : 500;
-}
-
-/**
- * Warm-client idle TTL (ms), resolved from env on the server
- * (COC_WARM_CLIENT_TTL_MS) and surfaced via runtime config. Falls back to the
- * 300000ms (5 minute) default when the value is missing or invalid. A surfaced
- * value of `0` means warming is disabled and is returned as-is.
- */
-export function getWarmClientTtlMs(): number {
-    const raw = (getConfig() as unknown as Record<string, unknown>).warmClientTtlMs;
-    return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : 300000;
-}
-
 export function isPullRequestsEnabled(): boolean {
     return getConfig().pullRequestsEnabled === true;
 }
@@ -376,10 +350,6 @@ export function isServersEnabled(): boolean {
 
 export function isRalphEnabled(): boolean {
     return getConfig().ralphEnabled === true;
-}
-
-export function isSentinelEnabled(): boolean {
-    return getConfig().sentinelEnabled === true;
 }
 
 export function isVimNavigationEnabled(): boolean {

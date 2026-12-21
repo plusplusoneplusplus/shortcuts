@@ -83,18 +83,6 @@ export function normalizeChatModeOrDefault(value: unknown, fallback: ChatMode = 
     return normalizeChatMode(value) ?? fallback;
 }
 
-/**
- * Modes a conversation can never leave once set. Empty since Sentinel (the
- * only terminal mode) was retired; kept so callers keep one check.
- */
-const TERMINAL_CHAT_MODES: ReadonlySet<ChatMode> = new Set();
-
-/** True when the mode, once persisted on a conversation, must never change. */
-export function isTerminalChatMode(value: unknown): boolean {
-    const mode = normalizeChatMode(value);
-    return mode !== undefined && TERMINAL_CHAT_MODES.has(mode);
-}
-
 /** Maps each ChatMode to the instruction folder used by loadInstructions. */
 const INSTRUCTION_MODE_MAP: Record<ChatMode, InstructionMode> = {
     ask: 'ask',
@@ -115,7 +103,7 @@ export function resolveInstructionMode(mode: LegacyChatMode): InstructionMode {
 export interface ChatContext {
     autoCompact?: import('@plusplusoneplusplus/coc-shared/coc').AutoCompactSettingsRequest;
     /**
-     * New Sentinel chat that becomes its project's orchestrator: read-only by
+     * New chat that becomes its project's orchestrator: read-only by
      * tool removal, not only by prompt. Honored only for repo-group (project)
      * workspaces; persisted as `metadata.orchestrator`.
      */

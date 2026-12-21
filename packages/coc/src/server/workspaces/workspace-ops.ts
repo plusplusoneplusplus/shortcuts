@@ -2,10 +2,10 @@
  * The workspace (repo) list, discovery and background git-info refresh behind
  * ProjectService.ListRepos `all`, UpdateRepo and ListRepos `discover_path`.
  */
+import { BranchService } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { BranchService } from '@plusplusoneplusplus/forge';
 import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-native';
 import { gitInfoCache, type GitInfoResult } from '../git/git-info-cache';
 import { resolveHostCopyPath } from '../host-copy-path';

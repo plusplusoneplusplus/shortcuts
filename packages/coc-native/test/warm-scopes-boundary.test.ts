@@ -30,17 +30,14 @@ describe('warm scopes capability', () => {
         expect(scopes.size).toBe(0);
     });
 
-    it('prewarms, attaches and reports stale starts', () => {
+    it('attaches a second turn to the start in flight and reports stale starts', () => {
         const scopes = createWarmScopes(1000, 2);
-        const warm = scopes.prewarm('k', true, 0);
-        expect(warm).toEqual({ generation: 1, action: 'start', changes: [{ key: 'k', status: 'warming' }] });
+        const first = scopes.acquire('k', true, 0);
         expect(scopes.isPinned('k')).toBe(true);
-        expect(scopes.prewarm('k', false, 0).action).toBe('await');
-        expect(scopes.acquire('k', false, 0).path).toBe('attach');
-        expect(scopes.attachFailed('k', warm.generation)).toEqual([{ key: 'k', status: 'warming' }]);
-        expect(scopes.evict('k').generation).toBe(1);
-        expect(scopes.prewarmed('k', warm.generation, 5)).toEqual({ stale: true, changes: [] });
-        expect(scopes.prewarmFailed('k', warm.generation)).toEqual([]);
+        expect(scopes.acquire('k', false, 0)).toEqual({ generation: 1, path: 'attach', changes: [] });
+        expect(scopes.attachFailed('k', first.generation)).toEqual([]);
+        expect(scopes.evict('k')).toEqual({ generation: 1, changes: [{ key: 'k', status: 'cold' }] });
+        expect(scopes.coldStarted('k', first.generation)).toBe(false);
         expect(scopes.has('k')).toBe(false);
     });
 
@@ -58,9 +55,11 @@ describe('warm scopes capability', () => {
         expect(scopes.release('missing', true, 0)).toEqual({ action: 'none', changes: [] });
     });
 
-    it('skips prewarm with warming off', () => {
+    it('never parks with warming off', () => {
         const scopes = createWarmScopes(0, 0);
         expect(scopes.warmingEnabled).toBe(false);
-        expect(scopes.prewarm('a', true, 0)).toEqual({ generation: 0, action: 'skip', changes: [] });
+        const cold = scopes.acquire('a', false, 0);
+        scopes.coldStarted('a', cold.generation);
+        expect(scopes.release('a', true, 0).action).toBe('evict');
     });
 });

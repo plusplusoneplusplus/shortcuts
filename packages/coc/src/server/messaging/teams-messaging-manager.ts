@@ -110,7 +110,6 @@ export class TeamsMessagingManager {
     private readonly getObservabilityEnabled: () => boolean;
     private readonly getDatabase?: () => NativeDatabase;
     private answerRelay: TeamsAnswerRelay | null = null;
-    private answerRelayReady?: () => Promise<void>;
     private answerRelayUnsubscribe: (() => void) | null = null;
     private getAnswerRelayEnabled: () => boolean = () => false;
     private imageLifecycle?: { start: () => void; stop: () => void };
@@ -122,19 +121,11 @@ export class TeamsMessagingManager {
 
     setAnswerRelay(
         relay: TeamsAnswerRelay, unsubscribe?: () => void, isEnabled?: () => boolean,
-        ready?: () => Promise<void>,
     ): void {
         this.answerRelay = relay;
         this.answerRelayUnsubscribe = unsubscribe ?? null;
-        this.answerRelayReady = ready;
         this.getAnswerRelayEnabled = isEnabled ?? (() => DEFAULT_CONFIG.features.teamsAiAnswerRelay);
     }
-
-    getSentinelMirrorBindings(workspaceId: string, processId: string) {
-        return this.answerRelay?.sentinelMirrorBindings(workspaceId, processId) ?? [];
-    }
-
-    async waitForSentinelBindings(): Promise<void> { await this.answerRelayReady?.(); }
 
     getMirrorAccountKey(): string | undefined { return this.bot?.getMirrorAccountKey(); }
 

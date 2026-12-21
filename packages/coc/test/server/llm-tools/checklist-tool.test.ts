@@ -62,7 +62,6 @@ describe('update_checklist in buildChatToolBundle', () => {
     it('is offered in chats a person reads, and left out otherwise or when disabled', () => {
         expect(names()).toContain('update_checklist');
         expect(names({ askUser: undefined })).not.toContain('update_checklist');
-        expect(names({ sentinelPrOutcomeReview: true })).not.toContain('update_checklist');
         writeRepoPreferences(tmpDir, WS, { disabledLlmTools: ['update_checklist'] });
         expect(names()).not.toContain('update_checklist');
     });

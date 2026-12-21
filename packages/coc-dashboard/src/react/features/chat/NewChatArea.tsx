@@ -43,7 +43,7 @@ import { useOnboardingPreferences } from '../../hooks/useOnboardingPreferences';
 import { VoiceDictationButton } from './voice/VoiceDictationButton';
 import { useDictationDraft, LISTENING_PLACEHOLDER } from './voice/useDictationDraft';
 import { useChatPromptHistory } from '../../hooks/useChatPromptHistory';
-import { isRalphEnabled, isSentinelEnabled, isCanvasEnabled, isCronEnabled, isEffortLevelsEnabled, getDefaultChatStyle } from '../../utils/config';
+import { isRalphEnabled, isCanvasEnabled, isCronEnabled, isEffortLevelsEnabled, getDefaultChatStyle } from '../../utils/config';
 import { useProviderEffortTiers } from '../../hooks/useProviderEffortTiers';
 import type { EffortTierKey } from '../../hooks/useProviderEffortTiers';
 import { EffortTierSelector } from './EffortTierSelector';
@@ -535,7 +535,6 @@ export function InitialChatComposer({
     const modeFeatureFlags = useMemo(
         () => ({
             ralph: isRalphEnabled(),
-            sentinel: isSentinelEnabled(),
         }),
         [],
     );

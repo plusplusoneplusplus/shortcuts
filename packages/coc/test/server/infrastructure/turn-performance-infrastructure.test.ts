@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import type { TurnPerformanceEvent } from '@plusplusoneplusplus/forge';
+import type { TurnPerformanceEvent } from '@plusplusoneplusplus/coc-native';
 import { createTurnPerformanceInfrastructure } from '../../../src/server/infrastructure/turn-performance-infrastructure';
 
 function makeEvent(): TurnPerformanceEvent {

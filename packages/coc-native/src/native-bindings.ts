@@ -412,7 +412,7 @@ export declare class NativeCodexClient {
   /** With `idleClose`, the process stops whenever no turn runs. */
   constructor(idleClose: boolean)
   /**
-   * Start the process now (prewarm). Rejects with the reason it could not
+   * Start the process now. Rejects with the reason it could not
    * start or `Codex app-server client is closed`.
    */
   connect(spawn: CodexAppServerConnectionOptions): Promise<void>
@@ -1038,19 +1038,13 @@ export declare class NativeWarmScopes {
   coldFailed(key: string, generationId: number): Array<WarmStatusChange>
   /** A turn lets go of the key. */
   release(key: string, keep: boolean, now: number): WarmRelease
-  /** Start a client ahead of the next turn. */
-  prewarm(key: string, pin: boolean, now: number): WarmPrewarm
-  /** A prewarm's start succeeded. */
-  prewarmed(key: string, generationId: number, now: number): WarmPrewarmed
-  /** A prewarm's start failed. */
-  prewarmFailed(key: string, generationId: number): Array<WarmStatusChange>
   /** Drop the key. */
   evict(key: string): WarmEviction
   /** The earliest idle deadline (same clock as the times passed in). */
   nextDeadline(): number | null
   /** Keys whose idle deadline passed, earliest first; evict them. */
   takeDue(now: number): Array<string>
-  status(key: string): 'cold' | 'warming' | 'warm' | 'active'
+  status(key: string): 'cold' | 'warm' | 'active'
   has(key: string): boolean
   isWarm(key: string): boolean
   isActive(key: string): boolean
@@ -1414,6 +1408,12 @@ export declare function aggregateChatUsage(recordsIn: Array<UsageRecordInput>): 
  * `Invalid time value` for an unparsable start time.
  */
 export declare function aggregateTokenUsageStats(recordsIn: Array<UsageRecordInput>, days: number | undefined | null, timeZone: string | undefined | null, nowMs: number): UsageStatsTotals
+
+/**
+ * Completed events grouped by `groupBy` (`provider` when empty) with TTFT
+ * and TPS distributions per group. Throws for an unknown dimension.
+ */
+export declare function aggregateTurnPerformance(events: Array<TurnPerformanceEventInput>, groupBy: Array<string>): TurnPerformanceTotals
 
 export interface AnchorContext {
   contextBefore: string
@@ -2790,6 +2790,21 @@ export declare function forgeExtractJson(response: string): string | null
 /** Final text of the latest request; null when `turns` has no response to it. */
 export declare function forgeFinalReplyText(turns: Array<any>): string | null
 
+/**
+ * Run one `BranchService` method for `repoRoot` (`op` is the method name,
+ * `inputJson` its arguments by name) and resolve with
+ * `{"result": ..., "logs": [{message, error?}]}` as JSON text. Host
+ * repositories run git (and the `gix` reads) here; WSL ones go through
+ * `wsl.exe`. `networkEnv` is layered onto push, pull and fetch.
+ */
+export declare function forgeGitBranchService(repoRoot: string, op: string, inputJson: string, networkEnv?: Record<string, string> | undefined | null): Promise<string>
+
+/** `clearGitSafeDirectoryCache`. */
+export declare function forgeGitClearSafeDirectoryCache(): void
+
+/** `ensureGitSafeDirectoryAsync`: add the entry to the global list once per process. */
+export declare function forgeGitEnsureSafeDirectory(repoRoot: string): Promise<void>
+
 export declare function forgeGitIsAmConflict(message: string): boolean
 
 export declare function forgeGitIsCherryPickConflict(message: string): boolean
@@ -2811,6 +2826,9 @@ export declare function forgeGitParseSymrefDefaultBranch(output: string): string
 export declare function forgeGitParseVersion(text: string): Array<number> | null
 
 export declare function forgeGitPushFailureDetail(text: string): string
+
+/** `resolveGitSafeDirectory`. */
+export declare function forgeGitResolveSafeDirectory(repoRoot: string): Promise<string | null>
 
 export declare function forgeGitSplitTokens(text: string): Array<string>
 
@@ -4666,6 +4684,12 @@ export interface PendingMcpOAuth {
 }
 
 /**
+ * Where each item of a reply's timeline goes once mid-text steering markers
+ * move to the end of the text they interrupted.
+ */
+export declare function planSteeringCuts(items: Array<SteeringCutInput>): Array<SteeringCutOutput>
+
+/**
  * Plan a mirror copy of one tree over another: the old `copyDirContents`
  * decisions, in the order it made them.
  */
@@ -5451,6 +5475,25 @@ export interface SseFrame {
   id?: string
 }
 
+/**
+ * A timeline item as cutting sees it: `kind` is `steering`, `content` or
+ * `other`; `content` is a content item's text.
+ */
+export interface SteeringCutInput {
+  kind: string
+  content?: string
+}
+
+/**
+ * One result item: input item `index`, or a copy of that content item
+ * holding `content.slice(start, end)` when `start` is set.
+ */
+export interface SteeringCutOutput {
+  index: number
+  start?: number
+  end?: number
+}
+
 export interface StoppedChatResumeState {
   resumable: boolean
   reason?: 'strict-resume-failed'
@@ -5678,6 +5721,60 @@ export declare function translatePathForHostFilesystemAsync(targetPath: string, 
 
 export declare function trimTrailingPathSeparators(p: string): string
 
+/** One metric's distribution; values absent when `n` is 0. */
+export interface TurnPerformanceDistributionOutput {
+  p50?: number
+  p90?: number
+  p99?: number
+  mean?: number
+  min?: number
+  max?: number
+  n: number
+}
+
+/** The fields of a turn performance event the aggregation reads. */
+export interface TurnPerformanceEventInput {
+  turnIndex: number
+  workspaceId?: string
+  provider?: string
+  model?: string
+  kind?: string
+  startedAt: string
+  ttftMs?: number
+  outputTokens?: number
+  tpsGeneration?: number
+  tpsWall?: number
+  status: string
+}
+
+/** Every turn performance group-by dimension, in API order. */
+export declare function turnPerformanceGroupByValues(): Array<string>
+
+export interface TurnPerformanceGroupOutput {
+  key: Array<TurnPerformanceKeyEntry>
+  turnCount: number
+  ttftMs: TurnPerformanceDistributionOutput
+  tpsGeneration: TurnPerformanceDistributionOutput
+  tpsWall: TurnPerformanceDistributionOutput
+  outputTokens: number
+}
+
+/** One entry of a group key: `text` or `number`. */
+export interface TurnPerformanceKeyEntry {
+  dimension: string
+  text?: string
+  number?: number
+}
+
+export interface TurnPerformanceTotals {
+  groups: Array<TurnPerformanceGroupOutput>
+  groupBy: Array<string>
+  totalEvents: number
+  nonCompleted: number
+  noFirstToken: number
+  noTokenUsage: number
+}
+
 /**
  * Whether an update mask is accepted, given whether each path is updatable.
  * Proved in coc-api-core.
@@ -5762,24 +5859,6 @@ export interface WarmEviction {
   changes: Array<WarmStatusChange>
 }
 
-/** What a prewarm asks for. */
-export interface WarmPrewarm {
-  generation: number
-  /**
-   * `skip`, `await` (the start in flight) or `start` (start one now and
-   * report `prewarmed` or `prewarmFailed`).
-   */
-  action: 'skip' | 'await' | 'start'
-  changes: Array<WarmStatusChange>
-}
-
-/** A prewarm's start finished. */
-export interface WarmPrewarmed {
-  /** The key was evicted meanwhile: stop the new client. */
-  stale: boolean
-  changes: Array<WarmStatusChange>
-}
-
 /** What a release asks for. */
 export interface WarmRelease {
   /**
@@ -5793,7 +5872,7 @@ export interface WarmRelease {
 /** A key's status changed to `status`. */
 export interface WarmStatusChange {
   key: string
-  status: 'cold' | 'warming' | 'warm' | 'active'
+  status: 'cold' | 'warm' | 'active'
 }
 
 /** Warm the cache before establishing synchronous workspace identities. */
@@ -6336,28 +6415,6 @@ export interface PatchSummary {
   filesChanged: number
   additions: number
   deletions: number
-}
-
-/**
- * Options for a {@link ISDKService.prewarm} call.
- *
- * Prewarm spins up (or keeps alive) the provider client process for the next
- * turn without creating a session. `warmKey` is a provider-neutral scope key:
- * together with the provider it forms the warm-client key, so a prewarm and the
- * follow-up send for the same conversation reuse one client.
- */
-export interface PrewarmOptions {
-  /** Provider-neutral warm scope key. CoC supplies the conversation process id. */
-  warmKey: string
-  /**
-   * Working directory for the warm client process and per-turn execution
-   * context. This is not part of the warm-client key.
-   */
-  workingDirectory?: string
-  /** Pin the warm client (no idle TTL); see `SendMessageOptions.pinWarm`. */
-  pinWarm?: boolean
-  /** The chat's environment variables, so the warm process starts with them (`SendMessageOptions.environmentVariables`). */
-  environmentVariables?: Record<string, string>
 }
 
 export interface PrIdentity {

@@ -106,7 +106,7 @@ import { useChatPad } from './pad/useChatPad';
 import { useChatPadView } from './pad/chat-pad-view-state';
 import { ChatPadCard } from './pad/ChatPadCard';
 import { latestUserTurnMode, resolveLoadedTaskMode } from './chatMode';
-import { isJobManagedChat, useChatAutoCompact } from './AutoCompactPanel';
+import { useChatAutoCompact } from './AutoCompactPanel';
 import { normalizeChatMode } from '../../repos/modeConfig';
 import { isRalphEnabled, isCanvasEnabled, isCronEnabled, getDefaultProvider, isEffortLevelsEnabled, getDefaultChatStyle } from '../../utils/config';
 import type { ChatMode } from '../../repos/modeConfig';
@@ -508,7 +508,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const loadedConversationMode = resolveLoadedTaskMode(task);
     const isProjectOrchestrator = isProjectOrchestratorChat(task, metadataProcess);
     // Persisted/live conversation identity wins over the original queue payload
-    // and the draft mode. Sentinel dispatches implementation through tools.
+    // and the draft mode.
     // Remote owners resolve from their hydrated process, never a local ID match.
     const liveConversation = scopedOwner || historyBaseUrl ? undefined : appState.processes.find(p => p.id === processId);
     const effectiveConversationMode = normalizeChatMode(liveConversation?.metadata?.mode)
@@ -1065,14 +1065,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (allowedModes) return allowedModes;
         const ralphCtx = getRalphContext(task);
         const payloadMode = resolveLoadedTaskMode(task);
-        // Sentinel is a terminal conversation mode: its identity lives in
-        // `metadata.mode`, so a per-turn switch would demote the sentinel.
-        // Pinning the set to Sentinel locks the pill (cycleMode over a
-        // single-entry list is a no-op) and stops the coercion effect below
-        // from rewriting the mode to Ask. Deliberately not gated on the
-        // sentinel feature flag — turning the flag off must not reopen
-        // demotion of an existing sentinel chat.
-        if (payloadMode === 'sentinel') return ['sentinel'];
         const noPending = (pendingQueue?.length ?? 0) === 0;
         const ralphEligible = isRalphEnabled()
             && !readOnly
@@ -1723,7 +1715,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
 
     const contextAutoCompact = useChatAutoCompact({
         available: !!metadataProcess,
-        jobManaged: isJobManagedChat(metadataProcess?.metadata),
         readOnly: readOnly || !historyOwnerAvailable,
         providerUnsupported: conversationProvider === 'freehand',
         processId,
@@ -1767,7 +1758,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const reviewAutopilotUnavailable = selectedMode === 'ask' && (
         !(effectiveAllowedModes ?? ['ask', 'autopilot']).includes('autopilot')
         || !!getRalphContext(task)
-        || effectiveConversationMode === 'sentinel'
     );
     usePublishCurrentChatSend(unifiedPanelHost, {
         targetKey: JSON.stringify([conversationStateKey, processId, owningWorkspaceId, conversationProvider, pendingProvider, selectedMode, effectiveConversationMode]),
@@ -1780,8 +1770,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             : isCompacting || compactionQueued ? 'Wait for chat compaction to finish.'
             : sending && !isActiveGeneration ? 'Wait for the current message to be sent.'
             : reviewAutopilotUnavailable ? 'This chat does not support switching to Autopilot for review fixes.'
-            : effectiveConversationMode === 'sentinel' && selectedMode !== 'sentinel'
-                ? 'Review comments must keep this chat in Sentinel mode.'
             : selectedMode === 'ralph' ? 'Send review comments in a chat mode, not Ralph launch mode.'
             : hydrationScope?.client !== client || hydrationScope?.key !== conversationStateKey
                 ? 'Wait for the open chat to load.' : undefined,
@@ -2655,14 +2643,12 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // error toast for anything it still rejects.
     const rewindUnsupportedProvider = conversationProvider === 'codex';
     const rewindAction = planChatBusy || rewindUnsupportedProvider ? undefined : rewind.requestRewind;
-    const showImplementationBanners = !hidePlanBanners && effectiveConversationMode !== 'sentinel';
     // A project orchestrator runs in a fixed read-only mode but may still move
     // to another provider (e.g. when its provider's quota runs out).
     const workflowOwnsProvider = isProjectOrchestrator
         ? false
         : !!getRalphContext(task)
             || loadedConversationMode === 'ralph'
-            || loadedConversationMode === 'sentinel'
             || (selectedMode !== 'ask' && selectedMode !== 'autopilot');
     const providerSwitchDisabledReason = !chatProviderSwitchingEnabled
         ? 'locked to this conversation'
@@ -2937,7 +2923,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         return () => { onHeaderMetadataChangeRef.current?.(null); };
     }, [hideHeader, headerMetadata, taskId]);
 
-    const showMiniMap = !loading && effectiveConversationMode !== 'sentinel' && variant !== 'floating' && !isMobile;
+    const showMiniMap = !loading && variant !== 'floating' && !isMobile;
 
     return (
         <div className="flex-1 flex flex-col min-h-0" data-testid="activity-chat-detail" {...(workspaceId ? { 'data-ws-id': workspaceId } : {})}>
@@ -3018,7 +3004,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             {!isPending && effectiveNav.kind === 'thread' && (
                 <ChatComposerPrChips
                     key={`${effectiveWorkspaceId ?? ''}:${taskId}`}
-                    mode={effectiveConversationMode}
                     turns={turns}
                     workspaceId={effectiveWorkspaceId}
                     remoteUrl={workspaceRemoteUrl}
@@ -3050,7 +3035,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     <>
                     <DecisionHostProvider value={decisionHost}>
                     <ConversationArea
-                        conversationMode={effectiveConversationMode}
                         conversationOwnerKey={JSON.stringify([historyOwner, historyBaseUrl])}
                         sourceSelectionId={sourceSelectionId}
                         sourceBaseUrl={sourceBaseUrl}
@@ -3142,7 +3126,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                             mobile={isMobile}
                         />
                     )}
-                    {/* Omit the component itself so Sentinel has no rail or minimap effects. */}
                     {showMiniMap && (
                         <ConversationMiniMap
                             turns={turns}
@@ -3157,7 +3140,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     {/* Ralph grilling complete — show Start Ralph panel (thread view only).
                         hidePlanBanners suppresses both launch paths together in embedded
                         surfaces (e.g. NoteChatPanel) alongside the ImplementPlanCard below. */}
-                    {effectiveNav.kind === 'thread' && showImplementationBanners && (() => {
+                    {effectiveNav.kind === 'thread' && !hidePlanBanners && (() => {
                         const ralphCtx = getRalphContext(task);
                         const goalPath = (task?.metadata?.ralphGoal as { path?: string } | undefined)?.path
                             || detectedGoalFile || (task?.metadata?.goalFilePath as string | undefined) || '';
@@ -3214,7 +3197,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         return null;
                     })()}
                     {/* Plan file complete — offer one-click handoff to autopilot (thread view only) */}
-                    {effectiveNav.kind === 'thread' && showImplementationBanners && isTerminal && !planChatBusy && resolveLoadedTaskMode(task) === 'ask' && effectivePlanPath && (
+                    {effectiveNav.kind === 'thread' && !hidePlanBanners && isTerminal && !planChatBusy && resolveLoadedTaskMode(task) === 'ask' && effectivePlanPath && (
                         <ImplementPlanCard
                             planFilePath={effectivePlanPath}
                             planFiles={switchablePlanFiles}

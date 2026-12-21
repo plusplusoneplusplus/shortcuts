@@ -116,7 +116,6 @@ import { createDecisionService } from './decisions/decision-service';
 import { createKustoClientRuntime } from './kusto/kusto-client-runtime';
 import { getDefaultSkillsToInstall } from './skills/default-skill-selection';
 import { CronStore } from './cron/cron-store';
-import { cancelLegacySentinelScanCrons } from './cron/legacy-sentinel-crons';
 import { BrowserNavigationApprovals } from './llm-tools/browser-navigation-approval';
 import { ChatPadStore } from './pad/pad-store';
 
@@ -740,9 +739,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
                 } catch { /* best-effort broadcast */ }
             },
         });
-    } else {
-        // Retired Sentinel scan crons are cancelled even when cron tooling is off.
-        cancelLegacySentinelScanCrons(new CronStore(store.getDatabase()));
     }
 
     // Trigger infrastructure — generic event → action framework (CI auto-fix
