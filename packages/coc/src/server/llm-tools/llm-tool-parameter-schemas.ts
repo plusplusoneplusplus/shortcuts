@@ -87,6 +87,7 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
         type: 'object',
         properties: {
             processId: { type: 'string' },
+            workspaceId: { type: 'string' },
             maxChars: { type: 'number' },
             includeToolCalls: { type: 'boolean' },
             fromTurn: { type: 'number' },

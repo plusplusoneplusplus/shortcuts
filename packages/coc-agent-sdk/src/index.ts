@@ -375,3 +375,5 @@ export type {
 } from './dangerous-command-guard';
 
 export * from './copilot-http';
+export { EFFECTIVE_SKILLS_MARKER, findEffectiveSkillsFolder } from './effective-skills';
+export type { EffectiveSkillsFolder } from './effective-skills';

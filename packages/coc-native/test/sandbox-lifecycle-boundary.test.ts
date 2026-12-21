@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { sandboxLifecycleRoute, sandboxParseWorktrees, sandboxReleaseAction, sandboxWorktreeHoldsWork } from '../src/sandbox-lifecycle';
+import { sandboxLifecycleRoute, sandboxParseWorktrees, sandboxReleaseAction, sandboxWorktreeHasUncommittedChanges, sandboxWorktreeHoldsWork } from '../src/sandbox-lifecycle';
 
 describe('native sandbox lifecycle routing', () => {
     it('parses worktree listings while ignoring bare and malformed entries', () => {
         expect(sandboxParseWorktrees(
             'worktree /bare.git\r\nbare\r\n\r\nworktree /one\r\nbranch refs/heads/topic\r\n\r\nworktree /two\r\ndetached\r\n\r\nworktree \r\n\r\nworktree /three\nbranch refs/heads/\n',
         )).toEqual([{ dir: '/one', branch: 'topic' }, { dir: '/two' }, { dir: '/three' }]);
+    });
+
+    it('ignores an untracked directory only when it contains another worktree', () => {
+        expect(sandboxWorktreeHasUncommittedChanges('?? nested/\n', '/sandbox/app', ['/sandbox/app', '/sandbox/app/nested'])).toBe(false);
+        expect(sandboxWorktreeHasUncommittedChanges('?? other/\n', '/sandbox/app', ['/sandbox/app', '/sandbox/app/nested'])).toBe(true);
+        expect(sandboxWorktreeHasUncommittedChanges(' M README.md\n', '/sandbox/app', ['/sandbox/app', '/sandbox/app/nested'])).toBe(true);
     });
 
     it('routes ensure-ready based on record status and root presence', () => {

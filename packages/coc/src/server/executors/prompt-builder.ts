@@ -46,6 +46,7 @@ import { createManageSandboxTool } from '../llm-tools/manage-sandbox-tool';
 import { createListProjectsTool } from '../llm-tools/project-messages';
 import { createWorkspaceDirectory, type WorkspaceDirectory } from '../servers/workspace-directory';
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
+import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { createGetConversationTool } from '../llm-tools/get-conversation-tool';
 import { filterDisabledLlmTools } from '../llm-tools/llm-tool-registry';
 import type { CronToolDeps } from '../llm-tools/cron-tools';
@@ -383,6 +384,7 @@ export function buildSearchConversationsAddon(
     currentProcessId?: string,
     directory?: WorkspaceDirectory,
     getDashboardDiscovery?: SendToConversationRuntimeOptions['getDashboardDiscovery'],
+    projectThreads?: SendToConversationRuntimeOptions['projectThreads'],
 ): { tools: Tool<any>[]; suffix: string } {
     if (!store.searchConversations) {
         return { tools: [], suffix: '' };
@@ -395,7 +397,12 @@ export function buildSearchConversationsAddon(
         directory,
         getDashboardDiscovery,
     });
-    const { tool: getTool } = createGetConversationTool({ store, workspaceId });
+    const { tool: getTool } = createGetConversationTool({
+        store, workspaceId, directory,
+        remoteThread: projectThreads?.remoteThread && workspaceId && isRepoGroupWorkspaceId(workspaceId)
+            ? processId => projectThreads.remoteThread!(workspaceId, { processId })
+            : undefined,
+    });
 
     return { tools: [searchTool, getTool], suffix: '' };
 }

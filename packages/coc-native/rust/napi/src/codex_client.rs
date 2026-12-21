@@ -113,6 +113,13 @@ impl NativeCodexClient {
         self.client.set_thread_config(config_json);
     }
 
+    /// Skill folders (one subfolder per skill) Codex offers besides its own;
+    /// a change restarts a process that loaded threads.
+    #[napi]
+    pub fn set_skill_roots(&self, roots: Vec<String>) {
+        self.client.set_skill_roots(roots);
+    }
+
     /// Run a turn on `threadId` (`null` starts a thread). `inputJson` is the
     /// SDK-style input as JSON text. Returns the turn's handle for `cancel`.
     #[napi]

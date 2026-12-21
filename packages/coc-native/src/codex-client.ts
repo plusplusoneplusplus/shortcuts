@@ -142,6 +142,11 @@ export class CodexAppServerClient {
         this.native.setThreadConfig(config ? JSON.stringify(config) : undefined);
     }
 
+    /** Skill folders Codex offers besides its own (`skills/extraRoots/set`). */
+    setSkillRoots(roots: string[]): void {
+        this.native.setSkillRoots(roots);
+    }
+
     startThread(options: CodexAppServerThreadOptions = {}): CodexAppServerThread {
         return this.makeThread(null, options);
     }
