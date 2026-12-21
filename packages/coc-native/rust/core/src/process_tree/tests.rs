@@ -355,7 +355,12 @@ mod real {
         let result = terminate(&snapshot, Duration::from_millis(500), &SystemHost);
         let _ = root.wait();
         assert!(result.survivors.is_empty(), "{result:?}");
+        // SIGKILL lands asynchronously: give the kernel a moment before calling a pid alive.
+        let gone_by = std::time::Instant::now() + Duration::from_secs(3);
         for pid in members {
+            while alive(pid) && std::time::Instant::now() < gone_by {
+                thread::sleep(Duration::from_millis(20));
+            }
             assert!(!alive(pid), "{pid} still alive");
         }
         assert!(alive(sibling.id()));
