@@ -85,6 +85,7 @@ struct Driver {
     settled: Vec<Value>,
     exit: Option<String>,
     closed: Vec<Value>,
+    log: std::path::PathBuf,
 }
 
 impl Driver {
@@ -117,6 +118,7 @@ impl Driver {
             settled: vec![],
             exit: None,
             closed: vec![],
+            log: dir.join("received.log"),
         };
         match AcpConnection::spawn(&options, move |batch| {
             let _ = sender.send(batch);
@@ -228,6 +230,12 @@ impl Driver {
             let until = Instant::now() + Duration::from_millis(ms);
             self.pump_until("the sleep", |_| Instant::now() >= until);
         } else if action.contains_key("dispose") {
+            // The golden saw every outstanding request reach the agent before
+            // the dispose; a slow node start must not drop one from `received`.
+            let sent = self.pending.len();
+            self.pump_until("the agent to log outstanding requests", |d| {
+                std::fs::read_to_string(&d.log).map_or(0, |text| text.lines().count()) >= sent
+            });
             if let Some(connection) = &self.connection {
                 connection.dispose();
             }
