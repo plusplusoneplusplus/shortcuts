@@ -95,7 +95,7 @@ export async function resolveRepoGroupChatContext(
             }
             : undefined;
     }
-    if (!isRepoGroupWorkspaceId(workspaceId)) return undefined;
+    if (!isRepoGroupWorkspaceId(workspaceId)) return memberRepoReadOnlyContext(store, effectiveDataDir, workspaceId);
     let group = readRepoGroup(effectiveDataDir, workspaceId);
     if (!group) return undefined;
     // Repos added by URL get a checkout on first use when the project's chats run here.
@@ -137,6 +137,45 @@ export async function resolveRepoGroupChatContext(
         promptBlock: tagBlock(REPO_GROUP_CONTEXT_TAG, sections.join('\n\n')),
         additionalDirectories: policy.writableDirectories,
         readOnlyDirectories: policy.readOnlyDirectories,
+    };
+}
+
+/**
+ * A chat opened directly in a repo that belongs to projects: the read-only
+ * members of those projects stay read-only here too, so the provider sandbox
+ * blocks writes to them as it does in the project's own chats. The chat's own
+ * repo is never listed (it was opened to work in), and nothing else of the
+ * project is granted. `undefined` when no project marks another repo read-only.
+ */
+async function memberRepoReadOnlyContext(
+    store: ProcessStore,
+    dataDir: string,
+    workspaceId: string,
+): Promise<RepoGroupChatContext | undefined> {
+    const workspaces = await store.getWorkspaces?.() ?? [];
+    if (!workspaces.some(ws => ws.id === workspaceId)) return undefined;
+    const readOnly = new Map<string, string>();
+    for (const ws of workspaces) {
+        if (!isRepoGroupWorkspaceId(ws.id)) continue;
+        const group = readRepoGroup(dataDir, ws.id);
+        if (!group?.members.includes(workspaceId)) continue;
+        for (const member of await resolveRepoGroupMembers(dataDir, store, ws.id)) {
+            if (!member.readOnly || member.stale || member.workspaceId === workspaceId || !member.rootPath) continue;
+            let root: string;
+            try {
+                root = fs.realpathSync.native(member.rootPath);
+            } catch {
+                continue;
+            }
+            if (!readOnly.has(root)) readOnly.set(root, member.name ?? path.basename(root));
+        }
+    }
+    if (readOnly.size === 0) return undefined;
+    const listing = [...readOnly].map(([root, name]) => `- ${name} [read-only]: ${root}`).join('\n');
+    return {
+        promptBlock: tagBlock(REPO_GROUP_CONTEXT_TAG, `Repos this chat must not change (read-only in this repo's project):\n${listing}`),
+        additionalDirectories: [],
+        readOnlyDirectories: [...readOnly.keys()],
     };
 }
 
