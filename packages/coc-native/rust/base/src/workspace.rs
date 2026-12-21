@@ -672,8 +672,10 @@ pub(crate) fn win32_resolve_in(cwd: &str, base: &str, segments: &[&str]) -> Stri
             used_cwd = true;
             // Node falls back to the working directory, or to the root of a
             // drive named on the right that the working directory is not on.
-            let on_device = cwd.get(..device.len()).is_some_and(|d| d.eq_ignore_ascii_case(&device));
-            fallback = if device.is_empty() || on_device { cwd.to_owned() } else { format!("{device}\\") };
+            let on_device =
+                cwd.get(..device.len()).is_some_and(|d| d.eq_ignore_ascii_case(&device));
+            fallback =
+                if device.is_empty() || on_device { cwd.to_owned() } else { format!("{device}\\") };
             &fallback
         } else {
             break;
