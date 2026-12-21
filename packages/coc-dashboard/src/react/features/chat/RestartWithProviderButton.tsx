@@ -4,7 +4,7 @@
  * Nothing is handed over between providers — only the original message is
  * re-sent — so this is not gated by `features.chatProviderSwitching`.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { getQuotaPercent, getTightestFiniteQuotaType, providerQuotas, type ProviderQuotaList } from '../../shared/quotaUtils';
 import { useAgentProviders } from '../../hooks/useAgentProviders';
@@ -15,6 +15,7 @@ import { cn } from '../../ui/cn';
 import { isConcreteChatProvider, type ConcreteChatProvider } from '../../utils/providerSelection';
 import { isQuotaFailure } from '../../utils/quotaFailure';
 import { getProviderLabel } from './ProviderBadge';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 export interface RestartOption {
     provider: ConcreteChatProvider;
@@ -124,14 +125,7 @@ export function RestartWithProviderButton({
     const [confirmTarget, setConfirmTarget] = useState<ConcreteChatProvider | null>(null);
     const rootRef = useRef<HTMLDivElement>(null);
 
-    useEffect(() => {
-        if (!menuOpen) return;
-        const onMouseDown = (e: MouseEvent) => {
-            if (rootRef.current && !rootRef.current.contains(e.target as Node)) setMenuOpen(false);
-        };
-        document.addEventListener('mousedown', onMouseDown);
-        return () => document.removeEventListener('mousedown', onMouseDown);
-    }, [menuOpen]);
+    useDismiss(menuOpen, [rootRef], () => setMenuOpen(false));
 
     const choose = (provider: ConcreteChatProvider) => {
         setMenuOpen(false);

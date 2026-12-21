@@ -3,6 +3,7 @@ import type { WorkspaceSkillsPathResponse } from '@plusplusoneplusplus/coc-share
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import type { RepoData } from '../../repos/repoGrouping';
 import type { SkillRepoSummary } from './skills-ui-model';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 interface RepoSkillsInfo extends WorkspaceSkillsPathResponse {
     loading: boolean;
@@ -31,13 +32,7 @@ export function LinkSkillSourcePopover({
     const [skillsInfo, setSkillsInfo] = useState<Record<string, RepoSkillsInfo>>({});
     const [filterText, setFilterText] = useState('');
 
-    useEffect(() => {
-        function handleClick(event: MouseEvent) {
-            if (popoverRef.current && !popoverRef.current.contains(event.target as Node)) {onClose();}
-        }
-        document.addEventListener('mousedown', handleClick);
-        return () => document.removeEventListener('mousedown', handleClick);
-    }, [onClose]);
+    useDismiss(true, [popoverRef], onClose);
 
     useEffect(() => {
         const generation = ++requestGeneration.current;

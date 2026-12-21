@@ -14,6 +14,7 @@ import { useAnchoredPanelPosition, type AnchoredPanelPlacement } from '../../sha
 import { cn } from '../../ui/cn';
 import { HoverTip, useHoverTip } from '../../ui/HoverTip';
 import type { AgentSelectorProvider, ChatProvider, ConcreteChatProvider } from '../../utils/providerSelection';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 export type { AgentSelectorProvider, ChatProvider, ConcreteChatProvider };
 
 export interface AgentSelectorChipProps {
@@ -121,17 +122,7 @@ export function AgentSelectorChip({ providers, loading, selected, onChange, disa
         }
     }, [open]);
 
-    // Close the menu when clicking outside
-    useEffect(() => {
-        if (!open) return;
-        function handleClick(e: MouseEvent) {
-            if (!containerRef.current?.contains(e.target as Node) && !panelRef.current?.contains(e.target as Node)) {
-                setOpen(false);
-            }
-        }
-        document.addEventListener('mousedown', handleClick);
-        return () => document.removeEventListener('mousedown', handleClick);
-    }, [open]);
+    useDismiss(open, [containerRef, panelRef], () => setOpen(false));
 
     const selectedLabel = providerLabel(selected, providers);
     const title = loading

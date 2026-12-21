@@ -49,6 +49,7 @@ import { Dialog, cn } from '../../ui';
 import { AttachmentPreviews } from '../../ui/AttachmentPreviews';
 import { useFileAttachments } from '../chat/hooks/useFileAttachments';
 import type { ChatAttachment } from '../../types/attachments';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 export const REMOTE_CHATS_REFRESH_MS = 5000;
 /**
@@ -667,14 +668,7 @@ function MoreIcon() {
 function SandboxMoreMenu({ items, disabled }: { items: Array<{ label: string; testId: string; danger?: boolean; title?: string; onSelect: () => void }>; disabled: boolean }) {
     const [open, setOpen] = useState(false);
     const ref = useRef<HTMLDivElement>(null);
-    useEffect(() => {
-        if (!open) return;
-        const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-        document.addEventListener('mousedown', onDown);
-        document.addEventListener('keydown', onKey);
-        return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
-    }, [open]);
+    useDismiss(open, [ref], () => setOpen(false));
     return (
         <div ref={ref} className="relative flex-none">
             <button type="button" aria-label="More sandbox actions" aria-haspopup="menu" aria-expanded={open} disabled={disabled}

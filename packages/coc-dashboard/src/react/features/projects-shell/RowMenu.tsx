@@ -7,6 +7,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../../ui';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 export interface RowMenuItem {
     id: string;
@@ -66,11 +67,12 @@ export function RowMenuButton({ items, onSelect, name, placement = 'row', button
         }
     }, [open]);
 
+    useDismiss(open, [menuRef, buttonRef], close, { returnFocusTo: buttonRef });
+
     useEffect(() => {
         if (!open) return;
         menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
         const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') { e.preventDefault(); close(); buttonRef.current?.focus(); return; }
             if (e.metaKey || e.ctrlKey || e.altKey) return;
             const item = items.find(i => i.key && (i.key.length === 1 ? i.key === e.key.toLowerCase() : i.key === e.key || (i.key === 'Backspace' && e.key === 'Delete')));
             if (item) { e.preventDefault(); run(item.id); return; }
@@ -82,17 +84,11 @@ export function RowMenuButton({ items, onSelect, name, placement = 'row', button
                 els[next]?.focus();
             }
         };
-        const onDown = (e: MouseEvent) => {
-            const target = e.target as Node;
-            if (!menuRef.current?.contains(target) && !buttonRef.current?.contains(target)) close();
-        };
         const onResize = () => close();
         document.addEventListener('keydown', onKey);
-        document.addEventListener('mousedown', onDown);
         window.addEventListener('resize', onResize);
         return () => {
             document.removeEventListener('keydown', onKey);
-            document.removeEventListener('mousedown', onDown);
             window.removeEventListener('resize', onResize);
         };
     }, [open]);

@@ -13,6 +13,7 @@ import { pluginsApi, type PluginsState } from '../../admin/plugins/pluginsApi';
 import { isOnForChat, isPluginsState } from '../../admin/plugins/pluginsModel';
 import { cn } from '../../ui';
 import { getWorkspaceIdFromSelectionId } from '../../repos/cloneIdentity';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 type Choice = 'default' | 'on' | 'off';
 
@@ -33,12 +34,7 @@ export function ChatPluginsButton({ workspaceId, processId, provider }: { worksp
         } catch { setState(null); }
     }, [api, hostWorkspaceId, processId]);
     useEffect(() => { if (supported && processId) void load(); }, [supported, processId, load]);
-    useEffect(() => {
-        if (!open) return;
-        const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-        document.addEventListener('mousedown', onDown);
-        return () => document.removeEventListener('mousedown', onDown);
-    }, [open]);
+    useDismiss(open, [ref], () => setOpen(false));
 
     if (!supported || !processId || !state) return null;
     const plugins = state.plugins.filter(p => p.providers.includes(provider));

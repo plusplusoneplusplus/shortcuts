@@ -10,6 +10,7 @@ import type {
 import { UnifiedPanelGitOpenSubmenu } from './UnifiedPanelGitOpenSubmenu';
 import type { UnifiedPanelGitOpenSource } from './panelGitCommit';
 import { UnifiedPanelGitSwitchSubmenu, type UnifiedPanelGitSwitchSource } from './UnifiedPanelGitSwitchSubmenu';
+import { useDismiss } from '../../../hooks/ui/useDismiss';
 
 const VIEWPORT_MARGIN = 4;
 export const CLOSE_OTHER_LABEL = 'Close Other';
@@ -243,20 +244,7 @@ export function UnifiedPanelTabContextMenu({
         topLevelItems()[0]?.focus();
     }, [items]);
 
-    useEffect(() => {
-        const onMouseDown = (event: MouseEvent) => {
-            if (!menuRef.current?.contains(event.target as Node)) onDismiss();
-        };
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') onDismiss();
-        };
-        document.addEventListener('mousedown', onMouseDown);
-        document.addEventListener('keydown', onKeyDown);
-        return () => {
-            document.removeEventListener('mousedown', onMouseDown);
-            document.removeEventListener('keydown', onKeyDown);
-        };
-    }, [onDismiss]);
+    useDismiss(true, [menuRef], onDismiss);
 
     const setSubmenuOpen = (id: SubmenuId) => (open: boolean, focusInside = false) => {
         setOpenSubmenu(current => (open ? id : current === id ? null : current));
