@@ -18,7 +18,7 @@
 
 import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ProcessStore, ConversationTurn, ToolCall } from '@plusplusoneplusplus/forge';
-import { parseRemoteCloneKey, type WorkspaceDirectory } from '../servers/workspace-directory';
+import { buildRemoteCloneKey, parseRemoteCloneKey, type WorkspaceDirectory } from '../servers/workspace-directory';
 
 export interface GetConversationArgs {
     processId: string;
@@ -37,6 +37,8 @@ export interface GetConversationToolOptions {
     workspaceId?: string;
     /** Routes reads of chats that run on other hosts through the remote-clone client. */
     directory?: WorkspaceDirectory;
+    /** Where a thread of the caller's project runs on another server, by chat id (stored project links). */
+    remoteThread?(processId: string): { serverId: string; workspaceId: string } | undefined;
 }
 
 const DEFAULT_MAX_CHARS = 15_000;
@@ -352,7 +354,7 @@ export function compactTranscript(
  * @param options Tool options (store + optional workspaceId).
  */
 export function createGetConversationTool(options: GetConversationToolOptions) {
-    const { store, workspaceId: defaultWorkspaceId, directory } = options;
+    const { store, workspaceId: defaultWorkspaceId, directory, remoteThread } = options;
 
     const tool = defineTool<GetConversationArgs>('get_conversation', {
         description:
@@ -407,8 +409,16 @@ export function createGetConversationTool(options: GetConversationToolOptions) {
             let startTime: string | undefined;
             let remoteNote: string | undefined;
 
-            if (args.workspaceId?.startsWith('remote:')) {
-                const remote = parseRemoteCloneKey(args.workspaceId);
+            // A sibling thread of this project on another server is found by its chat id alone,
+            // unless a local chat has that id.
+            let remoteKey = args.workspaceId;
+            if (remoteKey === undefined && remoteThread && !(await store.getProcess?.(processId, defaultWorkspaceId))) {
+                const link = remoteThread(processId);
+                if (link) remoteKey = buildRemoteCloneKey(link.serverId, link.workspaceId);
+            }
+
+            if (remoteKey?.startsWith('remote:')) {
+                const remote = parseRemoteCloneKey(remoteKey);
                 if (!remote || !directory?.getRemoteChatTurns) {
                     return { processId, totalTurns: 0, returnedTurns: 0, truncated: false, compactionLevel: 0 as const,
                         transcript: '', note: 'Remote conversation reads are unavailable.' };

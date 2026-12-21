@@ -31,7 +31,11 @@ function setup() {
         lastKnownCache: createCache<WorkspaceDirectoryEntry[]>({ namespace: 'get-conversation-remote-test', immutable: true }),
     });
     const { tool } = createGetConversationTool({ store, directory });
-    return { store, server, tool, fetchImpl };
+    const byThreadId = createGetConversationTool({
+        store, workspaceId: 'group-1', directory,
+        remoteThread: id => id === 'owner-chat' ? { serverId: 'ubuntu', workspaceId: 'ws-1' } : undefined,
+    }).tool;
+    return { store, server, tool, byThreadId, fetchImpl };
 }
 
 describe('get_conversation on a remote host', () => {
@@ -42,6 +46,13 @@ describe('get_conversation on a remote host', () => {
         expect(result.transcript).toContain('real-provider checks passed');
         expect(store.getProcess).not.toHaveBeenCalled();
         expect(store.getConversationTurns).not.toHaveBeenCalled();
+    });
+
+    it('finds a project sibling thread on another host by its chat id alone', async () => {
+        const { byThreadId, store } = setup();
+        (store.getProcess as any).mockResolvedValue(undefined);
+        const result: any = await byThreadId.handler({ processId: 'owner-chat' }, invocation);
+        expect(result.transcript).toContain('real-provider checks passed');
     });
 
     it('reports an unavailable host without local fallback or endpoint details', async () => {

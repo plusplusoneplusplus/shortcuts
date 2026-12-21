@@ -183,6 +183,7 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
             options.processId,
             options.sendToConversationRuntime?.workspaceDirectory,
             options.sendToConversationRuntime?.getDashboardDiscovery,
+            options.sendToConversationRuntime?.projectThreads,
         ));
     }
 
