@@ -30,6 +30,7 @@ pub mod forge_tasks;
 pub mod forge_utils;
 pub mod git;
 pub mod github;
+pub mod image_file;
 pub mod jsonrpc_stdio;
 pub mod mcp_bridge;
 pub mod mcp_config;
