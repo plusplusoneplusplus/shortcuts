@@ -20,6 +20,7 @@ import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
 import type { CiFixCheck } from '@plusplusoneplusplus/coc-shared/coc';
 import { triggersApi } from '../../../api/chatAutomations';
+import { startLiveRead } from '../../../api/liveRead';
 
 export interface PrAutoFixTriggerContext {
     /** Whether the chip wires auto-fix controls (gates all behaviour). */
@@ -100,7 +101,7 @@ export function usePrAutoFixTrigger(ctx: PrAutoFixTriggerContext): UsePrAutoFixT
         }
         if (operationRef.current) return;
         const version = ++readVersionRef.current;
-        triggersApi(getCocClientForWorkspace(workspaceId))
+        return triggersApi(getCocClientForWorkspace(workspaceId))
             .list(workspaceId)
             .then(triggers => {
                 if (!isCurrent() || readVersionRef.current !== version) return;
@@ -117,11 +118,10 @@ export function usePrAutoFixTrigger(ctx: PrAutoFixTriggerContext): UsePrAutoFixT
         mountedRef.current = true;
         setMonitor(null);
         setError(null);
-        fetchArmed();
-        const timer = available ? window.setInterval(fetchArmed, 10_000) : undefined;
+        const live = available ? startLiveRead({ read: fetchArmed, everyMs: 10_000 }) : undefined;
         return () => {
             mountedRef.current = false;
-            if (timer !== undefined) window.clearInterval(timer);
+            live?.stop();
         };
     }, [fetchArmed]);
 

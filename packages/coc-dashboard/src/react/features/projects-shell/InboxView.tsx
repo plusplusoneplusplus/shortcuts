@@ -27,8 +27,7 @@ import { ThreadPrList } from './ThreadPrChip';
 import type { ThreadItem } from './ThreadList';
 import { isLocalSandboxChat, remoteChatNote } from './RemoteProjectChats';
 import { chatHash, chatTitle, isThreadResolved, remoteChatHash, summaryStageInput, threadState, timeAgo, type ProcessSummaryLike, type ShellProject, type ThreadState } from './projectsModel';
-import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
-import { serverChangesLive, subscribeServerChanges } from '../../api/serverChanges';
+import { startLiveRead } from '../../api/liveRead';
 
 export const INBOX_REFRESH_MS = 10000;
 /** Safety re-read while this server signals chat and sandbox changes. */
@@ -208,12 +207,7 @@ export function useInbox(projects: readonly ShellProject[] = [], active = false,
     const lastGood = useRef(new Map<string, ProjectSandboxThreads>());
     useEffect(() => {
         let live = true;
-        let pending = false;
-        let loadedAt = 0;
         const load = async () => {
-            if (pending) return;
-            pending = true;
-            loadedAt = Date.now();
             try {
                 const processes = chatReads(getSpaCocClient());
                 const current = ownersRef.current;
@@ -241,32 +235,16 @@ export function useInbox(projects: readonly ShellProject[] = [], active = false,
                     setStatus(prev => (prev === 'ready' ? prev : 'failed'));
                     setCovered(inboxProjectsKey(ownersRef.current));
                 }
-            } finally {
-                pending = false;
             }
         };
-        reloadRef.current = () => { void load(); };
-        void load();
-        const client = getSpaCocClient();
-        let trailing: number | undefined;
-        const onSignal = () => {
-            if (backgroundRefreshPaused() || trailing !== undefined) return;
-            trailing = window.setTimeout(() => {
-                trailing = undefined;
-                if (live) void load();
-            }, Math.max(0, loadedAt + INBOX_SIGNAL_GAP_MS - Date.now()));
-        };
-        const unsubscribe = [subscribeServerChanges(client, 'chats', onSignal), subscribeServerChanges(client, 'sandboxes', onSignal)];
-        const timer = window.setInterval(() => {
-            if (backgroundRefreshPaused()) return;
-            if (serverChangesLive(client) && Date.now() - loadedAt < INBOX_SIGNALLED_REFRESH_MS) return;
-            void load();
-        }, INBOX_REFRESH_MS);
+        const inbox = startLiveRead({
+            read: load, everyMs: INBOX_REFRESH_MS,
+            signals: { client: getSpaCocClient(), topics: ['chats', 'sandboxes'], gapMs: INBOX_SIGNAL_GAP_MS, everyMs: INBOX_SIGNALLED_REFRESH_MS },
+        });
+        reloadRef.current = inbox.refresh;
         return () => {
             live = false;
-            window.clearInterval(timer);
-            window.clearTimeout(trailing);
-            for (const stop of unsubscribe) stop();
+            inbox.stop();
         };
     }, [ownersKey, active]);
     return items;

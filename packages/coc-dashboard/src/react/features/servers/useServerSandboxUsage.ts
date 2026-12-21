@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { SandboxCapacityState, SandboxService, type GetSandboxCapacityResponse } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient } from '../../api/rpc';
+import { startLiveRead } from '../../api/liveRead';
 
 const POLL_INTERVAL_MS = 30_000;
 const FETCH_TIMEOUT_MS = 5_000;
@@ -92,9 +93,8 @@ export function useServerSandboxUsage(sources: SandboxUsageSource[]): Record<str
                 if (!cancelled) { setUsage(prev => ({ ...prev, [source.id]: entry })); }
             }));
         };
-        void poll();
-        const timer = setInterval(() => { void poll(); }, POLL_INTERVAL_MS);
-        return () => { cancelled = true; clearInterval(timer); };
+        const live = startLiveRead({ read: poll, everyMs: POLL_INTERVAL_MS, inAdmin: true });
+        return () => { cancelled = true; live.stop(); };
     }, [stable]);
 
     return usage;

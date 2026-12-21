@@ -20,6 +20,7 @@ import { useCocClient } from '../../../repos/cloneRouting';
 import { getRepoPreferences, patchRepoPreferences } from '../../../api/repoPreferences';
 import type { AutoPullSetting } from '../GitAutoPullControl';
 import { gitService } from '../gitService';
+import { startLiveRead } from '../../../api/liveRead';
 
 /**
  * How often the client re-reads the server's auto-pull status. This polls a
@@ -60,7 +61,7 @@ export function useGitAutoPullController({
 
     const refreshStatus = useCallback(() => {
         const scope = workspaceId;
-        gitService(cloneClient).getStatus({ repoId: workspaceId, skipBranch: true, skipChanges: true })
+        return gitService(cloneClient).getStatus({ repoId: workspaceId, skipBranch: true, skipChanges: true })
             .then(({ autoPull: status }) => {
                 if (workspaceRef.current === scope) setAutoPullStatus(status);
             })
@@ -85,9 +86,7 @@ export function useGitAutoPullController({
     // background pull shows up without a reload.
     useEffect(() => {
         setAutoPullStatus(undefined);
-        refreshStatus();
-        const handle = setInterval(refreshStatus, AUTO_PULL_STATUS_POLL_MS);
-        return () => clearInterval(handle);
+        return startLiveRead({ read: refreshStatus, everyMs: AUTO_PULL_STATUS_POLL_MS }).stop;
     }, [refreshStatus]);
 
     // Persist an interval change per repo, then reflect it locally so the control

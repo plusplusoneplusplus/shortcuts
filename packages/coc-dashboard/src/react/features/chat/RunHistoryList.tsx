@@ -4,6 +4,7 @@ import { useCocClient } from '../../repos/cloneRouting';
 import { formatRelativeTime } from '../../utils/format';
 import type { RunRecord } from '../schedules/scheduleTypes';
 import { schedulesApi } from '../../api/automations';
+import { startLiveRead } from '../../api/liveRead';
 
 export const HISTORY_PAGE_SIZE = 20;
 
@@ -39,7 +40,6 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, onRunNow, 
     const [history, setHistory] = useState<RunRecord[]>(initialRuns);
     const [historyPage, setHistoryPage] = useState(1);
     const [refreshing, setRefreshing] = useState(false);
-    const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
     // Sync from parent (initial load / schedule change)
     useEffect(() => {
@@ -57,15 +57,11 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, onRunNow, 
     }, [wsId, scheduleId, cloneClient]);
 
     // Auto-poll every 3s while any run is in-progress
+    const hasRunning = history.some(r => r.status === 'running');
     useEffect(() => {
-        const hasRunning = history.some(r => r.status === 'running');
-        if (hasRunning) {
-            pollRef.current = setInterval(refreshHistory, 3000);
-        } else {
-            if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
-        }
-        return () => { if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; } };
-    }, [history, refreshHistory]);
+        if (!hasRunning) return;
+        return startLiveRead({ read: refreshHistory, everyMs: 3000, readNow: false }).stop;
+    }, [hasRunning, refreshHistory]);
 
     const visibleHistory = history.slice(0, historyPage * HISTORY_PAGE_SIZE);
     const hasMore = history.length > visibleHistory.length;

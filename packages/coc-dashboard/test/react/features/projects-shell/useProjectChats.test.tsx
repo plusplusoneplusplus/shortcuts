@@ -190,8 +190,11 @@ describe('useProjectChats behind the Admin dialog', () => {
         await act(async () => { await vi.advanceTimersByTimeAsync(PROJECT_CHATS_REFRESH_MS * 3); });
         expect(summaries).toHaveBeenCalledTimes(1);
         window.location.hash = '#repos/group-a/project';
-        await act(async () => { await vi.advanceTimersByTimeAsync(PROJECT_CHATS_REFRESH_MS); });
+        // Closing Admin reads once for the ticks it skipped, then the interval goes on.
+        act(() => { window.dispatchEvent(new HashChangeEvent('hashchange')); });
         expect(summaries).toHaveBeenCalledTimes(2);
+        await act(async () => { await vi.advanceTimersByTimeAsync(PROJECT_CHATS_REFRESH_MS); });
+        expect(summaries).toHaveBeenCalledTimes(3);
     });
 });
 

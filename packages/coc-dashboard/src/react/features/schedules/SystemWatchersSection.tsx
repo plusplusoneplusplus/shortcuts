@@ -16,6 +16,7 @@ import {
 import { runAutomationAction } from '../repo-detail/unified-right-panel/useChatAutomation';
 import { AutomationRow, type AutomationRowActions } from '../repo-detail/unified-right-panel/UnifiedAutomationTab';
 import { triggersApi } from '../../api/chatAutomations';
+import { startLiveRead } from '../../api/liveRead';
 
 /** Polling backstop for missed socket events, while the window is visible. */
 const POLL_MS = 30_000;
@@ -54,13 +55,12 @@ export function SystemWatchersSection({ workspaceId }: { workspaceId: string }) 
 
     useEffect(() => {
         setTriggers([]);
-        void load();
+        const live = startLiveRead({ read: load, everyMs: POLL_MS });
         const connection = client.events?.connect({
             workspaceId,
-            onMessage: message => { if (isWatcherEvent(message, workspaceId)) void load(); },
+            onMessage: message => { if (isWatcherEvent(message, workspaceId)) live.refresh(); },
         });
-        const timer = setInterval(() => { if (document.visibilityState !== 'hidden') void load(); }, POLL_MS);
-        return () => { sequence.current++; connection?.close(); clearInterval(timer); };
+        return () => { sequence.current++; connection?.close(); live.stop(); };
     }, [client, workspaceId, load]);
 
     const groups = useMemo(() => buildWorkspaceWatchers(triggers), [triggers]);
