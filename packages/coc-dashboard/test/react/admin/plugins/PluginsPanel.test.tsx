@@ -33,6 +33,8 @@ describe('PluginsPanel', () => {
 
     it('lists installed plugins with providers, components and an update, and turns one off globally', async () => {
         render(<PluginsPanel addToast={addToast} />);
+        expect(await screen.findByTestId('plugins-view-installed')).toHaveTextContent('Installed (1)');
+        expect(screen.getByTestId('plugins-installed-card').textContent).toContain('Each plugin is on for every chat');
         const row = await screen.findByTestId('plugin-row-fmt@tools');
         expect(row.textContent).toContain('v1.0.0 · tools');
         expect(screen.getByTestId('plugin-components').textContent).toContain('Claude and Copilot · 1 skill · 1 MCP server');
@@ -51,6 +53,13 @@ describe('PluginsPanel', () => {
         expect(mocks.fake.api.setEnabled).toHaveBeenCalledWith('fmt@tools', 'global', null);
     });
 
+    it('does not count the built-in Global entry as an installed plugin', async () => {
+        mocks.fake = fakePluginsApi(state({ plugins: [fakePlugin('global@coc', 'Global', ['claude', 'copilot', 'codex'])] }));
+        render(<PluginsPanel addToast={addToast} />);
+        expect(await screen.findByTestId('plugins-view-installed')).toHaveTextContent('Installed (0)');
+        expect(screen.getByTestId('plugins-installed-empty').textContent).toContain('No plugins yet.');
+    });
+
     it('shows Global first, manages its skills and does not offer removal', async () => {
         const global = fakePlugin('global@coc', 'Global', ['claude', 'copilot', 'codex']);
         mocks.fake = fakePluginsApi(state({ plugins: [fmt, global] }));
@@ -60,7 +69,7 @@ describe('PluginsPanel', () => {
         expect(card.querySelector('[data-testid="plugin-remove"]')).toBeNull();
         fireEvent.click(within(card).getByRole('button', { name: 'Manage skills' }));
         expect(screen.getByTestId('global-skills-content')).toBeTruthy();
-        await act(async () => { fireEvent.click(within(card).getByRole('checkbox', { name: 'Global on for all chats' })); });
+        await act(async () => { fireEvent.click(within(card).getByRole('checkbox', { name: 'Global skills on' })); });
         expect(mocks.fake.api.setEnabled).toHaveBeenCalledWith('global@coc', 'global', false);
     });
     it('removes a plugin only after confirming', async () => {
