@@ -2,13 +2,13 @@
  * "While you were away": the thread results a chat (usually a project's
  * orchestrator) got while the user was gone, folded into one card.
  *
- * Built only from the turns already loaded (each result's JSON), so it shows
- * at once and never depends on how the orchestrator worded its replies.
+ * Built from loaded turns and grouped by the project thread listing when
+ * available, so it never depends on how the orchestrator worded its replies.
  * Nothing is sent or changed: the folded turns stay behind "Show all".
- * Same rules as the iOS app's `AwaySummary`.
  */
 import { parseThreadResultPayload, THREAD_RESULT_PREFIX, threadResultEntries } from '@plusplusoneplusplus/coc-shared/coc';
 import { relayItemsFromTurn, relayPreview } from './relayMessages';
+import type { RelayThreadRef } from './relayThreadContext';
 
 export type AwayGroup = 'needsYou' | 'done' | 'working';
 
@@ -126,6 +126,18 @@ export function awayLead(rows: readonly Pick<AwayRow, 'group'>[]): string {
     if (!parts.length) return '';
     const list = parts.length < 3 ? parts.join(' and ') : `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}`;
     return `${list.charAt(0).toUpperCase()}${list.slice(1)}.`;
+}
+
+/** Use the thread listing's current state when available, retaining the reports as history. */
+export function withAwayThreadGroups(summary: AwaySummary, groupFor?: (thread: RelayThreadRef) => AwayGroup | undefined): AwaySummary {
+    if (!groupFor) return summary;
+    const rows = summary.rows.map(row => {
+        const group = groupFor({ chatId: row.chatId, threadId: row.threadId, href: row.href });
+        return group ? { ...row, group, waiting: row.waiting && group === 'needsYou' } : row;
+    });
+    rows.sort((a, b) => AWAY_GROUPS.indexOf(a.group) - AWAY_GROUPS.indexOf(b.group)
+        || b.updates[b.updates.length - 1].time - a.updates[a.updates.length - 1].time);
+    return { ...summary, rows, lead: awayLead(rows) };
 }
 
 /** "2 h 14 m", "35 m", "1 d 3 h". */

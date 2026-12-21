@@ -34,7 +34,7 @@ export function useChatHistoryPagingEnabled(baseUrl?: string, available = true, 
     useEffect(() => {
         if (!baseUrl || !available) return;
         const controller = new AbortController();
-        const apiBase = normalizeApiBasePath(window.__DASHBOARD_CONFIG__?.apiBasePath);
+        const apiBase = normalizeApiBasePath((window as any).__DASHBOARD_CONFIG__?.apiBasePath);
         const transportBase = dashboardRemoteBaseUrl(baseUrl, globalThis.location?.origin);
         void fetchRuntimeConfig({ apiBase: `${transportBase}${apiBase}` }, { signal: controller.signal })
             .then(data => {

@@ -14,6 +14,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
+        ensureGitSafeDirectoryAsync: vi.fn(),
         getWslExecutablePath: () => process.execPath
     };
 });
@@ -25,7 +26,6 @@ vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
         execFileAsync: vi.fn()
     };
 });
-vi.mock('../../src/git/safe-directory', () => ({ ensureGitSafeDirectoryAsync: vi.fn() }));
 
 const { execFileAsync: realExecFileAsync } = await vi.importActual<typeof import('@plusplusoneplusplus/coc-core/platform')>('@plusplusoneplusplus/coc-core/platform');
 

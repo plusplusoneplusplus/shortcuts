@@ -5,13 +5,11 @@
  * `useChatAutomation`, so the tab label and the page agree.
  */
 import React, { useState } from 'react';
-import { zonedTriggerTime } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button } from '../../../ui/Button';
 import { cn } from '../../../ui/cn';
 import { formatRelativeTime } from '../../../utils/format';
 import { CronIcon } from '../../chat/icons/CronIcon';
-import { getProviderLabel } from '../../chat/ProviderBadge';
-import type { ChatProvider } from '../../../utils/providerSelection';
+import { getProviderLabel, type ChatProvider } from '../../chat/ProviderBadge';
 import {
     CHAT_AUTOMATION_GROUP_LABELS,
     formatCronInterval,
@@ -70,27 +68,7 @@ function describe(item: ChatAutomationItem): { title: string; fullTitle?: string
     }
     const { trigger } = item;
     const event = trigger.event;
-    if (event.type === 'date-time') {
-        return {
-            title: `Wake at ${zonedTriggerTime(event.firesAt, event.timeZone)}`,
-            meta: joinMeta([event.timeZone, trigger.binding?.armedBy === 'sentinel' ? 'armed by Sentinel' : 'armed by you']),
-            ...(trigger.outcomeReason ? { note: trigger.outcomeReason } : {}),
-        };
-    }
-    if (event.monitor === 'pr-merged') {
-        return {
-            title: `Wake when ${event.pr.repoPath}#${event.pr.number} merges`,
-            ...(event.lastSeenTitle ? { fullTitle: event.lastSeenTitle } : {}),
-            href: event.pr.url,
-            meta: joinMeta([
-                event.lastSeenStatus && `PR ${event.lastSeenStatus}`,
-                trigger.lastTickAt && `checked ${formatRelativeTime(trigger.lastTickAt)}`,
-                trigger.binding?.armedBy === 'sentinel' ? 'armed by Sentinel' : 'armed by you',
-            ]),
-            ...(event.lastError ? { note: `Retrying: ${event.lastError.message}` }
-                : trigger.outcomeReason ? { note: trigger.outcomeReason } : {}),
-        };
-    }
+    if (event.monitor !== 'ci-failure') return { title: 'Watcher', meta: '' };
     const attempts = event.attemptCount ?? 0;
     return {
         title: `Auto-fix ${event.repairScope === 'ci-and-conflicts' ? 'CI and conflicts' : 'CI'} on PR #${event.prId}`,

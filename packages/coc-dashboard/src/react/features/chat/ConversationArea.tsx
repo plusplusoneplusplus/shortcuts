@@ -133,13 +133,12 @@ export interface ConversationAreaProps {
     workspaceId?: string;
     sourceSelectionId?: string;
     sourceBaseUrl?: string;
-    conversationMode?: string;
     /** Resolved server/workspace owner, including remote endpoint identity. */
     conversationOwnerKey?: string;
     isScrolledUp: boolean;
     scrollRef: React.RefObject<HTMLDivElement>;
     /** Ref attached to the inner turns container (for minimap navigation) */
-    turnsContainerRef?: React.RefObject<HTMLDivElement | null>;
+    turnsContainerRef?: React.RefObject<HTMLDivElement>;
     onScrollToBottom: () => void;
     isPending: boolean;
     task: any;
@@ -308,7 +307,6 @@ export function ConversationArea({
     workspaceId,
     sourceSelectionId,
     sourceBaseUrl,
-    conversationMode,
     conversationOwnerKey,
     isScrolledUp,
     scrollRef,
@@ -522,7 +520,6 @@ export function ConversationArea({
                                             <ConversationTurnBubble
                                                 sourceSelectionId={sourceSelectionId}
                                                 sourceBaseUrl={sourceBaseUrl}
-                                                conversationMode={conversationMode}
                                                 conversationOwnerKey={conversationOwnerKey}
                                                 key={`pinned-${turn.turnIndex ?? i}`}
                                                 turn={turn}
@@ -703,7 +700,6 @@ export function ConversationArea({
                                                     steeredResults={steeredResults[i]}
                                                     sourceSelectionId={sourceSelectionId}
                                                     sourceBaseUrl={sourceBaseUrl}
-                                                    conversationMode={conversationMode}
                                                     conversationOwnerKey={conversationOwnerKey}
                                                     turn={turn}
                                                     logicalTurn={logicalTurn}

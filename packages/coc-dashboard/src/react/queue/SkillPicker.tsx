@@ -8,6 +8,7 @@
  */
 
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
+import { useDismiss } from '../hooks/ui/useDismiss';
 
 interface SkillOption { name: string; description?: string; source?: string; }
 
@@ -213,18 +214,7 @@ export function SkillPicker({ skills, selectedSkills, onSkillChange, label }: Sk
         [selectedSkills, skillByName],
     );
 
-    // Close on outside click
-    useEffect(() => {
-        if (!open) return;
-        const handler = (e: MouseEvent) => {
-            if (popoverRef.current && !popoverRef.current.contains(e.target as Node) &&
-                triggerRef.current && !triggerRef.current.contains(e.target as Node)) {
-                setOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', handler);
-        return () => document.removeEventListener('mousedown', handler);
-    }, [open]);
+    useDismiss(open, [popoverRef, triggerRef], () => setOpen(false));
 
     const handleToggleOpen = useCallback(() => {
         setOpen(prev => !prev);

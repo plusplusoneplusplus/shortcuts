@@ -40,13 +40,13 @@ describe('TeamsConnectionCard', () => {
         expect(screen.getByLabelText('Channel workspace')).toBeDefined();
     });
 
-    it('sets and confirms a channel Sentinel binding on the owning server', async () => {
+    it('sets and confirms a channel chat binding on the owning server', async () => {
         let binding: { workspaceId: string; processId: string; title: string } | null = null;
         const fetch = vi.fn(async (url: string, options?: RequestInit) => {
             let result: unknown;
-            if (url.includes('/channel-binding/sentinels')) {
-                const id = url.includes('workspace-b') ? 'sentinel-b' : 'sentinel-a';
-                result = { sentinels: [{ id, title: id }] };
+            if (url.includes('/channel-binding/chats')) {
+                const id = url.includes('workspace-b') ? 'chat-b' : 'chat-a';
+                result = { chats: [{ id, title: id }] };
             } else if (url.endsWith('/channel-binding') && options?.method === 'POST') {
                 const body = JSON.parse(String(options.body)) as { workspaceId: string; processId: string };
                 binding = { ...body, title: body.processId };
@@ -59,17 +59,17 @@ describe('TeamsConnectionCard', () => {
         render(<TeamsConnectionCard />);
         await screen.findByText('Not configured');
         fireEvent.change(screen.getByLabelText('Channel workspace'), { target: { value: 'workspace-a' } });
-        await screen.findByRole('option', { name: 'sentinel-a (sentinel-a)' });
-        fireEvent.change(screen.getByLabelText('Channel Sentinel'), { target: { value: 'sentinel-a' } });
+        await screen.findByRole('option', { name: 'chat-a (chat-a)' });
+        fireEvent.change(screen.getByLabelText('Channel chat'), { target: { value: 'chat-a' } });
         fireEvent.click(screen.getByRole('button', { name: 'Save binding' }));
-        await screen.findByText('Bound: workspace-a / sentinel-a');
+        await screen.findByText('Bound: workspace-a / chat-a');
         fireEvent.change(screen.getByLabelText('Channel workspace'), { target: { value: 'workspace-b' } });
-        await screen.findByRole('option', { name: 'sentinel-b (sentinel-b)' });
-        fireEvent.change(screen.getByLabelText('Channel Sentinel'), { target: { value: 'sentinel-b' } });
+        await screen.findByRole('option', { name: 'chat-b (chat-b)' });
+        fireEvent.change(screen.getByLabelText('Channel chat'), { target: { value: 'chat-b' } });
         fireEvent.click(screen.getByRole('button', { name: 'Save binding' }));
         expect(screen.getByRole('dialog', { name: 'Change channel binding' })).toBeDefined();
         fireEvent.click(screen.getByRole('button', { name: 'Change binding' }));
-        await screen.findByText('Bound: workspace-b / sentinel-b');
+        await screen.findByText('Bound: workspace-b / chat-b');
     });
 
     it('places all status panels before detailed configuration without duplicating controls', async () => {

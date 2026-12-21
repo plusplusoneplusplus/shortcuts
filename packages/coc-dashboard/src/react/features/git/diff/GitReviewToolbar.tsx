@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
+import { useDismiss } from '../../../hooks/ui/useDismiss';
 
 /** A secondary review action: an icon button in wide panes, an overflow menu item in narrower ones. */
 export interface GitReviewToolbarAction {
@@ -69,15 +70,8 @@ export function GitReviewToolbar({ header, progress, children }: {
     // Wide panes hide collapsible items with CSS; keyboard focus skips them.
     const menuItems = () => Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role^=menuitem]:not(:disabled)') ?? [])
         .filter(item => getComputedStyle(item).display !== 'none');
-    useEffect(() => {
-        if (!menuOpen) return;
-        menuItems()[0]?.focus();
-        const close = (event: MouseEvent) => {
-            if (!menuRef.current?.contains(event.target as Node) && !moreRef.current?.contains(event.target as Node)) setMenuOpen(false);
-        };
-        document.addEventListener('mousedown', close);
-        return () => document.removeEventListener('mousedown', close);
-    }, [menuOpen]);
+    useDismiss(menuOpen, [menuRef, moreRef], () => setMenuOpen(false), { returnFocusTo: moreRef });
+    useEffect(() => { if (menuOpen) menuItems()[0]?.focus(); }, [menuOpen]);
     function closeMenu() { setMenuOpen(false); moreRef.current?.focus(); }
     function menuItem(action: GitReviewToolbarAction, collapsible: boolean) {
         return <button type="button" key={action.id} role={action.pressed === undefined ? 'menuitem' : 'menuitemcheckbox'}

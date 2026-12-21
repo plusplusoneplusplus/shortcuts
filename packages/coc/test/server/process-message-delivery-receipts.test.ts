@@ -15,11 +15,6 @@ const workspaceId = 'ws-parent';
 const processId = 'queue_parent';
 const receiptId = 'delegated-result:ws-child:child:terminal';
 const review = { content: 'Review delegated job result', displayContent: 'Job result' };
-// Eligibility is exercised by native lifecycle tests; this suite isolates admission and drain.
-const reviewRuntime = { getTriggerInfra: () => ({
-    manager: { onActionComplete() {} },
-    sentinelPrOutcomes: { async reviewExecutionDisposition() { return 'execute' as const; } },
-} as never) };
 
 describe('durable review admission', () => {
     let directory: string;
@@ -34,7 +29,7 @@ describe('durable review admission', () => {
         await store.addProcess({
             id: processId, type: 'chat', status: 'completed', promptPreview: 'Dispatch', startTime: new Date(),
             workingDirectory: path.join(directory, 'parent'),
-            metadata: { workspaceId, mode: 'sentinel', provider: 'copilot' },
+            metadata: { workspaceId, mode: 'ask', provider: 'copilot' },
         });
         queue = new TaskQueueManager();
         bridge = {
@@ -59,20 +54,15 @@ describe('durable review admission', () => {
     }
 
     function deliver(id = receiptId) { return service.deliverOnce(workspaceId, processId, id, review); }
-    const wakeSource = { source: 'trigger' as const, triggerId: 'rule-1', deliveryId: 'wake-1' };
-    function wake() {
-        return service.deliverOnce(workspaceId, processId, wakeSource.deliveryId, { ...review, turnSource: wakeSource });
-    }
-    function prOutcome(id = 'pr-outcome-1') {
-        return service.deliverSentinelPrOutcomeOnce(workspaceId, processId, id, {
-            ...review, turnSource: { source: 'trigger', triggerId: 'pr-watch', deliveryId: id },
-        });
+    const repairSource = { source: 'trigger' as const, triggerId: 'rule-1', deliveryId: 'repair-turn-1' };
+    function repairTurn() {
+        return service.deliverPrRepairOnce(workspaceId, processId, repairSource.deliveryId, { ...review, turnSource: repairSource });
     }
 
-    it.each(['waiting', 'mode', 'buffer'] as const)('revalidates guarded wakes after %s admission waits', async boundary => {
+    it.each(['waiting', 'mode', 'buffer'] as const)('revalidates guarded reviews after %s admission waits', async boundary => {
         let enabled = true;
         const validate = vi.fn((proc: Awaited<ReturnType<typeof store.getProcess>>) => {
-            if (!enabled || proc?.metadata?.mode !== 'sentinel') throw new ReviewDeliveryRejectedError('Revoked');
+            if (!enabled || proc?.metadata?.mode !== 'ask') throw new ReviewDeliveryRejectedError('Revoked');
         });
         bridge.enqueueAdmitted = async (input, guard) => {
             guard?.(await store.getProcess(processId, workspaceId));
@@ -100,8 +90,7 @@ describe('durable review admission', () => {
             : undefined;
         try {
             if (held) await ready;
-            const pending = service.deliverOnce(workspaceId, processId, wakeSource.deliveryId,
-                { ...review, turnSource: wakeSource }, validate);
+            const pending = service.deliverOnce(workspaceId, processId, receiptId, review, validate);
             if (held) { enabled = false; release(); }
             await expect(pending).rejects.toThrow('Revoked');
             // Waiting is revoked at the first check; mode and buffer at the admission re-read.
@@ -117,8 +106,7 @@ describe('durable review admission', () => {
 
     it('rejects guarded delivery without admitted routing rather than silently dropping its guard', async () => {
         const validate = vi.fn();
-        await expect(service.deliverOnce(workspaceId, processId, wakeSource.deliveryId,
-            { ...review, turnSource: wakeSource }, validate)).rejects.toThrow('admitted queue routing');
+        await expect(service.deliverOnce(workspaceId, processId, receiptId, review, validate)).rejects.toThrow('admitted queue routing');
         expect(queue.getAll()).toEqual([]);
         expect(validate).not.toHaveBeenCalled();
     });
@@ -138,7 +126,9 @@ describe('durable review admission', () => {
         await expect(service.deliverPrRepairOnce('foreign', processId, 'repair-2', { ...review, turnSource: {
             ...source, deliveryId: 'repair-2',
         } })).rejects.toThrow('originating workspace');
-        await expect(wake()).rejects.toThrow('Sentinel wake');
+        await expect(service.deliverOnce(workspaceId, processId, 'repair-3', {
+            ...review, turnSource: { ...source, deliveryId: 'repair-3' },
+        })).rejects.toThrow('must be a PR repair');
     });
 
     it('stores the PR auto-fix marker on the repair turn and queues the exact prompt', async () => {
@@ -327,14 +317,14 @@ describe('durable review admission', () => {
     });
 
     function drain() {
-        const executor = new CLITaskExecutor(store, { aiService: createMockSDKService().service, runtime: reviewRuntime });
+        const executor = new CLITaskExecutor(store, { aiService: createMockSDKService().service });
         executor.setQueueManager(queue);
         return (executor as unknown as { drainPendingMessages(id: string, taskId: string): Promise<void> })
             .drainPendingMessages(processId, 'prior-turn');
     }
 
     async function recover(owner = workspaceId) {
-        const executor = new CLITaskExecutor(store, { aiService: createMockSDKService().service, runtime: reviewRuntime });
+        const executor = new CLITaskExecutor(store, { aiService: createMockSDKService().service });
         executor.setQueueManager(queue);
         await executor.recoverPendingMessages(owner, processId);
     }
@@ -426,7 +416,7 @@ describe('durable review admission', () => {
         });
         expect(queue.getTask(receiptId)?.payload.mode).toBe('ask');
         const proc = await store.getProcess(processId, workspaceId);
-        expect(proc?.metadata?.mode).toBe('sentinel');
+        expect(proc?.metadata?.mode).toBe('ask');
         expect(proc?.conversationTurns?.[0]).toMatchObject({ role: 'user', content: review.displayContent, relayRequestId: receiptId });
         expect(await store.getAllProcesses({ workspaceId: 'ws-child' })).toEqual([]);
         expect(bridge.steerProcess).not.toHaveBeenCalled();
@@ -486,7 +476,7 @@ describe('durable review admission', () => {
         const delivery = deliver();
         await appending;
         const followUp = vi.fn().mockResolvedValue(undefined);
-        const runner = new ProcessLifecycleRunner(store, undefined, () => undefined, undefined, reviewRuntime);
+        const runner = new ProcessLifecycleRunner(store, undefined, () => undefined);
         const execution = runner.run(queue.getTask(receiptId)!, {
             cancelledTasks: new Set(), getWorkingDirectoryFn: () => undefined,
             executeByTypeFn: vi.fn(), executeFollowUpFn: followUp,
@@ -601,75 +591,68 @@ describe('durable review admission', () => {
         expect((await store.getProcess(processId))?.pendingMessages ?? []).toEqual([]);
     });
 
-    it('persists wake attribution on admission, buffered drain and executor repair', async () => {
-        await wake();
-        expect(queue.getTask('wake-1')?.payload.context).toEqual(wakeSource);
-        expect((await store.getProcess(processId))?.conversationTurns?.[0].turnSource).toEqual(wakeSource);
+    it('persists repair attribution on admission, buffered drain and executor repair', async () => {
+        await repairTurn();
+        expect(queue.getTask('repair-turn-1')?.payload.context).toEqual(repairSource);
+        expect((await store.getProcess(processId))?.conversationTurns?.[0].turnSource).toEqual(repairSource);
         await store.truncateConversationTurns(processId, 0);
         await store.updateProcess(processId, { pendingMessages: [], status: 'completed' });
         const followUp = vi.fn().mockResolvedValue(undefined);
         const runner = new ProcessLifecycleRunner(store, undefined, () => undefined);
-        const result = await runner.run(queue.getTask('wake-1')!, {
+        const result = await runner.run(queue.getTask('repair-turn-1')!, {
             cancelledTasks: new Set(), getWorkingDirectoryFn: () => undefined,
             executeByTypeFn: vi.fn(), executeFollowUpFn: followUp,
         });
         expect(result.success).toBe(true);
-        expect(followUp.mock.calls[0][8]).toEqual(wakeSource);
-        expect((await store.getProcess(processId))?.conversationTurns?.[0].turnSource).toEqual(wakeSource);
+        expect(followUp.mock.calls[0][8]).toEqual(repairSource);
+        expect((await store.getProcess(processId))?.conversationTurns?.[0].turnSource).toEqual(repairSource);
         queue = new TaskQueueManager();
         await store.truncateConversationTurns(processId, 0);
         await store.updateProcess(processId, { status: 'running' });
-        await wake();
-        expect((await store.getProcess(processId))?.pendingMessages?.[0].context).toEqual(wakeSource);
+        await repairTurn();
+        expect((await store.getProcess(processId))?.pendingMessages?.[0].context).toEqual(repairSource);
         await store.updateProcess(processId, { status: 'completed' });
         await recover();
-        expect(queue.getTask('wake-1')?.payload.context).toEqual(wakeSource);
-        expect((await store.getProcess(processId))?.conversationTurns?.[0].turnSource).toEqual(wakeSource);
+        expect(queue.getTask('repair-turn-1')?.payload.context).toEqual(repairSource);
+        expect((await store.getProcess(processId))?.conversationTurns?.[0].turnSource).toEqual(repairSource);
     });
 
-    it('serializes duplicate wakes with human follow-ups without losing either', async () => {
+    it('serializes duplicate repairs with human follow-ups without losing either', async () => {
         await store.updateProcess(processId, { status: 'running' });
         const proc = (await store.getProcess(processId))!;
         await Promise.all([
-            wake(), wake(),
+            repairTurn(), repairTurn(),
             service.deliver(proc, { content: 'Human', displayContent: 'Human', deliveryMode: 'enqueue', pasteExternalized: false }),
         ]);
         const messages = (await store.getProcess(processId))?.pendingMessages ?? [];
         expect(messages.map(message => message.content)).toEqual([review.content, 'Human']);
-        expect(messages[0].context).toEqual(wakeSource);
+        expect(messages[0].context).toEqual(repairSource);
         expect(queue.getAll()).toEqual([]);
     });
 
-    it.each(['pending', 'turn', 'task'])('dedupes wakes by deliveryId on an existing %s', async kind => {
+    it.each(['pending', 'turn', 'task'])('dedupes repairs by deliveryId on an existing %s', async kind => {
         service = new ProcessMessageDeliveryService({ store, bridge, listTasks: () => queue.getAll() });
         if (kind === 'pending') await store.appendPendingMessage(processId, {
-            id: 'other-id', content: 'Saved wake', createdAt: new Date().toISOString(), context: wakeSource,
+            id: 'other-id', content: 'Saved repair', createdAt: new Date().toISOString(), context: repairSource,
         });
         if (kind === 'turn') await store.appendConversationTurn(processId, index => ({
-            role: 'user', content: 'Saved wake', timestamp: new Date(), turnIndex: index, turnSource: wakeSource,
+            role: 'user', content: 'Saved repair', timestamp: new Date(), turnIndex: index, turnSource: repairSource,
         }));
         if (kind === 'task') queue.enqueue({
             id: 'other-task-id', type: 'chat', priority: 'normal', processId,
-            payload: { kind: 'chat', processId, workspaceId, context: wakeSource },
+            payload: { kind: 'chat', processId, workspaceId, context: repairSource },
         });
-        expect(await wake()).toMatchObject({ reused: true, events: [] });
+        expect(await repairTurn()).toMatchObject({ reused: true, events: [] });
         expect(bridge.enqueue).not.toHaveBeenCalled();
     });
 
-    it('rejects a foreign task carrying a wake delivery identity', async () => {
+    it('rejects a foreign task carrying a repair delivery identity', async () => {
         service = new ProcessMessageDeliveryService({ store, bridge, listTasks: () => queue.getAll() });
         queue.enqueue({
             id: 'foreign-task', type: 'chat', priority: 'normal', processId: 'foreign',
-            payload: { kind: 'chat', processId: 'foreign', workspaceId: 'foreign', context: wakeSource },
+            payload: { kind: 'chat', processId: 'foreign', workspaceId: 'foreign', context: repairSource },
         });
-        await expect(wake()).rejects.toThrow('conflicts');
+        await expect(repairTurn()).rejects.toThrow('conflicts');
         expect(bridge.enqueue).not.toHaveBeenCalled();
-    });
-
-    it('rejects wake admission into a non-Sentinel owner without changing item or chat mode', async () => {
-        await store.updateProcess(processId, { metadata: { mode: 'ask', workspaceId } });
-        await expect(wake()).rejects.toThrow('owning chat');
-        expect(queue.getAll()).toEqual([]);
-        expect((await store.getProcess(processId))?.metadata?.mode).toBe('ask');
     });
 });

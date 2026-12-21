@@ -44,31 +44,6 @@ describe('buildChatToolBundle', () => {
         relay.reply(client, { id: request.id, ok: true, result: { elements: [] } });
         expect(await reading).toMatchObject({ resultType: 'success' });
     });
-    it('retains review reads but excludes every supplied execution capability', () => {
-        writeRepoPreferences(tmpDir, WS_ID, { disabledLlmTools: [] });
-        const result = buildChatToolBundle({
-            dataDir: tmpDir, workspaceId: WS_ID, processId: 'owner', store: makeStore(),
-            sentinelPrOutcomeReview: true,
-            enqueueChat: vi.fn(), sendMessage: vi.fn(), launchRalph: vi.fn(),
-            createPullRequest: {} as never, cronTools: {} as never, scheduleWakeup: {} as never,
-            browserRuntime: { getEnabled: () => true, execute: vi.fn() },
-            browserState: new BrowserToolStateStore(tmpDir), canvasToolsEnabled: true, kustoToolsEnabled: true,
-        });
-        const names = result.tools.map(tool => tool.name);
-        expect(names).toContain('search_conversations');
-        expect(names).toContain('tavily_web_search');
-        expect(names).not.toEqual(expect.arrayContaining(['send_to_conversation', 'create_pull_request']));
-        for (const forbidden of ['send_to_conversation', 'create_pull_request', 'cron', 'scheduleWakeup',
-            'browser', 'write_canvas', 'extension_canvas', 'kusto_query', 'save_memory']) expect(names).not.toContain(forbidden);
-    });
-    it('respects the evidence-search opt-out on PR outcome review turns', () => {
-        writeRepoPreferences(tmpDir, WS_ID, { disabledLlmTools: ['tavily_web_search'] });
-        const result = buildChatToolBundle({
-            dataDir: tmpDir, workspaceId: WS_ID, processId: 'owner', store: makeStore(),
-            sentinelPrOutcomeReview: true,
-        });
-        expect(result.tools.map(tool => tool.name)).not.toContain('tavily_web_search');
-    });
     it('browser honors live enablement and normal per-repo disable preferences', () => {
         let enabled = false;
         const options = {
@@ -316,10 +291,6 @@ describe('buildChatToolBundle', () => {
         it('honors context exclusions and the include opt-out', () => {
             expect(build({ queryPullRequestToolEnabled: true, excludeTools: ['query_pull_request'] })).not.toContain('query_pull_request');
             expect(build({ queryPullRequestToolEnabled: true, includeQueryPullRequestTool: false })).not.toContain('query_pull_request');
-        });
-
-        it('is not offered on PR outcome review turns', () => {
-            expect(build({ queryPullRequestToolEnabled: true, sentinelPrOutcomeReview: true })).not.toContain('query_pull_request');
         });
 
         it('is reachable from run_tool_script when both are enabled', () => {

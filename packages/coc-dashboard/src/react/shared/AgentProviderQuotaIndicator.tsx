@@ -21,6 +21,7 @@ import {
 } from './useAgentProvidersQuota';
 import { Spinner } from '../ui';
 import { cn } from '../ui/cn';
+import { useDismiss } from '../hooks/ui/useDismiss';
 
 export { AGENT_PROVIDER_QUOTA_POLL_MS };
 
@@ -241,36 +242,8 @@ export function agentProviderQuotaIndicator({ placement = 'down', routingTarget,
         }
     }, [anchor, railContainer]);
 
-    useEffect(() => {
-        if (!open) {
-            return;
-        }
-        const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                setOpen(false);
-            }
-        };
-        document.addEventListener('keydown', handleKeyDown);
-        return () => document.removeEventListener('keydown', handleKeyDown);
-    }, [open]);
 
-    useEffect(() => {
-        if (!open) {
-            return;
-        }
-        const handleClick = (event: MouseEvent) => {
-            const target = event.target as Node;
-            if (
-                panelRef.current && !panelRef.current.contains(target) &&
-                !buttonRef.current?.contains(target) &&
-                !railButtonRef.current?.contains(target)
-            ) {
-                setOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', handleClick);
-        return () => document.removeEventListener('mousedown', handleClick);
-    }, [open]);
+    useDismiss(open, [panelRef, buttonRef, railButtonRef], () => setOpen(false));
 
     const constrainedQuota = useMemo(
         () => getMostConstrainedProviderQuota(quotaData, providerQuotas(quotaData).map(provider => provider.id)),

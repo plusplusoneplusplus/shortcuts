@@ -123,7 +123,7 @@ function TeamsChannelBinding({ status }: { status: TeamsStatus }) {
     const [processId, setProcessId] = useState('');
     const [binding, setBinding] = useState<{ workspaceId: string; processId: string; title: string } | null>(null);
     const [unavailable, setUnavailable] = useState(false);
-    const [sentinels, setSentinels] = useState<Array<{ id: string; title: string }>>([]);
+    const [chats, setChats] = useState<Array<{ id: string; title: string }>>([]);
     const [nextOffset, setNextOffset] = useState<number | null>(null);
     const [loadingMore, setLoadingMore] = useState(false);
     const listGeneration = useRef(0);
@@ -158,15 +158,15 @@ function TeamsChannelBinding({ status }: { status: TeamsStatus }) {
     useEffect(() => {
         let current = true;
         const generation = ++listGeneration.current;
-        setSentinels([]);
+        setChats([]);
         setNextOffset(null);
         setLoadingMore(false);
         if (!workspaceId) return () => { current = false; };
-        void request<{ sentinels: Array<{ id: string; title: string }>; nextOffset?: number | null }>(
-            admin, `/messaging/teams/channel-binding/sentinels?workspaceId=${encodeURIComponent(workspaceId)}`,
+        void request<{ chats: Array<{ id: string; title: string }>; nextOffset?: number | null }>(
+            admin, `/messaging/teams/channel-binding/chats?workspaceId=${encodeURIComponent(workspaceId)}`,
         ).then(result => {
             if (current && generation === listGeneration.current) {
-                setSentinels(result.sentinels);
+                setChats(result.chats);
                 setNextOffset(result.nextOffset ?? null);
             }
         })
@@ -179,11 +179,11 @@ function TeamsChannelBinding({ status }: { status: TeamsStatus }) {
         const generation = listGeneration.current;
         setLoadingMore(true);
         try {
-            const result = await request<{ sentinels: Array<{ id: string; title: string }>; nextOffset: number | null }>(
-                admin, `/messaging/teams/channel-binding/sentinels?workspaceId=${encodeURIComponent(workspaceId)}&offset=${nextOffset}`,
+            const result = await request<{ chats: Array<{ id: string; title: string }>; nextOffset: number | null }>(
+                admin, `/messaging/teams/channel-binding/chats?workspaceId=${encodeURIComponent(workspaceId)}&offset=${nextOffset}`,
             );
             if (generation !== listGeneration.current) return;
-            setSentinels(current => [...current, ...result.sentinels.filter(item => !current.some(row => row.id === item.id))]);
+            setChats(current => [...current, ...result.chats.filter(item => !current.some(row => row.id === item.id))]);
             setNextOffset(result.nextOffset);
         } catch (err) {
             if (generation === listGeneration.current) setError(err instanceof Error ? err.message : String(err));
@@ -199,7 +199,7 @@ function TeamsChannelBinding({ status }: { status: TeamsStatus }) {
         try {
             await request(admin, '/messaging/teams/channel-binding', { workspaceId, processId,
                 expectedBinding: binding ? { workspaceId: binding.workspaceId, processId: binding.processId } : null });
-            setBinding({ workspaceId, processId, title: sentinels.find(item => item.id === processId)?.title ?? processId });
+            setBinding({ workspaceId, processId, title: chats.find(item => item.id === processId)?.title ?? processId });
             setUnavailable(false);
         } catch (err) {
             setError(err instanceof Error ? err.message : String(err));
@@ -217,12 +217,12 @@ function TeamsChannelBinding({ status }: { status: TeamsStatus }) {
     return (
         <section className="ar-teams-section" aria-label="Channel binding">
             <h4>Channel binding</h4>
-            <p className="ar-teams-hint">Every channel thread uses the same Sentinel. In-flight requests keep their original destination.</p>
-            <p className="ar-teams-hint">From the connected Teams account, use /binding show or /binding set with the workspace and Sentinel IDs.</p>
+            <p className="ar-teams-hint">Every channel thread uses the same chat. In-flight requests keep their original destination.</p>
+            <p className="ar-teams-hint">From the connected Teams account, use /binding show or /binding set with the workspace and chat IDs.</p>
             <p role="status">{status.status !== 'connected' ? 'Connect Teams to configure the binding.'
                 : !bindingReady ? error ? 'Binding unavailable' : 'Loading binding…'
                     : binding ? `${unavailable ? 'Unavailable' : 'Bound'}: ${binding.workspaceId} / ${binding.title}` : 'Not configured'}</p>
-            {unavailable && <p role="alert" className="ar-teams-error">The workspace or Sentinel is unavailable. Select another binding.</p>}
+            {unavailable && <p role="alert" className="ar-teams-error">The workspace or chat is unavailable. Select another binding.</p>}
             {error && <p role="alert" className="ar-teams-error">{error}</p>}
             {!bindingReady && status.status === 'connected' && error && <Button size="sm" variant="secondary"
                 onClick={() => setRetryBinding(value => value + 1)}>Retry binding</Button>}
@@ -230,27 +230,27 @@ function TeamsChannelBinding({ status }: { status: TeamsStatus }) {
             <label className="ar-teams-field">Workspace</label>
             <AdminWorkspaceSelect value={workspaceId} includeRepoGroups label="Channel workspace"
                 data-testid="teams-channel-workspace" onChange={value => { setWorkspaceId(value); setProcessId(''); }} />
-            <label className="ar-teams-field">Sentinel
-                <select className="ar-select ar-med" aria-label="Channel Sentinel" value={processId}
-                    data-testid="teams-channel-sentinel" disabled={!workspaceId}
+            <label className="ar-teams-field">Chat
+                <select className="ar-select ar-med" aria-label="Channel chat" value={processId}
+                    data-testid="teams-channel-chat" disabled={!workspaceId}
                     onChange={event => setProcessId(event.target.value)}>
-                    <option value="">Select a Sentinel</option>
-                    {processId && !sentinels.some(item => item.id === processId)
+                    <option value="">Select an Ask chat</option>
+                    {processId && !chats.some(item => item.id === processId)
                         && <option value={processId}>{processId} (unavailable)</option>}
-                    {sentinels.map(item => <option key={item.id} value={item.id}>{item.title} ({item.id})</option>)}
+                    {chats.map(item => <option key={item.id} value={item.id}>{item.title} ({item.id})</option>)}
                 </select>
             </label>
             {nextOffset !== null && <Button size="sm" variant="secondary" disabled={loadingMore}
-                onClick={() => void loadMore()}>Load more Sentinels</Button>}
+                onClick={() => void loadMore()}>Load more chats</Button>}
             <Button size="sm" disabled={busy || status.status !== 'connected' || !workspaceId
-                || !sentinels.some(item => item.id === processId)}
+                || !chats.some(item => item.id === processId)}
                 onClick={() => binding && (binding.workspaceId !== workspaceId || binding.processId !== processId)
                     ? setConfirm(true) : void save()}>Save binding</Button>
             </>}
             <Dialog open={confirm} onClose={() => setConfirm(false)} title="Change channel binding" trapFocus
                 footer={<><Button variant="secondary" onClick={() => setConfirm(false)}>Cancel</Button>
                     <Button onClick={() => void save()}>Change binding</Button></>}>
-                Future channel requests use the new Sentinel. Requests already accepted keep their original destination.
+                Future channel requests use the new chat. Requests already accepted keep their original destination.
             </Dialog>
         </section>
     );

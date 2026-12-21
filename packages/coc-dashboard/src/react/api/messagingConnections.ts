@@ -98,9 +98,9 @@ export function messagingFetch(target: { apiBase: string; fetch?: FetchLike }): 
                     }, options);
                     return json({ workspaceId: answer.binding?.repoId ?? '', processId: answer.binding?.chatId ?? '' });
                 }
-                case 'GET teams/channel-binding/sentinels': {
+                case 'GET teams/channel-binding/chats': {
                     const answer = await rpc.listChannelBindingChats({ repoId: q.get('workspaceId') ?? '', offset: Number(q.get('offset') ?? 0) }, options);
-                    return json({ sentinels: answer.chats.map(c => ({ id: c.chatId, title: c.title })), nextOffset: answer.nextOffset >= 0 ? answer.nextOffset : null });
+                    return json({ chats: answer.chats.map(c => ({ id: c.chatId, title: c.title })), nextOffset: answer.nextOffset >= 0 ? answer.nextOffset : null });
                 }
                 default: {
                     const attempt = route.match(/^GET teams\/attempts\/([^/]+)$/);

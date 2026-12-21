@@ -15,6 +15,7 @@ import type { CanvasKind, SaveState, ViewMode } from '../canvas-panel-model';
 import type { CanvasExport } from '../hooks/useCanvasExport';
 import type { CanvasVersions } from '../hooks/useCanvasVersions';
 import { ChevronDownIcon, CloseIcon, CollapseIcon, CommentIcon, ExpandIcon, ICON_BTN_CLASS, PopOutIcon } from './icons';
+import { useDismiss } from '../../../hooks/ui/useDismiss';
 
 export interface CanvasPanelHeaderProps {
     canvas: CanvasDoc | null;
@@ -54,31 +55,8 @@ export function CanvasPanelHeader({
     const titleSwitcherMenuRef = useRef<HTMLDivElement | null>(null);
     const { viewingVersion, viewingRevision, olderMeta, newerMeta } = versions;
 
-    useEffect(() => {
-        if (!titleSwitcherOpen) return;
-        const handler = (e: MouseEvent | TouchEvent) => {
-            const target = e.target as Node | null;
-            if (!target) return;
-            if (titleSwitcherMenuRef.current?.contains(target)) return;
-            if (titleSwitcherButtonRef.current?.contains(target)) return;
-            setTitleSwitcherOpen(false);
-        };
-        document.addEventListener('mousedown', handler);
-        document.addEventListener('touchstart', handler);
-        return () => {
-            document.removeEventListener('mousedown', handler);
-            document.removeEventListener('touchstart', handler);
-        };
-    }, [titleSwitcherOpen]);
+    useDismiss(titleSwitcherOpen, [titleSwitcherMenuRef, titleSwitcherButtonRef], () => setTitleSwitcherOpen(false));
 
-    useEffect(() => {
-        if (!titleSwitcherOpen) return;
-        const handler = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setTitleSwitcherOpen(false);
-        };
-        document.addEventListener('keydown', handler);
-        return () => document.removeEventListener('keydown', handler);
-    }, [titleSwitcherOpen]);
 
     useEffect(() => {
         setTitleSwitcherOpen(false);

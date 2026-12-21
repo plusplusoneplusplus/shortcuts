@@ -74,11 +74,11 @@ export function createMockMessagingConnections(): MockMessagingConnectionRpcs {
             return binding ? { binding, unavailable: false } : { unavailable: false };
         },
         listChannelBindingChats(req) {
-            if (!req.repoId) {throw new ConnectError('Invalid Sentinel pagination', Code.InvalidArgument);}
+            if (!req.repoId) {throw new ConnectError('Invalid chat pagination', Code.InvalidArgument);}
             return { chats: [], nextOffset: -1 };
         },
         updateChannelBinding(req) {
-            if (!req.binding?.repoId || !req.binding.chatId) {throw new ConnectError('Provide a workspace and Sentinel', Code.InvalidArgument);}
+            if (!req.binding?.repoId || !req.binding.chatId) {throw new ConnectError('Provide a workspace and chat', Code.InvalidArgument);}
             if (status[MessagingProvider.TEAMS].status !== 'connected') {throw new ConnectError('Connect Teams before configuring the channel binding', Code.FailedPrecondition);}
             const expectedMatches = req.expectUnbound ? !binding
                 : !req.expected || (binding?.repoId === req.expected.repoId && binding?.chatId === req.expected.chatId);

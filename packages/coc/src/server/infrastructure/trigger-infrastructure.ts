@@ -21,8 +21,6 @@ import { TriggerManager } from '../triggers/trigger-manager';
 import type { TriggerEventEmit, TriggerManagerDeps } from '../triggers/trigger-manager';
 import { CiFailureEvaluator } from '../triggers/ci-failure-evaluator';
 import type { CiChecksFetcher, CiInfraRerunner, CiLogFetcher } from '../triggers/ci-failure-evaluator';
-import { PrMergedEvaluator } from '../triggers/pr-merged-evaluator';
-import { createPrStatusFetcher, type PrStatusFetcher } from '../triggers/pr-status-fetcher';
 import { QueueActionExecutor } from '../triggers/queue-action-executor';
 import { BackgroundScheduler } from '../schedule/background-scheduler';
 import type { TriggerEvent } from '../triggers/trigger-types';
@@ -78,11 +76,6 @@ export interface TriggerInfrastructureOptions {
      */
     ciInfraRerunner?: CiInfraRerunner;
     /**
-     * Read a PR's state by URL identity for `pr-merged` watches. Defaults to
-     * the server-credential fetcher (`createPrStatusFetcher`).
-     */
-    prStatusFetcher?: PrStatusFetcher;
-    /**
      * A ci-failure monitor's PR merged or closed: wake the owner thread now
      * (the server runs its pending wake-up early). Optional.
      */
@@ -116,8 +109,6 @@ export async function createTriggerInfrastructure(
     const scheduler = options.scheduler ?? new BackgroundScheduler();
 
     const ciFailureEvaluator = new CiFailureEvaluator(ciChecksFetcher, ciLogFetcher, { rerunner: ciInfraRerunner });
-    const prMergedEvaluator = new PrMergedEvaluator(
-        options.prStatusFetcher ?? createPrStatusFetcher({ dataDir }), now);
 
     const messageDelivery = new ProcessMessageDeliveryService({
         store, bridge: options.deliveryBridge, listTasks: () => queueFacade.getAll(),
@@ -135,10 +126,7 @@ export async function createTriggerInfrastructure(
     const triggerManager: TriggerManager = new TriggerManager({
         store: triggerStore,
         scheduler,
-        resolveEvaluator: (event: TriggerEvent) => {
-            if (event.type !== 'condition-monitor') return undefined;
-            return event.monitor === 'ci-failure' ? ciFailureEvaluator : prMergedEvaluator;
-        },
+        resolveEvaluator: (event: TriggerEvent) => event.monitor === 'ci-failure' ? ciFailureEvaluator : undefined,
         actionExecutor,
         emit,
         // A display-only note in the owner thread (e.g. conflict repair gave up);

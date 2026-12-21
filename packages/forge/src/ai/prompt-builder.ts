@@ -33,7 +33,7 @@ const PROMPT_VARIABLE_NAMES = ['selection', 'file', 'heading', 'context', 'headi
  *
  * Unknown placeholders are substituted away too (missing values become empty).
  */
-export function substitutePromptVariables(template: string, context: PromptContext): string {
+function substitutePromptVariables(template: string, context: PromptContext): string {
     const variables: Record<string, string> = {
         selection: context.selectedText,
         file: context.filePath,
@@ -74,19 +74,4 @@ export function buildPromptFromContext(
     }
 
     return prompt;
-}
-
-export function usesTemplateVariables(template: string): boolean {
-    const pattern = new RegExp(`\\{\\{(${PROMPT_VARIABLE_NAMES.join('|')})\\}\\}`);
-    return pattern.test(template);
-}
-
-export function getAvailableVariables(): { name: string; description: string }[] {
-    return [
-        { name: '{{selection}}', description: 'The selected text' },
-        { name: '{{file}}', description: 'The file path being reviewed' },
-        { name: '{{heading}}', description: 'The nearest heading above the selection' },
-        { name: '{{context}}', description: 'Surrounding content for context' },
-        { name: '{{headings}}', description: 'All document headings (comma-separated)' }
-    ];
 }

@@ -4,7 +4,8 @@
  * opened it, so a keyboard user is never dropped at the top of the document.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useDismiss } from '../../../hooks/ui/useDismiss';
 
 export function useDismissableMenu() {
     const [menuOpen, setMenuOpen] = useState(false);
@@ -14,23 +15,6 @@ export function useDismissableMenu() {
         setMenuOpen(false);
         menuTriggerRef.current?.focus?.();
     }, []);
-    useEffect(() => {
-        if (!menuOpen) return;
-        const onPointerDown = (event: MouseEvent) => {
-            if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
-        };
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                setMenuOpen(false);
-                menuTriggerRef.current?.focus?.();
-            }
-        };
-        document.addEventListener('mousedown', onPointerDown);
-        document.addEventListener('keydown', onKeyDown);
-        return () => {
-            document.removeEventListener('mousedown', onPointerDown);
-            document.removeEventListener('keydown', onKeyDown);
-        };
-    }, [menuOpen]);
+    useDismiss(menuOpen, [menuRef], () => setMenuOpen(false), { returnFocusTo: menuTriggerRef });
     return { menuOpen, setMenuOpen, menuRef, menuTriggerRef, closeMenu };
 }

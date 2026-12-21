@@ -1,10 +1,9 @@
 /**
- * Verifies the provider-agnostic warm-client lifecycle that underpins the
- * session-prewarming feature:
+ * Verifies the provider-agnostic warm-client lifecycle:
  *   - cold-miss → park → warm-hit reuse (one factory call across two turns)
  *   - idle TTL teardown (stop + entry removal)
  *   - immediate teardown on abort/error release
- *   - prewarm idempotency, no-op during active turns, mid-warm attach
+ *   - concurrent turns attaching to a start in flight
  *   - factory-rejection rollback (no registry leak)
  *   - evictAll stops every warm client
  *   - TTL <= 0 disables warming entirely
@@ -173,61 +172,21 @@ describe('WarmClientRegistry', () => {
         expect(registry.has(KEY)).toBe(false);
     });
 
-    // ── Prewarm ──────────────────────────────────────────────────────────
+    // ── Attaching to a start in flight ───────────────────────────────────
 
-    it('prewarm warms the client once and parks it with an idle TTL', async () => {
-        const registry = makeRegistry();
-        const handle = makeHandle();
-        const factory = vi.fn().mockResolvedValue(handle);
-
-        await registry.prewarm(KEY, factory);
-        expect(factory).toHaveBeenCalledTimes(1);
-        expect(registry.isWarm(KEY)).toBe(true);
-
-        // Idle TTL ticks on a prewarmed-but-unused client.
-        await vi.advanceTimersByTimeAsync(TTL + 1);
-        expect(handle.stop).toHaveBeenCalledTimes(1);
-        expect(registry.has(KEY)).toBe(false);
-    });
-
-    it('prewarm is idempotent — repeated calls do not create a second client', async () => {
-        const registry = makeRegistry();
-        const handle = makeHandle();
-        const factory = vi.fn().mockResolvedValue(handle);
-
-        await registry.prewarm(KEY, factory);
-        await registry.prewarm(KEY, factory);
-        await registry.prewarm(KEY, factory);
-
-        expect(factory).toHaveBeenCalledTimes(1);
-    });
-
-    it('prewarm is a no-op during an active turn', async () => {
-        const registry = makeRegistry();
-        const turnHandle = makeHandle();
-        const turnFactory = vi.fn().mockResolvedValue(turnHandle);
-        const prewarmFactory = vi.fn().mockResolvedValue(makeHandle());
-
-        await registry.acquire(KEY, turnFactory);
-        await registry.prewarm(KEY, prewarmFactory);
-
-        expect(prewarmFactory).not.toHaveBeenCalled();
-        expect(registry.isActive(KEY)).toBe(true);
-    });
-
-    it('a real send arriving mid-warm attaches to the in-flight warming', async () => {
+    it('a second turn arriving mid-start attaches to the start in flight', async () => {
         const registry = makeRegistry();
         const handle = makeHandle();
         const deferred = makeDeferred<WarmClientHandle>();
         const factory = vi.fn(() => deferred.promise);
 
-        const prewarmP = registry.prewarm(KEY, factory);
-        // Send arrives before warming resolves — must reuse, not cold-start.
-        const acquireP = registry.acquire(KEY, factory);
+        const firstP = registry.acquire(KEY, factory);
+        // The second turn arrives before the start resolves: reuse, not cold-start.
+        const secondP = registry.acquire(KEY, factory);
 
         deferred.resolve(handle);
-        const result = await acquireP;
-        await prewarmP;
+        const result = await secondP;
+        expect((await firstP).warmHit).toBe(false);
 
         expect(factory).toHaveBeenCalledTimes(1);
         expect(result.warmHit).toBe(true);
@@ -235,39 +194,34 @@ describe('WarmClientRegistry', () => {
         expect(registry.isActive(KEY)).toBe(true);
     });
 
-    it('does not start an idle TTL when a send attached mid-warm is still active', async () => {
+    it('does not start an idle TTL while a turn that attached mid-start is still active', async () => {
         const registry = makeRegistry();
         const handle = makeHandle();
         const deferred = makeDeferred<WarmClientHandle>();
 
-        const prewarmP = registry.prewarm(KEY, () => deferred.promise);
-        const acquireP = registry.acquire(KEY, () => deferred.promise);
+        const firstP = registry.acquire(KEY, () => deferred.promise);
+        const secondP = registry.acquire(KEY, () => deferred.promise);
         deferred.resolve(handle);
-        await acquireP;
-        await prewarmP;
+        await Promise.all([firstP, secondP]);
+        await registry.release(KEY, { keep: true });
 
-        // The attached send is active — the prewarm TTL must not tear it down.
+        // The attached turn is active, so the client must not idle out.
         await vi.advanceTimersByTimeAsync(TTL + 1);
         expect(handle.stop).not.toHaveBeenCalled();
         expect(registry.isActive(KEY)).toBe(true);
     });
 
-    it('rolls back the refcount when a send attached mid-warm and the warm fails', async () => {
-        // Regression: a send attaching to an in-flight prewarm bumps activeCount
-        // before awaiting the shared warming promise. If that warm then rejects,
-        // the bump must be rolled back — otherwise the entry leaks activeCount,
-        // permanently no-op'ing prewarm and blocking idle-TTL teardown for the key.
+    it('rolls back both refcounts when the start two turns share fails', async () => {
+        // Regression: a turn attaching to a start in flight counts itself before
+        // awaiting the shared promise. If that start rejects, both counts must be
+        // rolled back, or the key stays active and never idles out.
         const registry = makeRegistry();
         const deferred = makeDeferred<WarmClientHandle>();
         const factory = vi.fn(() => deferred.promise);
 
-        const prewarmP = registry.prewarm(KEY, factory);
-        // Send arrives before warming resolves and attaches to the same warm.
-        const acquireP = registry.acquire(KEY, factory);
-
+        const turns = Promise.allSettled([registry.acquire(KEY, factory), registry.acquire(KEY, factory)]);
         deferred.reject(new Error('spawn failed'));
-        await expect(acquireP).rejects.toThrow('spawn failed');
-        await prewarmP;
+        expect((await turns).map((turn) => turn.status)).toEqual(['rejected', 'rejected']);
 
         // No leaked refcount or orphan entry.
         expect(factory).toHaveBeenCalledTimes(1);
@@ -275,9 +229,9 @@ describe('WarmClientRegistry', () => {
         expect(registry.isActive(KEY)).toBe(false);
         expect(registry.size()).toBe(0);
 
-        // The key is not poisoned: a later prewarm still warms and parks.
-        const handle = makeHandle();
-        await registry.prewarm(KEY, () => Promise.resolve(handle));
+        // The key is not poisoned: a later turn still starts a client and parks it.
+        await registry.acquire(KEY, () => Promise.resolve(makeHandle()));
+        await registry.release(KEY, { keep: true });
         expect(registry.isWarm(KEY)).toBe(true);
     });
 
@@ -292,15 +246,6 @@ describe('WarmClientRegistry', () => {
         expect(registry.size()).toBe(0);
     });
 
-    it('leaves no entry when a prewarm factory rejects', async () => {
-        const registry = makeRegistry();
-        const factory = vi.fn().mockRejectedValue(new Error('spawn failed'));
-
-        await registry.prewarm(KEY, factory);
-        expect(registry.has(KEY)).toBe(false);
-        expect(registry.size()).toBe(0);
-    });
-
     // ── Eviction ─────────────────────────────────────────────────────────
 
     it('evict stops a parked client and removes the entry', async () => {
@@ -311,20 +256,6 @@ describe('WarmClientRegistry', () => {
 
         await registry.evict(KEY);
         expect(handle.stop).toHaveBeenCalledTimes(1);
-        expect(registry.has(KEY)).toBe(false);
-    });
-
-    it('evict stops a client that is still warming (no leak)', async () => {
-        const registry = makeRegistry();
-        const handle = makeHandle();
-        const deferred = makeDeferred<WarmClientHandle>();
-
-        registry.prewarm(KEY, () => deferred.promise);
-        const evictP = registry.evict(KEY);
-        deferred.resolve(handle);
-        await evictP;
-
-        expect(handle.stop).toHaveBeenCalled();
         expect(registry.has(KEY)).toBe(false);
     });
 
@@ -349,18 +280,9 @@ describe('WarmClientRegistry', () => {
 
     // ── TTL <= 0 disables warming ────────────────────────────────────────
 
-    it('with TTL=0, prewarm is a no-op and creates no entry', async () => {
-        const registry = makeRegistry(0);
-        const factory = vi.fn().mockResolvedValue(makeHandle());
-
-        await registry.prewarm(KEY, factory);
-        expect(factory).not.toHaveBeenCalled();
-        expect(registry.has(KEY)).toBe(false);
-        expect(registry.warmingEnabled).toBe(false);
-    });
-
     it('with TTL=0, a clean release stops the client immediately and keeps nothing', async () => {
         const registry = makeRegistry(0);
+        expect(registry.warmingEnabled).toBe(false);
         const handle = makeHandle();
 
         const acquired = await registry.acquire(KEY, () => Promise.resolve(handle));
@@ -432,35 +354,16 @@ describe('WarmClientRegistry — onStateChange notifications', () => {
         expect(statuses()).toEqual(['active', 'warm', 'cold']);
     });
 
-    it('emits warming then warm across a prewarm', async () => {
+    it('emits active once when a second turn attaches to a start in flight', async () => {
         const { registry, statuses } = makeRecordingRegistry();
-        await registry.prewarm(KEY, () => Promise.resolve(makeHandle()));
-        expect(statuses()).toEqual(['warming', 'warm']);
-    });
-
-    it('emits warming then cold when a prewarm factory rejects', async () => {
-        const { registry, statuses } = makeRecordingRegistry();
-        await registry.prewarm(KEY, () => Promise.reject(new Error('boom')));
-        expect(statuses()).toEqual(['warming', 'cold']);
-    });
-
-    it('emits warming then active when a send attaches mid-prewarm (no spurious warm)', async () => {
-        const { registry, statuses } = makeRecordingRegistry();
-        const handle = makeHandle();
         const deferred = makeDeferred<WarmClientHandle>();
 
-        const prewarmP = registry.prewarm(KEY, () => deferred.promise);
-        expect(statuses()).toEqual(['warming']);
+        const turns = [registry.acquire(KEY, () => deferred.promise), registry.acquire(KEY, () => deferred.promise)];
+        expect(statuses()).toEqual(['active']);
 
-        const acquireP = registry.acquire(KEY, () => deferred.promise);
-        expect(statuses()).toEqual(['warming', 'active']);
-
-        deferred.resolve(handle);
-        await acquireP;
-        await prewarmP;
-
-        // The prewarm success callback runs but the key is active — no 'warm'.
-        expect(statuses()).toEqual(['warming', 'active']);
+        deferred.resolve(makeHandle());
+        await Promise.all(turns);
+        expect(statuses()).toEqual(['active']);
     });
 
     it('emits active then warm again on warm-hit reuse', async () => {
@@ -575,21 +478,15 @@ describe('WarmClientRegistry — getStatus', () => {
         expect(registry.getStatus(KEY)).toBe('cold');
     });
 
-    it('returns warming while a prewarm factory is in flight', async () => {
+    it('returns active while a start is in flight', async () => {
         const registry = makeRegistry();
         const deferred = makeDeferred<WarmClientHandle>();
-        const prewarmP = registry.prewarm(KEY, () => deferred.promise);
+        const turn = registry.acquire(KEY, () => deferred.promise);
 
-        expect(registry.getStatus(KEY)).toBe('warming');
+        expect(registry.getStatus(KEY)).toBe('active');
 
         deferred.resolve(makeHandle());
-        await prewarmP;
-    });
-
-    it('returns warm after a successful prewarm', async () => {
-        const registry = makeRegistry();
-        await registry.prewarm(KEY, () => Promise.resolve(makeHandle()));
-        expect(registry.getStatus(KEY)).toBe('warm');
+        await turn;
     });
 
     it('returns active while a turn holds the key', async () => {
@@ -624,17 +521,13 @@ describe('WarmClientRegistry — getStatus', () => {
             ttlMs: TTL,
             onStateChange: (_key, status) => seen.push(status),
         });
-        await registry.prewarm(KEY, () => Promise.resolve(makeHandle()));
+        await registry.acquire(KEY, () => Promise.resolve(makeHandle()));
+        await registry.release(KEY, { keep: true });
         // The last pushed transition and the snapshot read never disagree.
         expect(seen.at(-1)).toBe('warm');
         expect(registry.getStatus(KEY)).toBe('warm');
     });
 
-    it('stays cold with TTL=0 (warming disabled, prewarm no-ops)', async () => {
-        const registry = makeRegistry(0);
-        await registry.prewarm(KEY, () => Promise.resolve(makeHandle()));
-        expect(registry.getStatus(KEY)).toBe('cold');
-    });
 });
 
 // ── peekIdleWarmHandle (out-of-band borrow for compaction) ───────────────────
@@ -729,23 +622,14 @@ describe('WarmClientRegistry — pinned keys', () => {
         expect(registry.has(KEY)).toBe(false);
     });
 
-    it('pins a prewarmed client so it never idles out', async () => {
-        const registry = new WarmClientRegistry({ ttlMs: TTL });
-        const handle = makeHandle();
-        await registry.prewarm(KEY, vi.fn().mockResolvedValue(handle), { pin: true });
-
-        await vi.advanceTimersByTimeAsync(TTL * 10);
-        expect(registry.isWarm(KEY)).toBe(true);
-        expect(handle.stop).not.toHaveBeenCalled();
-    });
-
-    it('pins an already-parked unpinned client on a pinned prewarm', async () => {
+    it('pins an already-parked unpinned client on a pinned turn', async () => {
         const registry = new WarmClientRegistry({ ttlMs: TTL });
         const handle = makeHandle();
         await registry.acquire(KEY, vi.fn().mockResolvedValue(handle));
         await registry.release(KEY, { keep: true });
         const factory = vi.fn();
-        await registry.prewarm(KEY, factory, { pin: true });
+        await registry.acquire(KEY, factory, { pin: true });
+        await registry.release(KEY, { keep: true });
 
         expect(factory).not.toHaveBeenCalled();
         await vi.advanceTimersByTimeAsync(TTL * 10);
@@ -816,14 +700,6 @@ describe('WarmClientRegistry — native bookkeeping edges', () => {
         const handle = makeHandle();
         const { warmHit } = await registry.acquire(KEY, () => Promise.resolve(handle));
         expect(warmHit).toBe(false);
-    });
-
-    it('treats a prewarm factory that throws synchronously as a failed prewarm', async () => {
-        const statuses: WarmStatus[] = [];
-        const registry = new WarmClientRegistry({ ttlMs: TTL, onStateChange: (_key, status) => statuses.push(status) });
-        await registry.prewarm(KEY, () => { throw new Error('boom'); });
-        expect(registry.has(KEY)).toBe(false);
-        expect(statuses).toEqual(['warming', 'cold']);
     });
 
     it('expires several parked keys at their own deadlines with one timer', async () => {

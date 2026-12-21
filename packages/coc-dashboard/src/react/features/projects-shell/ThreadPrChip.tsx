@@ -24,6 +24,7 @@ import { LivePrCardContent } from '../../shared/link-chips/LivePrCard';
 import { ciLabel, prMergeInfo, type PrMergeInfo } from '../../shared/link-chips/prStatusModel';
 import { findWorkspaceForPr, loadLinkChip, readLinkChip, useLinkChip, useLinkChipsVersion, type LinkChipEntry } from '../../shared/link-chips/linkChipData';
 import { PR_CHIP_STATE_LABELS, parsePrLinkHref, prChipState, type PrChipState } from '../../shared/link-chips/linkChipModel';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 /** A PR shown on a row: by URL (sandbox threads), or by workspace and number (a local chat's bound PR). */
 export interface ThreadPrRef {
@@ -281,22 +282,12 @@ function MergedPrsChip({ entries }: { entries: ThreadPrEntry[] }) {
         const rect = buttonRef.current.getBoundingClientRect();
         if (rect.bottom + 4 + height > window.innerHeight - 8) setPos(p => (p ? { ...p, top: Math.max(8, rect.top - 4 - height) } : p));
     }, [open]);
+    useDismiss(open, [panelRef, buttonRef], () => setPos(null), { returnFocusTo: buttonRef });
     useEffect(() => {
         if (!open) return;
-        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setPos(null); buttonRef.current?.focus(); } };
-        const onDown = (e: MouseEvent) => {
-            const target = e.target as Node;
-            if (!panelRef.current?.contains(target) && !buttonRef.current?.contains(target)) setPos(null);
-        };
         const onResize = () => setPos(null);
-        document.addEventListener('keydown', onKey);
-        document.addEventListener('mousedown', onDown);
         window.addEventListener('resize', onResize);
-        return () => {
-            document.removeEventListener('keydown', onKey);
-            document.removeEventListener('mousedown', onDown);
-            window.removeEventListener('resize', onResize);
-        };
+        return () => window.removeEventListener('resize', onResize);
     }, [open]);
     return (
         <>

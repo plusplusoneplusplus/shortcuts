@@ -21,7 +21,6 @@ import { sdkServiceRegistry, SDK_PROVIDER_COPILOT, resolveModelForProvider } fro
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { normalizeExecutionPath, resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
 import { conversationExecutionAdmission, processOperationAdmission } from '../processes/process-operation-admission';
-import { dropLegacyPrOutcomeReview, isLegacyPrOutcomeReview } from '../processes/legacy-sentinel-tasks';
 import { canSteerPendingMessage, steerPendingMessagesWhileIdle, wasSteeredAlready } from '../processes/idle-pending-delivery';
 import { isAgentIdleOnBackgroundTasks } from '../streaming/background-tasks-registry';
 import { compactProcess } from '../processes/compact-process';
@@ -770,13 +769,6 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                     await this.drainPendingMessages(proc.id, task.id);
                 }
             }
-            // Remote result assessments were only for Sentinel parents; queued ones never run.
-            if ((task.payload.context as { sentinelRemoteResultReview?: unknown } | undefined)?.sentinelRemoteResultReview === true) {
-                return { success: false, error: new Error('Originating Sentinel is unavailable for remote result assessment.'), durationMs: 0 };
-            }
-            if (await dropLegacyPrOutcomeReview(this.store, task)) {
-                return { success: true, result: 'Removed Sentinel PR outcome review skipped', durationMs: 0 };
-            }
             const deferred = task.payload.deferredMessage as PendingMessage | undefined;
             if (deferred && task.processId && await this.dropStalePrRepairs(task.processId, deferred)) {
                 return { success: true, result: 'Outdated PR auto-fix request skipped', durationMs: 0 };
@@ -1304,7 +1296,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
      * markCompleted. Using requeueForFollowUp would hit applyFollowUpToTask →
      * requeueFromHistory which fails for running tasks.
      */
-    /** Sentinel auto-compact check after a completed response; never fails the turn. */
+    /** Auto-compact check after a completed response; never fails the turn. */
     private async checkAutoCompact(processId: string): Promise<void> {
         try {
             const queue = this.queueManager;
@@ -1469,8 +1461,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         const pending = proc.pendingMessages;
         // A message already steered into a turn is obsolete too: a copy left
         // in the queue must not run a second time as a new turn.
-        const obsolete = pending.map(message => message.context?.sentinelRemoteResultReview === true
-            || isLegacyPrOutcomeReview(message.context) || wasSteeredAlready(proc.conversationTurns, message));
+        const obsolete = pending.map(message => wasSteeredAlready(proc.conversationTurns, message));
         const next = nextPendingToDrain(obsolete, false);
         for (const message of pending.slice(0, next ?? pending.length)) {
             await this.store.removePendingMessage(processId, message.id);

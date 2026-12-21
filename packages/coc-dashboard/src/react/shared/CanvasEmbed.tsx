@@ -184,7 +184,6 @@ function OwnedCanvasEmbed({ owner, ...props }: Omit<CanvasEmbedProps, 'workspace
 }
 
 function CanvasEmbedContent({ workspaceId, canvasId, disclosureState, sourceOwner }: CanvasEmbedProps & { sourceOwner?: CanvasReferenceOwner }) {
-    const { conversationMode } = useChatRenderContext();
     const client = useCocClient(workspaceId);
     const cacheScope = sourceOwner ? JSON.stringify([sourceOwner.serverIdentity, sourceOwner.workspaceId, sourceOwner.processId]) : workspaceId;
     // A copy this page already loaded shows at once while the fetch below refreshes it.
@@ -194,7 +193,7 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState, sourceOwne
     const group = useKustoEmbedGroup();
     const [wrapperEl, setWrapperEl] = useState<HTMLDivElement | null>(null);
     const [connectionSlotEl, setConnectionSlotEl] = useState<HTMLDivElement | null>(null);
-    // A manual choice overrides conversation and Kusto group defaults.
+    // A manual choice overrides the Kusto group default.
     const [userExpanded, setUserExpanded] = useState<boolean | null>(() => disclosureState?.expanded ?? null);
     const type = canvasTypeOf(canvas);
     const isKusto = type === 'kusto';
@@ -206,7 +205,7 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState, sourceOwne
         return register(wrapperEl);
     }, [isKusto, register, wrapperEl]);
 
-    const expanded = userExpanded ?? (conversationMode !== 'sentinel' && (!isKusto || !group || group.isLast(wrapperEl)));
+    const expanded = userExpanded ?? (!isKusto || !group || group.isLast(wrapperEl));
     const title = canvas?.name || (isKusto ? 'Kusto query' : canvas || error ? 'Canvas' : 'Loading canvas…');
 
     useEffect(() => {

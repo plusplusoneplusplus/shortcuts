@@ -35,6 +35,8 @@ import { chatMessages } from '../../../api/chatMessages';
 
 type SetTurnsAndRef = (next: ClientConversationTurn[] | ((prev: ClientConversationTurn[]) => ClientConversationTurn[])) => void;
 
+type FollowUpMessageRequest = ProcessMessageRequest & { attachments?: AttachmentPayload[] };
+
 export interface SendFollowUpOptions {
     /** Generated sends need explicit admission failures, without waiting for the AI response. */
     throwOnError?: boolean;
@@ -262,7 +264,7 @@ export function useSendMessage({
         return () => { sendScope.abort.abort(); };
     }, [sendScope]);
 
-    const buildMessageRequest = useCallback((content: string, deliveryMode: DeliveryMode, skillNames: string[], options: SendFollowUpOptions = {}): ProcessMessageRequest => {
+    const buildMessageRequest = useCallback((content: string, deliveryMode: DeliveryMode, skillNames: string[], options: SendFollowUpOptions = {}): FollowUpMessageRequest => {
         // An explicit override wins over the composer's own attachments; without
         // one, `includeComposerContext: false` means "send no attachments".
         const override = options.attachmentsOverride;
@@ -277,7 +279,7 @@ export function useSendMessage({
         content,
         images: outImages.length > 0 ? outImages : undefined,
         ...(outAttachments.length > 0 ? { attachments: outAttachments } : {}),
-        mode: options.modeOverride ?? selectedMode,
+        mode: (options.modeOverride ?? selectedMode) as ProcessMessageRequest['mode'],
         deliveryMode,
         ...(skillNames.length > 0 ? { skillNames } : {}),
         ...(requestedProvider ? { provider: requestedProvider } : {}),
@@ -562,7 +564,7 @@ export function useSendMessage({
         }
 
         const { skills: extractedSkills } = slashCommands.parseAndExtract(composerContent);
-        let messageRequest: ProcessMessageRequest;
+        let messageRequest: FollowUpMessageRequest;
         try {
             messageRequest = buildMessageRequest(rawContent, deliveryMode, extractedSkills, options);
             const annotationAttachments = buildBrowserAnnotationAttachments(annotationSnapshot,

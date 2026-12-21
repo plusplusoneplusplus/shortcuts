@@ -143,7 +143,7 @@ impl CodexClient {
         }
     }
 
-    /// Start the process now (prewarm); resolves once `initialize` answered.
+    /// Start the process now; resolves once `initialize` answered.
     pub fn connect(
         &self,
         spawn: CodexAppServerSpawnOptions,

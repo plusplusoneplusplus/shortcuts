@@ -2,7 +2,7 @@
  * ComposerPrReviewersPopover — lightweight reviewer approval details for the
  * in-composer PR chip's compact reviewer-count badge.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import {
     reviewerDisplayName,
@@ -10,6 +10,7 @@ import {
     type Reviewer,
     type ReviewerApprovalSummary,
 } from '../../pull-requests/pr-utils';
+import { useDismiss } from '../../../hooks/ui/useDismiss';
 
 export interface ComposerPrReviewersPopoverProps {
     anchorRef: React.RefObject<HTMLElement>;
@@ -97,29 +98,8 @@ export function ComposerPrReviewersPopover({ anchorRef, summary, prNumber, itemK
         setPos({ top, left });
     }, [anchorRef, summary.approvedCount, summary.waitingCount, summary.blockedCount]);
 
-    useEffect(() => {
-        const handler = (e: MouseEvent | TouchEvent) => {
-            const target = e.target as Node | null;
-            if (!target) return;
-            if (popoverRef.current?.contains(target)) return;
-            if (anchorRef.current?.contains(target)) return;
-            onClose();
-        };
-        document.addEventListener('mousedown', handler);
-        document.addEventListener('touchstart', handler);
-        return () => {
-            document.removeEventListener('mousedown', handler);
-            document.removeEventListener('touchstart', handler);
-        };
-    }, [anchorRef, onClose]);
+    useDismiss(true, [popoverRef, anchorRef], onClose);
 
-    useEffect(() => {
-        const handler = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onClose();
-        };
-        document.addEventListener('keydown', handler);
-        return () => document.removeEventListener('keydown', handler);
-    }, [onClose]);
 
     return ReactDOM.createPortal(
         <div

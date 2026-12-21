@@ -256,7 +256,7 @@ export function TerminalPanel({
         const fitAddon = fitAddonRef.current;
         fitAddon.fit();
         const { cols, rows } = xtermRef.current!;
-        if (connectionMode === 'attach') {
+        if (attachSessionId) {
             connect(workspaceId, cols, rows, { mode: 'attach', sessionId: attachSessionId });
         } else {
             connect(workspaceId, cols, rows, { mode: 'create' });

@@ -20,11 +20,12 @@
  * never fires `onChange`.
  */
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import { openConfiguration } from '../../admin/openConfiguration';
 import { cn } from '../../ui/cn';
 import { HoverTip, useHoverTip } from '../../ui/HoverTip';
 import { CHAT_STYLES, CHAT_STYLE_LABELS, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 /** One-line behavior description shown on each dropdown row. */
 export const CHAT_STYLE_DESCRIPTIONS: Record<ChatStyle, string> = {
@@ -71,16 +72,7 @@ export function ChatStyleSelector({
     const triggerRef = useRef<HTMLButtonElement>(null);
     const hover = useHoverTip(triggerRef, open);
 
-    useEffect(() => {
-        if (!open) return;
-        function handleClick(e: MouseEvent) {
-            if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-                setOpen(false);
-            }
-        }
-        document.addEventListener('mousedown', handleClick);
-        return () => document.removeEventListener('mousedown', handleClick);
-    }, [open]);
+    useDismiss(open, [containerRef], () => setOpen(false));
 
     const selectedLabel = CHAT_STYLE_LABELS[selectedStyle] ?? CHAT_STYLE_LABELS.default;
 

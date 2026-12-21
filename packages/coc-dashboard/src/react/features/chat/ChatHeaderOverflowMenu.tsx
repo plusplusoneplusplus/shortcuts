@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState, useCallback, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import ReactDOM from 'react-dom';
 import { cn } from '../../ui/cn';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 export interface OverflowMenuItem {
     key: string;
@@ -151,35 +152,8 @@ export function ChatHeaderOverflowMenu({ items, wsId, contextTargetRef, ariaLabe
         if (open) focusMenuItem(popoverRef.current, initialFocusRef.current);
     }, [open]);
 
-    // Close on outside click
-    useEffect(() => {
-        if (!open) return;
-        const handler = (e: MouseEvent | TouchEvent) => {
-            const target = e.target as Node | null;
-            if (!target) return;
-            if (popoverRef.current?.contains(target)) return;
-            if (triggerRef.current?.contains(target)) return;
-            setOpen(false);
-        };
-        document.addEventListener('mousedown', handler);
-        document.addEventListener('touchstart', handler);
-        return () => {
-            document.removeEventListener('mousedown', handler);
-            document.removeEventListener('touchstart', handler);
-        };
-    }, [open]);
-
-    // Close on Escape, returning focus to the trigger when it was inside the menu.
-    useEffect(() => {
-        if (!open) return;
-        const handler = (e: KeyboardEvent) => {
-            if (e.key !== 'Escape') return;
-            const focusInside = popoverRef.current?.contains(document.activeElement) ?? false;
-            closeMenu(focusInside);
-        };
-        document.addEventListener('keydown', handler);
-        return () => document.removeEventListener('keydown', handler);
-    }, [open, closeMenu]);
+    // Escape returns focus to the trigger when it was inside the menu.
+    useDismiss(open, [popoverRef, triggerRef], by => closeMenu(by === 'escape' && (popoverRef.current?.contains(document.activeElement) ?? false)));
 
     const handleTriggerKeyDown = useCallback((e: ReactKeyboardEvent<HTMLButtonElement>) => {
         if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;

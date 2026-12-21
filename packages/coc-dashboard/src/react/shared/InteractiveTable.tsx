@@ -21,6 +21,7 @@ import {
     type VisibilityState,
 } from '@tanstack/react-table';
 import type { ColumnAlignment, ExtractedTableData } from './extractTablesFromHtml';
+import { useDismiss } from '../hooks/ui/useDismiss';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -340,32 +341,18 @@ export function InteractiveTable({
         });
     }, []);
 
-    // Close column picker on outside click
-    useEffect(() => {
-        if (!showColPicker) return;
-        const handler = (e: MouseEvent) => {
-            if (
-                colPickerRef.current &&
-                !colPickerRef.current.contains(e.target as Node) &&
-                colPickerBtnRef.current &&
-                !colPickerBtnRef.current.contains(e.target as Node)
-            ) {
-                setShowColPicker(false);
-            }
-        };
-        document.addEventListener('mousedown', handler);
-        return () => document.removeEventListener('mousedown', handler);
-    }, [showColPicker]);
+    useDismiss(showColPicker, [colPickerRef, colPickerBtnRef], () => setShowColPicker(false));
 
     // Escape key exits fullscreen
     useEffect(() => {
-        if (!isFullscreen) return;
+        // With the column picker open, Escape closes only that.
+        if (!isFullscreen || showColPicker) return;
         const handler = (e: KeyboardEvent) => {
             if (e.key === 'Escape') setIsFullscreen(false);
         };
         document.addEventListener('keydown', handler);
         return () => document.removeEventListener('keydown', handler);
-    }, [isFullscreen]);
+    }, [isFullscreen, showColPicker]);
 
     const exitFullscreen = useCallback(() => setIsFullscreen(false), []);
 

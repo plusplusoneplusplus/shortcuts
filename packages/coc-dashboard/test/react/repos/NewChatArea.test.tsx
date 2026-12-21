@@ -11,7 +11,7 @@ import React from 'react';
 
 // ── Hoisted mocks ──────────────────────────────────────────────────────────
 
-const { mockRalphRepos, mockQueueDispatch, mockInheritDraftPanelTabs, mockAppState, mockFetch, mockAppDispatch, mockEnqueueBaseUrls, mockModelCommand, mockSlashCommands, mockEnqueueTask, mockDraftStore, mockDefaultModelResult, mockRalphEnabled, mockSentinelEnabled, mockSessionContextAttachmentsEnabled, mockGetLlmToolsConfig, mockAgentProvidersResponse, mockEffortLevelsEnabled, mockEffortTiers, mockChatStyleEnabled, mockDefaultChatStyle, mockRepoPrefs, mockPatchRepo } = vi.hoisted(() => ({
+const { mockRalphRepos, mockQueueDispatch, mockInheritDraftPanelTabs, mockAppState, mockFetch, mockAppDispatch, mockEnqueueBaseUrls, mockModelCommand, mockSlashCommands, mockEnqueueTask, mockDraftStore, mockDefaultModelResult, mockRalphEnabled, mockSessionContextAttachmentsEnabled, mockGetLlmToolsConfig, mockAgentProvidersResponse, mockEffortLevelsEnabled, mockEffortTiers, mockChatStyleEnabled, mockDefaultChatStyle, mockRepoPrefs, mockPatchRepo } = vi.hoisted(() => ({
     mockRalphRepos: { value: [] as any[] },
     mockQueueDispatch: vi.fn(),
     mockInheritDraftPanelTabs: vi.fn(),
@@ -59,7 +59,6 @@ const { mockRalphRepos, mockQueueDispatch, mockInheritDraftPanelTabs, mockAppSta
         effectiveModelName: undefined as string | undefined,
     },
     mockRalphEnabled: { value: false },
-    mockSentinelEnabled: { value: false },
     mockSessionContextAttachmentsEnabled: { value: false },
     mockEffortLevelsEnabled: { value: false },
     mockChatStyleEnabled: { value: false },
@@ -137,9 +136,8 @@ vi.mock('../../../src/react/utils/config', () => ({
     isVoiceDictationEnabled: () => false,
     getApiBase: () => '/api',
     getConfig: () => ({ apiBasePath: '/api' }),
-    getFeatureValue: () => mockSentinelEnabled.value,
+    getFeatureValue: () => false,
     isRalphEnabled: () => mockRalphEnabled.value,
-    isSentinelEnabled: () => mockSentinelEnabled.value,
     isCronEnabled: () => false,
     isCanvasEnabled: () => false,
     getDefaultProvider: () => 'copilot' as const,
@@ -419,7 +417,6 @@ beforeEach(() => {
     mockHistory.reset = vi.fn();
     mockDraftStore.getDraft.mockReturnValue(null);
     mockRalphEnabled.value = false;
-    mockSentinelEnabled.value = false;
     mockSessionContextAttachmentsEnabled.value = false;
     mockEffortLevelsEnabled.value = false;
     mockChatStyleEnabled.value = false;
@@ -855,25 +852,6 @@ describe('NewChatArea', () => {
         fireEvent.click(screen.getByTestId('workflow-mode-trigger'));
 
         expect(screen.getByTestId('workflow-mode-option-ralph').textContent).toContain('Ralph');
-    });
-
-    it('shows only the Sentinel workflow option when only Sentinel is feature-enabled', () => {
-        mockSentinelEnabled.value = true;
-
-        render(<NewChatArea workspaceId="ws-1" />);
-        fireEvent.click(screen.getByTestId('workflow-mode-trigger'));
-
-        expect(screen.getByTestId('workflow-mode-option-sentinel').textContent).toContain('Sentinel');
-        expect(screen.queryByTestId('workflow-mode-option-ralph')).toBeNull();
-    });
-
-    it('hides the Sentinel workflow option when the flag is off', () => {
-        mockRalphEnabled.value = true;
-
-        render(<NewChatArea workspaceId="ws-1" />);
-        fireEvent.click(screen.getByTestId('workflow-mode-trigger'));
-
-        expect(screen.queryByTestId('workflow-mode-option-sentinel')).toBeNull();
     });
 
     it('selects Ralph from the Workflow submenu and preserves the Ralph split submit', () => {
@@ -1538,7 +1516,6 @@ describe('NewChatArea', () => {
                 'Conversation retrieval is not available for this chat.',
             );
         });
-
     });
 
     describe('model command in new chat', () => {
@@ -2853,7 +2830,6 @@ describe('NewChatArea', () => {
 
         function enableAllWorkflowFlags() {
             mockRalphEnabled.value = true;
-            mockSentinelEnabled.value = true;
         }
 
         it('offers only the allowed modes in the full layout despite every workflow flag being enabled', () => {
@@ -2874,7 +2850,6 @@ describe('NewChatArea', () => {
             expect(screen.queryByTestId('workflow-mode-trigger')).toBeNull();
             expect(screen.queryByTestId('workflow-mode-selector')).toBeNull();
             expect(screen.queryByTestId('mode-pill-ralph')).toBeNull();
-            expect(screen.queryByTestId('mode-pill-sentinel')).toBeNull();
         });
 
         it('offers only the allowed modes in the compact settings editor despite every workflow flag being enabled', () => {

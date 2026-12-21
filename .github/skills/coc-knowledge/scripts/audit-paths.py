@@ -1,6 +1,7 @@
-"""Resolve every backticked source-path reference in the coc-knowledge KB.
+"""Resolve every source path and link in the coc-knowledge KB and AGENTS.md files,
+and check their size.
 
-See audit-paths.sh for what this is for. Exit code is 1 when anything is unresolved.
+See audit-paths.sh for what this is for. Exit code is 1 when anything is wrong.
 """
 
 import re
@@ -37,8 +38,19 @@ for path in tracked:
 # Relative markdown links between KB files must resolve on disk.
 MD_LINK = re.compile(r"\]\((\.{0,2}/?[A-Za-z0-9_./-]+\.md)(?:#[^)]*)?\)")
 
+MAX_BYTES = 6 * 1024
+
+docs = sorted(kb.rglob("*.md")) + [
+    root / path for path in tracked
+    if Path(path).name == "AGENTS.md" and (root / path).exists()
+]
+
 missing = []
-for md in sorted(kb.rglob("*.md")):
+too_long = []
+for md in docs:
+    size = md.stat().st_size
+    if size > MAX_BYTES:
+        too_long.append((md.relative_to(root), size))
     for lineno, line in enumerate(md.read_text(encoding="utf-8").split("\n"), 1):
         for ref in REF.findall(line):
             frag = ref.lstrip("./")
@@ -52,6 +64,8 @@ for md in sorted(kb.rglob("*.md")):
 
 for path, lineno, ref in missing:
     print(f"MISSING  {path}:{lineno}  {ref}")
+for path, size in too_long:
+    print(f"TOO LONG {path}  {size} bytes (limit {MAX_BYTES})")
 print("---")
-print(f"{len(missing)} unresolved path reference(s).")
-sys.exit(1 if missing else 0)
+print(f"{len(missing)} unresolved path reference(s), {len(too_long)} page(s) over the size limit.")
+sys.exit(1 if missing or too_long else 0)

@@ -279,7 +279,7 @@ describe('bounded SSE conversation history', () => {
             { event: 'warm_status', data: { status: 'warm' } },
             { event: 'heartbeat', data: {} },
         ]);
-        expect(bridge.getCurrentStatus).toHaveBeenCalledWith('copilot', 'chat', undefined);
+        expect(bridge.getCurrentStatus).toHaveBeenCalledWith('copilot', 'chat');
         expect(store.getProcessHistory).toHaveBeenCalledExactlyOnceWith('chat', undefined, { limit: PAGE_TURNS, light: true });
         expect(store.requestFlush).not.toHaveBeenCalled();
         expect(res.end).not.toHaveBeenCalled();
@@ -301,7 +301,7 @@ describe('bounded SSE conversation history', () => {
         expect(store.getProcessInfo).toHaveBeenCalledExactlyOnceWith('chat', 'owner');
         expect(store.getProcessHistory).not.toHaveBeenCalled();
         expect(store.getProcess).not.toHaveBeenCalled();
-        expect(bridge.getCurrentStatus).toHaveBeenCalledWith('codex', 'chat', '/fixture');
+        expect(bridge.getCurrentStatus).toHaveBeenCalledWith('codex', 'chat');
         expect(parseSSEFrames(res.chunks)).toEqual([
             { event: 'warm_status', data: { status: 'warm' } }, { event: 'heartbeat', data: {} },
         ]);
