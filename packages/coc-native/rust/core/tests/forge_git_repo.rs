@@ -304,8 +304,10 @@ fn call(op: &str, cwd: &str, roots: &Roots, input: &Json) -> Answer {
 fn forge_git_repo_matches_the_typescript() {
     let golden = golden();
     let temp = tempfile::tempdir().unwrap();
-    let base: PathBuf =
-        if cfg!(windows) { temp.path().to_path_buf() } else { temp.path().canonicalize().unwrap() };
+    // Canonical, so Windows 8.3 short names (RUNNER~1) read as git prints
+    // them; without the verbatim `\\?\` prefix git never prints.
+    let canonical = temp.path().canonicalize().unwrap().to_string_lossy().into_owned();
+    let base = PathBuf::from(canonical.strip_prefix(r"\\?\").unwrap_or(&canonical));
     let global_config = base.join("gitconfig");
     std::fs::write(&global_config, golden.get("globalConfig").and_then(Json::as_str).unwrap())
         .unwrap();

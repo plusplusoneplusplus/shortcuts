@@ -111,7 +111,8 @@ async function callOp(op: string, repoRoot: string, i: any): Promise<unknown> {
 }
 
 beforeAll(() => {
-    base = realpathSync(mkdtempSync(join(tmpdir(), 'repo-boundary-')));
+    // native: Windows temp paths can hold 8.3 short names (RUNNER~1); git prints long ones.
+    base = realpathSync.native(mkdtempSync(join(tmpdir(), 'repo-boundary-')));
     roots = {};
     for (const name of golden.roots as string[]) {
         roots[name] = join(base, name);
