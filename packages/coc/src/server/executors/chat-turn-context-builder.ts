@@ -534,7 +534,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
                 });
             }
             return activated || process?.metadata?.browserMode === true
-                ? 'Browser mode is active. Use the browser tool to browse and interact with the desktop browser.'
+                ? `Browser mode is active. Use the browser tool to browse and interact with ${input.browserRuntime?.getGuidance?.() ?? 'the desktop browser.'}`
                 : '';
         });
     }

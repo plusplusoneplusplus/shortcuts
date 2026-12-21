@@ -93,7 +93,7 @@ pub struct BrowserControlTab {
     pub title: String,
     #[napi(js_name = "url", ts_type = "string")]
     pub url: String,
-    #[napi(js_name = "engine", ts_type = "'electron' | 'webview2' | 'wkwebview'")]
+    #[napi(js_name = "engine", ts_type = "'electron' | 'webview2' | 'wkwebview' | 'chromium'")]
     pub engine: serde_json::Value,
 }
 

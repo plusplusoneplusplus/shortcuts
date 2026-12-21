@@ -401,7 +401,7 @@ export interface BrowserControlTab {
   id: string
   title: string
   url: string
-  engine: 'electron' | 'webview2' | 'wkwebview'
+  engine: 'electron' | 'webview2' | 'wkwebview' | 'chromium'
 }
 
 export interface BrowserCommandResult {

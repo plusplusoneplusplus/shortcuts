@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { browserPaste } from '../src/browser-control-paste';
+import { browserPaste } from '../../src/browser-control/browser-control-paste';
 
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); Reflect.deleteProperty(window, '__cocBrowserControl'); document.body.replaceChildren(); });
 

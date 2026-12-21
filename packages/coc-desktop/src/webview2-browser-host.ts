@@ -1,4 +1,4 @@
-import { withCdpControl } from './browser-cdp-control';
+import { withCdpControl } from './browser-cdp-view';
 import { downloadSource } from './browser-downloads';
 import type { BrowserImportCookie } from './browser-cookie-import';
 import { BrowserWindow, screen, webContents } from 'electron';

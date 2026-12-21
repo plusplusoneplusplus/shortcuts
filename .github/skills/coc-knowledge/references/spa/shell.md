@@ -780,7 +780,7 @@ so the foreground turn keeps running.
 With live `browserControl.cursorOverlayEnabled` (default on), commands carry
 `cursorOverlayEnabled: true` and the manager calls `BrowserControlPage.setCursorOverlay`
 per command, background tabs included, so both engines share one path.
-`browser-control-cursor.ts` is a self-contained script evaluated in the top-level
+`browser-control-cursor.ts` (`packages/coc/src/browser-control`) is a self-contained script evaluated in the top-level
 document (the frames main-frame context when frame control is on). It draws in a
 `<coc-ai-cursor>` host with a closed shadow root: fixed, max z-index,
 `pointer-events: none`, `aria-hidden`, CSSOM styles, no focus or selection change.

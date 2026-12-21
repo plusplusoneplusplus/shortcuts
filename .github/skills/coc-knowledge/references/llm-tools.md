@@ -58,7 +58,7 @@ owns hierarchy validation, provider sync, cache invalidation, and broadcasts for
 | `canvas-tools.ts` | `write_artifact`, `save_artifact_file`, `read_artifact`, `reply_artifact_comment`, `read_canvas` | Artifacts, their comments and canvas reads — see below. |
 | `canvas-extension-tools.ts` | `extension_canvas`, `list_canvas_capabilities`, `manage_canvas`, `invoke_canvas_action` | Live-gated installed-extension factories; persistence and runtime contracts are in [Canvas](spa/canvas.md#copilot-canvas-extension-discovery-and-runtime). Executor capabilities bind the exact conversation and add a discovery-only system catalog. |
 | `kusto-tools.ts` | `kusto_query`, `execute_kusto_query`, `execute_kusto_command` | Kusto/KQL against Azure Data Explorer — see below. |
-| `browser-tools.ts` | `browser` | One validated 14-action desktop-browser tool with compact refs, deltas and saved screenshots with opt-in model viewing. |
+| `browser-tools.ts` | `browser` | One validated 14-action browser tool (desktop tabs or the server's own Chromium) with compact refs, deltas and saved screenshots with opt-in model viewing. |
 | `pad-tools.ts` | `pad_set` | Writes one key → value row to the chat's Chat Pad — see below. |
 | `system-one-tool.ts` | `system_one` | Quick yes/no, choice, or score judgments over refs to earlier tool results, files, or short text — see below. |
 | `get-conversation-tool.ts` | `get_conversation` | Full transcript by processId, compacted to a token budget via 5 progressive levels. Supports `fromTurn`/`toTurn` paging. |
@@ -729,6 +729,28 @@ frame/document. Snapshot baselines include document/frame scope. The server send
 frame policy separately from model arguments through the owning local/clone relay;
 missing capabilities fail explicitly. Frame inventories and contexts are transient,
 never browser preferences or process metadata. See desktop control in `spa/shell.md`.
+
+#### Server browser
+
+Live `browserControl.serverBrowserEnabled` (default off, requires browser control)
+runs the tool in the server's own headless Chrome or Chromium, so no desktop window
+has to be open. `ServerBrowserRuntime` (`server/server-browser/`) picks it or the
+desktop relay per command, and `getGuidance()` tells the agent which one it has.
+
+- `findChromium` uses `COC_BROWSER_PATH`, an installed Chrome, Chromium or Edge, or
+  the newest Playwright build. CoC downloads nothing.
+- CDP runs over inherited pipes, never a port. Chromium's sandbox stays on; if the
+  host cannot run it, Chromium's own message reaches the agent.
+- Top-level documents must be loopback http(s) pages. Links and redirects that lead
+  elsewhere are aborted and reported. Subresources are not limited.
+- The profile is temporary. Each chat has its own browser context, disposed with the
+  chat. Chromium stops after 15 idle minutes, when the setting turns off, and with the server.
+- `request_human` and `paste_html` are unavailable. `alert` is accepted; `confirm` and
+  `prompt` are dismissed. Downloads are denied.
+
+Page control (`packages/coc/src/browser-control`, exported as
+`@plusplusoneplusplus/coc/browser-control`) is shared with the desktop's native tabs.
+It imports neither Electron nor the server.
 
 `paste_html(ref, html, text, replaceClipboard?)` is gated by owning-server
 `browserControl.richPasteEnabled` plus frame control, both default on; a saved

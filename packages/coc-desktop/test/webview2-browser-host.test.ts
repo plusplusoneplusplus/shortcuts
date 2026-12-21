@@ -4,7 +4,7 @@ import { WebView2BrowserHost } from '../src/webview2-browser-host';
 import { BROWSER_FRAME_CDP_EVENTS, BrowserHostError, type BrowserEventSink, type BrowserHostedView } from '../src/browser-host-contract';
 import { BrowserHostManager } from '../src/browser-host-manager';
 import { BrowserHistoryStore } from '../src/browser-history';
-import { BrowserControlPage } from '../src/browser-control-page';
+import { BrowserControlPage } from '@plusplusoneplusplus/coc/browser-control';
 import { BrowserDownloadStore } from '../src/browser-downloads';
 import * as fs from 'node:fs';
 import * as os from 'node:os';

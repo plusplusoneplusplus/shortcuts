@@ -7,7 +7,7 @@ const { captureElectronAnnotation } = require('../../dist/electron-annotation-ca
 const { captureWebView2Annotation } = require('../../dist/webview2-annotation-capture.js');
 const { buildBrowserAnnotationExpression } = require('../../dist/browser-annotation-dom.js');
 const { BrowserAnnotationTab } = require('../../dist/browser-annotation-tab.js');
-const { withCdpControl } = require('../../dist/browser-cdp-control.js');
+const { withCdpControl } = require('@plusplusoneplusplus/coc/browser-control');
 const { ElectronBrowserCdp } = require('../../dist/electron-browser-cdp.js');
 
 app.setPath('userData', process.env.COC_BROWSER_E2E_USER_DATA);

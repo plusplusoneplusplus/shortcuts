@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { isBrowserControlRelease, lazyBrowserControl, type BrowserControl } from '../src/browser-control-engine';
+import { isBrowserControlRelease, lazyBrowserControl, type BrowserControl } from '../../src/browser-control/browser-control-engine';
 
 function engine(name: string): BrowserControl & { name: string } {
     return {

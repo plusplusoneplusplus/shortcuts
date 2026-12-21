@@ -6,7 +6,7 @@ import { activateClickOnce, ClickOnceError } from './browser-clickonce';
 import { BrowserHostManager } from './browser-host-manager';
 import { BrowserAnnotationBridge, BROWSER_ANNOTATION_COMMAND_CHANNEL, BROWSER_ANNOTATION_EVENT_CHANNEL } from './browser-annotation-bridge';
 import { BROWSER_DEMO_COMMAND_CHANNEL, runBrowserDemoCommand } from './browser-demo-recorder';
-import { ControlDeadline } from './browser-control-queue';
+import { ControlDeadline } from '@plusplusoneplusplus/coc/browser-control';
 import { BrowserDownloadStore, DOWNLOADS_QUERY_CHANNEL, DOWNLOADS_ACTION_CHANNEL, DOWNLOADS_CHANGED_CHANNEL } from './browser-downloads';
 import { BrowserHistoryStore, sanitizeHistoryUrl } from './browser-history';
 import { BrowserFavoritesStore } from './browser-favorites';

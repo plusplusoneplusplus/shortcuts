@@ -1509,6 +1509,26 @@
       "hasDefault": true
     },
     {
+      "key": "browserControl.serverBrowserEnabled",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "serverBrowserEnabled",
+      "ui": {
+        "badge": "experimental",
+        "dependsOn": "browserControl.enabled",
+        "group": "browserAutomation",
+        "hint": "Chats on this server use a headless Chrome or Chromium on this server instead of the desktop app's browser. It opens only pages this machine serves, such as localhost:3000, and keeps no sign-ins.",
+        "label": "Run the browser on this server",
+        "order": 19,
+        "tab": "browser",
+        "testId": "toggle-server-browser-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
       "key": "teamsIc3OwnCommands.workspaceId",
       "default": "",
       "runtime": "live",

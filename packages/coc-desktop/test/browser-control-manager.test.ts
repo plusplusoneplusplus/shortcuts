@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BrowserHostManager } from '../src/browser-host-manager';
-import { BrowserControlPage } from '../src/browser-control-page';
+import { BrowserControlPage } from '@plusplusoneplusplus/coc/browser-control';
 import { cdpBacked } from './cdp-backed-view';
 import type { RichClipboard } from '../src/browser-rich-clipboard';
 import type { BrowserCommand } from '@plusplusoneplusplus/coc-shared/coc';

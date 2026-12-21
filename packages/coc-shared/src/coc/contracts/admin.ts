@@ -208,6 +208,7 @@ export interface RuntimeDashboardConfig {
     browserNavigationApprovalEnabled?: boolean;
     browserAnnotationEnabled?: boolean;
     browserHumanTakeoverEnabled?: boolean;
+    serverBrowserEnabled?: boolean;
     mcpOauthEnabled: boolean;
     codexEnabled: boolean;
     claudeEnabled: boolean;

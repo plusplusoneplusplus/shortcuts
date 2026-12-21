@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { BrowserHumanTakeover } from '../src/browser-human-takeover';
-import { BrowserControlQueue, ControlDeadline } from '../src/browser-control-queue';
-import { createCdpBrowserControl, type BrowserCdpTransport } from '../src/browser-cdp-control';
+import { BrowserControlQueue, ControlDeadline } from '@plusplusoneplusplus/coc/browser-control';
+import { createCdpBrowserControl, type BrowserCdpTransport } from '@plusplusoneplusplus/coc/browser-control';
 
 const cdpQueue = (cdp: BrowserCdpTransport['cdp']) => new BrowserControlQueue(createCdpBrowserControl({ cdp }));
 function deferred<T>() { let resolve!: (v: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; }

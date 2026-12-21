@@ -1671,6 +1671,7 @@ describe('AdminPanel', () => {
                 'browserControl.cursorOverlayEnabled': true,
                 'browserControl.demoRecordingEnabled': false,
                 'browserControl.annotationEnabled': true,
+                'browserControl.serverBrowserEnabled': false,
                 'features.chatScopedBrowserTabs': false,
                 'features.browserFavorites': true,
                 'features.browserSearchEngine': 'off',
