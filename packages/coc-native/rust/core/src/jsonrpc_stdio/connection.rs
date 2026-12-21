@@ -81,6 +81,23 @@ pub trait Protocol: Send + Sync + 'static {
     /// The close reason for an exit: the code or Node's signal name, and the
     /// captured stderr.
     fn exit_reason(code: Option<i32>, signal: Option<&str>, stderr: &str) -> String;
+
+    /// The line for a client→peer request (JSON-RPC unless overridden).
+    fn request_line(id: u32, method: &str, params: Option<&str>) -> String {
+        wire::request_line(id, method, params)
+    }
+    /// The line for a client→peer notification.
+    fn notification_line(method: &str, params: Option<&str>) -> String {
+        wire::notification_line(method, params)
+    }
+    /// The success reply to a peer→client request; `id` is its JSON text.
+    fn result_line(id: &str, result: &str) -> String {
+        wire::result_line(id, result)
+    }
+    /// The error reply to a peer→client request; `id` is its JSON text.
+    fn error_line(id: &str, code: f64, message: &str) -> String {
+        wire::error_line(id, code, message)
+    }
 }
 
 /// How to start the child.
@@ -191,7 +208,7 @@ impl<P: Protocol> Inner<P> {
                 }
                 Some(Classified::Request { id, method, params, refusal }) => {
                     if let Some((code, message)) = refusal {
-                        send(&lock(&self.state), wire::error_line(&id, code, &message));
+                        send(&lock(&self.state), P::error_line(&id, code, &message));
                     }
                     events.push(Event::Request { id, method, params })
                 }
@@ -365,27 +382,27 @@ impl<P: Protocol> Connection<P> {
         let id = state.next_id;
         state.next_id = state.next_id.wrapping_add(1).max(1);
         state.pending.insert(id);
-        send(&state, wire::request_line(id, method, params));
+        send(&state, P::request_line(id, method, params));
         Ok(id)
     }
 
     /// Send a notification; a no-op once closed.
     pub fn notify(&self, method: &str, params: Option<&str>) -> Result<(), CallError> {
         let params = checked(params)?;
-        send(&lock(&self.inner.state), wire::notification_line(method, params));
+        send(&lock(&self.inner.state), P::notification_line(method, params));
         Ok(())
     }
 
     /// Answer a peer→client request with JSON `result`; a no-op once closed.
     pub fn respond(&self, id: &str, result: &str) -> Result<(), CallError> {
         let result = checked(Some(result))?.unwrap_or("{}");
-        send(&lock(&self.inner.state), wire::result_line(id, result));
+        send(&lock(&self.inner.state), P::result_line(id, result));
         Ok(())
     }
 
     /// Answer a peer→client request with an error; a no-op once closed.
     pub fn respond_error(&self, id: &str, code: f64, message: &str) {
-        send(&lock(&self.inner.state), wire::error_line(id, code, message));
+        send(&lock(&self.inner.state), P::error_line(id, code, message));
     }
 
     /// Close the child's stdin (EOF) without closing the connection: a

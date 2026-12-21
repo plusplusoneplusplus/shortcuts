@@ -104,6 +104,19 @@ export {
 } from './agent-turn';
 export type { NativeAgentTurnAddon, NativeAutopilotProgress, NativeTurnTimers, TurnTimerKind } from './agent-turn';
 export {
+    ClaudeCliClosedError,
+    ClaudeCliConnection,
+    ClaudeCliRequestError,
+    loadNativeClaudeCli,
+} from './claude-cli';
+export type {
+    ClaudeCliEvent,
+    ClaudeCliLaunch,
+    ClaudeCliMessage,
+    ClaudeCliRequestHandler,
+    NativeClaudeCliAddon,
+} from './claude-cli';
+export {
     CopilotCliClosedError,
     CopilotCliConnection,
     CopilotCliRpcError,

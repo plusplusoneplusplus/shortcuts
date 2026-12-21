@@ -18,6 +18,7 @@ mod ado;
 mod agent_turn;
 mod api_core;
 mod base;
+mod claude_cli;
 mod codex_client;
 mod codex_items;
 mod codex_rollout;
