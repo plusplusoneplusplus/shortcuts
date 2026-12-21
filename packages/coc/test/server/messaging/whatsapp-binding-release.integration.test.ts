@@ -11,14 +11,23 @@ import { getRepoDataPath } from '../../../src/server/paths';
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
 import { SqliteQueuePersistence } from '../../../src/server/queue/sqlite-queue-persistence';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
-import { SentinelMirrorService } from '../../../src/server/messaging/sentinel-mirror-service';
-import { createWhatsAppMirrorAdapter } from '../../../src/server/messaging/sentinel-mirror-adapters';
 import { WhatsAppMessagingManager } from '../../../src/server/messaging/whatsapp-messaging-manager';
 
 vi.mock('node:fs', async importOriginal => {
     const actual = await importOriginal<typeof import('node:fs')>();
     return { ...actual, writeFileSync: vi.fn(actual.writeFileSync) };
 });
+
+/** One accepted request receipt per group that a chat owns; notices, pending and released ones are left out. */
+function ownedBindings(bindings: WhatsAppBindings, workspaceId: string, processId: string): WhatsAppBinding[] {
+    const byGroup = new Map<string, WhatsAppBinding>();
+    for (const row of bindings.entries()) {
+        if (row.workspaceId !== workspaceId || row.processId !== processId || row.notice || row.admissionPending
+            || row.releaseState !== undefined || byGroup.has(row.groupJid)) continue;
+        byGroup.set(row.groupJid, row);
+    }
+    return [...byGroup.values()];
+}
 
 describe('WhatsApp authoritative binding removal', () => {
     let dir: string;
@@ -148,8 +157,8 @@ describe('WhatsApp authoritative binding removal', () => {
             expect(fresh.topic('ws-b')).toBeNull();
             expect(fresh.entries()).toEqual([]);
             expect(fresh.isKnownMessage('old-outbound')).toBe(false);
-            expect(fresh.sentinelMirrorBindings('ws-a', processId)).toEqual([]);
-            expect(fresh.sentinelMirrorBindings('ws-b', processId)).toEqual([]);
+            expect(ownedBindings(fresh, 'ws-a', processId)).toEqual([]);
+            expect(ownedBindings(fresh, 'ws-b', processId)).toEqual([]);
         }
         // Pending admissions and releases from either archived workspace never reconcile.
         expect(getProcess).not.toHaveBeenCalled();
@@ -184,8 +193,8 @@ describe('WhatsApp authoritative binding removal', () => {
             expect(bindings.findMessage(accepted.inboundId)).toEqual(accepted);
             expect(bindings.findMessage(other.inboundId)).toEqual(other);
             expect(bindings.isKnownMessage('native-outbound')).toBe(true);
-            expect(bindings.sentinelMirrorBindings('ws-a', processId)).toEqual([accepted]);
-            expect(bindings.sentinelMirrorBindings('ws-b', 'other-process')).toEqual([other]);
+            expect(ownedBindings(bindings, 'ws-a', processId)).toEqual([accepted]);
+            expect(ownedBindings(bindings, 'ws-b', 'other-process')).toEqual([other]);
         }
         expect(fs.existsSync(path.join(dir, 'messaging', 'whatsapp', 'state.json'))).toBe(false);
         for (const id of ['ws-a', 'ws-b']) {
@@ -221,13 +230,13 @@ describe('WhatsApp authoritative binding removal', () => {
         expect(await bindings.admit(binding, async () => { await enqueue(); })).toBe(true);
         expect(queue.getTask('origin')).toBeDefined();
         expect(binding.admissionPending).toBe(true);
-        expect(bindings.sentinelMirrorBindings('ws-a', processId)).toHaveLength(0);
+        expect(ownedBindings(bindings, 'ws-a', processId)).toHaveLength(0);
         expect(log.mock.calls.flat().join(' ')).not.toContain('private promotion');
         vi.mocked(fs.writeFileSync).mockImplementation(write);
         await restart();
         expect(queue.getTask('origin')).toBeDefined();
         expect(bindings.findMessage(binding.inboundId)?.admissionPending).toBeUndefined();
-        expect(bindings.sentinelMirrorBindings('ws-a', processId)).toHaveLength(1);
+        expect(ownedBindings(bindings, 'ws-a', processId)).toHaveLength(1);
     });
 
     it('never rolls back an accepted connector enqueue when its observer throws', async () => {
@@ -243,7 +252,7 @@ describe('WhatsApp authoritative binding removal', () => {
         expect(binding.admissionPending).toBeUndefined();
         expect(log.mock.calls.flat().join(' ')).not.toContain('private post-admission');
         await restart();
-        expect(bindings.sentinelMirrorBindings('ws-a', processId)).toHaveLength(1);
+        expect(ownedBindings(bindings, 'ws-a', processId)).toHaveLength(1);
     });
 
     it.each(['queue', 'pending', 'user-turn', 'foreign-workspace', 'foreign-process', 'assistant-turn', 'missing'] as const)(
@@ -279,7 +288,7 @@ describe('WhatsApp authoritative binding removal', () => {
             }
             await restart();
             const accepted = ['queue', 'pending', 'user-turn'].includes(proof);
-            expect(bindings.sentinelMirrorBindings('ws-a', processId)).toHaveLength(accepted ? 1 : 0);
+            expect(ownedBindings(bindings, 'ws-a', processId)).toHaveLength(accepted ? 1 : 0);
             expect(!!bindings.findMessage(binding.inboundId)).toBe(accepted);
         },
     );

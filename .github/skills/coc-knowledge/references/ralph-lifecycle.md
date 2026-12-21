@@ -7,12 +7,12 @@ submitting its commits as a PR, scheduled runs, and final-check automation. Crea
 ### Delegated session results
 
 `delegation/delegated-job-results.ts` consumes `ralphSessionComplete` for registered local
-Sentinel delegations, keyed by child workspace/session rather than final process ID. Stable
+delegations, keyed by child workspace/session rather than final process ID. Stable
 `ralph:<workspaceId>:<sessionId>:terminal` identity preserves the first outcome. Clean terminal
 completion and failures use the parent's existing review queue; `user-stopped` uses a passive
 cancellation notice. Caps explicitly leave goal completion unconfirmed. Result data includes a
 scoped final process summary, session API link and journal path; reviews retain authorization
-and Sentinel dispatcher constraints.
+constraints.
 
 Native grilling has an independent durable spec-ready receipt, never an iteration or whole-session
 terminal result. Validated synthesis informs the parent and leaves feature work awaiting explicit

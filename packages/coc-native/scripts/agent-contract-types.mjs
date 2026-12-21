@@ -7,7 +7,7 @@ const TYPES = [
     'AiInvocationResult', 'UserInputRequest', 'UserInputResponse', 'TokenCostBreakdown', 'TokenUsage',
     'SystemMessageConfig', 'Attachment', 'ToolEvent', 'McpOAuthEvent', 'ProviderCompactionEvent',
     'SdkAvailabilityResult', 'IModelInfo', 'IAvailabilityResult', 'IInvocationResult',
-    'RewindResult', 'CompactResult', 'PrewarmOptions',
+    'RewindResult', 'CompactResult',
 ];
 const ENUMS = [
     'AgentAttachmentKind', 'AgentCompactionExecution', 'AgentCompactionPhase',

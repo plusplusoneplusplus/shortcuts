@@ -49,13 +49,6 @@ export interface AICommand {
 }
 
 /**
- * Configuration structure for AI commands in settings
- */
-export interface AICommandsConfig {
-    commands: AICommand[];
-}
-
-/**
  * Default AI commands when none are configured
  */
 export const DEFAULT_AI_COMMANDS: AICommand[] = [
@@ -110,19 +103,4 @@ export interface SerializedAIMenuConfig {
     commentCommands: SerializedAICommand[];
     /** Commands for "Ask AI Interactively" menu */
     interactiveCommands: SerializedAICommand[];
-}
-
-export function serializeCommand(command: AICommand): SerializedAICommand {
-    return {
-        id: command.id,
-        label: command.label,
-        icon: command.icon,
-        order: command.order,
-        isCustomInput: command.isCustomInput,
-        prompt: command.prompt
-    };
-}
-
-export function serializeCommands(commands: AICommand[]): SerializedAICommand[] {
-    return commands.map(serializeCommand);
 }

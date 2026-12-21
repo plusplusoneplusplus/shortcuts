@@ -47,8 +47,7 @@ process header and reads only pinned turns, not the latest unpinned output or st
 Find searches loaded turns. `navigateToTurn`
 resolves whether it highlighted the turn; an optional `accept` check rejects a loaded turn
 and cancels background retries so a failed verification never jumps later. `ChatDetail` mounts
-the conversation minimap only after hydration for non-Sentinel displayed modes, resolved
-from owner-scoped process state independently of pinned Sentinel origins.
+the conversation minimap only after hydration.
 `ConversationMiniMap` is a non-interactive 6px rail (chats with 5+ turns) absolutely placed
 over the scroll container's right padding, just inside any native scrollbar: a 2px track,
 one tick per user turn at its real scroll offset, and a thumb for the visible range. Owner/chat changes

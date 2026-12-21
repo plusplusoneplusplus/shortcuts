@@ -13,9 +13,6 @@ import {
     resolveWarmClientTtlMs,
     DEFAULT_WARM_CLIENT_TTL_MS,
     WARM_CLIENT_TTL_ENV,
-    resolveWarmPrewarmDebounceMs,
-    DEFAULT_WARM_PREWARM_DEBOUNCE_MS,
-    WARM_PREWARM_DEBOUNCE_ENV,
     resolvePinnedWarmMax,
     DEFAULT_PINNED_WARM_MAX,
     PINNED_WARM_MAX_ENV,
@@ -135,7 +132,7 @@ describe('runWithWarmClient', () => {
 
 describe('WarmClientEngine', () => {
     it('owns warm clients and sends status transitions until disposed', async () => {
-        const engine = new WarmClientEngine('copilot', { debug: vi.fn(), warn: vi.fn() });
+        const engine = new WarmClientEngine('copilot', { debug: vi.fn() });
         const listener = vi.fn();
         const handle = makeHandle();
         engine.subscribe(listener);
@@ -160,19 +157,6 @@ describe('WarmClientEngine', () => {
             run: async () => ({ result: 'ok', keepWarm: false }),
         });
         expect(listener).toHaveBeenCalledTimes(calls);
-        await engine.dispose();
-    });
-
-    it('does not create a client when prewarming without a key or availability', async () => {
-        const logger = { debug: vi.fn(), warn: vi.fn() };
-        const engine = new WarmClientEngine('copilot', logger);
-        const available = vi.fn().mockResolvedValue({ available: false });
-        const factory = vi.fn(() => async () => makeHandle());
-        await engine.prewarm({}, available, factory);
-        expect(logger.warn).toHaveBeenCalledOnce();
-        expect(available).not.toHaveBeenCalled();
-        await engine.prewarm({ warmKey: '/repo' }, available, factory);
-        expect(factory).not.toHaveBeenCalled();
         await engine.dispose();
     });
 });
@@ -201,33 +185,6 @@ describe('resolveWarmClientTtlMs', () => {
     it('falls back to the default for non-numeric or negative values', () => {
         expect(resolveWarmClientTtlMs({ [WARM_CLIENT_TTL_ENV]: 'abc' })).toBe(DEFAULT_WARM_CLIENT_TTL_MS);
         expect(resolveWarmClientTtlMs({ [WARM_CLIENT_TTL_ENV]: '-1' })).toBe(DEFAULT_WARM_CLIENT_TTL_MS);
-    });
-});
-
-describe('resolveWarmPrewarmDebounceMs', () => {
-    it('returns the default when the override is absent', () => {
-        expect(resolveWarmPrewarmDebounceMs({})).toBe(DEFAULT_WARM_PREWARM_DEBOUNCE_MS);
-    });
-
-    it('returns the default when the override is blank', () => {
-        expect(resolveWarmPrewarmDebounceMs({ [WARM_PREWARM_DEBOUNCE_ENV]: '   ' })).toBe(DEFAULT_WARM_PREWARM_DEBOUNCE_MS);
-    });
-
-    it('parses a valid numeric override', () => {
-        expect(resolveWarmPrewarmDebounceMs({ [WARM_PREWARM_DEBOUNCE_ENV]: '750' })).toBe(750);
-    });
-
-    it('honors 0 (fire without debouncing)', () => {
-        expect(resolveWarmPrewarmDebounceMs({ [WARM_PREWARM_DEBOUNCE_ENV]: '0' })).toBe(0);
-    });
-
-    it('floors fractional values', () => {
-        expect(resolveWarmPrewarmDebounceMs({ [WARM_PREWARM_DEBOUNCE_ENV]: '321.9' })).toBe(321);
-    });
-
-    it('falls back to the default for non-numeric or negative values', () => {
-        expect(resolveWarmPrewarmDebounceMs({ [WARM_PREWARM_DEBOUNCE_ENV]: 'abc' })).toBe(DEFAULT_WARM_PREWARM_DEBOUNCE_MS);
-        expect(resolveWarmPrewarmDebounceMs({ [WARM_PREWARM_DEBOUNCE_ENV]: '-1' })).toBe(DEFAULT_WARM_PREWARM_DEBOUNCE_MS);
     });
 });
 

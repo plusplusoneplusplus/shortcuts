@@ -102,7 +102,7 @@ describe('parseMessagingCommand', () => {
         const help = formatMessagingHelp({ platform: 'teams', fixedTeamsChannel: true });
         for (const usage of ['list repos', 'select repo', 'list remotes', 'list topics',
             'select topic', 'create topic', '[chatid]']) expect(help).not.toContain(usage);
-        expect(help).toContain('Sentinel bound to this Teams channel');
+        expect(help).toContain('chat bound to this Teams channel');
         expect(help).toContain('/ask <message>');
         expect(formatMessagingHelp({ platform: 'whatsapp', fixedTeamsChannel: true })).toContain('list repos');
     });

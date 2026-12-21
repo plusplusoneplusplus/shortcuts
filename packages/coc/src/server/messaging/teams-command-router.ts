@@ -375,7 +375,7 @@ export class TeamsCommandRouter {
                 // A thread is already bound to its target, so `[id]` text is part of the question.
                 const mode = command.mode;
                 const message = command.type === 'chat' ? command.args
-                    : msg.text.trim().replace(/^\/(?:autopilot|ask|ralph|sentinel)\s+/i, '');
+                    : msg.text.trim().replace(/^\/(?:autopilot|ask|ralph)\s+/i, '');
                 if (!message) {
                     if (mode && !this.deps.hasThreadCommand?.(msg)) {
                         this.deps.recordThreadCommand?.(msg);
@@ -487,7 +487,7 @@ export class TeamsCommandRouter {
         const destination = msg.replyToMessageId || msg.messageId;
         if (!command || (command[1].toLowerCase() === 'show' && command[2])
             || (command[1].toLowerCase() === 'set' && !command[2])) {
-            await this.deps.sendReply('Use `/binding show` or `/binding set <workspace-id> <sentinel-id>`.', destination);
+            await this.deps.sendReply('Use `/binding show` or `/binding set <workspace-id> <chat-id>`.', destination);
             return;
         }
         const commandMessage = msg.replyToMessageId ? msg : { ...msg, replyToMessageId: msg.messageId };
@@ -500,11 +500,11 @@ export class TeamsCommandRouter {
             const target = await this.deps.fixedChannel!.resolve(msg);
             await this.deps.sendReply(target
                 ? `Channel binding: ${teamsCodeSpan(target.workspaceId)} / ${teamsCodeSpan(target.process.id)}.`
-                : 'No channel binding. Configure it in the dashboard or use `/binding set <workspace-id> <sentinel-id>`.',
+                : 'No channel binding. Configure it in the dashboard or use `/binding set <workspace-id> <chat-id>`.',
             destination);
         } catch {
             console.error('[teams-messaging] Channel binding command failed');
-            await this.deps.sendReply('Channel binding unavailable. Check the workspace, Sentinel and Teams account.', destination);
+            await this.deps.sendReply('Channel binding unavailable. Check the workspace, chat and Teams account.', destination);
         }
     }
 
@@ -535,14 +535,14 @@ export class TeamsCommandRouter {
         }
         const target = await this.deps.fixedChannel!.resolve(msg);
         if (!target) {
-            await this.deps.sendReply('Channel binding is not configured. Configure it in the dashboard or use `/binding set <workspace-id> <sentinel-id>`.', destination);
+            await this.deps.sendReply('Channel binding is not configured. Configure it in the dashboard or use `/binding set <workspace-id> <chat-id>`.', destination);
             return;
         }
         if (command.type === 'compact') {
             await this.deps.sendReply(await compactChatReply(this.deps.store, this.deps.compact,
                 { workspaceId: target.workspaceId, processId: target.process.id }, command.args,
                 escapeTeamsMarkdown, this.deps.jobOrigin?.(msg),
-                'The channel Sentinel is unavailable. Update the channel binding.'), destination);
+                "The channel's chat is unavailable. Update the channel binding."), destination);
             return;
         }
         if (command.type !== 'chat') {

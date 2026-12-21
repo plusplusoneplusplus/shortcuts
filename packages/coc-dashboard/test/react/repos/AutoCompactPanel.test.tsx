@@ -7,7 +7,7 @@ import { CocClient } from '../../../src/react/api/coc-client';
 import { type ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import { ComposerMetaStrip } from '../../../src/react/features/chat/ComposerMetaStrip';
 import { ContextWindowIndicator } from '../../../src/react/ui/ContextWindowIndicator';
-import { deriveAutoCompactStatus, describeAutoCompact, isJobManagedChat, useChatAutoCompact, type AutoCompactPanelProps } from '../../../src/react/features/chat/AutoCompactPanel';
+import { deriveAutoCompactStatus, describeAutoCompact, useChatAutoCompact, type AutoCompactPanelProps } from '../../../src/react/features/chat/AutoCompactPanel';
 import { formatThresholdInput, parseThresholdInput } from '../../../src/react/utils/autoCompactThreshold';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -52,12 +52,11 @@ function deferred() {
     return { promise, resolve, reject };
 }
 
-function Harness({ client, available = true, jobManaged, readOnly, providerUnsupported, initial, compaction, processId = 'queue_s', workspaceId = 'ws-remote',
+function Harness({ client, available = true, readOnly, providerUnsupported, initial, compaction, processId = 'queue_s', workspaceId = 'ws-remote',
     tokenLimit = 922_000, onCancel = vi.fn(async () => {}), renderer = 'composer', onState, manualCompact }: {
     manualCompact?: AutoCompactPanelProps['manualCompact'];
     client: CocClient;
     available?: boolean;
-    jobManaged?: boolean;
     readOnly?: boolean;
     providerUnsupported?: boolean;
     initial?: ProcessAutoCompactState;
@@ -71,7 +70,7 @@ function Harness({ client, available = true, jobManaged, readOnly, providerUnsup
 }) {
     const [state, setState] = useState(initial);
     const autoCompact = useChatAutoCompact({
-        manualCompact, available, jobManaged, readOnly, providerUnsupported, processId, workspaceId, client, metadata: { autoCompact: state, compaction },
+        manualCompact, available, readOnly, providerUnsupported, processId, workspaceId, client, metadata: { autoCompact: state, compaction },
         usedTokens: 720_000, tokenLimit,
         onState: value => { setState(value); onState?.(value); }, onCancelQueued: onCancel,
     });
@@ -509,27 +508,6 @@ describe('auto-compact across chat types', () => {
             { enabled: true, thresholdTokens: 123_457 }));
     });
 
-    it('shows a Refrain job chat setting read-only and never writes it, while Resume stays available', async () => {
-        const client = makeClient();
-        const { unmount } = render(<Harness client={client} jobManaged initial={{ enabled: true, thresholdTokens: 100_000 }} />);
-        openPopover();
-        const toggle = screen.getByRole('switch') as HTMLButtonElement;
-        expect(toggle.getAttribute('aria-checked')).toBe('true');
-        expect(toggle.disabled).toBe(true);
-        expect(input().disabled).toBe(true);
-        expect(input().value).toBe('100');
-        expect(status().textContent).toBe('Set by this job. Edit the job to change it.');
-        fireEvent.click(toggle);
-        fireEvent.blur(input());
-        expect(client.processes.updateAutoCompact).not.toHaveBeenCalled();
-
-        unmount();
-        render(<Harness client={client} jobManaged initial={{ enabled: true, thresholdTokens: 100_000, paused: { reason: 'failures', at: '' } }} processId="queue_job2" />);
-        openPopover();
-        fireEvent.click(screen.getByTestId('auto-compact-resume'));
-        await waitFor(() => expect(client.processes.resumeAutoCompact).toHaveBeenCalledWith('queue_job2'));
-    });
-
     it('never writes, resumes or cancels from a read-only or owner-unresolved view', () => {
         const client = makeClient();
         const onCancel = vi.fn(async () => {});
@@ -575,16 +553,6 @@ describe('auto-compact across chat types', () => {
         fireEvent.click(toggle);
         await waitFor(() => expect(client.processes.updateAutoCompact).toHaveBeenCalledWith('queue_on',
             { enabled: false, thresholdTokens: 700_000 }));
-    });
-
-    it('recognises only owner-matching Ask/Autopilot job chats as job-managed', () => {
-        const job = { workspaceId: 'ws-a', processId: 'queue_owner', jobId: 'job-1' };
-        expect(isJobManagedChat({ workspaceId: 'ws-a', mode: 'ask', sentinelScheduledJob: job })).toBe(true);
-        expect(isJobManagedChat({ workspaceId: 'ws-a', mode: 'autopilot', sentinelScheduledJob: job })).toBe(true);
-        expect(isJobManagedChat({ workspaceId: 'ws-a', mode: 'sentinel', sentinelScheduledJob: job })).toBe(false);
-        expect(isJobManagedChat({ workspaceId: 'ws-b', mode: 'ask', sentinelScheduledJob: job })).toBe(false);
-        expect(isJobManagedChat({ workspaceId: 'ws-a', mode: 'ask' })).toBe(false);
-        expect(isJobManagedChat(undefined)).toBe(false);
     });
 });
 
