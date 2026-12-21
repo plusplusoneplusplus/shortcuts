@@ -47,15 +47,26 @@ function makeTempDir(prefix: string): string {
  */
 function makeSkillFolder(name: string): string {
     const dir = makeTempDir(name);
-    fs.mkdirSync(path.join(dir, 'a-skill'), { recursive: true });
+    fs.mkdirSync(path.join(dir, skillNameOf(dir)), { recursive: true });
+    fs.writeFileSync(path.join(dir, skillNameOf(dir), 'SKILL.md'), `# ${name}\n`);
     return dir;
 }
 
-/** Run one follow-up turn and return the `skillDirectories` the SDK received. */
+/** Each folder holds one skill named after it, so a skill name tells which folder it came from. */
+function skillNameOf(dir: string): string {
+    return `skill-${path.basename(dir)}`;
+}
+
+/** Skill names that reach the provider; unified mode stages winners into one folder. */
+function reachableSkills(skillDirectories: string[] | undefined): string[] {
+    return (skillDirectories ?? []).flatMap(dir => fs.readdirSync(dir).filter(name => !name.startsWith('.')));
+}
+
+/** Run one follow-up turn and return the skill names reachable through the `skillDirectories` the SDK received. */
 async function resolvedSkillDirectories(executor: CLITaskExecutor, processId: string): Promise<string[]> {
     await executor.executeFollowUp(processId, 'follow up');
     const callOpts = sdkMocks.mockSendMessage.mock.calls.at(-1)![0] as any;
-    return (callOpts.skillDirectories ?? []) as string[];
+    return reachableSkills(callOpts.skillDirectories);
 }
 
 describe('CLITaskExecutor — QueueRuntimeConfig integration', () => {
@@ -90,7 +101,7 @@ describe('CLITaskExecutor — QueueRuntimeConfig integration', () => {
         });
         await store.addProcess(createCompletedProcessWithSession('proc-port', 'sess-port'));
 
-        expect(await resolvedSkillDirectories(executor, 'proc-port')).toContain(portFolder);
+        expect(await resolvedSkillDirectories(executor, 'proc-port')).toContain(skillNameOf(portFolder));
     });
 
     it('uses an explicit config path over a conflicting default-path config', async () => {
@@ -132,8 +143,8 @@ describe('CLITaskExecutor — QueueRuntimeConfig integration', () => {
             await store.addProcess(createCompletedProcessWithSession('proc-explicit', 'sess-explicit'));
 
             const dirs = await resolvedSkillDirectories(executor, 'proc-explicit');
-            expect(dirs).toContain(explicitFolder);
-            expect(dirs).not.toContain(defaultFolder);
+            expect(dirs).toContain(skillNameOf(explicitFolder));
+            expect(dirs).not.toContain(skillNameOf(defaultFolder));
         } finally {
             if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
             if (prevUserProfile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = prevUserProfile;
@@ -164,15 +175,15 @@ describe('CLITaskExecutor — QueueRuntimeConfig integration', () => {
         });
         await store.addProcess(createCompletedProcessWithSession('proc-live', 'sess-live'));
 
-        expect(await resolvedSkillDirectories(executor, 'proc-live')).toContain(firstFolder);
+        expect(await resolvedSkillDirectories(executor, 'proc-live')).toContain(skillNameOf(firstFolder));
 
         writeFolders(secondFolder);
         service.refresh();
 
         // Same executor instance — the next task sees the new folder.
         const dirs = await resolvedSkillDirectories(executor, 'proc-live');
-        expect(dirs).toContain(secondFolder);
-        expect(dirs).not.toContain(firstFolder);
+        expect(dirs).toContain(skillNameOf(secondFolder));
+        expect(dirs).not.toContain(skillNameOf(firstFolder));
     });
 
     it('does not read a config file on the execution path', async () => {
@@ -221,7 +232,7 @@ describe('CLITaskExecutor — QueueRuntimeConfig integration', () => {
         const callOpts = sdkMocks.mockSendMessage.mock.calls.at(-1)![0] as any;
 
         // Global value arrives via the shared port…
-        expect(callOpts.skillDirectories).toContain(globalFolder);
+        expect(reachableSkills(callOpts.skillDirectories)).toContain(skillNameOf(globalFolder));
         // …while the repo's own preference stays repo-scoped.
         expect(callOpts.disabledSkills).toEqual(['repo-only-skill']);
     });

@@ -291,6 +291,11 @@ export declare class NativeCodexClient {
    */
   setThreadConfig(configJson?: string | undefined | null): void
   /**
+   * Skill folders (one subfolder per skill) Codex offers besides its own;
+   * a change restarts a process that loaded threads.
+   */
+  setSkillRoots(roots: Array<string>): void
+  /**
    * Run a turn on `threadId` (`null` starts a thread). `inputJson` is the
    * SDK-style input as JSON text. Returns the turn's handle for `cancel`.
    */

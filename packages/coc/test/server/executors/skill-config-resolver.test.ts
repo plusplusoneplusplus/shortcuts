@@ -104,11 +104,119 @@ describe('resolveSkillConfig', () => {
             globalEnabled: true,
         });
 
-        const remaining = fs.readdirSync(stagedRoot);
+        const remaining = fs.readdirSync(stagedRoot).filter(name => !name.endsWith('-claude-plugin'));
         expect(remaining).toHaveLength(20);
         expect(remaining).toContain(path.basename(result.skillDirectories![0]));
         expect(remaining).toContain('old-24');
         expect(remaining).not.toContain('old-0');
+    });
+
+    it('stages winners only, excluding disabled names, with a Claude plugin', async () => {
+        const dataDir = path.join(tmpDir, 'data');
+        const repoDir = path.join(tmpDir, 'repo');
+        const write = (dir: string, name: string) => {
+            fs.mkdirSync(path.join(dir, name), { recursive: true });
+            fs.writeFileSync(path.join(dir, name, 'SKILL.md'), `# ${name}\n`);
+        };
+        write(path.join(repoDir, '.github', 'skills'), 'review');
+        write(path.join(dataDir, 'skills'), 'review');
+        write(path.join(dataDir, 'skills'), 'globonly');
+        write(path.join(dataDir, 'skills'), 'off');
+
+        const ws = createMockProcessStore({ initialWorkspaces: [{ id: 'w1', name: 'w', rootPath: repoDir, disabledSkills: ['off'] } as any] });
+        const result = await resolveSkillConfig(ws, dataDir, 'w1', repoDir, {
+            autoDetectDefaultFolders: false,
+            unifiedSkills: true,
+            globalEnabled: true,
+        });
+
+        const staged = result.skillDirectories![0];
+        const names = fs.readdirSync(staged);
+        expect(names).toEqual(expect.arrayContaining(['globonly', 'review']));
+        expect(names).not.toContain('off');
+        expect(fs.readFileSync(path.join(staged, 'review', 'SKILL.md'), 'utf8')).toBe('# review\n');
+        expect(fs.existsSync(path.join(staged, '.coc-effective-skills.json'))).toBe(true);
+        const plugin = `${staged}-claude-plugin`;
+        expect(fs.existsSync(path.join(plugin, '.claude-plugin', 'plugin.json'))).toBe(true);
+        const pluginSkills = fs.readdirSync(path.join(plugin, 'skills'));
+        expect(pluginSkills).toEqual(expect.arrayContaining(['globonly', 'review']));
+        expect(pluginSkills).not.toContain('off');
+
+        // Explicit selection: a disabled name resolves to nothing, a winner to its staged file.
+        expect(resolveSelectedSkillReferences(['off'], result.skillDirectories, result.disabledSkills)).toEqual([]);
+        const [selected] = resolveSelectedSkillReferences(['review', 'off'], result.skillDirectories, result.disabledSkills);
+        expect(selected.name).toBe('review');
+        expect(fs.readFileSync(selected.skillFilePath, 'utf8')).toBe('# review\n');
+    });
+
+    it('keeps the marker and hidden plugin skills when every skill is disabled', async () => {
+        const dataDir = path.join(tmpDir, 'data');
+        const repoDir = path.join(tmpDir, 'repo');
+        const pluginSkillsDir = path.join(tmpDir, 'plugins', 'fmt', 'skills');
+        fs.mkdirSync(path.join(pluginSkillsDir, 'format'), { recursive: true });
+        fs.writeFileSync(path.join(pluginSkillsDir, 'format', 'SKILL.md'), '# format\n');
+        fs.mkdirSync(repoDir, { recursive: true });
+        const ws = createMockProcessStore({ initialWorkspaces: [{ id: 'w1', name: 'w', rootPath: repoDir, disabledSkills: ['format'] } as any] });
+
+        const result = await resolveSkillConfig(ws, dataDir, 'w1', repoDir, {
+            autoDetectDefaultFolders: false,
+            unifiedSkills: true,
+            pluginSkillDirectories: [pluginSkillsDir],
+        });
+
+        const staged = result.skillDirectories![0];
+        expect(fs.readdirSync(staged)).not.toContain('format');
+        const marker = JSON.parse(fs.readFileSync(path.join(staged, '.coc-effective-skills.json'), 'utf8'));
+        expect(marker.shadowedPluginSkills).toEqual([path.join(pluginSkillsDir, 'format')]);
+    });
+
+    it('throws instead of returning the unfiltered folders when staging fails', async () => {
+        const dataDir = path.join(tmpDir, 'data');
+        const repoDir = path.join(tmpDir, 'repo');
+        fs.mkdirSync(path.join(repoDir, '.github', 'skills', 'review'), { recursive: true });
+        fs.writeFileSync(path.join(repoDir, '.github', 'skills', 'review', 'SKILL.md'), '# review\n');
+        // A file where the staging folder must go makes staging fail.
+        fs.mkdirSync(dataDir, { recursive: true });
+        fs.writeFileSync(path.join(dataDir, 'skills-effective'), 'blocker');
+
+        await expect(resolveSkillConfig(store, dataDir, undefined, repoDir, {
+            autoDetectDefaultFolders: false,
+            unifiedSkills: true,
+        })).rejects.toThrow(/refusing to fall back/);
+    });
+
+    it('stages concurrent equal resolutions into one folder without errors', async () => {
+        const dataDir = path.join(tmpDir, 'data');
+        const repoDir = path.join(tmpDir, 'repo');
+        for (const name of ['review', 'format']) {
+            fs.mkdirSync(path.join(repoDir, '.github', 'skills', name, 'references'), { recursive: true });
+            fs.writeFileSync(path.join(repoDir, '.github', 'skills', name, 'SKILL.md'), `# ${name}\n`);
+            fs.writeFileSync(path.join(repoDir, '.github', 'skills', name, 'references', 'a.md'), name);
+        }
+        const run = () => resolveSkillConfig(store, dataDir, undefined, repoDir, { autoDetectDefaultFolders: false, unifiedSkills: true });
+
+        const results = await Promise.all(Array.from({ length: 8 }, run));
+
+        const folders = new Set(results.map(result => result.skillDirectories![0]));
+        expect(folders.size).toBe(1);
+        const staged = [...folders][0];
+        expect(fs.readFileSync(path.join(staged, 'review', 'SKILL.md'), 'utf8')).toBe('# review\n');
+        expect(fs.existsSync(path.join(staged, '.coc-effective-skills.json'))).toBe(true);
+        expect(fs.readdirSync(path.join(dataDir, 'skills-effective')).filter(n => n.includes('.tmp-'))).toEqual([]);
+    });
+
+    it('reuses a published staged folder as is', async () => {
+        const dataDir = path.join(tmpDir, 'data');
+        const repoDir = path.join(tmpDir, 'repo');
+        fs.mkdirSync(path.join(repoDir, '.github', 'skills', 'review'), { recursive: true });
+        fs.writeFileSync(path.join(repoDir, '.github', 'skills', 'review', 'SKILL.md'), '# review\n');
+        const run = () => resolveSkillConfig(store, dataDir, undefined, repoDir, { autoDetectDefaultFolders: false, unifiedSkills: true });
+
+        const first = (await run()).skillDirectories![0];
+        const marker = path.join(first, '.coc-effective-skills.json');
+        const before = fs.statSync(marker).mtimeMs;
+        expect((await run()).skillDirectories![0]).toBe(first);
+        expect(fs.statSync(marker).mtimeMs).toBe(before);
     });
 
     it('includes bundled skills path as lowest-priority directory', async () => {

@@ -23,7 +23,11 @@ vi.mock('fs', async (importOriginal) => {
         ...actual,
         existsSync: vi.fn(actual.existsSync),
         readFileSync: vi.fn(actual.readFileSync),
-        mkdirSync: vi.fn(),
+        // Fake workspace paths stay no-ops; temp and data dirs (skill staging) are really created.
+        mkdirSync: vi.fn((p: any, o: any) => {
+            const roots = [process.env.COC_DATA_DIR, os.tmpdir()].filter(Boolean) as string[];
+            return roots.some((r) => String(p).startsWith(r)) ? actual.mkdirSync(p, o) : undefined;
+        }),
     };
 });
 
