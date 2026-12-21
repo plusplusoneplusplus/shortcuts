@@ -194,14 +194,16 @@ async function linkOrCopy(target: string, link: string): Promise<void> {
  * by a hash of the winners so equal resolutions share it. Providers read it
  * through the skill channel they support: Copilot as a skill directory, Codex
  * as an extra skill root, Claude as a plugin made from the project and Global
- * winners (enabled plugins already reach Claude natively). Returns undefined
- * when staging fails.
+ * winners (enabled plugins already reach Claude natively). Staging also runs
+ * when no skill is enabled: the marker is what hides disabled and shadowed
+ * plugin skills from Claude. When staging fails this throws; falling back to
+ * the original folders would expose the skills the staging exists to hide.
  */
 async function stageEffectiveSkills(
     dataDir: string,
     winners: readonly EffectiveSkillCandidate[],
     shadowedPluginSkills: readonly string[],
-): Promise<string | undefined> {
+): Promise<string> {
     const entries = winners.map(winner => ({
         name: winner.name,
         layer: winner.layer,
@@ -245,8 +247,10 @@ async function stageEffectiveSkills(
         await fs.promises.utimes(stagedDir, now, now);
         await pruneStagedSkills(root, hash);
         return stagedDir;
-    } catch {
-        return undefined;
+    } catch (error) {
+        throw new Error(
+            `Cannot stage the effective skills in "${stagedDir}"; refusing to fall back to the unfiltered skill folders: ${error instanceof Error ? error.message : String(error)}`,
+        );
     }
 }
 
@@ -498,12 +502,9 @@ export async function resolveSkillConfig(
         // Providers differ: Copilot treats `disabledSkills` as a name deny-list
         // (which would also hide a collision's winner), and Claude and Codex
         // ignore it. So every provider gets a folder of only the enabled winners.
-        if (winners.length > 0) {
+        if (candidates.length > 0) {
             const staged = await stageEffectiveSkills(dataDir ?? path.join(homedir, '.coc'), winners, shadowedPluginSkills);
-            if (staged) return { skillDirectories: [staged], disabledSkills };
-        }
-        if (winners.length === 0 && candidates.length > 0) {
-            return { skillDirectories: undefined, disabledSkills };
+            return { skillDirectories: [staged], disabledSkills };
         }
 
         return {

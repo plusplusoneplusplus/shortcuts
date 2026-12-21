@@ -149,6 +149,42 @@ describe('resolveSkillConfig', () => {
         expect(fs.readFileSync(selected.skillFilePath, 'utf8')).toBe('# review\n');
     });
 
+    it('keeps the marker and hidden plugin skills when every skill is disabled', async () => {
+        const dataDir = path.join(tmpDir, 'data');
+        const repoDir = path.join(tmpDir, 'repo');
+        const pluginSkillsDir = path.join(tmpDir, 'plugins', 'fmt', 'skills');
+        fs.mkdirSync(path.join(pluginSkillsDir, 'format'), { recursive: true });
+        fs.writeFileSync(path.join(pluginSkillsDir, 'format', 'SKILL.md'), '# format\n');
+        fs.mkdirSync(repoDir, { recursive: true });
+        const ws = createMockProcessStore({ initialWorkspaces: [{ id: 'w1', name: 'w', rootPath: repoDir, disabledSkills: ['format'] } as any] });
+
+        const result = await resolveSkillConfig(ws, dataDir, 'w1', repoDir, {
+            autoDetectDefaultFolders: false,
+            unifiedSkills: true,
+            pluginSkillDirectories: [pluginSkillsDir],
+        });
+
+        const staged = result.skillDirectories![0];
+        expect(fs.readdirSync(staged)).not.toContain('format');
+        const marker = JSON.parse(fs.readFileSync(path.join(staged, '.coc-effective-skills.json'), 'utf8'));
+        expect(marker.shadowedPluginSkills).toEqual([path.join(pluginSkillsDir, 'format')]);
+    });
+
+    it('throws instead of returning the unfiltered folders when staging fails', async () => {
+        const dataDir = path.join(tmpDir, 'data');
+        const repoDir = path.join(tmpDir, 'repo');
+        fs.mkdirSync(path.join(repoDir, '.github', 'skills', 'review'), { recursive: true });
+        fs.writeFileSync(path.join(repoDir, '.github', 'skills', 'review', 'SKILL.md'), '# review\n');
+        // A file where the staging folder must go makes staging fail.
+        fs.mkdirSync(dataDir, { recursive: true });
+        fs.writeFileSync(path.join(dataDir, 'skills-effective'), 'blocker');
+
+        await expect(resolveSkillConfig(store, dataDir, undefined, repoDir, {
+            autoDetectDefaultFolders: false,
+            unifiedSkills: true,
+        })).rejects.toThrow(/refusing to fall back/);
+    });
+
     it('includes bundled skills path as lowest-priority directory', async () => {
         const repoDir = path.join(tmpDir, 'repo');
         const repoSkillsDir = path.join(repoDir, '.github', 'skills');
