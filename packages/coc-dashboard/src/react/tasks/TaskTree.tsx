@@ -344,6 +344,7 @@ export function TaskTree({
             return { path: getFolderKey(folder), type: 'folder', name: folder.name };
         }
         const path = getTaskNodePath(node);
+        if (!path) return null;
         const name = isTaskDocument(node)
             ? node.baseName || node.fileName
             : isTaskDocumentGroup(node)

@@ -203,7 +203,7 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
                 ) : (
                     // Remote-first shell: always rendered; repo may be undefined
                     // (unselected state shows a "Select repository" picker).
-                    <RemoteShellHeader repo={selectedRepo} repos={repos} hideIdentity={hideScopeIdentity} />
+                    <RemoteShellHeader repo={selectedRepo ?? undefined} repos={repos} hideIdentity={hideScopeIdentity} />
                 ))}
             </div>
             <div className="flex flex-shrink-0 items-center gap-1.5" data-testid="topbar-actions">

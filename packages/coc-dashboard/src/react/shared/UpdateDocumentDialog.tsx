@@ -89,7 +89,7 @@ export function UpdateDocumentDialog({ wsId, taskPath, taskName, onClose }: Upda
             }
 
             const resolvedAi = aiSelection.resolved;
-            const config: EnqueueTaskRequest['config'] = {
+            const config: NonNullable<EnqueueTaskRequest['config']> = {
                 ...(resolvedAi.model ? { model: resolvedAi.model } : {}),
                 ...(resolvedAi.reasoningEffort ? { reasoningEffort: resolvedAi.reasoningEffort } : {}),
                 ...(resolvedAi.effortTier ? { effortTier: resolvedAi.effortTier } : {}),

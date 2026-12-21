@@ -123,9 +123,9 @@ export function buildRepoQueueStatusMap(
         const entry = repoQueueMap?.[wsId];
         if (!entry) { map[wsId] = 'idle'; continue; }
         if (entry.stats?.isPaused) { map[wsId] = 'paused'; continue; }
-        const running = (entry.running ?? []).filter((t: unknown) => !isHiddenTask(t)).length;
+        const running = (entry.running ?? []).filter((t: Parameters<typeof isHiddenTask>[0]) => !isHiddenTask(t)).length;
         if (running > 0) { map[wsId] = 'running'; continue; }
-        const queued = (entry.queued ?? []).filter((t: unknown) => !isHiddenTask(t)).length;
+        const queued = (entry.queued ?? []).filter((t: Parameters<typeof isHiddenTask>[0]) => !isHiddenTask(t)).length;
         if (queued > 0) { map[wsId] = 'queued'; continue; }
         map[wsId] = 'idle';
     }

@@ -7,7 +7,7 @@ import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react'
 import ReactDOM from 'react-dom';
 import { cn } from '../../../../ui';
 import type { WhisperSummary, WhisperAgent, FileEdit } from './toolGroupUtils';
-import { groupConsecutiveToolChunks, computeFileEditTotals } from './toolGroupUtils';
+import { groupConsecutiveToolChunks, computeFileEditTotals, type ToolChunk, type ToolGroupChunk } from './toolGroupUtils';
 import { ToolCallGroupView } from './ToolCallGroupView';
 import type { RenderToolCall } from './ToolCallGroupView';
 import { ToolCallVariantProvider } from './ToolCallVariant';
@@ -71,17 +71,8 @@ interface ToolLike {
     result?: string;
 }
 
-interface ToolChunk {
-    kind: string;
-    key: string;
-    html?: string;
-    toolId?: string;
-    parentToolId?: string;
-    [key: string]: unknown;
-}
-
 export interface WhisperCollapsedGroupProps {
-    precedingChunks: ToolChunk[];
+    precedingChunks: (ToolChunk | ToolGroupChunk)[];
     summary: WhisperSummary;
     toolById: Map<string, ToolLike>;
     toolsWithChildren: Set<string>;
@@ -219,7 +210,7 @@ function SkillPopoverRow({ name, onSelect }: SkillPopoverRowProps) {
 interface SkillHoverPopoverProps {
     skillNames: string[];
     anchorRef: React.RefObject<HTMLSpanElement | null>;
-    popoverRef: React.RefObject<HTMLDivElement | null>;
+    popoverRef: React.RefObject<HTMLDivElement>;
     onMouseEnter: () => void;
     onMouseLeave: () => void;
     onSelectSkill: (name: string, row: HTMLElement | null) => void;
@@ -370,7 +361,7 @@ function SkillHoverSpan({ text, skillNames, workspaceId, testId }: SkillHoverSpa
 interface AgentHoverPopoverProps {
     agents: WhisperAgent[];
     anchorRef: React.RefObject<HTMLSpanElement | null>;
-    popoverRef: React.RefObject<HTMLDivElement | null>;
+    popoverRef: React.RefObject<HTMLDivElement>;
     onMouseEnter: () => void;
     onMouseLeave: () => void;
 }
@@ -470,7 +461,7 @@ interface MemoryAction {
 interface MemoryHoverPopoverProps {
     actions: MemoryAction[];
     anchorRef: React.RefObject<HTMLSpanElement | null>;
-    popoverRef: React.RefObject<HTMLDivElement | null>;
+    popoverRef: React.RefObject<HTMLDivElement>;
     onMouseEnter: () => void;
     onMouseLeave: () => void;
 }
@@ -628,7 +619,7 @@ interface CommitHoverPopoverProps {
     sourceSelectionId?: string;
     sourceBaseUrl?: string;
     anchorRef: React.RefObject<HTMLSpanElement | null>;
-    popoverRef: React.RefObject<HTMLDivElement | null>;
+    popoverRef: React.RefObject<HTMLDivElement>;
     onMouseEnter: () => void;
     onMouseLeave: () => void;
 }
@@ -728,7 +719,7 @@ function CommitHoverPopover({ commits, workspaceId, sourceSelectionId, sourceBas
 interface FileHoverPopoverProps {
     files: FileEdit[];
     anchorRef: React.RefObject<HTMLSpanElement | null>;
-    popoverRef: React.RefObject<HTMLDivElement | null>;
+    popoverRef: React.RefObject<HTMLDivElement>;
     onMouseEnter: () => void;
     onMouseLeave: () => void;
     /** When provided, active (non-deleted) rows open the file's diff on click/Enter/Space. */
@@ -936,7 +927,7 @@ function CommitHoverSpan({ text, commits, workspaceId, sourceSelectionId, source
 interface PullRequestHoverPopoverProps {
     pullRequests: DetectedPullRequest[];
     anchorRef: React.RefObject<HTMLSpanElement | null>;
-    popoverRef: React.RefObject<HTMLDivElement | null>;
+    popoverRef: React.RefObject<HTMLDivElement>;
     onMouseEnter: () => void;
     onMouseLeave: () => void;
 }
@@ -1020,7 +1011,7 @@ function PullRequestHoverSpan({ text, pullRequests, testId }: PullRequestHoverSp
 interface PushHoverPopoverProps {
     pushes: DetectedPush[];
     anchorRef: React.RefObject<HTMLSpanElement | null>;
-    popoverRef: React.RefObject<HTMLDivElement | null>;
+    popoverRef: React.RefObject<HTMLDivElement>;
     onMouseEnter: () => void;
     onMouseLeave: () => void;
 }
