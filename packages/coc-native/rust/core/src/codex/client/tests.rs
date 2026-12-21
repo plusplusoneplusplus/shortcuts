@@ -205,7 +205,7 @@ fn reuses_one_process_and_resumes_an_unknown_thread_once() {
 }
 
 #[test]
-fn connect_prewarms_the_process() {
+fn connect_starts_the_process() {
     let fake = fake!();
     let client = CodexClient::new(false);
     assert_eq!(block(client.connect(fake.spawn.clone())), Ok(()));

@@ -336,25 +336,3 @@ export interface CompactResult {
    */
   contextUsage?: Partial<TokenUsage>
 }
-
-/**
- * Options for a {@link ISDKService.prewarm} call.
- *
- * Prewarm spins up (or keeps alive) the provider client process for the next
- * turn without creating a session. `warmKey` is a provider-neutral scope key:
- * together with the provider it forms the warm-client key, so a prewarm and the
- * follow-up send for the same conversation reuse one client.
- */
-export interface PrewarmOptions {
-  /** Provider-neutral warm scope key. CoC supplies the conversation process id. */
-  warmKey: string
-  /**
-   * Working directory for the warm client process and per-turn execution
-   * context. This is not part of the warm-client key.
-   */
-  workingDirectory?: string
-  /** Pin the warm client (no idle TTL); see `SendMessageOptions.pinWarm`. */
-  pinWarm?: boolean
-  /** The chat's environment variables, so the warm process starts with them (`SendMessageOptions.environmentVariables`). */
-  environmentVariables?: Record<string, string>
-}

@@ -46,8 +46,6 @@ vi.mock('../../src/react/utils/config', () => ({
     isCanvasEnabled: () => false,
     isChatProviderSwitchingEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
-    getPrewarmDebounceMs: () => 500,
-    getWarmClientTtlMs: () => 300000,
 }));
 
 // Mock useDisplaySettings

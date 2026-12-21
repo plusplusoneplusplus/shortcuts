@@ -12,11 +12,17 @@ import type { CopilotDirectErrorCode } from './copilot-http/errors';
 import type { CopilotCompletionDiagnostics } from './copilot-http/types';
 import type { WarmStateChangeListener, WarmStatus } from './warm-client-registry';
 import type {
-    IModelInfo, IAvailabilityResult, IInvocationResult, RewindResult, CompactResult, PrewarmOptions,
+    IModelInfo, IAvailabilityResult, IInvocationResult, RewindResult, CompactResult,
 } from '@plusplusoneplusplus/coc-native';
 export type {
-    IModelInfo, IAvailabilityResult, IInvocationResult, RewindResult, CompactResult, PrewarmOptions,
+    IModelInfo, IAvailabilityResult, IInvocationResult, RewindResult, CompactResult,
 } from '@plusplusoneplusplus/coc-native';
+
+/** Names one conversation's warm client. */
+export interface WarmClientRef {
+    /** Provider-neutral warm scope key. CoC supplies the conversation process id. */
+    warmKey: string;
+}
 
 /** Per-call options for {@link ISDKService.compactSession}. */
 export interface CompactSessionOptions {
@@ -223,25 +229,6 @@ export interface ISDKService {
     transform(input: string, options?: TransformOptions): Promise<TransformResult>;
 
     /**
-     * Pre-warm the provider client process for the next turn — without creating
-     * a session (AC-04).
-     *
-     * Optional: providers that cannot stay warm (e.g. Claude, whose `query()`
-     * spawns per turn) omit this method, and callers fall back transparently
-     * with no warm client. Implementations must be:
-     *   - idempotent — repeated calls do not duplicate the client;
-     *   - a no-op while a turn is in flight on the same key;
-     *   - a no-op when warming is disabled (idle TTL `<= 0`);
-     *   - best-effort — a warm-start failure resolves quietly, never throws, and
-     *     never blocks or fails a later real send.
-     *
-     * A real send arriving mid-warm attaches to the same in-flight warming via
-     * the warm-client registry, so the prewarmed process is reused rather than
-     * duplicated.
-     */
-    prewarm?(options: PrewarmOptions): Promise<void>;
-
-    /**
      * Read the current warm-client {@link WarmStatus} for a `(provider,
      * warmKey)` key — the synchronous snapshot side of warm state that
      * complements the push-based {@link onWarmStatusChange}. Used by the CoC SSE
@@ -251,22 +238,21 @@ export interface ISDKService {
      *
      * Optional and synchronous (it only reads in-memory registry state): providers
      * that cannot stay warm (e.g. Claude) omit it, and callers treat a missing
-     * method as `cold`. Pairs with {@link prewarm}/{@link onWarmStatusChange} — a
-     * provider that implements those implements this.
+     * method as `cold`. Pairs with {@link onWarmStatusChange} — a provider that
+     * implements one implements the other.
      */
-    getWarmStatus?(options: PrewarmOptions): WarmStatus;
+    getWarmStatus?(options: WarmClientRef): WarmStatus;
 
     /**
      * Subscribe to warm-client state transitions for this provider — pushing the
-     * registry's `(key, status)` changes (cold → warming → warm → active → cold)
+     * registry's `(key, status)` changes (cold → active → warm → cold)
      * to external observers such as the CoC SSE bridge that drives the SPA warm
      * indicator. `key` is `makeWarmKey(provider, warmKey)`. Returns an
      * unsubscribe function.
      *
      * Optional: providers that never stay warm (e.g. Claude) omit this method, so
      * their conversations simply never receive a warm transition and the
-     * indicator stays cold/invisible. Pairs with {@link prewarm} — a provider
-     * that implements one implements the other.
+     * indicator stays cold/invisible.
      */
     onWarmStatusChange?(listener: WarmStateChangeListener): () => void;
 
@@ -284,7 +270,7 @@ export interface ISDKService {
      * callers treat a missing method as a no-op. Idempotent: evicting a key with
      * no warm client resolves quietly.
      */
-    evictWarm?(options: PrewarmOptions): Promise<void>;
+    evictWarm?(options: WarmClientRef): Promise<void>;
 
     // ------------------------------------------------------------------
     // Session management

@@ -412,7 +412,7 @@ export declare class NativeCodexClient {
   /** With `idleClose`, the process stops whenever no turn runs. */
   constructor(idleClose: boolean)
   /**
-   * Start the process now (prewarm). Rejects with the reason it could not
+   * Start the process now. Rejects with the reason it could not
    * start or `Codex app-server client is closed`.
    */
   connect(spawn: CodexAppServerConnectionOptions): Promise<void>
@@ -1038,19 +1038,13 @@ export declare class NativeWarmScopes {
   coldFailed(key: string, generationId: number): Array<WarmStatusChange>
   /** A turn lets go of the key. */
   release(key: string, keep: boolean, now: number): WarmRelease
-  /** Start a client ahead of the next turn. */
-  prewarm(key: string, pin: boolean, now: number): WarmPrewarm
-  /** A prewarm's start succeeded. */
-  prewarmed(key: string, generationId: number, now: number): WarmPrewarmed
-  /** A prewarm's start failed. */
-  prewarmFailed(key: string, generationId: number): Array<WarmStatusChange>
   /** Drop the key. */
   evict(key: string): WarmEviction
   /** The earliest idle deadline (same clock as the times passed in). */
   nextDeadline(): number | null
   /** Keys whose idle deadline passed, earliest first; evict them. */
   takeDue(now: number): Array<string>
-  status(key: string): 'cold' | 'warming' | 'warm' | 'active'
+  status(key: string): 'cold' | 'warm' | 'active'
   has(key: string): boolean
   isWarm(key: string): boolean
   isActive(key: string): boolean
@@ -5762,24 +5756,6 @@ export interface WarmEviction {
   changes: Array<WarmStatusChange>
 }
 
-/** What a prewarm asks for. */
-export interface WarmPrewarm {
-  generation: number
-  /**
-   * `skip`, `await` (the start in flight) or `start` (start one now and
-   * report `prewarmed` or `prewarmFailed`).
-   */
-  action: 'skip' | 'await' | 'start'
-  changes: Array<WarmStatusChange>
-}
-
-/** A prewarm's start finished. */
-export interface WarmPrewarmed {
-  /** The key was evicted meanwhile: stop the new client. */
-  stale: boolean
-  changes: Array<WarmStatusChange>
-}
-
 /** What a release asks for. */
 export interface WarmRelease {
   /**
@@ -5793,7 +5769,7 @@ export interface WarmRelease {
 /** A key's status changed to `status`. */
 export interface WarmStatusChange {
   key: string
-  status: 'cold' | 'warming' | 'warm' | 'active'
+  status: 'cold' | 'warm' | 'active'
 }
 
 /** Warm the cache before establishing synchronous workspace identities. */
@@ -6336,28 +6312,6 @@ export interface PatchSummary {
   filesChanged: number
   additions: number
   deletions: number
-}
-
-/**
- * Options for a {@link ISDKService.prewarm} call.
- *
- * Prewarm spins up (or keeps alive) the provider client process for the next
- * turn without creating a session. `warmKey` is a provider-neutral scope key:
- * together with the provider it forms the warm-client key, so a prewarm and the
- * follow-up send for the same conversation reuse one client.
- */
-export interface PrewarmOptions {
-  /** Provider-neutral warm scope key. CoC supplies the conversation process id. */
-  warmKey: string
-  /**
-   * Working directory for the warm client process and per-turn execution
-   * context. This is not part of the warm-client key.
-   */
-  workingDirectory?: string
-  /** Pin the warm client (no idle TTL); see `SendMessageOptions.pinWarm`. */
-  pinWarm?: boolean
-  /** The chat's environment variables, so the warm process starts with them (`SendMessageOptions.environmentVariables`). */
-  environmentVariables?: Record<string, string>
 }
 
 export interface PrIdentity {

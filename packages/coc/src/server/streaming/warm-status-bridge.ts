@@ -27,7 +27,7 @@ import { makeWarmKey, type WarmStatus } from '../../agents';
 export interface WarmStatusServiceLookup {
     get(name: string): {
         onWarmStatusChange?(listener: (key: string, status: WarmStatus) => void): () => void;
-        getWarmStatus?(options: { warmKey: string; workingDirectory?: string }): WarmStatus;
+        getWarmStatus?(options: { warmKey: string }): WarmStatus;
     } | undefined;
 }
 
@@ -156,11 +156,11 @@ export class WarmStatusBridge {
      * Claude), or throws: warming is a latency hint, never a hard dependency, so a
      * malformed registry must surface as an invisible dot, not a stream error.
      */
-    getCurrentStatus(provider: string, processId: string, workingDirectory?: string): WarmStatus {
+    getCurrentStatus(provider: string, processId: string): WarmStatus {
         try {
             const service = this.registry?.get?.(provider);
             if (!service || typeof service.getWarmStatus !== 'function') { return 'cold'; }
-            return service.getWarmStatus({ warmKey: processId, workingDirectory });
+            return service.getWarmStatus({ warmKey: processId });
         } catch {
             return 'cold';
         }
