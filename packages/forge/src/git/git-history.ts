@@ -1,6 +1,5 @@
 import { loadNativeGit, NativeAddonLoadError, type NativeGitLogOptions } from '@plusplusoneplusplus/coc-native';
-import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
-import { ensureGitSafeDirectoryAsync } from './safe-directory';
+import { ensureGitSafeDirectoryAsync, resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
 import { execGitAsync } from './exec';
 
 /** Rust owns history planning/decoding; Forge owns workspace execution routing. */

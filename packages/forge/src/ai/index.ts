@@ -19,7 +19,6 @@ export {
     type JobProgress,
 } from './types';
 
-
 // AI Command Types
 export {
     AICommand,
@@ -112,17 +111,4 @@ export {
 
 // Timeline Utilities
 export { mergeConsecutiveContentItems } from './timeline-utils';
-export { deferSteeringCuts, type SteeringCutItem } from './steering-cuts';
 
-// Turn Performance (TTFT / TPS raw metric events)
-export { TurnPerformanceEvent, TurnPerformanceStatus } from './turn-performance-types';
-export {
-    AggregateTurnPerformanceOptions,
-    TURN_PERFORMANCE_GROUP_BY_VALUES,
-    TurnPerformanceDistribution,
-    TurnPerformanceGroup,
-    TurnPerformanceGroupBy,
-    TurnPerformanceStatsResponse,
-    aggregateTurnPerformance,
-    isTurnPerformanceGroupBy,
-} from './turn-performance-stats';

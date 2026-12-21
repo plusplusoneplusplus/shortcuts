@@ -1415,6 +1415,12 @@ export declare function aggregateChatUsage(recordsIn: Array<UsageRecordInput>): 
  */
 export declare function aggregateTokenUsageStats(recordsIn: Array<UsageRecordInput>, days: number | undefined | null, timeZone: string | undefined | null, nowMs: number): UsageStatsTotals
 
+/**
+ * Completed events grouped by `groupBy` (`provider` when empty) with TTFT
+ * and TPS distributions per group. Throws for an unknown dimension.
+ */
+export declare function aggregateTurnPerformance(events: Array<TurnPerformanceEventInput>, groupBy: Array<string>): TurnPerformanceTotals
+
 export interface AnchorContext {
   contextBefore: string
   contextAfter: string
@@ -2790,6 +2796,21 @@ export declare function forgeExtractJson(response: string): string | null
 /** Final text of the latest request; null when `turns` has no response to it. */
 export declare function forgeFinalReplyText(turns: Array<any>): string | null
 
+/**
+ * Run one `BranchService` method for `repoRoot` (`op` is the method name,
+ * `inputJson` its arguments by name) and resolve with
+ * `{"result": ..., "logs": [{message, error?}]}` as JSON text. Host
+ * repositories run git (and the `gix` reads) here; WSL ones go through
+ * `wsl.exe`. `networkEnv` is layered onto push, pull and fetch.
+ */
+export declare function forgeGitBranchService(repoRoot: string, op: string, inputJson: string, networkEnv?: Record<string, string> | undefined | null): Promise<string>
+
+/** `clearGitSafeDirectoryCache`. */
+export declare function forgeGitClearSafeDirectoryCache(): void
+
+/** `ensureGitSafeDirectoryAsync`: add the entry to the global list once per process. */
+export declare function forgeGitEnsureSafeDirectory(repoRoot: string): Promise<void>
+
 export declare function forgeGitIsAmConflict(message: string): boolean
 
 export declare function forgeGitIsCherryPickConflict(message: string): boolean
@@ -2811,6 +2832,9 @@ export declare function forgeGitParseSymrefDefaultBranch(output: string): string
 export declare function forgeGitParseVersion(text: string): Array<number> | null
 
 export declare function forgeGitPushFailureDetail(text: string): string
+
+/** `resolveGitSafeDirectory`. */
+export declare function forgeGitResolveSafeDirectory(repoRoot: string): Promise<string | null>
 
 export declare function forgeGitSplitTokens(text: string): Array<string>
 
@@ -4666,6 +4690,12 @@ export interface PendingMcpOAuth {
 }
 
 /**
+ * Where each item of a reply's timeline goes once mid-text steering markers
+ * move to the end of the text they interrupted.
+ */
+export declare function planSteeringCuts(items: Array<SteeringCutInput>): Array<SteeringCutOutput>
+
+/**
  * Plan a mirror copy of one tree over another: the old `copyDirContents`
  * decisions, in the order it made them.
  */
@@ -5451,6 +5481,25 @@ export interface SseFrame {
   id?: string
 }
 
+/**
+ * A timeline item as cutting sees it: `kind` is `steering`, `content` or
+ * `other`; `content` is a content item's text.
+ */
+export interface SteeringCutInput {
+  kind: string
+  content?: string
+}
+
+/**
+ * One result item: input item `index`, or a copy of that content item
+ * holding `content.slice(start, end)` when `start` is set.
+ */
+export interface SteeringCutOutput {
+  index: number
+  start?: number
+  end?: number
+}
+
 export interface StoppedChatResumeState {
   resumable: boolean
   reason?: 'strict-resume-failed'
@@ -5677,6 +5726,60 @@ export declare function translatePathForHostFilesystem(targetPath: string, conte
 export declare function translatePathForHostFilesystemAsync(targetPath: string, context?: NativeWorkspaceExecutionContext | undefined | null): Promise<string>
 
 export declare function trimTrailingPathSeparators(p: string): string
+
+/** One metric's distribution; values absent when `n` is 0. */
+export interface TurnPerformanceDistributionOutput {
+  p50?: number
+  p90?: number
+  p99?: number
+  mean?: number
+  min?: number
+  max?: number
+  n: number
+}
+
+/** The fields of a turn performance event the aggregation reads. */
+export interface TurnPerformanceEventInput {
+  turnIndex: number
+  workspaceId?: string
+  provider?: string
+  model?: string
+  kind?: string
+  startedAt: string
+  ttftMs?: number
+  outputTokens?: number
+  tpsGeneration?: number
+  tpsWall?: number
+  status: string
+}
+
+/** Every turn performance group-by dimension, in API order. */
+export declare function turnPerformanceGroupByValues(): Array<string>
+
+export interface TurnPerformanceGroupOutput {
+  key: Array<TurnPerformanceKeyEntry>
+  turnCount: number
+  ttftMs: TurnPerformanceDistributionOutput
+  tpsGeneration: TurnPerformanceDistributionOutput
+  tpsWall: TurnPerformanceDistributionOutput
+  outputTokens: number
+}
+
+/** One entry of a group key: `text` or `number`. */
+export interface TurnPerformanceKeyEntry {
+  dimension: string
+  text?: string
+  number?: number
+}
+
+export interface TurnPerformanceTotals {
+  groups: Array<TurnPerformanceGroupOutput>
+  groupBy: Array<string>
+  totalEvents: number
+  nonCompleted: number
+  noFirstToken: number
+  noTokenUsage: number
+}
 
 /**
  * Whether an update mask is accepted, given whether each path is updatable.

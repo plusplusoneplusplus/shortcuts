@@ -7,43 +7,18 @@
  * what the repository looks like afterwards, so every case here drives a real
  * temporary repo and reads the result back with `git`.
  *
- * The addon module is wrapped rather than replaced: calls are recorded on the
- * way through to the real runner, which is what lets the timeout and
- * environment contract be asserted without giving up real behaviour.
+ * Moved from forge with the service. The command-line contract (argv, the
+ * environment overrides, timeouts, network credentials) is pinned by the
+ * recording-spawner tests in `rust/core/tests/branch_service.rs`.
  */
 
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 
-const recorded = vi.hoisted(() => ({
-    calls: [] as Array<{ args: string[]; repoRoot: string; options?: { timeout?: number; env?: Record<string, string> } }>,
-}));
-
-vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
-    return {
-        ...actual,
-        loadNativeGit: () => {
-            const addon = actual.loadNativeGit();
-            return new Proxy(addon, {
-                get(target, property, receiver) {
-                    if (property !== 'execGit') return Reflect.get(target, property, receiver);
-                    return (args: string[], repoRoot: string, options?: { timeout?: number; env?: Record<string, string> }) => {
-                        recorded.calls.push({ args, repoRoot, options });
-                        return target.execGit(args, repoRoot, options);
-                    };
-                },
-            });
-        },
-    };
-});
-
-import { BranchService } from '../../src/git/branch-service';
-import { setGitNetworkEnvProvider } from '../../src/git/network-env';
-import { setLogger, nullLogger } from '@plusplusoneplusplus/coc-core/logger';
+import { BranchService } from '../../src/branch-service';
 
 const roots: string[] = [];
 
@@ -61,6 +36,9 @@ function identify(repo: string): void {
     git(repo, 'config', 'user.email', 'ralph@example.com');
     git(repo, 'config', 'user.name', 'Ralph');
     git(repo, 'config', 'commit.gpgsign', 'false');
+    // Windows runners set core.autocrlf=true globally, which would check
+    // files out with CRLF and break the byte-for-byte expectations below.
+    git(repo, 'config', 'core.autocrlf', 'false');
 }
 
 /** A repository with one commit on `main`. */
@@ -86,9 +64,9 @@ function commit(repo: string, file: string, contents: string, subject: string): 
 function makeClone(prefix = 'clone'): { origin: string; work: string } {
     const seed = makeRepo(`${prefix}-seed`);
     const origin = path.join(scratch(`${prefix}-origin`), 'origin.git');
-    execFileSync('git', ['clone', '--bare', seed, origin], { encoding: 'utf-8' });
+    execFileSync('git', ['clone', '-c', 'core.autocrlf=false', '--bare', seed, origin], { encoding: 'utf-8' });
     const work = path.join(scratch(`${prefix}-work`), 'work');
-    execFileSync('git', ['clone', origin, work], { encoding: 'utf-8' });
+    execFileSync('git', ['clone', '-c', 'core.autocrlf=false', origin, work], { encoding: 'utf-8' });
     identify(work);
     return { origin, work };
 }
@@ -106,99 +84,11 @@ function branchNames(repo: string): string[] {
     return git(repo, 'branch', '--format=%(refname:short)').trim().split('\n').filter(Boolean);
 }
 
-/** The recorded calls for one sub-command, in order. */
-function callsFor(subcommand: string): typeof recorded.calls {
-    return recorded.calls.filter(call => call.args[0] === subcommand);
-}
-
 afterAll(() => {
     for (const root of roots) fs.rmSync(root, { recursive: true, force: true });
 });
 
-beforeEach(() => {
-    setLogger(nullLogger);
-    recorded.calls.length = 0;
-});
-
 const service = new BranchService();
-
-// ── the runner contract ───────────────────────────────────────────────────
-
-describe('the git commands this service runs', () => {
-    it('never blocks on a credential prompt', async () => {
-        const repo = makeRepo();
-        await service.createBranch(repo, 'feature', false);
-        await service.hasUncommittedChanges(repo);
-
-        expect(recorded.calls.length).toBeGreaterThan(0);
-        for (const call of recorded.calls) {
-            expect(call.options?.env).toMatchObject({ GIT_TERMINAL_PROMPT: '0' });
-        }
-    });
-
-    it('inherits the rest of the environment rather than replacing it', async () => {
-        const repo = makeRepo();
-        await service.createBranch(repo, 'feature', false);
-
-        // Only the overrides cross the boundary; PATH, HOME and SSH_AUTH_SOCK
-        // are the process's own, which is what a credential helper needs.
-        expect(Object.keys(recorded.calls[0].options?.env ?? {})).toEqual(['GIT_TERMINAL_PROMPT']);
-    });
-
-    it('gives merge, rebase and the network the ten-minute timeout', async () => {
-        const { work } = makeClone();
-        await service.mergeBranch(work, 'main');
-        await service.fetch(work);
-        await service.pull(work);
-        await service.push(work);
-
-        for (const subcommand of ['merge', 'fetch', 'pull', 'push']) {
-            const calls = callsFor(subcommand);
-            expect(calls.length, subcommand).toBeGreaterThan(0);
-            expect(calls[0].options?.timeout, subcommand).toBe(600_000);
-        }
-    });
-
-    it('adds the registered network credentials to fetch, pull and push only', async () => {
-        const { work } = makeClone();
-        setGitNetworkEnvProvider(async () => ({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.extraheader', GIT_CONFIG_VALUE_0: 'X-Test: 1' }));
-        try {
-            await service.fetch(work);
-            await service.pull(work);
-            await service.push(work);
-            await service.createBranch(work, 'feature-creds', false);
-        } finally {
-            setGitNetworkEnvProvider(undefined);
-        }
-        for (const subcommand of ['fetch', 'pull', 'push']) {
-            expect(callsFor(subcommand)[0].options?.env, subcommand).toMatchObject({ GIT_CONFIG_VALUE_0: 'X-Test: 1', GIT_TERMINAL_PROMPT: '0' });
-        }
-        expect(callsFor('branch')[0].options?.env).toEqual({ GIT_TERMINAL_PROMPT: '0' });
-    });
-
-    it('leaves everything else on the default timeout', async () => {
-        const repo = makeRepo();
-        await service.createBranch(repo, 'feature', false);
-
-        expect(callsFor('branch')[0].options?.timeout).toBe(30_000);
-    });
-
-    it('passes arguments without a shell, so nothing needs quoting', async () => {
-        const repo = makeRepo();
-        // Git rejects a space in a ref name, so the shell metacharacters carry
-        // this one; the stash-message case below covers spaces and quotes.
-        // A loose ref is a file, and `|` is legal in a ref name but not in a
-        // Windows file name — there it fails in the filesystem, well before
-        // anything this test is about. The rest still cover a command
-        // substitution, a background operator and a separator.
-        const awkward =
-            process.platform === 'win32' ? 'feature/$(touch-pwned)&;' : 'feature/$(touch-pwned)&|;';
-
-        expect(await service.createBranch(repo, awkward, false)).toEqual({ success: true });
-        expect(branchNames(repo)).toContain(awkward);
-        expect(fs.existsSync(path.join(repo, 'touch-pwned'))).toBe(false);
-    });
-});
 
 // ── branch management ─────────────────────────────────────────────────────
 
@@ -244,7 +134,6 @@ describe('switchBranch', () => {
 
         expect(await service.switchBranch(repo, 'fresh', { create: true })).toEqual({ success: true });
         expect(git(repo, 'rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe('fresh');
-        expect(callsFor('checkout')[0].args).toEqual(['checkout', '-b', 'fresh']);
     });
 
     it('discards a conflicting local edit with { force: true }', async () => {
@@ -359,9 +248,7 @@ describe('mergeBranch', () => {
         await service.mergeBranch(repo, 'side');
         fs.writeFileSync(path.join(repo, 'shared.txt'), 'resolved\n');
         git(repo, 'add', 'shared.txt');
-        await service.mergeContinue(repo);
-
-        expect(callsFor('merge').at(-1)?.options?.env).toMatchObject({ GIT_EDITOR: 'true' });
+        expect(await service.mergeContinue(repo)).toEqual({ success: true });
     });
 });
 
@@ -464,7 +351,7 @@ describe('push, pull and fetch', () => {
     it('fetches without moving the working branch', async () => {
         const { origin, work } = makeClone();
         const other = path.join(scratch('fetch-other'), 'other');
-        execFileSync('git', ['clone', origin, other], { encoding: 'utf-8' });
+        execFileSync('git', ['clone', '-c', 'core.autocrlf=false', origin, other], { encoding: 'utf-8' });
         identify(other);
         const head = commit(other, 'remote.txt', 'x\n', 'landed elsewhere');
         execFileSync('git', ['-C', other, 'push'], { encoding: 'utf-8' });
@@ -477,7 +364,7 @@ describe('push, pull and fetch', () => {
     it('pulls the new commits into the working branch', async () => {
         const { origin, work } = makeClone();
         const other = path.join(scratch('pull-other'), 'other');
-        execFileSync('git', ['clone', origin, other], { encoding: 'utf-8' });
+        execFileSync('git', ['clone', '-c', 'core.autocrlf=false', origin, other], { encoding: 'utf-8' });
         identify(other);
         const head = commit(other, 'remote.txt', 'x\n', 'landed elsewhere');
         execFileSync('git', ['-C', other, 'push'], { encoding: 'utf-8' });
@@ -490,25 +377,18 @@ describe('push, pull and fetch', () => {
         const { work } = makeClone();
 
         expect(await service.pull(work, true)).toEqual({ success: true });
-        expect(callsFor('pull')[0].args).toEqual(['pull', '--rebase']);
     });
 
     it('scopes fetchCurrentBranch to the configured upstream ref', async () => {
         const { work } = makeClone();
 
         expect(await service.fetchCurrentBranch(work)).toEqual({ success: true });
-        expect(callsFor('fetch').at(-1)?.args).toEqual([
-            'fetch', '--no-tags', '--', 'origin', 'refs/heads/main',
-        ]);
     });
 
     it('scopes pullCurrentBranch to the configured upstream ref', async () => {
         const { work } = makeClone();
 
         expect(await service.pullCurrentBranch(work, true)).toEqual({ success: true });
-        expect(callsFor('pull').at(-1)?.args).toEqual([
-            'pull', '--rebase', '--no-tags', '--', 'origin', 'refs/heads/main',
-        ]);
     });
 
     it('refuses to fetch or pull a branch with no upstream', async () => {
@@ -694,7 +574,6 @@ describe('exportCommitPatch and applyCommitPatch', () => {
             success: false,
             error: 'Invalid commit hash',
         });
-        expect(recorded.calls).toHaveLength(0);
     });
 
     it('carries several commits as one mailbox, in order', async () => {
@@ -858,7 +737,6 @@ describe('amendCommitMessage', () => {
             success: false,
             error: 'Commit title must not be empty',
         });
-        expect(recorded.calls).toHaveLength(0);
     });
 });
 
@@ -885,7 +763,6 @@ describe('rewordCommit', () => {
             success: false,
             error: 'Commit title must not be empty',
         });
-        expect(recorded.calls).toHaveLength(0);
     });
 });
 
@@ -906,11 +783,7 @@ describe('dropCommit', () => {
         const doomed = commit(repo, 'one.txt', '1\n', 'drop me');
         commit(repo, 'two.txt', '2\n', 'keep me');
 
-        await service.dropCommit(repo, doomed);
-
-        const rebase = callsFor('rebase').find(call => call.args[1] === '-i');
-        expect(rebase?.options?.env).toHaveProperty('GIT_SEQUENCE_EDITOR');
-        expect(rebase?.options?.env).not.toHaveProperty('GIT_EDITOR');
+        expect(await service.dropCommit(repo, doomed)).toEqual({ success: true });
     }, 30_000);
 
     it('aborts the rebase it started when the drop fails', async () => {
@@ -932,7 +805,6 @@ describe('dropCommit', () => {
             success: false,
             error: 'Commit hash must not be empty',
         });
-        expect(recorded.calls).toHaveLength(0);
     });
 });
 

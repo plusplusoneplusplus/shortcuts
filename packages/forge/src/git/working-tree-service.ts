@@ -18,7 +18,8 @@ import { loadWorkingTreePatch } from '../diff/local-patch';
 import type { NativeGitAddon, NativeGitStatusEntry } from '@plusplusoneplusplus/coc-native';
 import { getLogger } from '@plusplusoneplusplus/coc-core';
 import { runGitViaWsl, translateWslArgs } from './exec';
-import { GitChange, GitChangeStatus, GitChangeStage, GitOperationResult } from './types';
+import type { GitOperationResult } from '@plusplusoneplusplus/coc-native';
+import { GitChange, GitChangeStatus, GitChangeStage } from './types';
 import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
 
 // ─────────────────────────────────────────────────────────────────────────────

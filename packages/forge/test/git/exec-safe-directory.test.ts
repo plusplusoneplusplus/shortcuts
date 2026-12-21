@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { exec } from 'child_process';
-import { ensureGitSafeDirectoryAsync } from '../../src/git/safe-directory';
+import { ensureGitSafeDirectoryAsync } from '@plusplusoneplusplus/coc-native';
 import { execGitAsync } from '../../src/git/exec';
 
 vi.mock('child_process', () => ({
@@ -9,14 +9,12 @@ vi.mock('child_process', () => ({
     execFileSync: vi.fn(),
 }));
 
-vi.mock('../../src/git/safe-directory', () => ({
-    ensureGitSafeDirectoryAsync: vi.fn(),
-}));
 
 vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
+        ensureGitSafeDirectoryAsync: vi.fn(),
         getWslExecutablePath: vi.fn().mockReturnValue('C:\\Windows\\System32\\wsl.exe'),
         resolveWorkspaceExecutionContext: vi.fn((workingDirectory?: string) => {
             if (workingDirectory?.startsWith('\\\\wsl$')) {
