@@ -259,6 +259,9 @@ test.describe('Queue Drain Behavior', () => {
 
             const t1 = await seedExclusiveTask(serverUrl, wsId, 'Initial task');
             await waitForTaskStatus(serverUrl, t1.id as string, ['running']);
+            // 'running' is set before the executor calls the AI; wait until the
+            // hanging mock is actually invoked so resolve1 is assigned.
+            await waitForAICalls(mockAI, 1, 15_000);
 
             // Send a follow-up while task 1 is still running → should be buffered
             const processId = `queue_${t1.id}`;

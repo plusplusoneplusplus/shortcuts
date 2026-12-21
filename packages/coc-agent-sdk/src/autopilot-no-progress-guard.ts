@@ -16,6 +16,8 @@
  * the session's next Autopilot request.
  */
 
+import { createAutopilotProgress } from '@plusplusoneplusplus/coc-native';
+
 /** The parts of a Copilot session the guard uses. */
 export interface AutopilotGuardSession {
     sessionId: string;
@@ -63,50 +65,24 @@ export function attachAutopilotNoProgressGuard(
     session: AutopilotGuardSession,
     log?: AutopilotGuardLogger,
 ): () => void {
-    let inContinuation = false;
-    let continuationUsedTools = false;
-    let stopped = false;
-    let continuations = 0;
-
-    const stop = (reason: string) => {
-        if (stopped) return;
-        stopped = true;
-        pausedSessions.add(session.sessionId);
-        void setContinuation(session, false).then(ok => {
-            log?.debug({ ok, reason, continuations }, 'Autopilot continuation stopped: nudged turn made no progress');
-        });
-    };
+    // The decision runs natively; this wires it to the session.
+    const progress = createAutopilotProgress();
 
     const unsubscribe = session.on(event => {
         const data = (event.data ?? {}) as Record<string, unknown>;
-        // Sub-agent events say nothing about whether the root agent progressed.
-        if (data.parentToolCallId !== undefined && data.parentToolCallId !== null) {
-            if (event.type === 'tool.execution_start') continuationUsedTools = true;
-            return;
-        }
-        switch (event.type) {
-            case 'user.message':
-                if (data.isAutopilotContinuation === true) {
-                    // A second nudge right after one that did nothing.
-                    if (inContinuation && !continuationUsedTools) stop('repeat-continuation');
-                    inContinuation = true;
-                    continuations++;
-                } else {
-                    inContinuation = false;
-                }
-                continuationUsedTools = false;
-                break;
-            case 'tool.execution_start':
-                continuationUsedTools = true;
-                break;
-            case 'assistant.message': {
-                const requests = data.toolRequests;
-                const hasToolRequests = Array.isArray(requests) && requests.length > 0;
-                if (hasToolRequests) continuationUsedTools = true;
-                else if (inContinuation && !continuationUsedTools) stop('text-only-continuation');
-                break;
-            }
-        }
+        const requests = data.toolRequests;
+        const reason = progress.observe(
+            event.type,
+            data.parentToolCallId !== undefined && data.parentToolCallId !== null,
+            data.isAutopilotContinuation === true,
+            Array.isArray(requests) && requests.length > 0,
+        );
+        if (!reason) return;
+        pausedSessions.add(session.sessionId);
+        const continuations = progress.continuations;
+        void setContinuation(session, false).then(ok => {
+            log?.debug({ ok, reason, continuations }, 'Autopilot continuation stopped: nudged turn made no progress');
+        });
     });
     return unsubscribe;
 }

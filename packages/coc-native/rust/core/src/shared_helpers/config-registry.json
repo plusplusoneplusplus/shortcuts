@@ -1315,6 +1315,24 @@
       "hasDefault": true
     },
     {
+      "key": "plugins.unifiedSkills",
+      "default": true,
+      "runtime": "live",
+      "ui": {
+        "badge": "experimental",
+        "dependsOn": "plugins.enabled",
+        "group": "review",
+        "hint": "Resolve project skills, plugin skills and Global skills through one precedence chain. Project skills win, followed by plugins and Global.",
+        "label": "Unified skills",
+        "order": 61.8,
+        "testId": "toggle-plugins-unified-skills"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
       "key": "browserControl.enabled",
       "default": false,
       "runtime": "live",

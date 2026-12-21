@@ -48,7 +48,11 @@ export interface ExecutorRegistryOptions {
     askUser?: { enabled: boolean };
     /** Default AI provider name recorded on new processes when the task has no provider override. */
     provider?: 'copilot' | 'codex' | 'claude' | 'freehand';
-    resolveSkillConfig: (wsId: string | undefined, workDir?: string) => Promise<{ skillDirectories?: string[]; disabledSkills?: string[] }>;
+    resolveSkillConfig: (
+        wsId: string | undefined,
+        workDir?: string,
+        context?: { chatId?: string },
+    ) => Promise<{ skillDirectories?: string[]; disabledSkills?: string[] }>;
     resolveWorkspaceIdForPath: (rootPath: string) => Promise<string>;
     onTitleNeeded: (processId: string, turns: ConversationTurn[]) => void;
     cancelledTasks?: Set<string>;

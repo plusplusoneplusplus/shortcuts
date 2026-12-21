@@ -1,6 +1,8 @@
+import * as fs from 'fs';
+import * as path from 'path';
 import { getAccountsService } from '../accounts/accounts-service';
 import type { RepoTokenResolver } from './github-source';
-import { PluginService } from './plugin-service';
+import { GLOBAL_SKILLS_PLUGIN_ID, PluginService } from './plugin-service';
 
 export * from './plugin-service';
 export { PluginSourceAccessError } from './github-source';
@@ -54,6 +56,42 @@ export async function chatPluginDirectories(
         onError(err);
         return [];
     }
+}
+
+/** Whether the built-in Global skill plugin is enabled for a chat. */
+export async function isGlobalSkillsPluginEnabled(
+    dataDir: string,
+    context: { projectId?: string; chatId?: string },
+): Promise<boolean> {
+    const state = await getPluginService(dataDir).read();
+    return PluginService.isEnabled(state, GLOBAL_SKILLS_PLUGIN_ID, context);
+}
+
+/**
+ * Skill folders for enabled plugins, independent of provider support.
+ * Plugin skill directories are passed to the provider as skill sources while
+ * the rest of each plugin continues to load through its native plugin folder.
+ */
+export async function chatPluginSkillDirectories(
+    dataDir: string,
+    context: { projectId?: string; chatId?: string },
+): Promise<string[]> {
+    const service = getPluginService(dataDir);
+    const state = await service.read();
+    const dirs: string[] = [];
+    for (const plugin of state.plugins) {
+        if (!PluginService.isEnabled(state, plugin.id, context)) continue;
+        if (!(plugin.manifest.components.skills?.length)) continue;
+        const skillsDir = path.join(plugin.dir, 'skills');
+        if (await fs.promises.access(skillsDir).then(() => true).catch(() => false)) {
+            dirs.push(skillsDir);
+            continue;
+        }
+        if (await fs.promises.access(path.join(plugin.dir, 'SKILL.md')).then(() => true).catch(() => false)) {
+            dirs.push(plugin.dir);
+        }
+    }
+    return dirs;
 }
 
 export const PLUGIN_UPDATE_JOB_ID = 'plugins:update-check';
