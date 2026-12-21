@@ -4,7 +4,7 @@
  * shown last, then refreshes it silently. Only display data is kept; fetch
  * state lives in the hook. Bounded so a long session cannot grow it forever.
  */
-import type { PrStatusCardItem, PrStatusCardPr } from './PrStatusCard';
+import type { PrStatusCardItem, PrStatusCardPr } from './prStatusItem';
 import type { PrCheckRow } from '../../pull-requests/pr-derived-data';
 import type { Reviewer } from '../../pull-requests/pr-utils';
 

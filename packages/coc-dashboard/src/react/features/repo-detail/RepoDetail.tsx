@@ -8,7 +8,6 @@ import { useQueue } from '../../contexts/QueueContext';
 import { Button, cn } from '../../ui';
 import { getRepoDisplayName } from './RepoTabStrip';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
-import { RepoInfoTab } from './RepoInfoTab';
 import { RepoChatTab } from '../chat/RepoChatTab';
 import { RepoSchedulesTab } from '../schedules/RepoSchedulesTab';
 import { RepoGitTab } from '../git/RepoGitTab';

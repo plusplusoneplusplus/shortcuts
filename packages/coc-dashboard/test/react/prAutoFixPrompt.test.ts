@@ -12,7 +12,7 @@ import {
     buildCiFixPrompt,
     buildBranchDeliveryContract,
     buildLogExcerptBlock,
-} from '../../src/react/features/chat/conversation/prAutoFixPrompt';
+} from '@plusplusoneplusplus/coc-shared/coc';
 
 describe('buildCiFixPrompt (client mirror)', () => {
     it('names the PR and failing checks', () => {

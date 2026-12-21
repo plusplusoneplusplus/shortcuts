@@ -12,7 +12,7 @@ import React from 'react';
 import { ComposerPrChip } from '../../src/react/features/chat/conversation/ComposerPrChip';
 import { UnifiedPanelHostProvider } from '../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { clearUnifiedPanelState, readUnifiedPanelState } from '../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
-import type { PrStatusCardItem } from '../../src/react/features/chat/conversation/PrStatusCard';
+import type { PrStatusCardItem } from '../../src/react/features/chat/conversation/prStatusItem';
 import type { PrCheckRow, CheckStatus } from '../../src/react/features/pull-requests/pr-derived-data';
 import type { Reviewer } from '../../src/react/features/pull-requests/pr-utils';
 
