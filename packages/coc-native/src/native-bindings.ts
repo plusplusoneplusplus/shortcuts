@@ -2796,6 +2796,21 @@ export declare function forgeExtractJson(response: string): string | null
 /** Final text of the latest request; null when `turns` has no response to it. */
 export declare function forgeFinalReplyText(turns: Array<any>): string | null
 
+/**
+ * Run one `BranchService` method for `repoRoot` (`op` is the method name,
+ * `inputJson` its arguments by name) and resolve with
+ * `{"result": ..., "logs": [{message, error?}]}` as JSON text. Host
+ * repositories run git (and the `gix` reads) here; WSL ones go through
+ * `wsl.exe`. `networkEnv` is layered onto push, pull and fetch.
+ */
+export declare function forgeGitBranchService(repoRoot: string, op: string, inputJson: string, networkEnv?: Record<string, string> | undefined | null): Promise<string>
+
+/** `clearGitSafeDirectoryCache`. */
+export declare function forgeGitClearSafeDirectoryCache(): void
+
+/** `ensureGitSafeDirectoryAsync`: add the entry to the global list once per process. */
+export declare function forgeGitEnsureSafeDirectory(repoRoot: string): Promise<void>
+
 export declare function forgeGitIsAmConflict(message: string): boolean
 
 export declare function forgeGitIsCherryPickConflict(message: string): boolean
@@ -2817,6 +2832,9 @@ export declare function forgeGitParseSymrefDefaultBranch(output: string): string
 export declare function forgeGitParseVersion(text: string): Array<number> | null
 
 export declare function forgeGitPushFailureDetail(text: string): string
+
+/** `resolveGitSafeDirectory`. */
+export declare function forgeGitResolveSafeDirectory(repoRoot: string): Promise<string | null>
 
 export declare function forgeGitSplitTokens(text: string): Array<string>
 

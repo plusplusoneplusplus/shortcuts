@@ -3,8 +3,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { BranchService } from '../../src/git/branch-service';
-import { nullLogger, setLogger } from '@plusplusoneplusplus/coc-core/logger';
+import { BranchService } from '../../src/branch-service';
 
 function git(cwd: string, args: string[]): string {
     return execFileSync('git', args, {
@@ -19,7 +18,6 @@ describe('BranchService current-branch-only remote operations', () => {
     let tempRoot: string;
 
     beforeEach(() => {
-        setLogger(nullLogger);
         tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-current-branch-'));
     });
 

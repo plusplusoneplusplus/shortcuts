@@ -8,6 +8,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
+        ensureGitSafeDirectoryAsync: vi.fn(),
         getWslExecutablePath: () => 'C:\\Windows\\System32\\wsl.exe'
     };
 });
@@ -19,7 +20,6 @@ vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
         execFileAsync: vi.fn()
     };
 });
-vi.mock('../../src/git/safe-directory', () => ({ ensureGitSafeDirectoryAsync: vi.fn() }));
 
 const row = (hash: string, parents = '') =>
     `${hash}\n${hash.slice(0, 7)}\nsubject\nExample Author\nauthor@example.test\n2026-01-01T12:00:00+00:00\n${parents}\n2 days ago\nHEAD -> main, tag: sample\nfirst body\n\nsecond body\n\0`;

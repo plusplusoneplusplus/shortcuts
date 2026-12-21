@@ -1,3 +1,10 @@
+import { getLogger } from '@plusplusoneplusplus/coc-core';
+import { setGitServiceLogger } from '@plusplusoneplusplus/coc-native';
+
+// The branch service lives in coc-native now; its failures still reach the
+// process logger, looked up per line so a later `setLogger` applies.
+setGitServiceLogger((category, message, error) => getLogger().error(category, message, error));
+
 export {
     GitChangeStatus,
     GitChangeStage,
@@ -12,23 +19,6 @@ export {
     GitCommitRangeFile,
     GitRangeBaseMode,
     GitRangeConfig,
-    BranchStatus,
-    GitRepositoryStatus,
-    GitBranch,
-    BranchListOptions,
-    PaginatedBranchResult,
-    GitOperationResult,
-    GitCherryPickOptions,
-    GitCherryPickResult,
-    GitPatchExportPayload,
-    GitPatchExportResult,
-    GitPatchMultiExportPayload,
-    GitPatchMultiExportResult,
-    GitPatchApplyOptions,
-    GitPatchApplyResult,
-    RepoOperationType,
-    GitOperationInProgress,
-    RepoState,
 } from './types';
 
 export {
@@ -50,7 +40,6 @@ export {
 export { GitLogService } from './git-log-service';
 export { loadGitHistory } from './git-history';
 export { GitRangeService } from './git-range-service';
-export { BranchService, parsePorcelainV2BranchStatus } from './branch-service';
 export {
     WorkingTreeService,
     workingTreeCommitMode,
@@ -80,4 +69,3 @@ export {
 export { addWorktree, removeWorktree, updateSubmodules, worktreeExecutionPath, SUBMODULE_TIMEOUT, WORKTREE_TIMEOUT, type AddWorktreeOptions, type UpdateSubmodulesResult, type WorktreeGitRunner } from './worktrees';
 export { createPullRequestGit, pullRequestGit, type InMemoryPickResult, type PullRequestGit, type PullRequestGitRunner } from './pull-request-git';
 export { discoverGitRepoRoot } from './discover-repo-root';
-export { getGitNetworkEnvProvider, gitNetworkEnv, setGitNetworkEnvProvider, type GitNetworkEnvProvider } from './network-env';

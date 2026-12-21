@@ -8,16 +8,11 @@
  * route module stays a thin adapter.
  */
 
+import { type BranchStatus, type GitPatchApplyResult, type GitPatchExportResult, type GitPatchMultiExportResult, type GitRepositoryStatus, type RepoState } from '@plusplusoneplusplus/coc-native';
 import { detectRemoteUrl } from '@plusplusoneplusplus/forge';
 import { isSameRepoClone, resolveRepoIdentity } from '@plusplusoneplusplus/coc-native';
 import type {
-    BranchStatus,
-    GitPatchApplyResult,
-    GitPatchExportResult,
-    GitPatchMultiExportResult,
-    GitRepositoryStatus,
     ProcessStore,
-    RepoState,
     WorkspaceInfo,
 } from '@plusplusoneplusplus/forge';
 import type { RepoIdentity } from '@plusplusoneplusplus/coc-native';

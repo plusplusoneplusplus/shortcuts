@@ -19,9 +19,16 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     const actual = await importOriginal() as any;
     return {
         ...actual,
-        BranchService: vi.fn().mockImplementation(function () { return ({}); }),
         GitRangeService: vi.fn().mockImplementation(function () { return ({}); }),
         WorkingTreeService: vi.fn().mockImplementation(function () { return ({}); }),
+    };
+});
+
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    return {
+        ...actual,
+        BranchService: vi.fn().mockImplementation(function () { return ({}); }),
     };
 });
 

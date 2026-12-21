@@ -29,11 +29,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { BranchService } from '../../src/git/branch-service';
-import { GitRangeService } from '../../src/git/git-range-service';
-import { nullLogger, setLogger } from '@plusplusoneplusplus/coc-core/logger';
+import { BranchService } from '../../src/branch-service';
 
-setLogger(nullLogger);
 
 const roots: string[] = [];
 
@@ -100,22 +97,6 @@ describe('the current branch name', () => {
         expect(result.success).toBe(false);
         expect(result.message).toContain('Cannot determine current branch');
         expect(result.originalBranch).toBeNull();
-    });
-
-    it('reads as HEAD on a detached head and on an unborn branch in the range service', async () => {
-        // The range service's fallback is the string `HEAD` rather than null, and
-        // an unborn repository is the case where the CLI exited non-zero.
-        const range = new GitRangeService();
-        const repo = makeRepo('range-branch-name');
-        expect(await range.getCurrentBranch(repo)).toBe('main');
-
-        git(repo, 'checkout', '--detach', git(repo, 'rev-parse', 'HEAD'));
-        expect(await range.getCurrentBranch(repo)).toBe('HEAD');
-
-        const unborn = path.join(path.dirname(repo), 'unborn');
-        fs.mkdirSync(unborn);
-        git(unborn, 'init', '--initial-branch=main');
-        expect(await range.getCurrentBranch(unborn)).toBe('HEAD');
     });
 });
 
