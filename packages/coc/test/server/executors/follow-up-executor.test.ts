@@ -958,6 +958,58 @@ describe('FollowUpExecutor', () => {
         expect(lastTurn?.interruptionReason).toBe(USER_STOP_INTERRUPTION_REASON);
     });
 
+    describe('tool calls a stopped turn left running', () => {
+        const toolRows = (turn: any, id: string) =>
+            (turn?.timeline ?? []).filter((item: any) => item.toolCall?.id === id).map((item: any) => item.type);
+
+        async function run(id: string, opts: { stop: boolean; throwAfter?: boolean }) {
+            const inFlightTurns = new Map<string, any>();
+            sdkMocks.mockSendMessage.mockImplementation(async (send: any) => {
+                send.onToolEvent?.({ type: 'tool-start', toolCallId: 'done', toolName: 'view', parameters: { path: 'a' } });
+                send.onToolEvent?.({ type: 'tool-complete', toolCallId: 'done', toolName: 'view', result: 'ok' });
+                send.onToolEvent?.({ type: 'tool-start', toolCallId: 'shell', toolName: 'bash', parameters: { command: 'sleep 60' } });
+                if (opts.stop) inFlightTurns.get(id)!.controller.abort();
+                if (opts.throwAfter) throw new Error('Request aborted');
+                return { success: true, response: 'Partial', sessionId: 'sess-1' };
+            });
+            await store.addProcess(makeProcess({ id }));
+            await makeExecutor(store, { inFlightTurns } as any).executeFollowUp(id, 'msg');
+            return store.processes.get(id)!.conversationTurns?.at(-1);
+        }
+
+        it('ends a call still running at Stop as stopped, keeping its input', async () => {
+            const turn = await run('tool-stop', { stop: true });
+            expect(turn?.interrupted).toBe(true);
+            expect(toolRows(turn, 'shell')).toEqual(['tool-start', 'tool-failed']);
+            const end = turn?.timeline?.find((item: any) => item.type === 'tool-failed')?.toolCall;
+            expect(end?.status).toBe('failed');
+            expect(end?.error).toBe(USER_STOP_INTERRUPTION_REASON);
+            expect(end?.args).toEqual({ command: 'sleep 60' });
+            // A call that finished before Stop is left as it was.
+            expect(toolRows(turn, 'done')).toEqual(['tool-start', 'tool-complete']);
+        });
+
+        it('ends it too when the stopped provider throws', async () => {
+            const turn = await run('tool-stop-throw', { stop: true, throwAfter: true });
+            expect(turn?.interrupted).toBe(true);
+            expect(toolRows(turn, 'shell')).toEqual(['tool-start', 'tool-failed']);
+        });
+
+        it('sends the stopped end live so an open card stops spinning', async () => {
+            const events: any[] = [];
+            const emit = store.emitProcessEvent?.bind(store);
+            (store as any).emitProcessEvent = (pid: string, event: any) => { events.push(event); return emit?.(pid, event); };
+            await run('tool-stop-live', { stop: true });
+            expect(events.filter(e => e.toolCallId === 'shell').map(e => e.type)).toEqual(['tool-start', 'tool-failed']);
+        });
+
+        it('leaves a running call alone when the turn was not stopped', async () => {
+            const turn = await run('tool-no-stop', { stop: false });
+            expect(turn?.interrupted).toBeFalsy();
+            expect(toolRows(turn, 'shell')).toEqual(['tool-start']);
+        });
+    });
+
     describe('reply text from a task_complete summary', () => {
         const taskComplete = (summary: string, status = 'completed') => ({
             id: 'tc', name: 'task_complete', status, startTime: new Date(), args: { summary }, result: summary,

@@ -20,7 +20,7 @@ import type { MidTurnTokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import { currentChecklistStep, formatResidualTasksStatus, isChecklistToolName, isResidualTasksStatus, toolActivityStatus } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { mergeConsecutiveContentItems, getProcessInfo, type LiveStreamingTurn } from '@plusplusoneplusplus/forge';
+import { mergeConsecutiveContentItems, getProcessInfo, USER_STOP_INTERRUPTION_REASON, type LiveStreamingTurn } from '@plusplusoneplusplus/forge';
 import { OutputFileManager } from '../processes/output-file-manager';
 import { detachOpenAskUserQuestions, hasLiveAskUser } from '../llm-tools/ask-user-resume';
 import type { LlmToolApprovalRecord } from './llm-tool-approval-gate';
@@ -648,53 +648,78 @@ export abstract class BaseExecutor {
                 return;
             }
 
-            // A gated LLM tool settles its approval before it finishes, so the
-            // outcome rides on the terminal row and its event.
-            const approvalOutcome = event.type !== 'tool-start'
-                ? this.sessions.getStreamingIfPresent(processId)?.toolApprovalOutcomes.get(event.toolCallId)
-                : undefined;
-
-            // Append tool timeline item
-            const timelineType = event.type === 'tool-start' ? 'tool-start'
-                : event.type === 'tool-complete' ? 'tool-complete'
-                    : 'tool-failed';
-            const now = new Date();
-            const args = this.toolCallArgs(processId, event);
-            this.appendTimelineItem(processId, {
-                type: timelineType,
-                timestamp: now,
-                toolCall: {
-                    id: event.toolCallId,
-                    name: event.toolName || 'unknown',
-                    status: event.type === 'tool-start' ? 'running'
-                        : event.type === 'tool-complete' ? 'completed' : 'failed',
-                    startTime: now,
-                    ...(event.type !== 'tool-start' ? { endTime: now } : {}),
-                    args,
-                    result: event.result,
-                    error: event.error,
-                    ...(event.parentToolCallId ? { parentToolCallId: event.parentToolCallId } : {}),
-                    ...(approvalOutcome ? { approvalOutcome } : {}),
-                },
-            });
-            try {
-                this.store.emitProcessEvent(processId, {
-                    type: event.type,
-                    toolCallId: event.toolCallId,
-                    toolName: event.toolName,
-                    ...(event.parentToolCallId ? { parentToolCallId: event.parentToolCallId } : {}),
-                    parameters: args,
-                    result: event.result,
-                    error: event.error,
-                    ...(approvalOutcome ? { approvalOutcome } : {}),
-                });
-            } catch {
-                // Non-fatal
-            }
-            this.noteLiveStatus(processId, event);
-            // Trigger throttled flush so tool-only sessions persist timeline
-            this.checkThrottleAndFlush(processId);
+            this.recordToolEvent(processId, event);
         };
+    }
+
+    /**
+     * Closes the tool rows a stopped turn left running. A provider that is
+     * aborted mid-tool never sends the call's end, so without this the card
+     * (and the stored turn) would show it running forever. Each open call gets
+     * a failed row and a live event saying it was stopped.
+     */
+    protected settleStoppedTools(processId: string, signal: AbortSignal): void {
+        if (!signal.aborted) return;
+        const open = new Map<string, string>();
+        for (const item of this.getTimelineBuffer(processId) ?? []) {
+            const call = item.toolCall;
+            if (!call) continue;
+            if (item.type === 'tool-start') open.set(call.id, call.name);
+            else if (item.type === 'tool-complete' || item.type === 'tool-failed') open.delete(call.id);
+        }
+        for (const [toolCallId, toolName] of open) {
+            this.recordToolEvent(processId, { type: 'tool-failed', toolCallId, toolName, error: USER_STOP_INTERRUPTION_REASON });
+        }
+    }
+
+    /** Appends a tool start/end row to the turn's timeline and relays it live. */
+    private recordToolEvent(processId: string, event: ToolEvent): void {
+        // A gated LLM tool settles its approval before it finishes, so the
+        // outcome rides on the terminal row and its event.
+        const approvalOutcome = event.type !== 'tool-start'
+            ? this.sessions.getStreamingIfPresent(processId)?.toolApprovalOutcomes.get(event.toolCallId)
+            : undefined;
+
+        // Append tool timeline item
+        const timelineType = event.type === 'tool-start' ? 'tool-start'
+            : event.type === 'tool-complete' ? 'tool-complete'
+                : 'tool-failed';
+        const now = new Date();
+        const args = this.toolCallArgs(processId, event);
+        this.appendTimelineItem(processId, {
+            type: timelineType,
+            timestamp: now,
+            toolCall: {
+                id: event.toolCallId,
+                name: event.toolName || 'unknown',
+                status: event.type === 'tool-start' ? 'running'
+                    : event.type === 'tool-complete' ? 'completed' : 'failed',
+                startTime: now,
+                ...(event.type !== 'tool-start' ? { endTime: now } : {}),
+                args,
+                result: event.result,
+                error: event.error,
+                ...(event.parentToolCallId ? { parentToolCallId: event.parentToolCallId } : {}),
+                ...(approvalOutcome ? { approvalOutcome } : {}),
+            },
+        });
+        try {
+            this.store.emitProcessEvent(processId, {
+                type: event.type,
+                toolCallId: event.toolCallId,
+                toolName: event.toolName,
+                ...(event.parentToolCallId ? { parentToolCallId: event.parentToolCallId } : {}),
+                parameters: args,
+                result: event.result,
+                error: event.error,
+                ...(approvalOutcome ? { approvalOutcome } : {}),
+            });
+        } catch {
+            // Non-fatal
+        }
+        this.noteLiveStatus(processId, event);
+        // Trigger throttled flush so tool-only sessions persist timeline
+        this.checkThrottleAndFlush(processId);
     }
 
     /**
