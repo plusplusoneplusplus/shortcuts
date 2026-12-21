@@ -88,10 +88,16 @@ it('pins the SDK and CLI versions used by all workspaces', () => {
     expect(manifest.dependencies['@github/copilot-sdk']).toBe('1.0.34');
     expect(manifest.devDependencies['@github/copilot']).toBe('1.0.78');
     expect(manifest.overrides['@github/copilot']).toBe('1.0.78');
-    for (const workspace of ['coc-agent-sdk', 'coc', 'forge']) {
-        const pkg = JSON.parse(fs.readFileSync(path.join(root, 'packages', workspace, 'package.json'), 'utf8'));
-        expect(pkg.dependencies?.['@github/copilot-sdk'] ?? pkg.peerDependencies?.['@github/copilot-sdk']).toBe('1.0.34');
-    }
+    // coc keeps the SDK only as the canvas extension API (`@github/copilot-sdk/extension`).
+    const coc = JSON.parse(fs.readFileSync(path.join(root, 'packages', 'coc', 'package.json'), 'utf8'));
+    expect(coc.dependencies['@github/copilot-sdk']).toBe('1.0.34');
+    // coc-agent-sdk runs the runtime with its own client: it pins the runtime packages, not the SDK.
+    const agentSdk = JSON.parse(fs.readFileSync(path.join(root, 'packages', 'coc-agent-sdk', 'package.json'), 'utf8'));
+    expect(agentSdk.dependencies?.['@github/copilot-sdk'] ?? agentSdk.peerDependencies?.['@github/copilot-sdk']).toBeUndefined();
+    expect(Object.keys(agentSdk.optionalDependencies)).toHaveLength(8);
+    for (const version of Object.values(agentSdk.optionalDependencies)) expect(version).toBe('1.0.34');
+    const forge = JSON.parse(fs.readFileSync(path.join(root, 'packages', 'forge', 'package.json'), 'utf8'));
+    expect(forge.dependencies?.['@github/copilot-sdk']).toBeUndefined();
     const sdk = lock.packages['node_modules/@github/copilot-sdk'];
     expect(sdk.version).toBe('1.0.34');
     expect(sdk.dependencies['@github/copilot']).toBeUndefined();

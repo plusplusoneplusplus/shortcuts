@@ -30,12 +30,20 @@ const fake = vi.hoisted(() => {
         onNotification(method: string, handler: Handler): void { this.notifications.set(method, handler); }
         onRequest(method: string, handler: Handler): void { this.requestHandlers.set(method, handler); }
         onClose(handler: (reason: string) => void): void { this.closeHandlers.push(handler); }
+        inputEnded = false;
+        /** The fake exits on EOF unless `lingers` is set, like the real runtime. */
+        lingers = false;
+        endInput(): void {
+            this.inputEnded = true;
+            if (!this.lingers) queueMicrotask(() => this.close('CLI server exited with code 0'));
+        }
         dispose(): void { this.disposed = true; this.closedReason ??= 'disposed'; }
         /** Deliver a `session.event` notification. */
         event(sessionId: string, type: string, data: unknown = {}): void {
             this.notifications.get('session.event')!({ sessionId, event: { type, data } });
         }
         close(reason: string): void {
+            if (this.closedReason !== undefined) return;
             this.closedReason = reason;
             for (const handler of this.closeHandlers) handler(reason);
         }
@@ -47,7 +55,7 @@ const fake = vi.hoisted(() => {
 
 vi.mock('@plusplusoneplusplus/coc-native', () => ({ CopilotCliConnection: fake.FakeConnection }));
 
-import { CopilotCliClient, sessionWireParams, toWireMcpServers, COPILOT_PROTOCOL_VERSION } from '../../src/copilot-cli/client';
+import { CopilotCliClient, sessionWireParams, toWireMcpServers, COPILOT_PROTOCOL_VERSION, SHUTDOWN_TIMEOUT_MS } from '../../src/copilot-cli/client';
 
 const { FakeConnection } = fake;
 type Fake = InstanceType<typeof FakeConnection>;
@@ -417,8 +425,26 @@ describe('stop', () => {
         expect(await client.stop()).toEqual([]);
         expect(conn.methods().filter(m => m === 'session.detach')).toHaveLength(2);
         expect(conn.methods().at(-1)).toBe('runtime.shutdown');
+        expect(conn.inputEnded).toBe(true);
+        expect(conn.closedReason).toBe('CLI server exited with code 0');
         expect(conn.disposed).toBe(true);
         expect(() => a.on(vi.fn())).toThrow('Session is disconnected');
+    });
+
+    it('kills a runtime that does not exit after EOF once the shutdown timeout passes', async () => {
+        vi.useFakeTimers();
+        try {
+            const { client, conn } = await started();
+            conn.lingers = true;
+            const stopping = client.stop();
+            await vi.advanceTimersByTimeAsync(SHUTDOWN_TIMEOUT_MS);
+            expect(await stopping).toEqual([]);
+            expect(conn.inputEnded).toBe(true);
+            expect(conn.closedReason).toBe('disposed');
+            expect(conn.disposed).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('reports detach failures but still shuts down', async () => {

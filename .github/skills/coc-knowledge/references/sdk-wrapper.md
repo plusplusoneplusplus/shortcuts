@@ -22,7 +22,7 @@ Forge imports directly from this package.
 | `testing/` | Shared vitest-free `ISDKService` mock (`createMockSDKService` + presets); `./testing` subpath export |
 | `request-runner.ts` | `sendMessage`/`transform` execution: session creation, MCP wiring and [host-token routing](mcp-settings.md#teams-mcp-in-copilot-sessions), permissions, streaming |
 | `copilot-coc-tools.ts` | `registerCopilotCocTools()` / `isCocToolPermissionRequest()` — Copilot wiring for the `coc_llm_tools` MCP bridge (see *CoC LLM Tools over MCP*) |
-| `stream-error-guard.ts` | `StreamErrorGuard` + `isStreamDestroyedError()`/`isConnectionDisposedError()` |
+| `stream-error-guard.ts` | `isStreamDestroyedError()`/`isConnectionDisposedError()` (classify a broken JSON-RPC stream) |
 | `session-manager.ts` | Active session tracking, cancellation, and steer targets (`attachSteerTarget`/`steer`): only the running streaming turn of a session accepts a steer; `CopilotSDKService.steerSession` goes through it |
 | `streaming-session.ts` | Streaming orchestrator (`StreamingSession.run()`). Each session event goes to coc-native's `createCopilotTurn` (Rust `copilot/turn.rs`), which decides text, usage, compaction events, tool calls and settling; this class runs the actions (timers, session calls, `SessionTelemetry`, todo reads). `steer()` sends `mode: 'immediate'` and returns false once settling; while a steered `user.message` is outstanding, `session.idle` defers settle (turn-end grace timer is the fallback), so an accepted steer is answered in the same run |
 | `answer-fallback.ts` | `createAnswerFallback()` for Claude (Copilot's copy is in Rust `copilot/turn.rs`); recovers thinking-only answers before normalized `suggest_follow_ups` calls |
@@ -82,7 +82,7 @@ supplies context-window fallbacks, not selectable models.
 
 ## CopilotSDKService Architecture
 
-A **facade singleton**; all logic lives in collaborators: `createSdkClient` (client creation), `RequestRunner` (sendMessage/transform), `SessionManager` (tracking/abort), `StreamingSession` (on the native Copilot turn), `SessionTimerManager`, `SessionTelemetry` (tool calls), `StreamErrorGuard`, `fetchModelsFromClient` (model listing).
+A **facade singleton**; all logic lives in collaborators: `createSdkClient` (client creation), `RequestRunner` (sendMessage/transform), `SessionManager` (tracking/abort), `StreamingSession` (on the native Copilot turn), `SessionTimerManager`, `SessionTelemetry` (tool calls), `fetchModelsFromClient` (model listing).
 
 ### CoC's Copilot client
 
@@ -99,7 +99,15 @@ prompts and MCP OAuth arrive as `session.event`s and are answered by RPC (a
 throwing permission handler answers `user-not-available`); `userInput.request`
 is the only CLI request. There is no `sendAndWait`: turns are `send` plus
 events until `session.idle`. `createClient` fails while `isAvailable()` is
-false. Tests: `test/copilot-cli/client.test.ts` (fake connection) and
+false, and `start()` refuses a missing working directory before spawning.
+Session calls never restart a stopped CLI (they reject once the session is
+disconnected); a failed `start()` can be retried. `stop()` detaches sessions,
+sends `runtime.shutdown`, closes stdin and waits up to the shutdown timeout for
+the runtime to exit on its own (it writes session state on the way out), then
+kills it. coc-agent-sdk does not depend on `@github/copilot-sdk`: it pins the
+`@github/copilot-sdk-<platform>` runtime packages as optional dependencies.
+`coc` keeps the SDK only as the canvas extension API
+(`@github/copilot-sdk/extension`, resolved for extension hosts). Tests: `test/copilot-cli/client.test.ts` (fake connection) and
 `test/copilot-sdk-wrapper/sdk-runtime.test.ts` (real pinned runtime with a
 scripted BYOK model: tool + permission, resume, model switch, abort, errors);
 `COC_COPILOT_MCP_AUTH_RUNTIME=1` runs MCP OAuth against the real runtime.

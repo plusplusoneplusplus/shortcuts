@@ -81,6 +81,17 @@ describe('CopilotCliConnection', () => {
         expect(late).toEqual(['CLI server exited with code 3\nstderr: bye']);
     });
 
+    it('lets the CLI exit on its own after its input ends', async () => {
+        const cli = start();
+        await cli.request('connect', {});
+        const closed = new Promise<string>(resolve => cli.onClose(resolve));
+        cli.endInput();
+        await expect(closed).resolves.toBe('CLI server exited with code 0');
+        expect(cli.closedReason).toBe('CLI server exited with code 0');
+        cli.endInput();
+        cli.dispose();
+    });
+
     it('closes with its own reason when disposed', async () => {
         const cli = start();
         await cli.request('connect', {});

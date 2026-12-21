@@ -134,6 +134,14 @@ export class CopilotCliConnection {
     }
 
     /**
+     * Close the CLI's stdin (EOF) so it can finish and exit on its own; the
+     * exit runs the close handlers. Requests sent afterwards never reach it.
+     */
+    endInput(): void {
+        if (this.closed === undefined) this.native.endInput();
+    }
+
+    /**
      * Kill the CLI and its process tree now: waiting requests fail and close
      * handlers run with `Copilot CLI connection closed`, unless it already
      * closed.

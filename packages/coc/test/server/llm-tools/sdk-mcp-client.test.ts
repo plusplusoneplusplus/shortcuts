@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CopilotClient } from '@github/copilot-sdk';
+import { createSdkClient, type CopilotCliClient } from '@plusplusoneplusplus/coc-agent-sdk';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -30,7 +30,7 @@ function setup() {
             },
         },
     };
-    const createSession = vi.fn(async (_config: Parameters<CopilotClient['createSession']>[0]) => session);
+    const createSession = vi.fn(async (_config: Parameters<CopilotCliClient['createSession']>[0]) => session);
     const stop = vi.fn(async () => {});
     const controller = new AbortController();
     const options = {
@@ -108,7 +108,7 @@ describe('native authenticated MCP operations', () => {
         expect(body).toHaveBeenCalledOnce();
     });
 
-    it('executes allowed HTTP MCP tools and rejects disallowed tools through the real SDK permission flow', async () => {
+    it('executes allowed HTTP MCP tools and rejects disallowed tools through the CoC Copilot client and the real runtime', async () => {
         const root = await mkdtemp(path.join(tmpdir(), 'native-mcp-runtime-'));
         const httpServer = createServer(async (req, res) => {
             if (req.method !== 'POST') {
@@ -123,7 +123,6 @@ describe('native authenticated MCP operations', () => {
         });
         try {
             await new Promise<void>(resolve => httpServer.listen(0, '127.0.0.1', resolve));
-            const { CopilotClient } = await import('@github/copilot-sdk');
             const controller = new AbortController();
             const permissions: unknown[] = [];
             const result = await withSdkMcpSession({
@@ -133,14 +132,13 @@ describe('native authenticated MCP operations', () => {
                 isToolAllowed: tool => tool === 'echo',
                 timeoutMs: 15000,
                 createClient: async () => {
-                    const client = new CopilotClient({
-                        mode: 'empty', useLoggedInUser: false, cwd: root,
-                        baseDirectory: path.join(root, 'sessions'),
-                        env: { ...process.env, COPILOT_HOME: path.join(root, 'home') },
+                    const client = createSdkClient({
+                        useLoggedInUser: false,
+                        env: { COPILOT_HOME: path.join(root, 'home') },
                     });
                     return {
                         createSession: config => client.createSession({
-                            ...config, model: 'fixture-model',
+                            ...config, model: 'fixture-model', workingDirectory: root,
                             onPermissionRequest: (request, invocation) => {
                                 permissions.push(request);
                                 return config.onPermissionRequest!(request, invocation);
@@ -148,7 +146,7 @@ describe('native authenticated MCP operations', () => {
                             availableTools: ['sample-echo', 'sample-secret'],
                             provider: { type: 'openai', baseUrl: 'http://127.0.0.1:1/v1', apiKey: 'fixture' },
                         }),
-                        stop: () => client.stop(),
+                        stop: async () => { await client.stop(); },
                     };
                 },
             }, async session => {

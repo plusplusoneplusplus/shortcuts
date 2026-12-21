@@ -334,6 +334,11 @@ export declare class NativeCopilotCli {
   /** Answer a CLI `request` with an error. */
   respondError(requestId: string, code: number, message: string): void
   /**
+   * Close the CLI's stdin (EOF) so it can exit on its own; its exit
+   * arrives as the `closed` event. Requests sent afterwards never reach it.
+   */
+  endInput(): void
+  /**
    * Kill the CLI now. No event follows: the connection is closed with
    * `Copilot CLI connection closed` and requests still waiting are the
    * caller's to fail.
