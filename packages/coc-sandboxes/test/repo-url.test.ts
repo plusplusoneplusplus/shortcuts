@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { canonicalAdoCloneUrl, parseSandboxRepoUrl } from '../src/repo-url';
+import { parseSandboxRepoUrl } from '../src/repo-url';
 
 describe('parseSandboxRepoUrl', () => {
     it.each([
@@ -69,7 +69,9 @@ describe('parseSandboxRepoUrl', () => {
         const other = parseSandboxRepoUrl('https://git.example.test/team/_git/_optimized/app');
         expect(other.ok && other.value.url).toBe('https://git.example.test/team/_git/_optimized/app');
         // A repo literally called _optimized (nothing after it) keeps its name.
-        expect(canonicalAdoCloneUrl('https://dev.azure.com/org/proj/_git/_optimized')).toBe('https://dev.azure.com/org/proj/_git/_optimized');
-        expect(canonicalAdoCloneUrl('https://dev.azure.com/org/proj/_git/_optimized/')).toBe('https://dev.azure.com/org/proj/_git/_optimized/');
+        const noRepoPath = parseSandboxRepoUrl('https://dev.azure.com/org/proj/_git/_optimized');
+        expect(noRepoPath.ok && noRepoPath.value.url).toBe('https://dev.azure.com/org/proj/_git/_optimized');
+        const trailingSlash = parseSandboxRepoUrl('https://dev.azure.com/org/proj/_git/_optimized/');
+        expect(trailingSlash.ok && trailingSlash.value.url).toBe('https://dev.azure.com/org/proj/_git/_optimized/');
     });
 });
