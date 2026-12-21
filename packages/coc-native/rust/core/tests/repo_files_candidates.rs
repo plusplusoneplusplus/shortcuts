@@ -358,3 +358,12 @@ fn excluded_oversized_files_do_not_change_truncation_and_symlinks_stay_native_ca
         expected
     );
 }
+
+#[test]
+fn case_insensitive_literals_fold_unicode_regardless_of_caller_locale() {
+    let dir = repo();
+    fs::write(dir.path().join("kelvin.txt"), "\u{212a}elvin\n").unwrap();
+    git(dir.path(), &["add", "kelvin.txt"]);
+    let options = ContentSearchOptions::default();
+    assert_eq!(candidates(dir.path(), "kelvin", &options, false), ["kelvin.txt"]);
+}

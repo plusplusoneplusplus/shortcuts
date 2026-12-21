@@ -76,6 +76,9 @@ pub fn tracked_content_candidates(
     let mut grep_limits =
         GitCommandOptions { timeout_ms: 60_000, success_exit_codes: vec![1], ..limits.clone() };
     let mut args = args.into_iter().map(str::to_owned).collect::<Vec<_>>();
+    // Git folds non-ASCII case only under a UTF-8 locale; the matcher always
+    // folds Unicode, so pin one instead of inheriting the caller's `LC_ALL`.
+    grep_limits.env.push(("LC_ALL".into(), "C.UTF-8".into()));
     let exclusions = directory_exclusion_pathspecs(options);
     if !exclusions.is_empty() {
         for variable in [
