@@ -37,10 +37,15 @@ pub fn is_copilot_folder_trusted(config_path: String, folder: String) -> bool {
 /// Add `folder` to `trusted_folders` unless it is listed. Throws when the
 /// file cannot be written.
 #[napi]
-pub fn ensure_copilot_folder_trusted(config_path: String, folder: String) -> napi::Result<CopilotFolderTrust> {
+pub fn ensure_copilot_folder_trusted(
+    config_path: String,
+    folder: String,
+) -> napi::Result<CopilotFolderTrust> {
     match trusted_folders::ensure_trusted(Path::new(&config_path), cfg!(windows), &folder) {
         Ok(Trust::Added(folder)) => Ok(CopilotFolderTrust { folder, added: true }),
         Ok(Trust::AlreadyTrusted(folder)) => Ok(CopilotFolderTrust { folder, added: false }),
-        Err(error) => Err(napi::Error::from_reason(format!("Cannot update {config_path}: {error}"))),
+        Err(error) => {
+            Err(napi::Error::from_reason(format!("Cannot update {config_path}: {error}")))
+        }
     }
 }
