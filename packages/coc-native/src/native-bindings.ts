@@ -1405,6 +1405,16 @@ export interface AgentProvidersQuotaResponse {
   lastUpdated: string | null
 }
 
+/** Usage of a set of chats, each priced on its own model. */
+export declare function aggregateChatUsage(recordsIn: Array<UsageRecordInput>): ChatUsageTotals
+
+/**
+ * Usage per day and model for processes started in the last `days` (all
+ * when undefined), days in `timeZone` (UTC when absent or unknown). Throws
+ * `Invalid time value` for an unparsable start time.
+ */
+export declare function aggregateTokenUsageStats(recordsIn: Array<UsageRecordInput>, days: number | undefined | null, timeZone: string | undefined | null, nowMs: number): UsageStatsTotals
+
 export interface AnchorContext {
   contextBefore: string
   contextAfter: string
@@ -1691,6 +1701,22 @@ export interface ChatTitleSource {
   customTitle?: string | null
   title?: string | null
   promptPreview?: string | null
+}
+
+/** One chat's usage, priced on its model. */
+export interface ChatUsage {
+  id: string
+  model: string
+  usage: TokenUsage
+}
+
+/** A set of chats' usage. */
+export interface ChatUsageTotals {
+  total: TokenUsage
+  /** First-seen order. */
+  byModel: Array<ModelUsage>
+  /** Most tokens first. */
+  chats: Array<ChatUsage>
 }
 
 export interface Checklist {
@@ -2220,6 +2246,12 @@ export declare function composeGitWorkingTreePatch(outputs: Array<string>, maxLi
 
 export declare function composeRefreshScope(originalScope?: string | undefined | null): string
 
+/**
+ * Each assistant turn priced at the model active for it (the last one a
+ * user turn named, else `defaultModel`); undefined when no turn has usage.
+ */
+export declare function computeConversationCostEstimate(turns: Array<CostTurnInput>, defaultModel?: string | undefined | null): ConversationCostEstimate | null
+
 /** Reconnect delay for attempt `index`, jittered ±20% by `random` in `[0, 1)`. */
 export declare function computeDevTunnelBackoffMs(index: number, random: number): number
 
@@ -2230,6 +2262,18 @@ export declare function computeRemoteHash(raw: string): string
  * `returned` rows and says whether more follow; empty when paging ends.
  */
 export declare function continuePage(offset: number, returned: number, hasMore: boolean): string
+
+/** A conversation's cost. */
+export interface ConversationCostEstimate {
+  actualUsdCost?: number
+  estimatedUsdCost: number
+  displayedUsdCost?: number
+  displayedUsdCostSource?: AgentCostSource
+  costBreakdown: TokenCostBreakdown
+  pricingSource?: string
+  unpricedTurnCount: number
+  pricingUnavailable: boolean
+}
 
 /** `reply`, `tools-only` (success with an empty reply) or `no-response`. */
 export declare function copilotAnswerOutcome(responseIsEmpty: boolean, turnCount: number): 'reply' | 'tools-only' | 'no-response'
@@ -2364,6 +2408,24 @@ export interface CopilotSessionPlan {
   loadMcp: boolean
 }
 
+/** What `usage` costs at a model's Copilot rates. */
+export interface CopilotTokenCostBreakdown {
+  inputUsd: number
+  cachedInputUsd: number
+  cacheWriteUsd: number
+  outputUsd: number
+  totalUsd: number
+  pricingSource: string
+}
+
+/** The token counts a cost needs. */
+export interface CopilotTokenCounts {
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  cacheWriteTokens: number
+}
+
 /**
  * One thing to do, in order. `kind` names it; the other fields are set as
  * each kind lists:
@@ -2394,6 +2456,14 @@ export interface CopilotTurnOutput {
 
 /** Whether the turn takes the streaming path. */
 export declare function copilotUsesStreaming(streaming: boolean, hasChunkCallback: boolean, timeoutMs: number): boolean
+
+/** One stored turn, as much as a cost needs. */
+export interface CostTurnInput {
+  role: string
+  /** The model a user turn asked for (strings only). */
+  model?: string
+  tokenUsage?: PartialTokenUsage
+}
 
 export declare function createAnchorData(content: string, startLine: number, endLine: number, startColumn: number, endColumn: number, options?: AnchorMatchConfig | undefined | null): BaseAnchorData
 
@@ -2627,6 +2697,12 @@ export interface EffectiveSkillsFolder {
  * file cannot be written.
  */
 export declare function ensureCopilotFolderTrusted(configPath: string, folder: string): CopilotFolderTrust
+
+/**
+ * Cost of `usage` on `modelId` at Copilot's published per-token rates, or
+ * undefined for a model without a price.
+ */
+export declare function estimateCopilotTokenCost(modelId: string, usage: CopilotTokenCounts): CopilotTokenCostBreakdown | null
 
 /**
  * Whether a file can go to Claude as a base64 image block (content first,
@@ -3771,6 +3847,12 @@ export declare function messagingHelpSegments(platformName?: string | undefined 
 /** The chat mode prefixes, in help order. */
 export declare function messagingModeSpecs(): Array<NativeMessagingModeSpec>
 
+/** Usage filed under one model. */
+export interface ModelUsage {
+  model: string
+  usage: TokenUsage
+}
+
 /**
  * Move `id` to the front of the full project order (a newly pinned project
  * lands on top of Pinned); added when absent. Proved in coc-api-core.
@@ -4247,6 +4329,9 @@ export declare function nextCronTimeMs(expr: string, afterMs: number, timeZone: 
  * none remains or the chat was cancelled. Proved in coc-api-core.
  */
 export declare function nextPendingToDrain(obsolete: Array<boolean>, cancelled: boolean): number | null
+
+/** The price-table id for a model name. */
+export declare function normalizeCopilotModelId(modelId: string): string
 
 /** A folder as the trusted list stores and compares it. */
 export declare function normalizeCopilotTrustedFolder(folder: string): string
@@ -5382,6 +5467,9 @@ export declare function stripJsoncComments(text: string): string
 /** The text after a leading `[global]` (any case) and whitespace, or `null`. */
 export declare function stripWhatsAppGlobalPrefix(text: string): string | null
 
+/** Usage records added up; a cost field is kept only when some record has it. */
+export declare function sumTokenUsage(usages: Array<PartialTokenUsage>): TokenUsage
+
 /** How many paths landed in each outcome. */
 export interface SyncMergeCounts {
   identical: number
@@ -5596,6 +5684,13 @@ export declare function trimTrailingPathSeparators(p: string): string
  */
 export declare function updateMaskVerdict(known: Array<boolean>): NativeMaskVerdict
 
+/** One day's totals; `byModel` in first-seen order. */
+export interface UsageDayTotals {
+  date: string
+  byModel: Array<ModelUsage>
+  dayTotal: TokenUsage
+}
+
 export interface UsageLimitRetryState {
   provider: string
   failedAt: string
@@ -5604,6 +5699,27 @@ export interface UsageLimitRetryState {
   resetSource: 'error' | 'quota' | 'backoff'
   attempt: number
   wakeupId: string
+}
+
+/** One process's stored usage. */
+export interface UsageRecordInput {
+  id: string
+  /** `startTime` as epoch ms (`NaN` when unparsable). */
+  startMs: number
+  /** `metadata.model` when a string. */
+  model?: string
+  /** `metadata.provider` when a string. */
+  provider?: string
+  usage: PartialTokenUsage
+}
+
+/** Admin usage stats. */
+export interface UsageStatsTotals {
+  /** Newest day first. */
+  entries: Array<UsageDayTotals>
+  models: Array<string>
+  /** The zone the days are in, when the request named a valid one. */
+  timeZone?: string
 }
 
 /**

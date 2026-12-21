@@ -626,3 +626,24 @@ export { ChannelTransport, type McpChannelRootPage } from './teams/channel-trans
 export { McpTransport } from './teams/mcp/transport-mcp';
 export type { TeamsBotOptions, BotStatus as TeamsBotStatus, TeamsAuthConfig, TeamsTransportMode } from './teams/types';
 export type { InboundMessage, SendOptions } from './connector-view';
+export {
+    aggregateChatUsage,
+    aggregateTokenUsageStats,
+    computeConversationCostEstimate,
+    estimateCopilotTokenCost,
+    loadNativeUsageCost,
+    normalizeCopilotModelId,
+    sumTokenUsage,
+} from './usage-cost';
+export type {
+    ChatTokenUsage,
+    ChatUsageAggregate,
+    ConversationCostBreakdown,
+    ConversationCostEstimate,
+    CopilotTokenCostBreakdown,
+    CostTurn,
+    NativeUsageCostAddon,
+    TokenUsageStatsEntry,
+    TokenUsageStatsResponse,
+    UsageProcess,
+} from './usage-cost';

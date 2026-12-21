@@ -29,7 +29,7 @@ pub enum AgentToolEventKind {
     ToolProgress,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(feature = "napi", napi_derive::napi(string_enum = "lowercase"))]
 pub enum AgentCostSource {
@@ -102,7 +102,7 @@ pub struct UserInputResponse {
     pub was_freeform: bool,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "napi", napi_derive::napi(object))]
 pub struct TokenCostBreakdown {
@@ -112,7 +112,7 @@ pub struct TokenCostBreakdown {
     pub output_usd: f64,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "napi", napi_derive::napi(object))]
 /// Aggregated token usage data from SDK events.
@@ -182,7 +182,7 @@ pub struct TokenUsage {
     pub conversation_tokens: Option<f64>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "napi", napi_derive::napi(object))]
 pub struct PartialTokenUsage {

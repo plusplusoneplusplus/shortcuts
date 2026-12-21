@@ -11,7 +11,8 @@ import {
     API_VERSION, GetServerResponseSchema, runBatchReads, ServerSchema, ServerService, servedMethods, TerminalSchema, VoiceSchema, type Terminal, type Voice,
     type DistributionSchema, type ListTokenUsageResponseSchema, type ListTurnPerformanceResponseSchema, type TokenUsageSchema,
 } from '@plusplusoneplusplus/coc-api';
-import type { TokenUsageStatsResponse, TurnPerformanceStatsResponse } from '@plusplusoneplusplus/forge';
+import type { TurnPerformanceStatsResponse } from '@plusplusoneplusplus/forge';
+import type { TokenUsageStatsResponse } from '@plusplusoneplusplus/coc-native';
 import { InvalidGroupByError, type StatsOps } from '../admin/stats-ops';
 import { getServerLogger } from '../logging/server-logger';
 import { trackWork } from '../logging/event-loop-watchdog';

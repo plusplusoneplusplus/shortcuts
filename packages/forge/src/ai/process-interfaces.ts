@@ -8,14 +8,13 @@
 
 import { AIBackendType } from './types';
 import type { TaskPriority } from '../queue/types';
-import type { TokenUsage, Attachment, ProviderCompactionEvent } from '@plusplusoneplusplus/coc-native';
+import type { TokenUsage, Attachment, ConversationCostEstimate, ProviderCompactionEvent } from '@plusplusoneplusplus/coc-native';
 import type { SupportedProvider } from './agent-contract';
 import type {
     CodeReviewProcessMetadata,
     DiscoveryProcessMetadata,
     CodeReviewGroupMetadata,
 } from './process-legacy-types';
-import type { ConversationCostEstimate } from './conversation-cost-estimate';
 
 // Re-export legacy types so consumers of process-interfaces.ts get them too.
 export type { CodeReviewProcessMetadata, DiscoveryProcessMetadata, CodeReviewGroupMetadata };
