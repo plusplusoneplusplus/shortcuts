@@ -8,7 +8,7 @@
  * Extracted from CLITaskExecutor to keep the bridge as a thin facade.
  */
 
-import { createHash } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -176,22 +176,60 @@ export async function resolveRepoGroupMemberSkillRoots(
 const CLAUDE_PLUGIN_SUFFIX = '-claude-plugin';
 const MAX_STAGED_SKILL_FOLDERS = 20;
 
+/** Link (Unix) or copy (Windows, where scanners skip junctions) into a path that does not exist yet. */
 async function linkOrCopy(target: string, link: string): Promise<void> {
     if (process.platform === 'win32') {
-        // Junctions are not reported as directories by Dirent, so scanners may skip them.
-        await fs.promises.rm(link, { recursive: true, force: true });
         await fs.promises.cp(target, link, { recursive: true });
         return;
     }
-    const existing = await fs.promises.readlink(link).catch(() => undefined);
-    if (existing === target) return;
-    if (existing !== undefined) await fs.promises.rm(link, { force: true });
     await fs.promises.symlink(target, link, 'dir');
+}
+
+/** Content hash of skill folders; copies on Windows do not follow later edits, so the staged key must. */
+async function hashSkillFolders(targets: readonly string[]): Promise<string> {
+    const hash = createHash('sha256');
+    const walk = async (dir: string, relative: string): Promise<void> => {
+        const entries = (await fs.promises.readdir(dir, { withFileTypes: true }))
+            .sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
+        for (const entry of entries) {
+            const full = path.join(dir, entry.name);
+            const rel = `${relative}/${entry.name}`;
+            if ((await fs.promises.stat(full)).isDirectory()) {
+                hash.update(`d:${rel}\0`);
+                await walk(full, rel);
+            } else {
+                hash.update(`f:${rel}\0`).update(await fs.promises.readFile(full)).update('\0');
+            }
+        }
+    };
+    for (const target of targets) await walk(target, target);
+    return hash.digest('hex');
+}
+
+/**
+ * Publish `build`'s result at `finalPath` unless it already exists. Built in a
+ * temp sibling and renamed in, so a folder other turns may be reading is never
+ * edited; losing the rename race means using the winner's identical folder.
+ */
+async function publishOnce(finalPath: string, build: (tempPath: string) => Promise<void>): Promise<void> {
+    if (fs.existsSync(finalPath)) return;
+    const tempPath = `${finalPath}.tmp-${process.pid}-${randomBytes(4).toString('hex')}`;
+    try {
+        await build(tempPath);
+        try {
+            await fs.promises.rename(tempPath, finalPath);
+        } catch (error) {
+            if (!fs.existsSync(finalPath)) throw error;
+        }
+    } finally {
+        await fs.promises.rm(tempPath, { recursive: true, force: true });
+    }
 }
 
 /**
  * Stage the winning skill of each name as one folder (a link per skill), keyed
- * by a hash of the winners so equal resolutions share it. Providers read it
+ * by a hash of the winners so equal resolutions share it. A published folder is
+ * never edited in place: concurrent turns with the same resolution reuse it. Providers read it
  * through the skill channel they support: Copilot as a skill directory, Codex
  * as an extra skill root, Claude as a plugin made from the project and Global
  * winners (enabled plugins already reach Claude natively). Staging also runs
@@ -209,42 +247,48 @@ async function stageEffectiveSkills(
         layer: winner.layer,
         target: path.dirname(winner.skillFilePath),
     }));
+    const contentKey = process.platform === 'win32' ? await hashSkillFolders(entries.map(entry => entry.target)) : '';
     const hash = createHash('sha256')
-        .update(JSON.stringify([entries.map(entry => [entry.name, entry.layer, entry.target]), shadowedPluginSkills]))
+        .update(JSON.stringify([entries.map(entry => [entry.name, entry.layer, entry.target]), shadowedPluginSkills, contentKey]))
         .digest('hex')
         .slice(0, 16);
     const root = path.join(dataDir, 'skills-effective');
     const stagedDir = path.join(root, hash);
     const claudeDir = path.join(root, `${hash}${CLAUDE_PLUGIN_SUFFIX}`);
     try {
-        await fs.promises.mkdir(stagedDir, { recursive: true });
-        for (const { name, target } of entries) {
-            await linkOrCopy(target, path.join(stagedDir, name));
-        }
-
+        await fs.promises.mkdir(root, { recursive: true });
         const claudeEntries = entries.filter(entry => entry.layer !== 'plugin');
         if (claudeEntries.length > 0) {
-            await fs.promises.mkdir(path.join(claudeDir, '.claude-plugin'), { recursive: true });
-            await fs.promises.mkdir(path.join(claudeDir, 'skills'), { recursive: true });
-            await fs.promises.writeFile(
-                path.join(claudeDir, '.claude-plugin', 'plugin.json'),
-                JSON.stringify({ name: 'coc-skills', description: 'Project and Global skills selected by CoC', version: '1.0.0' }),
-            );
-            for (const { name, target } of claudeEntries) {
-                await linkOrCopy(target, path.join(claudeDir, 'skills', name));
-            }
+            await publishOnce(claudeDir, async temp => {
+                await fs.promises.mkdir(path.join(temp, '.claude-plugin'), { recursive: true });
+                await fs.promises.mkdir(path.join(temp, 'skills'), { recursive: true });
+                await fs.promises.writeFile(
+                    path.join(temp, '.claude-plugin', 'plugin.json'),
+                    JSON.stringify({ name: 'coc-skills', description: 'Project and Global skills selected by CoC', version: '1.0.0' }),
+                );
+                for (const { name, target } of claudeEntries) {
+                    await linkOrCopy(target, path.join(temp, 'skills', name));
+                }
+            });
         }
-        await fs.promises.writeFile(
-            path.join(stagedDir, EFFECTIVE_SKILLS_MARKER),
-            JSON.stringify({
-                version: 1,
-                ...(claudeEntries.length > 0 ? { claudePlugin: claudeDir } : {}),
-                ...(shadowedPluginSkills.length > 0 ? { shadowedPluginSkills } : {}),
-            }),
-        );
+        // The marker is written last, inside the temp folder, so a published folder is complete.
+        await publishOnce(stagedDir, async temp => {
+            await fs.promises.mkdir(temp, { recursive: true });
+            for (const { name, target } of entries) {
+                await linkOrCopy(target, path.join(temp, name));
+            }
+            await fs.promises.writeFile(
+                path.join(temp, EFFECTIVE_SKILLS_MARKER),
+                JSON.stringify({
+                    version: 1,
+                    ...(claudeEntries.length > 0 ? { claudePlugin: claudeDir } : {}),
+                    ...(shadowedPluginSkills.length > 0 ? { shadowedPluginSkills } : {}),
+                }),
+            );
+        });
 
         const now = new Date();
-        await fs.promises.utimes(stagedDir, now, now);
+        await fs.promises.utimes(stagedDir, now, now).catch(() => undefined);
         await pruneStagedSkills(root, hash);
         return stagedDir;
     } catch (error) {
@@ -503,7 +547,7 @@ export async function resolveSkillConfig(
         // (which would also hide a collision's winner), and Claude and Codex
         // ignore it. So every provider gets a folder of only the enabled winners.
         if (candidates.length > 0) {
-            const staged = await stageEffectiveSkills(dataDir ?? path.join(homedir, '.coc'), winners, shadowedPluginSkills);
+            const staged = await stageEffectiveSkills(dataDir ?? process.env.COC_DATA_DIR ?? path.join(homedir, '.coc'), winners, shadowedPluginSkills);
             return { skillDirectories: [staged], disabledSkills };
         }
 

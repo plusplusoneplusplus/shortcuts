@@ -185,6 +185,40 @@ describe('resolveSkillConfig', () => {
         })).rejects.toThrow(/refusing to fall back/);
     });
 
+    it('stages concurrent equal resolutions into one folder without errors', async () => {
+        const dataDir = path.join(tmpDir, 'data');
+        const repoDir = path.join(tmpDir, 'repo');
+        for (const name of ['review', 'format']) {
+            fs.mkdirSync(path.join(repoDir, '.github', 'skills', name, 'references'), { recursive: true });
+            fs.writeFileSync(path.join(repoDir, '.github', 'skills', name, 'SKILL.md'), `# ${name}\n`);
+            fs.writeFileSync(path.join(repoDir, '.github', 'skills', name, 'references', 'a.md'), name);
+        }
+        const run = () => resolveSkillConfig(store, dataDir, undefined, repoDir, { autoDetectDefaultFolders: false, unifiedSkills: true });
+
+        const results = await Promise.all(Array.from({ length: 8 }, run));
+
+        const folders = new Set(results.map(result => result.skillDirectories![0]));
+        expect(folders.size).toBe(1);
+        const staged = [...folders][0];
+        expect(fs.readFileSync(path.join(staged, 'review', 'SKILL.md'), 'utf8')).toBe('# review\n');
+        expect(fs.existsSync(path.join(staged, '.coc-effective-skills.json'))).toBe(true);
+        expect(fs.readdirSync(path.join(dataDir, 'skills-effective')).filter(n => n.includes('.tmp-'))).toEqual([]);
+    });
+
+    it('reuses a published staged folder as is', async () => {
+        const dataDir = path.join(tmpDir, 'data');
+        const repoDir = path.join(tmpDir, 'repo');
+        fs.mkdirSync(path.join(repoDir, '.github', 'skills', 'review'), { recursive: true });
+        fs.writeFileSync(path.join(repoDir, '.github', 'skills', 'review', 'SKILL.md'), '# review\n');
+        const run = () => resolveSkillConfig(store, dataDir, undefined, repoDir, { autoDetectDefaultFolders: false, unifiedSkills: true });
+
+        const first = (await run()).skillDirectories![0];
+        const marker = path.join(first, '.coc-effective-skills.json');
+        const before = fs.statSync(marker).mtimeMs;
+        expect((await run()).skillDirectories![0]).toBe(first);
+        expect(fs.statSync(marker).mtimeMs).toBe(before);
+    });
+
     it('includes bundled skills path as lowest-priority directory', async () => {
         const repoDir = path.join(tmpDir, 'repo');
         const repoSkillsDir = path.join(repoDir, '.github', 'skills');
