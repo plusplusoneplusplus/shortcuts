@@ -19,7 +19,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { BranchService, parsePorcelainV2BranchStatus } from '../../src/git/branch-service';
+import { BranchService, parsePorcelainV2BranchStatus } from '../../src/branch-service';
 
 const repos: string[] = [];
 

@@ -74,6 +74,14 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
         ...actual,
         execGit: (...args: any[]) => mockForgeExecGit(...args),
         execGitAsync: (...args: any[]) => Promise.resolve(mockForgeExecGit(...args)),
+        detectRemoteUrl: vi.fn(async () => undefined),
+    };
+});
+
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    return {
+        ...actual,
         BranchService: vi.fn().mockImplementation(function () { return ({
             getLocalBranchesPaginated: mockGetLocalBranchesPaginated,
             getRemoteBranchesPaginated: mockGetRemoteBranchesPaginated,
@@ -100,7 +108,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
             rewordCommit: mockRewordCommit,
             pushUpTo: mockPushUpTo,
         }); }),
-        detectRemoteUrl: vi.fn(async () => undefined),
     };
 });
 

@@ -46,6 +46,13 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
             getCurrentBranch = vi.fn().mockResolvedValue('main');
             resolveBaseRef = vi.fn().mockReturnValue({ baseRef: 'origin/main', baseMode: 'default-branch' });
         },
+    };
+});
+
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    return {
+        ...actual,
         BranchService: vi.fn().mockImplementation(function () { return ({
             getBranchStatus: vi.fn(async (...args: any[]) => mockGetBranchStatus(...args)),
             hasUncommittedChanges: vi.fn().mockReturnValue(false),

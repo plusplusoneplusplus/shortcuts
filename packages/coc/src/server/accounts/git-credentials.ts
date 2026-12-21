@@ -10,10 +10,11 @@
  * own Git credentials.
  */
 
+import { getGitNetworkEnvProvider, setGitNetworkEnvProvider, type GitNetworkEnvProvider } from '@plusplusoneplusplus/coc-native';
 import * as path from 'path';
 import type { AccountContext } from '@plusplusoneplusplus/coc-native';
 import { parseAccountRemote, resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-native';
-import { execGitAsync, getGitNetworkEnvProvider, setGitNetworkEnvProvider, type GitNetworkEnvProvider, type ProcessStore } from '@plusplusoneplusplus/forge';
+import { execGitAsync, type ProcessStore } from '@plusplusoneplusplus/forge';
 import { getAccountsService } from './accounts-service';
 import { isRepoGroupWorkspaceId, readRepoGroup } from '../workspaces/repo-group-workspace';
 

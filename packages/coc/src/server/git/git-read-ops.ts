@@ -9,11 +9,17 @@
  * native capability); a few reads answer empty instead, like the routes did.
  */
 
+import { BranchService } from '@plusplusoneplusplus/coc-native';
 import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 import type { NativeGitLogCommit } from '@plusplusoneplusplus/coc-native';
 import {
-    BranchService, GitRangeService, WorkingTreeService,
-    loadCommitFiles, loadCommitShowPatch, loadGitHistory, loadRangePatch, loadWorkingTreePatch,
+    GitRangeService,
+    WorkingTreeService,
+    loadCommitFiles,
+    loadCommitShowPatch,
+    loadGitHistory,
+    loadRangePatch,
+    loadWorkingTreePatch,
 } from '@plusplusoneplusplus/forge';
 import type { GitRangeBaseMode, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { DIFF_LINE_LIMIT } from '../routes/api-shared';

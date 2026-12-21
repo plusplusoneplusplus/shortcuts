@@ -4,13 +4,17 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
-import { ensureGitSafeDirectoryAsync } from '../../src/git/safe-directory';
+import { ensureGitSafeDirectoryAsync } from '@plusplusoneplusplus/coc-native';
 import {
     loadCommitPatch, loadCommitShowPatch, loadComparisonPatch, loadPendingPatch, loadRangePatch,
     loadWorkingTreePatch, type LocalPatchOptions,
 } from '../../src/diff/local-patch';
 
-vi.mock('../../src/git/safe-directory', () => ({ ensureGitSafeDirectoryAsync: vi.fn() }));
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    ensureGitSafeDirectoryAsync: vi.fn(),
+}));
+
 
 const roots: string[] = [];
 afterEach(() => {

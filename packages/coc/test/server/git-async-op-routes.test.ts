@@ -35,6 +35,14 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
+        detectRemoteUrl: vi.fn(async () => undefined),
+    };
+});
+
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    return {
+        ...actual,
         BranchService: vi.fn().mockImplementation(function () { return ({
             rebaseContinue: mockRebaseContinue,
             mergeContinue: mockMergeContinue,
@@ -44,7 +52,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
             getBranchStatus: vi.fn(async () => null),
             hasUncommittedChanges: vi.fn(async () => false),
         }); }),
-        detectRemoteUrl: vi.fn(async () => undefined),
     };
 });
 
