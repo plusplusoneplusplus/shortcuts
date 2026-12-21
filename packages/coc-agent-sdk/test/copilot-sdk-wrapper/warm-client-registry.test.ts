@@ -802,3 +802,68 @@ describe('WarmClientRegistry — pinned keys', () => {
         expect(handle.stop).toHaveBeenCalledTimes(1);
     });
 });
+
+describe('WarmClientRegistry — native bookkeeping edges', () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('rolls back an acquire whose factory throws synchronously', async () => {
+        const registry = new WarmClientRegistry({ ttlMs: TTL });
+        await expect(registry.acquire(KEY, () => { throw new Error('boom'); })).rejects.toThrow('boom');
+        expect(registry.has(KEY)).toBe(false);
+        expect(registry.isActive(KEY)).toBe(false);
+        // The next acquire cold-starts normally.
+        const handle = makeHandle();
+        const { warmHit } = await registry.acquire(KEY, () => Promise.resolve(handle));
+        expect(warmHit).toBe(false);
+    });
+
+    it('treats a prewarm factory that throws synchronously as a failed prewarm', async () => {
+        const statuses: WarmStatus[] = [];
+        const registry = new WarmClientRegistry({ ttlMs: TTL, onStateChange: (_key, status) => statuses.push(status) });
+        await registry.prewarm(KEY, () => { throw new Error('boom'); });
+        expect(registry.has(KEY)).toBe(false);
+        expect(statuses).toEqual(['warming', 'cold']);
+    });
+
+    it('expires several parked keys at their own deadlines with one timer', async () => {
+        const registry = new WarmClientRegistry({ ttlMs: TTL });
+        const keyB = makeWarmKey('copilot', 'process-b');
+        const a = makeHandle();
+        const b = makeHandle();
+        await registry.acquire(KEY, () => Promise.resolve(a));
+        await registry.release(KEY, { keep: true });
+        await vi.advanceTimersByTimeAsync(1000);
+        await registry.acquire(keyB, () => Promise.resolve(b));
+        await registry.release(keyB, { keep: true });
+        expect(vi.getTimerCount()).toBe(1);
+
+        await vi.advanceTimersByTimeAsync(TTL - 1000);
+        expect(registry.has(KEY)).toBe(false);
+        expect(a.stop).toHaveBeenCalledTimes(1);
+        expect(registry.isWarm(keyB)).toBe(true);
+
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(registry.has(keyB)).toBe(false);
+        expect(b.stop).toHaveBeenCalledTimes(1);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('stops a cold-started client whose key was evicted mid-start, once', async () => {
+        const registry = new WarmClientRegistry({ ttlMs: TTL });
+        const started = makeDeferred<WarmClientHandle>();
+        const handle = makeHandle();
+        const turn = registry.acquire(KEY, () => started.promise);
+        const evicted = registry.evict(KEY);
+        started.resolve(handle);
+        const { warmHit } = await turn;
+        await evicted;
+        expect(warmHit).toBe(false);
+        expect(handle.stop).toHaveBeenCalledTimes(1);
+        expect(registry.has(KEY)).toBe(false);
+        // The turn's release finds nothing to park.
+        await registry.release(KEY, { keep: true });
+        expect(registry.has(KEY)).toBe(false);
+        expect(handle.stop).toHaveBeenCalledTimes(1);
+    });
+});
