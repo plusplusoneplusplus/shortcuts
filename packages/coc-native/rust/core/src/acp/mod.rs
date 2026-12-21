@@ -20,11 +20,14 @@
 //! - [`client`]: one cold turn on a fresh agent process ([`AcpTurn`]) and
 //!   the availability probe.
 //!
-//! The usage the agent records outside ACP (Freehand's session files), the
-//! idle and wall-clock timers and CoC's tool bridge stay in TypeScript.
+//! - [`freehand`]: the usage and compactions Freehand records outside ACP,
+//!   read from its session journal.
+//!
+//! The idle and wall-clock timers and CoC's tool bridge stay in TypeScript.
 
 pub mod client;
 pub mod connection;
+pub mod freehand;
 pub mod session;
 pub mod turn;
 pub mod wire;

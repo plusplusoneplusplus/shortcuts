@@ -50,6 +50,8 @@ export * from './pull-requests';
 // Auth (Microsoft, Claude, GitHub), Teams and WhatsApp: from the SDK repos.
 export * from './sdks';
 export { AcpTurn, definedEnv, loadNativeAcp, nativeAcpStatus, probeAcpAgent } from './acp';
+export { loadNativeFreehandJournal, openFreehandJournal, parseFreehandJournalCompactionText, parseFreehandJournalText } from './acp-freehand';
+export type { FreehandJournal, FreehandJournalCompaction, FreehandJournalUsage, NativeFreehandJournalAddon } from './acp-freehand';
 export type {
     AcpAgentLaunch,
     AcpAttachment,
