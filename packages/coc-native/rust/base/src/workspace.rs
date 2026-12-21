@@ -648,32 +648,98 @@ fn win32_normalize(p: &str) -> String {
 }
 
 fn win32_resolve(base: &str, segments: &[&str]) -> String {
-    let mut resolved = String::new();
-    for part in std::iter::once(base).chain(segments.iter().copied()).rev() {
+    let cwd = std::env::current_dir().map(|c| c.display().to_string()).unwrap_or_default();
+    win32_resolve_in(&cwd, base, segments)
+}
+
+/// Node's `path.win32.resolve(base, ...segments)` with `cwd` as the working
+/// directory. Parts are read right to left: the first absolute one fixes the
+/// tail, and only a device (`C:`, `\\server\share`) is taken from parts
+/// further left, so `resolve('\a', '\b')` is `<cwd drive>\b`, not `\a\b`.
+pub(crate) fn win32_resolve_in(cwd: &str, base: &str, segments: &[&str]) -> String {
+    let parts: Vec<&str> = std::iter::once(base).chain(segments.iter().copied()).collect();
+    let mut device = String::new();
+    let mut tail = String::new();
+    let mut absolute = false;
+    let mut index = parts.len();
+    let mut used_cwd = false;
+    loop {
+        let fallback: String;
+        let part: &str = if index > 0 {
+            index -= 1;
+            parts[index]
+        } else if !used_cwd {
+            used_cwd = true;
+            // Node falls back to the working directory, or to the root of a
+            // drive named on the right that the working directory is not on.
+            let on_device = cwd.get(..device.len()).is_some_and(|d| d.eq_ignore_ascii_case(&device));
+            fallback = if device.is_empty() || on_device { cwd.to_owned() } else { format!("{device}\\") };
+            &fallback
+        } else {
+            break;
+        };
         if part.is_empty() {
             continue;
         }
-        resolved =
-            if resolved.is_empty() { part.to_owned() } else { format!("{part}\\{resolved}") };
-        let (root, _) = win32_split_root(part);
-        if root.ends_with('\\') && root != "\\" {
+        let (root, rest) = win32_split_root(part);
+        let part_device = root.trim_end_matches('\\');
+        if !part_device.is_empty() {
+            if device.is_empty() {
+                device = part_device.to_owned();
+            } else if !part_device.eq_ignore_ascii_case(&device) {
+                continue;
+            }
+        }
+        if !absolute {
+            tail = if tail.is_empty() { rest.to_owned() } else { format!("{rest}\\{tail}") };
+            absolute = root.ends_with('\\');
+        }
+        if absolute && !device.is_empty() {
             break;
         }
     }
-    let root = win32_split_root(&resolved).0;
-    if root == "\\" {
-        // Rooted without a device (`\x`): Node takes the working directory's.
-        let cwd = std::env::current_dir().map(|c| c.display().to_string()).unwrap_or_default();
-        let device = win32_split_root(&cwd).0;
-        resolved = format!("{}{resolved}", device.trim_end_matches('\\'));
-    } else if !root.ends_with('\\') {
-        let cwd = std::env::current_dir().map(|c| c.display().to_string()).unwrap_or_default();
-        resolved = format!("{cwd}\\{resolved}");
-    }
-    let normalized = win32_normalize(&resolved);
-    let (root, tail) = win32_split_root(&normalized);
-    if tail.is_empty() {
+    let joined = if absolute { format!("{device}\\{tail}") } else { format!("{device}{tail}") };
+    let normalized = win32_normalize(&joined);
+    let (root, rest) = win32_split_root(&normalized);
+    if rest.is_empty() {
         return normalized;
     }
-    format!("{root}{}", tail.trim_end_matches('\\'))
+    format!("{root}{}", rest.trim_end_matches('\\'))
+}
+
+#[cfg(test)]
+mod win32_resolve_tests {
+    use super::win32_resolve_in;
+
+    const CWD: &str = r"D:\work";
+
+    #[test]
+    fn a_rooted_part_drops_the_parts_to_its_left_and_takes_the_cwd_drive() {
+        assert_eq!(win32_resolve_in(CWD, r"\group", &[r"\writable"]), r"D:\writable");
+        assert_eq!(win32_resolve_in(CWD, "/group", &["/writable"]), r"D:\writable");
+        assert_eq!(win32_resolve_in(CWD, r"\extra\dir", &[]), r"D:\extra\dir");
+    }
+
+    #[test]
+    fn relative_parts_join_onto_the_nearest_absolute_one() {
+        assert_eq!(win32_resolve_in(CWD, r"\group", &["writable"]), r"D:\group\writable");
+        assert_eq!(win32_resolve_in(CWD, r"C:\a", &[r"b\..\c"]), r"C:\a\c");
+        assert_eq!(win32_resolve_in(CWD, "x", &[]), r"D:\work\x");
+        assert_eq!(win32_resolve_in(CWD, "", &[]), r"D:\work");
+    }
+
+    #[test]
+    fn devices_and_unc_roots_resolve_as_given() {
+        assert_eq!(win32_resolve_in(CWD, r"C:\a", &[r"E:\b"]), r"E:\b");
+        assert_eq!(win32_resolve_in(CWD, r"C:\a", &[r"\b"]), r"C:\b");
+        assert_eq!(win32_resolve_in(CWD, r"\\srv\share\x", &[r"..\y"]), r"\\srv\share\y");
+        assert_eq!(win32_resolve_in(CWD, r"C:\a\", &[]), r"C:\a");
+        assert_eq!(win32_resolve_in(CWD, r"C:\", &[]), r"C:\");
+    }
+
+    #[test]
+    fn a_drive_relative_part_uses_the_cwd_only_on_the_same_drive() {
+        assert_eq!(win32_resolve_in(CWD, "d:x", &[]), r"d:\work\x");
+        assert_eq!(win32_resolve_in(CWD, "C:x", &[]), r"C:\x");
+    }
 }
