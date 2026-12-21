@@ -72,6 +72,9 @@ function normalize(value: any, loose: boolean, key?: string): any {
             if (loose && cut >= 0) text = text.slice(0, cut + ' failed: '.length);
         }
         if (key === 'lastCommitDate') text = '<date>';
+        // Newer git prints a UTC `%aI` as `Z` instead of `+00:00`; both
+        // implementations pass git's text through.
+        if (key === 'authorDate') text = text.replace(/\+00:00$/, 'Z');
         if (key === 'patch') text = text.replace(/\n-- \n[^\n]*\n+(?=From |$)/g, '\n-- \n<version>\n');
         return text;
     }

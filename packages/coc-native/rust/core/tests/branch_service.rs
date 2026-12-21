@@ -104,6 +104,11 @@ fn normalize(value: &Json, roots: &Roots, key: &str, loose: bool) -> Json {
             if key == "lastCommitDate" {
                 text = "<date>".into();
             }
+            // Newer git prints a UTC `%aI` as `Z` instead of `+00:00`; both
+            // implementations pass git's text through.
+            if key == "authorDate" && text.ends_with("+00:00") {
+                text = format!("{}Z", &text[..text.len() - "+00:00".len()]);
+            }
             if key == "patch" {
                 let signature = regex::Regex::new(r"\n-- \n[^\n]*\n+(From |$)").unwrap();
                 text = signature.replace_all(&text, "\n-- \n<version>\n${1}").into_owned();
