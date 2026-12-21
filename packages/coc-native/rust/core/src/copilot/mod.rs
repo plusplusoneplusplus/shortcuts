@@ -1,7 +1,13 @@
 //! GitHub Copilot CLI sessions (`copilot --headless --stdio`).
 //!
+//! - [`connection`]: the CLI child process and its framed JSON-RPC.
 //! - [`turn`]: what one run's `session.event` stream means to CoC, sans IO.
 
+pub mod connection;
 pub mod turn;
+
+pub use connection::{
+    CopilotCallError, CopilotConnection, CopilotEvent, CopilotSpawnOptions, HEADLESS_ARGS,
+};
 
 pub use turn::{CopilotTurn, CopilotTurnAction, CopilotTurnResult, TurnState};

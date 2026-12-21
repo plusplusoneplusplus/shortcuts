@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
-use super::wire::{self, Framing, LineSplitter, ReadlineSplitter};
+use super::wire::{self, ContentLengthSplitter, Framing, LineSplitter, ReadlineSplitter};
 use crate::child_process::{self, exit_code_and_signal, Supervised};
 use crate::pty::Utf8StreamDecoder;
 
@@ -146,6 +146,7 @@ struct State {
     next_id: u32,
     pending: HashSet<u32>,
     writer: Option<Sender<Vec<u8>>>,
+    framing: Framing,
 }
 
 struct Inner<P: Protocol> {
@@ -255,6 +256,7 @@ impl<P: Protocol> Connection<P> {
                 next_id: 1,
                 pending: HashSet::new(),
                 writer: Some(writer),
+                framing: P::FRAMING,
             }),
             callback: Mutex::new(Some(Box::new(on_events))),
             stderr: Mutex::new(String::new()),
@@ -289,6 +291,12 @@ impl<P: Protocol> Connection<P> {
                                 inner.on_lines(splitter.push(&chunk[..read]));
                             }
                             inner.on_lines(splitter.finish());
+                        }
+                        Framing::ContentLength => {
+                            let mut splitter = ContentLengthSplitter::new();
+                            while let Ok(read @ 1..) = stdout.read(&mut chunk) {
+                                inner.on_lines(splitter.push(&chunk[..read]));
+                            }
                         }
                     }
                     let _ = done.send(());
@@ -405,7 +413,7 @@ fn checked(json: Option<&str>) -> Result<Option<&str>, CallError> {
 fn send(state: &State, line: String) {
     if state.closed.is_none() {
         if let Some(writer) = &state.writer {
-            let _ = writer.send(line.into_bytes());
+            let _ = writer.send(state.framing.frame(line));
         }
     }
 }

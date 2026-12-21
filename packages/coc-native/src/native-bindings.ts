@@ -311,6 +311,36 @@ export declare class NativeCodexClient {
   close(): void
 }
 
+/** A live CLI child. Dropping it (or `dispose`) kills the whole process tree. */
+export declare class NativeCopilotCli {
+  /**
+   * Start the CLI. Events arrive in batches through `onEvents`, which is
+   * held until `closed`. Throws when the program can't start.
+   */
+  constructor(launch: CopilotCliLaunch, onEvents: (arg: Array<CopilotCliEvent>) => void)
+  /** The child's process id. */
+  get pid(): number
+  /** Why the connection closed, once it has. */
+  get closedReason(): string | null
+  /**
+   * Send a request (`params` as JSON text); its `response` event carries
+   * the returned id. Throws when closed or `params` isn't JSON.
+   */
+  request(method: string, params?: string | undefined | null): number
+  /** Send a notification. */
+  notify(method: string, params?: string | undefined | null): void
+  /** Answer a CLI `request` with `result` (JSON text). */
+  respond(requestId: string, result: string): void
+  /** Answer a CLI `request` with an error. */
+  respondError(requestId: string, code: number, message: string): void
+  /**
+   * Kill the CLI now. No event follows: the connection is closed with
+   * `Copilot CLI connection closed` and requests still waiting are the
+   * caller's to fail.
+   */
+  dispose(): void
+}
+
 /** A direct Copilot HTTP client with its catalog cache. */
 export declare class NativeCopilotHttp {
   /**
@@ -1662,6 +1692,40 @@ export declare function computeRemoteHash(raw: string): string
  * `returned` rows and says whether more follow; empty when paging ends.
  */
 export declare function continuePage(offset: number, returned: number, hasMore: boolean): string
+
+/**
+ * One thing the CLI did, in order. `kind` names it:
+ * - `notification`: `method`, `params` (JSON text).
+ * - `request`: `requestId` (the JSON text to answer with), `method`,
+ *   `params`; answer with `respond` or `respondError`.
+ * - `response`: `id` (from `request`), then `result` (JSON text) or
+ *   `errorCode`, `errorMessage`, `errorData?` (JSON text).
+ * - `closed`: `reason`; it comes last, once, and fails every request still
+ *   waiting.
+ */
+export interface CopilotCliEvent {
+  kind: 'notification' | 'request' | 'response' | 'closed'
+  method?: string
+  params?: string
+  requestId?: string
+  id?: number
+  result?: string
+  errorCode?: number
+  errorMessage?: string
+  errorData?: string
+  reason?: string
+}
+
+/**
+ * How to start the CLI. `args` come before `--headless --no-auto-update
+ * --stdio`; `env` is the whole environment (omitted: this process's).
+ */
+export interface CopilotCliLaunch {
+  command: string
+  args: Array<string>
+  cwd?: string
+  env?: Record<string, string>
+}
 
 /** The built-in model bindings, as JSON. */
 export declare function copilotHttpDefaultBindings(): string

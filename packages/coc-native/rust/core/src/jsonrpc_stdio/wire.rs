@@ -25,6 +25,27 @@ pub enum Framing {
     /// a terminator ([`ReadlineSplitter`]). Empty lines are dropped, as
     /// `JSON.parse('')` throws.
     Readline,
+    /// LSP-style `Content-Length: <n>\r\n\r\n<body>` frames, both ways
+    /// (`vscode-jsonrpc`'s stream reader and writer): header names are
+    /// case-insensitive, other headers are ignored, a frame without a valid
+    /// length is skipped up to its blank line ([`ContentLengthSplitter`]).
+    ContentLength,
+}
+
+impl Framing {
+    /// Frame one outbound message (`text` as [`request_line`] and friends
+    /// build it, newline-terminated).
+    pub fn frame(self, text: String) -> Vec<u8> {
+        match self {
+            Framing::Trimmed | Framing::Readline => text.into_bytes(),
+            Framing::ContentLength => {
+                let body = text.strip_suffix('\n').unwrap_or(&text);
+                let mut frame = format!("Content-Length: {}\r\n\r\n", body.len()).into_bytes();
+                frame.extend_from_slice(body.as_bytes());
+                frame
+            }
+        }
+    }
 }
 
 /// Splits a byte stream into trimmed, non-empty lines. A trailing partial
@@ -87,6 +108,56 @@ impl ReadlineSplitter {
     pub fn finish(&mut self) -> Vec<String> {
         decode_lines(&std::mem::take(&mut self.pending))
     }
+}
+
+/// Splits a byte stream into `Content-Length` framed bodies (see
+/// [`Framing::ContentLength`]). Bodies are decoded as UTF-8 lossily; a
+/// partial frame waits for more bytes.
+#[derive(Debug, Default)]
+pub struct ContentLengthSplitter {
+    pending: Vec<u8>,
+}
+
+impl ContentLengthSplitter {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Feed `bytes`; returns the bodies they complete.
+    pub fn push(&mut self, bytes: &[u8]) -> Vec<String> {
+        self.pending.extend_from_slice(bytes);
+        let mut bodies = Vec::new();
+        let mut start = 0;
+        loop {
+            let rest = &self.pending[start..];
+            let Some(end) = rest.windows(4).position(|w| w == b"\r\n\r\n") else {
+                break;
+            };
+            let length = content_length(&rest[..end]);
+            let body_start = end + 4;
+            match length {
+                None => start += body_start,
+                Some(length) if rest.len() - body_start >= length => {
+                    let body = &rest[body_start..body_start + length];
+                    if !body.is_empty() {
+                        bodies.push(String::from_utf8_lossy(body).into_owned());
+                    }
+                    start += body_start + length;
+                }
+                Some(_) => break,
+            }
+        }
+        self.pending.drain(..start);
+        bodies
+    }
+}
+
+/// The `Content-Length` of one header block, when it is a valid number.
+fn content_length(headers: &[u8]) -> Option<usize> {
+    String::from_utf8_lossy(headers).split("\r\n").find_map(|line| {
+        let (name, value) = line.split_once(':')?;
+        name.trim().eq_ignore_ascii_case("content-length").then(|| value.trim().parse().ok())?
+    })
 }
 
 fn decode_lines(bytes: &[u8]) -> Vec<String> {
@@ -212,4 +283,92 @@ fn message_line(members: &[(&str, &str)], params: Option<&str>) -> String {
     }
     line.push_str("}\n");
     line
+}
+
+/// A JSON-RPC error answered by the peer.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RpcError {
+    pub code: f64,
+    pub message: String,
+    /// `error.data` as JSON text, when present.
+    pub data: Option<String>,
+}
+
+/// One classified message from the peer.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Inbound {
+    Notification {
+        method: String,
+        params: String,
+    },
+    /// A peer→client request. `id` is the JSON text to answer with.
+    Request {
+        id: String,
+        method: String,
+        params: String,
+    },
+    /// A response; `id` is whatever number the peer sent.
+    Response {
+        id: f64,
+        outcome: Result<String, RpcError>,
+    },
+}
+
+/// Code for an error without a numeric `code` (JSON-RPC "internal error").
+pub const INTERNAL_ERROR: f64 = -32603.0;
+
+/// `params` when it is an object or array (`typeof === 'object'`), else `{}`.
+fn params_of(message: &RawObject) -> String {
+    match message.get("params") {
+        Some(raw) if raw.get().starts_with(['{', '[']) => raw.get().to_owned(),
+        _ => "{}".to_owned(),
+    }
+}
+
+/// `JSON.stringify(JSON.parse(id))` for the ids peers send.
+fn normalize_id(raw: &RawValue) -> String {
+    if let Some(number) = as_number(raw) {
+        if number.fract() == 0.0 && number.abs() <= 9_007_199_254_740_991.0 {
+            return format!("{}", number as i64);
+        }
+    } else if let Some(text) = as_string(raw) {
+        return json_string(&text);
+    }
+    raw.get().to_owned()
+}
+
+/// Classify one message. `None` for anything that is not protocol traffic:
+/// invalid JSON, non-objects, or a response without a numeric id. An error
+/// without a `message` reads `unknown_error`.
+pub fn parse_message(line: &str, unknown_error: &str) -> Option<Inbound> {
+    let message = parse_object(line)?;
+    if let Some(method) = message.get("method").and_then(as_string) {
+        let params = params_of(&message);
+        return Some(match message.get("id").filter(|id| !is_null(id)) {
+            Some(id) => Inbound::Request { id: normalize_id(id), method, params },
+            None => Inbound::Notification { method, params },
+        });
+    }
+    let id = as_number(message.get("id")?)?;
+    let outcome = match message.get("error").filter(|e| is_truthy(e)) {
+        Some(error) => Err(rpc_error(error, unknown_error)),
+        None => Ok(match message.get("result") {
+            Some(result) if !is_null(result) => result.get().to_owned(),
+            _ => "{}".to_owned(),
+        }),
+    };
+    Some(Inbound::Response { id, outcome })
+}
+
+/// `new RpcError(error.code ?? -32603, error.message ?? unknown_error, error.data)`.
+fn rpc_error(error: &RawValue, unknown_error: &str) -> RpcError {
+    let Some(fields) = parse_object(error.get()) else {
+        return RpcError { code: INTERNAL_ERROR, message: unknown_error.into(), data: None };
+    };
+    let code = fields.get("code").and_then(as_number).unwrap_or(INTERNAL_ERROR);
+    let message = match fields.get("message").filter(|m| !is_null(m)) {
+        None => unknown_error.to_owned(),
+        Some(raw) => as_string(raw).unwrap_or_else(|| raw.get().to_owned()),
+    };
+    RpcError { code, message, data: fields.get("data").map(|d| d.get().to_owned()) }
 }
