@@ -3,7 +3,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
-import { holdsWork, SandboxManager } from '../src/manager';
+import { sandboxWorktreeHoldsWork as holdsWork } from '@plusplusoneplusplus/coc-native';
+import { SandboxManager } from '../../../../src/server/sandboxes/sandbox-manager';
 
 describe('sandbox work preservation', () => {
     it('uses the native worktree decision for uncommitted, unpushed, and unmerged work', () => {

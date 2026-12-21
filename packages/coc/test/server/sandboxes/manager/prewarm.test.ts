@@ -9,7 +9,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
-import { SandboxManager, type SandboxGitRunner } from '../src/manager';
+import { SandboxManager, type SandboxGitRunner } from '../../../../src/server/sandboxes/sandbox-manager';
 
 const URL_APP = 'https://git.example.test/acme/app.git';
 
