@@ -29,7 +29,8 @@ describe('native sandbox cache identity', () => {
             expect(await sandboxListClones(tmp)).toEqual([clone]);
             expect(await sandboxCloneBytes(clone)).toBe(10);
             expect(await sandboxListClones(path.join(tmp, 'missing'))).toEqual([]);
-            await expect(sandboxListClones(path.join(clone, 'HEAD'))).rejects.toThrow('Cannot list sandbox clones');
+            expect(await sandboxListClones(path.join(clone, 'HEAD'))).toEqual([]);
+            expect(await sandboxCloneBytes(path.join(clone, 'HEAD'))).toBe(0);
         } finally {
             fs.rmSync(tmp, { recursive: true, force: true });
         }

@@ -10,12 +10,10 @@ pub fn list_clones(root: &Path) -> io::Result<Vec<PathBuf>> {
     fn walk(dir: &Path, depth: usize, found: &mut Vec<PathBuf>) -> io::Result<()> {
         let entries = match fs::read_dir(dir) {
             Ok(entries) => entries,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-            Err(error) => return Err(error),
+            Err(_) => return Ok(()),
         };
-        for entry in entries {
-            let entry = entry?;
-            if !entry.file_type()?.is_dir() {
+        for entry in entries.flatten() {
+            if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
                 continue;
             }
             let path = entry.path();
@@ -38,23 +36,19 @@ pub fn clone_bytes(root: &Path) -> io::Result<u64> {
     fn walk(dir: &Path, total: &mut u64) -> io::Result<()> {
         let entries = match fs::read_dir(dir) {
             Ok(entries) => entries,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-            Err(error) => return Err(error),
+            Err(_) => return Ok(()),
         };
-        for entry in entries {
-            let entry = entry?;
-            let kind = entry.file_type()?;
+        for entry in entries.flatten() {
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
             if kind.is_dir() {
                 walk(&entry.path(), total)?;
             } else if kind.is_file() {
-                match entry.metadata() {
-                    Ok(metadata) => {
-                        *total = total
-                            .checked_add(metadata.len())
-                            .ok_or_else(|| io::Error::other("sandbox clone size exceeds u64"))?;
-                    }
-                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                    Err(error) => return Err(error),
+                if let Ok(metadata) = entry.metadata() {
+                    *total = total
+                        .checked_add(metadata.len())
+                        .ok_or_else(|| io::Error::other("sandbox clone size exceeds u64"))?;
                 }
             }
         }
@@ -151,6 +145,28 @@ mod tests {
         fs::write(visible.join("HEAD"), "").unwrap();
         fs::write(hidden.join("HEAD"), "").unwrap();
         assert_eq!(list_clones(temp.path()).unwrap(), vec![visible]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn skips_unreadable_directories() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = tempfile::tempdir().unwrap();
+        let unreadable = temp.path().join("unreadable");
+        let clone = temp.path().join("visible.git");
+        fs::create_dir(&unreadable).unwrap();
+        fs::create_dir(&clone).unwrap();
+        fs::write(clone.join("HEAD"), "1234").unwrap();
+        let original = fs::metadata(&unreadable).unwrap().permissions();
+        fs::set_permissions(&unreadable, fs::Permissions::from_mode(0)).unwrap();
+
+        let clones = list_clones(temp.path());
+        let bytes = clone_bytes(temp.path());
+        fs::set_permissions(&unreadable, original).unwrap();
+
+        assert_eq!(clones.unwrap(), vec![clone]);
+        assert_eq!(bytes.unwrap(), 4);
     }
 
     #[cfg(unix)]
