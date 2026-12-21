@@ -33,6 +33,9 @@ import { TurnEngine } from './turn-engine';
 import { SessionTelemetry } from './session-telemetry';
 import type { CapturedToolExecutionResult } from './tool-result-images';
 
+/** Copilot's error for a model the account does not have. */
+const MODEL_UNAVAILABLE = /Model "[^"]+" is not available/i;
+
 /** A run's lifecycle: Idle until `run()`, Streaming until it settles or fails. */
 export const enum StreamingState {
     Idle      = 'Idle',
@@ -456,7 +459,9 @@ export class StreamingSession {
                 case 'settle': this.settle(output); break;
                 case 'fail': {
                     const failure = error ?? new Error(output.error ?? 'Unknown session error');
-                    this.sessionLog.error({ errorMessage: failure.message }, 'Session error');
+                    // An unavailable default model is retried on Auto by the caller.
+                    const log = MODEL_UNAVAILABLE.test(failure.message) ? this.sessionLog.warn : this.sessionLog.error;
+                    log.call(this.sessionLog, { errorMessage: failure.message }, 'Session error');
                     this.cleanup();
                     this.reject!(failure);
                     break;

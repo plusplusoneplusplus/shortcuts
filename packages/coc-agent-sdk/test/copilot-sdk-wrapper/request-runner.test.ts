@@ -1738,6 +1738,24 @@ describe('RequestRunner.send() — unavailable default model', () => {
         expect(mockSession.sendAndWait).toHaveBeenCalledTimes(1);
     });
 
+    it('starts later turns without a chosen model on Auto once the default failed', async () => {
+        const { runner, mockSession } = makeRunner();
+        mockSession.sendAndWait
+            .mockRejectedValueOnce(unavailable)
+            .mockResolvedValueOnce({ data: { content: 'first' } })
+            .mockResolvedValueOnce({ data: { content: 'second' } })
+            .mockResolvedValueOnce({ data: { content: 'chosen' } });
+
+        await runner.send({ prompt: 'one', loadDefaultMcpConfig: false });
+        const second = await runner.send({ prompt: 'two', loadDefaultMcpConfig: false });
+        const chosen = await runner.send({ prompt: 'three', model: 'gpt-x', loadDefaultMcpConfig: false });
+
+        expect(second).toMatchObject({ success: true, response: 'second', effectiveModel: 'auto' });
+        expect(chosen).toMatchObject({ success: true, response: 'chosen' });
+        expect(mockSession.setModel.mock.calls.map(call => call[0])).toEqual(['auto', 'auto']);
+        expect(mockSession.sendAndWait).toHaveBeenCalledTimes(4);
+    });
+
     it('reports the second failure when Auto fails too', async () => {
         const { runner, mockSession } = makeRunner();
         mockSession.sendAndWait.mockRejectedValueOnce(unavailable).mockRejectedValueOnce(new Error('Model "auto" is not available.'));
