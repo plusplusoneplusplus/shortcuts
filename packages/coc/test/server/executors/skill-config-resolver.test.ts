@@ -62,7 +62,7 @@ describe('resolveSkillConfig', () => {
             [globalSkillsDir, 'deploy'],
         ] as const) {
             fs.mkdirSync(path.join(dir, name), { recursive: true });
-            fs.writeFileSync(path.join(dir, name, 'SKILL.md'), `# ${name}\n`);
+            fs.writeFileSync(path.join(dir, name, 'SKILL.md'), `# ${name}\n${dir}\n`);
         }
 
         const result = await resolveSkillConfig(store, dataDir, undefined, repoDir, {
@@ -72,13 +72,43 @@ describe('resolveSkillConfig', () => {
             globalEnabled: true,
         });
 
-        expect(result.skillDirectories?.slice(0, 3)).toEqual([
-            projectSkillsDir,
-            pluginSkillsDir,
-            globalSkillsDir,
-        ]);
-        expect(result.disabledSkills).toEqual(expect.arrayContaining(['review']));
-        expect(result.disabledSkills).not.toContain('format');
+        // Collisions never go through the name deny-list: it would also hide the winner.
+        expect(result.disabledSkills).toBeUndefined();
+        expect(result.skillDirectories).toHaveLength(1);
+        const staged = result.skillDirectories![0];
+        expect(staged.startsWith(path.join(dataDir, 'skills-effective'))).toBe(true);
+        expect(fs.readdirSync(staged)).toEqual(expect.arrayContaining(['deploy', 'format', 'review']));
+        expect(fs.readFileSync(path.join(staged, 'review', 'SKILL.md'), 'utf-8')).toBe(`# review\n${projectSkillsDir}\n`);
+        expect(fs.readFileSync(path.join(staged, 'format', 'SKILL.md'), 'utf-8')).toBe(`# format\n${pluginSkillsDir}\n`);
+        expect(fs.readFileSync(path.join(staged, 'deploy', 'SKILL.md'), 'utf-8')).toBe(`# deploy\n${globalSkillsDir}\n`);
+    });
+
+    it('prunes old staged skill folders', async () => {
+        const dataDir = path.join(tmpDir, 'data');
+        const stagedRoot = path.join(dataDir, 'skills-effective');
+        for (let i = 0; i < 25; i++) {
+            const dir = path.join(stagedRoot, `old-${i}`);
+            fs.mkdirSync(dir, { recursive: true });
+            fs.utimesSync(dir, new Date(2020, 0, 1 + i), new Date(2020, 0, 1 + i));
+        }
+        const projectSkillsDir = path.join(tmpDir, 'repo', '.github', 'skills');
+        const globalSkillsDir = path.join(dataDir, 'skills');
+        for (const dir of [projectSkillsDir, globalSkillsDir]) {
+            fs.mkdirSync(path.join(dir, 'review'), { recursive: true });
+            fs.writeFileSync(path.join(dir, 'review', 'SKILL.md'), '# review\n');
+        }
+
+        const result = await resolveSkillConfig(store, dataDir, undefined, path.join(tmpDir, 'repo'), {
+            autoDetectDefaultFolders: false,
+            unifiedSkills: true,
+            globalEnabled: true,
+        });
+
+        const remaining = fs.readdirSync(stagedRoot);
+        expect(remaining).toHaveLength(20);
+        expect(remaining).toContain(path.basename(result.skillDirectories![0]));
+        expect(remaining).toContain('old-24');
+        expect(remaining).not.toContain('old-0');
     });
 
     it('includes bundled skills path as lowest-priority directory', async () => {
