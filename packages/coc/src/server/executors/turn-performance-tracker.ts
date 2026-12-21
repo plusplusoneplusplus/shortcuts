@@ -16,7 +16,8 @@
  * global.
  */
 
-import type { ConversationTurn, TurnPerformanceEvent, TurnPerformanceStatus } from '@plusplusoneplusplus/forge';
+import type { ConversationTurn } from '@plusplusoneplusplus/forge';
+import type { TurnPerformanceEvent, TurnPerformanceStatus } from '@plusplusoneplusplus/coc-native';
 import type { TokenUsage } from '../../agents';
 
 // ============================================================================
