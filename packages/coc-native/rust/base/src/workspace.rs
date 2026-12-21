@@ -6,13 +6,12 @@
 //! testable on any OS. [`Host::current`] gives the real host with the distro
 //! cache from [`default_wsl_distro_async`].
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use crate::paths::{
-    is_linux_absolute_path, is_windows_drive_path, is_wsl_unc_path, normalize_lexical,
-    parse_wsl_unc_path, to_forward_slashes, trim_trailing_path_separators,
-    windows_path_to_wsl_path,
+    is_linux_absolute_path, is_windows_drive_path, is_wsl_unc_path, parse_wsl_unc_path,
+    to_forward_slashes, trim_trailing_path_separators, windows_path_to_wsl_path,
 };
 
 /// Where a workspace operation runs.
@@ -573,13 +572,23 @@ fn posix_resolve(base: &str, segments: &[&str]) -> String {
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
         resolved = format!("{}/{resolved}", cwd.display());
     }
-    let normalized = normalize_lexical(Path::new(&resolved));
-    let text = normalized.to_string_lossy().into_owned();
-    if text.len() > 1 {
-        text.trim_end_matches('/').to_owned()
-    } else {
-        text
+    posix_normalize_absolute(&resolved)
+}
+
+/// `path.posix.normalize` of an absolute path, on any host: `.` and empty
+/// segments dropped, `..` pops (never above `/`), no trailing `/`.
+fn posix_normalize_absolute(path: &str) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    for segment in path.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            name => parts.push(name),
+        }
     }
+    format!("/{}", parts.join("/"))
 }
 
 /// Split a Windows path into its root (`C:\`, `\\server\share\`, `\`, `C:`) and
