@@ -4469,6 +4469,8 @@ export declare function runtimeHelperConstants(): string
  */
 export declare function sandboxAdmission(active: Array<Array<string>>, maxTotal: number, requested: Array<string>, limits: Array<number>): NativeSandboxAdmission
 
+export declare function sandboxBaseRefError(value: string): string | null
+
 export declare function sandboxCloneBytes(root: string): Promise<number>
 
 export declare function sandboxCloneSlug(name: string, key: string): string

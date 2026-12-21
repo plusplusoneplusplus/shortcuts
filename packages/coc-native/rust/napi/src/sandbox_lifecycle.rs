@@ -1,5 +1,11 @@
 use coc_native_core::sandbox_lifecycle as core;
+use napi::bindgen_prelude::Utf16String;
 use napi_derive::napi;
+
+#[napi]
+pub fn sandbox_base_ref_error(value: Utf16String) -> Option<String> {
+    core::base_ref_error(&value).map(str::to_owned)
+}
 
 #[napi(object)]
 pub struct NativeSandboxWorktree {

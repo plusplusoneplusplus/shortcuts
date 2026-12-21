@@ -283,7 +283,7 @@ export type { NativeSandboxCacheAddon } from './sandbox-cache';
 export { loadNativeSandboxQuota, nativeSandboxQuotaStatus, sandboxRepoLimits } from './sandbox-quota';
 export type { NativeSandboxQuotaAddon, NativeSandboxRepoLimit } from './sandbox-quota';
 export {
-    loadNativeSandboxLifecycle, nativeSandboxLifecycleStatus, sandboxLifecycleRoute, sandboxParseWorktrees, sandboxReleaseAction, sandboxWorktreeHasUncommittedChanges, sandboxWorktreeHoldsWork,
+    loadNativeSandboxLifecycle, nativeSandboxLifecycleStatus, sandboxBaseRefError, sandboxLifecycleRoute, sandboxParseWorktrees, sandboxReleaseAction, sandboxWorktreeHasUncommittedChanges, sandboxWorktreeHoldsWork,
 } from './sandbox-lifecycle';
 export type { NativeSandboxLifecycleAddon, SandboxLifecycleOperation, SandboxLifecycleRoute, SandboxParkMode, SandboxReleaseAction } from './sandbox-lifecycle';
 
