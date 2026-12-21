@@ -163,6 +163,24 @@ pub fn parse_request_id(value: Option<&Value>) -> Result<Option<String>, String>
     }
 }
 
+/// Refs to try, in order, to find a checkout's base commit. `head` is the
+/// shared clone's default branch, used only when no `base_ref` is set.
+pub fn base_ref_candidates(base_ref: Option<&str>, head: Option<&str>) -> Vec<String> {
+    match base_ref.filter(|name| !name.is_empty()) {
+        Some(name) => vec![
+            format!("refs/remotes/origin/{name}"),
+            format!("refs/tags/{name}"),
+            name.to_owned(),
+        ],
+        None => head
+            .filter(|name| !name.is_empty())
+            .map(|name| format!("refs/remotes/origin/{name}"))
+            .into_iter()
+            .chain(std::iter::once("HEAD".to_owned()))
+            .collect(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -216,6 +234,16 @@ mod tests {
             "available must be a list of repos"
         );
         assert!(plan_available(None, &planned).unwrap().is_empty());
+    }
+
+    #[test]
+    fn base_candidates_prefer_remote_branch_then_tag_then_name() {
+        assert_eq!(
+            base_ref_candidates(Some("v1"), Some("main")),
+            ["refs/remotes/origin/v1", "refs/tags/v1", "v1"]
+        );
+        assert_eq!(base_ref_candidates(None, Some("main")), ["refs/remotes/origin/main", "HEAD"]);
+        assert_eq!(base_ref_candidates(Some(""), None), ["HEAD"]);
     }
 
     #[test]

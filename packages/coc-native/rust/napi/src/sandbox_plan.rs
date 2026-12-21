@@ -76,3 +76,8 @@ pub fn sandbox_parse_request_id(value: Option<Value>) -> NativeSandboxRequestId 
         Err(error) => NativeSandboxRequestId { ok: false, value: None, error: Some(error) },
     }
 }
+
+#[napi]
+pub fn sandbox_base_ref_candidates(base_ref: Option<String>, head: Option<String>) -> Vec<String> {
+    core::base_ref_candidates(base_ref.as_deref(), head.as_deref())
+}

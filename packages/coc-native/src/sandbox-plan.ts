@@ -1,7 +1,7 @@
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 
-const FUNCTIONS = ['sandboxPlanRequest', 'sandboxParseRequestId'] as const;
+const FUNCTIONS = ['sandboxPlanRequest', 'sandboxParseRequestId', 'sandboxBaseRefCandidates'] as const;
 
 export type NativeSandboxPlanAddon = Pick<typeof Bindings, typeof FUNCTIONS[number]>;
 export type SandboxPlannedRepo = Bindings.NativeSandboxPlannedRepo;
@@ -37,4 +37,9 @@ export function sandboxParseRequestId(value: unknown): SandboxRequestIdResult {
     if (result.ok) return result.value === undefined || result.value === null ? { ok: true } : { ok: true, value: result.value };
     if (typeof result.error === 'string') return { ok: false, error: result.error };
     throw new Error('Invalid result from native request id parser');
+}
+
+/** Refs to try, in order, for a checkout's base commit. */
+export function sandboxBaseRefCandidates(baseRef: string | undefined, head: string | undefined): string[] {
+    return loadNativeSandboxPlan().sandboxBaseRefCandidates(baseRef, head);
 }

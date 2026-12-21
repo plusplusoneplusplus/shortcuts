@@ -4762,6 +4762,8 @@ export declare function runtimeHelperConstants(): string
  */
 export declare function sandboxAdmission(active: Array<Array<string>>, maxTotal: number, requested: Array<string>, limits: Array<number>): NativeSandboxAdmission
 
+export declare function sandboxBaseRefCandidates(baseRef?: string | undefined | null, head?: string | undefined | null): Array<string>
+
 export declare function sandboxBaseRefError(value: string): string | null
 
 export declare function sandboxBuildWorktreeBranch(slug: string, id: string): string
