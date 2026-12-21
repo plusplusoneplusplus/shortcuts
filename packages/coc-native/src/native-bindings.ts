@@ -631,6 +631,17 @@ export declare class NativeDevTunnelHostRecovery {
   probeResult(hosts?: number | undefined | null): boolean
 }
 
+/** One result per config file path, kept until invalidated. */
+export declare class NativeMcpConfigCache {
+  constructor()
+  /** The cached result for `path`, or a fresh read (then cached). */
+  load(path: string, kind: 'global' | 'workspace', forceReload: boolean): McpConfigFileLoad
+  /** The cached result, without reading. */
+  cached(path: string): McpConfigFileLoad | null
+  invalidate(path: string): void
+  clear(): void
+}
+
 /** The process store's queries over one shared `NativeDatabaseHandle`. */
 export declare class NativeProcessStoreHandle {
   constructor(database: NativeDatabaseHandle)
@@ -3434,6 +3445,19 @@ export interface MarkdownHighlightResult {
  */
 export declare function matchDangerousCommand(command: string): DangerousCommandVerdict
 
+/** One file's servers (`MCPConfigLoadResult`, servers as JSON text). */
+export interface McpConfigFileLoad {
+  success: boolean
+  /** `{ name: config }` as JSON text. */
+  serversJson: string
+  configPath: string
+  fileExists: boolean
+  error?: string
+  skipped: Array<McpSkippedServer>
+  /** Answered from the cache, not read now. */
+  fromCache: boolean
+}
+
 /** `McpServerAuthInfo`. */
 export interface McpOAuthAuthInfo {
   /** `authenticated`, `expired`, `not-required` or `unknown`. */
@@ -3461,6 +3485,19 @@ export interface McpServerHeader {
  * key Claude Code and Codex share.
  */
 export declare function mcpServerStoreKey(name: string, kind: string, url: string, headers?: Array<McpServerHeader> | undefined | null): string
+
+/** A workspace entry that was left out. */
+export interface McpSkippedServer {
+  name: string
+  /** `not-an-object`, or `unsupported` (no `command`, no `http`/`sse` `url`). */
+  reason: 'not-an-object' | 'unsupported'
+}
+
+/**
+ * Merge `{ name: config }` JSON objects, later ones winning; `explicitJson`
+ * `{}` turns every server off. Returns JSON text.
+ */
+export declare function mergeMcpServers(layersJson: Array<string>, explicitJson?: string | undefined | null): string
 
 export interface MermaidContext {
   diagramId: string
