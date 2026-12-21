@@ -58,7 +58,13 @@ pub fn tracked_content_candidates(
         max_buffer_bytes: command.max_buffer as usize,
         ..Default::default()
     };
-    if query.is_empty() || query.contains(['\0', '\n', '\r']) || include_untracked || options.regex
+    // Git folds non-ASCII case only under a UTF-8 locale, which the caller may
+    // not have, so case-insensitive queries with non-ASCII text are not narrowed.
+    if query.is_empty()
+        || query.contains(['\0', '\n', '\r'])
+        || include_untracked
+        || options.regex
+        || (!options.case_sensitive && !query.is_ascii())
     {
         let stdout = run_git(root, &command.args, &limits)
             .map_err(|error| RepoFilesError::TrackedUnavailable(candidate_error(error, &limits)))?;
@@ -67,18 +73,30 @@ pub fn tracked_content_candidates(
     // One staged enumeration validates the repository and supplies symlinks.
     // The plain ls-files output is unused when grep selects the regular files.
     let stage_args = ["ls-files".into(), "--stage".into(), "-z".into(), "--cached".into()];
-    let mut args = vec!["grep", "-l", "-z", "-F"];
-    if !options.case_sensitive {
+    let mut args = vec!["grep", "-l", "-z"];
+    let folded;
+    let pattern = if options.case_sensitive {
+        args.push("-F");
+        query
+    } else {
         args.push("-i");
-    }
-    args.extend(["--", query]);
+        match unicode_fold_pattern(query) {
+            Some(regex) => {
+                args.push("-E");
+                folded = regex;
+                folded.as_str()
+            }
+            None => {
+                args.push("-F");
+                query
+            }
+        }
+    };
+    args.extend(["--", pattern]);
     // Exit 1 means no matching files, rather than an unavailable search.
     let mut grep_limits =
         GitCommandOptions { timeout_ms: 60_000, success_exit_codes: vec![1], ..limits.clone() };
     let mut args = args.into_iter().map(str::to_owned).collect::<Vec<_>>();
-    // Git folds non-ASCII case only under a UTF-8 locale; the matcher always
-    // folds Unicode, so pin one instead of inheriting the caller's `LC_ALL`.
-    grep_limits.env.push(("LC_ALL".into(), "C.UTF-8".into()));
     let exclusions = directory_exclusion_pathspecs(options);
     if !exclusions.is_empty() {
         for variable in [
@@ -222,4 +240,26 @@ mod tests {
             "git grep failed: fatal: bad pattern (exit code 2)"
         );
     }
+}
+
+/// ASCII `k` and `s` also match U+212A and U+017F under the matcher's Unicode
+/// case folding, which `git grep -i` only does in a UTF-8 locale. Spell those
+/// alternatives out as bytes so the result does not depend on the locale.
+fn unicode_fold_pattern(query: &str) -> Option<String> {
+    if !query.contains(['k', 'K', 's', 'S']) {
+        return None;
+    }
+    let mut pattern = String::new();
+    for c in query.chars() {
+        match c {
+            'k' | 'K' => pattern.push_str("(k|K|\u{212a})"),
+            's' | 'S' => pattern.push_str("(s|S|\u{17f})"),
+            '\\' | '.' | '[' | ']' | '{' | '}' | '(' | ')' | '*' | '+' | '?' | '^' | '$' | '|' => {
+                pattern.push('\\');
+                pattern.push(c);
+            }
+            _ => pattern.push(c),
+        }
+    }
+    Some(pattern)
 }
