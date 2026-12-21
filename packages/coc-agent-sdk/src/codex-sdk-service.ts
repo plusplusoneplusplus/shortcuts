@@ -26,7 +26,6 @@
 import { prepareWslImageOptions } from './wsl-image-attachments';
 import type { Attachment, SendMessageOptions, SystemMessageConfig, TokenUsage } from './types';
 import type { ToolEvent } from './types';
-import { serializeToolResultWithImages } from './tool-result-images';
 import { denyAllPermissions } from './types';
 import type { ISDKService, IAvailabilityResult, IModelInfo, IInvocationResult, TransformOptions, TransformResult, PrewarmOptions, RewindResult, CompactResult } from './sdk-service-interface';
 import { RewindUnsupportedError, CompactUnsupportedError } from './sdk-service-interface';
@@ -40,7 +39,7 @@ import { WarmClientEngine } from './warm-client-runner';
 import { getSDKLogger } from './logger';
 import { dynamicImportModule } from './sdk-esm-loader';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
-import { loadNativeGit, type NativeGitAddon } from '@plusplusoneplusplus/coc-native';
+import { loadNativeGit, readCodexToolItem, type CodexToolPhase, type NativeGitAddon } from '@plusplusoneplusplus/coc-native';
 import { CocToolRuntime } from './llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from './llm-tools/bridge-server';
 import { buildCocLlmToolsHttpMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
@@ -231,14 +230,6 @@ interface CodexItemEvent {
 /** Reply text streamed token by token (app-server only). */
 interface CodexAgentMessageDeltaEvent { type: 'agent_message.delta'; item_id: string; delta: string }
 type CodexThreadEvent = CodexThreadStartedEvent | CodexTurnCompletedEvent | CodexTurnFailedEvent | CodexErrorEvent | CodexItemEvent | CodexAgentMessageDeltaEvent;
-type CodexToolPhase = 'started' | 'updated' | 'completed';
-interface NormalizedCodexToolItem {
-    id: string;
-    toolName: string;
-    parameters: Record<string, unknown>;
-    result?: string;
-    error?: string;
-}
 
 interface CodexFileChange {
     path?: string;
@@ -1689,15 +1680,22 @@ export class CodexSDKService implements ISDKService {
         completedToolCalls: Set<string>,
         fileChangeDiffTracker: CodexFileChangeDiffTracker,
     ): Promise<void> {
-        if (item?.type && this.normalizeCodexItemType(item.type) === 'todolist') {
-            this.emitCodexTodoList(item, options, toolCalls);
+        // Item classification and the tool-call shape run natively
+        // (coc-native's codex/items.rs); this keeps the per-turn bookkeeping.
+        const view = readCodexToolItem(item, phase);
+        if (view.todoList) {
+            if (item?.id && view.todoItems) this.emitCodexTodoList(item.id, view.todoItems, options, toolCalls);
             return;
         }
-        const effectivePhase = phase === 'updated' && this.isTerminalCodexToolItem(item) ? 'completed' : phase;
-        const normalized = await this.normalizeCodexToolItem(item, effectivePhase, fileChangeDiffTracker);
+        const normalized = view.tool;
         if (!normalized) return;
+        if (normalized.enrichChanges) {
+            normalized.parameters = await fileChangeDiffTracker.enrichParameters(
+                (normalized.parameters.changes ?? []) as CodexFileChange[],
+            );
+        }
 
-        if (effectivePhase !== 'completed') {
+        if (!view.completed) {
             if (startedToolCalls.has(normalized.id)) {
                 const existing = toolCalls.get(normalized.id);
                 if (existing) {
@@ -1767,16 +1765,16 @@ export class CodexSDKService implements ISDKService {
      * call carrying the whole list, so the dashboard's checklist card can take
      * the latest one, live and after a reload.
      */
-    private emitCodexTodoList(item: NonNullable<CodexItemEvent['item']>, options: SendMessageOptions, toolCalls: Map<string, ToolCall>): void {
-        const raw = (item as { items?: unknown }).items;
-        const items = (Array.isArray(raw) ? raw : [])
-            .map(entry => ({ text: typeof entry?.text === 'string' ? entry.text : '', completed: !!entry?.completed }))
-            .filter(entry => entry.text.trim());
-        if (!item.id || items.length === 0) return;
+    private emitCodexTodoList(
+        itemId: string,
+        items: Array<{ text: string; completed: boolean }>,
+        options: SendMessageOptions,
+        toolCalls: Map<string, ToolCall>,
+    ): void {
         const snapshot = JSON.stringify(items);
-        if (this.codexTodoSnapshots.get(item.id) === snapshot) return;
-        this.codexTodoSnapshots.set(item.id, snapshot);
-        const id = `${item.id}:todo:${randomUUID()}`;
+        if (this.codexTodoSnapshots.get(itemId) === snapshot) return;
+        this.codexTodoSnapshots.set(itemId, snapshot);
+        const id = `${itemId}:todo:${randomUUID()}`;
         const parameters = { items };
         const now = new Date();
         toolCalls.set(id, { id, name: 'todo_list', status: 'completed', startTime: now, endTime: now, args: parameters, result: '' });
@@ -1790,385 +1788,6 @@ export class CodexSDKService implements ISDKService {
         } catch {
             // Tool events are observational; never fail the Codex turn because
             // a caller-side renderer/cache handler threw.
-        }
-    }
-
-    private async normalizeCodexToolItem(
-        item: CodexItemEvent['item'] | undefined,
-        phase: CodexToolPhase,
-        fileChangeDiffTracker: CodexFileChangeDiffTracker,
-    ): Promise<NormalizedCodexToolItem | undefined> {
-        if (!item?.type || !item.id) return undefined;
-        switch (this.normalizeCodexItemType(item.type)) {
-            case 'commandexecution': {
-                const command = typeof item.command === 'string' ? item.command : '';
-                const output = this.getStringField(item, 'aggregated_output', 'aggregatedOutput') ?? '';
-                const exitCode = this.getNumberField(item, 'exit_code', 'exitCode');
-                const failed = this.isFailedStatus(item.status);
-                return {
-                    id: item.id,
-                    toolName: 'shell',
-                    parameters: { command },
-                    ...(failed ? { error: output || `Command failed${typeof exitCode === 'number' ? ` with exit code ${exitCode}` : ''}` } : { result: output }),
-                };
-            }
-            case 'filechange': {
-                const changes = Array.isArray(item.changes) ? item.changes : [];
-                const failed = this.isFailedStatus(item.status);
-                const parameters = phase === 'completed' && !failed
-                    ? await fileChangeDiffTracker.enrichParameters(changes)
-                    : { changes };
-                return {
-                    id: item.id,
-                    toolName: 'apply_patch',
-                    parameters,
-                    ...(failed ? { error: 'File change failed' } : { result: this.summarizeFileChanges(changes) }),
-                };
-            }
-            case 'mcptoolcall': {
-                const tool = typeof item.tool === 'string' && item.tool ? item.tool : 'mcp_tool';
-                const server = typeof item.server === 'string' ? item.server : undefined;
-                const error = this.getCodexErrorMessage(item.error) ?? (this.isFailedStatus(item.status) ? `${tool} failed` : undefined);
-                const toolArguments = (item.arguments && typeof item.arguments === 'object' && !Array.isArray(item.arguments))
-                    ? item.arguments as Record<string, unknown>
-                    : {};
-                const parameters = server === COC_LLM_TOOLS_MCP_SERVER_NAME
-                    ? toolArguments
-                    : {
-                        ...(server ? { server } : {}),
-                        arguments: toolArguments,
-                    };
-                return {
-                    id: item.id,
-                    toolName: tool,
-                    parameters,
-                    ...(error ? { error } : { result: this.stringifyCodexResult(item.result) }),
-                };
-            }
-            case 'websearch': {
-                const query = typeof item.query === 'string' ? item.query : '';
-                return {
-                    id: item.id,
-                    toolName: 'web_search',
-                    parameters: { query },
-                    result: query ? `Searched: ${query}` : 'Search completed',
-                };
-            }
-            case 'dynamictoolcall':
-                return this.normalizeCodexDynamicToolCall(item);
-            case 'collabagenttoolcall':
-            case 'collabtoolcall':
-                return this.normalizeCodexCollabAgentToolCall(item);
-            default:
-                return undefined;
-        }
-    }
-
-    private normalizeCodexDynamicToolCall(item: NonNullable<CodexItemEvent['item']>): NormalizedCodexToolItem | undefined {
-        if (!item.id) return undefined;
-        const rawToolName = this.getStringField(item, 'tool') ?? 'dynamic_tool';
-        const toolKey = this.normalizeCodexItemType(rawToolName);
-        const namespace = this.getStringField(item, 'namespace');
-        const toolArguments = this.normalizeCodexArguments(item.arguments);
-        const failed = this.isFailedStatus(item.status) || item.success === false;
-        const output = this.stringifyDynamicContentItems(item.contentItems ?? item.content_items) ?? this.stringifyCodexResult(item.result);
-        const error = this.getCodexErrorMessage(item.error) ?? (failed ? output ?? `${rawToolName} failed` : undefined);
-
-        if (toolKey === 'spawnagent' || toolKey === 'task') {
-            const parameters = this.normalizeAgentParameters(toolArguments);
-            return {
-                id: item.id,
-                toolName: 'task',
-                parameters: {
-                    ...parameters,
-                    agent_type: typeof parameters.agent_type === 'string' ? parameters.agent_type : 'codex',
-                },
-                ...(error ? { error } : { result: output ?? this.summarizeDynamicAgentResult('spawnAgent', parameters) }),
-            };
-        }
-
-        if (toolKey === 'waitagent' || toolKey === 'readagent' || toolKey === 'wait') {
-            const parameters = this.normalizeAgentParameters(toolArguments);
-            return {
-                id: item.id,
-                toolName: 'read_agent',
-                parameters: {
-                    ...parameters,
-                    wait: parameters.wait ?? true,
-                },
-                ...(error ? { error } : { result: output ?? this.summarizeDynamicAgentResult('wait', parameters) }),
-            };
-        }
-
-        const parameters = namespace
-            ? { namespace, arguments: toolArguments }
-            : toolArguments;
-        return {
-            id: item.id,
-            toolName: rawToolName,
-            parameters,
-            ...(error ? { error } : { result: output }),
-        };
-    }
-
-    private normalizeCodexCollabAgentToolCall(item: NonNullable<CodexItemEvent['item']>): NormalizedCodexToolItem | undefined {
-        if (!item.id) return undefined;
-        const tool = this.getStringField(item, 'tool') ?? 'collabAgentToolCall';
-        const toolKey = this.normalizeCodexItemType(tool);
-        const receiverThreadIds = this.getReceiverThreadIds(item);
-        const agentStates = this.getAgentStates(item);
-        const prompt = this.getStringField(item, 'prompt');
-        const baseParameters = this.buildCollabAgentParameters(item, receiverThreadIds, agentStates);
-        const failed = this.isFailedStatus(item.status);
-        const result = this.summarizeCollabAgentResult(tool, receiverThreadIds, agentStates);
-        const error = this.getCodexErrorMessage(item.error) ?? (failed ? result ?? `${tool} failed` : undefined);
-
-        if (toolKey === 'spawnagent') {
-            return {
-                id: item.id,
-                toolName: 'task',
-                parameters: {
-                    agent_type: 'codex',
-                    ...(prompt ? { description: prompt, prompt } : {}),
-                    ...baseParameters,
-                },
-                ...(error ? { error } : { result: result ?? this.summarizeCollabAgentSpawn(receiverThreadIds) }),
-            };
-        }
-
-        if (toolKey === 'wait') {
-            return {
-                id: item.id,
-                toolName: 'read_agent',
-                parameters: {
-                    ...baseParameters,
-                    wait: true,
-                },
-                ...(error ? { error } : { result: result ?? 'Agent wait completed' }),
-            };
-        }
-
-        return {
-            id: item.id,
-            toolName: `codex_${this.toSnakeCase(tool)}`,
-            parameters: {
-                operation: tool,
-                ...(prompt ? { prompt } : {}),
-                ...baseParameters,
-            },
-            ...(error ? { error } : { result: result ?? `${tool} completed` }),
-        };
-    }
-
-    private isTerminalCodexToolItem(item: CodexItemEvent['item'] | undefined): boolean {
-        if (!item) return false;
-        if (this.isCompletedStatus(item.status) || this.isFailedStatus(item.status)) return true;
-        return typeof item.success === 'boolean';
-    }
-
-    private normalizeCodexItemType(type: string): string {
-        return type.replace(/[_-]/g, '').toLowerCase();
-    }
-
-    private isCompletedStatus(status: unknown): boolean {
-        return typeof status === 'string' && status.toLowerCase() === 'completed';
-    }
-
-    private isFailedStatus(status: unknown): boolean {
-        if (typeof status !== 'string') return false;
-        const normalized = status.toLowerCase();
-        return normalized === 'failed' || normalized === 'errored';
-    }
-
-    private getStringField(value: unknown, ...keys: string[]): string | undefined {
-        if (!this.isRecord(value)) return undefined;
-        for (const key of keys) {
-            const field = value[key];
-            if (typeof field === 'string' && field.length > 0) return field;
-        }
-        return undefined;
-    }
-
-    private getNumberField(value: unknown, ...keys: string[]): number | undefined {
-        if (!this.isRecord(value)) return undefined;
-        for (const key of keys) {
-            const field = value[key];
-            if (typeof field === 'number') return field;
-        }
-        return undefined;
-    }
-
-    private normalizeCodexArguments(value: unknown): Record<string, unknown> {
-        if (this.isRecord(value)) return { ...value };
-        return value === undefined ? {} : { arguments: value };
-    }
-
-    private normalizeAgentParameters(parameters: Record<string, unknown>): Record<string, unknown> {
-        const normalized = { ...parameters };
-        if (typeof normalized.agent_id !== 'string') {
-            for (const key of ['agentId', 'threadId', 'thread_id', 'receiverThreadId', 'receiver_thread_id']) {
-                if (typeof normalized[key] === 'string') {
-                    normalized.agent_id = normalized[key];
-                    break;
-                }
-            }
-        }
-        return normalized;
-    }
-
-    private getCodexErrorMessage(error: unknown): string | undefined {
-        if (typeof error === 'string' && error.length > 0) return error;
-        if (this.isRecord(error) && typeof error.message === 'string' && error.message.length > 0) {
-            return error.message;
-        }
-        return undefined;
-    }
-
-    private getReceiverThreadIds(item: NonNullable<CodexItemEvent['item']>): string[] {
-        const ids = this.getStringArrayField(item, 'receiverThreadIds', 'receiver_thread_ids');
-        for (const key of ['receiverThreadId', 'receiver_thread_id', 'newThreadId', 'new_thread_id']) {
-            const id = this.getStringField(item, key);
-            if (id && !ids.includes(id)) ids.push(id);
-        }
-        return ids;
-    }
-
-    private getStringArrayField(value: unknown, ...keys: string[]): string[] {
-        if (!this.isRecord(value)) return [];
-        for (const key of keys) {
-            const field = value[key];
-            if (Array.isArray(field)) {
-                return field.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0);
-            }
-        }
-        return [];
-    }
-
-    private getAgentStates(item: NonNullable<CodexItemEvent['item']>): Record<string, { status?: string; message?: string | null }> {
-        const raw = this.isRecord(item.agentsStates) ? item.agentsStates : item.agents_states;
-        if (!this.isRecord(raw)) return {};
-        const states: Record<string, { status?: string; message?: string | null }> = {};
-        for (const [id, state] of Object.entries(raw)) {
-            if (!this.isRecord(state)) continue;
-            states[id] = {
-                ...(typeof state.status === 'string' ? { status: state.status } : {}),
-                ...(typeof state.message === 'string' || state.message === null ? { message: state.message } : {}),
-            };
-        }
-        return states;
-    }
-
-    private buildCollabAgentParameters(
-        item: NonNullable<CodexItemEvent['item']>,
-        receiverThreadIds: string[],
-        agentStates: Record<string, { status?: string; message?: string | null }>,
-    ): Record<string, unknown> {
-        const firstAgentId = receiverThreadIds[0];
-        const firstAgentState = firstAgentId ? agentStates[firstAgentId] : undefined;
-        const senderThreadId = this.getStringField(item, 'senderThreadId', 'sender_thread_id');
-        const model = this.getStringField(item, 'model');
-        const reasoningEffort = this.getStringField(item, 'reasoningEffort', 'reasoning_effort');
-        return {
-            ...(firstAgentId ? { agent_id: firstAgentId } : {}),
-            ...(receiverThreadIds.length > 0 ? { agent_ids: receiverThreadIds } : {}),
-            ...(senderThreadId ? { sender_thread_id: senderThreadId } : {}),
-            ...(model ? { model } : {}),
-            ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
-            ...(Object.keys(agentStates).length > 0 ? { agents_states: agentStates } : {}),
-            ...(firstAgentState?.status ? { agent_status: firstAgentState.status } : {}),
-            ...(firstAgentState?.message ? { agent_message: firstAgentState.message } : {}),
-        };
-    }
-
-    private summarizeCollabAgentSpawn(receiverThreadIds: string[]): string {
-        return receiverThreadIds.length > 0
-            ? `Agent started with agent_id: ${receiverThreadIds.join(', ')}`
-            : 'Agent started';
-    }
-
-    private summarizeCollabAgentResult(
-        tool: string,
-        receiverThreadIds: string[],
-        agentStates: Record<string, { status?: string; message?: string | null }>,
-    ): string | undefined {
-        const stateSummary = this.summarizeAgentStates(receiverThreadIds, agentStates);
-        if (stateSummary) return stateSummary;
-        if (this.normalizeCodexItemType(tool) === 'spawnagent') return this.summarizeCollabAgentSpawn(receiverThreadIds);
-        if (receiverThreadIds.length > 0) return `${tool} completed for ${receiverThreadIds.join(', ')}`;
-        return undefined;
-    }
-
-    private summarizeAgentStates(
-        receiverThreadIds: string[],
-        agentStates: Record<string, { status?: string; message?: string | null }>,
-    ): string | undefined {
-        const ids = receiverThreadIds.length > 0 ? receiverThreadIds : Object.keys(agentStates);
-        const lines = ids
-            .map(id => {
-                const state = agentStates[id];
-                if (!state) return undefined;
-                const status = state.status ?? 'unknown';
-                return `${id} ${status}${state.message ? `: ${state.message}` : ''}`;
-            })
-            .filter((line): line is string => !!line);
-        return lines.length > 0 ? lines.join('\n') : undefined;
-    }
-
-    private summarizeDynamicAgentResult(tool: 'spawnAgent' | 'wait', parameters: Record<string, unknown>): string {
-        const agentId = typeof parameters.agent_id === 'string' ? parameters.agent_id : undefined;
-        if (tool === 'spawnAgent') {
-            return agentId ? `Agent started with agent_id: ${agentId}` : 'Agent started';
-        }
-        return agentId ? `Agent ${agentId} completed` : 'Agent wait completed';
-    }
-
-    private stringifyDynamicContentItems(contentItems: unknown): string | undefined {
-        if (!Array.isArray(contentItems)) return undefined;
-        const parts = contentItems
-            .map(item => this.isRecord(item) && typeof item.text === 'string' ? item.text : undefined)
-            .filter((text): text is string => !!text);
-        return parts.length > 0 ? parts.join('\n') : undefined;
-    }
-
-    private toSnakeCase(value: string): string {
-        return value
-            .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-            .replace(/[-\s]+/g, '_')
-            .toLowerCase();
-    }
-
-    private isRecord(value: unknown): value is Record<string, unknown> {
-        return !!value && typeof value === 'object' && !Array.isArray(value);
-    }
-
-    private summarizeFileChanges(changes: Array<{ path?: string; kind?: string }>): string {
-        if (changes.length === 0) return 'File changes applied';
-        const byKind = new Map<string, string[]>();
-        for (const change of changes) {
-            const kind = typeof change.kind === 'string' ? change.kind : 'update';
-            const filePath = typeof change.path === 'string' ? change.path : '(unknown)';
-            byKind.set(kind, [...(byKind.get(kind) ?? []), filePath]);
-        }
-        return Array.from(byKind.entries())
-            .map(([kind, paths]) => `${kind}: ${paths.join(', ')}`)
-            .join('\n');
-    }
-
-    private stringifyCodexResult(result: unknown): string | undefined {
-        const withImages = serializeToolResultWithImages(result);
-        if (withImages !== undefined) return withImages;
-        if (result == null) return undefined;
-        if (typeof result === 'string') return result;
-        if (typeof result === 'object' && Array.isArray((result as { content?: unknown }).content)) {
-            const parts = ((result as { content: Array<{ type?: string; text?: string }> }).content)
-                .map(block => typeof block.text === 'string' ? block.text : undefined)
-                .filter((text): text is string => !!text);
-            if (parts.length > 0) return parts.join('\n');
-        }
-        try {
-            return JSON.stringify(result);
-        } catch {
-            return String(result);
         }
     }
 

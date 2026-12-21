@@ -18,6 +18,7 @@ mod ado;
 mod api_core;
 mod base;
 mod codex_app_server;
+mod codex_items;
 mod codex_rollout;
 mod codex_turn;
 mod connector;

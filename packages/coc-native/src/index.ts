@@ -66,6 +66,8 @@ export type {
     NativeAdoRateLimit,
     NativeAdoRestClientOptions,
 } from './ado';
+export { loadNativeCodexItems, readCodexToolItem, serializeToolResultWithImages } from './codex-items';
+export type { CodexToolCall, CodexToolItemView, CodexToolPhase, NativeCodexItemsAddon } from './codex-items';
 export { CodexAppServerConnection, CodexTurnTranslator, codexAppServerInput, loadNativeCodexAppServer, nativeCodexAppServerStatus } from './codex-app-server';
 export {
     codexRolloutSize,

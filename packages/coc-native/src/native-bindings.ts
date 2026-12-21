@@ -1439,6 +1439,41 @@ export interface CodexRolloutContextUsage {
 /** A file's size in bytes, or `null` when it cannot be read. */
 export declare function codexRolloutSize(rolloutPath: string): Promise<number | null>
 
+/** One Codex item as a CoC tool call. */
+export interface CodexToolCall {
+  id: string
+  toolName: string
+  /** Tool parameters as JSON text. */
+  parameters: string
+  /** Set when the call succeeded and produced output. */
+  result?: string
+  /** Set when the call failed. */
+  error?: string
+  /**
+   * A completed, successful file change: replace `parameters` with the
+   * diff-enriched `changes`.
+   */
+  enrichChanges: boolean
+}
+
+/** What a Codex `item/*` notification's item means to CoC. */
+export interface CodexToolItemView {
+  /** The item is Codex's `todo_list` (never a tool call). */
+  todoList: boolean
+  /**
+   * A todo list's `[{ text, completed }]` entries as JSON text; absent
+   * without an id or entries.
+   */
+  todoItems?: string
+  /**
+   * The phase after promotion: an `updated` item with a final status
+   * counts as completed.
+   */
+  completed: boolean
+  /** The tool call, absent for items that are not one. */
+  tool?: CodexToolCall
+}
+
 /** What one notification produced. */
 export interface CodexTurnStep {
   /** Exec-style events as JSON text, in order. */
@@ -3778,6 +3813,12 @@ export declare function readCodexRolloutModel(rolloutPath: string): Promise<stri
 export declare function readCodexRolloutTailTokens(rolloutPath: string): Promise<number | null>
 
 /**
+ * Read one Codex item (JSON text) in `phase` (`started`, `updated` or
+ * `completed`). Unparseable JSON reads as an item that is nothing.
+ */
+export declare function readCodexToolItem(item: string, phase: string): CodexToolItemView
+
+/**
  * Status and still-valid access token for one server in the Copilot SDK's
  * `mcp-oauth-config` directory. `serverType` short-circuits stdio servers.
  */
@@ -4178,6 +4219,12 @@ export interface SeparatedPaste {
   question?: string
   pastedContent: string
 }
+
+/**
+ * A tool result (JSON text) as `{ content: [...] }` JSON text when it holds
+ * an inline image; `null` otherwise (and for unparseable JSON).
+ */
+export declare function serializeToolResultWithImages(value: string): string | null
 
 export declare function sharedChatConstants(): SharedChatConstants
 
