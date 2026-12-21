@@ -10,6 +10,7 @@ import { Button, Spinner } from '../../ui';
 import { DASHBOARD_AI_COMMANDS } from '../../shared/ai-commands';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { BottomSheet } from '../../ui/BottomSheet';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 export interface AICommandMenuProps {
     onCommand: (commandId: string, customQuestion?: string) => void;
@@ -77,26 +78,7 @@ export function AICommandMenu({
         if (top !== menuPos.top || left !== menuPos.left) setMenuPos({ top, left });
     }, [menuOpen]);  // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Outside click
-    useEffect(() => {
-        if (!menuOpen) return;
-        const handler = (e: MouseEvent) => {
-            if (
-                menuRef.current && !menuRef.current.contains(e.target as Node) &&
-                triggerRef.current && !triggerRef.current.contains(e.target as Node)
-            ) setMenuOpen(false);
-        };
-        requestAnimationFrame(() => document.addEventListener('mousedown', handler));
-        return () => document.removeEventListener('mousedown', handler);
-    }, [menuOpen]);
-
-    // Escape key
-    useEffect(() => {
-        if (!menuOpen) return;
-        const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
-        document.addEventListener('keydown', handler);
-        return () => document.removeEventListener('keydown', handler);
-    }, [menuOpen]);
+    useDismiss(menuOpen, [menuRef, triggerRef], () => setMenuOpen(false));
 
     return (
         <>
