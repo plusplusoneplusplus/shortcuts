@@ -83,6 +83,34 @@ describe('resolveSkillConfig', () => {
         expect(fs.realpathSync(path.join(staged, 'deploy'))).toBe(fs.realpathSync(path.join(globalSkillsDir, 'deploy')));
     });
 
+    it('prunes old staged skill folders', async () => {
+        const dataDir = path.join(tmpDir, 'data');
+        const stagedRoot = path.join(dataDir, 'skills-effective');
+        for (let i = 0; i < 25; i++) {
+            const dir = path.join(stagedRoot, `old-${i}`);
+            fs.mkdirSync(dir, { recursive: true });
+            fs.utimesSync(dir, new Date(2020, 0, 1 + i), new Date(2020, 0, 1 + i));
+        }
+        const projectSkillsDir = path.join(tmpDir, 'repo', '.github', 'skills');
+        const globalSkillsDir = path.join(dataDir, 'skills');
+        for (const dir of [projectSkillsDir, globalSkillsDir]) {
+            fs.mkdirSync(path.join(dir, 'review'), { recursive: true });
+            fs.writeFileSync(path.join(dir, 'review', 'SKILL.md'), '# review\n');
+        }
+
+        const result = await resolveSkillConfig(store, dataDir, undefined, path.join(tmpDir, 'repo'), {
+            autoDetectDefaultFolders: false,
+            unifiedSkills: true,
+            globalEnabled: true,
+        });
+
+        const remaining = fs.readdirSync(stagedRoot);
+        expect(remaining).toHaveLength(20);
+        expect(remaining).toContain(path.basename(result.skillDirectories![0]));
+        expect(remaining).toContain('old-24');
+        expect(remaining).not.toContain('old-0');
+    });
+
     it('includes bundled skills path as lowest-priority directory', async () => {
         const repoDir = path.join(tmpDir, 'repo');
         const repoSkillsDir = path.join(repoDir, '.github', 'skills');

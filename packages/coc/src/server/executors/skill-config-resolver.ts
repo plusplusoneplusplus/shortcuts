@@ -186,19 +186,46 @@ async function stageEffectiveSkills(
         .update(JSON.stringify(entries.map(entry => [entry.name, entry.target])))
         .digest('hex')
         .slice(0, 16);
-    const stagedDir = path.join(dataDir, 'skills-effective', hash);
+    const root = path.join(dataDir, 'skills-effective');
+    const stagedDir = path.join(root, hash);
     try {
         await fs.promises.mkdir(stagedDir, { recursive: true });
         for (const { name, target } of entries) {
             const link = path.join(stagedDir, name);
+            if (process.platform === 'win32') {
+                // Junctions are not reported as directories by Dirent, so scanners may skip them.
+                await fs.promises.rm(link, { recursive: true, force: true });
+                await fs.promises.cp(target, link, { recursive: true });
+                continue;
+            }
             const existing = await fs.promises.readlink(link).catch(() => undefined);
             if (existing === target) continue;
             if (existing !== undefined) await fs.promises.rm(link, { force: true });
-            await fs.promises.symlink(target, link, process.platform === 'win32' ? 'junction' : 'dir');
+            await fs.promises.symlink(target, link, 'dir');
         }
+        const now = new Date();
+        await fs.promises.utimes(stagedDir, now, now);
+        await pruneStagedSkills(root, hash);
         return stagedDir;
     } catch {
         return undefined;
+    }
+}
+
+const MAX_STAGED_SKILL_FOLDERS = 20;
+
+/** Keep only the most recently used staged folders. */
+async function pruneStagedSkills(root: string, keep: string): Promise<void> {
+    try {
+        const dirs = await Promise.all((await fs.promises.readdir(root, { withFileTypes: true }))
+            .filter(entry => entry.isDirectory() && entry.name !== keep)
+            .map(async entry => ({ name: entry.name, mtime: (await fs.promises.stat(path.join(root, entry.name))).mtimeMs })));
+        dirs.sort((a, b) => b.mtime - a.mtime);
+        for (const old of dirs.slice(MAX_STAGED_SKILL_FOLDERS - 1)) {
+            await fs.promises.rm(path.join(root, old.name), { recursive: true, force: true });
+        }
+    } catch {
+        // Cleanup is best effort.
     }
 }
 
