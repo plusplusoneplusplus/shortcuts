@@ -1987,6 +1987,12 @@ export interface CodexMcpOAuthStoreOptions {
 export declare function codexNormalizeModel(model?: string | undefined | null): string | null
 
 /**
+ * Plans a Codex thread's settings. Reads each skill folder for symlinked
+ * skills (an unreadable folder has none).
+ */
+export declare function codexPlanThread(input: CodexThreadInput): CodexThreadPlan
+
+/**
  * An `account/rateLimits/read` result (JSON text) as `IAccountQuotaResult`
  * JSON.
  */
@@ -2030,6 +2036,35 @@ export interface CodexRolloutContextUsage {
 /** A file's size in bytes, or `null` when it cannot be read. */
 export declare function codexRolloutSize(rolloutPath: string): Promise<number | null>
 
+/** The turn options a Codex thread's settings come from. */
+export interface CodexThreadInput {
+  model?: string
+  reasoningEffort?: string
+  workingDirectory?: string
+  skillDirectories?: Array<string>
+  additionalDirectories?: Array<string>
+  homeDir: string
+  /** `process.platform`. */
+  platform: string
+}
+
+/**
+ * A Codex thread's settings. `skipGitRepoCheck`, `approvalPolicy`,
+ * `sandboxMode` and `networkAccessEnabled` are always the same.
+ */
+export interface CodexThreadPlan {
+  model?: string
+  workingDirectory?: string
+  /**
+   * Skill folders, the real folders behind their symlinked skills, the
+   * caller's extra folders, then `~/.coc` unless one of them is it.
+   */
+  additionalDirectories: Array<string>
+  modelReasoningEffort?: string
+  approvalPolicy: 'never'
+  sandboxMode: 'danger-full-access'
+}
+
 /** One Codex item as a CoC tool call. */
 export interface CodexToolCall {
   id: string
@@ -2063,6 +2098,21 @@ export interface CodexToolItemView {
   completed: boolean
   /** The tool call, absent for items that are not one. */
   tool?: CodexToolCall
+}
+
+/**
+ * Codex has no system-prompt option, so the system message goes in front of
+ * the prompt; file attachments that are not supported images are dropped.
+ */
+export declare function codexTurnInput(prompt: string, systemMessage: string | undefined | null, filePaths: Array<string>): CodexTurnInput
+
+/**
+ * A Codex turn's input: the prompt with the system message in front, and
+ * the attached images Codex can read.
+ */
+export interface CodexTurnInput {
+  text: string
+  imagePaths: Array<string>
 }
 
 /** Index-based merge plan so host-specific fields and references stay in JS. */

@@ -24,7 +24,7 @@
  */
 
 import { prepareWslImageOptions } from './wsl-image-attachments';
-import type { Attachment, SendMessageOptions, SystemMessageConfig, TokenUsage } from './types';
+import type { Attachment, SendMessageOptions, TokenUsage } from './types';
 import type { ToolEvent } from './types';
 import { denyAllPermissions } from './types';
 import type { ISDKService, IAvailabilityResult, IModelInfo, IInvocationResult, TransformOptions, TransformResult, PrewarmOptions, RewindResult, CompactResult } from './sdk-service-interface';
@@ -38,11 +38,10 @@ import { WarmClientEngine } from './warm-client-runner';
 import { getSDKLogger } from './logger';
 import { dynamicImportModule } from './sdk-esm-loader';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
-import { CodexAppServerClient, codexRolloutSize, compactCodexThread, loadNativeGit, readCodexRateLimits, readCodexRolloutModel, readCodexRolloutTailTokens, scanCodexRolloutCompactions, codexCatalogModels, codexNormalizeModel, codexRateLimitsQuota, createCodexExecTurn, type CodexCompaction, type CodexExecOutput, type NativeCodexExecTurn, type NativeGitAddon } from '@plusplusoneplusplus/coc-native';
+import { CodexAppServerClient, codexRolloutSize, compactCodexThread, loadNativeGit, readCodexRateLimits, readCodexRolloutModel, readCodexRolloutTailTokens, scanCodexRolloutCompactions, codexCatalogModels, codexNormalizeModel, codexRateLimitsQuota, codexTurnInput, createCodexExecTurn, planCodexThread, type CodexCompaction, type CodexExecOutput, type NativeCodexExecTurn, type NativeGitAddon } from '@plusplusoneplusplus/coc-native';
 import { CocToolRuntime } from './llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from './llm-tools/bridge-server';
 import { buildCocLlmToolsHttpMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
-import { isSupportedCodexImagePath } from './image-converter';
 import { getModelContextWindow } from './model-registry';
 import { createCodexCompactionWatcher, locateCodexRollout, readCodexRolloutContextUsage } from './codex-rollout-usage';
 import { type MidTurnTokenUsage } from './mid-turn-usage';
@@ -56,7 +55,6 @@ import { createRequire } from 'module';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs/promises';
-import * as fsSync from 'fs';
 
 // ============================================================================
 // Install mode detection
@@ -560,17 +558,6 @@ interface ActiveCodexSession {
  * Construction is cheap — no SDK is loaded until the first call to
  * `isAvailable()` or `sendMessage()`.
  */
-/** Real folders behind symlinked skills, so Codex can read skills staged as links. */
-function resolveLinkedSkillTargets(skillDirectory: string): string[] {
-    try {
-        return fsSync.readdirSync(skillDirectory, { withFileTypes: true })
-            .filter(entry => entry.isSymbolicLink())
-            .map(entry => fsSync.realpathSync(path.join(skillDirectory, entry.name)));
-    } catch {
-        return [];
-    }
-}
-
 export class CodexSDKService implements ISDKService {
     private availabilityCache: IAvailabilityResult | null = null;
     private sdk: CodexClient | null = null;
@@ -916,10 +903,10 @@ export class CodexSDKService implements ISDKService {
     }
 
     private buildCodexInput(options: SendMessageOptions): CodexInput {
-        const text = this.applyCodexSystemMessage(options.prompt ?? '', options.systemMessage);
-        const imagePaths = (options.attachments ?? [])
-            .filter(attachment => attachment.type === 'file' && isSupportedCodexImagePath(attachment.path))
+        const filePaths = (options.attachments ?? [])
+            .filter(attachment => attachment.type === 'file')
             .map(attachment => attachment.path);
+        const { text, imagePaths } = codexTurnInput(options.prompt ?? '', options.systemMessage?.content, filePaths);
 
         if (imagePaths.length === 0) return text;
 
@@ -927,16 +914,6 @@ export class CodexSDKService implements ISDKService {
             ...(text ? [{ type: 'text' as const, text }] : []),
             ...imagePaths.map(imagePath => ({ type: 'local_image' as const, path: imagePath })),
         ];
-    }
-
-    /**
-     * Codex's `ThreadOptions` has no native system-prompt field, so honour
-     * `SendMessageOptions.systemMessage` by prepending the content to the user
-     * prompt. Both `append` and `replace` modes use the same prepend format.
-     */
-    private applyCodexSystemMessage(prompt: string, systemMessage?: SystemMessageConfig): string {
-        if (!systemMessage?.content) return prompt;
-        return `[System instructions]:\n${systemMessage.content}\n\n${prompt}`;
     }
 
     // ── Message dispatch ──────────────────────────────────────────────────────
@@ -1186,7 +1163,7 @@ export class CodexSDKService implements ISDKService {
             options = await prepareWslImageOptions(options);
             // Resolve the client for this request. With CoC LLM tools present this
             // builds a fresh client carrying the bridge's mcp_servers config.
-            const effectiveModel = this.normalizeCodexModel(options.model);
+            const effectiveModel = codexNormalizeModel(options.model);
             const { client: sdk, cleanup } = await this.resolveRequestClient(options, baseClient);
             mcpCleanup = cleanup;
 
@@ -1318,7 +1295,7 @@ export class CodexSDKService implements ISDKService {
             const message = (watchdog.idleTimedOut || watchdog.wallClockTimedOut)
                 ? this.codexTimeoutError(options, watchdog.idleTimedOut)
                 : err instanceof Error ? err.message : String(err);
-            return { success: false, error: message, sessionId: options.sessionId ?? threadId, effectiveModel: this.normalizeCodexModel(options.model) };
+            return { success: false, error: message, sessionId: options.sessionId ?? threadId, effectiveModel: codexNormalizeModel(options.model) };
         } finally {
             // Idempotent; also covers the error path, so no timer outlives the turn.
             watchdog.cleanup();
@@ -1434,59 +1411,25 @@ export class CodexSDKService implements ISDKService {
     }
 
     private buildThreadOptions(options: SendMessageOptions): CodexStartThreadOptions {
-        const model = this.normalizeCodexModel(options.model);
-        const additionalDirectories = this.resolveCodexAdditionalDirectories(options);
+        // Codex runs with no approvals and a full-access sandbox: ask mode is
+        // enforced by CoC's read-only system message (coc-native codex/options.rs).
+        const plan = planCodexThread({
+            model: options.model,
+            reasoningEffort: options.reasoningEffort,
+            workingDirectory: options.workingDirectory,
+            skillDirectories: options.skillDirectories,
+            additionalDirectories: options.additionalDirectories,
+        });
         return {
-            ...(model ? { model } : {}),
-            ...(options.workingDirectory ? { workingDirectory: options.workingDirectory } : {}),
-            ...(additionalDirectories.length ? { additionalDirectories } : {}),
-            ...(options.reasoningEffort ? { modelReasoningEffort: options.reasoningEffort } : {}),
+            ...(plan.model ? { model: plan.model } : {}),
+            ...(plan.workingDirectory ? { workingDirectory: plan.workingDirectory } : {}),
+            ...(plan.additionalDirectories.length ? { additionalDirectories: plan.additionalDirectories } : {}),
+            ...(plan.modelReasoningEffort ? { modelReasoningEffort: plan.modelReasoningEffort as CodexStartThreadOptions['modelReasoningEffort'] } : {}),
             skipGitRepoCheck: true,
-            ...this.resolveCodexModeOptions(),
-        };
-    }
-
-    /**
-     * Builds the list of directories Codex may access beyond its working
-     * directory. Always includes `~/.coc` (CoC's data/skills dir) so out-of-repo
-     * skill and data files are reachable, plus any caller-provided skill or
-     * additional directories. Caller-provided paths are preserved verbatim;
-     * `~/.coc` is only appended when not already present (compared
-     * case-insensitively on Windows).
-     */
-    private resolveCodexAdditionalDirectories(options: SendMessageOptions): string[] {
-        const dirs = [
-            ...(options.skillDirectories ?? []),
-            ...(options.skillDirectories ?? []).flatMap(resolveLinkedSkillTargets),
-            ...(options.additionalDirectories ?? []),
-        ].filter((dir): dir is string => !!dir);
-
-        const cocDir = path.join(os.homedir(), '.coc');
-        const sameDir = (a: string, b: string): boolean => {
-            const ra = path.resolve(a);
-            const rb = path.resolve(b);
-            return process.platform === 'win32' ? ra.toLowerCase() === rb.toLowerCase() : ra === rb;
-        };
-        if (!dirs.some(dir => sameDir(dir, cocDir))) {
-            dirs.push(cocDir);
-        }
-        return dirs;
-    }
-
-    private resolveCodexModeOptions(): Pick<CodexStartThreadOptions, 'approvalPolicy' | 'sandboxMode' | 'networkAccessEnabled'> {
-        // Ask-mode constraints are enforced by READ_ONLY_SYSTEM_MESSAGE, which
-        // CoC prepends to each ask-mode user turn. Codex
-        // still needs a full-access sandbox so skill file reads work on hosts
-        // that block workspace-write sandbox initialization.
-        return {
-            approvalPolicy: 'never',
-            sandboxMode: 'danger-full-access',
+            approvalPolicy: plan.approvalPolicy,
+            sandboxMode: plan.sandboxMode,
             networkAccessEnabled: true,
         };
-    }
-
-    private normalizeCodexModel(model: string | undefined): string | undefined {
-        return codexNormalizeModel(model);
     }
 
     public async transform(
