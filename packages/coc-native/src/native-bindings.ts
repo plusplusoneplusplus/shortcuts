@@ -1600,6 +1600,12 @@ export interface CanvasReferenceOwner {
 }
 
 /**
+ * Snapshot `rootPid` and its descendants. Empty when the root is gone, is
+ * this process or one of its ancestors, or the listing fails.
+ */
+export declare function captureProcessTree(rootPid: number): Promise<ProcessTreeSnapshot>
+
+/**
  * The topics (by index) whose feed version moved since a subscription last
  * sent them, in order. Proved: exactly those. Extra entries of the longer
  * list are ignored.
@@ -4186,6 +4192,30 @@ export declare function processGitPatch(raw: string, maxLines?: number | undefin
  */
 export declare function processSchemaInfo(): NativeProcessSchemaInfo
 
+/** One process as listed. */
+export interface ProcessTreeRow {
+  pid: number
+  ppid: number
+  /** Process group id (POSIX only). */
+  pgid?: number
+  /** Executable name, used to detect a recycled PID. */
+  name: string
+}
+
+/** A frozen set of processes that belonged to one root when captured. */
+export interface ProcessTreeSnapshot {
+  rootPid: number
+  members: Array<ProcessTreeRow>
+}
+
+/** What `terminateProcessTree` did. */
+export interface ProcessTreeTermination {
+  /** PIDs that were signalled. */
+  signalled: Array<number>
+  /** PIDs still alive after the forced kill. */
+  survivors: Array<number>
+}
+
 export interface ProviderQuotaResult {
   id: 'copilot' | 'codex' | 'claude' | 'freehand'
   quotaTypes: ProviderQuotaType[]
@@ -5020,6 +5050,13 @@ export interface TemplateResult {
   /** Set instead of `text` when strict mode hit a variable without a value. */
   missingVariable?: string
 }
+
+/**
+ * End what is left of a snapshot: SIGTERM, wait `graceMs` (default 1500),
+ * then SIGKILL the rest (Windows: `taskkill /T /F`). Never signals this
+ * process, its ancestors or its process group, nor a PID whose name changed.
+ */
+export declare function terminateProcessTree(snapshot: ProcessTreeSnapshot, graceMs?: number | undefined | null): Promise<ProcessTreeTermination>
 
 export interface ThreadResultBatch {
   title: string

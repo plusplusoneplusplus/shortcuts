@@ -92,7 +92,7 @@ import * as readline from 'readline';
 import { acquireClaudeCredential } from '@plusplusoneplusplus/coc-native';
 import { buildClaudePluginQueryOptions } from './claude-plugins';
 import { findEffectiveSkillsFolder, withoutShadowedPluginSkills } from './effective-skills';
-import { captureProcessTree, terminateProcessTree } from './process-tree';
+import { captureProcessTree, terminateProcessTree } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // @anthropic-ai/claude-agent-sdk type stubs
