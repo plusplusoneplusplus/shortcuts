@@ -5,7 +5,7 @@
  * When the package is not installed the service reports itself as unavailable
  * and all method calls return appropriate error results rather than throwing.
  *
- * Turns run on `codex app-server` through {@link CodexAppServerClient}, not
+ * Turns run on `codex app-server` through coc-native's {@link CodexAppServerClient} (Rust), not
  * the SDK's one-shot `codex exec`, so a running turn can be steered
  * (`turn/steer`). The client speaks the SDK's thread API and emits its
  * exec-style events, so one event mapper serves both.
@@ -39,7 +39,7 @@ import { WarmClientEngine } from './warm-client-runner';
 import { getSDKLogger } from './logger';
 import { dynamicImportModule } from './sdk-esm-loader';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
-import { loadNativeGit, readCodexRolloutModel, readCodexToolItem, type CodexToolPhase, type NativeGitAddon } from '@plusplusoneplusplus/coc-native';
+import { CodexAppServerClient, loadNativeGit, readCodexRolloutModel, readCodexToolItem, type CodexToolPhase, type NativeGitAddon } from '@plusplusoneplusplus/coc-native';
 import { CocToolRuntime } from './llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from './llm-tools/bridge-server';
 import { buildCocLlmToolsHttpMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
@@ -50,7 +50,6 @@ import { type MidTurnTokenUsage } from './mid-turn-usage';
 import { idleTimeoutErrorMessage } from './idle-watchdog';
 import { linkAbortSignal, TurnEngine } from './turn-engine';
 import { resolveCodexExecutablePath } from './codex-exec-path';
-import { CodexAppServerClient } from './codex-app-server-client';
 import type { CocToolBridgeRegistration } from './llm-tools/bridge-server';
 import { unavailableToolInventory } from './tool-inventory';
 import { spawn } from 'child_process';

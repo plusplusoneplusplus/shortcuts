@@ -1,16 +1,17 @@
 /**
- * CodexAppServerClient against a fake `codex app-server` (test/fixtures):
+ * CodexAppServerClient (Rust client) against the fake `codex app-server` in
+ * rust/core/tests/fixtures/codex_client:
  * exec-style event translation, steering through `turn/steer`, interrupt,
  * process reuse across turns, config-driven restarts and idle close.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { CodexAppServerClient, type CodexAppServerEvent } from '../../src/codex-app-server-client';
+import { CodexAppServerClient, nativeCodexClientStatus, type CodexAppServerEvent } from '../src/codex-client';
 
-const FAKE = path.resolve(__dirname, '../fixtures/fake-codex-app-server.mjs');
+const FAKE = path.resolve(__dirname, '../rust/core/tests/fixtures/codex_client/fake-app-server.mjs');
 
 let logFile: string;
 let client: CodexAppServerClient | undefined;
@@ -47,6 +48,10 @@ afterEach(() => {
 });
 
 describe('CodexAppServerClient', () => {
+    it('reports the capability as loaded', () => {
+        expect(nativeCodexClientStatus().loaded).toBe(true);
+    });
+
     it('starts a thread and translates a turn into exec-style events', async () => {
         const thread = makeClient().startThread({ workingDirectory: os.tmpdir() });
         const { events } = await thread.runStreamed('hello files');
@@ -157,5 +162,41 @@ describe('CodexAppServerClient', () => {
         const c = new CodexAppServerClient(() => ({ command: process.execPath, prefixArgs: ['-e', 'process.exit(3)'] }));
         client = c;
         await expect(c.startThread().runStreamed('hi').then(({ events }) => collect(events))).rejects.toThrow(/exited/);
+    });
+
+    it('fails the turn with the spawn error code when codex is missing', async () => {
+        const c = new CodexAppServerClient(() => ({ command: 'coc-no-such-codex-binary', prefixArgs: [] }));
+        client = c;
+        const error = await c.startThread().runStreamed('hi').then(({ events }) => collect(events)).then(() => undefined, e => e as Error & { code?: string });
+        expect(error?.message).toMatch(/coc-no-such-codex-binary/);
+        await expect(c.connect()).rejects.toThrow(/coc-no-such-codex-binary/);
+    });
+
+    it('throws Request aborted for a signal aborted before the turn', async () => {
+        const controller = new AbortController();
+        controller.abort();
+        const { events } = await makeClient().startThread().runStreamed('hi', { signal: controller.signal });
+        await expect(events.next()).rejects.toThrow('Request aborted');
+        expect(logLines()).toEqual([]);
+    });
+
+    it('interrupts a turn the consumer stops reading', async () => {
+        const c = makeClient();
+        const { events } = await c.startThread().runStreamed('please wait');
+        for await (const event of events) {
+            if (event.type === 'item.completed') break;
+        }
+        await vi.waitFor(() => expect(logLines()).toContain('turn/interrupt'));
+        await vi.waitFor(() => expect(c.hasActiveTurn('thread-1')).toBe(false));
+    });
+
+    it('fails running turns on close and refuses later ones', async () => {
+        const c = makeClient();
+        const { events } = await c.startThread().runStreamed('please wait');
+        await expect(collect(events, (event) => {
+            if (event.type === 'item.completed') c.close();
+        })).rejects.toThrow('Codex app-server closed');
+        await expect(collect((await c.startThread().runStreamed('late')).events)).rejects.toThrow('Codex app-server client is closed');
+        expect(await c.steer('thread-1', 'x')).toBe(false);
     });
 });

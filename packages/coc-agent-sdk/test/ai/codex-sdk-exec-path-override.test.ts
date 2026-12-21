@@ -17,7 +17,7 @@ vi.mock('../../src/codex-exec-path', () => ({
 }));
 
 import { CodexSDKService } from '../../src/codex-sdk-service';
-import { CodexAppServerClient } from '../../src/codex-app-server-client';
+import { CodexAppServerClient } from '@plusplusoneplusplus/coc-native';
 
 describe('CodexSDKService codex binary wiring', () => {
     let svc: CodexSDKService | undefined;
