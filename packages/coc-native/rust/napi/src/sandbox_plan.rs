@@ -81,3 +81,8 @@ pub fn sandbox_parse_request_id(value: Option<Value>) -> NativeSandboxRequestId 
 pub fn sandbox_base_ref_candidates(base_ref: Option<String>, head: Option<String>) -> Vec<String> {
     core::base_ref_candidates(base_ref.as_deref(), head.as_deref())
 }
+
+#[napi]
+pub fn sandbox_same_repo_url(a: String, b: String) -> bool {
+    core::same_repo_url(&a, &b)
+}

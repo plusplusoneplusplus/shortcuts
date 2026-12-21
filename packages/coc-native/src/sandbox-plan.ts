@@ -1,7 +1,7 @@
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 
-const FUNCTIONS = ['sandboxPlanRequest', 'sandboxParseRequestId', 'sandboxBaseRefCandidates'] as const;
+const FUNCTIONS = ['sandboxPlanRequest', 'sandboxParseRequestId', 'sandboxBaseRefCandidates', 'sandboxSameRepoUrl'] as const;
 
 export type NativeSandboxPlanAddon = Pick<typeof Bindings, typeof FUNCTIONS[number]>;
 export type SandboxPlannedRepo = Bindings.NativeSandboxPlannedRepo;
@@ -42,4 +42,9 @@ export function sandboxParseRequestId(value: unknown): SandboxRequestIdResult {
 /** Refs to try, in order, for a checkout's base commit. */
 export function sandboxBaseRefCandidates(baseRef: string | undefined, head: string | undefined): string[] {
     return loadNativeSandboxPlan().sandboxBaseRefCandidates(baseRef, head);
+}
+
+/** Whether two repo URLs name the same repository. */
+export function sandboxSameRepoUrl(a: string, b: string): boolean {
+    return loadNativeSandboxPlan().sandboxSameRepoUrl(a, b);
 }

@@ -43,7 +43,7 @@ import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
 import { addWorktree, execGitAsync, updateSubmodules, worktreeExecutionPath, WORKTREE_TIMEOUT, type UpdateSubmodulesResult, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
 import type { CreateSandboxRequest, SandboxAvailableRepo, SandboxCapabilities, SandboxHostAuth, SandboxHostLoad, SandboxInfo, SandboxManagerStatus, SandboxRepo, SandboxStartupStep, SandboxStartupStepName } from '@plusplusoneplusplus/coc-shared/coc';
-import { isPullRequestSettled, sandboxBaseRefCandidates, sandboxParseRequestId, sandboxPlanRequest, sandboxMatchesCopyPattern, sandboxCloneBytes, sandboxCloneSlug, sandboxLifecycleRoute, sandboxListClones, sandboxParseWorktrees, sandboxRepoKey, sandboxRepoLimits, sandboxReleaseAction, sandboxWorktreeHasUncommittedChanges, sandboxWorktreeHoldsWork } from '@plusplusoneplusplus/coc-native';
+import { isPullRequestSettled, sandboxBaseRefCandidates, sandboxSameRepoUrl, sandboxParseRequestId, sandboxPlanRequest, sandboxMatchesCopyPattern, sandboxCloneBytes, sandboxCloneSlug, sandboxLifecycleRoute, sandboxListClones, sandboxParseWorktrees, sandboxRepoKey, sandboxRepoLimits, sandboxReleaseAction, sandboxWorktreeHasUncommittedChanges, sandboxWorktreeHoldsWork } from '@plusplusoneplusplus/coc-native';
 import type { SandboxPlannedRepo } from '@plusplusoneplusplus/coc-native';
 import { parseSandboxRepoUrl, type ParsedRepoUrl } from './repo-url';
 import { resolveSandboxLocation } from './location';
@@ -529,7 +529,7 @@ export class SandboxManager {
         return this.withSandboxLock(id, async () => {
             const record = this.get(id);
             if (!record || record.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
-            const matches = (r: { name: string; url: string }) => r.name.toLowerCase() === wanted.toLowerCase() || sameRepoUrl(r.url, wanted);
+            const matches = (r: { name: string; url: string }) => r.name.toLowerCase() === wanted.toLowerCase() || sandboxSameRepoUrl(r.url, wanted);
             const existing = record.repos.find(matches);
             if (existing) {return { sandbox: record, repo: existing, added: false };}
             if (record.status !== 'ready') {throw new SandboxError(409, 'The sandbox is not ready');}
@@ -1682,11 +1682,4 @@ function toAvailableRepo(repo: PlannedRepo): SandboxAvailableRepo {
         ...(repo.baseRef ? { baseRef: repo.baseRef } : {}),
         ...(repo.setupCommand ? { setupCommand: repo.setupCommand } : {}),
     };
-}
-
-/** Whether two repo URLs name the same repo (host, owner and name; case and `.git` ignored). */
-function sameRepoUrl(a: string, b: string): boolean {
-    const left = parseSandboxRepoUrl(a);
-    const right = parseSandboxRepoUrl(b);
-    return left.ok && right.ok && repoKey(left.value) === repoKey(right.value);
 }
