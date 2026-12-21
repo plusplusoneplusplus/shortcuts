@@ -537,6 +537,16 @@ pub async fn normalize_execution_path_async(win32: bool, path_like: &str) -> Str
 // Node `path.resolve` / `path.win32.normalize`
 // ---------------------------------------------------------------------------
 
+/// Node's `path.resolve(path)` for the given flavour, against this process's
+/// working directory when `path` is relative.
+pub fn node_path_resolve(win32: bool, path: &str) -> String {
+    if win32 {
+        win32_resolve(path, &[])
+    } else {
+        posix_resolve(path, &[])
+    }
+}
+
 fn posix_resolve(base: &str, segments: &[&str]) -> String {
     let mut resolved = String::new();
     for part in std::iter::once(base).chain(segments.iter().copied()).rev() {

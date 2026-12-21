@@ -2123,6 +2123,14 @@ export interface CopilotCliLaunch {
   env?: Record<string, string>
 }
 
+/** What `ensureCopilotFolderTrusted` did. */
+export interface CopilotFolderTrust {
+  /** The folder as stored and compared. */
+  folder: string
+  /** `false`: it was already listed and the file was not touched. */
+  added: boolean
+}
+
 /** The built-in model bindings, as JSON. */
 export declare function copilotHttpDefaultBindings(): string
 
@@ -2436,6 +2444,12 @@ export interface DiffCommentSelection {
   startColumn: number
   endColumn: number
 }
+
+/**
+ * Add `folder` to `trusted_folders` unless it is listed. Throws when the
+ * file cannot be written.
+ */
+export declare function ensureCopilotFolderTrusted(configPath: string, folder: string): CopilotFolderTrust
 
 /**
  * Run `git -C <repoRoot> <args>` and resolve with its trimmed stdout.
@@ -3326,6 +3340,9 @@ export declare function isCodeFenceEnd(line: string): boolean
 
 export declare function isCodeFenceStart(line: string): CodeFenceStart
 
+/** Whether `folder` is in the config's `trusted_folders`. */
+export declare function isCopilotFolderTrusted(configPath: string, folder: string): boolean
+
 /** The CLI refused the turn because the account has no such model. */
 export declare function isCopilotModelUnavailableError(message: string): boolean
 
@@ -3962,6 +3979,9 @@ export declare function nextCronTimeMs(expr: string, afterMs: number, timeZone: 
  * none remains or the chat was cancelled. Proved in coc-api-core.
  */
 export declare function nextPendingToDrain(obsolete: Array<boolean>, cancelled: boolean): number | null
+
+/** A folder as the trusted list stores and compares it. */
+export declare function normalizeCopilotTrustedFolder(folder: string): string
 
 /** `normalizeExecutionPath`. */
 export declare function normalizeExecutionPath(pathLike: string): string
@@ -5057,6 +5077,9 @@ export interface StoppedChatResumeState {
 }
 
 export declare function stripAttachedFileBlocks(text: string): string
+
+/** Drop full-line `//` comments from JSONC text (Copilot CLI config files). */
+export declare function stripJsoncComments(text: string): string
 
 /** The text after a leading `[global]` (any case) and whitespace, or `null`. */
 export declare function stripWhatsAppGlobalPrefix(text: string): string | null
