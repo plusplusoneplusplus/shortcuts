@@ -128,6 +128,12 @@ function isModelUnavailableError(error: unknown): boolean {
 }
 
 export class RequestRunner {
+    /**
+     * The CLI's own default model was unavailable to this account once: later
+     * turns without a chosen model start on Auto instead of failing first.
+     */
+    private cliDefaultModelUnavailable = false;
+
     constructor(
         private readonly isAvailable: () => Promise<SDKAvailabilityResult>,
         private readonly createClient: (cwd?: string, env?: Record<string, string>) => Promise<CopilotClient>,
@@ -597,13 +603,18 @@ export class RequestRunner {
                     detachAutopilotGuard?.();
                 }
             };
+            if (!options.model && this.cliDefaultModelUnavailable) {
+                await session.setModel(AUTO_MODEL);
+                effectiveModel = AUTO_MODEL;
+            }
             try {
                 await runTurn();
             } catch (error) {
                 // The Copilot CLI's own default model can be one the account no
                 // longer has. The turn never started, so run it on Auto instead.
-                if (options.model || !isModelUnavailableError(error)) throw error;
+                if (options.model || effectiveModel === AUTO_MODEL || !isModelUnavailableError(error)) throw error;
                 throwIfAborted();
+                this.cliDefaultModelUnavailable = true;
                 sessionLog.warn({ err: error }, 'Copilot default model is not available; using Auto');
                 await session.setModel(AUTO_MODEL);
                 effectiveModel = AUTO_MODEL;

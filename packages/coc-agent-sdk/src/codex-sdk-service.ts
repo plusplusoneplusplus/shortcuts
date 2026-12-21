@@ -56,6 +56,7 @@ import { createRequire } from 'module';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs/promises';
+import * as fsSync from 'fs';
 import { TurnText } from './text-blocks';
 
 // ============================================================================
@@ -591,6 +592,17 @@ interface ActiveCodexSession {
  * Construction is cheap — no SDK is loaded until the first call to
  * `isAvailable()` or `sendMessage()`.
  */
+/** Real folders behind symlinked skills, so Codex can read skills staged as links. */
+function resolveLinkedSkillTargets(skillDirectory: string): string[] {
+    try {
+        return fsSync.readdirSync(skillDirectory, { withFileTypes: true })
+            .filter(entry => entry.isSymbolicLink())
+            .map(entry => fsSync.realpathSync(path.join(skillDirectory, entry.name)));
+    } catch {
+        return [];
+    }
+}
+
 export class CodexSDKService implements ISDKService {
     private availabilityCache: IAvailabilityResult | null = null;
     private sdk: CodexClient | null = null;
@@ -1637,6 +1649,7 @@ export class CodexSDKService implements ISDKService {
     private resolveCodexAdditionalDirectories(options: SendMessageOptions): string[] {
         const dirs = [
             ...(options.skillDirectories ?? []),
+            ...(options.skillDirectories ?? []).flatMap(resolveLinkedSkillTargets),
             ...(options.additionalDirectories ?? []),
         ].filter((dir): dir is string => !!dir);
 

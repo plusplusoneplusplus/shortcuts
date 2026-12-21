@@ -8,6 +8,7 @@
  * Extracted from CLITaskExecutor to keep the bridge as a thin facade.
  */
 
+import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -168,6 +169,63 @@ export async function resolveRepoGroupMemberSkillRoots(
         if (options?.strict) throw error;
         // Non-fatal: a group with an unreadable membership file inherits nothing.
         return [];
+    }
+}
+
+/**
+ * Build a folder of symlinks to the winning skill of each name, keyed by a hash
+ * of the winners so equal resolutions share one folder. Returns undefined when
+ * the folder cannot be created.
+ */
+async function stageEffectiveSkills(
+    dataDir: string,
+    winners: readonly EffectiveSkillCandidate[],
+): Promise<string | undefined> {
+    const entries = winners.map(winner => ({ name: winner.name, target: path.dirname(winner.skillFilePath) }));
+    const hash = createHash('sha256')
+        .update(JSON.stringify(entries.map(entry => [entry.name, entry.target])))
+        .digest('hex')
+        .slice(0, 16);
+    const root = path.join(dataDir, 'skills-effective');
+    const stagedDir = path.join(root, hash);
+    try {
+        await fs.promises.mkdir(stagedDir, { recursive: true });
+        for (const { name, target } of entries) {
+            const link = path.join(stagedDir, name);
+            if (process.platform === 'win32') {
+                // Junctions are not reported as directories by Dirent, so scanners may skip them.
+                await fs.promises.rm(link, { recursive: true, force: true });
+                await fs.promises.cp(target, link, { recursive: true });
+                continue;
+            }
+            const existing = await fs.promises.readlink(link).catch(() => undefined);
+            if (existing === target) continue;
+            if (existing !== undefined) await fs.promises.rm(link, { force: true });
+            await fs.promises.symlink(target, link, 'dir');
+        }
+        const now = new Date();
+        await fs.promises.utimes(stagedDir, now, now);
+        await pruneStagedSkills(root, hash);
+        return stagedDir;
+    } catch {
+        return undefined;
+    }
+}
+
+const MAX_STAGED_SKILL_FOLDERS = 20;
+
+/** Keep only the most recently used staged folders. */
+async function pruneStagedSkills(root: string, keep: string): Promise<void> {
+    try {
+        const dirs = await Promise.all((await fs.promises.readdir(root, { withFileTypes: true }))
+            .filter(entry => entry.isDirectory() && entry.name !== keep)
+            .map(async entry => ({ name: entry.name, mtime: (await fs.promises.stat(path.join(root, entry.name))).mtimeMs })));
+        dirs.sort((a, b) => b.mtime - a.mtime);
+        for (const old of dirs.slice(MAX_STAGED_SKILL_FOLDERS - 1)) {
+            await fs.promises.rm(path.join(root, old.name), { recursive: true, force: true });
+        }
+    } catch {
+        // Cleanup is best effort.
     }
 }
 
@@ -390,9 +448,18 @@ export async function resolveSkillConfig(
         for (const dir of pluginDirs) await addCandidates(dir, 'plugin', 'Plugin');
         for (const dir of effectiveGlobalDirs) await addCandidates(dir, 'global', 'Global');
 
-        const shadowedNames = resolveEffectiveSkills(candidates).shadowed.map(candidate => candidate.name);
-        if (shadowedNames.length > 0) {
-            disabledSkills = [...new Set([...(disabledSkills ?? []), ...shadowedNames])];
+        const resolution = resolveEffectiveSkills(candidates);
+        // Providers treat `disabledSkills` as a name deny-list, which would also
+        // hide the winning skill of a collision. Deliver only the winners from a
+        // staged folder instead.
+        if (resolution.shadowed.length > 0) {
+            const staged = await stageEffectiveSkills(
+                dataDir ?? path.join(homedir, '.coc'),
+                resolution.effective,
+            );
+            if (staged) {
+                return { skillDirectories: [staged], disabledSkills };
+            }
         }
 
         return {
