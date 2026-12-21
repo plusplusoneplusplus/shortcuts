@@ -412,13 +412,6 @@ impl<P: Protocol> Connection<P> {
         lock(&self.inner.state).writer = None;
     }
 
-    /// Close the child's stdin (EOF) without closing the connection: a
-    /// runtime that exits on EOF can finish its own cleanup, and its exit
-    /// still arrives as the closed event. Later writes are dropped.
-    pub fn end_input(&self) {
-        lock(&self.inner.state).writer = None;
-    }
-
     /// Close with [`Protocol::DISPOSED_REASON`] (no event; pending requests
     /// are the caller's to fail), stop all events, and `SIGTERM` the child's
     /// process group (`taskkill /T /F` on Windows) if it is still running.
