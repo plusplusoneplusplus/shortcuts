@@ -49,6 +49,8 @@ describe('ProjectSidebar', () => {
         expect(screen.getByTestId('projects-new-chat').getAttribute('href')).toBe('#repos/global-workspace-00/chats');
         expect(screen.getByTestId('projects-all').getAttribute('href')).toBe('#projects');
         expect(screen.getByTestId('projects-inbox').textContent).toContain('2');
+        expect(screen.getByTestId('projects-inbox').nextElementSibling).toBe(screen.getByTestId('projects-plugins'));
+        expect(screen.getByTestId('projects-plugins').getAttribute('href')).toBe('#plugins');
         const sectionEls = screen.getAllByTestId('projects-section');
         expect(sectionEls).toHaveLength(2);
         expect(within(sectionEls[1]).getByText('devbox (remote)')).toBeTruthy();

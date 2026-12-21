@@ -20,6 +20,11 @@ const fmt = {
 const tools = { id: 'marketplace:tools', kind: 'EXTENSION_KIND_MARKETPLACE', name: 'tools', source: 'acme/plugins', pluginCount: 2, fetchedWith: 'me', autoUpdate: 'EXTENSION_SETTING_OFF', updatedAt: '2026-12-13T00:00:00Z' };
 
 describe('pluginsApi over ExtensionService', () => {
+    it('rejects once when the client cannot initialize', async () => {
+        const api = pluginsApi({} as Pick<CocClient, 'options'>);
+        await expect(api.list()).rejects.toThrow();
+    });
+
     it('lists plugins and marketplaces for a chat in the page shapes, on the client server', async () => {
         const fetchMock = vi.fn().mockImplementation(async (_url: string, init: RequestInit) => {
             const raw = init.body;

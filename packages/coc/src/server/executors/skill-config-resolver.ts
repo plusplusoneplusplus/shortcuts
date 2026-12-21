@@ -25,7 +25,7 @@ import { getEffectiveEnDevExtraSkillFolders } from '../endev/endev-detector';
 import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
 import { projectSkillsDir, sandboxProjectExtensions } from '../workspaces/project-extensions';
 import { EFFECTIVE_SKILLS_MARKER } from '@plusplusoneplusplus/coc-agent-sdk';
-import { resolveEffectiveSkills, type EffectiveSkillCandidate } from './effective-skills-resolver';
+import { resolveEffectiveSkills, type EffectiveSkillCandidate, type ShadowedSkillCandidate } from './effective-skills-resolver';
 
 /** Conventional subfolders probed under a user-supplied skill container. */
 export const SKILL_ROOT_SUBDIRS = ['.github/skills', 'skills'] as const;
@@ -80,6 +80,8 @@ export interface SkillConfigOptions extends SkillFolderOptions {
     pluginSkillDirectories?: string[];
     /** Whether the built-in Global skill plugin is enabled. Defaults to true. */
     globalEnabled?: boolean;
+    /** Include shadowed candidates for settings diagnostics. */
+    includeShadowed?: boolean;
 }
 
 /**
@@ -322,7 +324,7 @@ export async function resolveSkillConfig(
     workspaceId: string | undefined,
     workingDirectory: string | undefined,
     options?: SkillConfigOptions,
-): Promise<{ skillDirectories?: string[]; disabledSkills?: string[] }> {
+): Promise<{ skillDirectories?: string[]; disabledSkills?: string[]; shadowed?: ShadowedSkillCandidate[] }> {
     let disabledSkills: string[] | undefined;
     let extraSkillFolders: string[] | undefined;
 
@@ -511,8 +513,11 @@ export async function resolveSkillConfig(
         const unifiedDirs = [...projectDirs, ...pluginDirs, ...effectiveGlobalDirs]
             .filter((dir, index, all) => all.indexOf(dir) === index);
         const candidates: EffectiveSkillCandidate[] = [];
+        const visitedDirectories = new Set<string>();
 
         async function addCandidates(dir: string, layer: 'project' | 'plugin' | 'global', source: string): Promise<void> {
+            if (visitedDirectories.has(dir)) return;
+            visitedDirectories.add(dir);
             try {
                 if (await fs.promises.stat(path.join(dir, 'SKILL.md')).then(stat => stat.isFile()).catch(() => false)) {
                     candidates.push({ name: path.basename(dir), skillFilePath: path.join(dir, 'SKILL.md'), layer, source });
@@ -531,12 +536,13 @@ export async function resolveSkillConfig(
             }
         }
 
-        for (const dir of projectDirs) await addCandidates(dir, 'project', 'Project');
-        for (const dir of pluginDirs) await addCandidates(dir, 'plugin', 'Plugin');
-        for (const dir of effectiveGlobalDirs) await addCandidates(dir, 'global', 'Global');
+        for (const dir of projectDirs) await addCandidates(dir, 'project', dir);
+        for (const dir of pluginDirs) await addCandidates(dir, 'plugin', dir);
+        for (const dir of effectiveGlobalDirs) await addCandidates(dir, 'global', dir);
 
         const disabled = new Set(disabledSkills ?? []);
         const resolution = resolveEffectiveSkills(candidates);
+        const shadowed = resolution.shadowed;
         const winners = resolution.effective.filter(winner => !disabled.has(winner.name));
         // Plugin skills that lost a name or are disabled stay inside their plugin, which Claude loads whole.
         const shadowedPluginSkills = [...resolution.shadowed, ...candidates]
@@ -549,12 +555,17 @@ export async function resolveSkillConfig(
         // ignore it. So every provider gets a folder of only the enabled winners.
         if (candidates.length > 0) {
             const staged = await stageEffectiveSkills(dataDir ?? process.env.COC_DATA_DIR ?? path.join(homedir, '.coc'), winners, shadowedPluginSkills);
-            return { skillDirectories: [staged], disabledSkills };
+            return {
+                skillDirectories: [staged],
+                disabledSkills,
+                ...(options?.includeShadowed ? { shadowed } : {}),
+            };
         }
 
         return {
             skillDirectories: unifiedDirs.length > 0 ? unifiedDirs : undefined,
             disabledSkills,
+            ...(options?.includeShadowed ? { shadowed } : {}),
         };
     }
 

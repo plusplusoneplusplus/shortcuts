@@ -16,6 +16,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { EffectiveSkillPath, EffectiveSkillPathSource, EffectiveSkillPathStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { useAdminServer } from '../../admin/adminTarget';
+import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { getGlobalSkillSettings, listSkillPaths, setGlobalSkillSettings } from './skillExtensions';
 
 const SOURCE_BADGES: Record<EffectiveSkillPathSource, { label: string; className: string }> = {
@@ -61,18 +62,21 @@ export function SkillsConfigPanel() {
     const [autoDetect, setAutoDetect] = useState<boolean>(true);
     const [effectivePaths, setEffectivePaths] = useState<EffectiveSkillPath[]>([]);
     const [loading, setLoading] = useState(true);
+    const [configAvailable, setConfigAvailable] = useState(false);
     const [newDisabledSkill, setNewDisabledSkill] = useState('');
     const [newExtraFolder, setNewExtraFolder] = useState('');
+    const [error, setError] = useState<string | null>(null);
 
     const loadEffectivePaths = useCallback(() => {
         // Global-only view: no repo id, so the server lists global-scoped paths.
         return listSkillPaths(adminServer.client)
             .then(setEffectivePaths)
-            .catch(() => {});
+            .catch(err => setError(getSpaCocClientErrorMessage(err, 'Could not load skill paths')));
     }, [adminServer]);
 
     const loadConfig = useCallback(() => {
         setLoading(true);
+        setError(null);
         Promise.all([
             getGlobalSkillSettings(adminServer.client)
                 .then(data => {
@@ -80,8 +84,12 @@ export function SkillsConfigPanel() {
                     setGlobalDir(data.globalSkillsDir ?? '');
                     setGlobalExtraFolders(Array.isArray(data.globalExtraFolders) ? data.globalExtraFolders : []);
                     setAutoDetect(data.autoDetectDefaultFolders !== false);
+                    setConfigAvailable(true);
                 })
-                .catch(() => {}),
+                .catch(err => {
+                    setConfigAvailable(false);
+                    setError(getSpaCocClientErrorMessage(err, 'Could not load skill settings'));
+                }),
             loadEffectivePaths(),
         ]).finally(() => setLoading(false));
     }, [adminServer, loadEffectivePaths]);
@@ -90,9 +98,11 @@ export function SkillsConfigPanel() {
 
     // ── Globally disabled skills ───────────────────────────────────────────
     const updateDisabledSkills = useCallback((updated: string[]) => {
+        setError(null);
         setDisabledSkills(updated);
-        setGlobalSkillSettings(adminServer.client, { globalDisabledSkills: updated }).catch(() => {});
-    }, [adminServer]);
+        setGlobalSkillSettings(adminServer.client, { globalDisabledSkills: updated })
+            .catch(err => { loadConfig(); setError(getSpaCocClientErrorMessage(err, 'Could not save skill settings')); });
+    }, [adminServer, loadConfig]);
 
     const handleAddDisabled = useCallback(() => {
         const name = newDisabledSkill.trim();
@@ -107,13 +117,12 @@ export function SkillsConfigPanel() {
 
     // ── Global extra skill folders ─────────────────────────────────────────
     const persistExtraFolders = useCallback((updated: string[]) => {
+        setError(null);
         setGlobalExtraFolders(updated);
-        // Send disabled list alongside so the required field stays intact; the
-        // server merges only the provided fields into the config file.
-        setGlobalSkillSettings(adminServer.client, { globalDisabledSkills: disabledSkills, globalExtraFolders: updated })
+        setGlobalSkillSettings(adminServer.client, { globalExtraFolders: updated })
             .then(() => loadEffectivePaths())
-            .catch(() => {});
-    }, [adminServer, disabledSkills, loadEffectivePaths]);
+            .catch(err => { loadConfig(); setError(getSpaCocClientErrorMessage(err, 'Could not save skill folders')); });
+    }, [adminServer, loadConfig, loadEffectivePaths]);
 
     const handleAddExtraFolder = useCallback(() => {
         const folder = newExtraFolder.trim();
@@ -129,14 +138,21 @@ export function SkillsConfigPanel() {
     // ── Auto-detect toggle ─────────────────────────────────────────────────
     const handleToggleAutoDetect = useCallback(() => {
         const next = !autoDetect;
+        setError(null);
         setAutoDetect(next);
-        setGlobalSkillSettings(adminServer.client, { globalDisabledSkills: disabledSkills, autoDetectDefaultFolders: next })
+        setGlobalSkillSettings(adminServer.client, { autoDetectDefaultFolders: next })
             .then(() => loadEffectivePaths())
-            .catch(() => {});
-    }, [adminServer, autoDetect, disabledSkills, loadEffectivePaths]);
+            .catch(err => { loadConfig(); setError(getSpaCocClientErrorMessage(err, 'Could not save auto-detection')); });
+    }, [adminServer, autoDetect, loadConfig, loadEffectivePaths]);
 
     if (loading) {
         return <div className="p-4 text-sm text-[#848484]">Loading config…</div>;
+    }
+    if (!configAvailable) {
+        return <div className="p-4 text-sm" role="alert">
+            {error}
+            <button type="button" onClick={loadConfig} className="ml-2 underline">Retry</button>
+        </div>;
     }
 
     const detected = effectivePaths.filter(p => p.source === 'auto-detected');
@@ -145,6 +161,7 @@ export function SkillsConfigPanel() {
 
     return (
         <div className="p-4 flex flex-col gap-5 max-w-2xl" data-testid="skills-config-panel">
+            {error && <div role="alert" className="text-sm text-red-600">{error}</div>}
             {/* 1. Global skills directory (managed) */}
             <div>
                 <label className="block text-xs font-medium text-[#616161] dark:text-[#999] mb-1">

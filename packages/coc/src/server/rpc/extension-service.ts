@@ -18,7 +18,7 @@ import { AccountNotSignedInError } from '../accounts/accounts-service';
 import type { LanguageServerOps } from '../language-servers';
 import { createLanguageServerRpcs } from './language-server-extensions';
 import {
-    getPluginService, PluginInputError, PluginNotFoundError, PluginSourceAccessError,
+    getPluginService, GLOBAL_SKILLS_PLUGIN_ID, PluginService, pluginSkillDirectories, PluginInputError, PluginNotFoundError, PluginSourceAccessError,
     type EnablementScope, type InstalledPlugin, type MarketplaceEntry, type MarketplaceRecord, type PluginService as PluginStore,
 } from '../plugins';
 import type { SkillOps } from '../skills/skill-ops';
@@ -36,6 +36,8 @@ export interface ExtensionServiceDeps {
     languageServers?: LanguageServerOps;
     /** The `plugins.enabled` flag. */
     isEnabled: () => boolean;
+    /** Whether Global skills participate as a built-in plugin. */
+    isUnifiedSkillsEnabled?: () => boolean;
     /** Tests inject a store; otherwise the shared one for dataDir. */
     store?: PluginStore;
     /** Skills and skill folders. */
@@ -105,6 +107,19 @@ export function pluginExtension(p: InstalledPlugin, e: Enablement, projectId: st
     });
 }
 
+function globalSkillsExtension(e: Enablement, projectId: string, chatId: string): Extension {
+    const global = e.global?.[GLOBAL_SKILLS_PLUGIN_ID];
+    const project = projectId ? e.projects?.[projectId]?.[GLOBAL_SKILLS_PLUGIN_ID] : undefined;
+    const chat = chatId ? e.chats?.[chatId]?.[GLOBAL_SKILLS_PLUGIN_ID] : undefined;
+    return create(ExtensionSchema, {
+        id: pluginExtensionId(GLOBAL_SKILLS_PLUGIN_ID), kind: ExtensionKind.PLUGIN, name: 'Global',
+        marketplace: 'CoC', description: 'Global and bundled skills',
+        installed: true, supported: true, providers: ['claude', 'copilot', 'codex'],
+        enabled: chat ?? project ?? global ?? true,
+        globalSetting: setting(global), projectSetting: setting(project), chatSetting: setting(chat),
+    });
+}
+
 export function marketplaceExtension(m: MarketplaceRecord): Extension {
     const s = m.source;
     return create(ExtensionSchema, {
@@ -147,6 +162,9 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
         }
     };
     const pluginView = async (s: PluginStore, id: string, projectId: string, chatId: string) => {
+        if (id === GLOBAL_SKILLS_PLUGIN_ID && deps.isUnifiedSkillsEnabled?.()) {
+            return globalSkillsExtension(await s.enablement(), projectId, chatId);
+        }
         const plugin = (await s.list()).find(p => p.id === id);
         if (!plugin) {throw new ConnectError(`plugin ${id} not found`, Code.NotFound);}
         return pluginExtension(plugin, await s.enablement(), projectId, chatId);
@@ -164,6 +182,9 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
             const extensions: Extension[] = [];
             if (kinds.includes(ExtensionKind.PLUGIN)) {
                 const enablement = await s.enablement();
+                if (deps.isUnifiedSkillsEnabled?.()) {
+                    extensions.push(globalSkillsExtension(enablement, req.projectId, req.chatId));
+                }
                 extensions.push(...(await s.list()).map(p => pluginExtension(p, enablement, req.projectId, req.chatId)));
                 if (req.available) {extensions.push(...(await s.browse()).filter(e => !e.installed).map(catalogExtension));}
             }
@@ -232,6 +253,7 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
         deleteExtension: guarded(async (s, req: DeleteExtensionRequest) => {
             const { kind, key } = parseId(req.id);
             if (kind === ExtensionKind.PLUGIN) {
+                if (key === GLOBAL_SKILLS_PLUGIN_ID) {throw new ConnectError('Global cannot be removed', Code.FailedPrecondition);}
                 await s.remove(key, { deleteData: req.deleteData });
                 return {};
             }
@@ -290,9 +312,16 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
             }
             const plain = kinds.filter(k => !isSkill(k));
             const out = plain.length ? await plugins.listExtensions({ ...req, kinds: plain }) : { extensions: [], autoUpdate: false };
-            if (kinds.includes(ExtensionKind.SKILL)) {out.extensions.push(...await skills.list(req.repoId, req.available));}
+            if (kinds.includes(ExtensionKind.SKILL)) {
+                out.extensions.push(...await skills.list(req.repoId, req.available, req.globalSkillSources && deps.isEnabled() && deps.isUnifiedSkillsEnabled?.() === true));
+            }
             if (kinds.includes(ExtensionKind.SKILL_FOLDER)) {out.extensions.push(...await skills.folders(req.repoId));}
-            return { ...out, autoDetect: skills.autoDetect };
+            const skillConflicts = req.skillConflicts && req.repoId && deps.isEnabled() && deps.isUnifiedSkillsEnabled?.()
+                ? (await skills.shadowed(req.repoId, await pluginSkillDirectories(store(), { projectId: req.repoId }),
+                    PluginService.isEnabled(await store().read(), GLOBAL_SKILLS_PLUGIN_ID, { projectId: req.repoId })))
+                    .map(s => ({ name: s.name, source: s.source, shadowedBy: s.shadowedBy.source }))
+                : [];
+            return { ...out, autoDetect: skills.autoDetect, skillConflicts };
         },
 
         async getExtension(req) {

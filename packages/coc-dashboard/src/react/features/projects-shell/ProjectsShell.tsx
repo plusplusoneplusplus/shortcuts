@@ -37,6 +37,9 @@ import { deleteProject, moveProject, renameProject, saveProjectAppearance, setPr
 import { ContextTab, ProjectView, type ChatScope } from './ProjectView';
 import { ProjectsListView } from './ProjectsListView';
 import { InboxView, resolveSandboxInboxHref, useInbox, type InboxReadState } from './InboxView';
+import { PluginsPanel } from '../../admin/plugins/PluginsPanel';
+import '../../admin/admin-redesign.css';
+import { useGlobalToast } from '../../contexts/ToastContext';
 import { MessagesView, useMessagesUnread } from '../messages/MessagesView';
 import { ScheduledView, type ScheduleTarget } from './ScheduledView';
 import { SearchView } from './SearchView';
@@ -92,6 +95,14 @@ export function useShellRoute(): ShellRoute {
 }
 
 const NO_REMOTE_FAILURES: never[] = [];
+
+function PluginsPage() {
+    const { addToast } = useGlobalToast();
+    return <div className="flex h-full min-h-0 flex-col" data-testid="projects-plugins-view">
+        <header className="border-b border-[#e0e0e0] px-6 py-4 dark:border-[#3c3c3c]"><h1 className="m-0 text-[22px] font-bold">Plugins &amp; Skills</h1></header>
+        <div className="admin-redesign min-h-0 flex-1"><div className="h-full overflow-auto p-6"><PluginsPanel addToast={addToast} /></div></div>
+    </div>;
+}
 
 export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const { state } = useApp();
@@ -336,6 +347,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     let main: JSX.Element;
     if (route.kind === 'inbox') {
         main = <InboxView items={inbox} projects={allProjects} read={inboxRead} unreachable={unreachable} unreadable={unreadable} />;
+    } else if (route.kind === 'plugins') {
+        main = <PluginsPage />;
     } else if (route.kind === 'messages') {
         main = <MessagesView chatId={route.chatId} isMobile={isMobile} />;
     } else if (route.kind === 'artifacts') {
@@ -404,7 +417,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         />
     );
     const sidebarHidden = !isMobile && sidebarCollapsed;
-    const mobileTitle = route.kind === 'inbox' ? 'Inbox' : route.kind === 'projects' ? 'Projects' : route.kind === 'artifacts' ? 'Artifacts' : route.kind === 'scheduled' ? 'Scheduled' : route.kind === 'search' ? 'Search' : route.kind === 'messages' ? 'Messages' : project?.name ?? 'CoC';
+    const mobileTitle = route.kind === 'inbox' ? 'Inbox' : route.kind === 'plugins' ? 'Plugins & Skills' : route.kind === 'projects' ? 'Projects' : route.kind === 'artifacts' ? 'Artifacts' : route.kind === 'scheduled' ? 'Scheduled' : route.kind === 'search' ? 'Search' : route.kind === 'messages' ? 'Messages' : project?.name ?? 'CoC';
 
     return (
         <ProjectListStatusContext.Provider value={listStatus}>

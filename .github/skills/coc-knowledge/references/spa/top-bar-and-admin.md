@@ -230,8 +230,8 @@ dialog itself):
 
 ## Skills Config panel
 
-The Skills route's **Config** sub-tab (`features/skills/SkillsConfigPanel.tsx`) covers
-global skill configuration only:
+The Global card in Plugins & Skills embeds the Skills view. Its **Config**
+sub-tab (`features/skills/SkillsConfigPanel.tsx`) covers global skill configuration:
 
 - Global Skills Directory — read-only, falls back to `~/.coc/skills/` when the server
   omits `globalSkillsDir`.
@@ -251,7 +251,7 @@ presentation, and resolution rows in `features/skills/skills-ui-model.ts`. A
 `global-extra-folder` forms its own non-removable group placed after global/repo and
 before per-repo extras, because the Config tab owns those folders.
 
-`useWorkspaceSkillsController.ts` owns workspace list/config/detail loading,
+`useWorkspaceSkillsController.ts` owns workspace list/config/detail and shadowed-source loading,
 toggle/delete mutations, extra folders, linked-repo preferences, optimistic rollback,
 refresh, and visible errors. `RepoSettingsTab` injects `getCocClientForWorkspace` so
 the controller keeps clone routing ([clone-routing.md](clone-routing.md)). The panel composes

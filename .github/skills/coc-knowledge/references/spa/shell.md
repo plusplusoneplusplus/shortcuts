@@ -221,7 +221,8 @@ hidden. It is laid out like the Claude app and is UI only:
   `#search` remains a deep link), Projects (`#projects` card grid), Artifacts (`#artifacts`: every local
   project's and global chat's artifacts, searchable, opened in `CanvasPanel`
   beside the list), Scheduled (`#scheduled`: the same sources' schedules, active
-  first by next run, with Run now and Pause/Resume), Inbox; then Pinned (pinned projects, then pinned
+  first by next run, with Run now and Pause/Resume), Inbox, and Plugins & Skills
+  (`#plugins`, using the connected server's plugin and global skill controls); then Pinned (pinned projects, then pinned
   threads newest pin first: `usePinnedThreads` merges this server's pinned chats, from ListChats
   `all_projects` + `pinned_only` + `include_detail`, with the pinned sandbox threads in the Inbox's
   sandbox listings; a project thread opens in its project's panel with its project name beside it,

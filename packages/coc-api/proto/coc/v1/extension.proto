@@ -470,6 +470,16 @@ message ListExtensionsRequest {
   // Agent providers: also check every provider's SDK
   // (agent_provider.sdk_available).
   bool check_sdk = 11;
+  // Skills: include shadowed sources for this repo's project settings.
+  bool skill_conflicts = 12;
+  // Skills without repo_id: include all enabled Global skill sources.
+  bool global_skill_sources = 13;
+}
+
+message SkillConflict {
+  string name = 1;
+  string source = 2;
+  string shadowed_by = 3;
 }
 
 message ListExtensionsResponse {
@@ -491,6 +501,7 @@ message ListExtensionsResponse {
   // provider_quota the ISO 8601 time of the quota read (empty before the first).
   string default_provider = 9;
   string quota_updated_at = 10;
+  repeated SkillConflict skill_conflicts = 11;
 }
 
 message GetExtensionRequest {

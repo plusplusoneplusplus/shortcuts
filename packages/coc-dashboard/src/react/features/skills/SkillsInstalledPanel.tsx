@@ -8,7 +8,8 @@ import { Button } from '../../ui';
 import { SkillListItem } from '../../shared';
 import type { SkillInfo } from '../../shared';
 import { useAdminServer } from '../../admin/adminTarget';
-import { deleteSkill, getGlobalSkillSettings, getSkill, listSkills, setGlobalSkillSettings } from './skillExtensions';
+import { getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { deleteSkill, getGlobalSkillSettings, getSkill, listGlobalSkills, setGlobalSkillEnabled } from './skillExtensions';
 
 
 export function SkillsInstalledPanel() {
@@ -20,19 +21,25 @@ export function SkillsInstalledPanel() {
     const [detailLoading, setDetailLoading] = useState(false);
     const [disabledSkills, setDisabledSkills] = useState<string[]>([]);
     const [deleteConfirmName, setDeleteConfirmName] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [saving, setSaving] = useState(false);
+    const [configLoading, setConfigLoading] = useState(true);
 
     const loadSkills = useCallback(() => {
         setLoading(true);
-        listSkills(adminServer.client, '')
+        setError(null);
+        listGlobalSkills(adminServer.client)
             .then(setSkills)
-            .catch(() => {})
+            .catch(err => setError(getSpaCocClientErrorMessage(err, 'Could not load skills')))
             .finally(() => setLoading(false));
     }, [adminServer]);
 
     const loadConfig = useCallback(() => {
+        setConfigLoading(true);
         getGlobalSkillSettings(adminServer.client)
             .then(data => setDisabledSkills(Array.isArray(data.globalDisabledSkills) ? data.globalDisabledSkills : []))
-            .catch(() => {});
+            .catch(err => setError(getSpaCocClientErrorMessage(err, 'Could not load skill settings')))
+            .finally(() => setConfigLoading(false));
     }, [adminServer]);
 
     useEffect(() => {
@@ -50,7 +57,7 @@ export function SkillsInstalledPanel() {
         setDetailLoading(true);
         getSkill(adminServer.client, '', name)
             .then(setSkillDetail)
-            .catch(() => setSkillDetail(null))
+            .catch(err => { setSkillDetail(null); setError(getSpaCocClientErrorMessage(err, 'Could not load skill')); })
             .finally(() => setDetailLoading(false));
     }, [adminServer, expandedSkill]);
 
@@ -58,8 +65,12 @@ export function SkillsInstalledPanel() {
         const updated = enabled
             ? disabledSkills.filter(s => s !== name)
             : [...disabledSkills, name];
-        setDisabledSkills(updated);
-        setGlobalSkillSettings(adminServer.client, { globalDisabledSkills: updated }).catch(() => {});
+        setError(null);
+        setSaving(true);
+        setGlobalSkillEnabled(adminServer.client, name, enabled)
+            .then(() => setDisabledSkills(updated))
+            .catch(err => setError(getSpaCocClientErrorMessage(err, 'Could not save skill setting')))
+            .finally(() => setSaving(false));
     }, [adminServer, disabledSkills]);
 
     const handleDeleteSkill = useCallback((name: string) => {
@@ -72,25 +83,31 @@ export function SkillsInstalledPanel() {
                     setSkillDetail(null);
                 }
             })
-            .catch(() => {});
+            .catch(err => setError(getSpaCocClientErrorMessage(err, 'Could not delete skill')));
     }, [adminServer, expandedSkill]);
 
     if (loading) {
         return <div className="p-4 text-sm text-[#848484]">Loading global skills…</div>;
     }
 
+    if (error && skills.length === 0) {
+        return <div className="p-4 text-sm"><div role="alert" className="text-red-600">{error}</div>
+            <Button variant="ghost" size="sm" onClick={() => { loadSkills(); loadConfig(); }}>Retry</Button></div>;
+    }
+
     if (skills.length === 0) {
         return (
             <div className="p-4 text-sm text-[#848484]" data-testid="skills-installed-empty">
-                No global skills installed. Install from the <strong>Bundled</strong> tab or from a GitHub URL.
+                No global skills found. Install one from the <strong>Gallery</strong> tab.
             </div>
         );
     }
 
     return (
         <div className="p-3">
+            {error && <div role="alert" className="mb-2 text-sm text-red-600">{error}</div>}
             <div className="flex items-center justify-between mb-2">
-                <div className="text-xs text-[#848484]">{skills.length} global skill(s) installed</div>
+                <div className="text-xs text-[#848484]">{skills.length} global skill(s)</div>
                 <Button variant="ghost" size="sm" onClick={() => { loadSkills(); loadConfig(); }} disabled={loading} title="Refresh Installed Skills" data-testid="skills-installed-refresh-btn">
                     <span className={loading ? 'inline-block animate-spin' : 'inline-block'}>↻</span> Refresh
                 </Button>
@@ -105,6 +122,8 @@ export function SkillsInstalledPanel() {
                         detail={skillDetail}
                         detailLoading={detailLoading}
                         deleteConfirm={deleteConfirmName === skill.name}
+                        hideDelete={skill.source !== undefined && skill.source !== 'global'}
+                        toggleDisabled={saving || configLoading || error !== null}
                         onExpand={() => handleExpandSkill(skill.name)}
                         onToggle={(enabled) => handleToggleSkill(skill.name, enabled)}
                         onDelete={() => handleDeleteSkill(skill.name)}

@@ -4,7 +4,7 @@
  * Renders sub-tabs: Installed | Gallery | Config
  */
 
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { useApp } from '../../contexts/AppContext';
 import { cn } from '../../ui/cn';
 import type { SkillsSubTab } from '../../types/dashboard';
@@ -19,17 +19,22 @@ const SUB_TABS: { id: SkillsSubTab; label: string }[] = [
     { id: 'config', label: 'Config' },
 ];
 
-export function SkillsView() {
+export function SkillsView({ embedded = false }: { embedded?: boolean }) {
     const { state, dispatch } = useApp();
-    const activeSubTab = state.activeSkillsSubTab;
+    const [embeddedTab, setEmbeddedTab] = useState<SkillsSubTab>('installed');
+    const activeSubTab = embedded ? embeddedTab : state.activeSkillsSubTab;
 
     const switchSubTab = useCallback((tab: SkillsSubTab) => {
+        if (embedded) {
+            setEmbeddedTab(tab);
+            return;
+        }
         dispatch({ type: 'SET_SKILLS_SUB_TAB', tab });
         location.hash = `#skills/${tab}`;
-    }, [dispatch]);
+    }, [dispatch, embedded]);
 
     return (
-        <div id="view-skills" className="flex flex-col h-full overflow-hidden">
+        <div id={embedded ? undefined : 'view-skills'} className="flex flex-col h-full min-h-[400px] overflow-hidden">
             <FeatureTip tipId="skills-intro" className="mx-3 mt-2" />
             <div className="flex flex-1 min-h-0 overflow-hidden">
                 {/* Left tab sidebar */}

@@ -468,6 +468,7 @@ export interface ArtifactRef { selectionId: string; artifactId: string }
 export type ShellRoute =
     | { kind: 'home' }
     | { kind: 'inbox' }
+    | { kind: 'plugins' }
     | { kind: 'projects' }
     /** `open`: the artifact shown beside the list (`#artifacts/<workspaceId>/<artifactId>`). */
     | { kind: 'artifacts'; open?: ArtifactRef }
@@ -489,6 +490,7 @@ export function parseShellRoute(hash: string): ShellRoute {
     if (parseProcessLink(hash)) {return { kind: 'process-link', hash };}
     const segments = hashSegments(hash.split('?')[0]);
     if (segments[0] === 'inbox') {return { kind: 'inbox' };}
+    if (segments[0] === 'plugins') {return { kind: 'plugins' };}
     if (segments[0] === 'projects') {return { kind: 'projects' };}
     if (segments[0] === 'artifacts') {
         return segments[1] && segments[2]
@@ -661,6 +663,7 @@ export function remoteChatHash(selectionId: string, linkId: string, processId?: 
 }
 
 export const INBOX_HASH = '#inbox';
+export const PLUGINS_HASH = '#plugins';
 export const PROJECTS_HASH = '#projects';
 export const ARTIFACTS_HASH = '#artifacts';
 /** One artifact open on the Artifacts page, so Back closes it and the URL can be shared or reloaded. */

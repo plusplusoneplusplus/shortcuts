@@ -52,6 +52,7 @@ function renderPanel(
         skills,
         skillsLoading: false,
         skillsError: null,
+        skillConflicts: [],
         disabledSkills: [],
         extraSkillFolders: [],
         linkedRepoIds: [],

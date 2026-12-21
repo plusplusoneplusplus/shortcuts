@@ -49,6 +49,7 @@ function renderPanel(
         skills,
         skillsLoading: false,
         skillsError: null,
+        skillConflicts: [],
         disabledSkills: [],
         extraSkillFolders: [],
         linkedRepoIds: [],
@@ -86,6 +87,10 @@ function renderPanel(
 beforeEach(() => vi.clearAllMocks());
 
 describe('AgentSkillsPanel — skill list rendering', () => {
+    it('shows shadowed sources and their winners', () => {
+        renderPanel({ skillConflicts: [{ name: 'impl', source: '/global', shadowedBy: '/repo' }] });
+        expect(screen.getByTestId('skills-conflicts').textContent).toContain('impl (/global) — Shadowed by /repo');
+    });
     it('renders skill names', () => {
         renderPanel();
         expect(screen.getByText(/code-review/)).toBeTruthy();
