@@ -15,6 +15,8 @@ struct Fake {
     taskkills: RefCell<Vec<u32>>,
     /// A row that appears when this PID is SIGKILLed: it forked just before.
     fork_on_kill: RefCell<Vec<(u32, ProcessRow)>>,
+    /// When this PID dies, its children move to the given new parent.
+    reparent_on_term: Vec<(u32, u32)>,
 }
 
 impl Fake {
@@ -26,6 +28,7 @@ impl Fake {
             signals: RefCell::default(),
             taskkills: RefCell::default(),
             fork_on_kill: RefCell::default(),
+            reparent_on_term: Vec::new(),
         }
     }
 
@@ -59,6 +62,11 @@ impl ProcessHost for Fake {
             return Ok(());
         }
         rows.retain(|row| row.pid != pid);
+        if let Some(&(_, adopter)) = self.reparent_on_term.iter().find(|(dead, _)| *dead == pid) {
+            for row in rows.iter_mut().filter(|row| row.ppid == pid) {
+                row.ppid = adopter;
+            }
+        }
         if signal == Signal::Kill {
             let mut forks = self.fork_on_kill.borrow_mut();
             if let Some(at) = forks.iter().position(|(parent, _)| *parent == pid) {
@@ -227,6 +235,26 @@ fn does_not_signal_a_recycled_pid_that_now_runs_another_program() {
 }
 
 #[test]
+fn still_ends_a_member_that_exec_d_and_detached_after_the_capture() {
+    // Captured mid-exec: 203 was still `perl` in the CLI's group. By stop time
+    // it is a setsid'd `node` that ignores SIGTERM, and it is reparented to
+    // init once SIGTERM ends the CLI.
+    let at_capture = table()
+        .into_iter()
+        .map(|r| if r.pid == 203 { row(203, 200, Some(200), "perl") } else { r })
+        .collect();
+    let mut fake = Fake::new(false, at_capture);
+    fake.ignore_term = vec![203];
+    let snapshot = capture(200, &fake);
+    fake.set(table());
+    fake.reparent_on_term = vec![(200, 1)];
+    let result = terminate(&snapshot, DEFAULT_GRACE, &fake);
+    assert!(fake.signals.borrow().contains(&(203, Signal::Kill)), "{result:?}");
+    assert!(result.survivors.is_empty(), "{result:?}");
+    assert_eq!(fake.pids(), OTHERS);
+}
+
+#[test]
 fn never_signals_coc_its_ancestors_or_its_group() {
     // A CLI left in CoC's own group (not detached) must not take the group down.
     let rows = table()
@@ -325,18 +353,21 @@ mod real {
     fn ends_a_real_tree_with_a_detached_grandchild_and_keeps_a_sibling() {
         let dir = tempfile::tempdir().unwrap();
         let pids = dir.path().join("pids");
+        let ready = dir.path().join("ready");
         // root -> a shell child with a sleeper grandchild, plus a grandchild in
         // its own session that ignores SIGTERM, like a stubborn dev server (perl's
-        // setsid: macOS has no setsid command).
+        // setsid: macOS has no setsid command). It touches `ready` once its trap
+        // is set, so the capture sees it detached rather than mid-exec.
         let script = format!(
-            "sh -c 'sleep 300 & wait' & a=$!; perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' sh -c 'trap \"\" TERM; while :; do sleep 1; done' & b=$!; echo \"$a $b\" > {}; wait",
+            "sh -c 'sleep 300 & wait' & a=$!; perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' sh -c 'trap \"\" TERM; : > \"$0\"; while :; do sleep 1; done' {} & b=$!; echo \"$a $b\" > {}; wait",
+            ready.display(),
             pids.display()
         );
         let mut root =
             Command::new("sh").args(["-c", &script]).stdin(Stdio::null()).spawn().unwrap();
         let mut sibling = Command::new("sleep").arg("300").spawn().unwrap();
-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
-        while !pids.exists() && std::time::Instant::now() < deadline {
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        while !(pids.exists() && ready.exists()) && std::time::Instant::now() < deadline {
             thread::sleep(Duration::from_millis(50));
         }
         thread::sleep(Duration::from_millis(300));
