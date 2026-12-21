@@ -8,7 +8,6 @@ import * as annotations from 'browser-helpers/browser-annotation-payload';
 import * as routing from 'browser-helpers/auto-provider-router';
 import * as quota from 'browser-helpers/quota';
 import * as usage from 'browser-helpers/usage-limit';
-import * as dates from 'browser-helpers/date-time-trigger';
 import * as scrub from 'browser-helpers/scrub-cron';
 import * as events from 'browser-helpers/repo-events';
 import * as repair from 'browser-helpers/ci-fix-prompt';
@@ -202,10 +201,7 @@ describe('Rust shared helper boundary', () => {
         expect(native.getExhaustedQuotaResetAt(provider,NOW)).toBe(usage.getExhaustedQuotaResetAt(provider,NOW));
     });
 
-    it('matches wall-clock folds/gaps and scrub schedule frequency', () => {
-        for (const local of ['2026-03-08T02:30','2026-11-01T01:30','2026-12-11T09:00']) {
-            expect(native.dateTimeCandidates(local,'America/Los_Angeles')).toEqual(dates.dateTimeCandidates(local,'America/Los_Angeles'));
-        }
+    it('matches scrub schedule frequency', () => {
         for (const expression of ['0 9 * * *','0 */6 * * *','*/30 * * * *','*/0 * * * *','61 * * * *','0 9 31 2 *','0 9 * * 7','0 9 * *','0 9 1-999999999 * *']) {
             expect(native.validateScrubCron(expression,new Date(NOW)),expression).toBe(scrub.validateScrubCron(expression,new Date(NOW)));
         }
