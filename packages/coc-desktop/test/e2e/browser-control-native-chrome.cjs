@@ -58,6 +58,7 @@ public static class FixtureChrome {
 }
 '@
 [FixtureChrome]::Inspect(${pid}, $${click ? 'true' : 'false'})`;
-    const { stdout } = await execute('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { timeout: 15000, windowsHide: true });
+    // Add-Type compiles the C# above on every call; a cold, busy CI runner can take over 15 s.
+    const { stdout } = await execute('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { timeout: 45000, windowsHide: true });
     return JSON.parse(stdout.trim());
 };
