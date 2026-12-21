@@ -64,9 +64,9 @@ function commit(repo: string, file: string, contents: string, subject: string): 
 function makeClone(prefix = 'clone'): { origin: string; work: string } {
     const seed = makeRepo(`${prefix}-seed`);
     const origin = path.join(scratch(`${prefix}-origin`), 'origin.git');
-    execFileSync('git', ['clone', '--bare', seed, origin], { encoding: 'utf-8' });
+    execFileSync('git', ['clone', '-c', 'core.autocrlf=false', '--bare', seed, origin], { encoding: 'utf-8' });
     const work = path.join(scratch(`${prefix}-work`), 'work');
-    execFileSync('git', ['clone', origin, work], { encoding: 'utf-8' });
+    execFileSync('git', ['clone', '-c', 'core.autocrlf=false', origin, work], { encoding: 'utf-8' });
     identify(work);
     return { origin, work };
 }
@@ -351,7 +351,7 @@ describe('push, pull and fetch', () => {
     it('fetches without moving the working branch', async () => {
         const { origin, work } = makeClone();
         const other = path.join(scratch('fetch-other'), 'other');
-        execFileSync('git', ['clone', origin, other], { encoding: 'utf-8' });
+        execFileSync('git', ['clone', '-c', 'core.autocrlf=false', origin, other], { encoding: 'utf-8' });
         identify(other);
         const head = commit(other, 'remote.txt', 'x\n', 'landed elsewhere');
         execFileSync('git', ['-C', other, 'push'], { encoding: 'utf-8' });
@@ -364,7 +364,7 @@ describe('push, pull and fetch', () => {
     it('pulls the new commits into the working branch', async () => {
         const { origin, work } = makeClone();
         const other = path.join(scratch('pull-other'), 'other');
-        execFileSync('git', ['clone', origin, other], { encoding: 'utf-8' });
+        execFileSync('git', ['clone', '-c', 'core.autocrlf=false', origin, other], { encoding: 'utf-8' });
         identify(other);
         const head = commit(other, 'remote.txt', 'x\n', 'landed elsewhere');
         execFileSync('git', ['-C', other, 'push'], { encoding: 'utf-8' });
