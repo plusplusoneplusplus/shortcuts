@@ -48,8 +48,6 @@ Snippet`,
     customDefault: 'Please explain the following snippet'
 } as const;
 
-export type InteractiveToolType = 'copilot' | 'claude';
-
 // ============================================================================
 // Shared AI execution types (relocated from map-reduce/types)
 // ============================================================================

@@ -30,7 +30,7 @@ Background: [From Cursor to Claude Code to CoC](https://plusplusoneplusplus.gith
 
 ### Task queues
 
-Chats run in Ask mode (read-only, parallel) or in Autopilot and Ralph modes (read-write, run one at a time per repo to avoid conflicts). Sentinel chats dispatch and track work across other chats. Queue a batch of work, step away, and come back to results.
+Chats run in Ask mode (read-only, parallel) or in Autopilot and Ralph modes (read-write, run one at a time per repo to avoid conflicts). Projects group repos under one chat that hands work to threads, each in its own sandbox. Queue a batch of work, step away, and come back to results.
 
 <p align="center">
   <img src="https://plusplusoneplusplus.github.io/website/assets/coc/coc-001.png" alt="Task dashboard" width="700" />
@@ -78,7 +78,7 @@ Skills define what agents know how to do; CoC handles orchestration, context, an
 
 - **Multi-repository:** many repositories, projects, and many clones of one remote.
 - **Editor-independent:** a standalone server with a mobile-responsive dashboard and an Electron desktop app.
-- **Messaging:** Teams and WhatsApp connections from the dashboard's Connections settings. See [Teams direct messages](packages/coc/README.md#teams-direct-messages).
+- **Messaging:** Teams and WhatsApp connections from the dashboard's Connections settings.
 
 ## Install and run
 

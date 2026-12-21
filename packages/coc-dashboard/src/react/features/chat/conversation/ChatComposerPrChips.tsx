@@ -12,12 +12,9 @@ import { ComposerPrFoldRow } from './ComposerPrFoldRow';
 import { partitionComposerPrChips, summarizeFoldedPrChips } from './composerPrChipFold';
 import { usePrChatStatusItems, type UsePrChatStatusItemsOptions } from './usePrChatStatusItems';
 import type { PrStatusCardItem } from './prStatusItem';
-import { normalizeChatMode, type ChatMode } from '../../../repos/modeConfig';
 import { prReads } from '../../../api/pullRequests';
 
 export interface ChatComposerPrChipsProps extends UsePrChatStatusItemsOptions {
-    /** Actual conversation mode, independent of any pinned Sentinel origin. */
-    mode?: ChatMode;
     /**
      * The conversation's process id — the target of the CI auto-fix action
      * (AC-05). Omit to leave the auto-fix controls disabled with a tooltip.
@@ -26,10 +23,8 @@ export interface ChatComposerPrChipsProps extends UsePrChatStatusItemsOptions {
 }
 
 export function ChatComposerPrChips(options: ChatComposerPrChipsProps) {
-    const { processId, mode, ...statusOptions } = options;
-    const hidden = normalizeChatMode(mode) === 'sentinel';
-    // Keep detection, bindings and loaded state alive; only banner polling stops.
-    const { items, retry, refresh, refreshingKeys } = usePrChatStatusItems({ ...statusOptions, pollingEnabled: !hidden });
+    const { processId, ...statusOptions } = options;
+    const { items, retry, refresh, refreshingKeys } = usePrChatStatusItems(statusOptions);
     const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
     const [foldOpen, setFoldOpen] = useState(false);
 
@@ -66,7 +61,7 @@ export function ChatComposerPrChips(options: ChatComposerPrChipsProps) {
 
     const visible = items.filter(item => !dismissed.has(item.key));
     const { head, folded } = partitionComposerPrChips(visible);
-    if (hidden || (head.length === 0 && folded.length === 0)) return null;
+    if (head.length === 0 && folded.length === 0) return null;
 
     const autoFix = {
         workspaceId: statusOptions.workspaceId,

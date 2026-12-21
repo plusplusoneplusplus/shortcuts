@@ -31,6 +31,7 @@ import {
 } from './repoTabModel';
 import { useRepoTabOrdering } from './useRepoTabOrdering';
 import { repoClient } from '../../repos/projectRepos';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 // Re-export the navigation-model surface consumed by RepoDetail, TopBar, and the
 // tab-strip test suites, now sourced from the extracted kernel modules.
@@ -273,63 +274,13 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
     );
 
     // Close handlers for add dropdown
-    useEffect(() => {
-        if (!dropdownOpen) return;
-        const handleMouseDown = (e: MouseEvent) => {
-            if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-                setDropdownOpen(false);
-            }
-        };
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setDropdownOpen(false);
-        };
-        document.addEventListener('mousedown', handleMouseDown);
-        document.addEventListener('keydown', handleKeyDown);
-        return () => {
-            document.removeEventListener('mousedown', handleMouseDown);
-            document.removeEventListener('keydown', handleKeyDown);
-        };
-    }, [dropdownOpen]);
+    useDismiss(dropdownOpen, [dropdownRef], () => setDropdownOpen(false));
 
     // Close handlers for context menu
-    useEffect(() => {
-        if (!contextMenu) return;
-        const handleMouseDown = (e: MouseEvent) => {
-            if (contextMenuRef.current && !contextMenuRef.current.contains(e.target as Node)) {
-                setContextMenu(null);
-            }
-        };
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setContextMenu(null);
-        };
-        document.addEventListener('mousedown', handleMouseDown);
-        document.addEventListener('keydown', handleKeyDown);
-        return () => {
-            document.removeEventListener('mousedown', handleMouseDown);
-            document.removeEventListener('keydown', handleKeyDown);
-        };
-    }, [contextMenu]);
+    useDismiss(contextMenu !== null, [contextMenuRef], () => setContextMenu(null));
 
     // Close handlers for overflow dropdown
-    useEffect(() => {
-        if (!overflowOpen) return;
-        const handleMouseDown = (e: MouseEvent) => {
-            if (overflowRef.current && !overflowRef.current.contains(e.target as Node)) {
-                setOverflowOpen(false);
-            }
-        };
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') {
-                setOverflowOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', handleMouseDown);
-        document.addEventListener('keydown', handleKeyDown);
-        return () => {
-            document.removeEventListener('mousedown', handleMouseDown);
-            document.removeEventListener('keydown', handleKeyDown);
-        };
-    }, [overflowOpen]);
+    useDismiss(overflowOpen, [overflowRef], () => setOverflowOpen(false));
 
     useEffect(() => {
         if (overflowOpen && overflowFilterRef.current) {
@@ -366,8 +317,8 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
         const dotShape = (repo.gitInfoLoading || repo.gitInfo?.isGitRepo !== false) ? 'rounded-full' : 'rounded-sm';
         const queueStatus = repoQueueStatusMap[ws.id] ?? 'idle';
         const accessibleLabel = getRepoQueueAccessibleLabel(getRepoDisplayName(ws), queueStatus);
-        const showBefore = repoDropIndicator?.targetId === ws.id && repoDropIndicator.position === 'before';
-        const showAfter = repoDropIndicator?.targetId === ws.id && repoDropIndicator.position === 'after';
+        const showBefore = repoDropIndicator?.targetId === ws.id && repoDropIndicator?.position === 'before';
+        const showAfter = repoDropIndicator?.targetId === ws.id && repoDropIndicator?.position === 'after';
         const isDragging = draggedRepoId === ws.id;
         return (
             <div
@@ -613,8 +564,8 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                             const flatIdx = flatFilteredRepos.indexOf(repo);
                                             const isHighlighted = flatIdx === overflowHighlight;
                                             const orderIndex = allRepoIds.indexOf(ws.id);
-                                            const showBefore = repoDropIndicator?.targetId === ws.id && repoDropIndicator.position === 'before';
-                                            const showAfter = repoDropIndicator?.targetId === ws.id && repoDropIndicator.position === 'after';
+                                            const showBefore = repoDropIndicator?.targetId === ws.id && repoDropIndicator?.position === 'before';
+                                            const showAfter = repoDropIndicator?.targetId === ws.id && repoDropIndicator?.position === 'after';
                                             const rowClassName =
                                                 'w-full flex items-center gap-2 h-8 px-3 text-xs text-left transition-colors ' +
                                                 (isHighlighted

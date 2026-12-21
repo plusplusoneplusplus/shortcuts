@@ -24,6 +24,7 @@ import { isRepoOffline, shortPath } from '../../repos/repoPickerModel';
 import { getHostname } from '../../utils/config';
 import type { RepoData } from '../../repos/repoGrouping';
 import type { RepoSubTab } from '../../types/dashboard';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 export interface WorkspaceTabsClusterProps {
     repo: RepoData;
@@ -102,23 +103,7 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
     const cloneRegionRef = useRef<HTMLDivElement>(null);
     const measureRef = useRef<HTMLDivElement>(null);
 
-    useEffect(() => {
-        if (!ovOpen) return;
-        const onDown = (e: MouseEvent) => {
-            const target = e.target as Element | null;
-            if (target?.closest?.('[data-testid="context-menu"]')) return;
-            if (ovRef.current && !ovRef.current.contains(e.target as Node)) setOvOpen(false);
-        };
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setOvOpen(false);
-        };
-        document.addEventListener('mousedown', onDown);
-        document.addEventListener('keydown', onKey);
-        return () => {
-            document.removeEventListener('mousedown', onDown);
-            document.removeEventListener('keydown', onKey);
-        };
-    }, [ovOpen]);
+    useDismiss(ovOpen, [ovRef], () => setOvOpen(false), { keepOpenFor: '[data-testid="context-menu"]' });
 
     // Keep the selected clone visible when the strip scrolls horizontally.
     useEffect(() => {

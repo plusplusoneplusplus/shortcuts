@@ -20,6 +20,7 @@ import type { RepoData, RepoGroup } from './repoGrouping';
 import { getRepoSelectionId, isRepoSelected } from './cloneIdentity';
 import { getGlobalPreferences, updateGlobalPreferences } from './repositoryService';
 import { useWorkspaceNavigation } from '../hooks/useWorkspaceNavigation';
+import { useDismiss } from '../hooks/ui/useDismiss';
 
 const GROUP_DRAG_MIME = 'application/x-git-group-drag';
 const GROUP_EXPANDED_KEY = 'coc-git-group-expanded-state';
@@ -79,17 +80,7 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
         return () => { cancelled = true; };
     }, []);
 
-    // Close dropdown on outside click
-    useEffect(() => {
-        if (!menuOpen) return;
-        const handler = (e: MouseEvent) => {
-            if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-                setMenuOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', handler);
-        return () => document.removeEventListener('mousedown', handler);
-    }, [menuOpen]);
+    useDismiss(menuOpen, [menuRef], () => setMenuOpen(false));
 
     const rawGroups = groupReposByRemote(repos, expandedState);
     const groups = applyGroupOrder(rawGroups, groupOrder);

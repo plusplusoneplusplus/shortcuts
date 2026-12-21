@@ -32,8 +32,8 @@ export function selectedCommitHashOf(view: RightPanelView | null): string | null
  * even when one holds a refreshed commit object. `''` for no view.
  */
 export function viewIdentity(view: RightPanelView | null): string {
-    switch (view?.type) {
-        case undefined: return '';
+    if (!view) return '';
+    switch (view.type) {
         case 'commit': return `commit:${view.commit.hash}`;
         case 'commit-file': return `commit-file:${view.hash}:${view.filePath}`;
         case 'branch-file': return `branch-file:${view.filePath}`;
@@ -54,8 +54,8 @@ export function persistGitView(view: RightPanelView): PersistedGitView {
 
 /** `viewIdentity` for a persisted view — equal exactly when the live views are. */
 export function persistedViewIdentity(view: PersistedGitView | null | undefined): string {
-    switch (view?.type) {
-        case undefined: return '';
+    if (!view) return '';
+    switch (view.type) {
         case 'commit': return `commit:${view.hash}`;
         case 'commit-file': return `commit-file:${view.hash}:${view.filePath}`;
         case 'branch-file': return `branch-file:${view.filePath}`;

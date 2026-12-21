@@ -15,6 +15,9 @@ export interface QueueStats {
     running: number;
     total: number;
     isPaused: boolean;
+    pausedUntil?: number;
+    isAutopilotPaused?: boolean;
+    autopilotPausedUntil?: number;
     isDraining: boolean;
     pauseReason?: {
         taskId: string;

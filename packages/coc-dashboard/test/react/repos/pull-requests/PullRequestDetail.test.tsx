@@ -24,7 +24,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     getDefaultProvider: () => 'copilot',
     getConfiguredDefaultProvider: () => 'copilot',
     isAutoAgentProviderRoutingEnabled: () => false,
-    isSentinelEnabled: () => false,
     isCronEnabled: () => false,
     isCanvasEnabled: () => false,
     isEffortLevelsEnabled: () => false,

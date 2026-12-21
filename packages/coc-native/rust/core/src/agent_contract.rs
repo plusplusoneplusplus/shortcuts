@@ -491,30 +491,6 @@ pub struct CompactResult {
     pub context_usage: Option<PartialTokenUsage>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
-/// Options for a {@link ISDKService.prewarm} call.
-///
-/// Prewarm spins up (or keeps alive) the provider client process for the next
-/// turn without creating a session. `warmKey` is a provider-neutral scope key:
-/// together with the provider it forms the warm-client key, so a prewarm and the
-/// follow-up send for the same conversation reuse one client.
-pub struct PrewarmOptions {
-    /// Provider-neutral warm scope key. CoC supplies the conversation process id.
-    pub warm_key: String,
-    /// Working directory for the warm client process and per-turn execution
-    /// context. This is not part of the warm-client key.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub working_directory: Option<String>,
-    ///  Pin the warm client (no idle TTL); see `SendMessageOptions.pinWarm`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub pin_warm: Option<bool>,
-    ///  The chat's environment variables, so the warm process starts with them (`SendMessageOptions.environmentVariables`).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub environment_variables: Option<std::collections::HashMap<String, String>>,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

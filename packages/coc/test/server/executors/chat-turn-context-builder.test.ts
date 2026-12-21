@@ -74,15 +74,6 @@ describe('buildChatTurnContext', () => {
         mockBuildChatToolBundle.mockReturnValue(makeBundleResult());
     });
 
-    it('treats native PR outcome review as a per-turn hard tool restriction', async () => {
-        const ctx = await buildChatTurnContext({
-            store: makeStore(), workspaceId: 'owner', processId: 'sentinel',
-            sentinelPrOutcomeReview: true,
-        });
-        expect(mockBuildChatToolBundle.mock.calls[0][0].sentinelPrOutcomeReview).toBe(true);
-        expect(ctx.excludedTools).toEqual(expect.arrayContaining(['bash', 'powershell', 'create', 'edit', 'apply_patch', 'task']));
-    });
-
     it('takes write tools away from a project orchestrator and adds project_threads', async () => {
         mockBuildChatToolBundle.mockReturnValueOnce(makeBundleResult({ tools: [{ name: 'ask_user' }] }));
         const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 'orch', metadata: { orchestrator: true } }) };

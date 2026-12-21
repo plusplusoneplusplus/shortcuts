@@ -19,7 +19,7 @@ import { createModelRegistry, type ModelLease, type ModelRegistry } from './mona
 
 type Monaco = typeof MonacoApi;
 type TextModel = MonacoApi.editor.ITextModel;
-type CodeEditor = MonacoApi.editor.ICodeEditor;
+type CodeEditor = MonacoApi.editor.IStandaloneCodeEditor;
 
 const ADD_COMMENT_GLYPH_ID = 'coc.diff.addComment';
 const SAVE_ACTION_ID = 'coc.diff.save';

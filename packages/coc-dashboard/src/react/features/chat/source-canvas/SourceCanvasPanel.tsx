@@ -39,6 +39,7 @@ import {
     useWorkspacesWithRemoteOptional,
     type ResolvableWorkspace,
 } from '../../../repos/workspacesWithRemote';
+import { useDismiss } from '../../../hooks/ui/useDismiss';
 
 function basename(p: string): string {
     const normalized = p.replace(/\\/g, '/');
@@ -148,31 +149,7 @@ function SourceCanvasFileSwitcher({
     const activePath = fileRef.displayPath || getSourceCanvasDisplayPath(fileRef.fullPath, workspaceRootPath);
     const activeName = basename(activePath);
 
-    useEffect(() => {
-        if (!open) return;
-
-        const handlePointerDown = (event: MouseEvent | TouchEvent) => {
-            if (!containerRef.current?.contains(event.target as Node)) {
-                setOpen(false);
-            }
-        };
-        const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                event.preventDefault();
-                setOpen(false);
-                triggerRef.current?.focus();
-            }
-        };
-
-        document.addEventListener('mousedown', handlePointerDown);
-        document.addEventListener('touchstart', handlePointerDown);
-        document.addEventListener('keydown', handleKeyDown);
-        return () => {
-            document.removeEventListener('mousedown', handlePointerDown);
-            document.removeEventListener('touchstart', handlePointerDown);
-            document.removeEventListener('keydown', handleKeyDown);
-        };
-    }, [open]);
+    useDismiss(open, [containerRef], () => setOpen(false), { returnFocusTo: triggerRef });
 
     const focusOption = useCallback((offset: number) => {
         const options = containerRef.current?.querySelectorAll<HTMLButtonElement>(
