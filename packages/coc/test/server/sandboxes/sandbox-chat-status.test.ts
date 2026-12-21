@@ -1,6 +1,9 @@
-import { describe, it, expect } from 'vitest';
-import type { AIProcess } from '@plusplusoneplusplus/forge';
-import { toSandboxChat } from '../../../src/server/sandboxes/sandbox-service';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
+import { toSandboxChat, withRunningProgress } from '../../../src/server/sandboxes/sandbox-service';
 
 describe('sandbox chat lifecycle status', () => {
     it.each(['completed', 'failed', 'cancelled'] as const)('does not expose old pending questions after %s', status => {
@@ -39,5 +42,67 @@ describe('sandbox chat lifecycle status', () => {
         expect(noEnd.usageLimitRetryAt).toBeUndefined();
         const cancelled = toSandboxChat({ id: 'chat', status: 'failed', metadata: { type: 'chat' }, startTime: new Date() } as AIProcess);
         expect(cancelled.usageLimitRetryAt).toBeUndefined();
+    });
+
+    describe('running progress', () => {
+        const base = { processId: 'chat', status: 'running', activityAt: '2026-12-21T09:41:42.000Z' } as const;
+
+        it('moves activity to the last output, rounded down to the minute', () => {
+            const chat = withRunningProgress({ ...base, lastOutputAt: '2026-12-21T10:25:59.900Z' });
+            expect(chat.activityAt).toBe('2026-12-21T10:25:00.000Z');
+        });
+
+        it('never moves activity back', () => {
+            expect(withRunningProgress({ ...base, lastOutputAt: '2026-12-21T09:00:00.000Z' }).activityAt).toBe(base.activityAt);
+        });
+
+        it('shows the live status until the chat has a reply', () => {
+            expect(withRunningProgress({ ...base, liveStatus: 'Running: npm test' }).lastReplyPreview).toBe('Running: npm test');
+            expect(withRunningProgress({ ...base, liveStatus: 'Running: npm test', lastReplyPreview: 'Looking.' }).lastReplyPreview).toBe('Looking.');
+        });
+
+        it('leaves a finished chat alone', () => {
+            const done = { ...base, status: 'completed', lastOutputAt: '2026-12-21T10:25:59.900Z', liveStatus: 'x' } as const;
+            expect(withRunningProgress(done)).toEqual(done);
+        });
+    });
+
+    describe('against a real store', () => {
+        afterEach(() => { vi.useRealTimers(); });
+
+        it('keeps activityAt within a minute of tool work and previews the live status', async () => {
+            vi.useFakeTimers({ toFake: ['Date'] });
+            const start = new Date('2026-12-21T09:41:42.000Z');
+            vi.setSystemTime(start);
+            const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'activity-'));
+            const store = new SqliteProcessStore({ dbPath: path.join(dir, 'p.db') });
+            try {
+                await store.addProcess({
+                    id: 'live', type: 'ai', promptPreview: 'p', fullPrompt: 'p', status: 'running', startTime: start,
+                    metadata: { type: 'ai', workspaceId: 'ws', liveStatus: { text: 'Running: npm test', at: start.toISOString() } },
+                } as AIProcess);
+                const observe = async () => {
+                    const { entries } = await store.getProcessSummaries({ workspaceId: 'ws' });
+                    const entry = entries[0];
+                    return withRunningProgress({
+                        processId: entry.id, status: entry.status, activityAt: entry.activityAt,
+                        liveStatus: entry.liveStatus, lastOutputAt: entry.lastOutputAt, lastReplyPreview: entry.lastReplyPreview,
+                    });
+                };
+                const lags: number[] = [];
+                for (let minute = 1; minute <= 45; minute += 1) {
+                    vi.setSystemTime(new Date(start.getTime() + minute * 60_000 + 20_000));
+                    store.emitProcessEvent('live', { type: 'tool-start', toolCallId: `t${minute}`, toolName: 'bash' } as never);
+                    const chat = await observe();
+                    lags.push(Date.now() - Date.parse(chat.activityAt!));
+                    expect(chat.lastReplyPreview).toBe('Running: npm test');
+                    store.emitProcessEvent('live', { type: 'tool-complete', toolCallId: `t${minute}` } as never);
+                }
+                expect(Math.max(...lags)).toBeLessThan(60_000);
+            } finally {
+                store.close?.();
+                fs.rmSync(dir, { recursive: true, force: true });
+            }
+        });
     });
 });
