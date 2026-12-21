@@ -108,6 +108,8 @@ export type { NativeAgentTurnAddon, NativeAutopilotProgress, NativeTurnTimers, T
 export { createWarmScopes, loadNativeWarmScopes } from './warm-scopes';
 export type { NativeWarmScopes, NativeWarmScopesAddon, WarmStatusChange } from './warm-scopes';
 export { createCopilotModelFallback, loadNativeCopilotRequest } from './copilot-request';
+export { createMcpConfigCache, loadNativeMcpConfig, mergeMcpServerMaps } from './mcp-config';
+export type { McpConfigFileLoad, McpSkippedServer, NativeMcpConfigAddon, NativeMcpConfigCache } from './mcp-config';
 export type {
     CopilotMcpServerFacts,
     CopilotRequestFacts,
