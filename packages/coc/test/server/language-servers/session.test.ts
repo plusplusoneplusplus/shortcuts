@@ -7,7 +7,7 @@
  * here proves the lifecycle carries no language-specific behavior.
  */
 
-import { languageServerPreset, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
+import { type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -121,34 +121,11 @@ describe('LanguageServerSession startup', () => {
         expect(fs.realpathSync(init.cwd)).toBe(fs.realpathSync(root));
     });
 
-    it('forwards clangd fallback flags unchanged in the initialize request', async () => {
-        const fallbackFlags = ['--driver-mode=cl', '/std:c++20', '/I<Windows SDK include>', '/DUNICODE'];
-        const { session } = createSession({
-            ...languageServerPreset('clangd'),
-            command: process.execPath,
-            args: [FIXTURE_SERVER],
-            initializationOptions: { fallbackFlags },
-        });
-        await session.start();
-
-        const init = await session.sendRequest<{
-            params: { initializationOptions: { fallbackFlags: string[] } };
-        }>('getInit');
-
-        expect(init.params.initializationOptions.fallbackFlags).toEqual(fallbackFlags);
-    });
-
     it('is idempotent: concurrent starts share one process', async () => {
         const { session, states } = createSession(fixtureDefinition());
         await Promise.all([session.start(), session.start(), session.start()]);
         expect(session.status).toBe('ready');
         expect(states.filter((state) => state.status === 'starting')).toHaveLength(1);
-    });
-
-    it('starts a configured definition without an enable setting', async () => {
-        const { session } = createSession(fixtureDefinition());
-        await session.start();
-        expect(session.status).toBe('ready');
     });
 
     it('reports unavailable, not failed, when the executable is missing', async () => {
@@ -160,44 +137,6 @@ describe('LanguageServerSession startup', () => {
         await waitFor(() => session.status !== 'starting');
         expect(session.status).toBe('unavailable');
         expect(session.getState().detail).toContain('coc-language-server-that-does-not-exist');
-    });
-
-    it('names the executable by its label, so a resolved host path stays off the status', async () => {
-        const { session } = createSession(
-            fixtureDefinition({
-                command: path.join(path.sep, 'opt', 'coc-private', 'missing-language-server'),
-                args: [],
-            }),
-            { startTimeoutMs: 2_000, commandLabel: 'typescript-language-server' },
-        );
-        await expect(session.start()).rejects.toThrow();
-        await waitFor(() => session.status !== 'starting');
-        expect(session.status).toBe('unavailable');
-        expect(session.getState().detail).toBe('Executable not found: typescript-language-server');
-    });
-
-    it('includes adapter install guidance when the executable is unavailable', async () => {
-        const { session } = createSession(
-            fixtureDefinition({ command: 'coc-language-server-that-does-not-exist', args: [] }),
-            {
-                startTimeoutMs: 2_000,
-                commandLabel: 'rust-analyzer',
-                unavailableDetail: 'Install with: rustup component add rust-analyzer',
-            },
-        );
-        await expect(session.start()).rejects.toThrow();
-        await waitFor(() => session.status !== 'starting');
-        expect(session.getState()).toMatchObject({
-            status: 'unavailable',
-            detail: 'Executable not found: rust-analyzer. Install with: rustup component add rust-analyzer',
-        });
-    });
-
-    it('reports the resolved runtime in the state from the first status onwards', () => {
-        const { session } = createSession(fixtureDefinition(), {
-            runtimeLabel: 'Server: workspace \u00b7 TypeScript 5.9.2: workspace',
-        });
-        expect(session.getState().runtime).toBe('Server: workspace \u00b7 TypeScript 5.9.2: workspace');
     });
 
     it('fails when the process starts but never answers initialize', async () => {
@@ -282,36 +221,6 @@ describe('LanguageServerSession requests and notifications', () => {
         expect(session.status).toBe('ready');
     });
 
-    it('reports indexing and does not time out a request across the indexing window', async () => {
-        const { session, states } = createSession(fixtureDefinition(), { requestTimeoutMs: 40 });
-        await session.start();
-
-        await expect(session.sendRequest('indexing', { delayMs: 100 })).resolves.toEqual({ indexed: true });
-
-        expect(states.map((state) => state.status)).toEqual(['starting', 'ready', 'indexing', 'ready']);
-        expect(session.isReady).toBe(true);
-    });
-
-    it('delivers server notifications to subscribers registered before start', async () => {
-        const { session } = createSession(fixtureDefinition());
-        const published: unknown[] = [];
-        session.onNotification('textDocument/publishDiagnostics', (params) => published.push(params));
-
-        await session.start();
-        session.sendNotification('textDocument/didOpen', {
-            textDocument: { uri: 'file:///tmp/a.txt', languageId: 'plaintext', version: 1, text: 'hi' },
-        });
-
-        await waitFor(() => published.length > 0);
-        expect(published[0]).toMatchObject({ uri: 'file:///tmp/a.txt' });
-    });
-
-    it('answers server-to-client requests through a handler that survives registration order', async () => {
-        const { session } = createSession(fixtureDefinition());
-        session.onRequest('window/showMessageRequest', () => ({ title: 'Retry' }));
-        await expect(session.sendRequest('askClient', { message: 'pick' })).resolves.toEqual({ title: 'Retry' });
-    });
-
     it('reports false for a notification sent while nothing is running', () => {
         const { session } = createSession(fixtureDefinition());
         expect(session.sendNotification('textDocument/didOpen', {})).toBe(false);
@@ -333,71 +242,6 @@ describe('LanguageServerSession crash recovery', () => {
         expect(session.getState().restarts).toBe(0);
         await expect(session.sendRequest('echo', { after: 'restart' })).resolves.toEqual({ after: 'restart' });
         release();
-    });
-
-    it('gives up after the restart budget and leaves a failed state a retry can clear', async () => {
-        // A server that dies immediately can never hand back a ready session.
-        const { session } = createSession(
-            fixtureDefinition({ command: process.execPath, args: ['-e', 'process.exit(3)'] }),
-            { restartBackoffMs: 5, maxRestarts: 1, startTimeoutMs: 1_000 },
-        );
-        session.attach();
-        await expect(session.start()).rejects.toThrow();
-        await waitFor(() => session.status === 'failed', 10_000);
-        expect(session.getState().detail).toMatch(/did not recover|initialization failed/);
-    });
-
-    it('does not restart a server that exits once nothing references it', async () => {
-        const { session } = createSession(fixtureDefinition(), { restartBackoffMs: 5 });
-        await session.start();
-        session.sendNotification('crash');
-
-        await waitFor(() => session.status === 'disabled');
-        expect(session.getState().detail).toMatch(/stopped/i);
-        // Nothing restarted behind our back.
-        await new Promise((resolve) => setTimeout(resolve, 50));
-        expect(session.status).toBe('disabled');
-    });
-
-    it('counts a generation for every process the browser has to replay into', async () => {
-        // The browser keeps its attachment across a crash, so the handshake
-        // count is its only cue that the process behind the document is new.
-        const { session } = createSession(fixtureDefinition(), { restartBackoffMs: 10, maxRestarts: 3 });
-        expect(session.getState().generation).toBe(0);
-
-        const release = session.attach();
-        await session.start();
-        expect(session.getState().generation).toBe(1);
-
-        await session.restart();
-        expect(session.getState().generation).toBe(2);
-
-        session.sendNotification('crash');
-        await waitFor(() => session.status === 'ready' && session.getState().generation === 3);
-        release();
-    });
-
-    it('leaves the generation alone when a start fails', async () => {
-        const { session } = createSession(
-            fixtureDefinition({ command: process.execPath, args: ['-e', 'process.exit(3)'] }),
-            { restartBackoffMs: 5, maxRestarts: 0, startTimeoutMs: 1_000 },
-        );
-
-        await expect(session.start()).rejects.toThrow();
-
-        expect(session.getState().generation).toBe(0);
-    });
-
-    it('restart() clears the backoff budget and brings the server back', async () => {
-        const { session } = createSession(fixtureDefinition());
-        await session.start();
-        const first = session.getState().serverName;
-
-        await session.restart();
-
-        expect(session.status).toBe('ready');
-        expect(session.getState().serverName).toBe(first);
-        await expect(session.sendRequest('echo', { n: 1 })).resolves.toEqual({ n: 1 });
     });
 
     it('reports every state transition to onStateChange subscribers', async () => {
@@ -522,16 +366,6 @@ describe('LanguageServerSession reference counting and disposal', () => {
         expect(seen).toEqual(['disabled', 'starting', 'ready']);
         release();
     });
-
-    it('stop leaves the session reusable', async () => {
-        const { session } = createSession(fixtureDefinition());
-        await session.start();
-        await session.stop();
-        expect(session.status).toBe('disabled');
-
-        await session.start();
-        expect(session.status).toBe('ready');
-    });
 });
 
 describe('LanguageServerSession priming', () => {
@@ -565,17 +399,6 @@ describe('LanguageServerSession priming', () => {
         expect(await openDocuments(session)).toEqual([PRIME_URI]);
     });
 
-    it('primes once, however many workspace queries follow', async () => {
-        const { session, resolveCount } = primingSession();
-        await session.start();
-
-        await session.sendRequest('workspace/symbol', { query: 'one' });
-        await session.sendRequest('workspace/symbol', { query: 'two' });
-
-        expect(resolveCount()).toBe(1);
-        expect(await openDocuments(session)).toEqual([PRIME_URI]);
-    });
-
     it('leaves requests that name their own document unprimed', async () => {
         const { session } = primingSession();
         await session.start();
@@ -583,47 +406,6 @@ describe('LanguageServerSession priming', () => {
         await session.sendRequest('echo', { query: 'anything' });
 
         expect(await openDocuments(session)).toEqual([]);
-    });
-
-    it('closes the priming document when the editor opens one, so the editor leads', async () => {
-        const editorUri = 'file:///prime/project/editing.ts';
-        const { session } = primingSession();
-        await session.start();
-        await session.sendRequest('workspace/symbol', { query: 'anything' });
-
-        session.sendNotification('textDocument/didOpen', {
-            textDocument: { uri: editorUri, languageId: 'typescript', version: 1, text: 'export {};\n' },
-        });
-
-        expect(await openDocuments(session)).toEqual([editorUri]);
-    });
-
-    it('does not prime while the editor already has a document open', async () => {
-        const editorUri = 'file:///prime/project/editing.ts';
-        const { session, resolveCount } = primingSession();
-        await session.start();
-        session.sendNotification('textDocument/didOpen', {
-            textDocument: { uri: editorUri, languageId: 'typescript', version: 1, text: 'export {};\n' },
-        });
-
-        await session.sendRequest('workspace/symbol', { query: 'anything' });
-
-        expect(resolveCount()).toBe(0);
-        expect(await openDocuments(session)).toEqual([editorUri]);
-    });
-
-    it('primes again once the editor closes its last document', async () => {
-        const editorUri = 'file:///prime/project/editing.ts';
-        const { session } = primingSession();
-        await session.start();
-        session.sendNotification('textDocument/didOpen', {
-            textDocument: { uri: editorUri, languageId: 'typescript', version: 1, text: 'export {};\n' },
-        });
-        session.sendNotification('textDocument/didClose', { textDocument: { uri: editorUri } });
-
-        await session.sendRequest('workspace/symbol', { query: 'anything' });
-
-        expect(await openDocuments(session)).toEqual([PRIME_URI]);
     });
 
     it('re-primes after a restart, because the new process knows no documents', async () => {

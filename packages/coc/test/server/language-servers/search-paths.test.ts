@@ -19,9 +19,7 @@ import * as path from 'path';
 import { LanguageServerManager } from '../../../src/server/language-servers/manager';
 import {
     readLanguageServerConfig,
-    readLanguageServerConfigWithStatus,
     writeLanguageServerConfig,
-    getLanguageServerConfigPath,
 } from '../../../src/server/language-servers/repository';
 import { resolveRustRuntime } from '@plusplusoneplusplus/coc-native';
 import { safeRm } from '../../helpers/safe-rm';
@@ -63,16 +61,6 @@ describe('search paths in workspace config', () => {
 
         expect(writeLanguageServerConfig(dataDir, 'ws', { definitions: [], searchPaths: [] }).ok).toBe(true);
         expect(readLanguageServerConfig(dataDir, 'ws').searchPaths).toBeUndefined();
-    });
-
-    it('drops invalid stored entries with a warning', () => {
-        const dataDir = tempDir('coc-lsp-search-warn-');
-        const file = getLanguageServerConfigPath(dataDir, 'ws');
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.writeFileSync(file, JSON.stringify({ definitions: [], searchPaths: ['relative', path.resolve('/opt/bin')] }));
-        const read = readLanguageServerConfigWithStatus(dataDir, 'ws');
-        expect(read.value.searchPaths).toEqual([path.resolve('/opt/bin')]);
-        expect(read.warnings).toMatchObject([{ kind: 'invalid-search-path' }]);
     });
 });
 

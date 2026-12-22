@@ -1635,6 +1635,32 @@ export declare class NativeTeamsAttempts {
   event(id: string, event: string, reason: string | undefined | null, now: number): void
 }
 
+/** History of the thread a command was written in, then of the chat before it. */
+export declare class NativeTeamsCommandHistory {
+  /** Takes a page of the thread. Returns whether to read an older one. */
+  addThreadPage(items: string, rawCount: number, more: boolean): boolean
+  /** Ends the thread's pages. Returns whether to read the chat's too. */
+  endThread(): boolean
+  /** Takes a page of the chat. Returns whether to read an older one. */
+  addChatPage(items: string, rawCount: number, more: boolean): boolean
+  /** The history as marked reference data, then the request. */
+  prompt(request: string): string
+}
+
+/** Admits the account's own Robot reactions, each addition once. */
+export declare class NativeTeamsReactionAdmission {
+  constructor(tenantId: string, userId: string, startedAt: number)
+  admit(evidence: string, now: number): NativeTeamsReactionDecision
+}
+
+/** History around the message a reaction was added to. */
+export declare class NativeTeamsReactionHistory {
+  constructor(chatId: string, messageId: string)
+  /** Takes a page, newest first. Returns whether to read an older one. */
+  addPage(items: string, rawCount: number, more: boolean): boolean
+  finish(): NativeTeamsReactionContext
+}
+
 /** The Teams answer relay's records. */
 export declare class NativeTeamsReceipts {
   constructor(dataDir: string)
@@ -4246,6 +4272,8 @@ export declare function formatTeamsQuestion(question: NativeTeamsQuestion): stri
 /** A relayed question as bounded Teams HTML posts, the hint in the last one. */
 export declare function formatTeamsQuestionChunks(question: NativeTeamsQuestion): Array<string>
 
+export declare function formatTeamsReactionReport(sourceText: string, kind: string, outcome: string): string
+
 /** A Markdown answer for WhatsApp: tables become labeled lines. */
 export declare function formatWhatsAppAnswer(text: string): string
 
@@ -5057,6 +5085,12 @@ export declare function isTableRow(line: string): boolean
 export declare function isTableSeparator(line: string): boolean
 
 export declare function isTaskListItem(line: string): TaskListItem
+
+/** Whether CoC reads commands and reactions in this conversation. */
+export declare function isTeamsCommandChat(conversationId: string): boolean
+
+/** Whether the id can name a message in a request path. */
+export declare function isTeamsSourceMessageId(id: string): boolean
 
 export declare function isUnorderedListItem(line: string): boolean
 
@@ -6903,6 +6937,14 @@ export interface NativeTeamsChannelLookup {
   chat?: NativeTeamsChannelChat
 }
 
+/** The signed-in account, and the chat a message was read from. */
+export interface NativeTeamsChatReader {
+  tenantId: string
+  userId: string
+  chatId: string
+  chatKind: string
+}
+
 export interface NativeTeamsChatSettings {
   /** `all`, `mentionsAndReplies` or `off`. */
   groups: string
@@ -6942,6 +6984,27 @@ export interface NativeTeamsQuestion {
   hint: string
 }
 
+/** The context of a reaction request, as the agent reads it. */
+export interface NativeTeamsReactionContext {
+  messageContext: string
+  sourceText: string
+  sourceHtml?: string
+}
+
+/** Exactly one field is set. */
+export interface NativeTeamsReactionDecision {
+  requestId?: string
+  refused?: string
+}
+
+/** How a delegated request ended. */
+export interface NativeTeamsReactionReport {
+  /** `task` or `approval`. */
+  kind: string
+  /** `done` or `rejected`. */
+  outcome: string
+}
+
 /** One receipt: its file, and its fields as JSON text. */
 export interface NativeTeamsReceipt {
   file: string
@@ -6955,6 +7018,14 @@ export interface NativeTeamsRelease {
   origin?: string
 }
 
+/** The message a reply answers. */
+export interface NativeTeamsReplyTarget {
+  quote: boolean
+  messageId: string
+  rootMessageId?: string
+  text: string
+}
+
 /** What is known about a request and its chat. */
 export interface NativeTeamsRequestState {
   followUp: boolean
@@ -6964,6 +7035,18 @@ export interface NativeTeamsRequestState {
   turnFound: boolean
   answered: boolean
   closed: boolean
+}
+
+/** Either `ignored` is set, or `event_at` and `users` are. */
+export interface NativeTeamsRobotReaction {
+  ignored?: string
+  eventAt: number
+  users: Array<NativeTeamsRobotUser>
+}
+
+export interface NativeTeamsRobotUser {
+  mri: string
+  addedAt: number
 }
 
 export interface NativeTeamsStoreAccount {
@@ -7565,6 +7648,9 @@ export declare function openRemoteGitPatchStore(workspaceId: string, root: strin
  * than `ttlMs` (default 10 s) are re-walked in the background on next use.
  */
 export declare function openRepoFiles(root: string, ttlMs?: number | undefined | null): RepoFiles
+
+/** `null` for a command outside a thread, which needs no history. */
+export declare function openTeamsCommandHistory(command: string): NativeTeamsCommandHistory | null
 
 /**
  * Create a page comment from a request body: `{ comment, key }` or
@@ -8418,6 +8504,12 @@ export declare function readSkillDirectory(skillDir: string, name: string): Prom
 export declare function readSkillFolder(installPath: string): Promise<string>
 
 export declare function readTeamsChatSettings(file: string): NativeTeamsChatSettings
+
+/** The report an answer ends with. */
+export declare function readTeamsReactionReport(answer: string, requestId: string): NativeTeamsReactionReport | null
+
+/** Reads who has the Robot reaction from `{eventTime, emotions}`. */
+export declare function readTeamsRobotReaction(conversationId: string, messageId: string, event: string): NativeTeamsRobotReaction
 
 /** A workspace's WhatsApp request receipts as JSON text, checked. */
 export declare function readWhatsAppReceipts(file: string, workspaceId: string): string
@@ -9636,6 +9728,20 @@ export declare function teamsChatIdFromStore(conversationId: string): string | n
 
 /** A Markdown code span whose fence is longer than any backtick run in `text`. */
 export declare function teamsCodeSpan(text: string): string
+
+/** What a message's visible text asks CoC, or `null`. */
+export declare function teamsOwnCommandPrompt(text: string): string | null
+
+/** Why a message can't be the user's own command, or `null`. */
+export declare function teamsOwnCommandRefusal(reader: NativeTeamsChatReader, message: string): string | null
+
+/**
+ * An answer as bounded Teams HTML replies. Throws `TypeError` for a message
+ * that can't be replied to.
+ */
+export declare function teamsOwnCommandReplyParts(target: NativeTeamsReplyTarget, requestId: string, answer: string): Array<string>
+
+export declare function teamsReactionReportInstructions(requestId: string): string
 
 /** What to tell the thread: `wait`, `answer`, `failed` or `cancelled`. */
 export declare function teamsRequestOutcome(state: NativeTeamsRequestState): string

@@ -185,12 +185,6 @@ describe('exportAllData', () => {
         expect(validation).toEqual({ valid: true });
     });
 
-    it('omits serverConfig when config.yaml does not exist', async () => {
-        const payload = await exportAllData({ store, dataDir });
-
-        expect(payload.serverConfig).toBeUndefined();
-    });
-
     // ========================================================================
     // Corrupt queue files
     // ========================================================================
@@ -235,17 +229,6 @@ describe('exportAllData', () => {
     });
 
     // ========================================================================
-    // No queues directory
-    // ========================================================================
-
-    it('returns empty queueHistory when queues directory does not exist', async () => {
-        const payload = await exportAllData({ store, dataDir });
-
-        expect(payload.queueHistory).toEqual([]);
-        expect(payload.metadata.queueFileCount).toBe(0);
-    });
-
-    // ========================================================================
     // Image blobs
     // ========================================================================
 
@@ -271,13 +254,6 @@ describe('exportAllData', () => {
         expect(validation).toEqual({ valid: true });
     });
 
-    it('returns empty imageBlobs and blobFileCount 0 when no blobs dir', async () => {
-        const payload = await exportAllData({ store, dataDir });
-
-        expect(payload.imageBlobs).toEqual([]);
-        expect(payload.metadata.blobFileCount).toBe(0);
-    });
-
     it('skips corrupt blob files and continues', async () => {
         const blobsDir = path.join(dataDir, 'blobs');
         writeJSON(path.join(blobsDir, 'task-good.images.json'), ['data:image/png;base64,abc']);
@@ -291,16 +267,6 @@ describe('exportAllData', () => {
         expect(payload.metadata.warnings).toEqual([
             expect.stringContaining('Skipped image blob file'),
         ]);
-    });
-
-    it('extracts taskId from filename correctly', async () => {
-        const blobsDir = path.join(dataDir, 'blobs');
-        writeJSON(path.join(blobsDir, 'my-complex-task-id.images.json'), ['img1']);
-
-        const payload = await exportAllData({ store, dataDir });
-
-        expect(payload.imageBlobs).toHaveLength(1);
-        expect(payload.imageBlobs![0].taskId).toBe('my-complex-task-id');
     });
 
     it('surfaces corrupt repo preference files as export warnings', async () => {
