@@ -1,17 +1,15 @@
 /**
  * `<dataDir>/accounts.json` (account metadata, defaults, rules, bindings) and
- * `<dataDir>/accounts-secrets.json` (GitHub tokens by account id, mode 0600).
+ * the GitHub tokens by account id (`github-tokens.ts`).
  * Azure DevOps tokens are never written: the Azure CLI cache keeps them.
  */
 
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { emptyAccountsFile, type AccountsFile } from '@plusplusoneplusplus/coc-native';
+import { emptyAccountsFile, GitHubTokenError, type AccountsFile, type GitHubTokenStore } from '@plusplusoneplusplus/coc-native';
+import { openGitHubTokenStore } from './github-tokens';
 
 const ACCOUNTS_FILE = 'accounts.json';
-const SECRETS_FILE = 'accounts-secrets.json';
-
-type Secrets = Record<string, string>;
 
 async function readJson<T>(filePath: string): Promise<T | undefined> {
     try {
@@ -21,11 +19,10 @@ async function readJson<T>(filePath: string): Promise<T | undefined> {
     }
 }
 
-async function writeJsonAtomic(filePath: string, value: unknown, mode?: number): Promise<void> {
+async function writeJsonAtomic(filePath: string, value: unknown): Promise<void> {
     await fs.mkdir(path.dirname(filePath), { recursive: true });
     const tmp = `${filePath}.${process.pid}.tmp`;
-    await fs.writeFile(tmp, JSON.stringify(value, null, 2), { encoding: 'utf8', mode });
-    if (mode !== undefined) await fs.chmod(tmp, mode).catch(() => { /* Windows ignores modes */ });
+    await fs.writeFile(tmp, JSON.stringify(value, null, 2), 'utf8');
     await fs.rename(tmp, filePath);
 }
 
@@ -55,22 +52,23 @@ export class AccountsStore {
     /** Serializes read-modify-write cycles within this process. */
     private queue: Promise<unknown> = Promise.resolve();
 
+    private tokenStore?: GitHubTokenStore;
+
     constructor(private readonly dataDir: string) {}
+
+    get tokens(): GitHubTokenStore {
+        return this.tokenStore ??= openGitHubTokenStore(this.dataDir);
+    }
 
     read(): Promise<AccountsFile> {
         return readJson<AccountsFile>(path.join(this.dataDir, ACCOUNTS_FILE)).then(normalize);
     }
 
-    update<T>(change: (file: AccountsFile, secrets: Secrets) => T): Promise<T> {
+    update<T>(change: (file: AccountsFile) => T): Promise<T> {
         const run = this.queue.then(async () => {
             const file = await this.read();
-            const secrets = (await readJson<Secrets>(path.join(this.dataDir, SECRETS_FILE))) ?? {};
-            const before = JSON.stringify(secrets);
-            const result = change(file, secrets);
+            const result = change(file);
             await writeJsonAtomic(path.join(this.dataDir, ACCOUNTS_FILE), file);
-            if (JSON.stringify(secrets) !== before) {
-                await writeJsonAtomic(path.join(this.dataDir, SECRETS_FILE), secrets, 0o600);
-            }
             for (const listener of listeners.get(path.resolve(this.dataDir)) ?? []) {
                 try { listener(); } catch { /* a listener never fails a write */ }
             }
@@ -80,9 +78,13 @@ export class AccountsStore {
         return run;
     }
 
+    /** The account's token, renewed when due. `undefined` when there is none, or it ended and only signing in again helps. */
     async secret(accountId: string): Promise<string | undefined> {
-        const secrets = await readJson<Secrets>(path.join(this.dataDir, SECRETS_FILE));
-        const value = secrets?.[accountId];
-        return typeof value === 'string' && value ? value : undefined;
+        try {
+            return (await this.tokens.token(accountId)).token;
+        } catch (error) {
+            if (error instanceof GitHubTokenError && (error.code === 'LoginRequired' || error.code === 'InteractionRequired')) return undefined;
+            throw error;
+        }
     }
 }

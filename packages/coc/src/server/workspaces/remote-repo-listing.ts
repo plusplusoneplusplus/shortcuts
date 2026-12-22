@@ -95,7 +95,7 @@ export async function listGitHubRepos(
     const login = input.login || (await service.store.read()).defaults[host];
     if (!login) throw new RemoteRepoListingError(`Connect a ${host} account under Settings > Accounts first`, 409);
     const credential = await service.githubCredential(host, { remoteUrl: `https://${host}/` }, login);
-    if (!credential) throw new AccountNotSignedInError(host, login, 'its token is missing');
+    if (!credential) throw new AccountNotSignedInError(host, login, 'its token is missing or has ended');
     const fetchImpl = deps.fetch ?? (fetch as unknown as AccountsFetch);
     const auth = `Bearer ${credential.token}`;
     const base = githubApiBase(host);
