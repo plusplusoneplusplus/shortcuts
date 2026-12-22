@@ -6754,6 +6754,23 @@ export declare function ralphParseProgressSections(progressMd: string): string
 /** `parseRalphSubmitResult`, as JSON. */
 export declare function ralphParseSubmitResult(response: string, jsonError: (arg: string) => string): string
 
+/** `getSessionDir` and the three file paths under it. */
+export declare function ralphSessionPaths(dataDir: string, workspaceId: string, sessionId: string): RalphSessionPaths
+
+/** The paths of one Ralph session, as `path.join` builds them on this host. */
+export interface RalphSessionPaths {
+  sessionDir: string
+  progressPath: string
+  contextPath: string
+  recordPath: string
+}
+
+/**
+ * Runs one store operation (`op` names the TypeScript method; see
+ * `session_store::run`). `now_iso` stands in for arguments left out.
+ */
+export declare function ralphSessionStoreRun(dataDir: string, opJson: string, nowIso: string): Promise<string>
+
 /** `RALPH_SYNTHESIS_HINT_MAX_LENGTH`. */
 export declare function ralphSynthesisHintMaxLength(): number
 

@@ -13,7 +13,7 @@ import {
     type RalphStart, type RalphStartResult, type RunAutomationRequest,
 } from '@plusplusoneplusplus/coc-api';
 import { RalphOpError } from '../ralph/ralph-op-error';
-import { RalphSessionStore } from '../ralph/ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import type { RalphSessionOps } from '../ralph/ralph-session-ops';
 import type { RalphSessionRecord } from '../ralph/types';
 

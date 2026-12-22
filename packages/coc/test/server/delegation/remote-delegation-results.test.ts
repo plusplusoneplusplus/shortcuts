@@ -7,7 +7,7 @@ import { createMockProcessStore, createProcessFixture } from '../../helpers/mock
 import { RemoteDelegationAdmissionStore, type RemoteDelegationAdmission } from '../../../src/server/delegation/remote-delegation-admission-store';
 import { RemoteDelegationResults } from '../../../src/server/delegation/remote-delegation-results';
 import type { RemoteDelegationClaim } from '../../../src/server/delegation/remote-delegation-auth';
-import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
 import { buildDashboardArtifactReference } from '@plusplusoneplusplus/coc-shared/coc';
 import { RalphGrillingStore } from '../../../src/server/ralph/grilling-state';

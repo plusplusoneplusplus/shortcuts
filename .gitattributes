@@ -24,3 +24,6 @@ packages/coc-core/src/errors/generated-codes.ts text eol=lf
 # native-bindings.ts is generated, one block per #[napi] item. With the driver
 # configured (see scripts/merge-native-bindings.mjs), branches that add items
 # next to each other merge by block instead of conflicting.
+
+# Ralph session store golden: file bytes are compared exactly.
+packages/coc-native/rust/core/tests/fixtures/ralph_session_store/** -text

@@ -2,21 +2,19 @@
  * Bridge → journal write helper for one completed Ralph iteration.
  *
  * Wraps the `RalphSessionStore` calls used by `CLITaskExecutor`'s
- * `enqueueRalphNextIteration` so the sequence (append section + update
- * session.json with phase/terminalReason/iterations[]) is unit-testable in
- * isolation.
+ * `enqueueRalphNextIteration` so the sequence (append section, capture HEAD,
+ * then the native `recordIterationOutcome` update of session.json) is
+ * unit-testable in isolation.
  *
  * No-ops when the dataDir, workspaceId, or sessionId is missing — supports
  * legacy in-flight sessions gracefully.
  */
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { RalphSessionStore } from './ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { gitHeadSha } from './capture-baseline-sha';
 import type {
     RalphExitSignal,
-    RalphIterationRecord,
-    RalphSessionPhase,
     RalphSessionRecord,
     RalphTerminalReason,
 } from './types';
@@ -98,56 +96,20 @@ export async function recordRalphIteration(
     // Any failure leaves the field absent; a broken native addon propagates.
     const headSha = await captureIterationHeadSha(store, input, workspaceId, sessionId);
 
-    // A RALPH_NEEDS_INPUT iteration pauses the session: not continuing, but
-    // not terminal either. The question itself is persisted by the
-    // orchestrator's `awaitInput` action.
-    const awaitingInput = input.signal === 'RALPH_NEEDS_INPUT';
-    const phase: RalphSessionPhase = input.shouldContinue
-        ? 'executing'
-        : awaitingInput ? 'awaiting-input' : 'complete';
-    let terminalReason: RalphTerminalReason | undefined;
-    if (!input.shouldContinue && !awaitingInput) {
-        if (input.terminalReason) terminalReason = input.terminalReason;
-        else if (input.signal === 'RALPH_COMPLETE') terminalReason = 'RALPH_COMPLETE';
-        else if (input.signal === 'NONE') terminalReason = 'NO_SIGNAL';
-        else terminalReason = 'CAP_REACHED';
-    }
-
-    const record = await store.updateSessionRecord(workspaceId, sessionId, (rec) => {
-        const next: RalphSessionRecord = rec ?? {
-            sessionId,
-            workspaceId,
-            originalGoal: input.originalGoal ?? '',
-            maxIterations: input.maxIterations,
-            currentIteration: 0,
-            phase,
-            startedAt: now,
-            iterations: [],
-        };
-        next.currentIteration = input.iteration;
-        next.phase = phase;
-        if (terminalReason) {
-            next.completedAt = now;
-            next.terminalReason = terminalReason;
-        }
-        const existing = next.iterations.find(i => i.iteration === input.iteration);
-        const currentLoopIndex = next.loops && next.loops.length > 0
-            ? next.loops[next.loops.length - 1].loopIndex
-            : 1;
-        const entry: RalphIterationRecord = {
-            iteration: input.iteration,
-            loopIndex: existing?.loopIndex ?? currentLoopIndex,
-            taskId: input.taskId,
-            processId: input.processId,
-            startedAt: existing?.startedAt ?? now,
-            endedAt: now,
-            status: 'completed',
-            exitSignal: input.signal,
-        };
-        if (headSha) entry.headSha = headSha;
-        if (existing) Object.assign(existing, entry);
-        else next.iterations.push(entry);
-        return next;
+    // Phase, terminal reason and the iterations[] entry are decided by the
+    // native store (a RALPH_NEEDS_INPUT iteration pauses the session; the
+    // question itself is persisted by the orchestrator's `awaitInput` action).
+    const record = await store.recordIterationOutcome(workspaceId, sessionId, {
+        iteration: input.iteration,
+        maxIterations: input.maxIterations,
+        signal: input.signal,
+        taskId: input.taskId,
+        processId: input.processId,
+        shouldContinue: input.shouldContinue,
+        terminalReason: input.terminalReason,
+        originalGoal: input.originalGoal,
+        nowIso: now,
+        ...(headSha ? { headSha } : {}),
     });
 
     return { skipped: false, aiWroteSection, record };

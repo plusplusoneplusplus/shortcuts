@@ -22,7 +22,7 @@ import { execFileSync } from 'child_process';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerGitRestRoutes } from '../helpers/git-rest-routes';
 import { GitWorktreeService } from '../../../src/server/worktree/worktree-service';
-import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import type { MockProcessStore } from '../helpers/mock-process-store';

@@ -70,6 +70,7 @@ mod queue_scheduler;
 mod queue_state;
 mod queue_store;
 mod ralph;
+mod ralph_session_store;
 mod remote_connectors;
 mod repo_files;
 mod sandbox_cache;
