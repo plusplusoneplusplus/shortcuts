@@ -1,14 +1,12 @@
 /** Cross-workspace local topic browsing and chat-scoped selection snapshots. */
 import { toQueueProcessId, type AIProcess, type ProcessStore, type QueuedTask } from '@plusplusoneplusplus/forge';
 import { readAutomationTurnSource } from '../processes/automation-turn-source';
-import { parseListIndex, topicActivityMs } from './chat-target';
-import { formatTopicList, localTopicListFooter, type RemoteBrowseFormat } from './remote-browse';
+import {
+    formatLocalTopics, pickLocalTopics, readTopicTarget, type ChatTextFormat, type ChatTopicRef,
+} from '@plusplusoneplusplus/coc-native';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PAGE_SIZE = 100;
-export const LOCAL_TOPIC_LIMIT = 5;
-export const LOCAL_TOPICS_HEADER = 'Topics · all repos · last24hours · top5';
-export const LOCAL_TOPICS_EMPTY = `${LOCAL_TOPICS_HEADER}\nNo chat topics created in the last24hours.`;
 
 export type LocalTopic = Pick<AIProcess, 'id' | 'title' | 'customTitle' | 'promptPreview' | 'startTime' | 'lastEventAt' | 'pinnedAt' | 'metadata'> & { status: string };
 export interface LocalTopicQueue { getAll(): QueuedTask[] }
@@ -34,15 +32,14 @@ export function queuedChatTopic(task: QueuedTask): LocalTopic {
 }
 
 type Workspace = { id: string; name?: string };
-export interface LocalTopicRef { workspaceId: string; processId: string }
 export interface LocalTopicSlot {
-    get(): readonly LocalTopicRef[] | undefined;
-    set(refs: LocalTopicRef[]): void;
+    get(): readonly ChatTopicRef[] | undefined;
+    set(refs: ChatTopicRef[]): void;
 }
 
 /** Separate instances per connector; keys retain the connector's chat/thread boundary. */
 export class LocalTopicMemory {
-    private readonly chats = new Map<string, LocalTopicRef[]>();
+    private readonly chats = new Map<string, ChatTopicRef[]>();
     slot(key: string): LocalTopicSlot {
         return {
             get: () => this.chats.get(key),
@@ -54,25 +51,19 @@ export class LocalTopicMemory {
     }
 }
 
-const compareId = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
-function rank(a: LocalTopic, b: LocalTopic): number {
-    return Number(!!b.pinnedAt) - Number(!!a.pinnedAt)
-        || Number(b.status === 'running') - Number(a.status === 'running')
-        || Number(b.status === 'queued') - Number(a.status === 'queued')
-        || (topicActivityMs(b) ?? 0) - (topicActivityMs(a) ?? 0)
-        || compareId(String(a.metadata?.workspaceId), String(b.metadata?.workspaceId))
-        || compareId(a.id, b.id);
-}
+const workspaceOf = (topic: LocalTopic) => String(topic.metadata?.workspaceId);
 
 /** Scan bounded, conversation-free pages: the store's first page cannot determine pin priority. */
 export async function listLocalTopics(
     store: Pick<ProcessStore, 'getAllProcesses'>, workspaces: readonly Workspace[], now: number, queue?: LocalTopicQueue,
 ): Promise<LocalTopic[]> {
     if (!workspaces.length) return [];
-    const visible = new Set(workspaces.map(ws => ws.id));
-    const queued = new Map((queue?.getAll() ?? []).filter(task => queuedChatTask(task)
-        && visible.has(task.repoId!) && task.createdAt >= now - DAY_MS && task.createdAt <= now)
-        .map(task => { const topic = queuedChatTopic(task); return [JSON.stringify([task.repoId, topic.id]), topic] as const; }));
+    const ids = workspaces.map(ws => ws.id);
+    const pick = (topics: LocalTopic[]) => pickLocalTopics(topics, workspaceOf, ids, now);
+    const queued = new Map((queue?.getAll() ?? []).filter(task => queuedChatTask(task)).map(task => {
+        const topic = queuedChatTopic(task);
+        return [JSON.stringify([task.repoId, topic.id]), topic] as const;
+    }));
     let best: LocalTopic[] = [];
     for (let offset = 0; ; offset += PAGE_SIZE) {
         const page = await store.getAllProcesses({
@@ -80,34 +71,26 @@ export async function listLocalTopics(
             exclude: ['conversation', 'toolCalls'],
         });
         for (const topic of page) queued.delete(JSON.stringify([topic.metadata?.workspaceId, topic.id]));
-        const eligible = page.filter(topic => {
-            const created = new Date(topic.startTime).getTime();
-            return visible.has(String(topic.metadata?.workspaceId)) && created >= now - DAY_MS && created <= now;
-        });
-        best = [...best, ...eligible].sort(rank).slice(0, LOCAL_TOPIC_LIMIT);
-        if (page.length < PAGE_SIZE) return [...best, ...queued.values()].sort(rank).slice(0, LOCAL_TOPIC_LIMIT);
+        best = pick([...best, ...page]);
+        if (page.length < PAGE_SIZE) return pick([...best, ...queued.values()]);
     }
 }
 
 export async function localTopicsReply(
     store: Pick<ProcessStore, 'getAllProcesses'>, workspaces: readonly Workspace[], slot: LocalTopicSlot | undefined,
-    format: RemoteBrowseFormat, current: (workspaceId: string) => string | null | undefined,
+    format: ChatTextFormat, current: (workspaceId: string) => string | null | undefined,
     now: number, verbose?: boolean, prefix = '', queue?: LocalTopicQueue,
 ): Promise<string> {
     const topics = await listLocalTopics(store, workspaces, now, queue);
-    slot?.set(topics.map(topic => ({ workspaceId: String(topic.metadata?.workspaceId), processId: topic.id })));
-    if (!topics.length) return LOCAL_TOPICS_EMPTY;
-    return formatTopicList(topics, {
-        ...format, header: format.strong(LOCAL_TOPICS_HEADER),
-        footer: localTopicListFooter(format.code, verbose, prefix), now, verbose, labelQueued: true,
-        isCurrent: topic => current(String((topic as LocalTopic).metadata?.workspaceId)) === topic.id,
-        repoName: topic => {
-            const id = String((topic as LocalTopic).metadata?.workspaceId);
-            return workspaces.find(ws => ws.id === id)?.name ?? id;
-        },
-        // Qualifying ids avoids collisions between workspace-scoped process stores.
-        selectionId: topic => `${(topic as LocalTopic).metadata?.workspaceId}/${topic.id}`,
+    slot?.set(topics.map(topic => ({ workspaceId: workspaceOf(topic), processId: topic.id })));
+    const rows = topics.map(topic => {
+        const workspaceId = workspaceOf(topic);
+        return {
+            topic, workspaceId, repo: workspaces.find(ws => ws.id === workspaceId)?.name ?? workspaceId,
+            current: current(workspaceId) === topic.id,
+        };
     });
+    return formatLocalTopics(rows, format, { verbose, prefix, now });
 }
 
 /** Numbers refer to the last displayed list; ids may also target older accessible chats. */
@@ -115,16 +98,14 @@ export async function resolveLocalTopic(
     store: Pick<ProcessStore, 'getAllProcesses' | 'getProcess'>, workspaces: readonly Workspace[],
     slot: LocalTopicSlot | undefined, arg: string, now: number, queue?: LocalTopicQueue,
 ): Promise<LocalTopic | undefined> {
-    const index = parseListIndex(arg);
-    let refs: readonly LocalTopicRef[];
-    if (index) {
+    const target = readTopicTarget(arg, workspaces.map(ws => ws.id));
+    let refs: readonly ChatTopicRef[];
+    if (typeof target === 'number') {
         refs = slot?.get() ?? (await listLocalTopics(store, workspaces, now, queue))
-            .map(topic => ({ workspaceId: String(topic.metadata?.workspaceId), processId: topic.id }));
-        refs = refs.slice(index - 1, index);
+            .map(topic => ({ workspaceId: workspaceOf(topic), processId: topic.id }));
+        refs = refs.slice(target - 1, target);
     } else {
-        const qualified = workspaces.find(ws => arg.startsWith(`${ws.id}/`));
-        refs = qualified ? [{ workspaceId: qualified.id, processId: arg.slice(qualified.id.length + 1) }]
-            : workspaces.map(ws => ({ workspaceId: ws.id, processId: arg }));
+        refs = target;
     }
     const matches: LocalTopic[] = [];
     for (const ref of refs) {

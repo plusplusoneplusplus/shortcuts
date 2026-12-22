@@ -13,17 +13,21 @@
 //! in one go ([`run_ready`]), so its read-modify-write stays atomic on the
 //! JavaScript thread.
 
+mod artifacts;
 mod ask_user;
 mod chat;
 mod conversations;
 mod cron;
 mod decisions;
 pub mod definitions;
+mod diffs;
 mod keyed_locks;
+mod kusto;
 mod project;
 mod projects;
 mod send;
 pub(crate) mod threads;
+mod web_search;
 
 use std::future::Future;
 use std::pin::{pin, Pin};
@@ -114,6 +118,20 @@ pub async fn run(tool: &str, args: &Js, ctx: &Js, host: &impl Host) -> ToolResul
         "cancel_thread" => send::cancel_thread(args, ctx, host).await,
         "chats.taskSpec" => Ok(send::task_spec(args)),
         "workspaces.resolve" => send::resolve_workspace(args, ctx, host).await,
+        "write_artifact" => artifacts::write(args, host).await,
+        "read_artifact" => artifacts::read(args, host).await,
+        "reply_artifact_comment" => artifacts::reply_comment(args, ctx, host).await,
+        "save_artifact_file" => artifacts::save_file(args, host).await,
+        "read_canvas" => artifacts::read_canvas(args, ctx, host).await,
+        "execute_kusto_query" => kusto::execute(args, "query", "kusto.query", host).await,
+        "execute_kusto_command" => kusto::execute(args, "command", "kusto.command", host).await,
+        "kusto_query" => kusto::query_canvas(args, host).await,
+        "tavily_web_search" => web_search::search(args, ctx, host).await,
+        "add_diff_comment" => Ok(diffs::add_comment(args, ctx, host).await),
+        "diffs.file" => diffs::file_diff(args, ctx, host).await,
+        "diffs.parse" => Ok(diffs::parsed(args)),
+        "diffs.locate" => diffs::located(args),
+        "diffs.text" => Ok(diffs::text_of(args)),
         _ => ask_user::run(tool, args, ctx),
     }
 }
@@ -130,6 +148,11 @@ pub fn run_ready(tool: &str, args: &Js, ctx: &Js, host: &impl Host) -> Option<To
 
 fn error_result(message: impl Into<String>) -> Js {
     Js::obj(vec![("error", Js::str(message))])
+}
+
+/// `{ success: false, error }`, how the tools that report `success` fail.
+fn failure(message: impl Into<String>) -> Js {
+    Js::obj(vec![("success", Js::Bool(false)), ("error", Js::str(message))])
 }
 
 /// An array's items, none for anything else.

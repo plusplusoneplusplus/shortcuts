@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MessagingError } from '@plusplusoneplusplus/coc-native';
-import { type InboundImage, ImageDownloadError } from '@plusplusoneplusplus/coc-native';
+import { type InboundImage, ImageDownloadError, MAX_MESSAGING_IMAGES } from '@plusplusoneplusplus/coc-native';
 import { createNativeWhatsAppImage } from '../../helpers/native-whatsapp-image';
 import { GraphChannelReader } from '@plusplusoneplusplus/coc-native';
 import { MAX_ATTACHMENT_SIZE } from '../../../src/server/core/attachment-utils';
@@ -11,7 +11,7 @@ import * as attachmentUtils from '../../../src/server/core/attachment-utils';
 import { cleanupTempDir } from '../../../src/server/core/image-utils';
 import { getRepoDataPath } from '../../../src/server/paths';
 import {
-    prepareIncomingImages, MAX_MESSAGING_IMAGES, MAX_MESSAGING_IMAGE_BATCH_BYTES,
+    prepareIncomingImages, MAX_MESSAGING_IMAGE_BATCH_BYTES,
 } from '../../../src/server/messaging/incoming-images';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');

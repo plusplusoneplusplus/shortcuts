@@ -69,7 +69,7 @@ import { createFixedQueueRuntimeConfig } from '../queue/queue-runtime-config';
 import type { QueueRuntimeConfig } from '../queue/queue-runtime-config';
 import { resolveAutoFolderContext, suppressesAutoFolder, suppressesPlanSaveGuidance } from './auto-folder-utils';
 import { buildChatTurnContext } from './chat-turn-context-builder';
-import { isMessagingJobOrigin } from '../messaging/job-notices';
+import { isMessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
 import { sandboxExecutionPaths, executionSandbox } from '../sandboxes/sandbox-execution-path';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { formatResidualTasksStatus } from '@plusplusoneplusplus/coc-native';

@@ -15,11 +15,13 @@ fn s(value: &str) -> Json {
     Json::Str(value.to_owned())
 }
 
+pub fn is_chart_type(name: &str) -> bool {
+    CHART_TYPES.contains(&name)
+}
+
 fn is_chart_config(value: Option<&Json>) -> bool {
     // Arrays are objects too, but have no `type`.
-    value.is_some_and(
-        |v| matches!(js::get(v, "type"), Some(Json::Str(t)) if CHART_TYPES.contains(&t.as_str())),
-    )
+    value.is_some_and(|v| matches!(js::get(v, "type"), Some(Json::Str(t)) if is_chart_type(t)))
 }
 
 /// A blank state, optionally seeded (`seed` is the JSON object, or `Null`).

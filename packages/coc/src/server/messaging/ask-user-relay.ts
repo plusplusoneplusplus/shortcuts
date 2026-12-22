@@ -19,7 +19,7 @@
 import { parseQuestionReply, questionHint, questionOptionLines } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { AskUserAnswerInput, AskUserAnswerValue, AskUserEmitControl, AskUserSSEPayload } from '../llm-tools/ask-user-tool';
-import type { MessagingJobOrigin } from './job-notices';
+import type { MessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Layout
