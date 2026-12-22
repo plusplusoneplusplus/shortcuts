@@ -1,17 +1,10 @@
 /**
- * ModelCommandMenu — autocomplete dropdown for the `/model` meta-command
- * and the model-picker chip in the composer toolbar.
+ * ModelCommandMenu — autocomplete dropdown for the `/model` meta-command and the model-picker chip in the composer
+ * toolbar.
  *
- * Visual style mirrors `AgentSelectorChip`'s popover: same rounded-md
- * shadow surface, same option row layout (icon + label + checkmark for
- * selected, optional secondary id line). Keyboard navigation is
- * preserved — the highlighted row uses the sunken background and the
- * selected (current) model is indicated by the checkmark.
- *
- * When `onClearOverride` is provided and a `currentModelId` is set, a
- * "Use default" entry is rendered at the top so the user can clear the
- * override without an inline × on the chip (the chip mirrors the agent
- * provider chip, which has no clear button).
+ * When `onClearOverride` is provided and a `currentModelId` is set, a "Use default" entry is rendered at the top so
+ * the user can clear the override without an inline × on the chip (the chip mirrors the agent provider chip, which
+ * has no clear button).
  */
 
 import { ComposerPopup, POPUP_HINT, PopupGlyph, popupRowClass } from './ComposerPopup';
@@ -26,10 +19,8 @@ export interface ModelCommandMenuProps {
     highlightIndex: number;
     currentModelId?: string;
     /**
-     * If provided, the menu renders a "Use default" entry at the top
-     * (only when `currentModelId` is set) that clears the override.
-     * Optional so the `/model` slash-command UX (which doesn't have a
-     * persistent chip) can omit it.
+     * If provided, the menu renders a "Use default" entry at the top (only when `currentModelId` is set) that clears
+     * the override. Optional so the `/model` slash-command UX (which doesn't have a persistent chip) can omit it.
      */
     onClearOverride?: () => void;
 }
@@ -67,9 +58,8 @@ export function ModelCommandMenu({
     const showClearRow = !!(onClearOverride && currentModelId);
 
     if (!visible) return null;
-    // Render the menu when there is at least one row to show. The clear
-    // entry counts on its own, so the user can still revert to default
-    // even when the filtered model list happens to be empty.
+    // Render the menu when there is at least one row to show. The clear entry counts on its own, so the user can
+    // still revert to default even when the filtered model list happens to be empty.
     if (filtered.length === 0 && !showClearRow) return null;
 
     return (

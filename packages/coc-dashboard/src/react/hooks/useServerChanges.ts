@@ -4,10 +4,8 @@ import { subscribeServerChanges, subscribeServerConnected, type ChangeTopic } fr
 import { rpcTargetOf } from '../api/rpc';
 
 /**
- * Listen to `topics` on the client's server `changes` stream (see
- * `serverChanges`). `client: null` turns the listener off. `onChange` gets the
- * topic with the workspaces and items that changed (empty = any); `onConnect`
- * runs on every (re)connect, when changes may have been missed.
+ * Listen to `topics` on the client's server `changes` stream (see `serverChanges`). `client: null` turns the listener
+ * off.
  */
 export function useServerChanges(
     client: CocClient | null | undefined,

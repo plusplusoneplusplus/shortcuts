@@ -1,16 +1,14 @@
 import { useState, useEffect } from 'react';
 
 /**
- * Returns the current `window.innerWidth` (in px) and keeps it up to date as the
- * window is resized. Unlike `useBreakpoint` (discrete breakpoints) or
- * `useVisualViewport` (keyboard height), this exposes the raw viewport width so a
- * caller can derive a viewport-relative size — e.g. a dock max-width that scales
- * with the monitor while reserving room for the chat pane.
+ * Returns the current `window.innerWidth` (in px) and keeps it up to date as the window is resized. Unlike
+ * `useBreakpoint` (discrete breakpoints) or `useVisualViewport` (keyboard height), this exposes the raw viewport
+ * width so a caller can derive a viewport-relative size — e.g. a dock max-width that scales with the monitor while
+ * reserving room for the chat pane.
  *
- * The resize listener is debounced so a burst of resize events triggers a single
- * state update (and a single downstream re-render / effect run). SSR / no-window
- * falls back to a generous default so any derived cap stays permissive before
- * hydration rather than briefly clamping to a tiny window.
+ * The resize listener is debounced so a burst of resize events triggers a single state update (and a single
+ * downstream re-render / effect run). SSR / no-window falls back to a generous default so any derived cap stays
+ * permissive before hydration rather than briefly clamping to a tiny window.
  */
 
 /** SSR / no-window fallback so a derived cap is generous before hydration. */

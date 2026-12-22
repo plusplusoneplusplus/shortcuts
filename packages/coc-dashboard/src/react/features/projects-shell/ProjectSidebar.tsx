@@ -1,15 +1,10 @@
 import { requestNewChatFocus } from '../chat/newChatFocus';
 import { ProjectListProblem, type ProjectListState } from './ProjectListStatus';
 /**
- * ProjectSidebar — the Projects shell's left column, laid out like the Claude
- * app: New, Search, Projects, Artifacts, Scheduled and Inbox at the top, then Pinned
- * projects and chats, the projects (repo groups) per server, then Recents (global chats, which belong to no project),
- * and a collapsed Repos section that keeps single repos and their chats
+ * ProjectSidebar — the Projects shell's left column, laid out like the Claude app: New, Search, Projects, Artifacts,
+ * Scheduled and Inbox at the top, then Pinned projects and chats, the projects (repo groups) per server, then Recents
+ * (global chats, which belong to no project), and a collapsed Repos section that keeps single repos and their chats
  * reachable.
- *
- * On desktop its right edge is a drag handle (same hook as the classic chat
- * list): the width is clamped to SIDEBAR_MIN_WIDTH..SIDEBAR_MAX_WIDTH and
- * remembered in localStorage. Double-click the edge to reset it.
  */
 
 import { useState, type DragEvent, type ReactNode, type KeyboardEvent } from 'react';
@@ -99,9 +94,8 @@ export interface ProjectSidebarProps {
     /** Archived projects, listed under a collapsed Archived section. */
     archived?: ShellProject[];
     /**
-     * A project's ⋯ menu picked something other than Pin and Rename (those the
-     * sidebar handles: Pin through onTogglePin, Rename inline). Without it,
-     * project rows keep the plain pin button and have no menu.
+     * A project's ⋯ menu picked something other than Pin and Rename (those the sidebar handles: Pin through
+     * onTogglePin, Rename inline). Without it, project rows keep the plain pin button and have no menu.
      */
     onProjectAction?: (action: Exclude<ProjectMenuAction, 'pin' | 'rename'>, project: ShellProject) => void;
     /** Save an inline rename; reject to keep the field open with the error. */
@@ -111,9 +105,8 @@ export interface ProjectSidebarProps {
     /** Overrides the column width (the phone drawer passes its own); the column is then not resizable. */
     className?: string;
     /**
-     * macOS desktop app: the window has no native title bar and the traffic
-     * lights sit over the top-left corner, so the header row clears them and
-     * acts as the window's drag handle (double-click zooms).
+     * macOS desktop app: the window has no native title bar and the traffic lights sit over the top-left corner, so
+     * the header row clears them and acts as the window's drag handle (double-click zooms).
      */
     macTitleBar?: boolean;
     /**
@@ -180,9 +173,8 @@ function readExpandedRepos(): string[] {
 }
 
 /**
- * A repo under Repos: the row opens the repo page, the chevron shows or hides
- * its newest chats nested below (read only while shown, re-read on server
- * change signals), then "Show more" to the repo page's full list.
+ * A repo under Repos: the row opens the repo page, the chevron shows or hides its newest chats nested below (read
+ * only while shown, re-read on server change signals), then "Show more" to the repo page's full list.
  */
 function RepoRow({ repo, active, expanded, taskId, onToggle, onOpen }: {
     repo: ShellProject; active: boolean; expanded: boolean; taskId: string | null; onToggle: () => void; onOpen: () => void;

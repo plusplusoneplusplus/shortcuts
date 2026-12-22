@@ -1,11 +1,9 @@
 /**
  * ToolCallView — renders a single tool call with collapsible args/result.
  *
- * All display policy (normalized identity, parsed args, summary, detail-section
- * inputs, result truncation, preview eligibility, metrics, duration/start
- * labels) is computed by the pure `buildToolCallRenderModel` kernel. This file
- * owns only the variant-specific header chrome, hover-popover wiring, and the
- * shared `ToolCallDetailSections` body.
+ * All display policy (normalized identity, parsed args, summary, detail-section inputs, result truncation, preview
+ * eligibility, metrics, duration/start labels) is computed by the pure `buildToolCallRenderModel` kernel. This file
+ * owns only the variant-specific header chrome, hover-popover wiring, and the shared `ToolCallDetailSections` body.
  */
 
 import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
@@ -57,8 +55,7 @@ export function ToolCallView({
     children,
 }: ToolCallProps) {
     const variant = useToolCallVariant();
-    // Only a running call ticks, so its elapsed duration stays live while every
-    // settled row re-renders exactly once.
+    // Only a running call ticks, so its elapsed duration stays live while every settled row re-renders exactly once.
     const now = useRunningClock(toolCall.status === 'running');
     const model = useMemo(() => buildToolCallRenderModel(toolCall, variant, now), [toolCall, variant, now]);
     const [expanded, setExpanded] = useState(model.isTaskComplete);

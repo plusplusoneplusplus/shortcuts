@@ -1,13 +1,12 @@
 /**
  * File-tree model for shared review navigators.
  *
- * Builds a folder tree from a flat list of `FileChange`s, then
- * collapses single-child folder chains the way common source browsers do
- * (e.g. `packages/coc/src/server` shown as one row) so reviewers can
- * see meaningful structure without scrolling past redundant prefixes.
+ * Builds a folder tree from a flat list of `FileChange`s, then collapses single-child folder chains the way common
+ * source browsers do (e.g. `packages/coc/src/server` shown as one row) so reviewers can see meaningful structure
+ * without scrolling past redundant prefixes.
  *
- * The output is intentionally serialisable / pure-data so it is easy
- * to unit test independently of the React rendering layer.
+ * The output is intentionally serialisable / pure-data so it is easy to unit test independently of the React
+ * rendering layer.
  */
 
 import type { FileChange } from './FileTree';

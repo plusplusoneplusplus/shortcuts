@@ -1,8 +1,7 @@
 /**
- * A chat read as the records the dashboard's chat state holds: the process
- * record of one chat (`processFromChat`, from a full-view GetChat) and the
- * summaries-index entry of a list row (`summaryFromChat`), built from
- * `Chat.detail` / `Chat.metadata`.
+ * A chat read as the records the dashboard's chat state holds: the process record of one chat (`processFromChat`,
+ * from a full-view GetChat) and the summaries-index entry of a list row (`summaryFromChat`), built from `Chat.detail`
+ * / `Chat.metadata`.
  */
 
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';

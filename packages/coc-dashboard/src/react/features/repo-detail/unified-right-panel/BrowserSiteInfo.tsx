@@ -91,10 +91,7 @@ function failureMessage(result: Extract<BrowserSiteInfoResult, { ok: false }>): 
     return 'Site information is unavailable.';
 }
 
-/**
- * The leading "View site information" control of an address field and its popover. `scopeKey`
- * names the owner, view and document it describes: any change closes the popover and drops late replies.
- */
+/** The leading "View site information" control of an address field and its popover. */
 export function BrowserSiteInfoButton({ source, scopeKey, enabled }: {
     source: BrowserSiteInfoSource;
     scopeKey: string;

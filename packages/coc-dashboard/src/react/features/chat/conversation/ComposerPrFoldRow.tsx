@@ -1,15 +1,13 @@
 /**
- * ComposerPrFoldRow — the single compact row that stands in for the composer PR
- * chips folded away by {@link partitionComposerPrChips}.
+ * ComposerPrFoldRow — the single compact row that stands in for the composer PR chips folded away by {@link
+ * partitionComposerPrChips}.
  *
- * Deliberately shorter than a real chip (`py-1` against the chip's `py-1.5`) but
- * otherwise the same surface and divider, so the stack still reads as one
- * continuous rail docked in the composer.
+ * Deliberately shorter than a real chip (`py-1` against the chip's `py-1.5`) but otherwise the same surface and
+ * divider, so the stack still reads as one continuous rail docked in the composer.
  *
- * Left to right: the disclosure chevron, overlapping state dots for the first few
- * folded PRs, the count, a `4 merged · 1 closed` breakdown, and the folded PR
- * numbers pushed right. That is enough to tell whether anything down there needs
- * attention without expanding it.
+ * Left to right: the disclosure chevron, overlapping state dots for the first few folded PRs, the count, a `4 merged
+ * · 1 closed` breakdown, and the folded PR numbers pushed right. That is enough to tell whether anything down there
+ * needs attention without expanding it.
  */
 import React from 'react';
 import { cn } from '../../../ui/cn';

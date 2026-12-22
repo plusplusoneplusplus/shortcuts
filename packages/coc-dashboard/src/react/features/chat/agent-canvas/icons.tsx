@@ -51,9 +51,8 @@ export const AcIcons = {
     Tree: mk(<><rect x="2" y="6" width="4" height="4" rx="1" /><rect x="10.5" y="2.5" width="3.5" height="3.5" rx="1" /><rect x="10.5" y="10" width="3.5" height="3.5" rx="1" /><path d="M6 8h2.2M8.2 8V4.2h2.3M8.2 8v3.8h2.3" /></>),
 };
 
-// Keyword → role glyph, matched in order. Real sub-agent types are free-form
-// strings (e.g. 'Explore', 'general-purpose', 'rust-code-reviewer'), so we map
-// by substring rather than an exact enum.
+// Keyword → role glyph, matched in order. Real sub-agent types are free-form strings (e.g. 'Explore',
+// 'general-purpose', 'rust-code-reviewer'), so we map by substring rather than an exact enum.
 const ROLE_ICON_RULES: Array<[string[], (p: AcIconProps) => ReactNode]> = [
     [['orchestr'], AcIcons.Orchestr],
     [['explor', 'research', 'search'], AcIcons.Explorer],

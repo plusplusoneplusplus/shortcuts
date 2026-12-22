@@ -1,13 +1,11 @@
 /**
- * A chat's live activity (conversation snapshot, chunks, tool calls, token
- * usage, questions, warm status...) over EventService.Watch, for the chat view
- * hooks that used to read the `/processes/:id/stream` SSE route.
+ * A chat's live activity (conversation snapshot, chunks, tool calls, token usage, questions, warm status...) over
+ * EventService.Watch, for the chat view hooks that used to read the `/processes/:id/stream` SSE route.
  *
- * `openChatStream` returns an EventSource-like object so those hooks keep their
- * `addEventListener(kind, e => JSON.parse(e.data))` handlers: each ChatActivity
- * event is dispatched under its kind with its data as a JSON string. Like an
- * EventSource it reconnects by itself after an error (or an unexpected end)
- * until `close()`, calling `onerror` each time and `onopen` once a stream is up.
+ * `openChatStream` returns an EventSource-like object so those hooks keep their `addEventListener(kind, e =>
+ * JSON.parse(e.data))` handlers: each ChatActivity event is dispatched under its kind with its data as a JSON string.
+ * Like an EventSource it reconnects by itself after an error (or an unexpected end) until `close()`, calling
+ * `onerror` each time and `onopen` once a stream is up.
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';

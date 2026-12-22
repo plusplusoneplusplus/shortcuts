@@ -1,11 +1,10 @@
 /**
  * Browser-side identity for a read-only file outside every workspace.
  *
- * clangd can answer "go to definition" with a standard-library header. The host
- * keeps that file's path and hands back `coc-lsp-external://<id>/<basename>`,
- * where the id is an opaque capability bound to the attachment that asked. This
- * module is the only place the editor takes that URI apart: everything else
- * passes the id back to the owning attachment and gets content, never a path.
+ * clangd can answer "go to definition" with a standard-library header. The host keeps that file's path and hands back
+ * `coc-lsp-external://<id>/<basename>`, where the id is an opaque capability bound to the attachment that asked. This
+ * module is the only place the editor takes that URI apart: everything else passes the id back to the owning
+ * attachment and gets content, never a path.
  */
 
 /** Scheme for an external, read-only definition source. */
@@ -44,10 +43,9 @@ export function parseExternalResourceUri(
 }
 
 /**
- * Monaco language for an external source. The display basename decides when it
- * carries an extension; a libstdc++ header such as `string_view` does not, so
- * the host's language hint — the extension, else the session's language id — is
- * what keeps it highlighted as C++ instead of plain text.
+ * Monaco language for an external source. The display basename decides when it carries an extension; a libstdc++
+ * header such as `string_view` does not, so the host's language hint — the extension, else the session's language id
+ * — is what keeps it highlighted as C++ instead of plain text.
  */
 export function externalSourceLanguageId(
     source: { displayName: string; languageHint?: string },

@@ -1,9 +1,8 @@
 /**
  * Open one overlay result without losing the search when its owner disappeared.
  *
- * Group membership and the file itself are checked before panel state changes.
- * That makes the operation transactional from the overlay's point of view: a
- * stale member, an unresolved clone, or a deleted file leaves the current page,
+ * Group membership and the file itself are checked before panel state changes. That makes the operation transactional
+ * from the overlay's point of view: a stale member, an unresolved clone, or a deleted file leaves the current page,
  * dock target, tabs, results, and selection untouched.
  */
 import { explorerApi } from '../explorer/explorerApi';
@@ -44,10 +43,8 @@ export interface ContentSearchOpenDependencies {
 }
 
 const DEFAULT_DEPENDENCIES: ContentSearchOpenDependencies = {
-    // Keep these lookups lazy. RepoDetail and RepoGroupView are imported by
-    // broad shell tests whose narrow module mocks intentionally expose only
-    // the dependency used by that test. Capturing a newly added export here at
-    // module load makes those unrelated views fail before they can render.
+    // Keep these lookups lazy. RepoDetail and RepoGroupView are imported by broad shell tests whose narrow module
+    // mocks intentionally expose only the dependency used by that test.
     getGroup: (groupId, baseUrl) => getRepoGroup(groupId, baseUrl),
     hasWorkspaceRoute: (...args) => hasWorkspaceRouteForBaseUrl(...args),
     resolveRoute: (...args) => resolveCloneRoute(...args),

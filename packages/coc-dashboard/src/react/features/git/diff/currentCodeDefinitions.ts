@@ -12,10 +12,7 @@ export interface CurrentCodeDefinitions {
     dispose(): void;
 }
 
-/**
- * Hold one workspace attachment for a diff's lifetime. The concrete route stays
- * separate from workspace identity, including for same-id clones on two hosts.
- */
+/** Hold one workspace attachment for a diff's lifetime. */
 export function createCurrentCodeDefinitions(
     workspaceId: string,
     routingRef?: string | null,

@@ -1,9 +1,8 @@
 /**
  * CronCard — explain a 5-field cron expression and list its next 5 runs.
  *
- * `logic/cron.ts` takes the clock as an argument; this card is the only place
- * that reads it, sampled on mount and on "Refresh" rather than per render so
- * the run list does not shuffle while typing.
+ * `logic/cron.ts` takes the clock as an argument; this card is the only place that reads it, sampled on mount and on
+ * "Refresh" rather than per render so the run list does not shuffle while typing.
  */
 
 import { useState } from 'react';

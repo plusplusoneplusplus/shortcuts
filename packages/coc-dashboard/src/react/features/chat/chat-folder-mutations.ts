@@ -1,14 +1,9 @@
 /**
- * chat-folder-mutations — pure list transforms for optimistic folder edits
- * (AC-05).
+ * chat-folder-mutations — pure list transforms for optimistic folder edits.
  *
- * Every folder mutation is applied to local state first and reconciled by the
- * server response, so the arithmetic that decides where a folder lands after a
- * create / rename / recolor / delete lives here as plain functions over plain
+ * Every folder mutation is applied to local state first and reconciled by the server response, so the arithmetic that
+ * decides where a folder lands after a create / rename / recolor / delete lives here as plain functions over plain
  * data. `ChatListPane` only wires them up.
- *
- * The ordering rules mirror the server exactly (`sortIndex` ascending, ties on
- * `createdAt` descending) — see `sortChatFolders` in `chat-folder-tree.ts`.
  */
 
 import type { ChatFolder } from '@plusplusoneplusplus/coc-shared/coc';
@@ -60,9 +55,8 @@ export function folderNameExists(
 }
 
 /**
- * Everything needed to put a deleted folder back: the folder itself plus the
- * ids that were filed in it at deletion time. Undo is single-level, so one of
- * these is remembered at a time.
+ * Everything needed to put a deleted folder back: the folder itself plus the ids that were filed in it at deletion
+ * time.
  */
 export interface DeletedChatFolderSnapshot {
     folder: ChatFolder;
@@ -70,11 +64,10 @@ export interface DeletedChatFolderSnapshot {
 }
 
 /**
- * Which process ids belonged to a folder, read off the same
- * `processId -> folderId` map the tree renders from.
+ * Which process ids belonged to a folder, read off the same `processId -> folderId` map the tree renders from.
  *
- * Used to snapshot membership BEFORE a delete, because the server's response
- * only lists what it unfiled and the undo has to re-file exactly that set.
+ * Used to snapshot membership BEFORE a delete, because the server's response only lists what it unfiled and the undo
+ * has to re-file exactly that set.
  */
 export function collectFolderMemberIds(
     folderIdByProcess: ReadonlyMap<string, string>,

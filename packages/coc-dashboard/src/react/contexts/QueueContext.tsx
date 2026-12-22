@@ -1,7 +1,4 @@
-/**
- * QueueContext — centralised state for the queue panel.
- * Replaces the global mutable queueState singleton from state.ts.
- */
+/** QueueContext — centralised state for the queue panel. */
 
 import { createContext, useContext, useReducer, useRef, type ReactNode, type Dispatch } from 'react';
 import type { QueueRepoGate } from '@plusplusoneplusplus/coc-shared/coc';
@@ -42,9 +39,8 @@ export interface QueueContextState {
     stats: QueueStats;
     repoQueueMap: Record<string, { queued: any[]; running: any[]; stats: QueueStats; taskDataLoaded?: boolean; taskDataSource?: string; taskRevision?: number }>;
     /**
-     * Per-workspace history cache so revisiting a repo can render the sidebar
-     * instantly from the last known snapshot while the freshness fetch runs in
-     * the background. Avoids a full loading spinner on every repo switch.
+     * Per-workspace history cache so revisiting a repo can render the sidebar instantly from the last known snapshot
+     * while the freshness fetch runs in the background. Avoids a full loading spinner on every repo switch.
      */
     repoHistoryMap: Record<string, { items: any[]; hasMore: boolean; updatedAt: number; source?: string }>;
     /** Per-workspace count of chats currently streaming (follow-up SSE). */
@@ -328,10 +324,9 @@ export function useQueue() {
 }
 
 /**
- * Non-throwing variant of {@link useQueue}. Returns `null` when rendered outside
- * a {@link QueueProvider} instead of throwing, so cosmetic consumers (e.g. the
- * notes-tree in-progress indicator) degrade to "no live queue data" rather than
- * forcing every render tree — including isolated unit tests — to wrap a provider.
+ * Non-throwing variant of {@link useQueue}. Returns `null` when rendered outside a {@link QueueProvider} instead of
+ * throwing, so cosmetic consumers (e.g. the notes-tree in-progress indicator) degrade to "no live queue data" rather
+ * than forcing every render tree — including isolated unit tests — to wrap a provider.
  */
 export function useQueueOptional() {
     return useContext(QueueContext);

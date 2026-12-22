@@ -2,9 +2,6 @@
  * SuggestionChips — renders server-provided follow-up suggestions as one compact row.
  *
  * Default: single click populates the input field.
- * Ctrl/Meta+click: sends the suggestion immediately.
- * When ctrlHeld is true the chips show a "send" affordance visually.
- * Long suggestions are truncated; the full text is in the chip tooltip.
  */
 import { cn } from './cn';
 

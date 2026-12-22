@@ -1,12 +1,6 @@
 /**
- * Reusable hover-popover primitive shared by the whisper summary spans
- * (skills, memories, files, commits, pull requests, pushes).
- *
- * Owns the one hover state machine those spans previously each copied: a
- * grace-timer on mouse-leave (so the pointer can cross the gap into the
- * popover), and Escape / outside-pointer dismissal. Portal positioning stays in
- * the individual popover components; `clampPopoverPosition` keeps any of them
- * inside the viewport.
+ * Reusable hover-popover primitive shared by the whisper summary spans (skills, memories, files, commits, pull
+ * requests, pushes).
  */
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
@@ -14,9 +8,7 @@ import React, { useState, useRef, useCallback, useEffect } from 'react';
 /** Grace period before a popover hides after the pointer leaves its anchor. */
 export const HOVER_GRACE_MS = 150;
 
-// ---------------------------------------------------------------------------
-// Shared popover positioning — clamp to viewport
-// ---------------------------------------------------------------------------
+// ── Shared popover positioning — clamp to viewport ──
 
 export function clampPopoverPosition(
     rect: DOMRect,
@@ -86,9 +78,8 @@ export interface HoverPopoverController<T extends HTMLElement> {
     /** True while the popover should be shown. */
     hovered: boolean;
     /**
-     * Attach to the hover trigger element. Typed as a mutable ref so it stays
-     * assignable to a DOM `ref` prop under the React 18 element typings used
-     * here (a read-only `RefObject<T | null>` is not).
+     * Attach to the hover trigger element. Typed as a mutable ref so it stays assignable to a DOM `ref` prop under
+     * the React 18 element typings used here (a read-only `RefObject<T | null>` is not).
      */
     anchorRef: React.MutableRefObject<T | null>;
     /** Attach to the portaled popover element. */
@@ -102,9 +93,8 @@ export interface HoverPopoverController<T extends HTMLElement> {
 }
 
 /**
- * Hover state machine for a summary span + its popover. Wire `showPopover` /
- * `hidePopover` to both the anchor and the popover so the pointer can travel
- * between them without the popover closing.
+ * Hover state machine for a summary span + its popover. Wire `showPopover` / `hidePopover` to both the anchor and the
+ * popover so the pointer can travel between them without the popover closing.
  */
 export function useHoverPopover<T extends HTMLElement = HTMLSpanElement>(): HoverPopoverController<T> {
     const [hovered, setHovered] = useState(false);
@@ -152,12 +142,7 @@ export interface HoverSummarySpanProps {
     renderPopover: (anchor: HoverPopoverAnchorProps) => React.ReactNode;
 }
 
-/**
- * Dotted-underline summary span that reveals a portaled popover on hover. Used
- * by the uniform whisper summary spans (skills, memories, commits, pull
- * requests, pushes). Spans that also render inline content or intercept clicks
- * (e.g. files) use `useHoverPopover` directly.
- */
+/** Dotted-underline summary span that reveals a portaled popover on hover. */
 export function HoverSummarySpan({ text, testId, hasContent, renderPopover }: HoverSummarySpanProps) {
     const { hovered, anchorRef, popoverRef, showPopover, hidePopover } = useHoverPopover<HTMLSpanElement>();
 

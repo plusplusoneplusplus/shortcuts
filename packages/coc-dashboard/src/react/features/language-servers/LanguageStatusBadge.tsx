@@ -1,12 +1,10 @@
 /**
  * The language server's status, next to the file it answers for.
  *
- * Small on purpose: an editor badge, not a panel. It says which server is
- * behind this document and what it is doing, and it offers the one action a
- * user can take from here — restart the server without restarting CoC.
+ * Small on purpose: an editor badge, not a panel. It says which server is behind this document and what it is doing,
+ * and it offers the one action a user can take from here — restart the server without restarting CoC.
  *
- * The wording and the decision to offer a retry both come from
- * `describeLanguageStatus`, so this file only renders.
+ * The wording and the decision to offer a retry both come from `describeLanguageStatus`, so this file only renders.
  */
 
 import React, { useState } from 'react';

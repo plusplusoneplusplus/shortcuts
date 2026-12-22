@@ -1,9 +1,7 @@
 /**
  * Pure helpers for AC-07 manual Kusto canvas creation.
  *
- * Kept out of the KustoView component tree so they can be unit-tested without a
- * DOM. `parseKustoContent` (the tolerant JSON parser) lives in KustoView and is
- * reused here to read the prefill seed.
+ * Kept out of the KustoView component tree so they can be unit-tested without a DOM.
  */
 
 import type { File } from '@plusplusoneplusplus/coc-api';
@@ -18,9 +16,8 @@ export interface KustoSeed {
 }
 
 /**
- * Pick the workspace's most recent Kusto canvas for cluster/database prefill.
- * Returns null when there is no prior Kusto canvas. Ties on `updatedAt` are
- * broken by list order (the caller passes the API-ordered list).
+ * Pick the workspace's most recent Kusto canvas for cluster/database prefill. Returns null when there is no prior
+ * Kusto canvas.
  */
 export function pickLatestKustoCanvas(canvases: File[]): File | null {
     let latest: File | null = null;
@@ -40,9 +37,8 @@ export function extractKustoSeed(content: string | undefined | null): KustoSeed 
 }
 
 /**
- * Build the JSON content for a blank Kusto canvas, optionally seeded with the
- * cluster/database of a prior Kusto canvas. The shape matches the server's
- * `createEmptyKustoState` so the round-trip parse is stable.
+ * Build the JSON content for a blank Kusto canvas, optionally seeded with the cluster/database of a prior Kusto
+ * canvas. The shape matches the server's `createEmptyKustoState` so the round-trip parse is stable.
  */
 export function buildBlankKustoContent(seed?: Partial<KustoSeed>): string {
     const state: KustoCanvasState = {

@@ -1,12 +1,10 @@
 /**
- * useSvgFences — hydrates `.md-svg-fence` placeholder elements emitted by the
- * chat markdown renderer when `svgFenceEnabled` is active.
+ * useSvgFences — hydrates `.md-svg-fence` placeholder elements emitted by the chat markdown renderer when
+ * `svgFenceEnabled` is active.
  *
- * Each placeholder contains a hidden `.md-svg-source code` element with the
- * escaped SVG source.  This hook sanitizes that source, then mounts the result
- * inside a ShadowRoot so that SVG-scoped `<style>` rules cannot escape into the
- * surrounding dashboard layout.  Invalid SVG shows an inline error followed by
- * the raw source.
+ * Each placeholder contains a hidden `.md-svg-source code` element with the escaped SVG source. This hook sanitizes
+ * that source, then mounts the result inside a ShadowRoot so that SVG-scoped `<style>` rules cannot escape into the
+ * surrounding dashboard layout.
  */
 
 import { useEffect } from 'react';

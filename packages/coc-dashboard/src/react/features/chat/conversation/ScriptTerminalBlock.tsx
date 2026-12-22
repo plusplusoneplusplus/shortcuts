@@ -24,9 +24,8 @@ import type { ParsedScriptOutput } from './scriptOutputParser';
 interface ScriptTerminalBlockProps {
     parsed: ParsedScriptOutput;
     /**
-     * Falls back to the raw turn body when the parser did not find any
-     * stdout/stderr (e.g. legacy/unrecognised content). Optional — when
-     * omitted the block renders an empty placeholder line.
+     * Falls back to the raw turn body when the parser did not find any stdout/stderr (e.g. legacy/unrecognised
+     * content).
      */
     fallback?: string;
 }
@@ -35,11 +34,8 @@ interface ScriptTerminalBlockProps {
  * Lightweight syntax highlighting for common terminal output cues:
  *  - Standalone PASS / OK tokens become green (`--term-pass`).
  *  - FAIL / ERROR / FAILED tokens become red.
- *  - Lines that look like Jest summary headers (`Test Suites:`, `Tests:`,
- *    `Time:`, `Snapshots:`) get a muted label color on the leading word.
- *
- * Returns React nodes (one per line + line breaks) so consumers can render
- * inside a single `<pre>` element while preserving whitespace.
+ *  - Lines that look like Jest summary headers (`Test Suites:`, `Tests:`, `Time:`, `Snapshots:`) get a muted label
+ *    color on the leading word.
  */
 export function highlightTerminalLine(line: string, lineKey: string): React.ReactNode {
     const segments: React.ReactNode[] = [];
@@ -56,8 +52,7 @@ export function highlightTerminalLine(line: string, lineKey: string): React.Reac
         return segments;
     }
 
-    // Token-level highlighting: split on whitespace boundaries while
-    // preserving the original spacing.
+    // Token-level highlighting: split on whitespace boundaries while preserving the original spacing.
     const tokenRe = /(\s+|\S+)/g;
     let match: RegExpExecArray | null;
     let i = 0;

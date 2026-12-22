@@ -1,11 +1,7 @@
-// AgentCanvas — a pannable / zoomable spatial map of a chat's recursive
-// sub-agent runs. The orchestrator root branches left→right into its
-// sub-agents, recursively. Driven by live run status; clicking a node routes
-// to the shared detail/thread destination.
+// AgentCanvas — a pannable / zoomable spatial map of a chat's recursive sub-agent runs.
 //
-// Ported from the coc-chat design (agent-canvas.jsx), with pan/zoom delegated
-// to the repo's shared useZoomPan hook and the prototype's clock scrubber
-// dropped (the real app is live-streaming, not replayable).
+// Ported from the coc-chat design (agent-canvas.jsx), with pan/zoom delegated to the repo's shared useZoomPan hook
+// and the prototype's clock scrubber dropped (the real app is live-streaming, not replayable).
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useZoomPan } from '../../../hooks/ui/useZoomPan';
@@ -113,9 +109,8 @@ export function AgentCanvas({ root, onOpenAgentDetail }: AgentCanvasProps) {
     useDismiss(zoomMenuOpen, [zoomRef], () => setZoomMenuOpen(false));
     const currentPct = Math.round(state.scale * 100);
 
-    // Default view: 100% zoom, content centered in the viewport. Re-centers on
-    // mount, tree growth, and container resize — until the user takes over
-    // (wheel/drag/zoom or the Fit button).
+    // Default view: 100% zoom, content centered in the viewport. Re-centers on mount, tree growth, and container
+    // resize — until the user takes over (wheel/drag/zoom or the Fit button).
     const interactedRef = useRef(false);
 
     useLayoutEffect(() => {

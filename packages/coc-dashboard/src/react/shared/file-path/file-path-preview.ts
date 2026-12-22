@@ -1,8 +1,7 @@
 /**
  * File path hover preview for markdown-rendered `.file-path-link` spans.
  *
- * React migration kept file-path markup but dropped the legacy delegated
- * hover handlers. This module restores tooltip previews via global delegation.
+ * React migration kept file-path markup but dropped the legacy delegated hover handlers.
  */
 
 import { toForwardSlashes } from '@plusplusoneplusplus/coc-shared/path-utils';
@@ -176,9 +175,8 @@ function normalizePath(p: string): string {
 }
 
 /**
- * Resolve through the same target helper as the docked canvas. A group hint
- * loses to the member that owns an absolute path, while a relative group ref
- * stays relative so the server can probe live members in stored order.
+ * Resolve through the same target helper as the docked canvas. A group hint loses to the member that owns an absolute
+ * path, while a relative group ref stays relative so the server can probe live members in stored order.
  */
 async function fetchPreview(path: string, knownWsId?: string, serverIdentity?: string): Promise<PreviewResponse> {
     const workspaces = await fetchWorkspaces();
@@ -326,10 +324,8 @@ function dispatchOpenMarkdownReview(ref: FileReference): void {
 }
 
 /**
- * Chat links and portaled tool previews share one file-opening event, carrying
- * the originating chat, workspace, source path, and line range. The chat host
- * chooses the unified panel or its mobile/embedded fallback. Other surfaces and
- * flag-off links retain the floating review dialog.
+ * Chat links and portaled tool previews share one file-opening event, carrying the originating chat, workspace,
+ * source path, and line range. The chat host chooses the unified panel or its mobile/embedded fallback.
  */
 function openFileReference(sourceEl: HTMLElement, ref: FileReference): void {
     hideTooltip();
@@ -350,9 +346,8 @@ function openFileReference(sourceEl: HTMLElement, ref: FileReference): void {
             && ref.wsId?.startsWith('group-')
             && chat
         ) {
-            // Repo-group access widens only the read-only preview route. Keep a
-            // group-scoped Markdown ref in the source viewer so the server can
-            // probe members without granting group-scoped write access.
+            // Repo-group access widens only the read-only preview route. Keep a group-scoped Markdown ref in the
+            // source viewer so the server can probe members without granting group-scoped write access.
             dispatchOpenSourceCanvas(ref);
             return;
         }
@@ -426,15 +421,10 @@ function findMarkdownReferenceLink(target: EventTarget | null): HTMLElement | nu
 }
 
 /**
- * Match any `<a href>` markdown link inside a conversation bubble
- * (`.chat-message`) for the lightweight hover *source hint* — a small tooltip
- * that reveals the link's raw target. Applies to BOTH internal note/file
- * anchors and external URLs; unlike {@link findLocalMarkdownAnchor} it does not
- * filter by kind because the hint shows the bare href for everything.
- *
- * `.file-path-link` spans keep their own rich content preview and are skipped
- * here; bare in-page `#`/process-deeplink anchors have no useful target and are
- * skipped too.
+ * Match any `<a href>` markdown link inside a conversation bubble (`.chat-message`) for the lightweight hover *source
+ * hint* — a small tooltip that reveals the link's raw target. Applies to BOTH internal note/file anchors and external
+ * URLs; unlike {@link findLocalMarkdownAnchor} it does not filter by kind because the hint shows the bare href for
+ * everything.
  */
 function findChatAnchorForHint(target: EventTarget | null): HTMLAnchorElement | null {
     if (!(target instanceof HTMLElement)) return null;
@@ -450,11 +440,7 @@ function findChatAnchorForHint(target: EventTarget | null): HTMLAnchorElement | 
     return link;
 }
 
-/**
- * An http(s) `<a href>` inside a chat bubble that the right panel's browser
- * tab may open. Links a configured link handler owns (Teams, OneNote, …)
- * stay with that handler.
- */
+/** An http(s) `<a href>` inside a chat bubble that the right panel's browser tab may open. */
 function readMarkdownHref(link: HTMLElement): string {
     return link.getAttribute('data-href') || link.getAttribute('href') || '';
 }
@@ -772,11 +758,8 @@ async function showTooltip(target: HTMLElement): Promise<void> {
 }
 
 /**
- * Show the lightweight hover *source hint* for a conversation-bubble anchor:
- * a small floating tooltip whose text is the link's raw `href` target, shown
- * bare (no label/prefix). Reuses the shared tooltip element, positioning and
- * viewport clamp; unlike {@link showTooltip} it renders synchronously with no
- * content fetch.
+ * Show the lightweight hover *source hint* for a conversation-bubble anchor: a small floating tooltip whose text is
+ * the link's raw `href` target, shown bare (no label/prefix).
  */
 function showAnchorHint(anchor: HTMLAnchorElement): void {
     const href = anchor.getAttribute('href') || '';
@@ -847,9 +830,8 @@ function initFilePathPreviewDelegation(): void {
             scheduleHide();
         });
 
-        // Lightweight source hint for conversation-bubble `<a href>` links:
-        // reveal the link's raw target on hover (mirrors the file-path preview
-        // lifecycle above, but renders bare href text with no content fetch).
+        // Lightweight source hint for conversation-bubble `<a href>` links: reveal the link's raw target on hover
+        // (mirrors the file-path preview lifecycle above, but renders bare href text with no content fetch).
         document.body.addEventListener('mouseover', (event) => {
             const anchor = findChatAnchorForHint(event.target);
             if (!anchor) return;
@@ -933,9 +915,8 @@ function initFilePathPreviewDelegation(): void {
         }));
     });
 
-    // Click-through fallback: if the tooltip covers the link and the user clicks
-    // on the tooltip body (not a button/anchor), find the underlying .file-path-link
-    // and open it.
+    // Click-through fallback: if the tooltip covers the link and the user clicks on the tooltip body (not a
+    // button/anchor), find the underlying .file-path-link and open it.
     document.body.addEventListener('click', (event) => {
         if (!tooltipEl) return;
         const t = event.target as HTMLElement;

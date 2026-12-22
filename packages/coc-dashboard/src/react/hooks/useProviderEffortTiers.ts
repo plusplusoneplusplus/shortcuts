@@ -1,20 +1,15 @@
 /**
- * useProviderEffortTiers — fetches and manages the per-tier effort mapping
- * for a given provider.
+ * useProviderEffortTiers — fetches and manages the per-tier effort mapping for a given provider.
  *
- * The GET response always returns known tiers populated (defaults fill any tier
- * the admin has not explicitly configured), with a per-tier `source`
- * marker (`'config'` for stored entries, `'default'` for default fallbacks)
+ * The GET response always returns known tiers populated (defaults fill any tier the admin has not explicitly
+ * configured), with a per-tier `source` marker (`'config'` for stored entries, `'default'` for default fallbacks)
  * plus a separate `defaults` map the client can revert to.
  *
- * Local state mirrors that shape — every tier has a `source` — but the
- * baseline for dirty-tracking and the save payload only include entries the
- * user has actually saved (`source: 'config'`). Untouched defaults are never
- * persisted, so future default changes flow through and unknown default
- * models do not block save.
+ * Local state mirrors that shape — every tier has a `source` — but the baseline for dirty-tracking and the save
+ * payload only include entries the user has actually saved (`source: 'config'`). Untouched defaults are never
+ * persisted, so future default changes flow through and unknown default models do not block save.
  *
- * Clearing a configured tier reverts it to its provider default (defaults
- * always exist for known providers).
+ * Clearing a configured tier reverts it to its provider default (defaults always exist for known providers).
  */
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { CocClient } from '../api/coc-client';
@@ -90,12 +85,11 @@ function configEntriesEqual(a: LocalEffortTiersMap, b: LocalEffortTiersMap): boo
 }
 
 /**
- * @param baseUrl Optional owning-clone remote baseUrl. When present, tiers are
- *   read (and saved) through that clone's server and cached under a server-scoped
- *   key so two servers sharing a provider id never share entries (AC-07 DoD #4);
- *   when omitted (local clone) the default origin client + legacy bare key are used.
- * @param client Optional client carrying the requests for that server (Desktop
- *   Admin's target-scoped client); defaults to the client for `baseUrl`.
+ * @param baseUrl Optional owning-clone remote baseUrl. When present, tiers are read (and saved) through that clone's
+ *   server and cached under a server-scoped key so two servers sharing a provider id never share entries (AC-07 DoD
+ *   #4); when omitted (local clone) the default origin client + legacy bare key are used.
+ * @param client Optional client carrying the requests for that server (Desktop Admin's target-scoped client);
+ *   defaults to the client for `baseUrl`.
  */
 export function useProviderEffortTiers(provider: AgentProvider, baseUrl?: string, client?: CocClient, enabled = true): UseProviderEffortTiersResult {
     /** Latest server snapshot (merged defaults + config). Baseline for dirty/cancel. */
@@ -184,7 +178,7 @@ export function useProviderEffortTiers(provider: AgentProvider, baseUrl?: string
                 }
             }
             const response = await agentProvidersApi(client ?? (baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient())).replaceEffortTiers(provider, map);
-            // Settings mutation — drop the cached tiers so other mounts refetch (AC-05).
+            // Settings mutation — drop the cached tiers so other mounts refetch.
             invalidateConfig(configCacheKey.effortTiers(provider, baseUrl));
             const normalized = normalizeFromServer(response.effortTiers as ServerTierMap);
             setRemote(normalized);

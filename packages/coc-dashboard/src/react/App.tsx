@@ -1,7 +1,4 @@
-/**
- * App — root React component.
- * Wraps providers around the layout shell.
- */
+/** App — root React component. */
 
 import { useEffect, useCallback, useState, useRef, useMemo, lazy, Suspense } from 'react';
 import { AppProvider, useApp } from './contexts/AppContext';
@@ -174,9 +171,8 @@ function AppInner() {
         ]);
     }, [bootstrapQueue, loadGlobalPreferences, checkServerUpdate]);
 
-    // A changed chat of this server or a remote one (the chat index itself is
-    // ReposContext's): a finished chat drops its cached conversation and, the
-    // first time, raises a notification.
+    // A changed chat of this server or a remote one (the chat index itself is ReposContext's): a finished chat drops
+    // its cached conversation and, the first time, raises a notification.
     const onChatChange = useCallback((change: ChatChange) => {
         const process = change.process;
         if (!process) return;
@@ -260,10 +256,9 @@ function AppInner() {
         ? shellRouteSelectionId(shellHash)
         : (typeof appState.selectedRepoId === 'string' && appState.selectedRepoId ? appState.selectedRepoId : null);
 
-    // A remote selection's server is registered only once the remote repos
-    // load, which on a cold load comes after the first render. Re-run the
-    // report when its route resolves, and never send a remote id to this
-    // server in the meantime (it 404s, and the remote isn't told).
+    // A remote selection's server is registered only once the remote repos load, which on a cold load comes after the
+    // first render. Re-run the report when its route resolves, and never send a remote id to this server in the
+    // meantime (it 404s, and the remote isn't told).
     const [selectionRouteVersion, setSelectionRouteVersion] = useState(0);
     useEffect(() => {
         if (!activeSelectionId) return;
@@ -276,11 +271,9 @@ function AppInner() {
         if (workspaceId && resolveCloneRoute(workspaceId).kind === 'unresolved-remote') return;
 
         const report = () => {
-            // Route to the selected clone's server (AC-07): a remote clone's
-            // active-workspace report must reach the server that owns the workspace,
-            // else the local server 404s an unknown remote id. null/local → default.
-            // The remote server knows the workspace by its own id, not by our
-            // `remote:<serverId>:<id>` selection id.
+            // Route to the selected clone's server: a remote clone's active-workspace report must reach the server
+            // that owns the workspace, else the local server 404s an unknown remote id. null/local → default. The
+            // remote server knows the workspace by its own id, not by our `remote:<serverId>:<id>` selection id.
             repoClient(getCocClientForWorkspace(workspaceId)).reportActiveRepo({
                 clientId,
                 repoId: workspaceId ? getWorkspaceIdFromSelectionId(workspaceId) : '',
@@ -294,9 +287,8 @@ function AppInner() {
         return () => window.clearInterval(intervalId);
     }, [activeSelectionId, selectionRouteVersion]);
 
-    // Admin opens as an overlay dialog over the current view. The hash stays the
-    // source of truth — `useAdminDialogRoute` derives "open" from it, so deep
-    // links and browser back/forward drive the dialog too.
+    // Admin opens as an overlay dialog over the current view. The hash stays the source of truth —
+    // `useAdminDialogRoute` derives "open" from it, so deep links and browser back/forward drive the dialog too.
     const handleAdminOpen = useCallback(() => {
         location.hash = '#admin';
     }, []);
@@ -312,10 +304,9 @@ function AppInner() {
                     sourceFilePath: typeof detail?.sourceFilePath === 'string' ? detail.sourceFilePath : undefined,
                     taskRootPath: typeof detail?.taskRootPath === 'string' ? detail.taskRootPath : undefined,
                 },
-                // This handler lives ABOVE <ReposProvider>, so remote-server
-                // workspaces come from the aggregation snapshot rather than the
-                // repos context. Without them a remote note link resolves to
-                // nothing and the dialog silently never opens.
+                // This handler lives ABOVE <ReposProvider>, so remote-server workspaces come from the aggregation
+                // snapshot rather than the repos context. Without them a remote note link resolves to nothing and the
+                // dialog silently never opens.
                 withRemoteWorkspaces((appState.workspaces as WorkspaceLike[]) || []),
             );
             if (!target) return;
@@ -373,11 +364,9 @@ function AppInner() {
                 {/* Mirror the global /ws event stream to every online remote clone
                     so their tasks transition RUNNING → COMPLETED live (renders null). */}
                 <RemoteCloneEventBridge followChats={followChats} />
-                {/* Neutral app background so the strip to the right of the
-                    left-column-width GlobalStatusDock (which only spans the
-                    sidebar) paints the app background rather than the bare
-                    (black) window, matching the detail-pane fill on the chat
-                    view. */}
+                {/* Neutral app background so the strip to the right of the left-column-width GlobalStatusDock (which
+                    only spans the sidebar) paints the app background rather than the bare (black) window, matching the
+                    detail-pane fill on the chat view. */}
                 <div className="flex flex-col h-full bg-white dark:bg-[#1e1e1e]">
                     <ServerUpdateBanner
                         visible={serverUpdate.visible}
@@ -394,12 +383,10 @@ function AppInner() {
                     <main className="flex-1 overflow-hidden min-h-0 pt-[var(--bottom-nav-height,0px)] md:pt-0">
                         <Router />
                     </main>
-                    {/* Remote-first shell: the status cluster docks in a bottom
-                        bar the width of the left sidebar (desktop only). Covers
-                        every tab except the workspace chat/activity view, which
-                        docks it in its own left-column footer so the chat detail
-                        pane stays full height. Renders null in classic/mobile,
-                        where TopBar keeps the top-right cluster. */}
+                    {/* Remote-first shell: the status cluster docks in a bottom bar the width of the left sidebar
+                        (desktop only). Covers every tab except the workspace chat/activity view, which docks it in its
+                        own left-column footer so the chat detail pane stays full height. Renders null in
+                        classic/mobile, where TopBar keeps the top-right cluster. */}
                     <GlobalStatusDock onAdminOpen={handleAdminOpen} />
                     </>)}
                 </div>
@@ -409,9 +396,8 @@ function AppInner() {
                     </Suspense>
                 )}
                 <FloatingChatManager />
-                {/* Exactly one of these renders at a time on mobile: the scope
-                    bar owns the repos tab, BottomNav owns every other tab. Both
-                    publish their height as `--bottom-nav-height`. */}
+                {/* Exactly one of these renders at a time on mobile: the scope bar owns the repos tab, BottomNav owns
+                    every other tab. Both publish their height as `--bottom-nav-height`. */}
                 {!projectsShell && <BottomNav />}
                 {!projectsShell && <MobileScopeBar />}
                 <ToastContainer toasts={toasts} removeToast={removeToast} />

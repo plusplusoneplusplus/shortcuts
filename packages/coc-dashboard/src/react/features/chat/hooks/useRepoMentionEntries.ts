@@ -1,16 +1,10 @@
 /**
- * useRepoMentionEntries — the rows of the composer's `#` picker: the repo
- * group's members, followed by the repos of every online remote CoC server.
+ * useRepoMentionEntries — the rows of the composer's `#` picker: the repo group's members, followed by the repos of
+ * every online remote CoC server.
  *
- * Remote rows are ranked: repos picked most recently first (browser-local
- * history, `repoMentionRecents.ts`), then repos sharing a git remote URL with a
- * group member, then repos with a member's name, then A to Z.
- *
- * Remote rows come from the same aggregated repo list the sidebar shows
- * (`ReposContext`), so no extra request is made. They are offered only when
- * the chat's group lives on this server: a remote group's turn is dispatched
- * on that remote, which resolves `#repo@server` handles against its own server
- * registry, not ours.
+ * Remote rows come from the same aggregated repo list the sidebar shows (`ReposContext`), so no extra request is
+ * made. They are offered only when the chat's group lives on this server: a remote group's turn is dispatched on that
+ * remote, which resolves `#repo@server` handles against its own server registry, not ours.
  */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -48,12 +42,7 @@ function compareRanked(a: RankedEntry, b: RankedEntry): number {
         || a.entry.name!.localeCompare(b.entry.name!);
 }
 
-/**
- * Remote repos as picker rows, grouped by server. Within a server, rows are
- * ordered by {@link compareRanked}; servers are ordered by their best row,
- * keeping first-seen order on a tie (so with no history and no related repo
- * this is first-seen server order, then name).
- */
+/** Remote repos as picker rows, grouped by server. */
 export function buildRemoteRepoMentionEntries(
     repos: readonly RepoData[],
     ranking: RepoMentionRanking = {},

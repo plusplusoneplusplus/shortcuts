@@ -1,23 +1,18 @@
 /**
  * AIEditNavigator — floating pill showing pending AI edit count with navigation.
  *
- * Renders a compact "✦ N AI edits ↓ | Discard Keep" pill that auto-hides when
- * editCount is 0. In narrow (chat-open) mode, shows icon-only "✦ N ↓ | Discard Keep".
+ * In narrow (chat-open) mode, shows icon-only "✦ N ↓ | Discard Keep".
  *
- * The pill floats over the editor, so it anchors away from whatever else owns the
- * corner: the default bottom-right sits above the save indicator, while 'top-right'
- * clears the bottom-anchored Notes Chat lens.
+ * The pill floats over the editor, so it anchors away from whatever else owns the corner: the default bottom-right
+ * sits above the save indicator, while 'top-right' clears the bottom-anchored Notes Chat lens.
  *
- * The dismiss action is labeled "Keep" rather than a bare ✕ so the hit target
- * matches the rest of the pill (~28px tall) and conveys that the user is
- * accepting the AI edits as-is.
+ * The dismiss action is labeled "Keep" rather than a bare ✕ so the hit target matches the rest of the pill (~28px
+ * tall) and conveys that the user is accepting the AI edits as-is.
  *
- * "Discard" is the opposite of "Keep": it reverts the note to its pre-edit
- * content. It is rendered only when the caller supplies `onDiscard` — the
- * pre-edit snapshot is in-memory, so it can legitimately be missing (e.g. after
- * a page reload) and the button must then be absent rather than a no-op. Keep
- * stays the rightmost/primary affordance; Discard is muted, not red, because it
- * is reversible-in-spirit and not a destructive file operation.
+ * "Discard" is the opposite of "Keep": it reverts the note to its pre-edit content. It is rendered only when the
+ * caller supplies `onDiscard` — the pre-edit snapshot is in-memory, so it can legitimately be missing (e.g. after a
+ * page reload) and the button must then be absent rather than a no-op. Keep stays the rightmost/primary affordance;
+ * Discard is muted, not red, because it is reversible-in-spirit and not a destructive file operation.
  */
 
 import type React from 'react';
@@ -29,10 +24,7 @@ export interface AIEditNavigatorProps {
     onNext: () => void;
     /** Dismiss all decorations and reset the count. */
     onDismiss: () => void;
-    /**
-     * Revert the note to its pre-edit content, then clear the decorations.
-     * Omit to hide the Discard button (no pre-edit snapshot available).
-     */
+    /** Revert the note to its pre-edit content, then clear the decorations. */
     onDiscard?: () => void;
     /** When true, use compact icon-only layout. */
     narrow?: boolean;

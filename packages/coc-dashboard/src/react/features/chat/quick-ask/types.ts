@@ -1,7 +1,4 @@
-/**
- * Shared types for the Quick Ask side-notes feature (client side).
- * The persisted shape mirrors the server `ChatSideNote`.
- */
+/** Shared types for the Quick Ask side-notes feature (client side). */
 
 /** Selection anchor with fuzzy-relocation context. */
 export interface QuickAskAnchor {
@@ -27,11 +24,7 @@ export interface ChatSideNote {
     answer: string;
     label: string;
     model?: string;
-    /**
-     * Persisted follow-up thread, present once a follow-up has been answered.
-     * Turn 0 mirrors `question`/`answer`, which stay authoritative for one-shot
-     * notes. Absent → a single-turn note.
-     */
+    /** Persisted follow-up thread, present once a follow-up has been answered. */
     turns?: ChatSideNoteTurn[];
     createdAt: string;
 }
@@ -46,25 +39,18 @@ export interface ClientSideNote extends ChatSideNote {
     /** Error text when `status === 'error'`. */
     error?: string;
     /**
-     * Live view of the follow-up thread, including turns that are still in
-     * flight or failed (which are never persisted). Derived from `turns` on
-     * hydrate, so it is always non-empty for a `ready` note.
+     * Live view of the follow-up thread, including turns that are still in flight or failed (which are never
+     * persisted). Derived from `turns` on hydrate, so it is always non-empty for a `ready` note.
      */
     thread?: QuickAskTurn[];
 }
 
-/**
- * Soft cap on turns in one Quick Ask thread. Turn 0 is the original ask, so
- * this allows 9 follow-ups. Mirrors the server's `MAX_TURNS_PER_SIDENOTE`.
- */
+/** Soft cap on turns in one Quick Ask thread. */
 export const MAX_QUICK_ASK_TURNS = 10;
 
 /**
- * One turn of a Quick Ask thread (multi-turn follow-up, notes/paper surfaces).
- * Turn 0 is the original ask; later turns are follow-ups. `question` is optional
- * on the first turn (default explain-this) but present on every follow-up.
- * `status` mirrors {@link ClientSideNote.status} per turn so each row can show
- * its own spinner / answer / inline error.
+ * One turn of a Quick Ask thread (multi-turn follow-up, notes/paper surfaces). `question` is optional on the first
+ * turn (default explain-this) but present on every follow-up.
  */
 export interface QuickAskTurn {
     question?: string;
@@ -73,12 +59,7 @@ export interface QuickAskTurn {
     error?: string;
 }
 
-/**
- * Build the clipboard text for a Quick Ask thread (AC-03). Only ready turns are
- * included. A single-turn thread copies just the answer — byte-for-byte the old
- * one-shot Copy — while a multi-turn thread copies the whole `Q:`/`A:` transcript
- * so a follow-up conversation can be pasted verbatim.
- */
+/** Build the clipboard text for a Quick Ask thread. Only ready turns are included. */
 export function buildQuickAskTranscript(turns: QuickAskTurn[]): string {
     const ready = turns.filter(t => t.status === 'ready');
     if (ready.length <= 1) {return ready[0]?.answer ?? '';}
@@ -87,10 +68,7 @@ export function buildQuickAskTranscript(turns: QuickAskTurn[]): string {
         .join('\n\n');
 }
 
-/**
- * A captured text selection inside an assistant turn, ready to become a
- * side-note lookup.
- */
+/** A captured text selection inside an assistant turn, ready to become a side-note lookup. */
 export interface QuickAskSelection {
     turnIndex: number;
     selectedText: string;

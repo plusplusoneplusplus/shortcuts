@@ -178,7 +178,6 @@ function HeaderBar({
                         {totalCount}
                     </span>
                 </div>
-                {/* Filters */}
                 <div className="flex gap-0.5 flex-shrink-0">
                     {filters.map(([id, label, n]) => (
                         <button
@@ -206,7 +205,6 @@ function HeaderBar({
             </div>
 
             <div className="flex items-center gap-2 flex-shrink-0">
-                {/* Search */}
                 <div className="flex items-center gap-1.5 h-7 px-2.5 bg-white dark:bg-[#1e1e1e] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded text-[#848484] dark:text-[#9d9d9d] focus-within:border-[#5b4bdb] dark:focus-within:border-[#8577f5] transition-colors w-44">
                     <Svg d={ICON.search} size={12} />
                     <input
@@ -240,7 +238,6 @@ function HeaderBar({
                     ))}
                 </div>
 
-                {/* Add button */}
                 <button
                     data-testid="servers-view-add-btn"
                     onClick={onAdd}
@@ -646,7 +643,6 @@ function DetailPanel({
     return (
         <div className="overflow-y-auto bg-white dark:bg-[#1e1e1e] h-full">
             <div className="p-6 max-w-3xl">
-                {/* Head */}
                 <div data-testid="server-detail-head" className="flex items-start justify-between gap-4 pb-5 border-b border-[#ebebeb] dark:border-[#333334] mb-5 flex-wrap">
                     <div className="min-w-0 flex-[1_1_240px]">
                         <div className="flex items-center gap-2.5 mb-1.5 min-w-0">
@@ -803,9 +799,8 @@ export function ServersView() {
     const [restartConfirmId, setRestartConfirmId] = useState<string | undefined>();
     const [restartPending, setRestartPending] = useState(false);
     const [restartError, setRestartError] = useState<string | undefined>();
-    // Servers showing the optimistic "Restarting…" indicator. Outlives the in-flight
-    // request: set on confirm, cleared once polling settles the offline→online cycle
-    // (or by the RESTART_OPTIMISTIC_MAX_MS backstop).
+    // Servers showing the optimistic "Restarting…" indicator. Outlives the in-flight request: set on confirm, cleared
+    // once polling settles the offline→online cycle (or by the RESTART_OPTIMISTIC_MAX_MS backstop).
     const [restartingIds, setRestartingIds] = useState<Set<string>>(() => new Set());
     // Per-id record of whether polling has observed the restart blip (offline/checking)
     // since the restart began, so we only clear once it is genuinely back online.
@@ -848,9 +843,8 @@ export function ServersView() {
         };
         const poll = async () => {
             try {
-                // The page answering this request is this server, so one slow or
-                // dropped check (a busy moment, a restart) is not "offline":
-                // check again before saying so.
+                // The page answering this request is this server, so one slow or dropped check (a busy moment, a
+                // restart) is not "offline": check again before saying so.
                 const health = await check().catch(async () => {
                     await new Promise(resolve => setTimeout(resolve, LOCAL_RETRY_DELAY_MS));
                     if (cancelled) { throw new Error('cancelled'); }
@@ -965,9 +959,8 @@ export function ServersView() {
         }
     };
 
-    // Restart targets the *remote* process (POST /api/servers/:id/restart). Distinct
-    // from Reconnect, which only re-spawns the local tunnel. Always gated by an
-    // explicit confirmation dialog before any request fires.
+    // Restart targets the *remote* process (POST /api/servers/:id/restart). Distinct from Reconnect, which only
+    // re-spawns the local tunnel. Always gated by an explicit confirmation dialog before any request fires.
     const requestRestart = (id: string) => {
         setRestartError(undefined);
         setRestartConfirmId(id);

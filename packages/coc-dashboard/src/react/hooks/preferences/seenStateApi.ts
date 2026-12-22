@@ -1,6 +1,4 @@
-/**
- * Seen State API — read/unread tracking over ProjectService (api/chatList).
- */
+/** Seen State API — read/unread tracking over ProjectService (api/chatList). */
 
 import type { CocClient } from '../../api/coc-client';
 import type { SeenStateEntry, SeenStateMap } from '@plusplusoneplusplus/coc-shared/coc';
@@ -23,19 +21,17 @@ function resolveRoute(workspaceId: string, route?: SeenStateRoute): SeenStateRou
 }
 
 /**
- * Fetch the full seen map (processId → seenAt) for a workspace.
- * Routed to the workspace's clone (AC-07): a remote clone's seen-state lives on
- * its own server; local clones use the default origin.
+ * Fetch the full seen map (processId → seenAt) for a workspace. Routed to the workspace's clone: a remote clone's
+ * seen-state lives on its own server; local clones use the default origin.
  */
 export async function fetchSeenMap(workspaceId: string, route?: SeenStateRoute): Promise<SeenStateMap> {
     return chatListApi(getCocClientFor(resolveRoute(workspaceId, route).baseUrl)).getMap(workspaceId);
 }
 
 /**
- * Batch-update seen entries. Returns the updated full map.
- * `options.client` writes through the caller's exact owner client (the one that
- * read the rows) instead of re-resolving one; `route.baseUrl` stays the
- * reconciliation key published to mounted readers.
+ * Batch-update seen entries. Returns the updated full map. `options.client` writes through the caller's exact owner
+ * client (the one that read the rows) instead of re-resolving one; `route.baseUrl` stays the reconciliation key
+ * published to mounted readers.
  */
 export async function patchSeenState(
     workspaceId: string,
@@ -52,9 +48,7 @@ export async function patchSeenState(
     return map;
 }
 
-/**
- * Mark a single process as unseen (delete its seen_at).
- */
+/** Mark a single process as unseen (delete its seen_at). */
 export async function deleteSeenEntry(workspaceId: string, processId: string, route?: SeenStateRoute): Promise<void> {
     const { baseUrl } = resolveRoute(workspaceId, route);
     await chatListApi(getCocClientFor(baseUrl)).markUnseen(workspaceId, processId);
@@ -63,9 +57,7 @@ export async function deleteSeenEntry(workspaceId: string, processId: string, ro
     }));
 }
 
-/**
- * Fetch the server-computed unseen count for a workspace.
- */
+/** Fetch the server-computed unseen count for a workspace. */
 export async function fetchUnseenCount(workspaceId: string, route?: SeenStateRoute): Promise<number> {
     const res = await chatListApi(getCocClientFor(resolveRoute(workspaceId, route).baseUrl)).getUnseenCount(workspaceId);
     return res.unseenCount;
@@ -75,12 +67,10 @@ export async function fetchUnseenCount(workspaceId: string, route?: SeenStateRou
 export const SEEN_RELOAD_DELAY_MS = 400;
 
 /**
- * Call `onChange` (at most once per {@link SEEN_RELOAD_DELAY_MS}) when the
- * server signals a change to chats in `workspaceIds` (EventService `changes`,
- * topic `chats`): read and unread marks made on another device (the iOS app,
- * another tab) arrive this way, so a listener reloads its seen map. Also
- * fires after the stream reconnects, since changes made while it was down
- * were never signalled. Returns the unsubscribe function.
+ * Call `onChange` (at most once per {@link SEEN_RELOAD_DELAY_MS}) when the server signals a change to chats in
+ * `workspaceIds` (EventService `changes`, topic `chats`): read and unread marks made on another device (the iOS app,
+ * another tab) arrive this way, so a listener reloads its seen map. Also fires after the stream reconnects, since
+ * changes made while it was down were never signalled.
  */
 export function onChatChanges(
     workspaceIds: ReadonlySet<string>,

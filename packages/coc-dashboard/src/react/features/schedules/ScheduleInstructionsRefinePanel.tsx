@@ -1,11 +1,9 @@
 /**
- * ScheduleInstructionsRefinePanel — lets users ask AI to rewrite rough prompt
- * routine instructions into a clearer, well-structured prompt.
+ * ScheduleInstructionsRefinePanel — lets users ask AI to rewrite rough prompt routine instructions into a clearer,
+ * well-structured prompt.
  *
- * Mirrors the three-phase WorkflowAIRefinePanel flow (input → refining →
- * preview) but works on plain instruction text and renders the change as a
- * before/after unified diff. The actual request is supplied via the `refine`
- * callback so the panel stays decoupled from the CoC client (and clone routing).
+ * The actual request is supplied via the `refine` callback so the panel stays decoupled from the CoC client (and
+ * clone routing).
  */
 
 import { useState, useRef } from 'react';

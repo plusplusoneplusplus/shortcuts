@@ -28,10 +28,8 @@ export function buildMarkdownCommentAnchor(
 }
 
 /**
- * Resolve a rendered markdown selection back to source coordinates through the
- * renderer's block line stamps (see `sourceAnchors.ts`). `lineShift` is how many
- * lines the rendered text sits below the stored source (a code file rendered
- * inside a fence is one). Null when the selection is outside the document.
+ * Resolve a rendered markdown selection back to source coordinates through the renderer's block line stamps (see
+ * `sourceAnchors.ts`). Null when the selection is outside the document.
  */
 export function resolveMarkdownReviewSelection(
     renderedSource: string,

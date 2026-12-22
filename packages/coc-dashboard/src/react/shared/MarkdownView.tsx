@@ -1,24 +1,13 @@
 /**
  * MarkdownView — renders pre-rendered HTML and triggers hljs highlighting.
- * Replaces markdown-renderer.ts pattern for React usage.
  *
- * When `sectionMarkdown` is provided and there are H2/H3 headings, a single
- * copy button is placed on the first heading to copy the entire article.
+ * The original static table is hidden but kept in the DOM for snapshot copy and accessibility fallback.
  *
- * Tables with ≥ 5 rows and ≥ 2 columns are progressively upgraded to
- * interactive TanStack Table instances with sort, filter, pagination, and
- * numeric aggregation (sum/avg). The original static table is hidden but
- * kept in the DOM for snapshot copy and accessibility fallback.
+ * With `tableWrapToggle`, interactive tables wrap cell text by default and get a per-table "Wrap text" toggle (static
+ * tables already wrap via `.markdown-body`). The set of tables the user unwrapped lives here, keyed by table id,
+ * because every `html` change — each streaming chunk included — remounts the table portals.
  *
- * With `tableWrapToggle`, interactive tables wrap cell text by default and get
- * a per-table "Wrap text" toggle (static tables already wrap via
- * `.markdown-body`). The set of tables the user unwrapped lives here, keyed by
- * table id, because every `html` change — each streaming chunk included —
- * remounts the table portals.
- *
- * Generic canvas placeholders (`.md-canvas-embed`) resolve their persisted type
- * before rendering through React portals. Legacy Excalidraw placeholders retain
- * their dedicated preview path.
+ * Legacy Excalidraw placeholders retain their dedicated preview path.
  */
 
 import React, { useEffect, useRef } from 'react';
@@ -131,9 +120,8 @@ export function MarkdownView({ html, sectionMarkdown, fullMarkdown, hideSectionC
         const handleClick = (event: MouseEvent) => {
             if (!(event.target instanceof Element)) return;
 
-            // An inline conversation image opens the lightbox. This takes
-            // precedence over a wrapping link so a linked image zooms in place
-            // rather than navigating away.
+            // An inline conversation image opens the lightbox. This takes precedence over a wrapping link so a linked
+            // image zooms in place rather than navigating away.
             if (openFromTarget(event.target)) {
                 event.preventDefault();
                 return;
@@ -156,12 +144,10 @@ export function MarkdownView({ html, sectionMarkdown, fullMarkdown, hideSectionC
     }, [openFromTarget]);
 
     useEffect(() => {
-        // Highlight code blocks NOT already rendered by renderCodeBlock.
-        // renderCodeBlock applies hljs.highlight() at render time and wraps lines in
-        // .code-line spans with .line-number gutters. Calling hljs.highlightElement()
-        // on those blocks would replace the innerHTML and destroy that structure —
-        // since the markup carries no newlines, the block collapses onto one line
-        // with the gutter numbers baked into the code text.
+        // Highlight code blocks NOT already rendered by renderCodeBlock. renderCodeBlock applies hljs.highlight() at
+        // render time and wraps lines in .code-line spans with .line-number gutters. Calling hljs.highlightElement()
+        // on those blocks would replace the innerHTML and destroy that structure — since the markup carries no
+        // newlines, the block collapses onto one line with the gutter numbers baked into the code text.
         const hljs = (window as any).hljs;
         if (hljs && containerRef.current) {
             containerRef.current.querySelectorAll('pre code').forEach((block: Element) => {

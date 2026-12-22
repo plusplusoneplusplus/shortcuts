@@ -1,11 +1,9 @@
 /**
- * The canvases and artifacts this page has already loaded, so reopening one
- * (another tab, the Artifacts page, a chat embed) paints at once from memory
- * while the server copy is re-read in the background. Over a Dev Tunnel or a
- * remote server that re-read is a full round trip plus the whole content.
+ * The canvases and artifacts this page has already loaded, so reopening one (another tab, the Artifacts page, a chat
+ * embed) paints at once from memory while the server copy is re-read in the background.
  *
- * Small and in-memory only: the most recently used entries are kept, and a
- * record whose content is too large to be worth holding is not kept at all.
+ * Small and in-memory only: the most recently used entries are kept, and a record whose content is too large to be
+ * worth holding is not kept at all.
  */
 
 // Types only from canvasRecords: test setup imports this module, and must not load the RPC client with it.

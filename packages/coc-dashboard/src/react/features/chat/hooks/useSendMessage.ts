@@ -50,11 +50,8 @@ export interface SendFollowUpOptions {
     /**
      * Attachments to send *instead of* the composer's current ones.
      *
-     * The in-bubble message editor keeps its draft in its own
-     * `useFileAttachments` instance, so its images never reach the composer
-     * state this hook closes over. Passing them here sends exactly that list
-     * (an empty array sends none) and leaves the composer untouched. It is
-     * independent of `includeComposerContext`, which governs draft/paste/context.
+     * The in-bubble message editor keeps its draft in its own `useFileAttachments` instance, so its images never
+     * reach the composer state this hook closes over.
      */
     attachmentsOverride?: ChatAttachment[];
     /** One modifier-click snapshot; independent of the composer and other queued chips. */
@@ -110,21 +107,18 @@ export interface UseSendMessageOptions {
     /** Active provider used to attribute optimistic turns, not to route the request. */
     activeProvider?: ChatProviderId;
     /**
-     * Called once a message passes every check and goes out (not for slash
-     * commands or refused sends): the chat jumps to its newest message and
-     * stays there, even when the user had scrolled up.
+     * Called once a message passes every check and goes out (not for slash commands or refused sends): the chat jumps
+     * to its newest message and stays there, even when the user had scrolled up.
      */
     onMessageSent?: () => void;
     /**
-     * Optional per-turn reasoning-effort override to include in the POST body.
-     * `null` (or omitted) means no override — the executor falls back to the
-     * persisted per-model effort, then the SDK default.
+     * Optional per-turn reasoning-effort override to include in the POST body. `null` (or omitted) means no override
+     * — the executor falls back to the persisted per-model effort, then the SDK default.
      */
     effortOverride?: 'low' | 'medium' | 'high' | 'xhigh' | null;
     /**
-     * Response style for this turn. Pass `undefined` when the owning server has
-     * the Style chip off — the field is then omitted from the request, so a
-     * server that would reject it never sees it.
+     * Response style for this turn. Pass `undefined` when the owning server has the Style chip off — the field is
+     * then omitted from the request, so a server that would reject it never sees it.
      */
     chatStyle?: ChatStyle;
     /**
@@ -140,25 +134,20 @@ export interface UseSendMessageOptions {
     /** Conversation retrieval capability for the active workspace/provider mode. */
     conversationRetrievalAvailable?: boolean | null;
     /**
-     * Reset the mode pill back to 'ask' after a successful Ralph promotion.
-     * Caller-owned because the visible pill is hidden by `allowedModes`
-     * recomputation once the chat gains a ralph context.
+     * Reset the mode pill back to 'ask' after a successful Ralph promotion. Caller-owned because the visible pill is
+     * hidden by `allowedModes` recomputation once the chat gains a ralph context.
      */
     onPromotedToRalph?: () => void;
     /**
-     * Surface the result of a `/compact` meta-command as a transient
-     * notification (toast). Success reports messages/tokens removed; failures
-     * (unsupported provider, active turn) report the error. CoC's displayed
-     * transcript is NOT rewritten, so this is the only user-visible signal.
+     * Surface the result of a `/compact` meta-command as a transient notification (toast). CoC's displayed transcript
+     * is NOT rewritten, so this is the only user-visible signal.
      */
     notifyCompact?: (message: string, type: 'success' | 'error') => void;
     /** Short info notice, e.g. when a steer could not join the running turn. */
     notify?: (message: string, type: 'info') => void;
     /**
-     * Marks the conversation as compacting (AC-02) so the chat can render a
-     * synthetic in-progress bubble from process state and block duplicate sends.
-     * Called with `true` and the typed custom instructions when `/compact`
-     * starts, and `false` when it settles (success or failure).
+     * Marks the conversation as compacting so the chat can render a synthetic in-progress bubble from process state
+     * and block duplicate sends.
      */
     setCompacting?: (running: boolean, customInstructions?: string) => void;
     /** Exact hydrated owner client for manual compaction, including explicit remote endpoints. */
@@ -168,9 +157,7 @@ export interface UseSendMessageOptions {
     /** Additional admission gate for the context-popover action. */
     compactDisabled?: boolean;
     /**
-     * A compaction is queued or running for this conversation (persisted
-     * state, e.g. auto-compaction or another tab). Follow-ups then go to the
-     * server, which queues them after the compaction boundary.
+     * A compaction is queued or running for this conversation (persisted state, e.g. auto-compaction or another tab).
      */
     compactionPending?: boolean;
 }
@@ -238,10 +225,9 @@ export function useSendMessage({
     const resolveCurrentSendRef = useRef<(() => void) | null>(null);
     // A send that failed keeps its key, so sending the very same request again cannot deliver it twice.
     const failedSendKeyRef = useRef<{ signature: string; key: string } | null>(null);
-    // Synchronous re-entry guard: the `/compact` POST is blocking and the
-    // conversation is not idle while it runs, so any concurrent send (a second
-    // `/compact` or a normal follow-up) must be dropped. A ref closes the
-    // double-click race that a React state flag would lose between renders.
+    // Synchronous re-entry guard: the `/compact` POST is blocking and the conversation is not idle while it runs, so
+    // any concurrent send (a second `/compact` or a normal follow-up) must be dropped. A ref closes the double-click
+    // race that a React state flag would lose between renders.
     const scopedOwner = useWorkspaceOwner(workspaceId);
     const commitContextOwner = useCommitContextOwner(workspaceId, sourceSelectionId);
     const scopedClient = useCocClient(workspaceId);
@@ -323,22 +309,18 @@ export function useSendMessage({
                 }
                 resolve();
             };
-            // Fallback timeout: 3s for follow-up completion. If the main SSE
-            // stream is blocked or missed, this re-enables send promptly instead
-            // of leaving the button disabled until onSendComplete — which may
-            // never fire.
+            // Fallback timeout: 3s for follow-up completion. If the main SSE stream is blocked or missed, this
+            // re-enables send promptly instead of leaving the button disabled until onSendComplete — which may never
+            // fire.
             timeout = setTimeout(finish, 3_000);
             resolveCurrentSendRef.current = finish;
         });
     }, [refreshConversation]);
 
     /**
-     * Run the `/compact` client-side action: call the workspace-routed compact
-     * endpoint and surface the outcome. Success reports the messages/tokens
-     * removed; unsupported-provider (422) and active-turn (409) failures report
-     * the backend error. The server appends a display-only result turn to the
-     * transcript (AC-03), so on success we refresh the conversation to surface it
-     * — the toast is no longer the only visible completion signal.
+     * Run the `/compact` client-side action: call the workspace-routed compact endpoint and surface the outcome. The
+     * server appends a display-only result turn to the transcript, so on success we refresh the conversation to
+     * surface it — the toast is no longer the only visible completion signal.
      */
     const compactConversation = useCallback(async (pid: string, customInstructions: string | undefined) => {
         if (activeCompactionOwner.current !== compactingRef || compactingRef.current) return;
@@ -346,9 +328,8 @@ export function useSendMessage({
             notifyCompact?.('The owning server is unavailable. Reconnect it before compacting this conversation.', 'error');
             return;
         }
-        // Mark in-progress BEFORE the (blocking) POST so the chat renders the
-        // synthetic compaction bubble and suppresses the empty assistant
-        // placeholder while compaction runs (AC-02).
+        // Mark in-progress BEFORE the (blocking) POST so the chat renders the synthetic compaction bubble and
+        // suppresses the empty assistant placeholder while compaction runs.
         compactingRef.current = true;
         setCompacting?.(true, customInstructions);
         try {
@@ -368,9 +349,8 @@ export function useSendMessage({
                 `Context compacted — removed ${removed} message${removed === 1 ? '' : 's'}, freed ~${freed} tokens`,
                 'success',
             );
-            // Pull in the server-appended display-only result turn so it shows
-            // without a reload. Best-effort: a refresh failure must not mask the
-            // successful compaction.
+            // Pull in the server-appended display-only result turn so it shows without a reload. Best-effort: a
+            // refresh failure must not mask the successful compaction.
             try {
                 await refreshConversation(pid);
             } catch {
@@ -379,9 +359,8 @@ export function useSendMessage({
         } catch (err: any) {
             if (activeCompactionOwner.current === compactingRef) notifyCompact?.(getSpaCocClientErrorMessage(err, 'Failed to compact the conversation.'), 'error');
         } finally {
-            // Clear the in-progress state on both paths. On success the refresh
-            // above has already landed the persisted result turn, so there is no
-            // gap where neither the bubble nor the result turn is visible.
+            // Clear the in-progress state on both paths. On success the refresh above has already landed the
+            // persisted result turn, so there is no gap where neither the bubble nor the result turn is visible.
             compactingRef.current = false;
             if (activeCompactionOwner.current === compactingRef) setCompacting?.(false);
         }
@@ -422,8 +401,8 @@ export function useSendMessage({
             rejectSend(sessionContextSendError);
             return;
         }
-        // A second `/compact` is dropped (draft kept) while one is in flight (AC-02);
-        // normal follow-ups continue and the server queues them.
+        // A second `/compact` is dropped (draft kept) while one is in flight; normal follow-ups continue and the
+        // server queues them.
         if (!processId || inputDisabled || (sending && !isActiveGeneration)
             || (compactingRef.current && slashCommands.parseAndExtract(userText).metaCommands?.includes('compact'))) {
             if (options.throwOnError) throw new Error('Sending is unavailable in the open chat.');
@@ -527,8 +506,8 @@ export function useSendMessage({
             setError(null);
             setSending(true);
             try {
-                // Route the write to the chat's clone (AC-07): a remote clone's
-                // promotion hits its own server, never the local one.
+                // Route the write to the chat's clone: a remote clone's promotion hits its own server, never the
+                // local one.
                 await promoteToRalph(getMessageClient(), processId, {
                     workspaceId,
                     extraGuidance: userText || undefined,
@@ -538,9 +517,8 @@ export function useSendMessage({
                 clearPaste();
                 clearAttachedContext?.();
                 onPromotedToRalph?.();
-                // The synthesis turn streams into the same conversation via
-                // SSE; refresh once so the new turn shows up promptly even if
-                // the SSE subscription is still being (re)established.
+                // The synthesis turn streams into the same conversation via SSE; refresh once so the new turn shows
+                // up promptly even if the SSE subscription is still being (re)established.
                 void refreshConversation(processId);
             } catch (err: any) {
                 if (err instanceof CocApiError && err.status === 410) {
@@ -650,10 +628,9 @@ export function useSendMessage({
 
         // ── While AI is running or compacting: route through /message, let server decide ──
         if (isActiveGeneration || compactionInFlight) {
-            // Immediate steer: add an optimistic user turn so it appears right
-            // away. The response says what really happened: `queued` means the
-            // server buffered it, so the queued entry shows it instead. A
-            // compaction cannot be steered, so those sends always queue.
+            // Immediate steer: add an optimistic user turn so it appears right away. The response says what really
+            // happened: `queued` means the server buffered it, so the queued entry shows it instead. A compaction
+            // cannot be steered, so those sends always queue.
             const optimisticId = deliveryMode === 'immediate' && !compactionInFlight ? `steer-${Date.now()}-${Math.random().toString(36).slice(2)}` : undefined;
             const dropOptimisticTurn = () => setTurnsAndRef(prev => prev.filter(t => t.optimisticId !== optimisticId || t.steered));
             if (optimisticId) {
@@ -667,10 +644,8 @@ export function useSendMessage({
                     ];
                 });
             }
-            // Both immediate and enqueue: fire POST to /message and let the
-            // server steer, buffer, or enqueue as appropriate.  No local
-            // pending queue entry — the server is the source of truth.
-            // Routed to the chat's clone (AC-07).
+            // Both immediate and enqueue: fire POST to /message and let the server steer, buffer, or enqueue as
+            // appropriate.
             try {
                 const response = await sendRequest();
                 if (activeSendScope.current !== sendScope || sendScope.abort.signal.aborted) return;
@@ -720,7 +695,7 @@ export function useSendMessage({
         });
 
         try {
-            // Idle chat: start the streaming follow-up against the chat's clone (AC-07).
+            // Idle chat: start the streaming follow-up against the chat's clone.
             await sendRequest();
             if (activeSendScope.current !== sendScope || sendScope.abort.signal.aborted) return;
 

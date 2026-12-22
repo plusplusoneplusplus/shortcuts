@@ -246,11 +246,10 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
         setResolveWithAILoading(true);
         setError(null);
         try {
-            // Always enqueue through the server. A chat follow-up cannot carry the
-            // resolve-comments context or the `resolve_comment` tool (both are
-            // selected per queued task), and the prompt is built server-side from
-            // the stored comments so it keeps comment IDs, anchor context, and
-            // replies instead of a thinner client-assembled copy.
+            // Always enqueue through the server. A chat follow-up cannot carry the resolve-comments context or the
+            // `resolve_comment` tool (both are selected per queued task), and the prompt is built server-side from
+            // the stored comments so it keeps comment IDs, anchor context, and replies instead of a thinner
+            // client-assembled copy.
             const result = await noteCommentsApi.resolveWithAI(wsId, path, documentContent, userContext, rootRef.current);
             return { taskId: result.taskId };
         } catch (e: any) {

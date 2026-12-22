@@ -9,12 +9,7 @@
 import { ConversationMetadataPopover, type MetaRow } from './ConversationMetadataPopover';
 import { readBotControl } from '../../../utils/botControl';
 
-/**
- * Everything the "i" button needs about a conversation. `ChatDetail` owns the
- * chat state and builds this bundle; hosts that hide the built-in header
- * receive it via `onHeaderMetadataChange` and hand it straight back to their
- * own header.
- */
+/** Everything the "i" button needs about a conversation. */
 export interface ChatHeaderMetadata {
     /** Output of `buildMetadataProcess` — queue task merged with the process record. */
     metadataProcess: any;

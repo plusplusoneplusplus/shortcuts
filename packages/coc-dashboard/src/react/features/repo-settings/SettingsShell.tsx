@@ -1,11 +1,4 @@
-/**
- * SettingsShell — the pieces settings surfaces share.
- *
- * Real repo settings and repo-group settings use the same split-panel layout:
- * a filterable grouped sidebar on the left and a card-based content surface on
- * the right. Callers can use the whole shell or compose the exported sidebar,
- * section header, badges, and card primitive directly.
- */
+/** SettingsShell — the pieces settings surfaces share. */
 
 import React, { useMemo, useState } from 'react';
 import type { SettingsSection } from '../../types/dashboard';

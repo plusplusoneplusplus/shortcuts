@@ -1,15 +1,12 @@
 /**
- * TreeNode — one row of the File Explorer tree, drawn the way VS Code's
- * Explorer draws it: fixed-height row, twistie chevron, indent guides, file
- * names aligned with folder names, and Git decoration colours.
+ * TreeNode — one row of the File Explorer tree, drawn the way VS Code's Explorer draws it: fixed-height row, twistie
+ * chevron, indent guides, file names aligned with folder names, and Git decoration colours.
  *
- * FileTree renders rows flat (`renderChildren={false}`) from its own
- * flattened, optionally virtualized row model. Rendered on its own, a node
- * still recurses into its expanded children, so it remains usable by itself.
+ * FileTree renders rows flat (`renderChildren={false}`) from its own flattened, optionally virtualized row model.
+ * Rendered on its own, a node still recurses into its expanded children, so it remains usable by itself.
  *
- * A compact-folder row (`chain` of two or more single-child folders, shown as
- * `src / react / features`) stands for its last folder: it loads and lists that
- * folder's children, while its expansion follows the first folder's.
+ * A compact-folder row (`chain` of two or more single-child folders, shown as `src / react / features`) stands for
+ * its last folder: it loads and lists that folder's children, while its expansion follows the first folder's.
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -50,11 +47,9 @@ export interface TreeNodeProps {
     onSelect: (path: string, isDirectory: boolean) => void;
     onFileOpen?: (entry: TreeEntry) => void;
     /**
-     * Double click on a file row. With the editor-tab strip on, a double click
-     * *pins* the file rather than repeating the single click's preview open, so
-     * the panel needs to tell the two gestures apart. Absent, a double click
-     * falls back to `onFileOpen` — which is what the single-preview Explorer has
-     * always done.
+     * Double click on a file row. With the editor-tab strip on, a double click *pins* the file rather than repeating
+     * the single click's preview open, so the panel needs to tell the two gestures apart. Absent, a double click
+     * falls back to `onFileOpen` — which is what the single-preview Explorer has always done.
      */
     onFilePin?: (entry: TreeEntry) => void;
     onChildrenLoaded: (parentPath: string, children: TreeEntry[]) => void;
@@ -63,10 +58,7 @@ export interface TreeNodeProps {
     treeIndex?: number;
     filterQuery?: string;
     hideUnfetchedDirs?: boolean;
-    /**
-     * Compact-folder chain ending at `entry`, outermost first. Expansion and
-     * toggling follow `chain[0]`; loading and children follow `entry`.
-     */
+    /** Compact-folder chain ending at `entry`, outermost first. */
     chain?: TreeEntry[];
     /** False when the caller renders the children itself (FileTree's flat rows). */
     renderChildren?: boolean;
@@ -100,12 +92,10 @@ export function TreeNode({
     const [loadError, setLoadError] = useState<string | null>(null);
     const rowRef = useRef<HTMLDivElement>(null);
 
-    // "Loading" is exactly "expanded, and children not yet known" — derive it from
-    // the shared cache rather than tracking a separate flag. A tracked flag has to
-    // be cleared by the same effect whose success invalidates it, which loses a race
-    // against React's sync lane (`childrenMap` lives in `useSyncExternalStore`, so
-    // the cleanup runs before `.finally` and the spinner never clears). Deriving it
-    // also keeps two mounted Explorer panels in agreement.
+    // "Loading" is exactly "expanded, and children not yet known" — derive it from the shared cache rather than
+    // tracking a separate flag. A tracked flag has to be cleared by the same effect whose success invalidates it,
+    // which loses a race against React's sync lane (`childrenMap` lives in `useSyncExternalStore`, so the cleanup
+    // runs before `.finally` and the spinner never clears).
     const loading = isDir && isExpanded && children === undefined && !loadError;
 
     // Scroll focused node into view
@@ -120,11 +110,10 @@ export function TreeNode({
         if (!isExpanded) setLoadError(null);
     }, [isExpanded]);
 
-    // Lazy-load children when expanded and not yet cached. `cancelled` guards stale
-    // writes only. While a request is in flight none of the deps change
-    // (`onChildrenLoaded` is a stable `useCallback`), so the effect does not re-fire
-    // and needs no in-flight guard. A failure leaves `children` undefined and sets
-    // `loadError`, which the guard below honours until it is cleared by a retry.
+    // Lazy-load children when expanded and not yet cached. `cancelled` guards stale writes only. While a request is
+    // in flight none of the deps change (`onChildrenLoaded` is a stable `useCallback`), so the effect does not
+    // re-fire and needs no in-flight guard. A failure leaves `children` undefined and sets `loadError`, which the
+    // guard below honours until it is cleared by a retry.
     useEffect(() => {
         if (!isDir || !isExpanded || children !== undefined || loadError) return;
         let cancelled = false;

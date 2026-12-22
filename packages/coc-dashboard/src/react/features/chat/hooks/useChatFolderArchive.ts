@@ -1,12 +1,10 @@
 /**
- * useChatFolderArchive — "Archive all chats" for one folder, with a
- * single-level undo (AC-09).
+ * useChatFolderArchive — "Archive all chats" for one folder, with a single-level undo.
  *
- * Archiving in this list is a chat *preference*, not a process mutation: it
- * goes through `useChatPreferences`' batch `archiveChats` / `unarchiveChats`,
- * which write the workspace's `archivedChats` preference. Membership rows are
- * never involved, so a folder's chats keep their folder while archived and
- * unarchiving returns them to it with no extra work.
+ * Archiving in this list is a chat *preference*, not a process mutation: it goes through `useChatPreferences`' batch
+ * `archiveChats` / `unarchiveChats`, which write the workspace's `archivedChats` preference. Membership rows are
+ * never involved, so a folder's chats keep their folder while archived and unarchiving returns them to it with no
+ * extra work.
  */
 import { useCallback, useRef, useState } from 'react';
 import type { ChatFolder } from '@plusplusoneplusplus/coc-shared/coc';

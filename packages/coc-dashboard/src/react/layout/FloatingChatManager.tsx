@@ -1,9 +1,7 @@
 /**
  * FloatingChatManager — renders a FloatingDialog for each floating chat entry.
  *
- * Mounted at the App level (above the Router) so floating chats persist across
- * tab navigation. Each chat gets its own independent minimize state tracked via
- * useMinimizedDialog for tray-pill integration.
+ * Mounted at the App level (above the Router) so floating chats persist across tab navigation.
  */
 
 import { useCallback, useMemo, useState } from 'react';
@@ -81,10 +79,7 @@ function FloatingChatItem({ entry }: FloatingChatItemProps) {
 
 // ── Manager ───────────────────────────────────────────────────────────────────
 
-/**
- * Renders above the Router so floating chats persist across tab navigation.
- * Add to App.tsx after <Router />.
- */
+/** Renders above the Router so floating chats persist across tab navigation. */
 export function FloatingChatManager() {
     const { floatingChats } = useFloatingChats();
 

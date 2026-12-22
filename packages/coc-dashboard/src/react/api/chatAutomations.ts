@@ -1,11 +1,9 @@
 /**
- * A chat's own automations over AutomationService: its loops (crons the agent
- * started), its one-time wake-ups and its pull request watches (CI auto-fix). Aimed at the same server
- * (and through the same fetch) as the clone-aware `CocClient` the caller holds.
+ * A chat's own automations over AutomationService: its loops (crons the agent started), its one-time wake-ups and its
+ * pull request watches (CI auto-fix).
  *
- * `cronsApi(client)` and `triggersApi(client)` keep the shapes of the removed
- * `/api/workspaces/:id/crons*` and `/triggers*` routes (raw ids, `CronEntry`,
- * `Trigger`), so components and their caches keep working unchanged.
+ * `cronsApi(client)` and `triggersApi(client)` keep the shapes of the removed `/api/workspaces/:id/crons*` and
+ * `/triggers*` routes (raw ids, `CronEntry`, `Trigger`), so components and their caches keep working unchanged.
  */
 
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';

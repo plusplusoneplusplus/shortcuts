@@ -1,11 +1,9 @@
 /**
- * Ctrl/Cmd+Alt+Click in a diff side peeks the definition inline (AC-03).
+ * Ctrl/Cmd+Alt+Click in a diff side peeks the definition inline.
  *
- * Monaco reads that gesture as "open to the side", which a diff has no place
- * for: it would route the jump like a plain Ctrl/Cmd+Click and leave the diff.
- * This catches the gesture on the editor's container in the capture phase,
- * before Monaco's own mouse handling sees it, and runs Peek Definition at the
- * clicked word instead. Alt+F12 is Monaco's own Peek and needs nothing here.
+ * Monaco reads that gesture as "open to the side", which a diff has no place for: it would route the jump like a
+ * plain Ctrl/Cmd+Click and leave the diff. This catches the gesture on the editor's container in the capture phase,
+ * before Monaco's own mouse handling sees it, and runs Peek Definition at the clicked word instead.
  */
 import type { editor as monacoEditor } from 'monaco-editor';
 import { isMacPlatform } from '../../../utils/composerKeyboardShortcuts';

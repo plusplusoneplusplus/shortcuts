@@ -1,18 +1,14 @@
 /**
  * attachmentDraftStore — sessionStorage-backed sidecar for composer attachments.
  *
- * Parallels useDraftStore (text drafts in localStorage) but persists pasted/added
- * attachments per browser tab so they survive in-SPA navigation (workspace switch,
- * opening another chat, leaving and returning to the new-chat tab). Text drafts
- * already survive via useDraftStore; this restores the same continuity for images
- * and other attachments, which previously lived only in ephemeral React state.
+ * Parallels useDraftStore (text drafts in localStorage) but persists pasted/added attachments per browser tab so they
+ * survive in-SPA navigation (workspace switch, opening another chat, leaving and returning to the new-chat tab).
  *
- * sessionStorage (not localStorage) keeps the data per-tab and bounded: it is
- * cleared automatically when the tab closes, so stale images never accumulate
- * across sessions and quietly fill the quota.
+ * sessionStorage (not localStorage) keeps the data per-tab and bounded: it is cleared automatically when the tab
+ * closes, so stale images never accumulate across sessions and quietly fill the quota.
  *
- * Keyed by the same draftKey useDraftStore uses (e.g. `new-chat:<workspaceId>`),
- * so attachment drafts are scoped exactly like the text drafts beside them.
+ * Keyed by the same draftKey useDraftStore uses (e.g. `new-chat:<workspaceId>`), so attachment drafts are scoped
+ * exactly like the text drafts beside them.
  */
 
 import type { ChatAttachment, AttachmentPayload } from '../../../types/attachments';
@@ -21,10 +17,8 @@ import { getAttachmentCategory } from '../../../types/attachments';
 const KEY_PREFIX = 'coc.attachmentDraft.';
 
 /**
- * Skip persisting when the serialized payload exceeds this many characters, to
- * avoid sessionStorage quota errors on unusually large attachments. Compressed
- * screenshots are ~100–300 KB base64, so a couple of images stay well under.
- * Base64 data URLs are ASCII, so character count ≈ byte count here.
+ * Skip persisting when the serialized payload exceeds this many characters, to avoid sessionStorage quota errors on
+ * unusually large attachments. Compressed screenshots are ~100–300 KB base64, so a couple of images stay well under.
  */
 const MAX_SERIALIZED_CHARS = 2 * 1024 * 1024;
 
@@ -32,10 +26,7 @@ function storageKey(draftKey: string): string {
     return `${KEY_PREFIX}${draftKey}`;
 }
 
-/**
- * Persist the current attachments for a draft key. An empty list clears the
- * sidecar so removing the last attachment frees the slot immediately.
- */
+/** Persist the current attachments for a draft key. */
 export function saveAttachmentDraft(draftKey: string, attachments: ChatAttachment[]): void {
     if (!draftKey) return;
     if (!attachments || attachments.length === 0) {

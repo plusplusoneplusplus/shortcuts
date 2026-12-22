@@ -1,13 +1,10 @@
 /**
- * The chat header's one "Artifacts" control: every artifact this conversation
- * wrote (via write_artifact / save_artifact_file, newest revision of each, in
- * order of first write) and its references (plan file + pinned created files),
- * in one list. The count covers both; with neither the control is hidden.
+ * The chat header's one "Artifacts" control: every artifact this conversation wrote (via write_artifact /
+ * save_artifact_file, newest revision of each, in order of first write) and its references (plan file + pinned
+ * created files), in one list.
  *
- * Picking an artifact opens its Artifact tab in this chat's right panel. Where
- * no panel shows this chat (Projects view, pop-outs, side-panel chats) it opens
- * in a viewer dialog instead, so the rows always work. Reference rows keep the
- * global file-path-link delegation (hover preview, click to open).
+ * Where no panel shows this chat (Projects view, pop-outs, side-panel chats) it opens in a viewer dialog instead, so
+ * the rows always work.
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';

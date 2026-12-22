@@ -1,19 +1,13 @@
 /**
  * useAdminDialogRoute — binds the admin overlay dialog to the hash route.
  *
- * `open` is derived from the hash itself (never stored), so `#admin`,
- * `#admin/settings/appearance`, `#admin/data` and the
- * embedded tool routes all open the dialog, and browser back/forward moves
- * through admin sections without ever closing it.
+ * `open` is derived from the hash itself (never stored), so `#admin`, `#admin/settings/appearance`, `#admin/data` and
+ * the embedded tool routes all open the dialog, and browser back/forward moves through admin sections without ever
+ * closing it.
  *
- * It must not depend on `state.activeTab` alone: the classic `Router` is what
- * syncs the hash into `activeTab`, and the Projects look doesn't mount it. With
- * only `activeTab`, the dialog would never open there, or (after switching look
- * with the dialog open) never close. So this hook also keeps `activeTab` on the
- * routed admin-shell tab, which `AdminPanel` reads to pick its embedded view.
- *
- * Closing restores the last non-admin hash the user was on. See
- * `adminDialogRoute` for the pure rules.
+ * It must not depend on `state.activeTab` alone: the classic `Router` is what syncs the hash into `activeTab`, and
+ * the Projects look doesn't mount it. With only `activeTab`, the dialog would never open there, or (after switching
+ * look with the dialog open) never close.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -31,9 +25,8 @@ export function useAdminDialogRoute(): AdminDialogRoute {
     const [hash, setHash] = useState(() => (typeof window === 'undefined' ? '' : window.location.hash));
     const open = isAdminShellHash(hash);
 
-    // The hash to return to on close. Recorded from `location.hash` rather than
-    // from `state.activeTab` so the full deep link (repo, sub-tab, selected
-    // chat) is restored, not just the tab.
+    // The hash to return to on close. Recorded from `location.hash` rather than from `state.activeTab` so the full
+    // deep link (repo, sub-tab, selected chat) is restored, not just the tab.
     const previousHashRef = useRef<string>('');
 
     useEffect(() => {
@@ -50,11 +43,10 @@ export function useAdminDialogRoute(): AdminDialogRoute {
         return () => window.removeEventListener('hashchange', record);
     }, []);
 
-    // Keep `activeTab` on the routed admin-shell tab (`admin`, `skills`, ...).
-    // The classic Router already does this; the Projects look has no Router.
-    // Read the live hash, not the `hash` state: the Router's own hashchange
-    // dispatch can render before our state catches up, and a stale admin hash
-    // here would pull `activeTab` back to the tab the user just left.
+    // Keep `activeTab` on the routed admin-shell tab (`admin`, `skills`, ...). The classic Router already does this;
+    // the Projects look has no Router. Read the live hash, not the `hash` state: the Router's own hashchange dispatch
+    // can render before our state catches up, and a stale admin hash here would pull `activeTab` back to the tab the
+    // user just left.
     useEffect(() => {
         if (typeof window === 'undefined') return;
         const current = window.location.hash;
@@ -65,8 +57,7 @@ export function useAdminDialogRoute(): AdminDialogRoute {
         }
     }, [hash, state.activeTab, dispatch]);
 
-    // Keep the Admin sub-tab on the routed one, so
-    // Back/Forward and `#admin/<section>` links move the dialog between
+    // Keep the Admin sub-tab on the routed one, so Back/Forward and `#admin/<section>` links move the dialog between
     // sections. Same rules as the classic Router's `#admin/...` handling.
     useEffect(() => {
         if (typeof window === 'undefined') return;

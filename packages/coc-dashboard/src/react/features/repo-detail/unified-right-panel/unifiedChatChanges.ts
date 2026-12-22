@@ -1,43 +1,33 @@
 /**
- * unifiedChatChanges — the whole-chat "Changes" source behind the panel's `+`
- * menu entry and the tab it opens.
+ * unifiedChatChanges — the whole-chat "Changes" source behind the panel's `+` menu entry and the tab it opens.
  *
- * A whisper group's diff is registered on demand, when the user clicks its
- * footer. The chat-wide Changes entry is different in two ways, and both are
- * why this module exists on top of `unifiedDiffSources`:
+ * The chat-wide Changes entry is different in two ways, and both are why this module exists on top of
+ * `unifiedDiffSources`:
  *
- *  1. **The menu has to know before anything is opened.** The entry is listed
- *     only when the selected chat actually recorded a file change, so the
- *     context must already be published when the popover renders. `ChatDetail`
- *     pushes it here — the same `useSyncExternalStore` shape
- *     `unifiedCanvasEvents` uses to get chat-side data into the panel — and the
- *     menu reads it back. No chat published, or a chat with no edits, is one
- *     answer: `null`, which hides the entry.
+ *  1. **The menu has to know before anything is opened.** The entry is listed only when the selected chat actually
+ *     recorded a file change, so the context must already be published when the popover renders. `ChatDetail` pushes
+ *     it here — the same `useSyncExternalStore` shape `unifiedCanvasEvents` uses to get chat-side data into the panel
+ *     — and the menu reads it back. No chat published, or a chat with no edits, is one answer: `null`, which hides
+ *     the entry.
  *
- *  2. **The id must survive the chat growing.** `whisperDiffSourceId` hashes the
- *     group's content, which is right for a frozen group and wrong here: a new
- *     edit would hash differently and open a *second* tab. The chat's Changes
- *     tab is filed under `chat-changes-<chatId>` instead, so later edits refresh
- *     the tab the user already has open.
+ *  2. **The id must survive the chat growing.** `whisperDiffSourceId` hashes the group's content, which is right for
+ *     a frozen group and wrong here: a new edit would hash differently and open a *second* tab. The chat's Changes
+ *     tab is filed under `chat-changes-<chatId>` instead, so later edits refresh the tab the user already has open.
  *
- *  3. **A restored tab has to know the difference between "not yet" and
- *     "nothing".** The registry therefore records *resolution*, not just
- *     content: a key that is absent means the chat's transcript has not loaded
- *     yet, and a key holding `null` means it loaded and recorded no file change.
- *     A Changes tab restored from localStorage after a reload shows loading for
- *     the first and the empty diff for the second, instead of claiming the diff
- *     expired. `withdrawUnifiedChatChanges` is the separate un-host path — a
- *     chat switch drops the key entirely, back to "unknown".
+ *  3. **A restored tab has to know the difference between "not yet" and "nothing".** The registry therefore records
+ *     *resolution*, not just content: a key that is absent means the chat's transcript has not loaded yet, and a key
+ *     holding `null` means it loaded and recorded no file change. A Changes tab restored from localStorage after a
+ *     reload shows loading for the first and the empty diff for the second, instead of claiming the diff expired.
+ *     `withdrawUnifiedChatChanges` is the separate un-host path — a chat switch drops the key entirely, back to
+ *     "unknown".
  *
- * The registry key is `(panel scope workspace, chat id)`; the *diff source* id
- * is the chat alone, because a chat id is globally unique — one chat is one
- * transcript and one set of changes however many panels host it.
+ * The registry key is `(panel scope workspace, chat id)`; the *diff source* id is the chat alone, because a chat id
+ * is globally unique — one chat is one transcript and one set of changes however many panels host it.
  *
- * The key is `(panel scope workspace, chat id)`. The scope — not the clone the
- * edited files live in — is what isolates a chat's changes across repos, repo
- * groups, and remote clones: two panels showing different workspaces never read
- * each other's entry, and a background chat's publish cannot repoint the visible
- * menu because only the hosted chat publishes at all.
+ * The key is `(panel scope workspace, chat id)`. The scope — not the clone the edited files live in — is what
+ * isolates a chat's changes across repos, repo groups, and remote clones: two panels showing different workspaces
+ * never read each other's entry, and a background chat's publish cannot repoint the visible menu because only the
+ * hosted chat publishes at all.
  */
 
 import { useCallback, useSyncExternalStore } from 'react';
@@ -70,16 +60,13 @@ export function chatChangesSourceId(chatId: string): string {
 }
 
 /**
- * Record a *resolved* chat's changes and wake whoever is showing them. `null`
- * means the transcript is loaded and holds no file change — which hides the
- * menu entry exactly as before, and additionally tells a restored Changes tab
- * to render the empty diff rather than sit on a spinner. Callers must not
- * publish while the transcript is still loading; that absence is what the tab
- * reads as "loading".
+ * Record a *resolved* chat's changes and wake whoever is showing them. `null` means the transcript is loaded and
+ * holds no file change — which hides the menu entry exactly as before, and additionally tells a restored Changes tab
+ * to render the empty diff rather than sit on a spinner. Callers must not publish while the transcript is still
+ * loading; that absence is what the tab reads as "loading".
  *
- * Returns whether the registry moved, so a re-render that recomputes an equal
- * context does not notify — the popover's action list and the open tab both key
- * on this value.
+ * Returns whether the registry moved, so a re-render that recomputes an equal context does not notify — the popover's
+ * action list and the open tab both key on this value.
  */
 export function publishUnifiedChatChanges(
     scopeWorkspaceId: string,
@@ -104,9 +91,8 @@ export function publishUnifiedChatChanges(
 }
 
 /**
- * Forget a chat entirely — the panel stopped hosting it (a chat switch, the
- * panel closing, unmount), so nothing can speak for its transcript any more.
- * Back to unresolved rather than to "no changes": a Changes tab that is merely
+ * Forget a chat entirely — the panel stopped hosting it (a chat switch, the panel closing, unmount), so nothing can
+ * speak for its transcript any more. Back to unresolved rather than to "no changes": a Changes tab that is merely
  * off-screen must not be told the chat has nothing in it.
  */
 export function withdrawUnifiedChatChanges(
@@ -123,19 +109,13 @@ export function withdrawUnifiedChatChanges(
 /**
  * Push a new publish into an already-open Changes tab.
  *
- * The menu registers the diff source when the entry is clicked. Without this,
- * that snapshot would be all the tab ever showed: later edits would update the
- * menu's entry while the open tab kept rendering the chat as it was when it was
- * opened. Only an *existing* source is refreshed — publishing must never mint a
- * source for a tab the user has not opened, or closed.
+ * The menu registers the diff source when the entry is clicked. Without this, that snapshot would be all the tab ever
+ * showed: later edits would update the menu's entry while the open tab kept rendering the chat as it was when it was
+ * opened. Only an *existing* source is refreshed — publishing must never mint a source for a tab the user has not
+ * opened, or closed.
  *
- * A withdrawal (`null`) deliberately leaves the source alone: switching chats
- * un-hosts the publisher, and blanking the registry there would expire a tab
- * that is simply not on screen.
- *
- * After a reload the registry is empty and nothing is refreshed here at all;
- * the restored tab itself claims its source from the published entry
- * (`UnifiedDiffTab`), which keeps "a tab exists" the precondition for minting.
+ * A withdrawal (`null`) deliberately leaves the source alone: switching chats un-hosts the publisher, and blanking
+ * the registry there would expire a tab that is simply not on screen.
  */
 function refreshOpenChangesSource(chatId: string, changes: UnifiedChatChanges): void {
     const sourceId = chatChangesSourceId(chatId);
@@ -155,9 +135,8 @@ export function getUnifiedChatChanges(
 }
 
 /**
- * The raw registry entry, which distinguishes the two shapes of "no changes":
- * `undefined` — nothing has spoken for this chat yet (its transcript is still
- * loading, or no panel hosts it) — versus `null`, a loaded transcript with no
+ * The raw registry entry, which distinguishes the two shapes of "no changes": `undefined` — nothing has spoken for
+ * this chat yet (its transcript is still loading, or no panel hosts it) — versus `null`, a loaded transcript with no
  * file change in it.
  */
 export function getUnifiedChatChangesEntry(
@@ -176,9 +155,8 @@ export function clearUnifiedChatChanges(): void {
 }
 
 /**
- * Subscribe a view to one chat's changes. Reactive because the entry arrives
- * after the menu may already be open: the first completed edit of a streaming
- * turn has to make the entry appear without the user reopening the popover.
+ * Subscribe a view to one chat's changes. Reactive because the entry arrives after the menu may already be open: the
+ * first completed edit of a streaming turn has to make the entry appear without the user reopening the popover.
  */
 export function useUnifiedChatChanges(
     scopeWorkspaceId: string,
@@ -188,9 +166,8 @@ export function useUnifiedChatChanges(
 }
 
 /**
- * The reactive form of `getUnifiedChatChangesEntry` — for a view that has to
- * tell an unresolved chat from a resolved one with nothing in it. A restored
- * Changes tab is the caller: `undefined` is its loading state, `null` its empty
+ * The reactive form of `getUnifiedChatChangesEntry` — for a view that has to tell an unresolved chat from a resolved
+ * one with nothing in it. A restored Changes tab is the caller: `undefined` is its loading state, `null` its empty
  * one.
  */
 export function useUnifiedChatChangesEntry(
@@ -218,9 +195,8 @@ export function useUnifiedChatChangesEntry(
 }
 
 /**
- * The descriptor the Changes entry opens: the chat's whole-chat context filed
- * under its stable per-chat source id, rendered by the same `UnifiedDiffTab`
- * a whisper group opens. Reopening after a close, or clicking the entry again,
+ * The descriptor the Changes entry opens: the chat's whole-chat context filed under its stable per-chat source id,
+ * rendered by the same `UnifiedDiffTab` a whisper group opens. Reopening after a close, or clicking the entry again,
  * therefore lands on the one tab rather than stacking duplicates.
  */
 export function chatChangesTabInput(input: {

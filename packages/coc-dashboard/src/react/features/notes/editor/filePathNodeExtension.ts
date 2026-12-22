@@ -1,12 +1,7 @@
 /**
  * filePathNodeExtension — Tiptap inline Node for file-path references.
  *
- * Renders file paths (e.g. `tasks/coc/foo.plan.md`) as styled chip spans
- * inside the editor. Parsed from `<span class="file-ref-link" data-file-path="...">`.
- * Round-tripped through noteMarkdown.ts (markdownToHtml / htmlToMarkdown).
- *
- * Paste support: `addPasteRules` converts pasted plain-text file paths
- * into filePathRef nodes.
+ * Parsed from `<span class="file-ref-link" data-file-path="...">`.
  */
 
 import { Node, mergeAttributes, nodePasteRule } from '@tiptap/core';
@@ -15,11 +10,9 @@ import { Node, mergeAttributes, nodePasteRule } from '@tiptap/core';
 const FILE_PATH_EXTENSIONS = 'md|ts|tsx|js|jsx|json|yaml|yml|txt|py|go|sh|rs|css|html';
 
 /**
- * Regex that matches `path/to/file.ext` in pasted text.
- * Requires at least one `/` separator and a known extension.
- * Negative lookbehind prevents matching inside URLs or other link contexts.
- * Negative lookahead `(?!\])` prevents matching file paths inside `[[note:...]]`
- * wiki-link syntax, where the path is immediately followed by `]]`.
+ * Regex that matches `path/to/file.ext` in pasted text. Requires at least one `/` separator and a known extension.
+ * Negative lookbehind prevents matching inside URLs or other link contexts. Negative lookahead `(?!\])` prevents
+ * matching file paths inside `[[note:...]]` wiki-link syntax, where the path is immediately followed by `]]`.
  */
 export const FILE_PATH_PASTE_RE = new RegExp(
     `(?<![a-zA-Z0-9/:@#."'])([a-zA-Z0-9_.-]+(?:\\/[a-zA-Z0-9_.-]+)+\\.(?:${FILE_PATH_EXTENSIONS}))(?!\\])`,

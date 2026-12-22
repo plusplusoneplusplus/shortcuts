@@ -1,38 +1,20 @@
 /**
- * NoteQuickAskLayer — Quick Ask (✨ Ask AI) over a WYSIWYG (TipTap) note's
- * editable text (Goal: notes-quick-ask, AC-01 + AC-02 client half).
+ * NoteQuickAskLayer — Quick Ask (✨ Ask AI) over a WYSIWYG (TipTap) note's editable text (Goal: notes-quick-ask, AC-01
+ * + AC-02 client half).
  *
- * A TipTap note's content is real host DOM, so a drag across a phrase yields a
- * live `window.getSelection()` Range — exactly what the chat / PDF Quick Ask
- * loops already consume. This layer reuses that loop wholesale: it watches for
- * selections inside `containerRef` (the WYSIWYG editor scroll container),
- * raises the shared {@link QuickAskPill} (or Cmd/Ctrl+J), expands into
- * {@link QuickAskInput} for an optional custom question, then sends the
- * selection ± a surrounding window of note text to the stateless
- * ChatService QuickAsk RPC (no processId) and shows the answer in
- * the shared {@link QuickAskSidenotePopover}.
+ * A TipTap note's content is real host DOM, so a drag across a phrase yields a live `window.getSelection()` Range —
+ * exactly what the chat / PDF Quick Ask loops already consume.
  *
- * Grounding (AC-02): the window is the ±context captured by
- * {@link getQuickAskSelection} (`CONTEXT_CHARS` each side), NOT the whole note.
- * The model is resolved server-side from the per-repo `quickAsk` preference.
+ * Grounding: the window is the ±context captured by {@link getQuickAskSelection} (`CONTEXT_CHARS` each side), NOT the
+ * whole note.
  *
- * On a successful answer the note is embedded into the note `.md` as a footnote
- * with its selection anchor: {@link insertSidenoteRef} drops a
- * `qaSidenoteRef` marker after the anchor phrase, and the save pipeline
- * serializes the `[^qa-<id>]` marker plus bottom definition block. The marker's
- * persisted selection data drives a non-serialized dotted underline. If the
- * phrase was deleted while the answer was in flight, nothing is inserted.
+ * If the phrase was deleted while the answer was in flight, nothing is inserted.
  *
- * The persisted `.qa-sidenote-ref` marker renders as an always-visible ✨ action
- * chip. Clicking it reopens the shared {@link QuickAskSidenotePopover} with the
- * frozen question, answer, and exact selected text read from its `data-qa-*`
- * attributes. Legacy markers fall back to preceding text. The delete control
- * removes the marker node via {@link deleteSidenoteRef}, which also removes the
- * derived underline and bottom definition on save.
+ * The persisted `.qa-sidenote-ref` marker renders as an always-visible ✨ action chip. Legacy markers fall back to
+ * preceding text.
  *
- * A no-op without a `workspaceId`, so it is always safe to mount.
- * The host mounts it only in WYSIWYG (rich) mode — never over the raw-markdown
- * source textarea (AC-01: no pill in source view).
+ * A no-op without a `workspaceId`, so it is always safe to mount. The host mounts it only in WYSIWYG (rich) mode —
+ * never over the raw-markdown source textarea (AC-01: no pill in source view).
  */
 
 import { useCallback, useEffect, useMemo, useRef } from 'react';
@@ -57,16 +39,11 @@ export interface NoteQuickAskLayerProps {
     containerRef: React.RefObject<HTMLElement | null>;
     /** Workspace the answer endpoint runs against. Layer is a no-op when absent. */
     workspaceId?: string;
-    /**
-     * The live TipTap editor instance. On a successful answer the note is
-     * embedded here as a `qaSidenoteRef` marker (AC-03). Absent → the answer
-     * still shows in the popover but is not persisted.
-     */
+    /** The live TipTap editor instance. Absent → the answer still shows in the popover but is not persisted. */
     editor?: Editor | null;
 }
 
-/** Synthetic turn index — notes are not chat turns, but the shared selection
- * shape carries one. */
+/** Synthetic turn index — notes are not chat turns, but the shared selection shape carries one. */
 const NOTE_TURN_INDEX = 0;
 
 /** Short, markdown-safe id used both as the popover identity and the
@@ -78,10 +55,7 @@ function newRefId(): string {
     return `${rnd}${t}`;
 }
 
-/**
- * Legacy display-only quoted term for a chip without persisted anchor data.
- * Recover a short trailing slice of text immediately preceding the chip.
- */
+/** Legacy display-only quoted term for a chip without persisted anchor data. */
 function phraseBeforeChip(chip: Element, max = 200): string {
     let acc = '';
     let node: Node | null = chip.previousSibling;
@@ -107,18 +81,14 @@ export function NoteQuickAskLayer({ containerRef, workspaceId, editor }: NoteQui
     const editorRef = useRef<Editor | null | undefined>(editor);
     editorRef.current = editor;
 
-    // Run one stateless grounded turn, updating that turn in place by id+index.
-    // `history` carries the prior Q/A turns so a follow-up is answered coherently
-    // (AC-01); it is omitted when empty so turn 0 is byte-for-byte the one-shot
-    // request. On the FIRST turn's success the answer is embedded into the note
-    // `.md` as a footnote marker at the anchor phrase (AC-03); every follow-up
-    // re-writes that marker's turns. Persistence is UNCONDITIONAL (mirrors the
-    // PDF layers): it folds the just-answered turn into the launch-time
-    // `threadTurns` snapshot rather than reading popover-open state, so an answer
-    // that lands after the popover was dismissed is still persisted. If the
-    // anchor phrase was deleted while in flight the marker is dropped rather than
-    // orphaned (AC-05) — enforced downstream by `resolveSidenoteInsertPos`
-    // returning null, NOT by popover-open state.
+    // Run one stateless grounded turn, updating that turn in place by id+index. `history` carries the prior Q/A turns
+    // so a follow-up is answered coherently; it is omitted when empty so turn 0 is byte-for-byte the one-shot
+    // request. On the FIRST turn's success the answer is embedded into the note `.md` as a footnote marker at the
+    // anchor phrase; every follow-up re-writes that marker's turns. Persistence is UNCONDITIONAL (mirrors the PDF
+    // layers): it folds the just-answered turn into the launch-time `threadTurns` snapshot rather than reading
+    // popover-open state, so an answer that lands after the popover was dismissed is still persisted. If the anchor
+    // phrase was deleted while in flight the marker is dropped rather than orphaned — enforced downstream by
+    // `resolveSidenoteInsertPos` returning null, NOT by popover-open state.
     const postTurn = useCallback((
         sel: QuickAskSelection,
         question: string | undefined,
@@ -140,11 +110,10 @@ export function NoteQuickAskLayer({ containerRef, workspaceId, editor }: NoteQui
                 if (!request.isCurrent()) return;
                 const answer = typeof data?.answer === 'string' ? data.answer : '';
                 if (!answer) {throw new Error('Malformed response');}
-                // Persist the whole thread onto the marker (AC-03). Fold this
-                // just-answered turn into the launch-time snapshot's ready turns
-                // so turn 0 *inserts* the marker and every follow-up *re-writes*
-                // its `data-qa-turns` — the marker never lags behind the thread,
-                // even if the popover was dismissed mid-flight.
+                // Persist the whole thread onto the marker. Fold this just-answered turn into the launch-time
+                // snapshot's ready turns so turn 0 *inserts* the marker and every follow-up *re-writes* its
+                // `data-qa-turns` — the marker never lags behind the thread, even if the popover was dismissed
+                // mid-flight.
                 const persistTurns: QaTurn[] = threadTurns
                     .map((t, i) =>
                         (i === turnIndex
@@ -177,9 +146,8 @@ export function NoteQuickAskLayer({ containerRef, workspaceId, editor }: NoteQui
             .finally(request.finish);
     }, [workspaceId, beginRequest, setOpen]);
 
-    // AC-04: clicking a persisted `.qa-sidenote-ref` chip reopens the popover with
-    // the frozen question/answer read straight off the marker's data-attrs.
-    // Re-clicking the same chip toggles the popover closed (mirrors chat).
+    // Clicking a persisted `.qa-sidenote-ref` chip reopens the popover with the frozen question/answer read straight
+    // off the marker's data-attrs. Re-clicking the same chip toggles the popover closed (mirrors chat).
     useEffect(() => {
         if (!enabled) {return;}
         const onClick = (e: MouseEvent) => {
@@ -193,9 +161,8 @@ export function NoteQuickAskLayer({ containerRef, workspaceId, editor }: NoteQui
                 setOpen(null);
                 return;
             }
-            // Reconstruct the full thread from the marker's `data-qa-turns` (AC-03);
-            // fall back to the turn-0 answer/question mirror for a legacy marker
-            // that predates multi-turn persistence.
+            // Reconstruct the full thread from the marker's `data-qa-turns`; fall back to the turn-0 answer/question
+            // mirror for a legacy marker that predates multi-turn persistence.
             const turnsAttr = chip.getAttribute('data-qa-turns');
             const decodedTurns = turnsAttr ? decodeQaTurns(turnsAttr) : null;
             const answer = decodedTurns?.[0]?.answer ?? chip.getAttribute('data-qa-answer') ?? '';
@@ -245,9 +212,8 @@ export function NoteQuickAskLayer({ containerRef, workspaceId, editor }: NoteQui
         return () => document.removeEventListener('click', onClick);
     }, [enabled, containerRef]);
 
-    // AC-04: dismiss the open answer popover on an outside pointer-down (mirrors
-    // the input's dismiss idiom). A chip click is spared so it can toggle itself,
-    // and clicks inside the popover are spared so reading/acting doesn't close it.
+    // Dismiss the open answer popover on an outside pointer-down (mirrors the input's dismiss idiom). A chip click is
+    // spared so it can toggle itself, and clicks inside the popover are spared so reading/acting doesn't close it.
     useEffect(() => {
         if (!open) {return;}
         const onDown = (e: MouseEvent) => {
@@ -272,25 +238,24 @@ export function NoteQuickAskLayer({ containerRef, workspaceId, editor }: NoteQui
         postTurn(sel, trimmed, [], id, 0, thread.turns);
     }, [postTurn, start, inputRef, setInput]);
 
-    // Per-turn retry (AC-02): re-run turn `turnIndex` with the same question and
-    // the prior ready turns as history, preserving the rest of the thread.
+    // Per-turn retry: re-run turn `turnIndex` with the same question and the prior ready turns as history, preserving
+    // the rest of the thread.
     const handleRetry = useCallback((turnIndex: number) => {
         advance(turnIndex, (thread, index) => {
             postTurn(thread.selection, thread.turns[index].question, historyBefore(thread.turns, index), thread.note.id, index, thread.turns);
         });
     }, [postTurn, advance]);
 
-    // Send a follow-up (AC-02): append a new asking turn and post it with the
-    // accumulated ready turns as grounding history. Blocked at the soft cap.
+    // Send a follow-up: append a new asking turn and post it with the accumulated ready turns as grounding history.
+    // Blocked at the soft cap.
     const handleSend = useCallback((question: string) => {
         advance(question, (thread, index) => {
             postTurn(thread.selection, question, historyBefore(thread.turns, index), thread.note.id, index, thread.turns);
         });
     }, [postTurn, advance]);
 
-    // AC-04 delete control: remove the marker node from the live document so the
-    // inline `[^qa-<id>]` marker and its bottom definition both vanish on save,
-    // then close the popover. A no-op when the note was never embedded (still
+    // AC-04 delete control: remove the marker node from the live document so the inline `[^qa-<id>]` marker and its
+    // bottom definition both vanish on save, then close the popover. A no-op when the note was never embedded (still
     // asking/error) — nothing to remove.
     const handleDelete = useCallback((id: string) => {
         deleteSidenoteRef(editorRef.current, id);

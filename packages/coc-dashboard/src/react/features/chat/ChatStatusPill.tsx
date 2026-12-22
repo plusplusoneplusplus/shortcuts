@@ -1,13 +1,8 @@
 /**
- * ChatStatusPill — pill-shaped status indicator with a coloured dot, the
- * status label, and (optionally) the duration.
+ * ChatStatusPill — pill-shaped status indicator with a coloured dot, the status label, and (optionally) the duration.
  *
- * Visual contract follows the OpenDesign chat-header reference:
- *   `• Completed · 5h 37m`
- *
- * Drives the same status palette as the legacy `Badge` component but renders
- * as a rounded-full bordered pill with a leading dot. The dot pulses while
- * the run is in flight (running / cancelling).
+ * Drives the same status palette as the legacy `Badge` component but renders as a rounded-full bordered pill with a
+ * leading dot. The dot pulses while the run is in flight (running / cancelling).
  */
 
 import { cn } from '../../ui/cn';

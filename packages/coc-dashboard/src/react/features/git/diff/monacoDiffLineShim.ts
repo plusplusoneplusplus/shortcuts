@@ -1,17 +1,10 @@
 /**
- * TEMPORARY COMPATIBILITY SHIM — synthesizes the classic viewer's `DiffLine[]`
- * from Monaco's line changes so `onLinesReady` consumers (`useDiffComments`'
- * relocation, comment row indices) keep working with `MonacoFileDiffViewer`.
+ * TEMPORARY COMPATIBILITY SHIM — synthesizes the classic viewer's `DiffLine[]` from Monaco's line changes so
+ * `onLinesReady` consumers (`useDiffComments`' relocation, comment row indices) keep working with
+ * `MonacoFileDiffViewer`.
  *
- * Exists only until the last diff surface stops consuming `DiffLine[]`; delete
- * it together with the `onLinesReady` prop at that point. Do not build new
- * features on it.
- *
- * Output mirrors a single-file unified patch body: one `hunk-header` row per
- * hunk followed by `context` / `removed` / `added` rows whose `content` keeps
- * the one-character `' '`/`'-'`/`'+'` prefix, like `UnifiedDiffViewer`.
- * Line changes closer than twice the context size merge into one hunk, as in
- * `git diff`.
+ * Exists only until the last diff surface stops consuming `DiffLine[]`; delete it together with the `onLinesReady`
+ * prop at that point. Do not build new features on it.
  */
 
 import type { DiffLine } from './UnifiedDiffViewer';
@@ -82,8 +75,7 @@ export function synthesizeDiffLines(
     for (const group of groups) {
         const first = group[0];
         const last = group[group.length - 1];
-        // Context before, in original coordinates; the offset between the
-        // sides is constant across unchanged lines.
+        // Context before, in original coordinates; the offset between the sides is constant across unchanged lines.
         const oFrom = Math.max(1, first.oStart - context);
         const shift = first.mStart - first.oStart;
         const oTo = Math.min(oCount, last.oEnd + context);

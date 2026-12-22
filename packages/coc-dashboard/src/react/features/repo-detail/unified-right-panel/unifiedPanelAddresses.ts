@@ -2,15 +2,9 @@
  * unifiedPanelAddresses — the `coc://` pages a web tab can show.
  *
  * Automation, Settings, Terminal, Canvas, Artifact, Notes, Git and Ralph exist only as these pages; there is no
- * dedicated tab kind for them. An address names a page only, never an owner:
- * the panel resolves the owner from the tab and the selected chat, so text can
- * never route a repo group or remote clone to the wrong repo.
- * `coc://` is parsed here only; it never reaches a webview, browser URL
- * normalization, history or site approval. A typed `canvas://<id>` (the chat
- * and Notes link form) is an alias of `coc://canvas/<id>`, and `artifact://<id>`
- * of `coc://artifact/<id>`. Both pages show the same record by id: Artifact
- * pages hold static output (Markdown, code, SVG, Excalidraw) and Canvas pages
- * interactive records (Kusto, extensions).
+ * dedicated tab kind for them. An address names a page only, never an owner: the panel resolves the owner from the
+ * tab and the selected chat, so text can never route a repo group or remote clone to the wrong repo. `coc://` is
+ * parsed here only; it never reaches a webview, browser URL normalization, history or site approval.
  */
 
 import { decodePath, encodePath } from '../../../layout/routePath';
@@ -33,9 +27,7 @@ const CANVAS_ID = /^[a-z0-9][a-z0-9-]{0,127}$/i;
 /** The structural marker that introduces a group route's member id. */
 const GIT_ROUTE_MEMBER_MARKER = 'member';
 
-/**
- * The sha-or-sentinel vocabulary a `coc://git` path segment may hold.
- */
+/** The sha-or-sentinel vocabulary a `coc://git` path segment may hold. */
 const GIT_BRANCH_RANGE_SENTINEL = 'branch-range';
 const GIT_WORKING_CHANGES_SENTINEL = 'working-changes';
 
@@ -70,10 +62,7 @@ function gitAddressSuffix(address: { gitMemberId?: string; view?: PersistedGitVi
     return suffix;
 }
 
-/**
- * Stable browser-tab resource id for one canvas in one chat. Opening that
- * canvas again focuses this tab; another chat gets its own page.
- */
+/** Stable browser-tab resource id for one canvas in one chat. */
 export function canvasPageResourceId(chatId: string | null, canvasId: string): string {
     return `coc-canvas:${encodeURIComponent(chatId ?? '')}:${canvasId}`;
 }
@@ -99,9 +88,8 @@ export function isCocAddressText(text: string): boolean {
 }
 
 /**
- * Parse a typed address. Scheme and host are case-insensitive and a trailing
- * `/` is ignored; query and hash are rejected. Unknown hosts are unsupported,
- * never handed on to the web browser.
+ * Parse a typed address. Scheme and host are case-insensitive and a trailing `/` is ignored; query and hash are
+ * rejected. Unknown hosts are unsupported, never handed on to the web browser.
  */
 export function parseCocAddress(text: string): CocAddress | { error: string } {
     const trimmed = text.trim();
@@ -223,9 +211,8 @@ export function cocAddressLabel(address: CocAddress): string {
 }
 
 /**
- * A resolved `coc://` page: the address plus the owner the panel chose when it
- * was opened. A web tab keeps it in memory, so a later chat or target change
- * never re-routes a page already showing.
+ * A resolved `coc://` page: the address plus the owner the panel chose when it was opened. A web tab keeps it in
+ * memory, so a later chat or target change never re-routes a page already showing.
  */
 export type CocPage =
     | { kind: 'settings'; ownerKey: string }

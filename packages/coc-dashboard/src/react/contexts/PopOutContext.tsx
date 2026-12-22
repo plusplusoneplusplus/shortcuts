@@ -1,9 +1,7 @@
 /**
  * PopOutContext — tracks tasks currently popped out into separate browser windows.
  *
- * Components check `poppedOutTasks` to show a placeholder instead of the inline
- * detail pane.  `markRestored` closes the popup via BroadcastChannel and removes
- * the task from the popped-out set.
+ * Components check `poppedOutTasks` to show a placeholder instead of the inline detail pane.
  */
 
 import { createContext, useContext, useReducer, useCallback, useMemo, type ReactNode } from 'react';

@@ -1,26 +1,21 @@
 /**
  * RepoGitTab — Git commit history tab with left/right split layout.
  *
- * Left panel: GitPanelHeader + scenario banner + scrollable commit list
- * (UNPUSHED + HISTORY sections).
- * Right panel: detail view for the selected commit (metadata, files, diff).
  * Falls back to stacked vertical layout on narrow viewports (<1024px).
  *
- * This component is a composition shell. The behaviour lives in focused hooks
- * under `./repoGitTab/`:
- *   - `useRepoGitData`          commits, branch range, repo state, caches, refresh
- *   - `useRepoGitSelection`     right-panel routing, URL/AppContext sync, deep links
- *   - `useGitOperationActions`  fetch/pull/push/rewrite/conflict actions + pollers
+ * The behaviour lives in focused hooks under `./repoGitTab/`:
+ *   - `useRepoGitData` commits, branch range, repo state, caches, refresh
+ *   - `useRepoGitSelection` right-panel routing, URL/AppContext sync, deep links
+ *   - `useGitOperationActions` fetch/pull/push/rewrite/conflict actions + pollers
  *   - `useGitAutoPullController` the per-repo auto-pull setting + server status
- *   - `useGitSkillActions`      skill runs, Ask AI launches, queue-backed rewrites
- *   - `buildGitContextMenuItems` the right-click menu, as a pure model
- * and the three presentational panes (`RepoGitListPane`, `RepoGitDetailPane`,
- * `RepoGitOverlays`). What stays here is composition: the local UI state that
- * only the shell needs (open modals, search visibility, touch selection,
- * context-menu position), the keyboard shortcuts, and the two layouts.
+ *   - `useGitSkillActions` skill runs, Ask AI launches, queue-backed rewrites
+ *   - `buildGitContextMenuItems` the right-click menu, as a pure model and the three presentational panes
+ *     (`RepoGitListPane`, `RepoGitDetailPane`, `RepoGitOverlays`). What stays here is composition: the local UI state
+ *     that only the shell needs (open modals, search visibility, touch selection, context-menu position), the
+ *     keyboard shortcuts, and the two layouts.
  *
- * The clone-routed `workspaceId` is passed explicitly into every hook, so all
- * Git, queue and preferences traffic targets the selected clone's server (AC-07).
+ * The clone-routed `workspaceId` is passed explicitly into every hook, so all Git, queue and preferences traffic
+ * targets the selected clone's server.
  */
 
 import { useState, useEffect, useCallback, useMemo, useRef, type ComponentProps, type ReactNode } from 'react';
@@ -80,34 +75,31 @@ interface RepoGitTabProps {
     /** Repo-group "Pull all" action, forwarded to the header's sync dropdown. */
     pullAll?: ComponentProps<typeof GitPanelHeader>['pullAll'];
     /**
-     * When `'split-workspace'`, the tab renders ONLY its git list (commits +
-     * working tree + branch changes, including the header stage/commit/push
-     * actions) in place and portals its detail pane into `detailContainer`
-     * (gated on `detailActive`), so chat + git can feed ONE shared detail region
-     * — see `SplitWorkspacePanel`. This is the default layout.
+     * When `'split-workspace'`, the tab renders ONLY its git list (commits + working tree + branch changes, including
+     * the header stage/commit/push actions) in place and portals its detail pane into `detailContainer` (gated on
+     * `detailActive`), so chat + git can feed ONE shared detail region — see `SplitWorkspacePanel`. This is the
+     * default layout.
      */
     layout?: 'split-workspace';
     /** Portal target for the detail pane when `layout === 'split-workspace'`. */
     detailContainer?: HTMLElement | null;
     /**
-     * Only portal the detail when this tab holds the last click (AC-04) — so the
-     * shared region never shows chat and git detail at the same time.
+     * Only portal the detail when this tab holds the last click — so the shared region never shows chat and git
+     * detail at the same time.
      */
     detailActive?: boolean;
     /** Fired when the user clicks in the git list, so the parent marks git last-clicked. */
     onActivateDetail?: () => void;
     /**
-     * Fired when the detail view changes to show something else (a new commit,
-     * file, range, or working-tree entry) or is cleared, so a host can surface
-     * the portal target — e.g. open the right panel's Git tab. A refresh that
+     * Fired when the detail view changes to show something else (a new commit, file, range, or working-tree entry) or
+     * is cleared, so a host can surface the portal target — e.g. open the right panel's Git tab. A refresh that
      * re-selects the same thing does not fire it.
      */
     onViewChange?: (view: RightPanelView | null) => void;
     /**
-     * Whether the host still shows the detail — e.g. the right panel's Git tab
-     * is open. Going from true to false (the user closed that tab) clears the
-     * selection, so the list highlight drops and the same item can reopen it.
-     * Left undefined, the selection is never cleared this way.
+     * Whether the host still shows the detail — e.g. the right panel's Git tab is open. Going from true to false (the
+     * user closed that tab) clears the selection, so the list highlight drops and the same item can reopen it. Left
+     * undefined, the selection is never cleared this way.
      */
     detailOpen?: boolean;
     /**
@@ -117,28 +109,24 @@ interface RepoGitTabProps {
      */
     restoreView?: PersistedGitView | null;
     /**
-     * Which host scope the detail belongs to (the right panel's selected chat).
-     * When it changes, the selection is replaced by that scope's `restoreView`
-     * — or cleared when it has none — so one chat's git detail never stays on
+     * Which host scope the detail belongs to (the right panel's selected chat). When it changes, the selection is
+     * replaced by that scope's `restoreView` — or cleared when it has none — so one chat's git detail never stays on
      * screen for another. Left undefined, the selection is not scoped.
      */
     viewScopeKey?: string | null;
     /**
-     * The host's reload request (the right panel Git page's Reload). Each change
-     * runs `refreshAll` while the host shows this detail (`detailOpen`); the
-     * value seen at mount never does.
+     * The host's reload request (the right panel Git page's Reload). Each change runs `refreshAll` while the host
+     * shows this detail (`detailOpen`); the value seen at mount never does.
      */
     reloadRequest?: number;
     /**
-     * Portal target inside the split panel's "Git" section header. When set
-     * (split-workspace only), the compact `GitPanelHeader` toolbar renders
-     * there instead of as its own row, saving the toolbar's full height.
+     * Portal target inside the split panel's "Git" section header. When set (split-workspace only), the compact
+     * `GitPanelHeader` toolbar renders there instead of as its own row, saving the toolbar's full height.
      */
     headerToolbarContainer?: HTMLElement | null;
     /**
-     * Whether this tab is currently displayed. Hosts that keep the tab mounted
-     * behind `display: none` pass false while hidden so the timed refresh pauses.
-     * Defaults to true.
+     * Whether this tab is currently displayed. Hosts that keep the tab mounted behind `display: none` pass false
+     * while hidden so the timed refresh pauses. Defaults to true.
      */
     active?: boolean;
     /** Host dirty report for the detail's unsaved edits (e.g. the panel Git tab's close guard). */
@@ -148,11 +136,10 @@ interface RepoGitTabProps {
 }
 
 /**
- * Remounts the tab whenever the clone's resolved server changes. Every Git hook
- * below builds its requests from the client it sees on mount; keying on the
- * route makes a late-resolving remote (aggregation finishing after first paint)
- * or a reassigned tunnel port start a fresh load against the right server
- * instead of retrying against the page origin.
+ * Remounts the tab whenever the clone's resolved server changes. Every Git hook below builds its requests from the
+ * client it sees on mount; keying on the route makes a late-resolving remote (aggregation finishing after first
+ * paint) or a reassigned tunnel port start a fresh load against the right server instead of retrying against the page
+ * origin.
  */
 export function RepoGitTab(props: RepoGitTabProps) {
     const baseUrl = useCloneBaseUrl(props.workspaceId);
@@ -164,8 +151,8 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
     // Hoist the toolbar into the split panel's section header when a portal
     // target exists; everything in the list pane then uses the compact skin.
     const headerHoisted = isSplitWorkspace && !!headerToolbarContainer;
-    // AC-07: ALL Git tab data (commit list, branch range, fetch/pull/push/reset,
-    // operations, per-repo prefs, enqueue) targets the selected clone's server.
+    // ALL Git tab data (commit list, branch range, fetch/pull/push/reset, operations, per-repo prefs, enqueue)
+    // targets the selected clone's server.
     const cloneClient = useCocClient(workspaceId);
     const { state } = useApp();
     const { markPoppedOut } = useGitReviewPopOut();
@@ -233,9 +220,8 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
     });
     selectionRef.current = rawSelection;
 
-    // An edited working-tree diff asks Save / Don't Save / Cancel before a
-    // user selection replaces it (AC-04). Data-driven view updates go through
-    // `rawSelection` (the bridge above) and are never blocked.
+    // An edited working-tree diff asks Save / Don't Save / Cancel before a user selection replaces it. Data-driven
+    // view updates go through `rawSelection` (the bridge above) and are never blocked.
     const rawView = rawSelection.view;
     const detailGuard = useDirtyDetailGuard(rawView?.type === 'working-tree-all' ? rawView.filePath ?? null : null);
     const { guard } = detailGuard;
@@ -292,9 +278,8 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
     useEffect(() => {
         const wasOpen = wasMobileWorkspaceDetailOpenRef.current;
         wasMobileWorkspaceDetailOpenRef.current = mobileWorkspaceDetailOpen;
-        // Only a genuine open→closed transition means "the user hit Back". A
-        // plain `!detailOpen` test would fire in the same commit as the effect
-        // above and wipe the selection that just opened the detail.
+        // Only a genuine open→closed transition means "the user hit Back". A plain `!detailOpen` test would fire in
+        // the same commit as the effect above and wipe the selection that just opened the detail.
         if (!setMobileWorkspaceDetailOpen || mobileWorkspaceDetailOpen || !wasOpen) return;
         clearSelection();
     }, [setMobileWorkspaceDetailOpen, mobileWorkspaceDetailOpen, clearSelection]);
@@ -637,20 +622,16 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
         data.setSearchQuery('');
     }, [data]);
 
-    // AC-02: Ctrl+F / Cmd+F reveals + focuses the (hidden-by-default) commit
-    // search box, routed by keyboard focus through the shared helper. A
-    // document-level listener also catches focus on `document.body` while the
-    // git tab is active (the panel-scoped `onKeyDown` below misses body focus).
-    // In the split-workspace layout the chat list owns body focus, so this
-    // panel only claims it when standalone.
+    // Ctrl+F / Cmd+F reveals + focuses the (hidden-by-default) commit search box, routed by keyboard focus through
+    // the shared helper. In the split-workspace layout the chat list owns body focus, so this panel only claims it
+    // when standalone.
     useScopedFindShortcut(panelRef, () => revealSearch(true), { claimsBodyFocus: !isSplitWorkspace });
 
     // Keyboard shortcuts:
     //   - R: refresh
     //   - /: reveal + focus the commit search input
-    //   - Escape: hide + clear the search when the bar is open
-    // Ignored in text-entry surfaces and Monaco (except Escape from the search box,
-    // which is handled on the input itself).
+    //   - Escape: hide + clear the search when the bar is open Ignored in text-entry surfaces and Monaco (except
+    //     Escape from the search box, which is handled on the input itself).
     const handlePanelKeyDown = useCallback((e: React.KeyboardEvent) => {
         if (e.defaultPrevented || e.nativeEvent.isComposing || e.keyCode === 229 || isEditableTarget(e.target)) return;
         if (e.key === 'r' || e.key === 'R') {
@@ -741,11 +722,10 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
         />
     );
 
-    // Toolbar (branch pill + fetch/pull/push + refresh). Rendered inline at the
-    // top of the list pane normally; when the split panel provides a section
-    // header slot it's portaled there instead — as a sibling OUTSIDE the list's
-    // onClickCapture wrapper, so toolbar clicks (Pull/refresh/…) don't mark git
-    // last-clicked and steal the shared detail pane from the chat.
+    // Toolbar (branch pill + fetch/pull/push + refresh). Rendered inline at the top of the list pane normally; when
+    // the split panel provides a section header slot it's portaled there instead — as a sibling OUTSIDE the list's
+    // onClickCapture wrapper, so toolbar clicks (Pull/refresh/…) don't mark git last-clicked and steal the shared
+    // detail pane from the chat.
     const panelHeader = (
         <GitPanelHeader
             repositorySelector={repositorySelector}
@@ -881,15 +861,10 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
         />
     );
 
-    // Split-workspace layout : render ONLY
-    // the git list in place and portal the detail pane into a parent-provided
-    // container, so chat + git share ONE detail region. Only the last-clicked tab
-    // (`detailActive`) portals, so the shared region never shows two panes
-    // (AC-04). A capture-phase click anywhere in the list marks git as
-    // last-clicked — this also flips the pane back to git's detail on a re-click
-    // of the already-selected file/commit. The shell (`SplitWorkspacePanel`) owns
-    // the width/height dividers and the narrow-width fallback, so this branch
-    // keeps no resize handle or mobile split of its own.
+    // Split-workspace layout : render ONLY the git list in place and portal the detail pane into a parent-provided
+    // container, so chat + git share ONE detail region. Only the last-clicked tab (`detailActive`) portals, so the
+    // shared region never shows two panes. The shell (`SplitWorkspacePanel`) owns the width/height dividers and the
+    // narrow-width fallback, so this branch keeps no resize handle or mobile split of its own.
     return (
             <>
                 <div

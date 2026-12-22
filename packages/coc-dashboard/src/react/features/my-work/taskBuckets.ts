@@ -1,10 +1,8 @@
 /**
  * Pure view-layer bucketing for the My Work Today tab.
  *
- * The markdown notes stay the source of truth and users edit them by hand, so
- * nothing here touches file order or the on-disk shape — a snapshot parsed by
- * the server is sorted into urgency buckets for display only. Keeping this
- * module free of React and of the client transport keeps it directly testable.
+ * The markdown notes stay the source of truth and users edit them by hand, so nothing here touches file order or the
+ * on-disk shape — a snapshot parsed by the server is sorted into urgency buckets for display only.
  */
 import type { WorkItem } from '@plusplusoneplusplus/coc-api';
 import { addedDay, isDone } from './myWorkItems';
@@ -15,9 +13,8 @@ export const AGE_BADGE_MIN_DAYS = 2;
 /**
  * How old an unchecked synced item must be to count as "needs you today".
  *
- * A week is the point where an item has survived a full working cycle without
- * being touched, which is the strongest staleness signal available until due
- * dates land.
+ * A week is the point where an item has survived a full working cycle without being touched, which is the strongest
+ * staleness signal available until due dates land.
  */
 export const NEEDS_ATTENTION_AGE_DAYS = 7;
 
@@ -68,12 +65,11 @@ export interface DueLabel {
 }
 
 /**
- * Label a due date for the chip: relative wording near today (where it drives
- * a decision) and a plain `Aug 14` further out (where the exact date is what
- * you want). Returns null when there is nothing to show.
+ * Label a due date for the chip: relative wording near today (where it drives a decision) and a plain `Aug 14`
+ * further out (where the exact date is what you want). Returns null when there is nothing to show.
  *
- * The ISO string is split by hand rather than fed to `new Date()`, which would
- * read `2026-08-14` as UTC midnight and render the day before west of GMT.
+ * The ISO string is split by hand rather than fed to `new Date()`, which would read `2026-08-14` as UTC midnight and
+ * render the day before west of GMT.
  */
 export function formatDue(due: string | undefined, now: Date): DueLabel | null {
     const days = daysUntilDue(due, now);
@@ -88,10 +84,9 @@ export function formatDue(due: string | undefined, now: Date): DueLabel | null {
 /**
  * Whether a task belongs in "Needs you today".
  *
- * A due date is an explicit statement about when the item matters, so it
- * settles the question on its own — overdue or due today is urgent, and a
- * future date keeps the item out of the bucket no matter how long it has been
- * sitting there. Age only decides for items with no due date.
+ * A due date is an explicit statement about when the item matters, so it settles the question on its own — overdue or
+ * due today is urgent, and a future date keeps the item out of the bucket no matter how long it has been sitting
+ * there. Age only decides for items with no due date.
  */
 export function needsAttention(task: WorkItem, now: Date): boolean {
     // A checked item is done — it is never what you need to look at today.
@@ -99,9 +94,8 @@ export function needsAttention(task: WorkItem, now: Date): boolean {
     const dueIn = daysUntilDue(task.due, now);
     if (dueIn !== null) return dueIn <= 0;
     const age = ageInDays(addedDay(task), now);
-    // Undated items were hand-added (quick-add, or typed straight into the
-    // note) rather than synced, so they are the user's own picks. Surfacing
-    // them beats burying a just-added item in the collapsed bucket.
+    // Undated items were hand-added (quick-add, or typed straight into the note) rather than synced, so they are the
+    // user's own picks. Surfacing them beats burying a just-added item in the collapsed bucket.
     if (age === null) return true;
     return age >= NEEDS_ATTENTION_AGE_DAYS;
 }
@@ -112,10 +106,7 @@ export interface ActionBuckets {
     everythingElse: WorkItem[];
 }
 
-/**
- * Split action items into "Needs you today" and "Everything else", preserving
- * file order within each bucket.
- */
+/** Split action items into "Needs you today" and "Everything else", preserving file order within each bucket. */
 export function bucketActionItems(actionItems: WorkItem[], now: Date): ActionBuckets {
     const needsYou: WorkItem[] = [];
     const everythingElse: WorkItem[] = [];
@@ -140,9 +131,8 @@ export interface PersonGroup {
 }
 
 /**
- * Group follow-ups by their `person` heading and order them by age descending
- * — oldest first, both within each group and across groups (a group ranks by
- * its oldest item). Ties keep first-seen file order, since `Array#sort` is
+ * Group follow-ups by their `person` heading and order them by age descending — oldest first, both within each group
+ * and across groups (a group ranks by its oldest item). Ties keep first-seen file order, since `Array#sort` is
  * stable, so equal-age items still read in the order the note lists them.
  */
 export function groupFollowUpsByAge(followUps: WorkItem[], now: Date): PersonGroup[] {
@@ -194,11 +184,7 @@ export function personGroupStats(group: PersonGroup, now: Date): PersonGroupStat
     return { count: group.items.length, oldestDays };
 }
 
-/**
- * The collapsed summary line for a person's group. The age segment is dropped
- * when nothing in the group carries a sync date — `oldest 0d` would read as a
- * fact about the items when it is really an absence of one.
- */
+/** The collapsed summary line for a person's group. */
 export function formatPersonSummary(group: PersonGroup, now: Date): string {
     const { count, oldestDays } = personGroupStats(group, now);
     const segments = [
@@ -212,12 +198,10 @@ export function formatPersonSummary(group: PersonGroup, now: Date): string {
 /**
  * The follow-up message prompt behind a group's **Nudge**.
  *
- * "Waiting on" lists rot because acting on one means composing a message from
- * scratch, so this hands the chat everything that composition needs — who, what
- * was asked, how long ago, and the link back to where it was asked — and lets
- * the model write the actual note. Items are listed oldest first (they already
- * arrive that way), because the oldest ask is the one the message should lead
- * with.
+ * "Waiting on" lists rot because acting on one means composing a message from scratch, so this hands the chat
+ * everything that composition needs — who, what was asked, how long ago, and the link back to where it was asked —
+ * and lets the model write the actual note. Items are listed oldest first (they already arrive that way), because the
+ * oldest ask is the one the message should lead with.
  */
 export function buildNudgeDraft(group: PersonGroup, now: Date): string {
     const person = group.person || 'them';
@@ -238,16 +222,9 @@ export function buildNudgeDraft(group: PersonGroup, now: Date): string {
     ].join('\n');
 }
 
-// ============================================================================
-// Filter
-// ============================================================================
+// ── Filter ──
 
-/**
- * Whether a task matches a free-text filter. Text, `#tag` labels and the
- * follow-up's person are all searched, so `priya`, `budget` and `#billing` each
- * narrow the list the way you would expect them to. An empty query matches
- * everything.
- */
+/** Whether a task matches a free-text filter. */
 export function matchesFilter(task: WorkItem, query: string): boolean {
     const q = query.trim().toLowerCase();
     if (!q) return true;
@@ -295,9 +272,8 @@ export interface SnoozeOption {
 }
 
 /**
- * The one-click snooze targets. Two are enough: "not today" and "not this
- * week" cover nearly every deferral, and anything more specific is what the
- * date picker is for.
+ * The one-click snooze targets. Two are enough: "not today" and "not this week" cover nearly every deferral, and
+ * anything more specific is what the date picker is for.
  */
 export function snoozeOptions(now: Date): SnoozeOption[] {
     return [
@@ -326,12 +302,11 @@ export interface TriageSummary {
 }
 
 /**
- * Count the three triage states across the whole snapshot. Checked items are
- * ignored everywhere — a done item is not a state you need to act on.
+ * Count the three triage states across the whole snapshot. Checked items are ignored everywhere — a done item is not
+ * a state you need to act on.
  *
- * Overdue and due-today span both lists (a dated follow-up is just as overdue
- * as a dated action item); "waiting" is follow-ups only, because waiting on
- * yourself is not a thing.
+ * Overdue and due-today span both lists (a dated follow-up is just as overdue as a dated action item); "waiting" is
+ * follow-ups only, because waiting on yourself is not a thing.
  */
 export function triageSummary(
     actionItems: WorkItem[],
@@ -354,10 +329,9 @@ export function triageSummary(
 }
 
 /**
- * Render the summary as chip segments. Zero-valued segments are dropped rather
- * than shown as `0 overdue`, so the chip reads as a list of things that are
- * true — an all-clear snapshot produces no segments at all and the chip is
- * simply not rendered.
+ * Render the summary as chip segments. Zero-valued segments are dropped rather than shown as `0 overdue`, so the chip
+ * reads as a list of things that are true — an all-clear snapshot produces no segments at all and the chip is simply
+ * not rendered.
  */
 export function formatTriageSummary(summary: TriageSummary): string[] {
     const segments: string[] = [];

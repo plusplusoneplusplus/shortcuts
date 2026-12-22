@@ -22,10 +22,7 @@ interface Position {
 export interface UseDraggableReturn {
     /** Current (clamped) position of the draggable element. */
     position: Position;
-    /**
-     * Ref that is `true` while the user is actively dragging.
-     * Useful for suppressing click-outside handlers during a drag sequence.
-     */
+    /** Ref that is `true` while the user is actively dragging. */
     isDraggingRef: React.MutableRefObject<boolean>;
     /** Attach to the drag handle's `onMouseDown` prop. */
     handleMouseDown: (e: ReactMouseEvent) => void;

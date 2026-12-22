@@ -1,7 +1,6 @@
 /**
- * useDismissableMenu — open state for a popup menu that closes on an outside
- * mousedown or Escape. Escape and `closeMenu` hand focus back to whatever
- * opened it, so a keyboard user is never dropped at the top of the document.
+ * useDismissableMenu — open state for a popup menu that closes on an outside mousedown or Escape. Escape and
+ * `closeMenu` hand focus back to whatever opened it, so a keyboard user is never dropped at the top of the document.
  */
 
 import { useCallback, useRef, useState } from 'react';

@@ -1,7 +1,4 @@
-/**
- * Pure utility functions for repo grouping, URL normalization, and hashing.
- * Ported from repos.ts.
- */
+/** Pure utility functions for repo grouping, URL normalization, and hashing. */
 
 // normalizeRemoteUrl is the single source of truth in forge.
 // Imported here so the SPA can reuse the same canonical implementation.
@@ -32,10 +29,9 @@ export interface RepoGroup {
 }
 
 /**
- * True when a repo's workspace is a remote checkout aggregated from another CoC
- * server (carries AC-01's `remote` marker / `baseUrl`). Inlined here as a tiny
- * pure guard so this grouping module stays dependency-light and never pulls the
- * network-aware aggregation module into classic-flow bundles.
+ * True when a repo's workspace is a remote checkout aggregated from another CoC server (carries AC-01's `remote`
+ * marker / `baseUrl`). Inlined here as a tiny pure guard so this grouping module stays dependency-light and never
+ * pulls the network-aware aggregation module into classic-flow bundles.
  */
 export function isRemoteRepo(repo: RepoData): boolean {
     const ws = repo.workspace as { baseUrl?: unknown; remote?: unknown } | undefined;
@@ -48,12 +44,10 @@ export function isRemoteRepo(repo: RepoData): boolean {
 }
 
 /**
- * Order a group's clones so LOCAL checkouts come before REMOTE ones, preserving
- * the original relative order within each partition (stable). This keeps the
- * PRIMARY marker (the first clone) on a local checkout whenever the group has
- * one, so an aggregated remote clone can never displace the local primary. A
- * remote-only group (all remote) is left as-is, so its sole/first remote clone
- * is the primary. No-op when the remote shell is off (no remote repos exist).
+ * Order a group's clones so LOCAL checkouts come before REMOTE ones, preserving the original relative order within
+ * each partition (stable). This keeps the PRIMARY marker (the first clone) on a local checkout whenever the group has
+ * one, so an aggregated remote clone can never displace the local primary. A remote-only group (all remote) is left
+ * as-is, so its sole/first remote clone is the primary.
  */
 export function sortClonesLocalFirst(repos: RepoData[]): RepoData[] {
     const locals: RepoData[] = [];
@@ -105,9 +99,8 @@ export function groupReposByRemote(
         groups.get(normalized)!.repos.push(repo);
     }
 
-    // Within every group, keep LOCAL clones before REMOTE ones so the PRIMARY
-    // marker (first clone) lands on a local checkout when one exists. No-op when
-    // no remote checkouts are present (i.e. remote shell off / no remote repos).
+    // Within every group, keep LOCAL clones before REMOTE ones so the PRIMARY marker (first clone) lands on a local
+    // checkout when one exists. No-op when no remote checkouts are present (i.e. remote shell off / no remote repos).
     for (const g of groups.values()) {
         g.repos = sortClonesLocalFirst(g.repos);
     }
@@ -176,13 +169,12 @@ export const REPO_COLOR_PALETTE: readonly string[] = [
 ];
 
 /**
- * Derive a display-only accent color for a workspace's status dot from a stable
- * key built from the contributing server name and repo path. The result is
- * bounded to `REPO_COLOR_PALETTE` and never persisted back to `workspace.color`.
+ * Derive a display-only accent color for a workspace's status dot from a stable key built from the contributing
+ * server name and repo path. The result is bounded to `REPO_COLOR_PALETTE` and never persisted back to
+ * `workspace.color`.
  *
- * @param workspace  The raw workspace object (any shape accepted).
- * @param localServerName  The resolved hostname for local workspaces
- *                         (e.g. from `getHostname() ?? 'local'`).
+ * @param workspace The raw workspace object (any shape accepted).
+ * @param localServerName The resolved hostname for local workspaces (e.g. from `getHostname() ?? 'local'`).
  */
 export function getRepoHashColor(workspace: any, localServerName?: string): string {
     const hasRemote =
@@ -206,11 +198,9 @@ export function getRepoHashColor(workspace: any, localServerName?: string): stri
 }
 
 /**
- * Derive a display-only accent color for a remote machine/server name, bounded to
- * `REPO_COLOR_PALETTE`. Unlike {@link getRepoHashColor} this keys ONLY on the
- * server name (not the repo path), so every clone from the same remote machine
- * shares one stable color regardless of which repo it is. Used to tint the
- * remote-machine badge so different machines are visually distinguishable.
+ * Derive a display-only accent color for a remote machine/server name, bounded to `REPO_COLOR_PALETTE`. Unlike {@link
+ * getRepoHashColor} this keys ONLY on the server name (not the repo path), so every clone from the same remote
+ * machine shares one stable color regardless of which repo it is.
  */
 export function getServerHashColor(serverName: string | null | undefined): string {
     const name = serverName && serverName.trim() ? serverName : 'remote';
@@ -254,9 +244,8 @@ export function groupKey(group: RepoGroup): string {
 }
 
 /**
- * Reorder groups according to a saved order array.
- * Groups whose key appears in `order` are sorted to that position.
- * Groups not in `order` are appended at the end in their original relative order.
+ * Reorder groups according to a saved order array. Groups not in `order` are appended at the end in their original
+ * relative order.
  */
 export function applyGroupOrder(groups: RepoGroup[], order: string[]): RepoGroup[] {
     if (!order || order.length === 0) return groups;

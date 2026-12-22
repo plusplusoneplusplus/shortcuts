@@ -1,13 +1,10 @@
 /**
- * useFileMentionRepos — maps a chat's workspace onto the repo list the
- * file-mention popup searches (AC-03/AC-06).
+ * useFileMentionRepos — maps a chat's workspace onto the repo list the file-mention popup searches.
  *
- * Both composers already resolve a repo group for `#repo` mentions, so this
- * only reshapes what they have: a group contributes every live member in group
- * order (the order breaks score ties in `mergeFileMentionResults`), a plain
- * single-repo chat contributes just itself, and a chat with no repo — or a
- * group whose membership has not resolved yet — contributes nothing, which
- * keeps the popup shut.
+ * Both composers already resolve a repo group for `#repo` mentions, so this only reshapes what they have: a group
+ * contributes every live member in group order (the order breaks score ties in `mergeFileMentionResults`), a plain
+ * single-repo chat contributes just itself, and a chat with no repo — or a group whose membership has not resolved
+ * yet — contributes nothing, which keeps the popup shut.
  */
 
 import { useMemo } from 'react';

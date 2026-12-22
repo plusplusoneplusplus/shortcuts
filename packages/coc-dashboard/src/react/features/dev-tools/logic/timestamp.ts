@@ -27,9 +27,8 @@ export interface TimestampView {
 }
 
 /**
- * A bare epoch number is seconds or milliseconds depending on magnitude.
- * 1e11 seconds is the year 5138 and 1e11 ms is 1973, so the boundary separates
- * every timestamp anyone will paste in practice.
+ * A bare epoch number is seconds or milliseconds depending on magnitude. 1e11 seconds is the year 5138 and 1e11 ms is
+ * 1973, so the boundary separates every timestamp anyone will paste in practice.
  */
 const MS_THRESHOLD = 1e11;
 

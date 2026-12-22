@@ -1,14 +1,11 @@
 /**
- * DiffFindWidget — the small VSCode-style find overlay for the in-diff Ctrl+F
- * search. It is a thin, controlled view over `useDiffFind`: the host owns all
- * search state and wiring (query, case toggle, match navigation, scroll-into-
- * view); this component just renders the input, the "N of M" / "No results"
- * counter, the case-sensitivity toggle, and handles the widget-local keys
- * (Enter → next, Shift+Enter → previous, Esc → close).
+ * DiffFindWidget — the small VSCode-style find overlay for the in-diff Ctrl+F search. It is a thin, controlled view
+ * over `useDiffFind`: the host owns all search state and wiring (query, case toggle, match navigation,
+ * scroll-into-view); this component just renders the input, the "N of M" / "No results" counter, the case-sensitivity
+ * toggle, and handles the widget-local keys (Enter → next, Shift+Enter → previous, Esc → close).
  *
- * It intentionally holds no state of its own so it stays trivially testable and
- * reusable across both viewer modes. Styling reuses the diff panel's theme
- * tokens so it reads correctly in light and dark themes.
+ * It intentionally holds no state of its own so it stays trivially testable and reusable across both viewer modes.
+ * Styling reuses the diff panel's theme tokens so it reads correctly in light and dark themes.
  */
 
 import { useEffect, useRef } from 'react';

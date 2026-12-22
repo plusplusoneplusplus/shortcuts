@@ -1,13 +1,9 @@
 /**
- * pinned-reorder-drag — drag payload and order arithmetic for reordering the
- * Pinned section by drag.
+ * pinned-reorder-drag — drag payload and order arithmetic for reordering the Pinned section by drag.
  *
- * Pin time is the sort key, so a reorder is just "restamp every pinned entry in
- * the new order" (`PUT /workspaces/:id/pin-order`). The gesture reuses the chat
- * and group row drags: a pinned row writes one more MIME, and only rows in the
- * Pinned section answer it. Folder, composer and queue targets never read it.
- *
- * Everything here is pure: no React, no DOM lookups, no network.
+ * Pin time is the sort key, so a reorder is just "restamp every pinned entry in the new order" (`PUT
+ * /workspaces/:id/pin-order`). The gesture reuses the chat and group row drags: a pinned row writes one more MIME,
+ * and only rows in the Pinned section answer it. Folder, composer and queue targets never read it.
  */
 
 import type { PinOrderEntry, ProcessGroupPin } from '@plusplusoneplusplus/coc-shared/coc';
@@ -32,9 +28,8 @@ function typeList(dataTransfer: Pick<ChatFolderDataTransfer, 'types'> | null | u
 }
 
 /**
- * Add the pinned-reorder flavour to a drag. Written after any session-context
- * or folder-move data; `effectAllowed` is only widened so a copy-only drag can
- * still end as a move here.
+ * Add the pinned-reorder flavour to a drag. Written after any session-context or folder-move data; `effectAllowed` is
+ * only widened so a copy-only drag can still end as a move here.
  */
 export function writePinnedReorderDragData(
     dataTransfer: ChatFolderDataTransfer,
@@ -98,9 +93,8 @@ function pinTime(raw: unknown): number {
 }
 
 /**
- * Every pinned entry in the workspace, newest pin first — independent of the
- * All/Running/Failed filter and of which rows are loaded, so entries hidden
- * from view keep their slots relative to each other when the order is saved.
+ * Every pinned entry in the workspace, newest pin first — independent of the All/Running/Failed filter and of which
+ * rows are loaded, so entries hidden from view keep their slots relative to each other when the order is saved.
  */
 export function buildPinnedFullOrder(
     pinnedChatIds: Iterable<string>,
@@ -124,9 +118,8 @@ export function buildPinnedFullOrder(
 }
 
 /**
- * Move `draggedKey` above or below `targetKey` within `fullOrder`. Returns
- * `null` when nothing would change (dropped on itself, on the edge next to its
- * own slot, or either key is unknown).
+ * Move `draggedKey` above or below `targetKey` within `fullOrder`. Returns `null` when nothing would change (dropped
+ * on itself, on the edge next to its own slot, or either key is unknown).
  */
 export function reorderPinnedEntries(
     fullOrder: readonly PinOrderEntry[],

@@ -277,10 +277,12 @@ describe('resolveTeamsReactionDispatcher', () => {
     });
 
     it('rejects unreadable dispatcher content without lower-priority fallback', async () => {
-        skill(path.join(repo, '.github', 'skills'));
+        // A SKILL.md that cannot be read (a directory) fails the read.
+        const file = skill(path.join(repo, '.github', 'skills'));
+        fs.unlinkSync(file);
+        fs.mkdirSync(file);
         skill(path.join(dataDir, 'skills'));
-        vi.spyOn(fs.promises, 'readFile').mockRejectedValueOnce(new Error('skill read denied'));
-        await expect(resolve()).rejects.toThrow('skill read denied');
+        await expect(resolve()).rejects.toThrow('Failed to read skill "dispatcher": EISDIR: illegal operation on a directory, read');
     });
 
     it('rechecks skill deletion on every call', async () => {

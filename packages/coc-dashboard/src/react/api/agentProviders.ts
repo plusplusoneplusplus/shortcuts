@@ -1,8 +1,7 @@
 /**
- * Agent provider status, SDK installs, effort tiers and model queries over
- * ExtensionService (EXTENSION_KIND_PROVIDER, ids `provider:<id>`), aimed at
- * the same server (and through the same fetch) as the clone-aware `CocClient`
- * the caller holds. Answers keep the shapes the hooks and their caches use.
+ * Agent provider status, SDK installs, effort tiers and model queries over ExtensionService (EXTENSION_KIND_PROVIDER,
+ * ids `provider:<id>`), aimed at the same server (and through the same fetch) as the clone-aware `CocClient` the
+ * caller holds.
  */
 
 import { ExtensionKind, type EffortTier, type Extension } from '@plusplusoneplusplus/coc-api';

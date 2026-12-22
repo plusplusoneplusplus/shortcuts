@@ -1,17 +1,13 @@
 /**
- * RepoGroupGitMemberChips — one-click repo switcher above a repo group's Git
- * list.
+ * RepoGroupGitMemberChips — one-click repo switcher above a repo group's Git list.
  *
- * Every healthy member is a chip (name plus dirty/ahead/behind badges from the
- * group's one batch git-info read), so switching is one click instead of
- * opening a dropdown and scanning it. Past `MAX_CHIPS` members, the first ones
- * stay chips (the selected member always among them). The row ends with the
- * full searchable picker ("+N" when members are hidden), which also lists stale
- * members, disabled.
+ * Every healthy member is a chip (name plus dirty/ahead/behind badges from the group's one batch git-info read), so
+ * switching is one click instead of opening a dropdown and scanning it. Past `MAX_CHIPS` members, the first ones stay
+ * chips (the selected member always among them). The row ends with the full searchable picker ("+N" when members are
+ * hidden), which also lists stale members, disabled.
  *
- * Alt+1…9 jump to a chip and Alt+[ / Alt+] cycle through healthy members; the
- * host (`RepoGroupGitTab`) handles those keys while focus is inside the Git
- * list. Hovering a chip asks the host to prefetch that repo.
+ * Alt+1…9 jump to a chip and Alt+[ / Alt+] cycle through healthy members; the host (`RepoGroupGitTab`) handles those
+ * keys while focus is inside the Git list.
  */
 
 import { cn } from '../ui/cn';
@@ -83,9 +79,8 @@ export function RepoGroupGitMemberChips({ members, selectedId, onSelect, onHover
                     </button>
                 );
             })}
-            {/* Every repo, searchable, stale ones listed disabled: "+N" when
-                some members are not chips, else just its chevron. With no
-                usable member it names that instead. */}
+            {/* Every repo, searchable, stale ones listed disabled: "+N" when some members are not chips, else just its
+                chevron. With no usable member it names that instead. */}
             <RepoGroupGitMemberPicker
                 members={members}
                 selectedId={selectedId}

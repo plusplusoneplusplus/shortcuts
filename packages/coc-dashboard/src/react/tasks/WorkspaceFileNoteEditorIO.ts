@@ -1,18 +1,11 @@
 /**
  * WorkspaceFileNoteEditorIO — NoteEditorIO adapter for arbitrary workspace files.
  *
- * Used by the floating markdown dialog and pop-out shell when a chat-clicked
- * file lives outside `.vscode/tasks/`. Loads via the workspace file-preview
- * endpoint and saves via the tasks content endpoint (which now accepts
+ * Loads via the workspace file-preview endpoint and saves via the tasks content endpoint (which now accepts
  * workspace-relative `.md` files as a fallback).
  *
- * Image upload and serving reuse the notes image endpoint, matching
- * `TasksNoteEditorIO`'s V1 decision: attachments land under the notes
- * `.attachments/` directory.
- *
- * Every call is routed through the clone registry by `workspaceId`, so editing a
- * file in a REMOTE workspace talks to that workspace's own server. Local ids
- * resolve to the default page-origin client, unchanged.
+ * Every call is routed through the clone registry by `workspaceId`, so editing a file in a REMOTE workspace talks to
+ * that workspace's own server. Local ids resolve to the default page-origin client, unchanged.
  */
 
 import { rawFilePath } from '@plusplusoneplusplus/coc-shared/coc';

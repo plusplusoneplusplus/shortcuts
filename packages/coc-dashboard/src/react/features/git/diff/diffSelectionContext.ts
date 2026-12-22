@@ -1,7 +1,6 @@
 /**
- * Turns a text selection in a Git diff into a diff-selection context drag
- * payload. Everything is derived from the parsed diff line model (not DOM
- * text) so the `+`/`-`/space markers and line numbers are exact.
+ * Turns a text selection in a Git diff into a diff-selection context drag payload. Everything is derived from the
+ * parsed diff line model (not DOM text) so the `+`/`-`/space markers and line numbers are exact.
  */
 import {
     createDiffSelectionContextDragPayload,
@@ -45,10 +44,8 @@ function extendRange(range: DiffSelectionLineRange | undefined, lineNumber: numb
 }
 
 /**
- * Collect the diff lines between two line indices (inclusive, either order).
- * The selection is clamped to the file where it started: it stops at the next
- * `diff --git` header. With `side`, only that column's lines and range count.
- * Returns null when no code line is covered.
+ * Collect the diff lines between two line indices (inclusive, either order). With `side`, only that column's lines
+ * and range count. Returns null when no code line is covered.
  */
 export function buildDiffLineSelection(
     diffLines: readonly DiffLine[],
@@ -144,10 +141,8 @@ function lineIndexOf(el: Element): number {
 }
 
 /**
- * Build a drag payload from the browser selection inside a rendered diff.
- * Rows are located via `data-diff-line-index`; in Split view the column the
- * selection starts in (`data-split-side`) picks the side. Returns null when
- * the selection is empty, outside `container`, or covers no code line.
+ * Build a drag payload from the browser selection inside a rendered diff. Returns null when the selection is empty,
+ * outside `container`, or covers no code line.
  */
 export function createDiffSelectionDragPayloadFromDomSelection(options: {
     selection: Selection | null;
@@ -183,10 +178,9 @@ export function createDiffSelectionDragPayloadFromDomSelection(options: {
 }
 
 /**
- * `dragstart` handler body shared by the Unified and Split diff viewers. It
- * only adds CoC data to the browser's native text drag, so selection, copy,
- * find, and the comment menu keep working. No-op when the feature is off or
- * the selection does not map to diff lines.
+ * `dragstart` handler body shared by the Unified and Split diff viewers. It only adds CoC data to the browser's
+ * native text drag, so selection, copy, find, and the comment menu keep working. No-op when the feature is off or the
+ * selection does not map to diff lines.
  */
 export function writeDiffSelectionDragStart(
     event: { dataTransfer: DataTransfer | null },

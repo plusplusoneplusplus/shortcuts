@@ -1,7 +1,4 @@
-/**
- * NotificationContext — in-memory notification center state.
- * Stores up to 20 recent process events (newest first), tracks unread count.
- */
+/** NotificationContext — in-memory notification center state. */
 
 import { createContext, useContext, useReducer, useCallback, type ReactNode } from 'react';
 

@@ -24,8 +24,6 @@ const SCHEDULE_MODE_OPTIONS = [
  * Self-contained panel covering the "when" section of a schedule:
  *  - Interval vs Cron toggle
  *  - Interval inputs (value + unit) OR Cron expression + helper chips
- *
- * Shared so custom timing controls can be reused in any schedule editor.
  */
 export function ScheduleTriggerPanel({
     mode,

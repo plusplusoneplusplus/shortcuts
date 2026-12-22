@@ -23,19 +23,13 @@ export interface ReviewChatPlacementFrameProps {
     testIdPrefix?: string;
     children: ReactNode;
     /**
-     * When true, skips the frame's built-in title/identifier/action header
-     * row. Resize grip and minimized-pill behavior are unaffected. Used by
-     * surfaces (e.g. Notes Chat) that render their own compact header inside
-     * `children` instead of relying on the shared generic header. Defaults to
-     * false so existing consumers (commits, pull requests, work items) are
-     * unchanged.
+     * When true, skips the frame's built-in title/identifier/action header row. Resize grip and minimized-pill
+     * behavior are unaffected. Used by surfaces (e.g. Notes Chat) that render their own compact header inside
+     * `children` instead of relying on the shared generic header. Defaults to false so existing consumers (commits,
+     * pull requests, work items) are unchanged.
      */
     hideHeader?: boolean;
-    /**
-     * Called when a single same-workspace chat is dropped on the frame, with the
-     * dropped conversation's process ID. Omit to disable the drop target
-     * entirely — no overlay, no `preventDefault`, drops keep bubbling.
-     */
+    /** Called when a single same-workspace chat is dropped on the frame, with the dropped conversation's process ID. */
     onDropExistingChat?: (processId: string) => void | Promise<void>;
     /** Workspace the drop must match; drops from anywhere else are refused. */
     dropWorkspaceId?: string;
@@ -46,9 +40,8 @@ const MIN_LENS_WIDTH_PX = 320;
 const MIN_LENS_HEIGHT_PX = 320;
 const DORMANT_DELAY_MS = 600;
 /**
- * In 'ghost-then-pill' mode, how long the lens stays in the faded ghost
- * sub-state (after losing focus) before auto-collapsing to the compact pill.
- * Fixed by design — not user-configurable.
+ * In 'ghost-then-pill' mode, how long the lens stays in the faded ghost sub-state (after losing focus) before
+ * auto-collapsing to the compact pill. Fixed by design — not user-configurable.
  */
 const GHOST_TO_PILL_DELAY_MS = 15000;
 const DORMANT_TRANSITION_MS = 500;
@@ -121,17 +114,14 @@ function distanceToRect(cx: number, cy: number, rect: DOMRect): number {
 /**
  * Manages lens focus via document-level mousemove hit-testing.
  *
- * mouseenter/leave is unreliable when child elements toggle pointerEvents
- * (ghost mode) or when the hit-target changes shape (pill collapse).
- * Instead, we continuously check cursor distance to the active hit-rect
- * (card when focused, pill when dormant in pill mode) on every mousemove.
+ * mouseenter/leave is unreliable when child elements toggle pointerEvents (ghost mode) or when the hit-target changes
+ * shape (pill collapse). Instead, we continuously check cursor distance to the active hit-rect (card when focused,
+ * pill when dormant in pill mode) on every mousemove.
  *
- * `dragover` feeds the same hit test: during an HTML5 drag no `mousemove`
- * fires, so without it a lens that ghosted while the user grabbed a row in the
- * far-left chat list would still be `pointer-events: none` when the drop lands,
- * and the drop would fall through to whatever is underneath. The hit test is
- * geometric rather than pointer-based, so it wakes the lens even while the card
- * is not accepting pointer events.
+ * `dragover` feeds the same hit test: during an HTML5 drag no `mousemove` fires, so without it a lens that ghosted
+ * while the user grabbed a row in the far-left chat list would still be `pointer-events: none` when the drop lands,
+ * and the drop would fall through to whatever is underneath. The hit test is geometric rather than pointer-based, so
+ * it wakes the lens even while the card is not accepting pointer events.
  */
 function useLensDormantState(
     cardRef: React.RefObject<HTMLElement | null>,
@@ -147,10 +137,7 @@ function useLensDormantState(
     const collapsedRef = useRef(false);
     const dormantTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const ghostToPillTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    // True between the first session-context `dragover` and the matching
-    // `dragend`/`drop`. While set, the card stays the hit target and the
-    // ghost→pill collapse is suppressed: a small pill is hard to hit mid-drag,
-    // and expanding it under the cursor moves the drop target while aiming.
+    // True between the first session-context `dragover` and the matching `dragend`/`drop`.
     const dragInFlightRef = useRef(false);
     const dormantMode = isLens ? getCommitChatLensDormantMode() : 'ghost';
 
@@ -190,9 +177,8 @@ function useLensDormantState(
         }
 
         const tick = (cx: number, cy: number) => {
-            // The active hit target is the compact pill only once the lens is
-            // actually collapsed to it: always in 'pill' dormant, or in
-            // 'ghost-then-pill' after the 15s ghost timer has fired.
+            // The active hit target is the compact pill only once the lens is actually collapsed to it: always in
+            // 'pill' dormant, or in 'ghost-then-pill' after the 15s ghost timer has fired.
             const isPill = !dragInFlightRef.current
                 && ((dormantMode === 'pill' && !focusedRef.current)
                     || (dormantMode === 'ghost-then-pill' && collapsedRef.current));
@@ -304,19 +290,17 @@ export function ReviewChatPlacementFrame({
         return () => window.removeEventListener('dragend', clear);
     }, [onDropExistingChat]);
 
-    // When the lens re-expands from a dormant (hover-collapsed) pill back to its
-    // focused card — e.g. the user hovers the collapsed pill — move keyboard
-    // focus into the composer input so they can type immediately without an
-    // extra click. Only fires on the dormant→focused transition; the lens mounts
-    // focused, so this never steals focus on first render or for side panels.
+    // When the lens re-expands from a dormant (hover-collapsed) pill back to its focused card — e.g. the user hovers
+    // the collapsed pill — move keyboard focus into the composer input so they can type immediately without an extra
+    // click. Only fires on the dormant→focused transition; the lens mounts focused, so this never steals focus on
+    // first render or for side panels.
     const prevFocusedRef = useRef(focused);
     useEffect(() => {
         const wasFocused = prevFocusedRef.current;
         prevFocusedRef.current = focused;
         if (!isLens || explicitlyMinimized || !focused || wasFocused) return;
-        // The card body stays mounted while dormant, so its composer input (a
-        // textarea or the contenteditable RichTextInput) is already in the DOM;
-        // inert/pointer-events-none were shed in this same render before the
+        // The card body stays mounted while dormant, so its composer input (a textarea or the contenteditable
+        // RichTextInput) is already in the DOM; inert/pointer-events-none were shed in this same render before the
         // effect runs, so focusing it now succeeds.
         const input = cardRef.current?.querySelector<HTMLElement>(
             'textarea:not([disabled]), [contenteditable="true"]',

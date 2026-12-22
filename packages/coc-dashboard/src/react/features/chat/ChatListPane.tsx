@@ -1,9 +1,4 @@
-/**
- * ChatListPane — shared queue-style left rail for Activity and Queue tabs.
- *
- * Renders running/queued/history sections with filters, drag/drop,
- * pause markers, context menus, and selection highlighting.
- */
+/** ChatListPane — shared queue-style left rail for Activity and Queue tabs. */
 
 import React, { useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef, useContext } from 'react';
 import { Button, cn } from '../../ui';
@@ -123,11 +118,10 @@ export { getSessionCategory, isChatTask, taskMatchesFilter };
 
 /** Get a display title for a chat task, falling back to a truncated prompt preview. */
 /**
- * The drag image for a multi-selection drag: the primary row's title plus a
- * count chip (AC-07). The node must be in the document when `setDragImage`
- * snapshots it, so it is parked off-screen and the caller removes it on
- * `dragend` — no timer is involved, because a timer outliving component
- * teardown is exactly the failure shape this feature has to avoid.
+ * The drag image for a multi-selection drag: the primary row's title plus a count chip. The node must be in the
+ * document when `setDragImage` snapshots it, so it is parked off-screen and the caller removes it on `dragend` — no
+ * timer is involved, because a timer outliving component teardown is exactly the failure shape this feature has to
+ * avoid.
  */
 function createMultiSelectDragImage(
     dataTransfer: DataTransfer,
@@ -154,12 +148,9 @@ function createMultiSelectDragImage(
 }
 
 /**
- * Whether an event target sits inside the right conversation panel — the detail
- * pane, marked with `data-pane="detail"`, which wraps both the reading area and
- * the message composer. Ctrl+F uses this to decide, by keyboard focus (never
- * mouse hover), whether to open the list search or yield to the native
- * find-in-page (AC-01). Re-exported from the shared find-shortcut hook so all
- * search-owning panels share one detail-pane test.
+ * Whether an event target sits inside the right conversation panel — the detail pane, marked with
+ * `data-pane="detail"`, which wraps both the reading area and the message composer. Ctrl+F uses this to decide, by
+ * keyboard focus (never mouse hover), whether to open the list search or yield to the native find-in-page.
  */
 export { isWithinDetailPane };
 
@@ -179,11 +170,9 @@ export interface ChatListPaneProps {
     /** Set of process IDs with unseen activity (bold + dot indicator). */
     unseenProcessIds?: Set<string>;
     /**
-     * Set of process / task IDs whose AI is currently awaiting interactive user
-     * input (an `ask_user` tool call is pending). When a running row's id or
-     * processId is in this set, the row swaps the "Thinking" indicator for a
-     * prominent "Needs input" affordance and uses an amber accent so the user
-     * can spot it at a glance.
+     * Set of process / task IDs whose AI is currently awaiting interactive user input (an `ask_user` tool call is
+     * pending). When a running row's id or processId is in this set, the row swaps the "Thinking" indicator for a
+     * prominent "Needs input" affordance and uses an amber accent so the user can spot it at a glance.
      */
     awaitingInputProcessIds?: Set<string>;
     /** Mark all completed tasks as read (receives the currently-filtered task list). */
@@ -262,20 +251,14 @@ export interface ChatListPaneProps {
     groupPins?: ProcessGroupPin[];
     /** Toggle a workspace-scoped parent-row group pin without mutating child process pins. */
     onSetGroupPin?: (type: ProcessGroupPinType, groupId: string, pinned: boolean) => void;
-    /**
-     * Save a new Pinned-section order (every pinned entry, top first). When set,
-     * pinned rows can be dragged within the Pinned section to reorder them.
-     */
+    /** Save a new Pinned-section order (every pinned entry, top first). */
     onReorderPins?: (entries: PinOrderEntry[]) => void;
     /** Keyboard cursor highlight id from useChatPaneNavigation. May differ from selectedTaskId. */
     cursorTaskId?: string | null;
     /**
-     * When set (schedules-in-slide flag ON + a `#repos/{ws}/schedules...` route
-     * is active), forces the "Scheduled" (`loops`) slide active so a
-     * deep-linked or redirected schedule surface lands on the right segment
-     * (AC-03 deep-link / AC-04 redirect). Applied once when it changes to a
-     * value, leaving the user free to switch segments afterward. Omitted (flag
-     * OFF / non-schedule routes) → the persisted scope is used unchanged.
+     * When set (schedules-in-slide flag ON + a `#repos/{ws}/schedules...` route is active), forces the "Scheduled"
+     * (`loops`) slide active so a deep-linked or redirected schedule surface lands on the right segment (AC-03
+     * deep-link / AC-04 redirect).
      */
     forceScope?: ActivityScope;
 }
@@ -349,16 +332,14 @@ export function ChatListPane({
     const pillRemainingPercent = pillMostConstrained?.remainingPercent ?? 100;
     const pillRiskClass = getQuotaRiskClass(pillRemainingPercent);
 
-    // Desktop-only left-panel double-click → pop-out (see onDoubleClick below).
-    // The per-row useChatWindowActions hook can't be called inside the render
-    // loop, so grab markPoppedOut + addToast once here and call the shared
+    // Desktop-only left-panel double-click → pop-out (see onDoubleClick below). The per-row useChatWindowActions hook
+    // can't be called inside the render loop, so grab markPoppedOut + addToast once here and call the shared
     // openChatPopOut helper directly.
     const { markPoppedOut } = usePopOut();
     const toastCtx = useContext(ToastContext);
 
-    // Per-clone client (AC-07): list-row queue/history/summarize/rename actions
-    // target this clone's server. workspaceId may be undefined (e.g. floating
-    // panes) → default origin client, unchanged.
+    // Per-clone client: list-row queue/history/summarize/rename actions target this clone's server. workspaceId may
+    // be undefined (e.g. floating panes) → default origin client, unchanged.
     const cloneClient = useCocClient(workspaceId);
     const allDelayLabel = schedulerDelayLabel(taskDelayMinutes, 'all');
     const autopilotDelayLabel = schedulerDelayLabel(autopilotTaskDelayMinutes, 'autopilot');
@@ -401,9 +382,8 @@ export function ChatListPane({
         });
     }, [running, queued, history, botControlScope]);
     /**
-     * The activity tab no longer renders a type-filter dropdown — chats and
-     * automations are surfaced through the scope segmented control instead.
-     * `excludedTypes` is still read from `AppContext` so any filters persisted
+     * The activity tab no longer renders a type-filter dropdown — chats and automations are surfaced through the
+     * scope segmented control instead. `excludedTypes` is still read from `AppContext` so any filters persisted
      * server-side via `SET_WELCOME_PREFERENCES` remain applied.
      */
     const excludedTypes = useMemo(() => new Set(appState.myWorkExcludedTypes), [appState.myWorkExcludedTypes]);
@@ -412,8 +392,8 @@ export function ChatListPane({
     const { cronStateByProcess, processIdsWithCrons, cronProcessCount } = useAllCrons();
     const cronEnabled = isCronEnabled();
 
-    // Pin / archive state. Read before the folder block below, which needs the
-    // archived set to keep an all-archived folder on screen at count 0 (AC-09).
+    // Pin / archive state. Read before the folder block below, which needs the archived set to keep an all-archived
+    // folder on screen at count 0.
     const { pinnedChatIds, archivedChatIds, pinChat: onPinChat, unpinChat: onUnpinChat, archiveChat: onArchiveChat, unarchiveChat: onUnarchiveChat, archiveChats: onArchiveChats, unarchiveChats: onUnarchiveChats } = useChatPrefs();
 
     // ── Chat folders (AC-04) ───────────────────────────────────────────────
@@ -423,12 +403,10 @@ export function ChatListPane({
     const chatFoldersEnabled = useChatFoldersEnabled();
     const { folders: chatFolders, setFolders: setChatFolders, refresh: refreshChatFolders } = useChatFolders(workspaceId, chatFoldersEnabled);
     /**
-     * `processId -> folderId`, fetched workspace-scoped through the clone
-     * registry — the queue and history endpoints that feed the list rows do not
-     * carry the field, and the global `appState.processes` index only ever holds
-     * page-origin processes, so a remote SSH workspace's membership would read
-     * as empty from it. It is a field lookup on the summaries, not a join
-     * against a folder-members endpoint.
+     * `processId -> folderId`, fetched workspace-scoped through the clone registry — the queue and history endpoints
+     * that feed the list rows do not carry the field, and the global `appState.processes` index only ever holds
+     * page-origin processes, so a remote SSH workspace's membership would read as empty from it. It is a field lookup
+     * on the summaries, not a join against a folder-members endpoint.
      */
     const {
         folderIdByProcess,
@@ -436,11 +414,9 @@ export function ChatListPane({
         applyOverride: applyFolderMembershipOverride,
     } = useChatFolderMembership(workspaceId, chatFoldersEnabled);
     /**
-     * `"<type>:<groupId>" -> folderId` for whole chat *groups* — ralph sessions,
-     * spawned trees. Kept separate from the
-     * per-chat map because a group is filed as a unit against a server-side
-     * sidecar keyed on the group, which is what lets a child enqueued after the
-     * move inherit the folder with no extra write.
+     * `"<type>:<groupId>" -> folderId` for whole chat *groups* — ralph sessions, spawned trees. Kept separate from
+     * the per-chat map because a group is filed as a unit against a server-side sidecar keyed on the group, which is
+     * what lets a child enqueued after the move inherit the folder with no extra write.
      */
     const {
         groupFolderMap,
@@ -449,8 +425,7 @@ export function ChatListPane({
     } = useGroupFolders(workspaceId, chatFoldersEnabled, { onError: message => { toastCtx?.addToast?.(message, 'error'); } });
     const foldersById = useMemo(() => new Map(chatFolders.map(f => [f.id, f])), [chatFolders]);
     const [collapsedFolderIds, setCollapsedFolderIds] = useState<Set<string>>(() => loadCollapsedChatFolderIds(workspaceId));
-    // Re-seed when the workspace changes; collapse state is per-workspace, like
-    // the folder set itself.
+    // Re-seed when the workspace changes; collapse state is per-workspace, like the folder set itself.
     useEffect(() => {
         setCollapsedFolderIds(loadCollapsedChatFolderIds(workspaceId));
     }, [workspaceId]);
@@ -460,9 +435,8 @@ export function ChatListPane({
     const [showFolders, setShowFolders] = useState(true);
 
     /**
-     * The one seam every optimistic membership change goes through: layer the
-     * move onto the membership map so it is visible before the next
-     * workspace-scoped summaries fetch reconciles it.
+     * The one seam every optimistic membership change goes through: layer the move onto the membership map so it is
+     * visible before the next workspace-scoped summaries fetch reconciles it.
      */
     const handleProcessFoldersChanged = useCallback((processIds: string[], folderId: string | null) => {
         applyFolderMembershipOverride(processIds, folderId);
@@ -486,9 +460,8 @@ export function ChatListPane({
         refresh: refreshChatFoldersAndMembership,
         folderIdByProcess,
         folders: chatFolders,
-        // Undo re-files the remembered members into a brand-new folder id, so
-        // the process-summary index has to be patched or the tree would keep
-        // pointing every restored row at the folder that no longer exists.
+        // Undo re-files the remembered members into a brand-new folder id, so the process-summary index has to be
+        // patched or the tree would keep pointing every restored row at the folder that no longer exists.
         onProcessFoldersChanged: handleProcessFoldersChanged,
         onError: handleFolderError,
     });
@@ -512,15 +485,13 @@ export function ChatListPane({
         onError: handleFolderError,
     });
     /**
-     * Rows waiting on "+ New folder…" — the submenu opens the same inline create
-     * row AC-05 already owns, and the ids are filed once that row commits. A
-     * cancelled create therefore moves nothing.
+     * Rows waiting on "+ New folder…" — the submenu opens the same inline create row AC-05 already owns, and the ids
+     * are filed once that row commits.
      */
     const pendingFileIdsRef = useRef<string[]>([]);
     /**
-     * The group waiting on "+ New folder…". Kept apart from the id list because
-     * a group is filed with one write against its own key (AC-03), never as a
-     * batch over its children.
+     * The group waiting on "+ New folder…". Kept apart from the id list because a group is filed with one write
+     * against its own key, never as a batch over its children.
      */
     const pendingFileGroupRef = useRef<GroupFolderTarget | null>(null);
     const startCreateFolderAndFile = useCallback((ids: readonly string[]) => {
@@ -608,11 +579,7 @@ export function ChatListPane({
             },
         ];
     }, [folderMenu, chatFolders, chatFolderMutations, chatFolderArchive, collapseAllFolders]);
-    /**
-     * The "Move to folder ▸" block for the *row* context menu (AC-06). Sits
-     * after Pin and before Archive in every branch that renders it, and returns
-     * nothing at all when the flag is off.
-     */
+    /** The "Move to folder ▸" block for the *row* context menu. */
     const buildMoveToFolderItems = useCallback((ids: readonly string[]): ContextMenuItem[] => {
         if (!chatFoldersEnabled || ids.length === 0) {return [];}
         const children: ContextMenuItem[] = [
@@ -649,10 +616,9 @@ export function ChatListPane({
         ];
     }, [chatFoldersEnabled, chatFolders, folderIdByProcess, moveToFolder, startCreateFolderAndFile]);
     /**
-     * The same "Move to folder ▸" block for a whole *group* row (AC-03). Files
-     * the group with one PATCH against `"<type>:<groupId>"` instead of a batch
-     * over its children, which is what lets a child enqueued later inherit the
-     * folder for free (AC-05).
+     * The same "Move to folder ▸" block for a whole *group* row. Files the group with one PATCH against
+     * `"<type>:<groupId>"` instead of a batch over its children, which is what lets a child enqueued later inherit
+     * the folder for free.
      */
     const buildGroupMoveToFolderItems = useCallback((target: GroupFolderTarget): ContextMenuItem[] => {
         if (!chatFoldersEnabled) {return [];}
@@ -688,7 +654,7 @@ export function ChatListPane({
     }, [chatFoldersEnabled, chatFolders, groupFolderMap, moveGroupToFolder, startCreateFolderAndFileGroup]);
 
 
-    // AC-01: the desktop "+ New chat" button is a drop target for session-context drags.
+    // The desktop "+ New chat" button is a drop target for session-context drags.
     const {
         newChatDropActive,
         resetNewChatDropState,
@@ -723,8 +689,8 @@ export function ChatListPane({
         workspaceId,
         folderIdByProcess,
         moveToFolder,
-        // A dropped GROUP row files against its key with one write, never a
-        // batch over its children (AC-04) — the same call the context menu makes.
+        // A dropped GROUP row files against its key with one write, never a batch over its children — the same call
+        // the context menu makes.
         groupFolderByKey: groupFolderMap,
         moveGroupToFolder: (type, groupId, folderId) =>
             moveGroupToFolder(type as ProcessGroupFolderType, groupId, folderId),
@@ -762,13 +728,12 @@ export function ChatListPane({
 
     /**
      * Activity-tab scope segmented control: filters by task source.
-     *   - 'chat'  → chat tasks that are not scheduled runs
-     *   - 'auto'  → automations (run-script / run-workflow) that are not scheduled runs
-     *   - 'loops' → "Scheduled" scope: scheduled-job runs ∪ chats with a `/cron`
-     *               (id kept as 'loops' for the persisted value + test ids)
-     *   - 'all'   → no source filter
-     * Persisted in localStorage so the user's choice survives reloads.
-     * Default is 'all' to preserve the pre-existing behavior of showing every task.
+     *   - 'chat' → chat tasks that are not scheduled runs
+     *   - 'auto' → automations (run-script / run-workflow) that are not scheduled runs
+     *   - 'loops' → "Scheduled" scope: scheduled-job runs ∪ chats with a `/cron` (id kept as 'loops' for the
+     *     persisted value + test ids)
+     *   - 'all' → no source filter Persisted in localStorage so the user's choice survives reloads. Default is 'all'
+     *     to preserve the pre-existing behavior of showing every task.
      */
     const { activeScope, setActiveScope } = useActivityScope(forceScope);
 
@@ -862,9 +827,8 @@ export function ChatListPane({
         target.classList.add('outline', 'outline-1', 'outline-[#5b4bdb]/60');
     }, [cursorTaskId, running, queued, history, searchResults]);
 
-    // AC-01: Ctrl+F opens the list search, routed by keyboard focus through the
-    // shared helper (yields to native find in the detail pane, bails when this
-    // pane is hidden, and never steals focus from another visible search panel).
+    // Ctrl+F opens the list search, routed by keyboard focus through the shared helper (yields to native find in the
+    // detail pane, bails when this pane is hidden, and never steals focus from another visible search panel).
     useScopedFindShortcut(containerRef, () => {
         setSearchVisible(true);
         setTimeout(() => searchInputRef.current?.focus(), 0);
@@ -872,16 +836,14 @@ export function ChatListPane({
 
     useEffect(() => {
         const handler = (e: KeyboardEvent) => {
-            // Focus tracking for the list shortcuts. `focusInList` is true when
-            // the keydown originates from inside the chat-list pane; Ctrl+N gates
-            // on `focusElsewhereWithChatOpen`.
+            // Focus tracking for the list shortcuts. `focusInList` is true when the keydown originates from inside
+            // the chat-list pane; Ctrl+N gates on `focusElsewhereWithChatOpen`.
             const target = e.target as Node | null;
             const focusInList = !!(target && containerRef.current?.contains(target));
             const focusElsewhereWithChatOpen = !focusInList && !!selectedTaskId;
             if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n' && !e.shiftKey && !e.altKey) {
-                // ⌘N / Ctrl+N — primary "New chat" shortcut. Only intercept when
-                // the activity pane is visible and focus isn't in an open
-                // conversation (so users editing a chat aren't disrupted).
+                // ⌘N / Ctrl+N — primary "New chat" shortcut. Only intercept when the activity pane is visible and
+                // focus isn't in an open conversation (so users editing a chat aren't disrupted).
                 if (!containerRef.current || containerRef.current.offsetParent === null) return;
                 if (focusElsewhereWithChatOpen) return;
                 e.preventDefault();
@@ -908,7 +870,7 @@ export function ChatListPane({
     /** The off-screen node handed to `setDragImage`, removed on `dragend`. */
     const chatDragImageRef = useRef<HTMLElement | null>(null);
 
-    // Lookups used to bundle a multi-selection into a single drag payload (AC-02).
+    // Lookups used to bundle a multi-selection into a single drag payload.
     const taskById = useMemo(() => {
         const map = new Map<string, any>();
         for (const t of allTasks) {
@@ -919,9 +881,8 @@ export function ChatListPane({
     const runningIdSet = useMemo(() => new Set<string>(running.map((t: any) => t.id)), [running]);
     const queuedIdSet = useMemo(() => new Set<string>(queued.map((t: any) => t.id)), [queued]);
 
-    // Build a chat drag payload for an arbitrary selected task, mirroring the
-    // per-row idSource logic (a queued/running row without a processId resolves
-    // its queue-task id; everything else uses its process id).
+    // Build a chat drag payload for an arbitrary selected task, mirroring the per-row idSource logic (a
+    // queued/running row without a processId resolves its queue-task id; everything else uses its process id).
     const buildChatSessionContextPayload = useCallback((task: any): SessionContextDragPayload | null => {
         const isRunningTask = runningIdSet.has(task.id);
         const isQueuedTask = queuedIdSet.has(task.id);
@@ -931,9 +892,8 @@ export function ChatListPane({
         });
     }, [runningIdSet, queuedIdSet, workspaceId]);
 
-    // Bundle every selected chat when a drag starts inside an active
-    // multi-selection (AC-02); an unselected row carries just itself. The
-    // dragged item stays first so singular readers see it as the primary.
+    // Bundle every selected chat when a drag starts inside an active multi-selection; an unselected row carries just
+    // itself. The dragged item stays first so singular readers see it as the primary.
     const handleChatRowDragStart = useCallback((
         e: React.DragEvent,
         task: any,
@@ -964,13 +924,11 @@ export function ChatListPane({
             }
         }
 
-        // AC-07: the folder-move flavour rides the SAME gesture, written last so
-        // its `effectAllowed = 'copyMove'` supersedes the session-context
-        // writer's `'copy'`. A folder target then answers 'move' and a composer
-        // still answers 'copy', so the cursor tells the truth either way.
-        // A row that ROOTS a filable group (today: a spawned tree's root chat)
-        // writes the group flavour instead of its own id, so the drop files the
-        // whole tree — matching what its context menu already does (AC-03/AC-04).
+        // The folder-move flavour rides the SAME gesture, written last so its `effectAllowed = 'copyMove'` supersedes
+        // the session-context writer's `'copy'`. A folder target then answers 'move' and a composer still answers
+        // 'copy', so the cursor tells the truth either way. A row that ROOTS a filable group (today: a spawned tree's
+        // root chat) writes the group flavour instead of its own id, so the drop files the whole tree — matching what
+        // its context menu already does.
         const wroteMove = folderFilable && (groupFolder
             ? folderDnd.writeGroupRowMoveData(e.dataTransfer, groupFolder, selectionIds)
             : folderDnd.writeChatRowMoveData(e.dataTransfer, selectionIds));
@@ -983,16 +941,14 @@ export function ChatListPane({
                 );
             }
         }
-        // `writeChatRowMoveData` is a stable callback, so this handler's identity
-        // tracks the selection only — a folder highlight changing mid-drag must
-        // not re-create the row renderer that depends on it.
+        // `writeChatRowMoveData` is a stable callback, so this handler's identity tracks the selection only — a
+        // folder highlight changing mid-drag must not re-create the row renderer that depends on it.
     }, [selectedHistoryIds, taskById, buildChatSessionContextPayload, folderDnd.writeChatRowMoveData, folderDnd.writeGroupRowMoveData]);
 
     /**
-     * One end for every drag this list starts: drops the off-screen drag image,
-     * clears folder highlights, and stops the edge auto-scroll — including a
-     * drag cancelled with Esc or released outside the window, both of which
-     * still fire `dragend` on the source row.
+     * One end for every drag this list starts: drops the off-screen drag image, clears folder highlights, and stops
+     * the edge auto-scroll — including a drag cancelled with Esc or released outside the window, both of which still
+     * fire `dragend` on the source row.
      */
     const handleChatRowDragEnd = useCallback(() => {
         chatDragImageRef.current?.remove();
@@ -1001,14 +957,12 @@ export function ChatListPane({
     }, [folderDnd.handleDragEnd]);
 
     /**
-     * Drag props for a whole-group row (a ralph session) so it can be dropped on a folder (AC-04). The payload is
-     * tagged with the group, so the drop issues one write against the group key
-     * rather than a batch over `memberIds` — the ids ride along only so the
-     * "already in this folder" check has something to look at.
+     * Drag props for a whole-group row (a ralph session) so it can be dropped on a folder. The payload is tagged with
+     * the group, so the drop issues one write against the group key rather than a batch over `memberIds` — the ids
+     * ride along only so the "already in this folder" check has something to look at.
      *
-     * Empty when folders are off or there is no workspace to file into, which
-     * leaves the row exactly as draggable as it was before (Ralph rows still
-     * carry their session-context drag; the run rows stay undraggable).
+     * Empty when folders are off or there is no workspace to file into, which leaves the row exactly as draggable as
+     * it was before (Ralph rows still carry their session-context drag; the run rows stay undraggable).
      */
     const buildGroupRowDragProps = useCallback((target: GroupFolderTarget, memberIds: readonly string[]): {
         draggable?: boolean;
@@ -1058,12 +1012,8 @@ export function ChatListPane({
         return filteredHistory.filter(passesScope);
     }, [activeTab, filteredHistory, isTaskItem, passesScope]);
 
-    // AC-03: group chats that spawned others (via `send_message`) into
-    // recursive trees by `parentProcessId`, behind a default-ON toggle. Built
-    // from the flat running/queued/history list. The root + descendants are hidden from the flat list and
-    // re-rendered inside a <SpawnedTreeRow>. When the toggle is off, the view is
-    // a no-op and chats render flat. The backend parent link (AC-01) is applied
-    // regardless of this toggle.
+    // Group chats that spawned others (via `send_message`) into recursive trees by `parentProcessId`, behind a
+    // default-ON toggle.
     const spawnedTreeEnabled = isSpawnedTreeViewEnabled();
     const spawnedTreeView = useMemo(() => {
         const queueTasks = tabFilteredQueued.filter((task: any) => task.kind !== 'pause-marker');
@@ -1078,13 +1028,11 @@ export function ChatListPane({
     }, [spawnedTreeEnabled, tabFilteredRunning, tabFilteredQueued, tabFilteredHistory, unseenProcessIds, pinnedChatIds]);
     const spawnedTreeGroups = spawnedTreeView.groups;
 
-    // AC-01/AC-02: when a chat that is a spawned-tree node is archived, its whole
-    // subtree must leave COMPLETED and render as a nested tree under ARCHIVED.
-    // Split each tree at the shallowest explicitly-archived node (display-only,
-    // recomputed from `archivedChatIds` each render — no cascade write): the
-    // active remainder stays in COMPLETED, the archived subtree(s) move to
-    // ARCHIVED, and a root/leaf pruned to a childless node demotes to a flat row.
-    // When the flag is off `spawnedTreeGroups` is empty, so the partition is inert.
+    // When a chat that is a spawned-tree node is archived, its whole subtree must leave COMPLETED and render as a
+    // nested tree under ARCHIVED. Split each tree at the shallowest explicitly-archived node (display-only,
+    // recomputed from `archivedChatIds` each render — no cascade write): the active remainder stays in COMPLETED, the
+    // archived subtree(s) move to ARCHIVED, and a root/leaf pruned to a childless node demotes to a flat row. When
+    // the flag is off `spawnedTreeGroups` is empty, so the partition is inert.
     const spawnedArchivePartition = useMemo(
         () => partitionSpawnedTreesByArchived(spawnedTreeGroups, archivedChatIds, unseenProcessIds),
         [spawnedTreeGroups, archivedChatIds, unseenProcessIds],
@@ -1095,9 +1043,8 @@ export function ChatListPane({
     const groupedTaskIds = useMemo(() => {
         if (spawnedTreeView.hiddenIds.size === 0) return spawnedTreeView.hiddenIds;
         const ids = new Set(spawnedTreeView.hiddenIds);
-        // Roots/leaves demoted to a childless node by archiving no longer render
-        // inside a tree — surface them back into the flat lists so an active
-        // demoted root lands in COMPLETED and an archived demoted node lands in
+        // Roots/leaves demoted to a childless node by archiving no longer render inside a tree — surface them back
+        // into the flat lists so an active demoted root lands in COMPLETED and an archived demoted node lands in
         // ARCHIVED, each keyed on its own per-chat state.
         for (const task of spawnedArchivePartition.activeTasks) {
             ids.delete(task.id);
@@ -1297,19 +1244,17 @@ export function ChatListPane({
      * first, then plan-group only the non-ralph residuals.
      */
     const rawDateBucketedHistory = useMemo(() => {
-        // Resolve the sort timestamp for any entry kind. ralph-session and plan-file group entries carry a precomputed timestamp
-        // (already phase-aware for ralph — completed sessions use end-time,
-        // not lastActivityAt; see ralph-session-grouping.ts). Standalone
-        // tasks fall back to the activity-aware chain.
+        // Resolve the sort timestamp for any entry kind. ralph-session and plan-file group entries carry a
+        // precomputed timestamp (already phase-aware for ralph — completed sessions use end-time, not lastActivityAt;
+        // see ralph-session-grouping.ts). Standalone tasks fall back to the activity-aware chain.
         let entries: Array<HistoryGroup | RalphSession | (any & { kind?: undefined })>;
         if (listModeConfig.enableRalphGrouping && isRalphEnabled()) {
             const planned = (historyGrouping && listModeConfig.enablePlanGrouping)
                 ? groupHistoryByPlanFile(activityRalphGrouping.nonRalphEntries, unseenProcessIds)
                 : activityRalphGrouping.nonRalphEntries;
-            // Merge ralph sessions and plan-file groups, then sort by their
-            // resolved timestamp descending. Without this sort, ralph sessions
-            // would always cluster at the top regardless of recency, even
-            // after lastActivityAt drift was fixed in ralph-session-grouping.
+            // Merge ralph sessions and plan-file groups, then sort by their resolved timestamp descending. Without
+            // this sort, ralph sessions would always cluster at the top regardless of recency, even after
+            // lastActivityAt drift was fixed in ralph-session-grouping.
             entries = [...activeSpawnedTreeGroups, ...activityRalphGrouping.unpinnedRalphGroups, ...planned].sort((a: any, b: any) => resolveListEntryTimestamp(b) - resolveListEntryTimestamp(a)) as any;
         } else if (groupedUnpinned) {
             entries = [...activeSpawnedTreeGroups, ...groupedUnpinned].sort((a: any, b: any) => resolveListEntryTimestamp(b) - resolveListEntryTimestamp(a)) as any;
@@ -1331,12 +1276,10 @@ export function ChatListPane({
     }, [groupedUnpinned, visibleFilteredUnpinned, activeSpawnedTreeGroups, listModeConfig, historyGrouping, unseenProcessIds, activityRalphGrouping]);
 
     /**
-     * Which of the currently rendered group rows are filed, and which chats
-     * live inside them. Built from the group entries themselves rather than
-     * from the bucketed output, so one index serves both the Activity and the
-     * Chats pipelines — a group's key is the same whichever pipeline built the
-     * row. Groups absent from this render are not indexed, so a stale server
-     * assignment cannot inflate a folder's count badge.
+     * Which of the currently rendered group rows are filed, and which chats live inside them. Built from the group
+     * entries themselves rather than from the bucketed output, so one index serves both the Activity and the Chats
+     * pipelines — a group's key is the same whichever pipeline built the row. Groups absent from this render are not
+     * indexed, so a stale server assignment cannot inflate a folder's count badge.
      */
     const groupFolderIndex = useMemo(() => buildGroupFolderIndex([
         ...activeSpawnedTreeGroups,
@@ -1348,10 +1291,8 @@ export function ChatListPane({
         archivedSpawnedTreeGroups, activityRalphGrouping, groupFolderMap,
     ]);
 
-    // Archived members are excluded so a folder whose chats are all archived
-    // reads as "empty everywhere" and stays on screen at count 0, rather than
-    // as "has members, none on this tab" — which would hide it (AC-09). A filed
-    // group counts as one member, and its children stop counting individually.
+    // Archived members are excluded so a folder whose chats are all archived reads as "empty everywhere" and stays on
+    // screen at count 0, rather than as "has members, none on this tab" — which would hide it.
     const folderMemberCounts = useMemo(
         () => buildFolderMemberCounts(folderIdByProcess, archivedChatIds, groupFolderIndex),
         [folderIdByProcess, archivedChatIds, groupFolderIndex],
@@ -1360,18 +1301,16 @@ export function ChatListPane({
     /** Ids of rows currently running, for the folder row's live-run dot. */
     const runningRowIds = useMemo(() => new Set<string>(running.map((r: any) => r.id)), [running]);
 
-    /** True when a text search is narrowing the list and folders must flatten (AC-08). */
+    /** True when a text search is narrowing the list and folders must flatten. */
     const folderSearchQuery = chatFoldersEnabled ? searchQuery : '';
 
     /**
-     * Every member of every folder for the current tab, deliberately *not*
-     * filtered by the search query.
+     * Every member of every folder for the current tab, deliberately *not* filtered by the search query.
      *
-     * A folder whose name matches the query renders expanded with all of its
-     * contents — that is the whole point of matching on folder names — so the
-     * search path cannot reuse the query-filtered candidate lists the tree is
-     * built from. The type filter, pin/archive precedence and grouped-row
-     * exclusions still apply, exactly as they do in the unsearched pipelines.
+     * A folder whose name matches the query renders expanded with all of its contents — that is the whole point of
+     * matching on folder names — so the search path cannot reuse the query-filtered candidate lists the tree is built
+     * from. The type filter, pin/archive precedence and grouped-row exclusions still apply, exactly as they do in the
+     * unsearched pipelines.
      */
     const searchFolderMembersByFolder = useMemo(() => {
         if (!folderSearchQuery || chatFolders.length === 0) {return new Map<string, any[]>();}
@@ -1388,17 +1327,15 @@ export function ChatListPane({
     }, [folderSearchQuery, chatFolders, history, activeTab, excludedTypes, runningRowIds, pinnedChatIds, archivedChatIds, groupedTaskIds, folderIdByProcess, groupFolderIndex]);
 
     /**
-     * Folder rows for the Activity / Tasks surfaces, derived from the *unfiled*
-     * date-bucket candidates. Folder membership is computed first so the date
-     * buckets below can drop exactly the rows the folder section adopted —
-     * a row is never in both places, and never in neither.
+     * Folder rows for the Activity / Tasks surfaces, derived from the *unfiled* date-bucket candidates. Folder
+     * membership is computed first so the date buckets below can drop exactly the rows the folder section adopted — a
+     * row is never in both places, and never in neither.
      */
     const activityFolderRows = useMemo<ChatFolderRow[]>(() => {
         if (!chatFoldersEnabled || chatFolders.length === 0) {return [];}
-        // While searching, the tree flattens: only name-matched folders survive,
-        // and every other folder's matching members fall back into the date
-        // buckets, which happens for free because the visible-folder-id set
-        // below is derived from these rows (AC-08).
+        // While searching, the tree flattens: only name-matched folders survive, and every other folder's matching
+        // members fall back into the date buckets, which happens for free because the visible-folder-id set below is
+        // derived from these rows.
         if (folderSearchQuery) {
             return buildSearchChatFolderRows({
                 folders: chatFolders,
@@ -1488,21 +1425,15 @@ export function ChatListPane({
         showArchived, setShowArchived,
     } = useChatListSectionVisibility();
 
-    /**
-     * Filter chip selection on the redesigned chats tab.
-     * Chip counts are computed against the unfiltered list so badges remain
-     * meaningful regardless of the active filter.
-     */
+    /** Filter chip selection on the redesigned chats tab. */
     const [chatFilter, setChatFilter] = useState<'all' | 'running' | 'failed'>('all');
 
     /** Platform-aware modifier key labels for the search and New chat kbd hints. */
     const kbdLabel = useMemo(() => platformShortcutLabel('F'), []);
     const newChatKbdLabel = useMemo(() => platformShortcutLabel('N'), []);
 
-    // Time-bucketed groups for the redesigned chats tab.
-    // Splits the chats list into Running / Pinned / Today / This Week / Older
-    // (and a separate Archived bucket). The chatFilter chip is applied to each
-    // bucket; chip counts are derived from the unfiltered list.
+    // Time-bucketed groups for the redesigned chats tab. Splits the chats list into Running / Pinned / Today / This
+    // Week / Older (and a separate Archived bucket).
     const rawChatGroups = useMemo(() => {
         if (activeTab !== 'chats') return null;
 
@@ -1570,9 +1501,8 @@ export function ChatListPane({
     }, [activeTab, running, chatAllItems, chatFilter, activeSpawnedTreeGroups, archivedSpawnedTreeGroups, groupPins, unseenProcessIds]);
 
     /**
-     * Folder rows for the Chats surface. Same shape as the Activity path — one
-     * builder, one set of rules; only the candidate list differs, which is what
-     * makes the count badge tab-filtered by construction.
+     * Folder rows for the Chats surface. Same shape as the Activity path — one builder, one set of rules; only the
+     * candidate list differs, which is what makes the count badge tab-filtered by construction.
      */
     const chatFolderRows = useMemo<ChatFolderRow[]>(() => {
         if (!chatFoldersEnabled || chatFolders.length === 0 || !rawChatGroups) {return [];}
@@ -1612,9 +1542,8 @@ export function ChatListPane({
             today,
             week,
             older,
-            // Folder members are still visible rows: they belong in the flat
-            // list so shift-click spans them, and so a list whose every chat is
-            // filed does not fall through to the "no chat sessions yet" state.
+            // Folder members are still visible rows: they belong in the flat list so shift-click spans them, and so a
+            // list whose every chat is filed does not fall through to the "no chat sessions yet" state.
             flatVisible: [
                 ...rawChatGroups.runningChats,
                 ...rawChatGroups.pinnedChats,
@@ -1654,17 +1583,14 @@ export function ChatListPane({
         [chatGroups, applyRalphGrouping],
     );
 
-    // Workspace-scoped expand/collapse for all task-group kinds (Ralph
-    // sessions, ...) lives in one keyed state.
+    // Workspace-scoped expand/collapse for all task-group kinds (Ralph sessions, ...) lives in one keyed state.
     const taskGroupExpansion = useTaskGroupExpansion(workspaceId);
     const expandedRalphSessionIds = taskGroupExpansion.expandedIds('ralph');
     const toggleTaskGroup = taskGroupExpansion.toggle;
     const toggleRalphSession = useCallback((sessionId: string) => toggleTaskGroup('ralph', sessionId), [toggleTaskGroup]);
 
-    // Per-root collapse state for spawned-conversation trees (AC-03). Seeded
-    // from localStorage so a collapsed root survives reload; default expanded
-    // for roots the user has never touched. Persistence happens inside
-    // toggleCollapsedSpawnedRoot. Keyed globally by root process id (unique), so
+    // Per-root collapse state for spawned-conversation trees. Seeded from localStorage so a collapsed root survives
+    // reload; default expanded for roots the user has never touched. Keyed globally by root process id (unique), so
     // unlike the workflow-group expand state it is not reset per workspace.
     const [collapsedSpawnedIds, setCollapsedSpawnedIds] = useState<Set<string>>(() => loadCollapsedSpawnedRootIds());
     const toggleSpawnedCollapsed = useCallback((nodeId: string) => {
@@ -2045,13 +1971,10 @@ export function ChatListPane({
             || askUserCountOnTask > 0
         );
         const taskProvider = getTaskChatProvider(task);
-        // A filed row still appears in Running / Queued when it is active — it is
-        // never hidden from those sections — so it carries a folder-name chip to
-        // say where it lives. Search results carry one for the same reason: the
-        // tree flattens while a query is active, so the chip is the only thing
-        // left saying where a result lives (AC-08). Rows rendered *inside* a
-        // folder need no chip, and an unfiled row gets none rather than one
-        // reading "Unfiled".
+        // A filed row still appears in Running / Queued when it is active — it is never hidden from those sections —
+        // so it carries a folder-name chip to say where it lives. Search results carry one for the same reason: the
+        // tree flattens while a query is active, so the chip is the only thing left saying where a result lives. Rows
+        // rendered *inside* a folder need no chip, and an unfiled row gets none rather than one reading "Unfiled".
         const rowFolder = chatFoldersEnabled && !options?.isGroupChild && !options?.insideFolder && (isRunning || isQueued || !!folderSearchQuery)
             ? foldersById.get(resolveEntryFolderId(task, folderIdByProcess, groupFolderIndex) ?? '')
             : undefined;
@@ -2073,8 +1996,7 @@ export function ChatListPane({
                 : (taskModeLabel || 'Autopilot'))
             : task.type === 'run-script' ? 'Script' : 'Workflow';
 
-        // Display title for the sidebar row.
-        // Priority (per rename feature):
+        // Display title for the sidebar row. Priority (per rename feature):
         //   1) User-set custom title (rename UI)
         //   2) Latest message preview (denormalized snapshot of newest turn)
         //   3) Prompt-based fallback (truncated)
@@ -2099,12 +2021,7 @@ export function ChatListPane({
             activeWorkspaceId: workspaceId,
             idSource: task.processId || (!isRunning && !isQueued) ? 'process' : 'queue-task',
         });
-        /**
-         * Whether this row may also carry a folder-move payload (AC-07).
-         * Queued rows are excluded on purpose: their gesture belongs to the
-         * queue's reorder drag, and AC-06 already left them out of the
-         * "Move to folder" menu for the same reason.
-         */
+        /** Whether this row may also carry a folder-move payload. */
         const folderFilable = chatFoldersEnabled && !isQueued && !!workspaceId;
         const rowDraggable = !!sessionContextPayload || folderFilable;
 
@@ -2229,10 +2146,9 @@ export function ChatListPane({
                             );
                         })()}
                     </span>
-                    {/* The folder chip and the time/hover-actions share ONE grid child:
-                        the row template has exactly four columns, so rendering the chip as a
-                        fifth direct child would auto-place the time span onto an implicit
-                        second grid row at column 1 — outside the fixed-height row box. */}
+                    {/* The folder chip and the time/hover-actions share ONE grid child: the row template has exactly
+                        four columns, so rendering the chip as a fifth direct child would auto-place the time span onto
+                        an implicit second grid row at column 1 — outside the fixed-height row box. */}
                     <span className="flex items-center gap-2">
                         {rowFolder && <ChatFolderChip name={rowFolder.name} color={rowFolder.color} />}
                         <span className={cn('flex items-center gap-1', isAwaitingInput ? 'text-amber-700 dark:text-amber-300 font-medium' : 'text-[#848484] dark:text-[#999]')}>
@@ -2355,9 +2271,8 @@ export function ChatListPane({
             label: 'Ralph session',
         };
         const ralphSessionContextPayload = createRalphSessionContextDragPayload(session, { activeWorkspaceId: workspaceId });
-        // Rides the SAME gesture as the session-context drag, written second so
-        // its wider `effectAllowed` wins — a composer still gets 'copy', a
-        // folder row gets 'move' (AC-04).
+        // Rides the SAME gesture as the session-context drag, written second so its wider `effectAllowed` wins — a
+        // composer still gets 'copy', a folder row gets 'move'.
         const ralphDragProps = buildGroupRowDragProps({ type: 'ralph-session', groupId: session.sessionId }, ralphSubIds);
         const openContextMenu = (x: number, y: number) => {
             const ids = [session.grillingProcess?.id, ...session.iterations.map((i: any) => i.id)].filter(Boolean) as string[];
@@ -2454,8 +2369,7 @@ export function ChatListPane({
                     isGroupChild: opts.isGroupChild,
                     insideFolder,
                     leadingElement: opts.leadingElement,
-                    // Only the root row files the tree; a descendant keeps its
-                    // own single-chat "Move to folder".
+                    // Only the root row files the tree; a descendant keeps its own single-chat "Move to folder".
                     groupFolder: opts.isGroupChild
                         ? undefined
                         : { type: 'spawned-tree', groupId: entry.rootProcessId },
@@ -2465,14 +2379,12 @@ export function ChatListPane({
     }, [collapsedSpawnedIds, toggleSpawnedCollapsed, renderChatListRow, getGroupedChildTaskStatus, workspaceId]);
 
     /**
-     * One row inside a folder. A filed *group* — a ralph session or a spawned
-     * tree — renders with its own group renderer so
-     * it keeps its children nested and its header affordances, exactly as it
-     * would in a date bucket; only a plain chat falls through to the flat row.
+     * One row inside a folder. A filed *group* — a ralph session or a spawned tree — renders with its own group
+     * renderer so it keeps its children nested and its header affordances, exactly as it would in a date bucket; only
+     * a plain chat falls through to the flat row.
      *
-     * Every branch passes `insideFolder` so no row here repeats the name of the
-     * folder it is already sitting under — including a spawned-tree root, which
-     * renders at depth 0 and so is not flagged as a group child.
+     * Every branch passes `insideFolder` so no row here repeats the name of the folder it is already sitting under —
+     * including a spawned-tree root, which renders at depth 0 and so is not flagged as a group child.
      */
     const renderFolderMember = useCallback((entry: any, listForRange: HistoryRangeInput[]): React.ReactNode => {
         if (entry?.kind === 'ralph-session') {return renderRalphSessionGroup(entry, listForRange, true);}
@@ -2481,9 +2393,8 @@ export function ChatListPane({
     }, [renderRalphSessionGroup, renderSpawnedTreeEntry, renderChatListRow]);
 
     /**
-     * The Folders section, rendered from a single place for every list surface.
-     * Activity, Chats, Tasks and a repo group's Workspace tab all go through
-     * this component — one renderer, not four copies of the JSX.
+     * The Folders section, rendered from a single place for every list surface. Activity, Chats, Tasks and a repo
+     * group's Workspace tab all go through this component — one renderer, not four copies of the JSX.
      */
     const renderFoldersSection = useCallback((
         rows: ChatFolderRow[],
@@ -2522,9 +2433,8 @@ export function ChatListPane({
     }, [chatFoldersEnabled, showFolders, toggleFolderCollapsed, renderFolderMember, openFolderMenu, chatFolderMutations, isDuplicateFolderName, handleCommitFolderCreate, handleCancelFolderCreate, folderDnd, collapseAllFolders, chatFolders.length, folderSearchQuery]);
 
     /**
-     * Wrap an entry rendered in a Pinned section so it can be dragged to a new
-     * slot: the wrapper is the drag source (the row's own drag bubbles into it)
-     * and the drop target, and draws the drop line and the mobile grip.
+     * Wrap an entry rendered in a Pinned section so it can be dragged to a new slot: the wrapper is the drag source
+     * (the row's own drag bubbles into it) and the drop target, and draws the drop line and the mobile grip.
      */
     const renderPinnedReorderable = useCallback((entry: PinnedListEntry, node: React.ReactNode) => {
         const key = pinnedEntryKey(entry);
@@ -2608,12 +2518,8 @@ export function ChatListPane({
                 ) : (
                     <>
                         <div className="mb-2">{workspaceId ? 'No tasks in queue for this repository' : 'No tasks in queue'}</div>
-                        {/* Activity-tab empty state exposes a desktop-visible "+ New"
-                            action so users can start a chat without switching tabs or
-                            relying on the mobile-only FAB. Scoped to the Activity tab
-                            (`!activeTab`) and repo-scoped (`workspaceId`); reuses the
-                            same `onNewChat` flow as the Activity/Chat list new-chat
-                            action. Hidden on mobile, where the FAB below handles it. */}
+                        {/* Activity-tab empty state exposes a desktop-visible "+ New" action so users can start a chat
+                            without switching tabs or relying on the mobile-only FAB. */}
                         {!activeTab && onNewChat && workspaceId && (
                             <Button
                                 variant="ghost"
@@ -2646,11 +2552,9 @@ export function ChatListPane({
 
     return (
         <>
-            {/* No top padding on this scroll container: the sticky "New chat"
-                header (`top-0`) full-bleeds to the container edges, so any top
-                padding here would sit ABOVE it as a gap (sticky top-0 clamps to
-                the padding edge, so a negative header margin can't cancel it).
-                Keep horizontal + bottom padding. */}
+            {/* No top padding on this scroll container: the sticky "New chat" header (`top-0`) full-bleeds to the
+                container edges, so any top padding here would sit ABOVE it as a gap (sticky top-0 clamps to the
+                padding edge, so a negative header margin can't cancel it). */}
             <div
                 ref={containerRef}
                 className="px-2 pb-2 md:px-4 md:pb-4 flex flex-col gap-2 md:gap-3 overflow-y-auto flex-1"
@@ -2952,23 +2856,15 @@ export function ChatListPane({
                     </div>
                 )}
 
-                {/*
-                 * Activity toolbar wrapper — the action bar, scope segmented
-                 * control, and search input form a tight 3-row block. The
-                 * parent container's `gap-2 md:gap-3` is too loose between
-                 * these rows, so they get their own sub-container with a
-                 * compact `gap-1.5` spacing. Each row's own `mb-*` margins
-                 * have been removed to avoid double-spacing.
-                 */}
+                {/* Activity toolbar wrapper — the action bar, scope segmented control, and search input form a tight
+                    3-row block. The parent container's `gap-2 md:gap-3` is too loose between these rows, so they get
+                    their own sub-container with a compact `gap-1.5` spacing. Each row's own `mb-*` margins have been
+                    removed to avoid double-spacing. */}
                 <div className="flex flex-col gap-1.5">
-                {/*
-                 * Action bar — primary "New chat", refresh utility, and a split
-                 * pause pill that exposes BOTH "Pause All" and "Pause AP" toggles
-                 * in the activity-compact reference style. Functionality is
-                 * unchanged: each pause toggle drives the same handler that the
-                 * legacy "⏸ All / ⏸ AP" buttons used (open duration menu when
-                 * running, resume immediately when paused).
-                 */}
+                {/* Action bar — primary "New chat", refresh utility, and a split pause pill that exposes BOTH "Pause
+                    All" and "Pause AP" toggles in the activity-compact reference style. Functionality is unchanged:
+                    each pause toggle drives the same handler that the legacy "⏸ All / ⏸ AP" buttons used (open
+                    duration menu when running, resume immediately when paused). */}
                 <div className={cn('flex items-center gap-1.5')}>
                     <button
                         type="button"
@@ -3188,15 +3084,12 @@ export function ChatListPane({
                     </div>
                 </div>
 
-                {/* Scope segmented control — Chats / [Scheduled] / Automations / All.
-                    Only rendered in the Activity branch (`!activeTab`); Chats and
-                    Tasks tabs already have their own narrow scope. The "Scheduled"
-                    segment (internal id `loops`) is shown when crons are enabled OR
-                    any scheduled-job run exists, so it appears whenever it has
-                    content even if the cron feature flag is off. Inner spans use
-                    `whitespace-nowrap` and `min-w-0 truncate` on the label so narrow
-                    widths show ellipsis on the longest label ("Automations")
-                    instead of wrapping the count below. */}
+                {/* Scope segmented control — Chats / [Scheduled] / Automations / All. Only rendered in the Activity
+                    branch (`!activeTab`); Chats and Tasks tabs already have their own narrow scope. The "Scheduled"
+                    segment (internal id `loops`) is shown when crons are enabled OR any scheduled-job run exists, so
+                    it appears whenever it has content even if the cron feature flag is off. Inner spans use
+                    `whitespace-nowrap` and `min-w-0 truncate` on the label so narrow widths show ellipsis on the
+                    longest label ("Automations") instead of wrapping the count below. */}
                 {!activeTab && (
                     <div
                         className={cn('grid gap-0 p-0.5 bg-[#f5f5f5] dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#474749] rounded-md', (cronEnabled || scopeCounts.hasScheduledRuns) ? 'grid-cols-4' : 'grid-cols-3')}

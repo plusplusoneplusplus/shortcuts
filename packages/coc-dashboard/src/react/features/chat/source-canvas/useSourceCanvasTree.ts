@@ -1,24 +1,19 @@
 /**
- * useSourceCanvasTree — lazy, expandable-tree state for the docked source-canvas
- * folder explorer. Resolves the root folder ref with the same multi-repo logic
- * the flat listing used (`resolveSourceCanvasTarget` + remote-workspace folding),
- * lists the root's immediate children through the workspace-routed
- * `explorer.tree`, and then lazily fetches each *expanded* folder's children on
- * demand — keyed by the folder's repo-relative path in a `childrenMap`,
- * mirroring the repo-detail FileTree's lazy expansion but routed through the
- * clone registry so remote-clone conversations browse their own server's files.
+ * useSourceCanvasTree — lazy, expandable-tree state for the docked source-canvas folder explorer. Resolves the root
+ * folder ref with the same multi-repo logic the flat listing used (`resolveSourceCanvasTarget` + remote-workspace
+ * folding), lists the root's immediate children through the workspace-routed `explorer.tree`, and then lazily fetches
+ * each *expanded* folder's children on demand — keyed by the folder's repo-relative path in a `childrenMap`,
+ * mirroring the repo-detail FileTree's lazy expansion but routed through the clone registry so remote-clone
+ * conversations browse their own server's files.
  *
- * Read-only: files are never fetched here (the viewer loads them on click); this
- * hook only walks folders. Every fetch goes through
- * `getCocClientForWorkspace(wsId)` so a remote workspace's tree comes from its
- * own server; local ids fall through to the default client.
+ * Read-only: files are never fetched here (the viewer loads them on click); this hook only walks folders. Every fetch
+ * goes through `getCocClientForWorkspace(wsId)` so a remote workspace's tree comes from its own server; local ids
+ * fall through to the default client.
  *
- * Exposes root loading / success / error just like the flat listing did (empty
- * folder = `success` with no entries; `truncated` mirrors the API flag), plus
- * per-folder `expanded` / `loadingPaths` / `errorPaths` sets so the body can
- * render chevrons, spinners, and inline per-folder failures without re-fetching.
- * A root change (new ref) resets the expansion; a generation guard drops any
- * in-flight child fetch whose root has since changed.
+ * Exposes root loading / success / error just like the flat listing did (empty folder = `success` with no entries;
+ * `truncated` mirrors the API flag), plus per-folder `expanded` / `loadingPaths` / `errorPaths` sets so the body can
+ * render chevrons, spinners, and inline per-folder failures without re-fetching. A root change (new ref) resets the
+ * expansion; a generation guard drops any in-flight child fetch whose root has since changed.
  */
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ExplorerTreeEntry } from '@plusplusoneplusplus/coc-shared/coc';
@@ -92,9 +87,8 @@ const LOADING_ROOT: RootState = {
 export function useSourceCanvasTree(
     rootRef: SourceCanvasFileRef | null,
 ): SourceCanvasTreeState {
-    // Remote-server workspaces live in the repos list (clone-routed), not the
-    // global `state.workspaces`, so fold them in for resolution — a folder ref
-    // in a remote conversation carries that remote workspace id, and without its
+    // Remote-server workspaces live in the repos list (clone-routed), not the global `state.workspaces`, so fold them
+    // in for resolution — a folder ref in a remote conversation carries that remote workspace id, and without its
     // `rootPath` a relative path can't be anchored.
     const workspaces = useWorkspacesWithRemote();
     const owner = useContext(WorkspaceOwnerContext);
@@ -117,8 +111,7 @@ export function useSourceCanvasTree(
     childrenRef.current = childrenMap;
     const loadingRef = useRef(loadingPaths);
     loadingRef.current = loadingPaths;
-    // Bumped on every root (re)resolution so a late child fetch from a previous
-    // root can't write into the reset maps.
+    // Bumped on every root (re)resolution so a late child fetch from a previous root can't write into the reset maps.
     const genRef = useRef(0);
 
     const fullPath = rootRef?.fullPath;
@@ -161,10 +154,8 @@ export function useSourceCanvasTree(
             let resolvedWorkspaceId = resolved.wsId;
 
             try {
-                // A relative group ref cannot be sent to the repo-tree route:
-                // only the preview endpoint knows the live member order and can
-                // stat each candidate. Resolve ownership there, then route the
-                // root and every lazy child request through the owning member.
+                // A relative group ref cannot be sent to the repo-tree route: only the preview endpoint knows the
+                // live member order and can stat each candidate.
                 if (resolvedWorkspaceId.startsWith('group-') && !isAbsolutePath(resolvedPath)) {
                     const preview = await fetchFilePreview(getClient(resolvedWorkspaceId), resolvedWorkspaceId, resolvedPath);
                     if (gen !== genRef.current) {

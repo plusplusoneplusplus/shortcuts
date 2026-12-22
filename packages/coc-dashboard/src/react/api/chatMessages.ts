@@ -1,8 +1,6 @@
 /**
- * Sending a chat message and retargeting a Notes chat: ChatService.SendMessage
- * and UpdateChat (mask `note`) on the server behind `client`. The composer's
- * fields travel whole as SendMessage `options`. Failures throw as the
- * CocApiError (status + code) callers already read.
+ * Sending a chat message and retargeting a Notes chat: ChatService.SendMessage and UpdateChat (mask `note`) on the
+ * server behind `client`.
  */
 
 import type { JsonObject } from '@bufbuild/protobuf';

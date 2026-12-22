@@ -1,6 +1,4 @@
-/**
- * Helpers for the AC-04 PR review-progress origin endpoints.
- */
+/** Helpers for the AC-04 PR review-progress origin endpoints. */
 
 import { getSpaCocClient } from '../../../api/cocClient';
 import { prReads } from '../../../api/pullRequests';

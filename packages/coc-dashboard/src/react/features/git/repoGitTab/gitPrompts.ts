@@ -74,13 +74,12 @@ export function buildMultiCommitSkillPrompt(commits: readonly GitCommitItem[]): 
 /**
  * Squash instructions for a selection of unpushed commits.
  *
- * Contiguous selections get a plain squash prompt. A non-contiguous selection
- * also lists the interleaved commits marked `[KEEP]`, so the agent knows what
- * must survive the rebase.
+ * Contiguous selections get a plain squash prompt. A non-contiguous selection also lists the interleaved commits
+ * marked `[KEEP]`, so the agent knows what must survive the rebase.
  *
- * @param commits  The full newest-first commit list (index space for `indices`).
- * @param selectedCommits  The selection, newest-first.
- * @param indices  Ascending indices of the selection within `commits`.
+ * @param commits The full newest-first commit list (index space for `indices`).
+ * @param selectedCommits The selection, newest-first.
+ * @param indices Ascending indices of the selection within `commits`.
  */
 export function buildSquashPrompt(
     commits: readonly GitCommitItem[],

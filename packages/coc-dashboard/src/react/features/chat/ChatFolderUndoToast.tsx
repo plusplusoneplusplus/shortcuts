@@ -1,11 +1,9 @@
 /**
- * ChatFolderUndoToast — the single-level undo offered after a folder is
- * deleted (AC-05) or after every chat in one is archived (AC-09).
+ * ChatFolderUndoToast — the single-level undo offered after a folder is deleted or after every chat in one is
+ * archived.
  *
- * The app's shared toast is message-only, so folder deletion gets its own
- * toast: an undo needs a button, and this one has to survive long enough to be
- * clicked. Dismissing it (or navigating away, which unmounts it) means the
- * deletion stands.
+ * The app's shared toast is message-only, so folder deletion gets its own toast: an undo needs a button, and this one
+ * has to survive long enough to be clicked.
  */
 import React, { useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
@@ -17,10 +15,7 @@ export interface ChatFolderUndoToastProps {
     folderName: string;
     /** Chats that were unfiled by the delete; 0 for an empty folder. */
     memberCount: number;
-    /**
-     * Overrides the composed "Deleted …" line. AC-09's archive-all reuses this
-     * toast — same 8s timer, same undo button — with its own wording.
-     */
+    /** Overrides the composed "Deleted …" line. */
     message?: string;
     /** Distinguishes the two toasts in tests; the markup is identical. */
     testIdPrefix?: string;

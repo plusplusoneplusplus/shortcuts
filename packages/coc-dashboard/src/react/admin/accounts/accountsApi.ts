@@ -1,8 +1,7 @@
 /**
- * Connected accounts over SettingService (ListAccounts ... DeleteAccount;
- * rules and bindings are settings),
- * aimed at the server the given `CocClient` reaches. The server never returns
- * tokens; these view shapes mirror `coc/src/server/accounts`.
+ * Connected accounts over SettingService (ListAccounts ... DeleteAccount; rules and bindings are settings), aimed at
+ * the server the given `CocClient` reaches. The server never returns tokens; these view shapes mirror
+ * `coc/src/server/accounts`.
  */
 
 import { fromJson } from '@bufbuild/protobuf';

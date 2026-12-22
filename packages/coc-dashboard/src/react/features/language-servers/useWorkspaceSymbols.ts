@@ -1,19 +1,16 @@
 /**
- * The palette's half of Go To All: hold workspace attachments while the dialog
- * is open, and run one debounced fan-out per keystroke.
+ * The palette's half of Go To All: hold workspace attachments while the dialog is open, and run one debounced fan-out
+ * per keystroke.
  *
- * Two lifetimes meet here and they are not the same. The *attachments* live as
- * long as the dialog does — acquiring a language-server session per keystroke
- * would start and stop processes while somebody types. The *queries* live one
- * keystroke each, and a superseded one is aborted rather than merged, because
- * merging it would drop the answer to the query the user can actually see.
+ * Two lifetimes meet here and they are not the same. The *attachments* live as long as the dialog does — acquiring a
+ * language-server session per keystroke would start and stop processes while somebody types. The *queries* live one
+ * keystroke each, and a superseded one is aborted rather than merged, because merging it would drop the answer to the
+ * query the user can actually see.
  *
- * Status is derived, never latched. "Indexing…" comes from the live session
- * state of the servers that are attached right now, so a repo that finishes
- * indexing mid-query becomes results without the user retyping, and a session
- * that dies stops claiming to be indexing. Deriving it is all a status push
- * does: it never restarts the query, because an indexing server pushes often
- * enough that restarting would keep aborting the fan-out mid-flight.
+ * Status is derived, never latched. "Indexing…" comes from the live session state of the servers that are attached
+ * right now, so a repo that finishes indexing mid-query becomes results without the user retyping, and a session that
+ * dies stops claiming to be indexing. Deriving it is all a status push does: it never restarts the query, because an
+ * indexing server pushes often enough that restarting would keep aborting the fan-out mid-flight.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -97,15 +94,10 @@ export function useWorkspaceSymbols(options: UseWorkspaceSymbolsOptions): Worksp
             ).attachWorkspace(),
         }));
         attachmentsRef.current = views;
-        // A session that turns ready, starts indexing, or dies re-derives the
-        // status without a keystroke — that is AC-07's "no retyping" rule.
+        // A session that turns ready, starts indexing, or dies re-derives the status without a keystroke — that is
+        // AC-07's "no retyping" rule.
         //
-        // Only the status is re-derived here. An indexing server pushes status
-        // constantly, and restarting the query on each push would abort the
-        // fan-out the user is waiting on and flash "No symbols found" between
-        // the tear-down and the next debounce. The one push that does deserve a
-        // re-query is the edge where nothing could answer and now something
-        // can: those results were computed against an empty server set.
+        // Only the status is re-derived here.
         const sync = () => {
             const { answerable, ...status } = readSessionHealth(attachmentsRef.current);
             setState((previous) => (sameStatus(previous, status) ? previous : { ...previous, ...status }));
@@ -203,9 +195,8 @@ function sameStatus(a: SymbolStatusFields, b: SymbolStatusFields): boolean {
 }
 
 /**
- * Indexing and unavailability, read off the sessions that are attached right
- * now. Derived rather than remembered, so neither state can outlive the session
- * that justified it.
+ * Indexing and unavailability, read off the sessions that are attached right now. Derived rather than remembered, so
+ * neither state can outlive the session that justified it.
  */
 function readSessionHealth(
     views: readonly { attachment: LanguageServerAttachment }[],

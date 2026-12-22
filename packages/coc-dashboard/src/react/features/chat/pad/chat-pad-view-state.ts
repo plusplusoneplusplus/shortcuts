@@ -1,7 +1,6 @@
 /**
- * Per-chat Chat Pad view state (expanded / collapsed / hidden), kept in
- * localStorage. Chats the user never touched default to `expanded`.
- * Defensive storage wrappers: safe when localStorage throws or is missing.
+ * Per-chat Chat Pad view state (expanded / collapsed / hidden), kept in localStorage. Chats the user never touched
+ * default to `expanded`. Defensive storage wrappers: safe when localStorage throws or is missing.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -52,10 +51,7 @@ export interface ChatPadView {
     reveal: () => void;
 }
 
-/**
- * View state for one chat's pad. A new AI write (`aiWriteSeq` change) brings a
- * hidden pad back as expanded.
- */
+/** View state for one chat's pad. */
 export function useChatPadView(processId: string | null | undefined, aiWriteSeq: number): ChatPadView {
     const [mode, setModeState] = useState<ChatPadViewMode>(() => loadChatPadViewMode(processId));
     const [revealed, setRevealed] = useState(false);

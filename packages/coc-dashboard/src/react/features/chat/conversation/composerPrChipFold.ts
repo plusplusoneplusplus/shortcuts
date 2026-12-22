@@ -1,27 +1,22 @@
 /**
  * composerPrChipFold — pure fold logic for the composer's stacked PR chips.
  *
- * A chat that ships several commits ends up with a PR stack taller than the
- * textarea it is docked above. The fix is to fold by **PR state, not recency**: a
- * merged/closed PR needs nothing from the user, while an open one with checks
- * running does. So the settled chips collapse into a single "N earlier PRs" row
- * and the ones you might still act on stay expanded.
+ * The fix is to fold by **PR state, not recency**: a merged/closed PR needs nothing from the user, while an open one
+ * with checks running does. So the settled chips collapse into a single "N earlier PRs" row and the ones you might
+ * still act on stay expanded.
  *
- * No React, no I/O — {@link ChatComposerPrChips} stays the thin connected wrapper
- * it already is and this module is unit-tested directly.
+ * No React, no I/O — {@link ChatComposerPrChips} stays the thin connected wrapper it already is and this module is
+ * unit-tested directly.
  *
  * The four rules, in the order they interact:
- *   1. Only settled chips fold. A `loading` or `error` chip is *pinned* — an error
- *      chip you cannot see is a chip nobody will ever retry — and so are open/draft
- *      PRs.
- *   2. Never chip-less. When nothing is expanded on its own merit (the common
- *      all-merged case), the newest settled chip stays expanded: a chat that
- *      shipped work must still show what it shipped, not just a bare summary row.
- *   3. Never fold fewer than two. The fold row costs a row of its own, so folding a
- *      single chip is a net loss — it renders inline instead.
- *   4. Active cap. Open/draft chips fold past {@link DEFAULT_ACTIVE_CAP} too, so a
- *      long-running chat cannot swallow the composer. Newest-first ordering means
- *      the cap keeps the most recent ones.
+ *   1. Only settled chips fold. A `loading` or `error` chip is *pinned* — an error chip you cannot see is a chip
+ *      nobody will ever retry — and so are open/draft PRs.
+ *   2. Never chip-less. When nothing is expanded on its own merit (the common all-merged case), the newest settled
+ *      chip stays expanded: a chat that shipped work must still show what it shipped, not just a bare summary row.
+ *   3. Never fold fewer than two. The fold row costs a row of its own, so folding a single chip is a net loss — it
+ *      renders inline instead.
+ *   4. Active cap. Open/draft chips fold past {@link DEFAULT_ACTIVE_CAP} too, so a long-running chat cannot swallow
+ *      the composer. Newest-first ordering means the cap keeps the most recent ones.
  */
 import { prStatusBadge } from '../../pull-requests/pr-utils';
 import { isTerminalPrStatus } from './prTerminalStatus';
@@ -63,21 +58,18 @@ export function sortNewestFirst(items: PrStatusCardItem[]): PrStatusCardItem[] {
 }
 
 /**
- * Whether a chip is settled enough to fold (rule 1): its detail loaded AND the PR
- * reached a terminal state. A chip still loading or stuck in `error` is pinned
- * regardless of what its last-known status was.
+ * Whether a chip is settled enough to fold (rule 1): its detail loaded AND the PR reached a terminal state. A chip
+ * still loading or stuck in `error` is pinned regardless of what its last-known status was.
  */
 export function isFoldableComposerPrChip(item: PrStatusCardItem): boolean {
     return item.state === 'ready' && isTerminalPrStatus(item.pr?.status);
 }
 
 /**
- * Splits chips into the expanded `head` and the folded remainder, applying all
- * four fold rules. Sorts newest-first internally, so callers may pass any order;
- * both output arrays come back newest-first.
+ * Splits chips into the expanded `head` and the folded remainder, applying all four fold rules.
  *
- * Pass only the chips the user has not dismissed — folding hides, dismissing
- * removes, and the two are deliberately orthogonal.
+ * Pass only the chips the user has not dismissed — folding hides, dismissing removes, and the two are deliberately
+ * orthogonal.
  */
 export function partitionComposerPrChips(
     items: PrStatusCardItem[],
@@ -131,9 +123,8 @@ export interface FoldedPrChipsSummary {
 }
 
 /**
- * Tallies the folded chips so the summary row can say what is down there without
- * being expanded — the whole point of the fold is that you can still tell whether
- * anything hidden needs attention.
+ * Tallies the folded chips so the summary row can say what is down there without being expanded — the whole point of
+ * the fold is that you can still tell whether anything hidden needs attention.
  */
 export function summarizeFoldedPrChips(folded: PrStatusCardItem[]): FoldedPrChipsSummary {
     const statuses = folded.map(item => item.pr?.status ?? 'unknown');

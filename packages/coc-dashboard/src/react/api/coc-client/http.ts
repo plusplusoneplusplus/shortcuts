@@ -76,10 +76,9 @@ type SharedRead =
 
 export class HttpTransport {
   /**
-   * Identical plain GETs issued in the same task (for example, by several
-   * components mounting in one render) share one network read. Entries are
-   * dropped once that synchronous run ends (a microtask), so a read issued later — after a
-   * mutation or a change notification — always goes to the server.
+   * Identical plain GETs issued in the same task (for example, by several components mounting in one render) share
+   * one network read. Entries are dropped once that synchronous run ends (a microtask), so a read issued later —
+   * after a mutation or a change notification — always goes to the server.
    */
   private readonly sameTaskReads = new Map<string, Promise<SharedRead>>();
 

@@ -1,17 +1,9 @@
 /**
- * WhisperDiffDock — host layout for the converged read-only whisper diff panel
- * (AC-03).
+ * WhisperDiffDock — host layout for the converged read-only whisper diff panel.
  *
- * Picks the surface for the single `WhisperDiffPanel` slot, mirroring
- * `SourceCanvasDock`:
- *  - mobile → a full-height `BottomSheet` (the existing source-canvas
- *    bottom-sheet style).
- *  - desktop → a resizable, full-height sibling column with a drag handle.
- *
- * The panel chrome (review navigator + selected file diff) lives in
- * `WhisperDiffPanel`; the per-file selection is internal to the panel, so this
- * host only owns the mobile-vs-desktop shell + resizing and titles the mobile
- * sheet with the whole-group file count.
+ * The panel chrome (review navigator + selected file diff) lives in `WhisperDiffPanel`; the per-file selection is
+ * internal to the panel, so this host only owns the mobile-vs-desktop shell + resizing and titles the mobile sheet
+ * with the whole-group file count.
  */
 import { BottomSheet } from '../../../ui/BottomSheet';
 import { WhisperDiffPanel } from './WhisperDiffPanel';

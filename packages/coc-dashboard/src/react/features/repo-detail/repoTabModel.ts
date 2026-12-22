@@ -1,11 +1,8 @@
 /**
  * repoTabModel — pure, DOM-light helpers for the repo tab strip.
  *
- * These functions own the navigation model math (visible/hidden sets, queue
- * status, overflow flags, accessible labels) so the RepoTabStrip view layer and
- * its hooks can stay composition glue. Keeping them free of React state makes
- * the "selected repo stays visible" and "overflow badge" rules independently
- * testable as repo counts grow.
+ * These functions own the navigation model math (visible/hidden sets, queue status, overflow flags, accessible
+ * labels) so the RepoTabStrip view layer and its hooks can stay composition glue.
  */
 
 import type { DragEvent as ReactDragEvent } from 'react';
@@ -56,10 +53,9 @@ export function getVerticalDropPosition(event: ReactDragEvent<HTMLElement>): 'be
 }
 
 /**
- * Compute which repo IDs are visible given a container width.
- * Measures each tab's offsetWidth and accumulates until the budget runs out.
- * The selected repo is always included; if it doesn't fit naturally it replaces
- * the last visible tab.
+ * Compute which repo IDs are visible given a container width. Measures each tab's offsetWidth and accumulates until
+ * the budget runs out. The selected repo is always included; if it doesn't fit naturally it replaces the last visible
+ * tab.
  */
 export function computeVisibleRepoIds(
     tabElements: HTMLElement[],

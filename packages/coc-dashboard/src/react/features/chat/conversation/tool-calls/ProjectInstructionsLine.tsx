@@ -1,15 +1,11 @@
 /**
- * ProjectInstructionsLine — a finished `update_project_instructions` call
- * (project orchestrator) renders as an inline event row instead of a tool
- * card, like the Claude app:
+ * ProjectInstructionsLine — a finished `update_project_instructions` call (project orchestrator) renders as an inline
+ * event row instead of a tool card, like the Claude app:
  *
- *   ~~~~~  Updated project instructions · New  Manage  ~~~~~
+ * ~~~~~ Updated project instructions · New Manage ~~~~~
  *
- * "New" shows when the update arrived after the user last read the chat
- * (the turn is at or after the frozen unread point). "Manage" opens the
- * project's settings on the instructions; it only shows where a host (the
- * Projects look) supplies an opener. A running or failed call is not a
- * success, so it keeps the normal tool card.
+ * "Manage" opens the project's settings on the instructions; it only shows where a host (the Projects look) supplies
+ * an opener. A running or failed call is not a success, so it keeps the normal tool card.
  */
 import { createContext, useContext } from 'react';
 import { normalizeToolName } from './toolNormalization';

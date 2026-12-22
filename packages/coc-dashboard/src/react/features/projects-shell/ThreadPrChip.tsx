@@ -1,12 +1,10 @@
 /**
- * A pull request on a thread row, like the Claude app's: the PR's state icon,
- * `#12`, a state pill (Open / Draft / Merged / Closed) and its live CI state
- * ("Checks passing", "2 failing", "Checks running"). The pill shows the PR's
- * current state even when the row's last message is old ("PR is still open").
- * Detail and checks load through a registered workspace whose remote is the
- * PR's repo, cached page-wide by the link chip cache; with no such workspace,
- * or while loading or after a failed read, the pill shows the sandbox host's
- * last reported state outlined, or "Checking…" / "Unknown" when there is none.
+ * A pull request on a thread row, like the Claude app's: the PR's state icon, `#12`, a state pill (Open / Draft /
+ * Merged / Closed) and its live CI state ("Checks passing", "2 failing", "Checks running"). The pill shows the PR's
+ * current state even when the row's last message is old ("PR is still open"). Detail and checks load through a
+ * registered workspace whose remote is the PR's repo, cached page-wide by the link chip cache; with no such
+ * workspace, or while loading or after a failed read, the pill shows the sandbox host's last reported state outlined,
+ * or "Checking…" / "Unknown" when there is none.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PullRequestCheck } from '@plusplusoneplusplus/coc-shared/coc';
@@ -101,9 +99,8 @@ export function threadPrSource(pr: ThreadPrRef, repos: readonly RepoData[]): { k
 }
 
 /**
- * Where the state a row PR shows comes from: `live` (read from GitHub / Azure
- * DevOps by this dashboard), `stored` (the sandbox host's last report, while
- * the live read is loading, failed, or has no registered workspace),
+ * Where the state a row PR shows comes from: `live` (read from GitHub / Azure DevOps by this dashboard), `stored`
+ * (the sandbox host's last report, while the live read is loading, failed, or has no registered workspace),
  * `checking` (loading, nothing stored) or `unknown` (nothing to show).
  */
 export type ThreadPrStateSource = 'live' | 'stored' | 'checking' | 'unknown';
@@ -221,9 +218,8 @@ export function threadPrState(entry: ThreadPrEntry): PrChipState | undefined {
 }
 
 /**
- * Splits a row's PRs like the Claude app: with two or more merged, those fold
- * into one "N merged" chip and the rest keep their own chips; otherwise every
- * PR keeps its chip.
+ * Splits a row's PRs like the Claude app: with two or more merged, those fold into one "N merged" chip and the rest
+ * keep their own chips; otherwise every PR keeps its chip.
  */
 export function splitMergedPrs(entries: readonly ThreadPrEntry[]): { chips: ThreadPrEntry[]; merged: ThreadPrEntry[] } {
     const merged = entries.filter(e => threadPrState(e) === 'merged');

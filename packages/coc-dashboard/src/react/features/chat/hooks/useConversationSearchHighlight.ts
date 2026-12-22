@@ -1,23 +1,16 @@
 /**
  * useConversationSearchHighlight — AC-04 / AC-05 of the Ctrl+F Search Experience.
  *
- * When the chat-list FTS5 search box holds a query and a conversation is open in
- * the right panel, this hook client-side re-searches that query across the
- * rendered turns and highlights every matched text substring, then scrolls the
- * first occurrence into view. The highlight persists until the search box is
- * exited (Escape / ✕ / emptied query) — at which point the query prop becomes
- * empty and every highlight is torn down.
+ * The highlight persists until the search box is exited (Escape / ✕ / emptied query) — at which point the query prop
+ * becomes empty and every highlight is torn down.
  *
- * Mechanism (constraint [assumption]): the CSS Custom Highlight API
- * (`CSS.highlights` + `Range` + `::highlight(...)`) so we never mutate the
- * React-managed markdown DOM. The API is feature-detected; when it is absent
- * (older browsers, jsdom) the hook is a no-op and native find-in-page handles
- * the case instead. There is NO `window.electron` dependency, so this works in
- * both the desktop (Electron) and web builds.
+ * Mechanism (constraint [assumption]): the CSS Custom Highlight API (`CSS.highlights` + `Range` + `::highlight(...)`)
+ * so we never mutate the React-managed markdown DOM. The API is feature-detected; when it is absent (older browsers,
+ * jsdom) the hook is a no-op and native find-in-page handles the case instead. There is NO `window.electron`
+ * dependency, so this works in both the desktop (Electron) and web builds.
  *
- * Scope is best-effort: only currently rendered `[data-turn-index]` turns are
- * searched. Matches inside virtualized / not-yet-loaded turns, or split across
- * element boundaries (e.g. partially bolded text), may be missed.
+ * Scope is best-effort: only currently rendered `[data-turn-index]` turns are searched. Matches inside virtualized /
+ * not-yet-loaded turns, or split across element boundaries (e.g. partially bolded text), may be missed.
  */
 
 import { useEffect, useRef } from 'react';
@@ -46,8 +39,7 @@ function ensureHighlightStyle(): void {
     if (document.getElementById(STYLE_ELEMENT_ID)) return;
     const style = document.createElement('style');
     style.id = STYLE_ELEMENT_ID;
-    // A translucent yellow reads on both light and dark themes; `color: inherit`
-    // keeps the underlying text legible.
+    // A translucent yellow reads on both light and dark themes; `color: inherit` keeps the underlying text legible.
     style.textContent = `::highlight(${SEARCH_HIGHLIGHT_NAME}){background-color:rgba(250,204,21,0.5);color:inherit;}`;
     document.head.appendChild(style);
 }
@@ -105,9 +97,8 @@ function rangesForTerm(textNodes: Text[], term: string): Range[] {
 /**
  * Build the highlight ranges for `query` within `container`.
  *
- * Query matching (constraint [assumption]): first look for the raw (trimmed)
- * query string; only if it does not appear anywhere do we fall back to the
- * whitespace-split terms. Exported for unit testing.
+ * Query matching (constraint [assumption]): first look for the raw (trimmed) query string; only if it does not appear
+ * anywhere do we fall back to the whitespace-split terms. Exported for unit testing.
  */
 export function buildHighlightRanges(container: HTMLElement, query: string): Range[] {
     const trimmed = query.trim();
@@ -155,20 +146,15 @@ export interface ConversationSearchHighlightOptions {
     enabled?: boolean;
 }
 
-/**
- * Highlights `query` across the rendered conversation turns and scrolls the
- * first match into view. Re-runs whenever the query or the turns change, and
- * clears the highlight on teardown / empty query.
- */
+/** Highlights `query` across the rendered conversation turns and scrolls the first match into view. */
 export function useConversationSearchHighlight({
     query,
     containerRef,
     turns,
     enabled = true,
 }: ConversationSearchHighlightOptions): void {
-    // Latch so we scroll to the first match only once per opened conversation
-    // (this hook re-mounts per conversation because ChatDetail is keyed by
-    // taskId), not on every keystroke or streaming re-render.
+    // Latch so we scroll to the first match only once per opened conversation (this hook re-mounts per conversation
+    // because ChatDetail is keyed by taskId), not on every keystroke or streaming re-render.
     const hasScrolledRef = useRef(false);
 
     const trimmed = (query ?? '').trim();

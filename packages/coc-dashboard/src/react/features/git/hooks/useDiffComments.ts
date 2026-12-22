@@ -1,9 +1,8 @@
 /**
  * useDiffComments — hook for CRUD operations on diff view comments.
  *
- * Mirrors useTaskComments in structure but keyed by DiffCommentContext
- * (repo + refs + filePath) instead of a single taskPath string.
- * HTTP calls target the shared /api/workspaces/:ws/comments route (kind=diff).
+ * Mirrors useTaskComments in structure but keyed by DiffCommentContext (repo + refs + filePath) instead of a single
+ * taskPath string.
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -26,9 +25,7 @@ import type { GitReviewPopOutMessage } from '../../../contexts/GitReviewPopOutCo
 import { commentsApi } from '../../../api/comments';
 import { readQueueTask } from '../../../queue/queueRpc';
 
-// ============================================================================
-// Request/Response Types
-// ============================================================================
+// ── Request/Response Types ──
 
 export interface UpdateDiffCommentRequest {
     comment?: string;
@@ -42,9 +39,7 @@ export interface AskAIOptions {
     customQuestion?: string;
 }
 
-// ============================================================================
-// Return Type
-// ============================================================================
+// ── Return Type ──
 
 export interface UseDiffCommentsReturn {
     comments: DiffComment[];
@@ -77,9 +72,7 @@ export interface UseDiffCommentsReturn {
     copyAllCommentsAsPrompt: () => Promise<void>;
 }
 
-// ============================================================================
-// Utilities
-// ============================================================================
+// ── Utilities ──
 
 // computeStorageKey, patchDiffComment, deleteDiffCommentById are imported from ../utils/diffCommentApi.
 
@@ -123,9 +116,7 @@ function commentLoadError(error: unknown): string {
     return error instanceof Error ? error.message : 'Failed to load diff comments';
 }
 
-// ============================================================================
-// Hook
-// ============================================================================
+// ── Hook ──
 
 export function useDiffComments(
     wsId: string,
@@ -173,9 +164,7 @@ export function useDiffComments(
 
     const isEphemeral = context?.newRef === 'working-tree';
 
-    // ------------------------------------------------------------------
-    // fetchComments — GET collection URL (query-param based), filter client-side
-    // ------------------------------------------------------------------
+    // ── fetchComments — GET collection URL (query-param based), filter client-side ──
 
     const loadComments = useCallback(async (): Promise<DiffComment[]> => {
         if (!isCurrent()) return [];
@@ -192,9 +181,7 @@ export function useDiffComments(
     const commentsRef = useRef<DiffComment[]>([]);
     commentsRef.current = comments;
 
-    // ------------------------------------------------------------------
-    // addComment — POST to collection, context in body
-    // ------------------------------------------------------------------
+    // ── addComment — POST to collection, context in body ──
 
     const addComment = useCallback(async (
         selection: DiffCommentSelection,
@@ -219,9 +206,7 @@ export function useDiffComments(
         return comment;
     }, [wsId, cloneClient, isCurrent]);
 
-    // ------------------------------------------------------------------
-    // updateComment — PATCH /api/workspaces/:ws/comments/:id?kind=diff
-    // ------------------------------------------------------------------
+    // ── updateComment — PATCH /api/workspaces/:ws/comments/:id?kind=diff ──
 
     const updateCommentFn = useCallback(async (id: string, req: UpdateDiffCommentRequest): Promise<DiffComment> => {
         if (!isCurrent()) throw new Error('Diff context changed');
@@ -235,9 +220,7 @@ export function useDiffComments(
         return comment;
     }, [wsId, cloneClient, isCurrent]);
 
-    // ------------------------------------------------------------------
-    // deleteComment — DELETE /api/workspaces/:ws/comments/:id?kind=diff
-    // ------------------------------------------------------------------
+    // ── deleteComment — DELETE /api/workspaces/:ws/comments/:id?kind=diff ──
 
     const removeComment = useCallback(async (id: string): Promise<void> => {
         if (!isCurrent()) throw new Error('Diff context changed');
@@ -248,18 +231,14 @@ export function useDiffComments(
         if (isCurrent()) setComments(prev => prev.filter(c => c.id !== id));
     }, [wsId, cloneClient, isCurrent]);
 
-    // ------------------------------------------------------------------
-    // resolveComment / unresolveComment
-    // ------------------------------------------------------------------
+    // ── resolveComment / unresolveComment ──
 
     const updateStatus = useCallback((id: string, status: 'open' | 'resolved') =>
         updateCommentFn(id, { status }), [updateCommentFn]);
     const { deleteComment: deleteCommentFn, resolveComment, unresolveComment, resolvingIds, deletingIds } =
         useCommentMutations(updateStatus, removeComment, isCurrent);
 
-    // ------------------------------------------------------------------
-    // askAI — POST /api/workspaces/:ws/comments/:id/ask-ai?kind=diff
-    // ------------------------------------------------------------------
+    // ── askAI — POST /api/workspaces/:ws/comments/:id/ask-ai?kind=diff ──
 
     const askAI = useCallback(async (id: string, options: AskAIOptions = {}): Promise<void> => {
         if (!isCurrent()) return;
@@ -286,9 +265,7 @@ export function useDiffComments(
         }
     }, [wsId, cloneClient, isCurrent]);
 
-    // ------------------------------------------------------------------
-    // clearAiError
-    // ------------------------------------------------------------------
+    // ── clearAiError ──
 
     const clearAiError = useCallback((id: string) => {
         setAiErrors(prev => { const m = new Map(prev); m.delete(id); return m; });
@@ -342,9 +319,7 @@ export function useDiffComments(
         await navigator.clipboard.writeText(prompt);
     }, []); // commentsRef and contextRef are always up-to-date
 
-    // ------------------------------------------------------------------
-    // resolveWithAI — batch resolve all open comments via AI
-    // ------------------------------------------------------------------
+    // ── resolveWithAI — batch resolve all open comments via AI ──
 
     const resolveWithAI = useCallback(async (userContext?: string, skills?: string[]): Promise<{ totalCount: number }> => {
         if (!isCurrent()) throw new Error('Diff context changed');
@@ -369,9 +344,7 @@ export function useDiffComments(
         }
     }, [wsId, cloneClient, fetchComments, isCurrent, waitForPoll]);
 
-    // ------------------------------------------------------------------
-    // fixWithAI — resolve a single comment via AI
-    // ------------------------------------------------------------------
+    // ── fixWithAI — resolve a single comment via AI ──
 
     const fixWithAI = useCallback(async (id: string, userContext?: string, skills?: string[]): Promise<void> => {
         if (!isCurrent()) return;
@@ -403,9 +376,7 @@ export function useDiffComments(
         }
     }, [wsId, cloneClient, fetchComments, isCurrent, waitForPoll]);
 
-    // ------------------------------------------------------------------
-    // copyResolvePrompt — copy a resolve prompt to clipboard
-    // ------------------------------------------------------------------
+    // ── copyResolvePrompt — copy a resolve prompt to clipboard ──
 
     const copyResolvePrompt = useCallback((diffContent: string): void => {
         const ctx = contextRef.current;
@@ -439,26 +410,20 @@ export function useDiffComments(
         void navigator.clipboard.writeText(prompt);
     }, []);
 
-    // ------------------------------------------------------------------
-    // refresh
-    // ------------------------------------------------------------------
+    // ── refresh ──
 
     const refresh = useCallback(async () => {
         await fetchComments();
     }, [fetchComments]);
 
-    // ------------------------------------------------------------------
-    // WebSocket subscription for instant refresh on diff-comment-updated
-    // ------------------------------------------------------------------
+    // ── WebSocket subscription for instant refresh on diff-comment-updated ──
 
     // The owning server signalled a comment change in this workspace.
     useServerChanges(context ? cloneClient : null, 'comments', workspaceIds => {
         if (contextRef.current && isCurrent() && changeConcerns(workspaceIds, wsId)) void fetchComments();
     });
 
-    // ------------------------------------------------------------------
-    // BroadcastChannel — refetch when pop-out window notifies comment changes
-    // ------------------------------------------------------------------
+    // ── BroadcastChannel — refetch when pop-out window notifies comment changes ──
 
     useEffect(() => {
         if (!context) return;

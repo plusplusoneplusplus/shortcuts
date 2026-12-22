@@ -1,10 +1,4 @@
-/**
- * history-grouping — groups completed tasks by shared planFilePath.
- *
- * Pure utility: no React, no side effects. Takes a flat list of
- * ProcessHistoryItem and returns a mixed array of HistoryGroup and
- * standalone items, sorted by latest timestamp descending.
- */
+/** history-grouping — groups completed tasks by shared planFilePath. */
 
 import type { ProcessHistoryItem } from '../../types/dashboard';
 

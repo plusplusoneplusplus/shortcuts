@@ -1,8 +1,6 @@
 /**
- * projectActions — the Projects shell's writes, built on existing APIs:
- * a multi-repo or empty project is a repo group; attaching a local folder
- * registers it as a workspace first, then adds it to the group. Remote
- * projects route to their owning server through `baseUrl`.
+ * projectActions — the Projects shell's writes, built on existing APIs: a multi-repo or empty project is a repo
+ * group; attaching a local folder registers it as a workspace first, then adds it to the group.
  */
 
 import { LOCAL_SANDBOX_SERVER_ID, type WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
@@ -34,9 +32,8 @@ export async function registerFolder(folderPath: string, baseUrl?: string): Prom
 }
 
 /**
- * Create a project (a repo group) with the given members; members may be empty.
- * A project on this server runs its chats in sandboxes here by default, each
- * chat in its own worktrees; Run chats on can switch it back to the folders.
+ * Create a project (a repo group) with the given members; members may be empty. A project on this server runs its
+ * chats in sandboxes here by default, each chat in its own worktrees; Run chats on can switch it back to the folders.
  */
 export async function createProject(name: string, members: string[], baseUrl?: string): Promise<WorkspaceInfo> {
     const trimmed = name.trim();
@@ -111,11 +108,7 @@ export async function setProjectPinned(projectId: string, pinned: boolean, baseU
     await projectRpc(baseUrl).updateProject({ project: { id: projectId, pinned }, updateMask: { paths: ['pinned'] } });
 }
 
-/**
- * Pause or resume a project. Pausing stops every running turn in the project
- * chat and its local threads and holds new ones; resuming lets them run and
- * tells each stopped chat to continue.
- */
+/** Pause or resume a project. */
 export async function setProjectPaused(projectId: string, paused: boolean, baseUrl?: string): Promise<void> {
     await projectRpc(baseUrl).updateProject({
         project: { id: projectId, ...(paused ? { pausedAt: nowTimestamp() } : {}) },
@@ -139,9 +132,8 @@ export async function moveProject(projectId: string, sortOrder: number, baseUrl?
 }
 
 /**
- * Hand a new project its goal: dropped files go into the project files folder
- * and are pinned, then the goal starts the project chat (the coordinator),
- * naming the files. Returns the new chat's id.
+ * Hand a new project its goal: dropped files go into the project files folder and are pinned, then the goal starts
+ * the project chat (the coordinator), naming the files.
  */
 export async function startProjectWithGoal(projectId: string, goal: string, files: readonly File[], baseUrl?: string): Promise<string> {
     const text = goal.trim();

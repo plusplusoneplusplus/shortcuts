@@ -41,7 +41,6 @@ function buildInput(kind: ConnectionKind, label: string, url: string, tunnelId: 
         }
         return { kind, label: label.trim() || cleanedTunnelId, tunnelId: cleanedTunnelId };
     }
-    // ssh
     const cleanedHost = sshHost.trim();
     if (!cleanedHost) {
         return undefined;

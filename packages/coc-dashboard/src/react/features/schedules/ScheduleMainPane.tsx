@@ -1,21 +1,15 @@
 /**
- * ScheduleMainPane — the schedule create / view-edit surface rendered in the
- * chat-list "main pane" (RepoChatTab's detail region) when the
- * `schedulesInScheduledSlide` flag is ON.
+ * ScheduleMainPane — the schedule create / view-edit surface rendered in the chat-list "main pane" (RepoChatTab's
+ * detail region) when the `schedulesInScheduledSlide` flag is ON.
  *
- * This is the host that AC-02 (create) and AC-03 (view/edit) mount into. It
- * reuses the existing schedule components — `ScheduleForm` for the create
- * / edit form and `ScheduleDetail` for the read view + action bar — and drives
- * them through the schedules API (`api/automations`), so no schedule backend or
- * UI is rebuilt. The chat-list "Scheduled" slide is the list surface (the
- * sidebar); this component owns only the right/main pane for one active
- * schedule at a time.
+ * This is the host that AC-02 (create) and AC-03 (view/edit) mount into. It reuses the existing schedule components —
+ * `ScheduleForm` for the create / edit form and `ScheduleDetail` for the read view + action bar — and drives them
+ * through the schedules API (`api/automations`), so no schedule backend or UI is rebuilt. The chat-list "Scheduled"
+ * slide is the list surface (the sidebar); this component owns only the right/main pane for one active schedule at a
+ * time.
  *
- * Routing: the pane is driven purely by the `#repos/{ws}/schedules/...` hash
- * (parsed by `parseScheduleMainPaneRoute`), so it is deep-linkable and survives
- * reloads. Closing / cancelling / deleting navigates back to the bare
- * `#repos/{ws}/schedules` hash, which resolves to the chat surface with the
- * Scheduled slide active.
+ * Routing: the pane is driven purely by the `#repos/{ws}/schedules/...` hash (parsed by
+ * `parseScheduleMainPaneRoute`), so it is deep-linkable and survives reloads.
  */
 
 import { subscribeWorkspaceChanges } from '../../repos/workspaceChanges';
@@ -32,10 +26,9 @@ const DISCARD_CONFIRM = 'Discard changes? Your unsaved edits will be lost.';
 
 /**
  * Parsed schedule main-pane route:
- *  - `new`    → `#repos/{ws}/schedules/new`   (create form)
- *  - `detail` → `#repos/{ws}/schedules/{id}`  (read view / inline edit)
- * A bare `#repos/{ws}/schedules` (no id) yields `null` — there is no active
- * schedule in the main pane (the Scheduled slide is the landing surface).
+ *  - `new` → `#repos/{ws}/schedules/new` (create form)
+ *  - `detail` → `#repos/{ws}/schedules/{id}` (read view / inline edit) A bare `#repos/{ws}/schedules` (no id) yields
+ *    `null` — there is no active schedule in the main pane (the Scheduled slide is the landing surface).
  */
 export type ScheduleMainPaneRoute =
     | { kind: 'new' }
@@ -53,13 +46,11 @@ export function parseScheduleMainPaneRoute(hash: string, workspaceId: string): S
 }
 
 /**
- * True when `hash` addresses the schedules family for `workspaceId` — the bare
- * `#repos/{ws}/schedules` landing hash OR any `#repos/{ws}/schedules/...` deep
- * link (new / detail). Unlike `parseScheduleMainPaneRoute` (which returns null
- * for the bare hash, meaning "no active schedule in the main pane"), this covers
- * the whole family so the chat-list "Scheduled" slide can be forced active
- * whenever the schedules surface is the active route (AC-03 deep-link / AC-04
- * redirect target).
+ * True when `hash` addresses the schedules family for `workspaceId` — the bare `#repos/{ws}/schedules` landing hash
+ * OR any `#repos/{ws}/schedules/...` deep link (new / detail). Unlike `parseScheduleMainPaneRoute` (which returns
+ * null for the bare hash, meaning "no active schedule in the main pane"), this covers the whole family so the
+ * chat-list "Scheduled" slide can be forced active whenever the schedules surface is the active route (AC-03
+ * deep-link / AC-04 redirect target).
  */
 export function isSchedulesRoute(hash: string, workspaceId: string): boolean {
     const clean = hash.replace(/^#/, '').split('?')[0];
@@ -84,14 +75,12 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
     // Id of a schedule just created into the repo store — drives the
     // "commit to share" reminder shown once on its fresh detail view.
     const [commitReminderId, setCommitReminderId] = useState<string | null>(null);
-    // True while the open create/edit form has unsaved edits — gates the
-    // "Discard changes?" prompt on navigate-away (Close / Cancel / Esc, plus
-    // out-of-pane navigations intercepted via `hashchange` below).
+    // True while the open create/edit form has unsaved edits — gates the "Discard changes?" prompt on navigate-away
+    // (Close / Cancel / Esc, plus out-of-pane navigations intercepted via `hashchange` below).
     const [formDirty, setFormDirty] = useState(false);
-    // Mirror of `formDirty` for synchronous reads inside the `hashchange`
-    // interceptor. Kept fresh both by an effect (for keystroke-driven changes)
-    // and imperatively at every in-pane navigation, so a programmatic hash
-    // update never races the effect into a spurious prompt.
+    // Mirror of `formDirty` for synchronous reads inside the `hashchange` interceptor. Kept fresh both by an effect
+    // (for keystroke-driven changes) and imperatively at every in-pane navigation, so a programmatic hash update
+    // never races the effect into a spurious prompt.
     const formDirtyRef = useRef(false);
     useEffect(() => { formDirtyRef.current = formDirty; }, [formDirty]);
 
@@ -109,10 +98,9 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
 
     useEffect(() => { fetchSchedules(); }, [fetchSchedules]);
 
-    // Refresh the open detail's run history in place. Keeps the currently
-    // visible history on a transient failure (unlike the initial load, which
-    // resets when the selected schedule changes) so a live WS refresh never
-    // blanks the list. No-op when no schedule is selected (create / bare).
+    // Refresh the open detail's run history in place. Keeps the currently visible history on a transient failure
+    // (unlike the initial load, which resets when the selected schedule changes) so a live WS refresh never blanks
+    // the list.
     const fetchHistory = useCallback(async () => {
         if (!selectedId) return;
         try {
@@ -120,11 +108,9 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
         } catch { /* keep prior history */ }
     }, [selectedId, workspaceId, client]);
 
-    // Live-refresh the sidebar list AND the open detail's run history on
-    // schedule mutations (create / run start-finish / pause) broadcast over the
-    // WS. An open edit form keeps its own field state (ScheduleForm seeds
-    // from props once via useState initializers), so refreshing the list /
-    // history never clobbers unsaved edits.
+    // Live-refresh the sidebar list AND the open detail's run history on schedule mutations (create / run
+    // start-finish / pause) broadcast over the WS. An open edit form keeps its own field state (ScheduleForm seeds
+    // from props once via useState initializers), so refreshing the list / history never clobbers unsaved edits.
     useEffect(() => subscribeWorkspaceChanges(workspaceId, 'schedules', () => { fetchSchedules(); fetchHistory(); }),
         [workspaceId, fetchSchedules, fetchHistory]);
 
@@ -153,8 +139,7 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
         navigate(scheduleBase);
     }, [dispatch, navigate, scheduleBase]);
 
-    // Close control (header "← Schedules" / create Cancel): prompt before
-    // leaving a dirty form; silent when clean.
+    // Close control (header "← Schedules" / create Cancel): prompt before leaving a dirty form; silent when clean.
     const closeToSlide = useCallback(() => {
         if (formDirty && !confirm(DISCARD_CONFIRM)) return;
         doCloseToSlide();
@@ -209,14 +194,12 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
         return () => window.removeEventListener('keydown', onKey);
     }, [formOpen, route.kind, closeToSlide, cancelEdit]);
 
-    // Cross-route / browser-back dirty guard. Navigations that originate
-    // OUTSIDE this pane — clicking another schedule row, clicking a chat, or the
-    // browser Back button — all change `location.hash` and fire `hashchange`.
-    // While an open form is dirty and the hash moves away from the form's own
-    // hash, prompt to discard: on decline restore the form's hash so the edits
-    // survive; on accept clear the dirty flag and let the navigation proceed.
-    // In-pane controls (Close / Cancel / Esc / create-success / delete) clear
-    // `formDirtyRef` before they navigate, so this never double-prompts.
+    // Cross-route / browser-back dirty guard. Navigations that originate OUTSIDE this pane — clicking another
+    // schedule row, clicking a chat, or the browser Back button — all change `location.hash` and fire `hashchange`.
+    // While an open form is dirty and the hash moves away from the form's own hash, prompt to discard: on decline
+    // restore the form's hash so the edits survive; on accept clear the dirty flag and let the navigation proceed.
+    // In-pane controls (Close / Cancel / Esc / create-success / delete) clear `formDirtyRef` before they navigate, so
+    // this never double-prompts.
     useEffect(() => {
         if (!formOpen) return;
         const formHash = location.hash;

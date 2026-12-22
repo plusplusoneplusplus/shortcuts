@@ -45,7 +45,6 @@ function getCountForFilter(comments: UseCommentsReturn, name: CommentFilter): nu
 export function CommentsSidebar({ comments, selectedThreadId, onThreadSelect, onResolveWithAI }: CommentsSidebarProps) {
     return (
         <div className="flex flex-col h-full" data-testid="comments-sidebar">
-            {/* Header */}
             <div
                 data-testid="comments-header"
                 className="flex items-center justify-between px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]"

@@ -1,14 +1,8 @@
 /**
- * KustoView — interactive Kusto query surface (AC-04/AC-05).
+ * KustoView — interactive Kusto query surface.
  *
- * Renders a Kusto canvas: an editable KQL query, editable cluster/database
- * fields, a Run button that executes the query server-side (no AI turn) via
- * FileService `RunCanvas`, run status, and the result rows in the shared
- * InteractiveTable. Results are CSV-exportable from the stored rows.
- *
- * The full Kusto state rides in the canvas `content` string as JSON, so this
- * component parses it on load and re-parses each returned canvas after a run.
- * The chart view (AC-05) is added alongside the table view.
+ * The full Kusto state rides in the canvas `content` string as JSON, so this component parses it on load and
+ * re-parses each returned canvas after a run.
  */
 
 import { useCallback, useMemo, useState } from 'react';
@@ -33,17 +27,15 @@ export interface KustoViewProps {
     /** Compact layout for inline chat embeds (hides the editors by default). */
     compact?: boolean;
     /**
-     * Read-only historical view: renders the stored query + result table from a
-     * past revision with no Run, no Ask-AI, and no autosave. Used when viewing an
-     * older canvas revision so saved rows render through InteractiveTable instead
-     * of the markdown pipeline, and the historical snapshot is never mutated.
+     * Read-only historical view: renders the stored query + result table from a past revision with no Run, no Ask-AI,
+     * and no autosave. Used when viewing an older canvas revision so saved rows render through InteractiveTable
+     * instead of the markdown pipeline, and the historical snapshot is never mutated.
      */
     readOnly?: boolean;
     /**
-     * Embed compaction: render the cluster/database editors into `connectionSlot`
-     * (a node in the host's header) instead of the body, reclaiming the vertical
-     * space the labeled connection row would otherwise take. The editors stay
-     * owned by this component; only their mount point moves.
+     * Embed compaction: render the cluster/database editors into `connectionSlot` (a node in the host's header)
+     * instead of the body, reclaiming the vertical space the labeled connection row would otherwise take. The editors
+     * stay owned by this component; only their mount point moves.
      */
     connectionInHeader?: boolean;
     connectionSlot?: HTMLElement | null;
@@ -90,11 +82,10 @@ function formatTimestamp(iso: string): string {
 }
 
 /**
- * Build the follow-up message sent into the owning conversation for AC-06's
- * "Ask AI" loop. It embeds the Kusto canvas's current query text and the target
- * canvas id so the AI can improve the query and persist the result back to the
- * same Kusto canvas via the `kusto_query` tool. The current query is always
- * included so the AI reasons from the real starting point.
+ * Build the follow-up message sent into the owning conversation for AC-06's "Ask AI" loop. It embeds the Kusto
+ * canvas's current query text and the target canvas id so the AI can improve the query and persist the result back to
+ * the same Kusto canvas via the `kusto_query` tool. The current query is always included so the AI reasons from the
+ * real starting point.
  */
 export function buildKustoAskAiMessage(query: string, instruction: string, canvasId: string): string {
     const trimmedQuery = query.trim();
@@ -208,10 +199,9 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
     const [running, setRunning] = useState(false);
     const [runError, setRunError] = useState<string | null>(null);
 
-    // AC-06 Ask-AI loop: a small prompt row, opened from the editor toolbar,
-    // that sends a follow-up into the owning conversation (canvas.processId)
-    // with the current query + the user's instruction, so the AI improves the
-    // query via the kusto_query tool.
+    // AC-06 Ask-AI loop: a small prompt row, opened from the editor toolbar, that sends a follow-up into the owning
+    // conversation (canvas.processId) with the current query + the user's instruction, so the AI improves the query
+    // via the kusto_query tool.
     const [askOpen, setAskOpen] = useState(false);
     const [askInstruction, setAskInstruction] = useState('');
     const [asking, setAsking] = useState(false);
@@ -258,14 +248,12 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
     const { columns, rows, truncated, lastRun } = parsed;
     const numericColumns = useMemo(() => numericColumnNames(columns, rows), [columns, rows]);
 
-    // Persist a chart-config change back into the canvas content JSON, keeping
-    // the current columns/rows/query. Updates local state immediately for
-    // responsiveness; the returned canvas re-seeds via onCanvasSaved.
+    // Persist a chart-config change back into the canvas content JSON, keeping the current columns/rows/query.
+    // Updates local state immediately for responsiveness; the returned canvas re-seeds via onCanvasSaved.
     const persistChartConfig = useCallback(
         async (next: KustoChartConfig | undefined) => {
             setChartConfig(next);
-            // Historical views must not mutate the stored snapshot — keep the
-            // chart toggle local only.
+            // Historical views must not mutate the stored snapshot — keep the chart toggle local only.
             if (readOnly) return;
             const state: KustoCanvasState = { ...parsed };
             if (next) state.chartConfig = next;
@@ -499,9 +487,8 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
                 )}
             </div>
 
-            {/* Results card — table or chart. The table view owns its own
-                vertical scroll (so its header can stick), so its wrapper must
-                not scroll; chart and empty states keep a scrolling body. */}
+            {/* Results card — table or chart. The table view owns its own vertical scroll (so its header can stick),
+                so its wrapper must not scroll; chart and empty states keep a scrolling body. */}
             <div className={`flex-1 min-h-0 flex flex-col ${compact ? 'px-2 pb-2' : 'px-3 pb-3'}`}>
                 <div className={`${CARD_CLASS} flex-1 min-h-0 flex flex-col`}>
                     <div className={`shrink-0 flex items-center gap-2 pl-3 pr-1.5 py-1 border-b ${BORDER}`}>

@@ -1,6 +1,4 @@
-/**
- * AskUserInline — renders one batched interactive ask_user form from the AI.
- */
+/** AskUserInline — renders one batched interactive ask_user form from the AI. */
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Code, ConnectError } from '@connectrpc/connect';
@@ -30,7 +28,7 @@ export interface AskUserInlineProps {
     processId: string;
     /** `dismissed`: closed with Dismiss rather than answered. */
     onAnswered: (dismissed?: boolean) => void;
-    /** Owning workspace, so the ask_user reply routes to the chat's clone (AC-07). */
+    /** Owning workspace, so the ask_user reply routes to the chat's clone. */
     workspaceId?: string;
 }
 
@@ -46,10 +44,8 @@ interface QuestionState {
 const CUSTOM_OPTION_VALUE = '__ask_user_custom__';
 
 /**
- * Compact option rows: the label and its description flow as inline text in one
- * shrinkable column next to the radio/checkbox. Nothing is truncated - long
- * options wrap onto as many lines as they need while staying inside the card's
- * border. The radio sits on the first line.
+ * Compact option rows: the label and its description flow as inline text in one shrinkable column next to the
+ * radio/checkbox.
  */
 const OPTION_ROW_CLASS = 'flex w-full min-w-0 items-start gap-2 cursor-pointer group rounded px-1.5 py-[3px] hover:bg-black/[0.03] dark:hover:bg-white/5';
 const OPTION_ROW_SELECTED_CLASS = 'bg-[#5b4bdb]/10';
@@ -297,11 +293,10 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                     <span className="text-[#848484] shrink-0">{questionIndex + 1}.</span>
                                     <div className="min-w-0 flex-1">
                                         {question.approval ? (
-                                            // The payload's question text repeats the command so a
-                                            // client that ignores `approval` still shows it. Here the
-                                            // card owns the command, so only the headline is kept —
-                                            // as plain text, since a command must never be parsed as
-                                            // markdown.
+                                            // The payload's question text repeats the command so a client that
+                                            // ignores `approval` still shows it. Here the card owns the command, so
+                                            // only the headline is kept — as plain text, since a command must never
+                                            // be parsed as markdown.
                                             <p className="text-[13px] leading-5" data-testid="ask-user-approval-headline">
                                                 {question.question.split('\n')[0]}
                                             </p>
@@ -316,11 +311,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                         {question.approval?.kind === 'llm-tool' && <LlmToolApprovalCard approval={question.approval} />}
                                     </div>
                                 </div>
-                                {/*
-                                  * An approval prompt answers only through its three options.
-                                  * Skip and "need context" both resolve to deny on the server, so
-                                  * offering them here would just be a slower way to say no.
-                                  */}
+                                {/* An approval prompt answers only through its three options. */}
                                 {!question.approval && (
                                     <label className="shrink-0">
                                         <span className="sr-only">Response type for question {questionIndex + 1}</span>
@@ -396,12 +387,9 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                             </span>
                                         </label>
                                     ))}
-                                    {/*
-                                      * No free-text answer on an approval prompt: anything that is
-                                      * not one of the three option values is a deny on the server,
-                                      * so a text box would only invite an answer that silently
-                                      * blocks the command.
-                                      */}
+                                    {/* No free-text answer on an approval prompt: anything that is not one of the
+                                        three option values is a deny on the server, so a text box would only invite an
+                                        answer that silently blocks the command. */}
                                     {!question.approval && (
                                         <label className={optionRowClass(isCustomSelected)}>
                                             <input

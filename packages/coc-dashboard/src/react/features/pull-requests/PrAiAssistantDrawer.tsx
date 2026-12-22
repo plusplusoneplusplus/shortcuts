@@ -1,9 +1,7 @@
 /**
  * Slide-over chrome around `PullRequestChatPanel`.
  *
- * The drawer slides in from the right and renders the same chat-binding
- * surface used by commit chat. Visual chrome (backdrop, animation, close
- * button) is owned here; chat state lives entirely in the embedded panel.
+ * Visual chrome (backdrop, animation, close button) is owned here; chat state lives entirely in the embedded panel.
  */
 
 import { cn } from '../../ui';

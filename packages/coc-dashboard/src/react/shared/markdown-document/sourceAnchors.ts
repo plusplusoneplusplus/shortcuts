@@ -1,17 +1,11 @@
 /**
- * Map between rendered Markdown (from `shared/markdown/renderMarkdown.ts`) and
- * the source text it came from, for inline review comments.
+ * Map between rendered Markdown (from `shared/markdown/renderMarkdown.ts`) and the source text it came from, for
+ * inline review comments.
  *
- * The renderer stamps each top-level block with `data-line-start` /
- * `data-line-end`, and code blocks number their lines (`.code-line[data-line]`).
- * Inside a block that spans several source lines, the line and column of a
- * point are recovered by matching the rendered text around it against the
- * source lines (letters and digits only, so Markdown markers do not matter).
+ * Inside a block that spans several source lines, the line and column of a point are recovered by matching the
+ * rendered text around it against the source lines (letters and digits only, so Markdown markers do not matter).
  *
- * Comment highlights are applied to the DOM after render: the comment's
- * `selectedText` is searched in the blocks covering its lines and wrapped in
- * `span.commented-text[data-comment-id]`. When the text is gone (the document
- * changed), the first covering block is marked `commented-block` instead so the
+ * When the text is gone (the document changed), the first covering block is marked `commented-block` instead so the
  * comment stays visible and clickable.
  */
 
@@ -281,10 +275,9 @@ export function applyCommentMarks(root: HTMLElement, source: string, marks: Comm
 }
 
 /**
- * Highlight comments by the text they quote alone, for rendered documents
- * without source line stamps (artifact previews): the first match of each
- * quote in `root` is wrapped like {@link applyCommentMarks}. Quotes not found
- * (or empty: whole-document comments) mark nothing. Returns the cleanup.
+ * Highlight comments by the text they quote alone, for rendered documents without source line stamps (artifact
+ * previews): the first match of each quote in `root` is wrapped like {@link applyCommentMarks}. Quotes not found (or
+ * empty: whole-document comments) mark nothing.
  */
 export function markQuotedText(root: HTMLElement, marks: Array<Pick<CommentMark, 'id' | 'status'> & { selectedText: string }>): () => void {
     const added: HTMLElement[] = [];

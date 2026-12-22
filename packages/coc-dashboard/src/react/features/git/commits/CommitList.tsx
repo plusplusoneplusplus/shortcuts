@@ -1,20 +1,4 @@
-/**
- * CommitList — single-select list of git commits for the left panel.
- *
- * Each row shows a selection indicator, short hash, subject, relative time,
- * and author. Clicking a row selects it (expanding the file list inline) and
- * notifies the parent via onSelect. Hovering a row shows a tooltip with full
- * commit metadata after a 1000ms delay. Supports keyboard navigation with
- * ↑/↓ and Enter.
- *
- * This module is the interaction kernel: it owns the prop contract and wires
- * four focused pieces together. Selection transitions live in
- * `commitListSelection`, inline file expansion in `useCommitListExpansion`,
- * pointer/timer affordances in `useCommitListGestures`, and the two drag
- * systems in `useCommitListDragController`. Presentation lives in `CommitRow`,
- * `CommitRowBadges`, `CommitGroupSeparator`, `CommitExpandedFiles`, and
- * `CommitMobileSelectionBar`.
- */
+/** CommitList — single-select list of git commits for the left panel. */
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { CommitTooltip } from './CommitTooltip';
@@ -364,7 +348,6 @@ export function CommitList({ title, commits, selectedHash, selectedHashes, onMul
                     )}
                 </>
             )}
-            {/* Hover tooltip */}
             {hoveredCommit && tooltipAnchorRect && (() => {
                 const hovFixupEntry = fixupGroups.fixupEntries.get(hoveredCommit.hash);
                 const hovTargetGroup = fixupGroups.targetGroups.get(hoveredCommit.hash);

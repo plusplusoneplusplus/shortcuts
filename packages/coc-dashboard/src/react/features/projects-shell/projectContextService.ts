@@ -1,7 +1,6 @@
 /**
- * Client for a project's context (ProjectService context RPCs): the folders and
- * repos every chat in the project works in, and the repo pickers' listings from
- * the accounts connected on the project's server.
+ * Client for a project's context (ProjectService context RPCs): the folders and repos every chat in the project works
+ * in, and the repo pickers' listings from the accounts connected on the project's server.
  */
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import {

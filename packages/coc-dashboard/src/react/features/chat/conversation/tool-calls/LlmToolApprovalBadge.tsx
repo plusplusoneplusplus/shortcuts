@@ -1,7 +1,6 @@
 /**
- * Badge on a tool-call row saying how an approval-gated CoC LLM tool call was
- * settled. Rows for tools the repo does not gate carry no outcome and render
- * nothing.
+ * Badge on a tool-call row saying how an approval-gated CoC LLM tool call was settled. Rows for tools the repo does
+ * not gate carry no outcome and render nothing.
  */
 
 import type { ToolCallApprovalOutcome } from '../../../../types/dashboard';

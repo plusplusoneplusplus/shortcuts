@@ -1,11 +1,4 @@
-/**
- * ProviderEffortTiersSection — admin editor for per-provider effort tier mappings.
- *
- * Shows four rows (Very Low / Low / Medium / High), each with a Model dropdown and a
- * dependent Reasoning Effort dropdown. Standard dirty/save/cancel card semantics.
- *
- * Uses the admin-redesign `.aip-*` and `.ar-*` class system. No Tailwind.
- */
+/** ProviderEffortTiersSection — admin editor for per-provider effort tier mappings. */
 import { readEffortTierSettingsTarget } from '../../admin/openConfiguration';
 import React, { useMemo, useEffect, useRef } from 'react';
 import { TIER_KEYS, useProviderEffortTiers, type EffortTierKey } from '../../hooks/useProviderEffortTiers';

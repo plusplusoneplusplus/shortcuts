@@ -25,10 +25,8 @@ export async function listWorkspacesWithPlanCounts(): Promise<{ workspaces: Work
 /**
  * Register a workspace in a CoC server's registry.
  *
- * `baseUrl` omitted → the page-origin server, exactly as before. Pass an online
- * remote server's `effectiveUrl` to register on THAT box instead: the remote
- * resolves `rootPath` against its own filesystem and computes the workspace id
- * itself, so ids stay server-authoritative.
+ * Pass an online remote server's `effectiveUrl` to register on THAT box instead: the remote resolves `rootPath`
+ * against its own filesystem and computes the workspace id itself, so ids stay server-authoritative.
  */
 export async function registerWorkspace(request: RegisterWorkspaceRequest, baseUrl?: string): Promise<WorkspaceInfo> {
     const { repo } = await repoClient(getCocClientFor(baseUrl)).createRepo({
@@ -53,29 +51,21 @@ export async function updateWorkspace(workspaceId: string, updates: WorkspaceUpd
 /**
  * Unregister a workspace from the CoC server that owns it.
  *
- * A remote (agent-hosted) workspace lives on another CoC server, so the DELETE
- * has to go to that server's `<baseUrl>/api/workspaces/<id>` — the clone registry
- * resolves it. A local workspace is absent from the registry and falls through to
- * the default page-origin client, unchanged.
+ * A remote (agent-hosted) workspace lives on another CoC server, so the DELETE has to go to that server's
+ * `<baseUrl>/api/workspaces/<id>` — the clone registry resolves it. A local workspace is absent from the registry and
+ * falls through to the default page-origin client, unchanged.
  */
 export function removeWorkspace(workspaceId: string): Promise<void> {
     return repoClient(getCocClientForWorkspace(workspaceId)).deleteRepo({ id: workspaceId }).then(() => undefined);
 }
 
-/**
- * Scan a directory's direct children for git repos. `path` and the results are
- * resolved on whichever server `baseUrl` points at (page origin when omitted).
- */
+/** Scan a directory's direct children for git repos. */
 export async function discoverWorkspaces(path: string, baseUrl?: string): Promise<DiscoverWorkspacesResponse> {
     const { repos } = await repoClient(getCocClientFor(baseUrl)).listRepos({ discoverPath: path });
     return { repos: repos.map(r => ({ path: r.rootPath, name: r.name })) };
 }
 
-/**
- * List a directory's subfolders. Like {@link discoverWorkspaces}, `path` is
- * interpreted by the target server, so `~` expands to the REMOTE box's home
- * when a remote `baseUrl` is given.
- */
+/** List a directory's subfolders. */
 export async function browseWorkspaceFolders(path: string, baseUrl?: string): Promise<BrowseWorkspaceFoldersResponse> {
     const res = await serverFiles(getCocClientFor(baseUrl)).listFolders(path);
     return {
@@ -99,9 +89,8 @@ export interface CloneRepositoryResponse {
 }
 
 /**
- * Clone a repository. Like {@link browseWorkspaceFolders}, `parentDir` is
- * interpreted by the target server, so a remote `baseUrl` runs `git clone` on
- * the REMOTE box's filesystem with that box's git credentials.
+ * Clone a repository. Like {@link browseWorkspaceFolders}, `parentDir` is interpreted by the target server, so a
+ * remote `baseUrl` runs `git clone` on the REMOTE box's filesystem with that box's git credentials.
  */
 export async function cloneRepository(
     request: CloneRepositoryRequest,
@@ -186,10 +175,9 @@ const PROCESS_INDEX_ACTIVE_LIMIT = 1000;
 /**
  * Seed for the global process index: the newest chats plus every active one.
  *
- * Page load used to read 5,000 summaries (4.8 MB, 2-9 s on a large remote
- * database) though its readers only need recent and live chats: title and
- * preview merges, awaiting-input and compacting indicators. Older chats join
- * the index through `process-updated` events when they change.
+ * Page load used to read 5,000 summaries (4.8 MB, 2-9 s on a large remote database) though its readers only need
+ * recent and live chats: title and preview merges, awaiting-input and compacting indicators. Older chats join the
+ * index through `process-updated` events when they change.
  */
 export async function listProcessSummaries(): Promise<ProcessSummariesResponse> {
     const reads = chatReads(getSpaCocClient());

@@ -1,11 +1,9 @@
 /**
  * Admin → Voice: one-click whisper.cpp model downloads and the model picker.
  *
- * Each model row shows its size and state. "Download" starts the download on
- * the server (it keeps going if this page closes) and a progress bar fills in
- * while it runs. Once a model is on disk, "Use" makes it the dictation model.
- * The first model downloaded while the selected one is missing is selected
- * automatically, so setup is a single click.
+ * "Download" starts the download on the server (it keeps going if this page closes) and a progress bar fills in while
+ * it runs. The first model downloaded while the selected one is missing is selected automatically, so setup is a
+ * single click.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Code, ConnectError } from '@connectrpc/connect';

@@ -7,18 +7,14 @@ export interface RepoGroupContextDisclosureProps {
 }
 
 /**
- * Collapsible "Repo group context" disclosure hung under a user turn in a
- * repo-group chat.
+ * Collapsible "Repo group context" disclosure hung under a user turn in a repo-group chat.
  *
- * The block is appended to the outgoing prompt rather than the message the user
- * typed, so without this the injected member list is invisible in the
- * transcript. It renders exactly what was sent — tags included, stale members
- * already dropped — as preformatted text rather than markdown, so paths are not
- * reflowed or mangled.
+ * The block is appended to the outgoing prompt rather than the message the user typed, so without this the injected
+ * member list is invisible in the transcript. It renders exactly what was sent — tags included, stale members already
+ * dropped — as preformatted text rather than markdown, so paths are not reflowed or mangled.
  *
- * Collapsed by default; the open/closed state is local and does not persist
- * across reloads. Callers must only render this when a turn carries a context —
- * a turn without one shows no toggle at all.
+ * Collapsed by default; the open/closed state is local and does not persist across reloads. Callers must only render
+ * this when a turn carries a context — a turn without one shows no toggle at all.
  */
 export function RepoGroupContextDisclosure({ context }: RepoGroupContextDisclosureProps) {
     const [expanded, setExpanded] = useState(false);

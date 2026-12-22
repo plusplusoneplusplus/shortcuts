@@ -1,7 +1,6 @@
 /**
- * useWordHint — client-only ghost text that finishes the English or software
- * word being typed. The dictionary is lazy-loaded the first time the hook is
- * enabled and kept at module level. `dismiss()` hides the hint until the text changes.
+ * useWordHint — client-only ghost text that finishes the English or software word being typed. `dismiss()` hides the
+ * hint until the text changes.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';

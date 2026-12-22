@@ -1,47 +1,35 @@
 /**
- * chat-folder-drag — the drag payloads, drop-target arithmetic and auto-scroll
- * maths behind filing chats by drag (AC-07).
+ * chat-folder-drag — the drag payloads, drop-target arithmetic and auto-scroll maths behind filing chats by drag.
  *
- * Chat rows are *already* draggable: they emit a session-context payload so a
- * chat can be dropped into a composer. Folder filing deliberately reuses that
- * same gesture rather than inventing a second one — the drag writes a second
- * custom MIME alongside the session-context one, and the drop target decides
- * what the gesture meant. Composers keep reading the session-context MIME and
- * are untouched; folder targets read `CHAT_FOLDER_MOVE_MIME` and nothing else.
- *
- * Everything here is pure: no React, no DOM lookups, no network. The two
- * modules that consume it are `useChatFolderDragDrop` (state machine) and
- * `useChatListDragAutoScroll` (the edge-scroll timer).
+ * Chat rows are *already* draggable: they emit a session-context payload so a chat can be dropped into a composer.
+ * Folder filing deliberately reuses that same gesture rather than inventing a second one — the drag writes a second
+ * custom MIME alongside the session-context one, and the drop target decides what the gesture meant.
  */
 
 import type { ChatFolder } from '@plusplusoneplusplus/coc-shared/coc';
 import { sortChatFolders } from './chat-folder-tree';
 
 /**
- * Read ONLY by folder drop targets. A composer, the "+ New chat" button and the
- * queue's reorder handler all ignore it, so one gesture can mean two things
- * without either target having to know about the other.
+ * Read ONLY by folder drop targets. A composer, the "+ New chat" button and the queue's reorder handler all ignore
+ * it, so one gesture can mean two things without either target having to know about the other.
  */
 export const CHAT_FOLDER_MOVE_MIME = 'application/vnd.coc.chat-folder-move+json';
 export const CHAT_FOLDER_MOVE_DRAG_KIND = 'coc.chat-folder-move';
 
 /**
- * A *folder row* being dragged to reorder the folder list. A distinct MIME from
- * the move payload because the two gestures accept different targets: a folder
- * may be dropped between folders, never onto a chat row.
+ * A *folder row* being dragged to reorder the folder list. A distinct MIME from the move payload because the two
+ * gestures accept different targets: a folder may be dropped between folders, never onto a chat row.
  */
 export const CHAT_FOLDER_REORDER_MIME = 'application/vnd.coc.chat-folder-reorder+json';
 export const CHAT_FOLDER_REORDER_DRAG_KIND = 'coc.chat-folder-reorder';
 
 /**
- * The whole chat *group* being dragged — a ralph session or a spawned tree
- * (AC-04). Present only for a group row's drag; a
+ * The whole chat *group* being dragged — a ralph session or a spawned tree. Present only for a group row's drag; a
  * chat row never writes one.
  *
- * `type` is left as a plain string here rather than the client's
- * `ProcessGroupFolderType` union so this module stays free of contract
- * imports; the value round-trips through JSON and is validated server-side,
- * which is the only place an unknown type can do harm (it 400s).
+ * `type` is left as a plain string here rather than the client's `ProcessGroupFolderType` union so this module stays
+ * free of contract imports; the value round-trips through JSON and is validated server-side, which is the only place
+ * an unknown type can do harm (it 400s).
  */
 export interface ChatFolderMoveDragGroupRef {
     type: string;
@@ -56,11 +44,9 @@ export interface ChatFolderMoveDragPayload {
     /** The whole selection when the drag started inside one, else a single id. */
     processIds: string[];
     /**
-     * Set when a group ROW was dragged. The drop then files the group with one
-     * write against its key instead of a batch over `processIds`, so children
-     * enqueued later inherit the folder (AC-04/AC-05). `processIds` still
-     * carries the group's current members — they are what the drop-time
-     * highlight and the no-op check read — but they are never written.
+     * Set when a group ROW was dragged. The drop then files the group with one write against its key instead of a
+     * batch over `processIds`, so children enqueued later inherit the folder. `processIds` still carries the group's
+     * current members — they are what the drop-time highlight and the no-op check read — but they are never written.
      */
     group?: ChatFolderMoveDragGroupRef;
 }
@@ -87,9 +73,7 @@ function typeList(dataTransfer: Pick<ChatFolderDataTransfer, 'types'> | null | u
     return Array.from(types as Iterable<string>);
 }
 
-// ────────────────────────────────────────────────────────────────────────────
-// Move payload (a chat row dragged onto a folder)
-// ────────────────────────────────────────────────────────────────────────────
+// ── Move payload (a chat row dragged onto a folder) ──
 
 function normalizeGroupRef(group: ChatFolderMoveDragGroupRef | null | undefined): ChatFolderMoveDragGroupRef | null {
     const type = typeof group?.type === 'string' ? group.type.trim() : '';
@@ -112,8 +96,7 @@ export function createChatFolderMoveDragPayload(
         if (trimmed.length > 0 && !ids.includes(trimmed)) {ids.push(trimmed);}
     }
     const safeGroup = normalizeGroupRef(group);
-    // A group row is draggable even before its first child exists, so an empty
-    // id list is only fatal for a chat drag.
+    // A group row is draggable even before its first child exists, so an empty id list is only fatal for a chat drag.
     if (ids.length === 0 && !safeGroup) {return null;}
     return {
         kind: CHAT_FOLDER_MOVE_DRAG_KIND,
@@ -127,12 +110,10 @@ export function createChatFolderMoveDragPayload(
 /**
  * Add the folder-move flavour to a drag that may already carry session context.
  *
- * `effectAllowed` is widened to `'copyMove'` because the same gesture can end
- * as a copy (attach to a composer) or a move (file into a folder) — each drop
- * target then sets its own `dropEffect`, so the cursor tells the truth.
- * `text/plain` is deliberately NOT written here: the session-context writer
- * already owns that flavour and overwriting it would change what a drop into a
- * plain text field pastes.
+ * `effectAllowed` is widened to `'copyMove'` because the same gesture can end as a copy (attach to a composer) or a
+ * move (file into a folder) — each drop target then sets its own `dropEffect`, so the cursor tells the truth.
+ * `text/plain` is deliberately NOT written here: the session-context writer already owns that flavour and overwriting
+ * it would change what a drop into a plain text field pastes.
  */
 export function writeChatFolderMoveDragData(
     dataTransfer: ChatFolderDataTransfer,
@@ -155,9 +136,7 @@ export function readChatFolderMoveDragPayload(
     return parseMovePayload(safeGetData(dataTransfer, CHAT_FOLDER_MOVE_MIME));
 }
 
-// ────────────────────────────────────────────────────────────────────────────
-// Reorder payload (a folder row dragged between folders)
-// ────────────────────────────────────────────────────────────────────────────
+// ── Reorder payload (a folder row dragged between folders) ──
 
 export function createChatFolderReorderDragPayload(
     workspaceId: string | null | undefined,
@@ -231,9 +210,7 @@ function parseReorderPayload(raw: string): ChatFolderReorderDragPayload | null {
     return createChatFolderReorderDragPayload(parsed.workspaceId, parsed.folderId);
 }
 
-// ────────────────────────────────────────────────────────────────────────────
-// Drop-target arithmetic
-// ────────────────────────────────────────────────────────────────────────────
+// ── Drop-target arithmetic ──
 
 /**
  * What a folder row is currently offering the pointer.
@@ -255,11 +232,9 @@ export interface ResolveFolderDropTargetInput {
     folderId: string;
     zone: ChatFolderDropZone;
     /**
-     * Whether the drag advertises each folder MIME. Deliberately booleans, not
-     * payloads: `dataTransfer.getData()` is blocked during `dragover` in every
-     * browser (only `types` is readable), so highlighting decisions can only
-     * ever be made from the MIME list. The payload itself is validated on
-     * `drop`, where reading it is allowed.
+     * Whether the drag advertises each folder MIME. Deliberately booleans, not payloads: `dataTransfer.getData()` is
+     * blocked during `dragover` in every browser (only `types` is readable), so highlighting decisions can only ever
+     * be made from the MIME list.
      */
     hasMove: boolean;
     hasReorder: boolean;
@@ -273,16 +248,15 @@ export interface ResolveFolderDropTargetInput {
 }
 
 /**
- * Decide what a drop at this position would do, or `null` for "not a target"
- * (in which case the caller must NOT call `preventDefault`, so the browser
- * never fires a `drop` here and the drag stays available to its real target).
+ * Decide what a drop at this position would do, or `null` for "not a target" (in which case the caller must NOT call
+ * `preventDefault`, so the browser never fires a `drop` here and the drag stays available to its real target).
  *
  * The rules, straight from the AC:
  *  - a chat move is accepted on a folder row and anywhere in its expanded body;
- *  - a folder reorder is accepted only between folder *rows*, never in a body
- *    (that would read as nesting, which is v2) and never onto itself;
- *  - a drag carrying neither folder MIME — a queue reorder, an OS file, a text
- *    selection — is not a folder target at all.
+ *  - a folder reorder is accepted only between folder *rows*, never in a body (that would read as nesting, which is
+ *    v2) and never onto itself;
+ *  - a drag carrying neither folder MIME — a queue reorder, an OS file, a text selection — is not a folder target at
+ *    all.
  */
 export function resolveFolderDropTarget(input: ResolveFolderDropTargetInput): ChatFolderDropTarget | null {
     const { folderId, zone, hasMove, hasReorder } = input;
@@ -313,13 +287,11 @@ function splitAboveBelow(clientY: number | undefined, rect: { top: number; heigh
 }
 
 /**
- * The ids a folder-move drop should actually write, dropping the rows already
- * filed in the target. Dropping a chat onto the folder it is already in must
- * issue no request at all.
+ * The ids a folder-move drop should actually write, dropping the rows already filed in the target. Dropping a chat
+ * onto the folder it is already in must issue no request at all.
  *
- * A group payload yields NO ids: a group is filed against its own key and must
- * never fan out into per-child writes (AC-01). Callers that can act on a group
- * should use {@link resolveFolderDropMove} instead.
+ * A group payload yields NO ids: a group is filed against its own key and must never fan out into per-child writes.
+ * Callers that can act on a group should use {@link resolveFolderDropMove} instead.
  */
 export function resolveFolderDropMoveIds(
     payload: ChatFolderMoveDragPayload,
@@ -336,9 +308,8 @@ export type ChatFolderDropMove =
     | { kind: 'chats'; processIds: string[] };
 
 /**
- * Resolve a dropped move payload into the single write it should perform, or
- * `null` when the drop is a no-op (everything dragged already lives in the
- * target folder).
+ * Resolve a dropped move payload into the single write it should perform, or `null` when the drop is a no-op
+ * (everything dragged already lives in the target folder).
  */
 export function resolveFolderDropMove(
     payload: ChatFolderMoveDragPayload,
@@ -357,9 +328,8 @@ export function resolveFolderDropMove(
 }
 
 /**
- * Reorder the folder list, returning a fresh list with contiguous `sortIndex`
- * values, or `null` when the drop would not change the order (which must issue
- * no requests).
+ * Reorder the folder list, returning a fresh list with contiguous `sortIndex` values, or `null` when the drop would
+ * not change the order (which must issue no requests).
  */
 export function reorderChatFolders(
     folders: readonly ChatFolder[],
@@ -383,10 +353,7 @@ export function reorderChatFolders(
     return ordered.map((folder, index) => ({ ...folder, sortIndex: index }));
 }
 
-/**
- * The folders whose `sortIndex` actually changed, so a reorder PATCHes two rows
- * instead of the whole list.
- */
+/** The folders whose `sortIndex` actually changed, so a reorder PATCHes two rows instead of the whole list. */
 export function diffFolderSortIndexes(
     before: readonly ChatFolder[],
     after: readonly ChatFolder[],
@@ -400,9 +367,7 @@ export function diffFolderSortIndexes(
     return changed;
 }
 
-// ────────────────────────────────────────────────────────────────────────────
-// Auto-scroll
-// ────────────────────────────────────────────────────────────────────────────
+// ── Auto-scroll ──
 
 /** How close to an edge (px) the pointer must get before the list scrolls. */
 export const CHAT_LIST_AUTO_SCROLL_EDGE_PX = 48;
@@ -417,13 +382,8 @@ export interface AutoScrollOptions {
 }
 
 /**
- * Pixels to scroll this tick: negative near the top edge, positive near the
- * bottom, `0` everywhere else (including outside the box entirely, so a drag
- * that leaves the window stops scrolling rather than running away).
- *
- * The step ramps linearly with how deep into the edge band the pointer is, so
- * hovering the very edge scrolls fast and the band's inner boundary is a
- * no-op — no discontinuity when the timer starts.
+ * Pixels to scroll this tick: negative near the top edge, positive near the bottom, `0` everywhere else (including
+ * outside the box entirely, so a drag that leaves the window stops scrolling rather than running away).
  */
 export function computeDragAutoScrollDelta(
     clientY: number,

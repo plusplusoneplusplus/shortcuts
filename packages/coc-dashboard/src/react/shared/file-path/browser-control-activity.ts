@@ -19,10 +19,9 @@ const notify = () => listeners.forEach(listener => listener());
 const followedServers = new Set<string>();
 
 /**
- * Follow the chats of a server (once per server, for the page's lifetime) so a
- * finished turn ends its activity even with no chat or badge mounted. Activities
- * follow their own server; the page follows its own from the start (App), so a
- * turn that finishes before its first delayed command is known too.
+ * Follow the chats of a server (once per server, for the page's lifetime) so a finished turn ends its activity even
+ * with no chat or badge mounted. Activities follow their own server; the page follows its own from the start (App),
+ * so a turn that finishes before its first delayed command is known too.
  */
 export function followBrowserControlChats(sourceBaseUrl?: string): void {
     const server = sourceBaseUrl ?? '';

@@ -1,7 +1,6 @@
 /**
- * ReposContext — shared repository state for TopBar (tab strip) and ReposView.
- * Moves repo fetching, WebSocket subscriptions, and unseen count computation
- * out of ReposView so they are available to the full app shell.
+ * ReposContext — shared repository state for TopBar (tab strip) and ReposView. Moves repo fetching, WebSocket
+ * subscriptions, and unseen count computation out of ReposView so they are available to the full app shell.
  */
 
 import {
@@ -82,10 +81,9 @@ export interface ReposContextValue {
     /** Non-fatal remote aggregation failures from the latest repository refresh. */
     remoteWarnings?: string[];
     /**
-     * Repo-group virtual workspaces contributed by remote CoC servers, tagged with
-     * their server marker. Kept separate from `repos` because a group is a picker
-     * entry, not a repository card; the workspace picker merges these with the
-     * local groups from `AppContext.workspaces`. (AC-02)
+     * Repo-group virtual workspaces contributed by remote CoC servers, tagged with their server marker. Kept separate
+     * from `repos` because a group is a picker entry, not a repository card; the workspace picker merges these with
+     * the local groups from `AppContext.workspaces`.
      */
     remoteGroupWorkspaces: RemoteWorkspaceInfo[];
     /** Online remote servers whose list failed to load (their sections show the error and a Retry). */
@@ -104,11 +102,9 @@ export interface ReposContextValue {
 const ReposContext = createContext<ReposContextValue | null>(null);
 
 /**
- * Build RepoData entries for aggregated remote workspaces. git-info comes from
- * the per-server data already fetched by the aggregator (online sources);
- * offline (cached) sources have none, so those rows fall back to the
- * workspace's own isGitRepo flag. Remote
- * rows are never re-sent to the local git-info batch.
+ * Build RepoData entries for aggregated remote workspaces. git-info comes from the per-server data already fetched by
+ * the aggregator (online sources); offline (cached) sources have none, so those rows fall back to the workspace's own
+ * isGitRepo flag. Remote rows are never re-sent to the local git-info batch.
  */
 function buildRemoteRepoData(aggregate: AggregatedRemoteWorkspaces): RepoData[] {
     return aggregate.workspaces.map((ws): RepoData => {
@@ -355,8 +351,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
         const hadLoaded = loadedOnceRef.current;
         const selectionAtStart = selectedRepoIdRef.current;
         try {
-            // Fetch local workspaces, process summaries, and remote-server
-            // workspaces in parallel.
+            // Fetch local workspaces, process summaries, and remote-server workspaces in parallel.
             const [workspaceRows, processRes, remoteAggregate] = await Promise.all([
                 listWorkspacesWithPlanCounts(),
                 listProcessSummaries().catch(() => null),
@@ -445,10 +440,9 @@ export function ReposProvider({ children }: { children: ReactNode }) {
 
             void afterOpenChat(() => refreshBadges(combined));
 
-            // Clear selection if repo was removed.
-            // Check against the full workspaces list (not enriched) so virtual
-            // workspaces like My Work / My Life don't get deselected on refresh.
-            // Remote workspaces are included so a selected remote clone survives a refresh.
+            // Clear selection if repo was removed. Check against the full workspaces list (not enriched) so virtual
+            // workspaces like My Work / My Life don't get deselected on refresh. Remote workspaces are included so a
+            // selected remote clone survives a refresh.
             let selectedId = selectedRepoIdRef.current;
             // This snapshot cannot validate a selection made after its read began.
             const selectionChanged = hadLoaded && selectedId !== selectionAtStart;
@@ -473,15 +467,12 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                 dispatch({ type: 'SET_SELECTED_REPO', id: null });
             }
 
-            // Restore a persisted REMOTE-clone selection across reload (AC-08).
-            // The remote workspace only appears after aggregation resolves, so we
-            // re-apply the selection here, matching the persisted stable
-            // { serverId, workspaceId } pair against the freshly-aggregated remote
-            // workspaces. Resolution is via serverId (not baseUrl), so a clone whose
-            // devtunnel port/baseUrl changed still resolves. We never hijack an
-            // unrelated active selection: restore only when nothing is selected (or
-            // the missing selection was just cleared above) or the current selection
-            // already equals the resolved id. Local selection is untouched — the
+            // Restore a persisted REMOTE-clone selection across reload. The remote workspace only appears after
+            // aggregation resolves, so we re-apply the selection here, matching the persisted stable { serverId,
+            // workspaceId } pair against the freshly-aggregated remote workspaces. Resolution is via serverId (not
+            // baseUrl), so a clone whose devtunnel port/baseUrl changed still resolves. We never hijack an unrelated
+            // active selection: restore only when nothing is selected (or the missing selection was just cleared
+            // above) or the current selection already equals the resolved id. Local selection is untouched — the
             // persisted pair only ever covers remote clones.
             const resolvedRemoteId = resolvePersistedRemoteSelection(
                 loadPersistedRemoteSelection(),
@@ -496,15 +487,12 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                 }
             }
 
-            // Seed the remembered workspace for display + switch-back (AC-03).
-            // When a reload lands on a virtual scope (My Work / My Life) the active
-            // selection is virtual, so `lastWorkspaceRepoId` would be empty and the
-            // scope switcher would fall back to "Select repository". Resolve whichever
-            // last-active workspace was persisted — the remote pair (already resolved
-            // above) or the local id — against the freshly-aggregated repos and seed
-            // it. The reducer only fills an empty slot, so a concrete active selection
-            // (or an in-session pick) is never overridden. No composite ids: the local
-            // key is a plain workspace id, the remote pair is the stable module pair.
+            // Seed the remembered workspace for display + switch-back. When a reload lands on a virtual scope (My
+            // Work / My Life) the active selection is virtual, so `lastWorkspaceRepoId` would be empty and the scope
+            // switcher would fall back to "Select repository". Resolve whichever last-active workspace was persisted
+            // — the remote pair (already resolved above) or the local id — against the freshly-aggregated repos and
+            // seed it. The reducer only fills an empty slot, so a concrete active selection (or an in-session pick)
+            // is never overridden.
             const rememberedWorkspaceId = resolvedRemoteId
                 ?? resolvePersistedLocalWorkspace(loadPersistedLocalWorkspaceSelection(), combined);
             if (rememberedWorkspaceId) {
@@ -605,9 +593,8 @@ export function ReposProvider({ children }: { children: ReactNode }) {
         }));
     }), []);
 
-    // Change signals from this server and every remote that owns a listed repo:
-    // Git operations refresh that repo's git info, Ralph session changes its
-    // attention badge, and repo list changes (topology, project order) the list.
+    // Change signals from this server and every remote that owns a listed repo: Git operations refresh that repo's
+    // git info, Ralph session changes its attention badge, and repo list changes (topology, project order) the list.
     const remoteServersKey = useMemo(() => [...new Set(repos
         .map(repo => isRemoteWorkspace(repo.workspace) ? repo.workspace.baseUrl : undefined)
         .filter((baseUrl): baseUrl is string => !!baseUrl))].sort().join('|'), [repos]);
@@ -638,9 +625,8 @@ export function ReposProvider({ children }: { children: ReactNode }) {
         return () => { for (const stop of stops) stop(); };
     }, [remoteServersKey]);
 
-    // Chats of this server: each changed chat's summary updates the in-memory
-    // index (no repository rediscovery). A signal naming no chat (all chats
-    // cleared, data imported) re-reads everything.
+    // Chats of this server: each changed chat's summary updates the in-memory index (no repository rediscovery). A
+    // signal naming no chat (all chats cleared, data imported) re-reads everything.
     useEffect(() => {
         const client = getSpaCocClient();
         const stops = [
@@ -746,16 +732,14 @@ export function ReposProvider({ children }: { children: ReactNode }) {
         };
     }, []);
 
-    // Persist / clear the remote-clone selection as it changes (AC-08).
+    // Persist / clear the remote-clone selection as it changes.
     // - Remote selection → persist the stable { serverId, workspaceId } pair.
-    // - Known-LOCAL selection → clear any persisted remote pair so it can't fight
-    //   the hash-restored local selection on the next reload.
-    // - No selection yet, or an id not in the list yet (the cold-load window before
-    //   aggregation) → do NOTHING, so the persisted pair survives for the restore
-    //   step in fetchRepos. (Clearing on a null selection here would race the
-    //   restore and wipe the pair before it can be read.)
-    // Local behavior is otherwise unchanged: locals never write a remote pair; the
-    // only extra action for a known-local selection is dropping a stale REMOTE key.
+    // - Known-LOCAL selection → clear any persisted remote pair so it can't fight the hash-restored local selection
+    //   on the next reload.
+    // - No selection yet, or an id not in the list yet (the cold-load window before aggregation) → do NOTHING, so the
+    //   persisted pair survives for the restore step in fetchRepos. (Clearing on a null selection here would race the
+    //   restore and wipe the pair before it can be read.) Local behavior is otherwise unchanged: locals never write a
+    //   remote pair; the only extra action for a known-local selection is dropping a stale REMOTE key.
     useEffect(() => {
         const selectedId = appState.selectedRepoId;
         if (!selectedId) {
@@ -779,8 +763,8 @@ export function ReposProvider({ children }: { children: ReactNode }) {
         } else {
             setActiveCloneForRouting(selectedId);
             clearPersistedRemoteSelection();
-            // Remember this local workspace as the last-active one so it survives a
-            // reload onto a virtual scope (AC-03). Plain workspace id, not composite.
+            // Remember this local workspace as the last-active one so it survives a reload onto a virtual scope.
+            // Plain workspace id, not composite.
             persistLocalWorkspaceSelection(selected.workspace.id);
         }
     }, [appState.selectedRepoId, repos]);
@@ -826,9 +810,8 @@ export function useRepos(): ReposContextValue {
 }
 
 /**
- * Non-throwing variant: returns the repos context, or `null` when used outside a
- * ReposProvider (e.g. the pop-out chat window, which boots a minimal provider
- * stack). Callers degrade gracefully instead of crashing the subtree.
+ * Non-throwing variant: returns the repos context, or `null` when used outside a ReposProvider (e.g. the pop-out chat
+ * window, which boots a minimal provider stack). Callers degrade gracefully instead of crashing the subtree.
  */
 export function useReposOptional(): ReposContextValue | null {
     return useContext(ReposContext);

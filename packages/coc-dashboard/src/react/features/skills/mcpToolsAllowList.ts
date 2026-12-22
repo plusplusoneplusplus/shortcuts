@@ -1,26 +1,20 @@
 /**
  * Allow-list write logic for per-tool MCP toggles.
  *
- * The per-repo `enabledMcpTools` preference maps a server name to the list of
- * tool names that remain ENABLED. The semantics are an allow-list:
+ * The semantics are an allow-list:
  *
  *   - A server with **no entry** has *all* tools enabled (the common case).
- *   - Once an entry exists, only the listed tools are enabled — any tool not in
- *     the list (including a newly discovered tool) is disabled. New/undiscovered
- *     tools therefore default OFF once an entry exists.
- *   - The first time a user toggles a tool OFF, we materialize the entry as the
- *     complement of that tool within the currently discovered tools (every
- *     discovered tool stays enabled except the one just turned off).
+ *   - Once an entry exists, only the listed tools are enabled — any tool not in the list (including a newly
+ *     discovered tool) is disabled. New/undiscovered tools therefore default OFF once an entry exists.
+ *   - The first time a user toggles a tool OFF, we materialize the entry as the complement of that tool within the
+ *     currently discovered tools (every discovered tool stays enabled except the one just turned off).
  *
  * These helpers are pure so the toggle logic can be unit-tested without React.
  */
 
 export type EnabledMcpToolsMap = Record<string, string[]>;
 
-/**
- * Whether a tool is enabled given its server's allow-list entry.
- * `undefined` entry → all tools enabled.
- */
+/** Whether a tool is enabled given its server's allow-list entry. `undefined` entry → all tools enabled. */
 export function isMcpToolEnabled(entry: string[] | undefined, toolName: string): boolean {
     return entry === undefined ? true : entry.includes(toolName);
 }
@@ -28,10 +22,9 @@ export function isMcpToolEnabled(entry: string[] | undefined, toolName: string):
 /**
  * Compute the next allow-list entry for one server after toggling one tool.
  *
- * @param entry           current entry (or `undefined` for "no entry / all on")
- * @param discoveredTools tool names currently discovered for the server — the
- *                        universe used to materialize the complement on the
- *                        first toggle-off
+ * @param entry current entry (or `undefined` for "no entry / all on")
+ * @param discoveredTools tool names currently discovered for the server — the universe used to materialize the
+ *   complement on the first toggle-off
  * @returns the new entry array, or `undefined` to mean "no entry" (all on)
  */
 export function toggleMcpToolEntry(
@@ -71,8 +64,7 @@ export function applyMcpToolToggle(
 }
 
 /**
- * Enable every tool for a server → drop its entry entirely (no entry = all on,
- * including any tools discovered later).
+ * Enable every tool for a server → drop its entry entirely (no entry = all on, including any tools discovered later).
  */
 export function enableAllMcpTools(map: EnabledMcpToolsMap, serverName: string): EnabledMcpToolsMap {
     const next = { ...map };

@@ -13,10 +13,8 @@ export interface RewindConfirmDialogProps {
 /**
  * Confirmation for the destructive "Rewind to here" action.
  *
- * Rewinding permanently discards the target user message and every turn after
- * it from the conversation history — chat history only; workspace files, git
- * state, and code edits are NOT reverted. On confirm the message's text and
- * attachments are restored into the composer for edit/resend.
+ * Rewinding permanently discards the target user message and every turn after it from the conversation history — chat
+ * history only; workspace files, git state, and code edits are NOT reverted.
  */
 export function RewindConfirmDialog({ open, pending = false, onConfirm, onCancel }: RewindConfirmDialogProps) {
     return (

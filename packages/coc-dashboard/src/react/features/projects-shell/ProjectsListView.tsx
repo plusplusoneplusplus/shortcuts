@@ -19,13 +19,7 @@ export function projectLocationLabel(project: ShellProject): string {
     return project.offline ? 'Server offline' : project.serverLabel ? `On ${project.serverLabel}` : 'On this machine';
 }
 
-/**
- * Keep the projects whose name, server label or section heading contains the
- * query (trimmed, case-insensitive). The heading and card labels are what the
- * page shows, so typing a host name like `ubuntu` finds that server's projects.
- * Sections left empty are dropped, except a server whose list failed to load:
- * it keeps its heading, error and Retry.
- */
+/** Keep the projects whose name, server label or section heading contains the query (trimmed, case-insensitive). */
 export function filterProjectSections(sections: readonly ProjectSection[], query: string): ProjectSection[] {
     const q = query.trim().toLowerCase();
     return sections

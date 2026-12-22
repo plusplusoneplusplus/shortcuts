@@ -17,10 +17,7 @@ export function __resetChatProviderSwitchingFlagCache(): void {
     remoteFlagCache.clear();
 }
 
-/**
- * Reads provider-switching support from the server that owns the conversation.
- * Missing flags, failed probes, and in-flight remote probes are unsupported.
- */
+/** Reads provider-switching support from the server that owns the conversation. */
 export function useChatProviderSwitchingEnabled(baseUrl?: string): boolean {
     const [localEnabled, setLocalEnabled] = useState(isChatProviderSwitchingEnabled());
     const [remoteEnabled, setRemoteEnabled] = useState<boolean | undefined>(

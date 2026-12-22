@@ -3,9 +3,8 @@ import { desktopBrowserBridge, type BrowserDemoCommand, type BrowserDemoCommandR
 import { clearBrowserDemoEdits } from './browser-demo-review';
 
 /**
- * This window's live browser demo states, mirrored from desktop main. Main
- * owns the drafts; this store holds counts and tab ids only, so a panel
- * remount finds a running recording again.
+ * This window's live browser demo states, mirrored from desktop main. Main owns the drafts; this store holds counts
+ * and tab ids only, so a panel remount finds a running recording again.
  */
 const states = new Map<string, BrowserDemoState>();
 const listeners = new Set<() => void>();
@@ -115,9 +114,8 @@ function pauseOutOfScope(): void {
 }
 
 /**
- * The right panel reports the chat it shows. Leaving the recording chat or its workspace
- * pauses the recording; the user resumes it explicitly. Returns the release for unmount,
- * which waits a tick so a remount in the same scope does not pause.
+ * The right panel reports the chat it shows. Returns the release for unmount, which waits a tick so a remount in the
+ * same scope does not pause.
  */
 export function setBrowserDemoViewingChat(owner: BrowserDemoOwner | null): () => void {
     const token = nextViewingToken++;

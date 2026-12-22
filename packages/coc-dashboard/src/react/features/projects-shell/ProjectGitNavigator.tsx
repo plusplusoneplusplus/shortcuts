@@ -1,10 +1,8 @@
 /**
  * ProjectGitNavigator — the Git list for the Projects look's right panel.
  *
- * The panel's Git tab is an empty host: a Git list (commits, branch changes)
- * portals its detail into it. The classic views keep that list in their left
- * rail; the Projects look has no rail, so the panel shows the list as a column
- * beside the Git tab instead (`UnifiedRightPanel` `gitNavigator`).
+ * The classic views keep that list in their left rail; the Projects look has no rail, so the panel shows the list as
+ * a column beside the Git tab instead (`UnifiedRightPanel` `gitNavigator`).
  */
 
 import { RepoGitTab } from '../git/RepoGitTab';

@@ -5,17 +5,14 @@ import { useCocClient } from '../../../repos/cloneRouting';
 import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
 
 /**
- * Real-time process-scoped warm status for a conversation, pushed from the backend
- * `WarmClientRegistry` over a dedicated warm-only SSE channel (AC-02). It mirrors
- * the server `WarmStatus` union one-to-one:
- *  - `cold`    — not in the registry (or the stream is down / reconnecting);
- *                the indicator renders nothing;
- *  - `warm`    — a live client is parked and ready (green dot);
- *  - `active`  — a turn is in flight on a live client (green dot).
+ * Real-time process-scoped warm status for a conversation, pushed from the backend `WarmClientRegistry` over a
+ * dedicated warm-only SSE channel. It mirrors the server `WarmStatus` union one-to-one:
+ *  - `cold` — not in the registry (or the stream is down / reconnecting); the indicator renders nothing;
+ *  - `warm` — a live client is parked and ready (green dot);
+ *  - `active` — a turn is in flight on a live client (green dot).
  *
- * Providers that never enter the registry (e.g. Claude) emit an explicit `cold`
- * snapshot and no further transitions, so the dot stays invisible — no
- * special-casing needed on the SPA side.
+ * Providers that never enter the registry (e.g. Claude) emit an explicit `cold` snapshot and no further transitions,
+ * so the dot stays invisible — no special-casing needed on the SPA side.
  */
 export type WarmClientStatus = 'cold' | 'warm' | 'active';
 
@@ -37,19 +34,12 @@ export interface UseWarmClientStatusOptions {
 }
 
 /**
- * Subscribe to a conversation process's real-time warm status for the tiny warm
- * indicator (AC-02).
+ * Subscribe to a conversation process's real-time warm status for the tiny warm indicator.
  *
- * Opens a dedicated warm-only chat activity stream (ChatService warm_only) that
- * the backend keeps open across conversation completion. The backend sends an
- * initial `warm_status` snapshot on connect (so an already-warm chat shows the
- * dot immediately) and then streams every subsequent transition, including the
- * `active → warm` change when a follow-up finishes on a completed conversation.
- * Incoming `warm_status` events map directly onto {@link WarmClientStatus}.
- *
- * Truth lives entirely in the stream — there is no client-side debounce, POST,
- * or decay timer. The status resets to `cold` on a processId/workspace/provider change, on unmount, and whenever the stream
- * drops; the next push (an initial snapshot or a transition) restores it.
+ * Opens a dedicated warm-only chat activity stream (ChatService warm_only) that the backend keeps open across
+ * conversation completion. The backend sends an initial `warm_status` snapshot on connect (so an already-warm chat
+ * shows the dot immediately) and then streams every subsequent transition, including the `active → warm` change when
+ * a follow-up finishes on a completed conversation.
  */
 export function useWarmClientStatus({
     workspaceId,

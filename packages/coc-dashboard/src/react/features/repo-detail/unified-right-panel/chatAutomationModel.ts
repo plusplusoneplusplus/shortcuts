@@ -1,14 +1,12 @@
 /**
  * chatAutomationModel — the pure rules behind a chat's Automation tab.
  *
- * A chat's automation is everything that can run in it without a new message
- * from the user: its crons, its usage-limit auto-retry and the CI auto-fix
- * monitors armed on its pull requests. Each source
- * has its own API; this module folds them into one list of rows, grouped by
- * kind, so the tab, its label and any later trigger kinds share one shape.
+ * A chat's automation is everything that can run in it without a new message from the user: its crons, its
+ * usage-limit auto-retry and the CI auto-fix monitors armed on its pull requests. Each source has its own API; this
+ * module folds them into one list of rows, grouped by kind, so the tab, its label and any later trigger kinds share
+ * one shape.
  *
- * The tab itself is layered into every chat's view and never stored (see
- * `withChatAutomationTab`).
+ * The tab itself is layered into every chat's view and never stored (see `withChatAutomationTab`).
  */
 
 import type { CronEntry, Trigger, UsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
@@ -70,9 +68,8 @@ function createdAtOf(item: ChatAutomationItem): string {
 }
 
 /**
- * The chat's rows, grouped in display order. Only rows for `processId` (and,
- * for triggers, `ownerWorkspaceId`) are kept; anything that can no longer run
- * moves to Finished. Inside a group, live rows come first, newest first.
+ * The chat's rows, grouped in display order. Only rows for `processId` (and, for triggers, `ownerWorkspaceId`) are
+ * kept; anything that can no longer run moves to Finished.
  */
 export function buildChatAutomation(input: {
     owner: Pick<ChatAutomationOwner, 'ownerWorkspaceId' | 'processId'>;
@@ -104,9 +101,8 @@ export function buildChatAutomation(input: {
 }
 
 /**
- * A trigger's row, or null when it is not listed: only CI auto-fix monitors
- * that are not bound to anything else are. Anything that can no longer run
- * moves to Finished.
+ * A trigger's row, or null when it is not listed: only CI auto-fix monitors that are not bound to anything else are.
+ * Anything that can no longer run moves to Finished.
  */
 export function triggerAutomationItem(trigger: Trigger): ChatAutomationItem | null {
     if (trigger.binding || trigger.event.monitor !== 'ci-failure') return null;
@@ -166,9 +162,7 @@ export function formatCronInterval(ms: number): string {
     return `every ${Number.isInteger(days) ? days : days.toFixed(1)}d`;
 }
 
-// ---------------------------------------------------------------------------
-// The layered tab
-// ---------------------------------------------------------------------------
+// ── The layered tab ──
 
 /** Fixed resource id, so the tab keeps one id per chat and owner on every read. */
 const AUTOMATION_RESOURCE_PREFIX = 'coc-automation:';
@@ -199,9 +193,8 @@ export function isChatAutomationTabId(id: string): boolean {
 }
 
 /**
- * The read state with the chat's Automation tab layered in. Stored
- * selections are kept as they are, so the tab is active only when the chat's
- * remembered selection names it, or when it is the only tab; nothing is persisted.
+ * The read state with the chat's Automation tab layered in. Stored selections are kept as they are, so the tab is
+ * active only when the chat's remembered selection names it, or when it is the only tab; nothing is persisted.
  */
 export function withChatAutomationTab(
     state: UnifiedPanelState,

@@ -252,7 +252,6 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                 </div>
             )}
 
-            {/* Additional Notes Roots */}
             <div className={sectionHeadClass} data-testid="section-additional-roots">
                 Additional Notes Roots
             </div>
@@ -320,7 +319,6 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                     </div>
                 )}
 
-                {/* Max roots reached */}
                 {!rootsLoading && additionalRoots.length >= maxAdditionalRoots && (
                     <div className="text-xs text-[#848484]" data-testid="roots-max-reached">
                         Maximum of {maxAdditionalRoots} additional roots reached.
@@ -379,7 +377,6 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                 </div>
             </div>
 
-            {/* Git Version Tracking */}
             <div className={sectionHeadClass} data-testid="section-git-tracking">
                 Git Version Tracking
             </div>
@@ -461,7 +458,6 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                         </div>
                     )}
 
-                    {/* Last error */}
                     {autoCommitEnabled && lastError && (
                         <div className="flex flex-col md:flex-row items-start md:items-center gap-1 md:gap-2">
                             <label className={labelClass}>Last error</label>

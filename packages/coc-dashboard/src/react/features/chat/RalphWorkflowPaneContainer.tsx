@@ -1,16 +1,11 @@
 /**
- * RalphWorkflowPaneContainer — wires the presentational
- * `RalphWorkflowPane` to the `useRalphSessionView` hook plus the host
- * RepoChatTab callbacks (close, iteration → chat detail).
+ * RalphWorkflowPaneContainer — wires the presentational `RalphWorkflowPane` to the `useRalphSessionView` hook plus
+ * the host RepoChatTab callbacks (close, iteration → chat detail).
  *
- * Iteration nodes link to a queue process id encoded as
- * `ralph:<sessionId>:<iteration>`; that's the convention used when the
- * bridge enqueues an iteration. Clicking a node calls `onSelectIteration`
- * with that id so the host can switch the chat detail pane.
+ * Clicking a node calls `onSelectIteration` with that id so the host can switch the chat detail pane.
  *
- * Final-check and PR-submit nodes carry their own recorded `processId`, so
- * the pane's `onSelectFinalCheck` / `onSelectSubmit` are wired straight to
- * the host `onSelectIteration` (process-id) callback without the
+ * Final-check and PR-submit nodes carry their own recorded `processId`, so the pane's `onSelectFinalCheck` /
+ * `onSelectSubmit` are wired straight to the host `onSelectIteration` (process-id) callback without the
  * iteration→process-id translation.
  */
 
@@ -56,7 +51,7 @@ export function RalphWorkflowPaneContainer(
         onSelectFile,
         now,
     } = props;
-    // AC-07: Ralph continue/new-loop/resume target the selected clone's server.
+    // Ralph continue/new-loop/resume target the selected clone's server.
     const cloneClient = useCocClient(workspaceId);
     const { view, refresh } = useRalphSessionView(workspaceId, sessionId);
 
@@ -64,9 +59,8 @@ export function RalphWorkflowPaneContainer(
         (iteration: number) => {
             if (!onSelectIteration) return;
             const rec = view?.record.iterations.find((r) => r.iteration === iteration);
-            // Prefer the recorded process id; fall back to the synthesised
-            // queue id used by the bridge when the journal entry is missing
-            // a processId for any reason.
+            // Prefer the recorded process id; fall back to the synthesised queue id used by the bridge when the
+            // journal entry is missing a processId for any reason.
             const pid = rec?.processId ?? `ralph:${sessionId}:${iteration}`;
             onSelectIteration(pid);
         },
@@ -159,9 +153,8 @@ export function RalphWorkflowPaneContainer(
 }
 
 /**
- * The iteration a selected chat belongs to. The chat list selects by task or
- * process id, so either recorded id matches; the bridge's synthesised
- * `ralph:<sessionId>:<n>` id is the fallback.
+ * The iteration a selected chat belongs to. The chat list selects by task or process id, so either recorded id
+ * matches; the bridge's synthesised `ralph:<sessionId>:<n>` id is the fallback.
  */
 export function selectedIterationFor(
     iterations: ReadonlyArray<{ iteration: number; processId?: string; taskId?: string }> | undefined,

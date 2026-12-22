@@ -1,18 +1,13 @@
 /**
- * usePrAutoFixTrigger — per-PR data layer for the composer's CI auto-fix controls
- * (AC-05). Owns the arm/disarm lifecycle of a `ci-failure` condition-monitor
- * trigger bound to one PR + the originating conversation, plus the one-shot
- * "Fix now" message.
+ * usePrAutoFixTrigger — per-PR data layer for the composer's CI auto-fix controls.
  *
- * Every call routes through the workspace-scoped client ({@link useCocClient}),
- * so a conversation owned by a REMOTE clone arms its monitor and sends its fix on
- * the server that actually owns that workspace (AC-06) — never a raw page-origin
+ * Every call routes through the workspace-scoped client ({@link useCocClient}), so a conversation owned by a REMOTE
+ * clone arms its monitor and sends its fix on the server that actually owns that workspace — never a raw page-origin
  * `fetchApi`.
  *
- * The hook is inert (and disabled-with-reason) until the chip wires auto-fix AND
- * the full PR/conversation context (workspaceId, processId, originId, prId) is
- * resolvable, so the composer can render a disabled control with a tooltip rather
- * than a half-wired one.
+ * The hook is inert (and disabled-with-reason) until the chip wires auto-fix AND the full PR/conversation context
+ * (workspaceId, processId, originId, prId) is resolvable, so the composer can render a disabled control with a
+ * tooltip rather than a half-wired one.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Trigger } from '@plusplusoneplusplus/coc-shared/coc';

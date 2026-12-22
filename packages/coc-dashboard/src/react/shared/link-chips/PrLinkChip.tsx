@@ -1,9 +1,4 @@
-/**
- * A standalone pull request chip: the PR's state icon (open / draft / merged /
- * closed) and `repo #12`, as a link. Used outside rendered markdown, such as a
- * sandbox chat's action row. The state is looked up through a registered
- * workspace whose remote is the PR's repo; with none, the chip shows a neutral icon.
- */
+/** A standalone pull request chip: the PR's state icon (open / draft / merged / closed) and `repo #12`, as a link. */
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import { useReposOptional } from '../../contexts/ReposContext';
 import { prChipCardInfo } from './LinkChips';

@@ -1,10 +1,9 @@
 /**
  * PullRequestChatPanel — side-by-side AI chat for a pull request.
  *
- * Mirrors `CommitChatPanel`: binds a PR to a chat task, then delegates to
- * the standard `ChatDetail` surface once the chat exists. This reuses the
- * same Ask-AI machinery that powers commit chat instead of relying on
- * deterministic mock fixtures.
+ * Mirrors `CommitChatPanel`: binds a PR to a chat task, then delegates to the standard `ChatDetail` surface once the
+ * chat exists. This reuses the same Ask-AI machinery that powers commit chat instead of relying on deterministic mock
+ * fixtures.
  */
 
 import { usePullRequestChatBinding } from './hooks/usePullRequestChatBinding';

@@ -1,22 +1,18 @@
 /**
- * Extract the KaTeX styling from the live app stylesheets into one self-contained
- * CSS string, for embedding in derived/portable outputs (self-contained canvas
- * HTML export, conversation PDF) so already-rendered `.katex` markup styles
- * correctly with zero network access.
+ * Extract the KaTeX styling from the live app stylesheets into one self-contained CSS string, for embedding in
+ * derived/portable outputs (self-contained canvas HTML export, conversation PDF) so already-rendered `.katex` markup
+ * styles correctly with zero network access.
  *
  * Why read from the loaded CSSOM instead of re-bundling KaTeX here:
- *   - The SPA already imports `katex/dist/katex.min.css` (see `entry.tsx`), and
- *     the esbuild `dataurl` loader inlines every `KaTeX_*` web font as a `data:`
- *     URI into `bundle.css`. So the rules already on the page are self-contained
- *     — no CDN, no external font fetch, no duplicated font bytes in the source
- *     tree (the repo gitignores `dist/`, so a committed inlined-font blob would
- *     be off-pattern anyway).
+ *   - The SPA already imports `katex/dist/katex.min.css` (see `entry.tsx`), and the esbuild `dataurl` loader inlines
+ *     every `KaTeX_*` web font as a `data:` URI into `bundle.css`. So the rules already on the page are
+ *     self-contained — no CDN, no external font fetch, no duplicated font bytes in the source tree (the repo
+ *     gitignores `dist/`, so a committed inlined-font blob would be off-pattern anyway).
  *   - Reading the live rules guarantees exported math matches on-screen math.
  *
- * The pure `extractKatexCss` takes any iterable of stylesheet-like objects, so it
- * unit-tests with plain fakes (no DOM). `getExportKatexCss` is the thin browser
- * adapter over `document.styleSheets`; it is defensive (a cross-origin sheet
- * throws on `.cssRules` access) and never throws.
+ * The pure `extractKatexCss` takes any iterable of stylesheet-like objects, so it unit-tests with plain fakes (no
+ * DOM). `getExportKatexCss` is the thin browser adapter over `document.styleSheets`; it is defensive (a cross-origin
+ * sheet throws on `.cssRules` access) and never throws.
  */
 
 /** A CSS rule as far as extraction cares: its text, optional selector, optional style. */
@@ -47,9 +43,8 @@ function* iterate<T>(list: ArrayLike<T> | Iterable<T> | null | undefined): Gener
 
 /** Whether a rule is part of KaTeX styling (or the math-error fallback) we must ship. */
 function isMathRule(rule: CssRuleLike, text: string): boolean {
-    // Style rules: any KaTeX class (`.katex`, `.katex-display`, `.katex .base`,
-    // …) or the invalid-TeX fallback (`.math-error`). Case-insensitive so a
-    // future minifier casing change does not silently drop rules.
+    // Style rules: any KaTeX class (`.katex`, `.katex-display`, `.katex .base`, …) or the invalid-TeX fallback
+    // (`.math-error`). Case-insensitive so a future minifier casing change does not silently drop rules.
     const selector = rule.selectorText;
     if (typeof selector === 'string' && selector) {
         const lower = selector.toLowerCase();
@@ -60,18 +55,16 @@ function isMathRule(rule: CssRuleLike, text: string): boolean {
     if (text.startsWith('@font-face')) {
         const family = rule.style?.fontFamily;
         if (typeof family === 'string' && /katex/i.test(family)) return true;
-        // Fallback when `style.fontFamily` is unavailable (some CSSOM impls):
-        // sniff the serialized text.
+        // Fallback when `style.fontFamily` is unavailable (some CSSOM impls): sniff the serialized text.
         return /font-family:\s*["']?katex/i.test(text);
     }
     return false;
 }
 
 /**
- * Collect the KaTeX (and math-error) CSS rules from a set of stylesheets into a
- * single de-duplicated CSS string. Pure and DOM-free — pass `document.styleSheets`
- * in the browser, or plain fakes in a test. A sheet whose `cssRules` cannot be
- * read (cross-origin) is skipped, never thrown.
+ * Collect the KaTeX (and math-error) CSS rules from a set of stylesheets into a single de-duplicated CSS string. Pure
+ * and DOM-free — pass `document.styleSheets` in the browser, or plain fakes in a test. A sheet whose `cssRules`
+ * cannot be read (cross-origin) is skipped, never thrown.
  */
 export function extractKatexCss(
     sheets: ArrayLike<CssSheetLike> | Iterable<CssSheetLike> | null | undefined,
@@ -106,14 +99,11 @@ interface StyleSheetHost {
 let cached: string | null = null;
 
 /**
- * Browser adapter: extract the self-contained KaTeX CSS from the current
- * document's loaded stylesheets. Memoizes a non-empty result (the app stylesheet
- * set is stable for the page's lifetime) but never caches an empty extraction, so
- * a call made before styles have loaded is retried later. Returns `''` when no
- * document / no stylesheets are available (e.g. under Node), so callers degrade
- * gracefully to shipping unstyled math markup rather than failing the export.
- *
- * Pass an explicit `host` in tests; omit it to read the global `document`.
+ * Browser adapter: extract the self-contained KaTeX CSS from the current document's loaded stylesheets. Memoizes a
+ * non-empty result (the app stylesheet set is stable for the page's lifetime) but never caches an empty extraction,
+ * so a call made before styles have loaded is retried later. Returns `''` when no document / no stylesheets are
+ * available (e.g. under Node), so callers degrade gracefully to shipping unstyled math markup rather than failing the
+ * export.
  */
 export function getExportKatexCss(host?: StyleSheetHost): string {
     const usingGlobal = host === undefined;

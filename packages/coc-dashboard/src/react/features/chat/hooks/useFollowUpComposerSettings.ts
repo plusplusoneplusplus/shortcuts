@@ -1,7 +1,4 @@
-/**
- * What a follow-up in an existing chat is sent with: provider, model, effort (or effort tier) and
- * style. Seeds each from the conversation's record, and keeps the picks per conversation.
- */
+/** What a follow-up in an existing chat is sent with: provider, model, effort (or effort tier) and style. */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
@@ -49,11 +46,9 @@ export function useFollowUpComposerSettings({
     // `metadata.afterCustomModelEffort`; a tier pick or provider switch clears it.
     const [followUpCustomModelEffort, setFollowUpCustomModelEffort] = useState<CustomModelEffort | null>(null);
     const [pendingProvider, setPendingProvider] = useState<ConcreteChatProvider | null>(null);
-    // Style belongs to THIS conversation, not to the workspace. `null` means the
-    // user has not touched the selector here, so the value follows whatever the
-    // process record last recorded (`metadata.chatStyle`, written on every turn);
-    // a pick sets the override and wins from then on, including over a
-    // later-arriving record. Reset per process.
+    // Style belongs to THIS conversation, not to the workspace. `null` means the user has not touched the selector
+    // here, so the value follows whatever the process record last recorded (`metadata.chatStyle`, written on every
+    // turn); a pick sets the override and wins from then on, including over a later-arriving record.
     const [chatStyleOverride, setChatStyleOverride] = useState<ChatStyle | null>(null);
     const recordedChatStyle = isChatStyle((processDetails as any)?.metadata?.chatStyle)
         ? ((processDetails as any).metadata.chatStyle as ChatStyle)
@@ -205,11 +200,10 @@ export function useFollowUpComposerSettings({
         setEffortOverride(effort);
     }, []);
 
-    // Restore the follow-up effort tier per conversation (AC-02). Prefer the
-    // per-conversation seed persisted on the process record
-    // (`metadata.afterEffortTier`); fall back to the workspace-global last choice,
-    // then `medium`. Runs once per chat and is finalised only once the process
-    // record loads, so a later PATCH (AC-03) or an in-flight pick is not reverted.
+    // Restore the follow-up effort tier per conversation. Prefer the per-conversation seed persisted on the process
+    // record (`metadata.afterEffortTier`); fall back to the workspace-global last choice, then `medium`. Runs once
+    // per chat and is finalised only once the process record loads, so a later PATCH or an in-flight pick is not
+    // reverted.
     useEffect(() => {
         if (afterTierInitializedRef.current) return;
         const seededCustom = (processDetails as any)?.metadata?.afterCustomModelEffort;
@@ -246,12 +240,11 @@ export function useFollowUpComposerSettings({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [useFollowUpEffortTierMode, followUpEffortTierMap]);
 
-    // Persist the follow-up effort tier per conversation (AC-03). Apply the change
-    // optimistically, then PATCH `metadata.afterEffortTier` in the background
-    // (best-effort — keep the UI value and log on failure). This no longer writes
-    // the workspace-global `coc:effort-tier` key, so one chat's tier can't leak
-    // into another. `afterTierInitializedRef` marks the pick so the read-back
-    // init can't overwrite it if the process record loads afterwards.
+    // Persist the follow-up effort tier per conversation. Apply the change optimistically, then PATCH
+    // `metadata.afterEffortTier` in the background (best-effort — keep the UI value and log on failure). This no
+    // longer writes the workspace-global `coc:effort-tier` key, so one chat's tier can't leak into another.
+    // `afterTierInitializedRef` marks the pick so the read-back init can't overwrite it if the process record loads
+    // afterwards.
     function handleFollowUpEffortTierChange(tier: EffortTierKey) {
         afterTierInitializedRef.current = true;
         const hadCustom = followUpCustomModelEffort !== null;

@@ -1,9 +1,8 @@
 /**
  * ChatMenuIcons — 16px stroke glyphs for the chat header overflow menu.
  *
- * One consistent line style (`currentColor`, 1.5 stroke) replaces the mix of
- * text abbreviations and color emoji the menu used to carry, so the rows align
- * and follow the menu's light/dark text color.
+ * One consistent line style (`currentColor`, 1.5 stroke) replaces the mix of text abbreviations and color emoji the
+ * menu used to carry, so the rows align and follow the menu's light/dark text color.
  */
 import type { ReactNode } from 'react';
 

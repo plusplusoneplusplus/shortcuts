@@ -1,16 +1,11 @@
 /**
  * buildGitContextMenuItems — the Git tab's right-click menu, as a pure model.
  *
- * Menu availability encodes real capability rules: only unpushed commits can be
- * pushed-to or dropped, only HEAD can have its full message amended, only a
- * fixup target offers autosquash, cross-clone cherry-pick is feature-flagged,
- * and the multi-select actions only appear on touch devices. Building the items
- * as a pure function of (target, capabilities, handlers) means those rules can
- * be tested as a matrix instead of by driving the UI, and adding one entry
- * cannot disturb an unrelated branch.
- *
- * Nothing here reads component state or calls an API — every action is an
- * injected handler.
+ * Menu availability encodes real capability rules: only unpushed commits can be pushed-to or dropped, only HEAD can
+ * have its full message amended, only a fixup target offers autosquash, cross-clone cherry-pick is feature-flagged,
+ * and the multi-select actions only appear on touch devices. Building the items as a pure function of (target,
+ * capabilities, handlers) means those rules can be tested as a matrix instead of by driving the UI, and adding one
+ * entry cannot disturb an unrelated branch.
  */
 
 import type { ContextMenuItem } from '../../../tasks/comments/ContextMenu';
@@ -196,9 +191,8 @@ export function buildGitContextMenuItems(input: GitContextMenuInput): ContextMen
                     ...top.map(skillEntry),
                     SEPARATOR,
                     {
-                        // A flat third-tier hover submenu is unreachable near a
-                        // screen edge with this many skills — open a searchable
-                        // modal instead.
+                        // A flat third-tier hover submenu is unreachable near a screen edge with this many skills —
+                        // open a searchable modal instead.
                         label: `Browse all skills… (${restCount} more)`,
                         icon: '🔍',
                         onClick: () => h.openSkillBrowser(target),

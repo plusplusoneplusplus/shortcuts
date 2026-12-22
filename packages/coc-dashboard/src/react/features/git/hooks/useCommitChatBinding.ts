@@ -34,10 +34,7 @@ export interface UseCommitChatBindingReturn {
     createChat: (prompt: string, options?: ReviewChatComposerSendOptions) => Promise<string | null>;
     /** Archive the currently bound chat and return this commit to an empty chat state. */
     startFreshChat: () => Promise<boolean>;
-    /**
-     * Point this commit at an existing conversation (drag-and-drop rebind).
-     * Accepts either a queue process ID (`queue_abc`) or a bare task ID.
-     */
+    /** Point this commit at an existing conversation (drag-and-drop rebind). */
     bindExistingChat: (processIdOrTaskId: string) => Promise<boolean>;
     /** True while the fresh-chat binding reset is in progress. */
     startingFresh: boolean;
@@ -165,11 +162,7 @@ export function useCommitChatBinding(opts: UseCommitChatBindingOptions): UseComm
         }
     }, [workspaceId, commitHash, isCurrentRequest]);
 
-    /**
-     * Rebind this commit to an existing conversation. The swap is optimistic —
-     * `ChatDetail` remounts on the new taskId and loads it immediately — and
-     * rolls back to the previously bound chat if the server rejects the write.
-     */
+    /** Rebind this commit to an existing conversation. */
     const bindExistingChat = useCallback(async (processIdOrTaskId: string): Promise<boolean> => {
         if (!commitHash) return false;
         const requestedWorkspaceId = workspaceId;

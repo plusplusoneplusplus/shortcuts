@@ -1,9 +1,7 @@
 /**
  * Shared types for the Dev Tools panel.
  *
- * Each tool is a self-contained card: pure client-side, no server routes and no
- * network access. Tools register themselves in `registry.tsx`; the panel only
- * knows about this shape.
+ * Tools register themselves in `registry.tsx`; the panel only knows about this shape.
  */
 
 import type { ComponentType } from 'react';

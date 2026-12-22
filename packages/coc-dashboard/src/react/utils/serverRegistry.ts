@@ -1,8 +1,4 @@
-/**
- * Remote server registry, over the server's ServerService (Connect RPC).
- * The shapes below are what the dashboard works with; `fromProto*` map the
- * generated messages onto them.
- */
+/** Remote server registry, over the server's ServerService (Connect RPC). */
 
 import { ConnectError } from '@connectrpc/connect';
 import { create } from '@bufbuild/protobuf';
@@ -192,10 +188,8 @@ export interface CherryPickTransferRequest {
 const transferServerId = (id: string | null | undefined) => (id && id !== LOCAL_TRANSFER_SERVER_ID ? id : '');
 
 /**
- * Cross-clone cherry-pick (ServerService.TransferCommits): this server
- * exports the commits from the source (this server or a remote) and applies
- * them on the target. A refusal on the target (dirty tree, conflicts,
- * repo-mismatch) answers `result.success: false` with its flags.
+ * Cross-clone cherry-pick (ServerService.TransferCommits): this server exports the commits from the source (this
+ * server or a remote) and applies them on the target.
  */
 export async function cherryPickTransfer(req: CherryPickTransferRequest) {
     const shas = req.source.commitHashes ?? (req.source.commitHash ? [req.source.commitHash] : []);
@@ -315,9 +309,8 @@ async function addRemoteServerWithoutMigration(input: RemoteServerInput, owner?:
 }
 
 /**
- * Registry operations default to the page-origin server, which also owns the
- * one-time localStorage migration. Pass `owner` to manage another server's
- * registry (Desktop Admin targeting a remote); it is never migrated into.
+ * Registry operations default to the page-origin server, which also owns the one-time localStorage migration. Pass
+ * `owner` to manage another server's registry (Desktop Admin targeting a remote); it is never migrated into.
  */
 export async function listRemoteServers(owner?: ServerRegistryOwner): Promise<RemoteServer[]> {
     if (owner) {return rpc(owner, async c => (await c.listRemoteServers({})).servers.map(fromProtoServer));}

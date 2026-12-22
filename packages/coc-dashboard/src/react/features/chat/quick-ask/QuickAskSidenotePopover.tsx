@@ -1,7 +1,6 @@
 /**
- * QuickAskSidenotePopover — compact popover showing a side-note's quoted term
- * and AI answer, with Copy / Retry / Dismiss actions. Reuses the CommentPopover
- * shell styling; falls back to a BottomSheet on mobile.
+ * QuickAskSidenotePopover — compact popover showing a side-note's quoted term and AI answer, with Copy / Retry /
+ * Dismiss actions. Reuses the CommentPopover shell styling; falls back to a BottomSheet on mobile.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -18,11 +17,9 @@ const ACTION_BTN = 'inline-flex items-center justify-center h-6 px-1.5 gap-1 rou
 const ICON_BTN = 'inline-flex items-center justify-center h-6 w-6 shrink-0 rounded transition-colors text-[12px] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]';
 
 /**
- * Optional reply control that turns the one-shot popover into a multi-turn
- * thread (notes editor + PDF/paper surfaces only — AC-02). When present the
- * popover renders {@link QuickAskReply.turns} as stacked Q/A blocks plus an
- * always-visible reply row (input + icon-only Copy/Dismiss). Chat side-notes
- * omit it and render exactly as before (mirrors the optional `resolve` prop).
+ * Optional reply control that turns the one-shot popover into a multi-turn thread (notes editor + PDF/paper surfaces
+ * only — AC-02). When present the popover renders {@link QuickAskReply.turns} as stacked Q/A blocks plus an
+ * always-visible reply row (input + icon-only Copy/Dismiss).
  */
 export interface QuickAskReply {
     /** The full thread — turn 0 is the original ask, later turns are follow-ups. */
@@ -44,24 +41,18 @@ export interface QuickAskSidenotePopoverProps {
     position: { top: number; left: number };
     onClose: () => void;
     /**
-     * Copy the side-note. In reply mode `text` carries the whole thread
-     * transcript (AC-03); one-shot callers ignore it and copy `note.answer`.
+     * Copy the side-note. In reply mode `text` carries the whole thread transcript; one-shot callers ignore it and
+     * copy `note.answer`.
      */
     onCopy: (note: ClientSideNote, text?: string) => void;
     onRetry: (id: string) => void;
     onDelete: (id: string) => void;
-    /**
-     * Optional resolve/reopen control (paper annotations only, Goal 4 AC-02).
-     * Chat side-notes omit it → no button is rendered.
-     */
+    /** Optional resolve/reopen control (paper annotations only, Goal 4 AC-02). */
     resolve?: {
         resolved: boolean;
         onToggle: (id: string, resolved: boolean) => void;
     };
-    /**
-     * Optional multi-turn reply control (notes + PDF surfaces). Chat side-notes
-     * omit it → the popover renders exactly its one-shot form.
-     */
+    /** Optional multi-turn reply control (notes + PDF surfaces). */
     reply?: QuickAskReply;
 }
 
@@ -101,11 +92,10 @@ function ThreadTurn({ turn, index, onRetry }: {
             )}
             {turn.status === 'ready' && (
                 <div className="text-[12px] text-[#1e1e1e] dark:text-[#cccccc]" data-testid="quick-ask-popover-answer">
-                    {/* A quick-ask answer IS chat content, so it renders with the chat
-                    renderer (clean <strong>/<code>), not the notes live-preview
-                    highlighter, which deliberately keeps the raw ** / ` markers.
-                    No wsId and no html/excalidraw/canvas embeds: these are short AI
-                    answers in a small popover, not authored chat content. */}
+                    {/* A quick-ask answer IS chat content, so it renders with the chat renderer (clean
+                        <strong>/<code>), not the notes live-preview highlighter, which deliberately keeps the raw ** /
+                        ` markers. No wsId and no html/excalidraw/canvas embeds: these are short AI answers in a small
+                        popover, not authored chat content. */}
                     <MarkdownView html={chatMarkdownToHtml(turn.answer)} tableWrapToggle />
                 </div>
             )}
@@ -139,9 +129,8 @@ export function QuickAskSidenotePopover({
         }
     }, [position]);
 
-    // Drag the popover by its header. Presses on interactive controls (the close
-    // button) are ignored so they keep working. Tracks the pointer against the
-    // position at press-time and updates the fixed top/left live.
+    // Drag the popover by its header. Presses on interactive controls (the close button) are ignored so they keep
+    // working. Tracks the pointer against the position at press-time and updates the fixed top/left live.
     const beginDrag = (e: React.MouseEvent) => {
         if (isMobile) {return;}
         if ((e.target as HTMLElement | null)?.closest('button, textarea, input, a')) {return;}
@@ -193,9 +182,8 @@ export function QuickAskSidenotePopover({
         return () => document.removeEventListener('keydown', handler);
     }, [onClose]);
 
-    // Dismiss when the user clicks outside the popover. Clicks on a side-note
-    // chip are ignored so the chip's own activation logic can toggle/switch the
-    // open note instead of this closing it out from under that click.
+    // Dismiss when the user clicks outside the popover. Clicks on a side-note chip are ignored so the chip's own
+    // activation logic can toggle/switch the open note instead of this closing it out from under that click.
     useEffect(() => {
         if (isMobile) {return;}
         const onDown = (e: MouseEvent) => {
@@ -273,8 +261,8 @@ export function QuickAskSidenotePopover({
                     : note.anchor.selectedText}
             </blockquote>
 
-            {/* Custom question (AC-03) — omitted entirely for the default-explain
-                case. In reply mode each thread turn renders its own Q line. */}
+            {/* Custom question — omitted entirely for the default-explain case. In reply mode each thread turn renders
+                its own Q line. */}
             {!reply && note.question && (
                 <div
                     className="text-[11px] text-[#1e1e1e] dark:text-[#cccccc]"

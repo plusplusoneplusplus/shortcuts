@@ -11,23 +11,22 @@ export interface NotesTreeItemProps {
     isSystemFolder?: boolean;
     hasUpdate?: boolean;
     /**
-     * When true, this note's bound chat task is currently running (AC-02). The
-     * animated ellipsis REPLACES the blue updated dot while running; once the run
-     * ends the updated dot returns if the note still has unseen changes.
+     * When true, this note's bound chat task is currently running. The animated ellipsis REPLACES the blue updated
+     * dot while running; once the run ends the updated dot returns if the note still has unseen changes.
      */
     isChatRunning?: boolean;
     /** Recursive page count rendered as a muted badge on folder rows. */
     pageCount?: number;
     /** Whether this item is part of a multi-selection (highlight without left accent bar). */
     isMultiSelected?: boolean;
-    /** Whether this row is staged for a pending cut (AC-04) — dims until pasted. */
+    /** Whether this row is staged for a pending cut — dims until pasted. */
     isCut?: boolean;
     onToggleExpand: (path: string) => void;
     onSelectPage: (path: string) => void;
     onContextMenu: (node: NoteTreeNode, x: number, y: number) => void;
     /** Multi-selection handler: forwards modifier key state from clicks. */
     onSelectWithModifiers?: (path: string, shiftKey: boolean, ctrlKey: boolean) => void;
-    // Inline rename (AC-06)
+    // Inline rename
     /** When true this row's label is replaced by an editable input. */
     isRenaming?: boolean;
     /** Double-click on the name requests inline rename for this node. */
@@ -184,7 +183,7 @@ export function NotesTreeItem({
                 )}
                 {/* Type icon column — notebook / section / page glyph */}
                 <NodeTypeIcon type={node.type} />
-                {/* Name — inline-editable on double-click (AC-06) */}
+                {/* Name — inline-editable on double-click */}
                 {isRenaming ? (
                     <InlineRenameInput
                         initialValue={displayName}
@@ -216,9 +215,8 @@ export function NotesTreeItem({
                             {pageCount}
                         </span>
                     )}
-                    {/* While the note's chat is running, the animated ellipsis
-                        replaces the updated dot; the dot returns once it settles
-                        (AC-02). */}
+                    {/* While the note's chat is running, the animated ellipsis replaces the updated dot; the dot
+                        returns once it settles. */}
                     {isChatRunning ? (
                         <NoteChatInProgressIndicator />
                     ) : hasUpdate ? (
@@ -254,11 +252,10 @@ export function NotesTreeItem({
 }
 
 /**
- * Leading type glyph for a tree row — notebook, section (folder) or page
- * (document). Chosen purely from `node.type`; the chevron alone still carries
- * open/closed state, so there is no open-folder variant. Decorative: hidden from
- * assistive tech, no tooltip, and transparent to pointer events so a click on the
- * glyph lands on the row exactly like a click on the name.
+ * Leading type glyph for a tree row — notebook, section (folder) or page (document). Chosen purely from `node.type`;
+ * the chevron alone still carries open/closed state, so there is no open-folder variant. Decorative: hidden from
+ * assistive tech, no tooltip, and transparent to pointer events so a click on the glyph lands on the row exactly like
+ * a click on the name.
  */
 function NodeTypeIcon({ type }: { type: NoteTreeNode['type'] }) {
     const path = type === 'notebook'
@@ -285,9 +282,7 @@ function NodeTypeIcon({ type }: { type: NoteTreeNode['type'] }) {
 }
 
 /**
- * Animated in-progress ellipsis shown on a note row while its bound chat task is
- * running (AC-02). Three small dots with a staggered bounce, sized/coloured to
- * match the 8px blue update dot they temporarily replace. Purely cosmetic — no
+ * Animated in-progress ellipsis shown on a note row while its bound chat task is running. Purely cosmetic — no
  * tooltip/click behaviour is required, but an accessible label is provided.
  */
 function NoteChatInProgressIndicator() {
@@ -312,9 +307,8 @@ function NoteChatInProgressIndicator() {
 }
 
 /**
- * Inline rename editor for a tree row (AC-06). Mounts only while the row is in
- * rename mode, so its seed value is always fresh. Enter/blur commit, Esc cancels;
- * a settled guard stops the unmount-triggered blur from double-firing.
+ * Inline rename editor for a tree row. Mounts only while the row is in rename mode, so its seed value is always
+ * fresh.
  */
 interface InlineRenameInputProps {
     initialValue: string;

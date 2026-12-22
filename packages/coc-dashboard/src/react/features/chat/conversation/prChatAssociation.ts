@@ -1,23 +1,17 @@
 /**
- * prChatAssociation — client-side union of the pull requests a chat created
- * (AC-01, client half).
+ * prChatAssociation — client-side union of the pull requests a chat created (AC-01, client half).
  *
  * The PRs shown for a chat = the union of:
  *   - PRs detected in the currently-loaded turns,
  *   - persisted bindings for the chat's `task_id`, and
- *   - PRs that ship commits this chat authored ({@link matchAuthoredPrs}),
- *     recomputed on every load and never persisted.
+ *   - PRs that ship commits this chat authored ({@link matchAuthoredPrs}), recomputed on every load and never
+ *     persisted.
  *
- * Detection reuses {@link detectPullRequestsInToolGroup} (no new PR-URL regex).
- * Canonical origin ids reuse {@link resolveCanonicalOriginId} (no duplicate
- * origin logic) by synthesizing the repo's canonical remote URL from a detected
- * PR's provider/owner/repo (GitHub) or organization/project (Azure DevOps). The
- * synthesized origin matches the chat workspace's origin for PRs created in the
- * chat's own repo, so a detected PR and its later-persisted binding merge into a
- * single association.
+ * The synthesized origin matches the chat workspace's origin for PRs created in the chat's own repo, so a detected PR
+ * and its later-persisted binding merge into a single association.
  *
- * This module is intentionally pure (no React, no I/O) so the union logic is
- * deterministically testable; the data hook layers fetching on top of it.
+ * This module is intentionally pure (no React, no I/O) so the union logic is deterministically testable; the data
+ * hook layers fetching on top of it.
  */
 import type { ClientConversationTurn } from '../../../types/dashboard';
 import { resolveCanonicalOriginId } from '../../../repos/originScope';
@@ -58,20 +52,17 @@ export interface PrAssociation {
  * Where a {@link PrAssociation} came from.
  *
  * - `detected` — a PR URL found in this chat's own tool output.
- * - `binding`  — a persisted `pull_request_chat_bindings` row for this task.
- * - `authored` — derived at render time: the chat made the commits that the PR
- *   ships, but a *different* chat (usually a queued `submit-commits-as-pr` run)
- *   created the PR and owns the binding. Never persisted — the binding table's
- *   primary key is `(workspace_id, pr_id)`, so writing one here would steal the
- *   PR from the chat that actually opened it.
+ * - `binding` — a persisted `pull_request_chat_bindings` row for this task.
+ * - `authored` — derived at render time: the chat made the commits that the PR ships, but a *different* chat (usually
+ *   a queued `submit-commits-as-pr` run) created the PR and owns the binding. Never persisted — the binding table's
+ *   primary key is `(workspace_id, pr_id)`, so writing one here would steal the PR from the chat that actually opened
+ *   it.
  */
 export type PrAssociationSource = 'detected' | 'binding' | 'authored';
 
 /**
- * Detects every pull request created in the loaded turns by scanning their tool
- * calls with the shared {@link detectPullRequestsInToolGroup}. URLs are
- * de-duplicated across the whole conversation. Pass the chat workspace's
- * `remoteUrl` to scope detections to the chat's own repo.
+ * Detects every pull request created in the loaded turns by scanning their tool calls with the shared {@link
+ * detectPullRequestsInToolGroup}.
  */
 export function gatherDetectedPrsFromTurns(
     turns: readonly ClientConversationTurn[] | undefined,
@@ -81,9 +72,8 @@ export function gatherDetectedPrsFromTurns(
 }
 
 /**
- * Resolves the canonical origin id for a detected PR, reusing
- * {@link resolveCanonicalOriginId}. Returns null when the provider/fields are
- * insufficient (so callers skip PRs that cannot be fetched or deep-linked).
+ * Resolves the canonical origin id for a detected PR, reusing {@link resolveCanonicalOriginId}. Returns null when the
+ * provider/fields are insufficient (so callers skip PRs that cannot be fetched or deep-linked).
  */
 export function originIdForDetectedPr(pr: DetectedPullRequest, workspaceId: string): string | null {
     const remoteUrl = syntheticRemoteUrlForDetectedPr(pr);
@@ -101,11 +91,9 @@ export interface UnionAssociationsInput {
 }
 
 /**
- * Builds the union of detected PRs and persisted bindings, both keyed by the
- * chat's own origin, so a PR present in both collapses to one association whose
- * `sources` lists both. Detected PRs with no resolvable origin — or one that is
- * not the chat's own — are skipped.
- * Order is stable: detected (turn order) first, then binding-only entries.
+ * Builds the union of detected PRs and persisted bindings, both keyed by the chat's own origin, so a PR present in
+ * both collapses to one association whose `sources` lists both. Detected PRs with no resolvable origin — or one that
+ * is not the chat's own — are skipped. Order is stable: detected (turn order) first, then binding-only entries.
  */
 export function unionAssociations(input: UnionAssociationsInput): PrAssociation[] {
     const { detected, bindings, workspaceId, chatOriginId } = input;
@@ -127,9 +115,8 @@ export function unionAssociations(input: UnionAssociationsInput): PrAssociation[
 
     for (const pr of detected) {
         const originId = originIdForDetectedPr(pr, workspaceId);
-        // A detected PR from another repo is not this chat's PR: rendering it
-        // under its own synthesized origin is how a foreign PR used to get a
-        // banner (and, via `detectedPrsNeedingBinding`, nearly a binding).
+        // A detected PR from another repo is not this chat's PR: rendering it under its own synthesized origin is how
+        // a foreign PR used to get a banner (and, via `detectedPrsNeedingBinding`, nearly a binding).
         if (!originId || originId !== chatOriginId) continue;
         const prId = String(pr.number);
         upsert(
@@ -152,9 +139,8 @@ export function unionAssociations(input: UnionAssociationsInput): PrAssociation[
 }
 
 /**
- * Detected PRs that belong to the chat's own origin and are not yet persisted as
- * bindings — these should be upserted (POST) so they survive a reload with the
- * creating turn collapsed/trimmed. PRs in a different repo than the chat are
+ * Detected PRs that belong to the chat's own origin and are not yet persisted as bindings — these should be upserted
+ * (POST) so they survive a reload with the creating turn collapsed/trimmed. PRs in a different repo than the chat are
  * excluded because their binding would be scoped to a different origin.
  */
 export function detectedPrsNeedingBinding(
@@ -240,21 +226,19 @@ export function authoredJoinKeys(commits: readonly AuthoredCommitLike[]): {
 }
 
 /**
- * Joins a chat's own commits against candidate pull requests and returns the
- * ids of the PRs that ship them, in candidate order.
+ * Joins a chat's own commits against candidate pull requests and returns the ids of the PRs that ship them, in
+ * candidate order.
  *
  * Two independent matches, either of which is sufficient:
  *
- * - **Branch name.** The CoC create-PR service names its branch
- *   `pr/<shortSha>-<slug>` from the first submitted commit, so the PR's
- *   `sourceBranch` often literally contains one of the chat's short hashes.
- * - **Commit subject.** The create-PR service cherry-picks, so the SHAs on the PR
- *   are new and hash matching fails; the subject line survives verbatim.
- *   Matching is on the whole normalized subject so a generic `fix tests` in two
+ * - **Branch name.** The CoC create-PR service names its branch `pr/<shortSha>-<slug>` from the first submitted
+ *   commit, so the PR's `sourceBranch` often literally contains one of the chat's short hashes.
+ * - **Commit subject.** The create-PR service cherry-picks, so the SHAs on the PR are new and hash matching fails;
+ *   the subject line survives verbatim. Matching is on the whole normalized subject so a generic `fix tests` in two
  *   chats does not cross-link them.
  *
- * Pure: callers supply whatever candidate data they fetched, and a candidate
- * with neither a detail nor a commit list simply does not match.
+ * Pure: callers supply whatever candidate data they fetched, and a candidate with neither a detail nor a commit list
+ * simply does not match.
  */
 export function matchAuthoredPrs(
     commits: readonly AuthoredCommitLike[],
@@ -284,9 +268,8 @@ export function matchAuthoredPrs(
 }
 
 /**
- * Attach the auto-merge notice from this chat's `create_pull_request` results
- * to the matching card rows (by PR URL). Rows whose notice is unchanged keep
- * their identity so React does not re-render them.
+ * Attach the auto-merge notice from this chat's `create_pull_request` results to the matching card rows (by PR URL).
+ * Rows whose notice is unchanged keep their identity so React does not re-render them.
  */
 export function applyAutoMergeNotices<T extends { url?: string; pr?: { url?: string }; autoMergeNotice?: DetectedPullRequest['autoMergeNotice'] }>(
     items: readonly T[],

@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'yaml';
-import { BUNDLED_SKILLS_REGISTRY } from '../../src/skills/bundled-skills-registry';
+import { getBundledSkillsRegistry } from '@plusplusoneplusplus/coc-native';
 
 const SKILL_FILE = path.resolve(__dirname, '../../resources/bundled-skills/handoff/SKILL.md');
 
@@ -18,8 +18,8 @@ function readMetadata() {
 }
 
 describe('handoff bundled skill', () => {
-    it('is registered in BUNDLED_SKILLS_REGISTRY', () => {
-        const entry = BUNDLED_SKILLS_REGISTRY.find(s => s.name === 'handoff');
+    it('is registered in getBundledSkillsRegistry()', () => {
+        const entry = getBundledSkillsRegistry().find(s => s.name === 'handoff');
         expect(entry).toBeDefined();
         expect(entry?.relativePath).toBe('handoff');
     });

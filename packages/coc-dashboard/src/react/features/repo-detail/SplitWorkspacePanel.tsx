@@ -31,25 +31,10 @@ import { RailStatusSlotContext } from '../../layout/railStatusSlot';
 export { splitWorkspaceWidthStorageKey } from './WorkspaceLeftWidth';
 
 /**
- * Layout shell for the split "Workspace" view. It arranges three content slots — the chat list (top-left), the git
- * list (bottom-left) and ONE shared detail pane (right) — and owns nothing but
- * the layout: a horizontal divider that rebalances the two left halves and a
- * vertical divider that resizes the whole left column. Both sizes persist
- * per-workspace via `useResizablePanel`'s `storageKey` (AC-06). The slots are
- * filled by the reused `RepoChatTab` / `RepoGitTab` components — this shell adds
- * no chat/git logic of its own (reuse constraint).
+ * Layout shell for the split "Workspace" view.
  *
- * Each left half sits under a compact VS Code-style section header. Clicking a
- * header collapses that half to just its header bar; the other half then grows
- * to fill the freed vertical space (the chat/git resize divider only shows when
- * both halves are expanded). Collapsed state persists per-workspace too. The
- * collapsed body stays mounted (hidden) so its scroll/selection survive a
- * collapse round-trip.
- *
- * At narrow (mobile) widths it drops the dividers and shows ONE pane at a time:
- * a `Chats | Git` segmented control picks the list, and selecting an item pushes
- * the shared detail full-screen over it with a back control. Hidden panes stay
- * mounted (display:none), same keep-alive convention as the desktop branch.
+ * Clicking a header collapses that half to just its header bar; the other half then grows to fill the freed vertical
+ * space (the chat/git resize divider only shows when both halves are expanded).
  */
 export interface SplitWorkspacePanelProps {
     /** Scopes the persisted layout keys so each workspace keeps its own sizes. */
@@ -67,32 +52,26 @@ export interface SplitWorkspacePanelProps {
     /** Label for the git section header. Defaults to `Git`. */
     gitLabel?: string;
     /**
-     * Optional content rendered inside the git section header, right of the
-     * chevron+label toggle. Used to hoist the git toolbar (branch pill / sync /
-     * refresh) onto the 22px header row so it costs no extra vertical space.
-     * Stays visible while the section is collapsed. On mobile it is mounted as
-     * the single compact toolbar row above the git list, so the git list renders
-     * its header in compact (hoisted) form there too.
+     * Optional content rendered inside the git section header, right of the chevron+label toggle. Used to hoist the
+     * git toolbar (branch pill / sync / refresh) onto the 22px header row so it costs no extra vertical space. On
+     * mobile it is mounted as the single compact toolbar row above the git list, so the git list renders its header
+     * in compact (hoisted) form there too.
      */
     gitHeaderExtra?: ReactNode;
     /**
-     * Optional docked footer pinned to the bottom of the left column, below the
-     * git half. Used by the remote-first shell to host the status/action cluster
-     * (connection / notifications / quota / admin / theme). Desktop layout only —
-     * the narrow single-column fallback ignores it. When absent, nothing renders.
+     * Optional docked footer pinned to the bottom of the left column, below the git half. Desktop layout only — the
+     * narrow single-column fallback ignores it.
      */
     footer?: ReactNode;
     /**
-     * Start a new chat. Wired to the "+ new chat" button on the collapsed rail so
-     * a new conversation can be started without first expanding the column
-     * (AC-02). When absent (e.g. isolated unit renders) the rail's new-chat button
-     * is omitted. Desktop layout only.
+     * Start a new chat. Wired to the "+ new chat" button on the collapsed rail so a new conversation can be started
+     * without first expanding the column. When absent (e.g. isolated unit renders) the rail's new-chat button is
+     * omitted. Desktop layout only.
      */
     onNewChat?: () => void;
     /**
-     * Extra compact controls on the collapsed desktop rail, below "+ new chat".
-     * The repo/group view passes a portal host here so the chat list can mount
-     * its shortcuts; clicking inside it closes a hover-peek.
+     * Extra compact controls on the collapsed desktop rail, below "+ new chat". The repo/group view passes a portal
+     * host here so the chat list can mount its shortcuts; clicking inside it closes a hover-peek.
      */
     railShortcuts?: ReactNode;
     /** Active jobs shown on the collapsed desktop rail. Zero hides the control. */
@@ -133,9 +112,8 @@ const CHAT_SPLIT_MAX_HEIGHT = 1200;
 const CHAT_SPLIT_INITIAL_HEIGHT = 320;
 
 /**
- * Label for the chat segment of the mobile switcher. The desktop section header
- * reads "CHAT" (it labels one half of a split); the mobile control is a tab over
- * a list of conversations, so it reads "Chats".
+ * Label for the chat segment of the mobile switcher. The desktop section header reads "CHAT" (it labels one half of a
+ * split); the mobile control is a tab over a list of conversations, so it reads "Chats".
  */
 const MOBILE_CHAT_SEGMENT_LABEL = 'Chats';
 
@@ -151,10 +129,9 @@ function readCollapsed(storageKey: string): boolean {
 }
 
 /**
- * True on pointer/desktop devices (mouse/trackpad with hover). Gates the
- * hover-to-float peek of the collapsed rail so touch devices don't float the
- * panel out on an accidental tap. Defaults to true when matchMedia is
- * unavailable (SSR / jsdom). Mirrors the same helper in `RepoChatTab`.
+ * True on pointer/desktop devices (mouse/trackpad with hover). Gates the hover-to-float peek of the collapsed rail so
+ * touch devices don't float the panel out on an accidental tap. Defaults to true when matchMedia is unavailable (SSR
+ * / jsdom).
  */
 function hasFinePointerDevice(): boolean {
     try {
@@ -166,13 +143,11 @@ function hasFinePointerDevice(): boolean {
 }
 
 /**
- * Persisted collapsed flag for a section, scoped by `storageKey`. Only writes on
- * an explicit user toggle (never on mount or on a workspace switch), so a
- * workspace with no collapse history keeps a clean localStorage. Re-syncs when
- * the key changes (workspace switch).
+ * Persisted collapsed flag for a section, scoped by `storageKey`. Only writes on an explicit user toggle (never on
+ * mount or on a workspace switch), so a workspace with no collapse history keeps a clean localStorage.
  *
- * Exported so the workspace right panel (`UnifiedRightPanel`) can reuse the exact
- * same persisted-boolean semantics for its open/closed flag (AC-06).
+ * Exported so the workspace right panel (`UnifiedRightPanel`) can reuse the exact same persisted-boolean semantics
+ * for its open/closed flag.
  */
 export function useCollapsedState(storageKey: string): [boolean, () => void] {
     const [collapsed, setCollapsed] = useState(() => readCollapsed(storageKey));
@@ -211,11 +186,10 @@ interface SectionHeaderProps {
 }
 
 /**
- * Compact VS Code-style collapsible section header. Kept intentionally short
- * (22px) so it costs almost no vertical space — a rotating chevron plus a small
- * uppercase label that acts as the click target. When `extra` is given the
- * label shrinks to its natural width and the extra content fills the rest of
- * the row (its clicks do not toggle the section).
+ * Compact VS Code-style collapsible section header. Kept intentionally short (22px) so it costs almost no vertical
+ * space — a rotating chevron plus a small uppercase label that acts as the click target. When `extra` is given the
+ * label shrinks to its natural width and the extra content fills the rest of the row (its clicks do not toggle the
+ * section).
  */
 function SectionHeader({ label, collapsed, onToggle, testId, extra }: SectionHeaderProps) {
     return (
@@ -297,9 +271,8 @@ export function SplitWorkspacePanel({
     );
 
     const leftColRef = useRef<HTMLDivElement | null>(null);
-    // The collapsed-peek overlay and the left column are the SAME (keep-alive)
-    // element, so it carries both the measurement ref (clientHeight) and the
-    // hover-peek panel ref (outside-click). One callback ref fans out to both.
+    // The collapsed-peek overlay and the left column are the SAME (keep-alive) element, so it carries both the
+    // measurement ref (clientHeight) and the hover-peek panel ref (outside-click). One callback ref fans out to both.
     const peekPanelRef = useRef<HTMLDivElement | null>(null);
     const setLeftColNode = useCallback((node: HTMLDivElement | null) => {
         leftColRef.current = node;
@@ -325,32 +298,28 @@ export function SplitWorkspacePanel({
         storageKey: splitWorkspaceWidthStorageKey(workspaceId),
     });
 
-    // Mobile-only segment + detail-push state. Always created (hooks cannot be
-    // conditional); only provided to the tree on the mobile branch, so every
-    // desktop consumer of `useMobileWorkspacePane` still sees `null`.
+    // Mobile-only segment + detail-push state. Always created (hooks cannot be conditional); only provided to the
+    // tree on the mobile branch, so every desktop consumer of `useMobileWorkspacePane` still sees `null`.
     const mobilePane = useMobileWorkspacePaneState(workspaceId);
 
     const [chatCollapsed, toggleChat] = useCollapsedState(splitWorkspaceChatCollapsedStorageKey(workspaceId));
     const [gitCollapsed, toggleGit] = useCollapsedState(splitWorkspaceGitCollapsedStorageKey(workspaceId));
 
-    // Whole-left-column collapse (CHAT + GIT together). Cross-tree store so the
-    // sidebar chevron AND the global Cmd/Ctrl+B handler (Router) toggle the same
-    // state (AC-01, AC-04). Persisted per-workspace under `:left-collapsed` (AC-05).
+    // Whole-left-column collapse (CHAT + GIT together). Cross-tree store so the sidebar chevron AND the global
+    // Cmd/Ctrl+B handler (Router) toggle the same state. Persisted per-workspace under `:left-collapsed`.
     const [leftCollapsed, toggleLeftCollapsed] = useLeftCollapsed(
         splitWorkspaceLeftCollapsedStorageKey(workspaceId),
     );
 
-    // Hover-to-float peek: only on a pointer/desktop device while the column is
-    // collapsed. A temporary overlay layer — it never touches the persisted
-    // collapsed state (AC-03). The peek panel IS the keep-alive column body.
+    // Hover-to-float peek: only on a pointer/desktop device while the column is collapsed. A temporary overlay layer
+    // — it never touches the persisted collapsed state. The peek panel IS the keep-alive column body.
     const [hasFinePointer] = useState(hasFinePointerDevice);
     const hoverPeek = useHoverPeek({
         enabled: !isMobile && leftCollapsed && hasFinePointer,
         panelRef: peekPanelRef,
         scopeKey: jobPreview?.scopeKey ?? workspaceId,
     });
-    // Drive a one-shot slide-in once the peek opens (matches the ~200ms timing of
-    // the classic chat rail's peek).
+    // Drive a one-shot slide-in once the peek opens (matches the ~200ms timing of the classic chat rail's peek).
     const [peekVisible, setPeekVisible] = useState(false);
     useEffect(() => {
         if (!hoverPeek.isOpen) {
@@ -377,11 +346,10 @@ export function SplitWorkspacePanel({
         return () => node.removeEventListener('click', closePeek);
     }, [isMobile, leftCollapsed, hasRailShortcuts, closePeek]);
 
-    // Apply a proportional default chat height (chat = ~2/3, git = ~1/3) only
-    // when the user has no persisted divider value for this workspace. The
-    // computed height is never written to localStorage — only a real user drag
-    // triggers a persist. Guards on a real measured height so jsdom (height = 0)
-    // and degenerate mounts fall back to the 320px constant.
+    // Apply a proportional default chat height (chat = ~2/3, git = ~1/3) only when the user has no persisted divider
+    // value for this workspace. The computed height is never written to localStorage — only a real user drag triggers
+    // a persist. Guards on a real measured height so jsdom (height = 0) and degenerate mounts fall back to the 320px
+    // constant.
     useLayoutEffect(() => {
         const storageKey = splitWorkspaceDividerStorageKey(workspaceId);
         if (localStorage.getItem(storageKey) !== null) return;
@@ -394,12 +362,10 @@ export function SplitWorkspacePanel({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [workspaceId]);
 
-    // Publish the live left-column width so the App shell's global status dock
-    // (`GlobalStatusDock`) can match this sidebar's width. While collapsed the
-    // column is only the thin rail, so publish the rail width (not the persisted
-    // full width) to keep the bottom status bar flush (AC-05). Cleared on mobile /
-    // unmount so the dock falls back to its default width where no split sidebar
-    // is on screen.
+    // Publish the live left-column width so the App shell's global status dock (`GlobalStatusDock`) can match this
+    // sidebar's width. While collapsed the column is only the thin rail, so publish the rail width (not the persisted
+    // full width) to keep the bottom status bar flush. Cleared on mobile / unmount so the dock falls back to its
+    // default width where no split sidebar is on screen.
     const publishedLeftWidth = leftCollapsed ? LEFT_RAIL_WIDTH : leftColumn.width;
     usePublishWorkspaceLeftColWidth(publishedLeftWidth, isMobile);
     useEffect(() => {
@@ -428,11 +394,7 @@ export function SplitWorkspacePanel({
     }), [hasFinePointer, toggleLeftCollapsed, hoverPeek.close, leftCollapsed, gitCollapsed, toggleGit]);
     const [jobOpener, setJobOpener] = useState<RailJobOpener | null>(null);
 
-    // Narrow / mobile: one pane at a time. The segmented control picks the list
-    // (chat or git); selecting an item inside it pushes the shared detail
-    // full-screen over the list, with a back control that pops it. No pane is
-    // ever unmounted — the inactive ones are display:none, so scroll position,
-    // in-flight requests and selection survive every switch (AC-01, AC-02).
+    // Narrow / mobile: one pane at a time.
     if (isMobile) {
         const detailOpen = mobilePane.detailOpen;
         const showChat = !detailOpen && mobilePane.pane === 'chat';
@@ -494,11 +456,9 @@ export function SplitWorkspacePanel({
                         className={cn('flex flex-col flex-1 min-h-0 overflow-hidden', !showGit && 'hidden')}
                         data-testid="split-workspace-git"
                     >
-                        {/* Mounting the header portal target here is what makes
-                            `headerToolbarContainer` non-null, so `RepoGitTab`
-                            hoists its toolbar and renders the COMPACT header
-                            instead of the full inline branch/Pull/sync block
-                            (AC-04). One toolbar row, not two. */}
+                        {/* Mounting the header portal target here is what makes `headerToolbarContainer` non-null, so
+                            `RepoGitTab` hoists its toolbar and renders the COMPACT header instead of the full inline
+                            branch/Pull/sync block. One toolbar row, not two. */}
                         {gitHeaderExtra && (
                             <div
                                 className="flex min-h-[44px] flex-shrink-0 items-center border-b border-[#e0e0e0] px-2 dark:border-[#3c3c3c]"
@@ -524,18 +484,13 @@ export function SplitWorkspacePanel({
     const hasGitList = gitList != null;
     const bothExpanded = hasGitList && !chatCollapsed && !gitCollapsed;
     const chatFills = !chatCollapsed && (!hasGitList || gitCollapsed);
-    // When both halves are collapsed neither one carries `flex-1`, so nothing
-    // fills the column and the docked footer would ride up under the git header
-    // instead of staying pinned to the bottom-left. A spacer absorbs the slack.
+    // When both halves are collapsed neither one carries `flex-1`, so nothing fills the column and the docked footer
+    // would ride up under the git header instead of staying pinned to the bottom-left. A spacer absorbs the slack.
     const bothCollapsed = chatCollapsed && (!hasGitList || gitCollapsed);
 
-    // While collapsed the column body floats out as an absolute overlay only
-    // during a hover-peek; otherwise it is hidden (display:none) but stays mounted
-    // so chat/git scroll + per-section collapse survive a collapse round-trip
+    // While collapsed the column body floats out as an absolute overlay only during a hover-peek; otherwise it is
+    // hidden (display:none) but stays mounted so chat/git scroll + per-section collapse survive a collapse round-trip
     // (keep-alive, mirroring the right dock).
-    // Portaled rail shortcuts (e.g. the chat list's pinned-jobs control) share
-    // the status controls' hover, expansion and peek behavior.
-    // Rail Git tiles expand the column with its Git half open.
     const peeking = leftCollapsed && hoverPeek.isOpen;
 
     return (
@@ -545,15 +500,13 @@ export function SplitWorkspacePanel({
             className="split-workspace-panel relative flex h-full w-full overflow-hidden"
             data-testid="split-workspace-panel"
         >
-            {/* COLLAPSED RAIL — a thin strip that replaces the column when
-                collapsed. Hovering it floats the full CHAT+GIT panel back as a
-                temporary peek (AC-02 / AC-03). */}
+            {/* COLLAPSED RAIL — a thin strip that replaces the column when collapsed. Hovering it floats the full
+                CHAT+GIT panel back as a temporary peek. */}
             {leftCollapsed && (
                 <div
-                    // `relative z-40` keeps the rail painted ABOVE the peek overlay
-                    // (`z-30`): while hovering floats the column out, the `»` pin
-                    // button stays uncovered and clickable at a fixed spot instead
-                    // of being hidden behind the auto-expanded panel.
+                    // `relative z-40` keeps the rail painted ABOVE the peek overlay (`z-30`): while hovering floats
+                    // the column out, the `»` pin button stays uncovered and clickable at a fixed spot instead of
+                    // being hidden behind the auto-expanded panel.
                     className="relative z-40 w-9 flex-shrink-0 min-h-0 overflow-y-auto overflow-x-hidden border-r border-[#e5e5e5] dark:border-[#333] flex flex-col items-center pt-2 pb-1 gap-1"
                     data-testid="split-workspace-left-rail"
                     onMouseEnter={event => {
@@ -629,19 +582,17 @@ export function SplitWorkspacePanel({
                 </div>
             )}
 
-            {/* LEFT COLUMN — chat list (top) + git list (bottom). In-flow at its
-                persisted width when expanded; when collapsed it stays mounted but
-                hidden, floating back as an absolute overlay only while peeking. */}
+            {/* LEFT COLUMN — chat list (top) + git list (bottom). In-flow at its persisted width when expanded; when
+                collapsed it stays mounted but hidden, floating back as an absolute overlay only while peeking. */}
             <div
                 ref={setLeftColNode}
                 className={cn(
                     'flex flex-col min-h-0 overflow-hidden border-r border-[#e5e5e5] dark:border-[#333]',
                     !leftCollapsed && 'flex-shrink-0',
                     leftCollapsed && !peeking && 'hidden',
-                    // The peek floats beside the rail (`left-9`), never under it:
-                    // the `z-40` rail would otherwise swallow clicks on the
-                    // panel's left edge (e.g. the footer Admin gear), and the
-                    // peek's outside-mousedown dismissal would close it.
+                    // The peek floats beside the rail (`left-9`), never under it: the `z-40` rail would otherwise
+                    // swallow clicks on the panel's left edge (e.g. the footer Admin gear), and the peek's
+                    // outside-mousedown dismissal would close it.
                     peeking &&
                         'absolute inset-y-0 left-9 z-30 bg-[#fafafa] dark:bg-[#1e1e1e] shadow-xl transition-transform duration-200 ease-out ' +
                             (peekVisible ? 'translate-x-0' : '-translate-x-full'),
@@ -700,8 +651,7 @@ export function SplitWorkspacePanel({
                     </div>
                 )}
 
-                {/* BOTTOM — git half: compact header + body. Fills the remaining
-                    height whenever it is open. */}
+                {/* BOTTOM — git half: compact header + body. Fills the remaining height whenever it is open. */}
                 {hasGitList && (
                     <div
                         className={cn(
@@ -728,9 +678,8 @@ export function SplitWorkspacePanel({
                     </div>
                 )}
 
-                {/* Both halves collapsed: no half carries flex-1, so this
-                    spacer grows to fill the column and keeps the footer pinned
-                    to the bottom-left instead of riding up under the headers. */}
+                {/* Both halves collapsed: no half carries flex-1, so this spacer grows to fill the column and keeps
+                    the footer pinned to the bottom-left instead of riding up under the headers. */}
                 {bothCollapsed && (
                     <div
                         className="flex-1 min-h-0"
@@ -750,9 +699,8 @@ export function SplitWorkspacePanel({
                 )}
             </div>
 
-            {/* Divider between the left column and the detail pane, plus the
-                whole-column collapse chevron on the column's inner edge. Dropped
-                while collapsed — the rail owns the expand affordance then. */}
+            {/* Divider between the left column and the detail pane, plus the whole-column collapse chevron on the
+                column's inner edge. Dropped while collapsed — the rail owns the expand affordance then. */}
             {!leftCollapsed && (
                 <div className="relative flex items-stretch flex-shrink-0 group">
                     <div

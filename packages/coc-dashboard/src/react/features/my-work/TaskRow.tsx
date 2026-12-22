@@ -1,13 +1,11 @@
 /**
  * Shared presentational bits for a single My Work task line.
  *
- * Every bucket on the Today tab renders the same row — checkbox, text, due
- * chip, tag pills, age badge, source link, and the snooze/edit affordances —
- * so those land here once rather than in each section.
+ * Every bucket on the Today tab renders the same row — checkbox, text, due chip, tag pills, age badge, source link,
+ * and the snooze/edit affordances — so those land here once rather than in each section.
  *
- * The metadata is parsed server-side off the markdown line, so nothing here
- * ever sees the raw `@due(...)` / `#tag` / `[↗](url)` syntax; snooze sends an
- * ISO date and the server owns the token.
+ * The metadata is parsed server-side off the markdown line, so nothing here ever sees the raw `@due(...)` / `#tag` /
+ * `[↗](url)` syntax; snooze sends an ISO date and the server owns the token.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { WorkItem } from '@plusplusoneplusplus/coc-api';
@@ -75,13 +73,9 @@ export function TagPills({ task }: { task: WorkItem }) {
 }
 
 /**
- * Jump back to wherever the item came from — the mail, the Teams thread, the
- * doc. This is what turns a reminder into something you can act on without
- * going to hunt for the context first, so it gets a generous hit area rather
- * than the ~10px the glyph itself occupies.
- *
- * It sits outside the row's `<label>` on purpose: inside, a click would
- * activate the label and toggle the checkbox on the way to the link.
+ * Jump back to wherever the item came from — the mail, the Teams thread, the doc. This is what turns a reminder into
+ * something you can act on without going to hunt for the context first, so it gets a generous hit area rather than
+ * the ~10px the glyph itself occupies.
  */
 export function SourceLink({ task }: { task: WorkItem }) {
     if (!task.externalUrl) return null;
@@ -101,14 +95,12 @@ export function SourceLink({ task }: { task: WorkItem }) {
 }
 
 /**
- * The row-level callbacks and shared row state, bundled so each section
- * forwards one prop.
+ * The row-level callbacks and shared row state, bundled so each section forwards one prop.
  *
- * Which row is selected, which one is being edited and which one has its due
- * menu open are held by the tab rather than by each row, because the keyboard
- * layer drives all three from outside: `e` has to be able to open an editor on
- * a row the mouse never touched. Clicks and keys then go through the same
- * setters, so the two input paths cannot disagree about what is open.
+ * Which row is selected, which one is being edited and which one has its due menu open are held by the tab rather
+ * than by each row, because the keyboard layer drives all three from outside: `e` has to be able to open an editor on
+ * a row the mouse never touched. Clicks and keys then go through the same setters, so the two input paths cannot
+ * disagree about what is open.
  */
 export interface TaskRowActions {
     onToggle: (task: WorkItem) => void;
@@ -138,10 +130,9 @@ const ACTION_BTN_CLASS =
 /**
  * Push an item's due date out: tomorrow, next week, or a date you pick.
  *
- * This is the only way other than the checkbox for something to leave the
- * list, and that is the point — without it the honest options are permanent
- * clutter or ticking a box you did not earn, and the second one lies to the
- * weekly summary built from these same files.
+ * This is the only way other than the checkbox for something to leave the list, and that is the point — without it
+ * the honest options are permanent clutter or ticking a box you did not earn, and the second one lies to the weekly
+ * summary built from these same files.
  */
 function SnoozeMenu({ task, onSnooze, busy, open, setOpen }: {
     task: WorkItem;
@@ -153,10 +144,8 @@ function SnoozeMenu({ task, onSnooze, busy, open, setOpen }: {
     const options = snoozeOptions(new Date());
     const firstOptionRef = useRef<HTMLButtonElement>(null);
 
-    // Opened by `d` there is nothing focused inside the menu, so neither the
-    // arrow keys nor the blur-to-close below would have anything to work with.
-    // Focusing the first option on open fixes both, and is harmless when the
-    // menu was opened by a click.
+    // Opened by `d` there is nothing focused inside the menu, so neither the arrow keys nor the blur-to-close below
+    // would have anything to work with.
     useEffect(() => { if (open) firstOptionRef.current?.focus(); }, [open]);
 
     const pick = (due: string) => {
@@ -211,11 +200,7 @@ function SnoozeMenu({ task, onSnooze, busy, open, setOpen }: {
     );
 }
 
-/**
- * Inline text editor for one row. Enter commits, Escape abandons — the two
- * keys anyone already expects — and the field starts selected so retyping the
- * item wholesale takes no extra click.
- */
+/** Inline text editor for one row. */
 function TaskTextEditor({ task, onEdit, onCancel }: {
     task: WorkItem;
     onEdit: (task: WorkItem, text: string) => void;
@@ -225,9 +210,8 @@ function TaskTextEditor({ task, onEdit, onCancel }: {
     const inputRef = useRef<HTMLInputElement>(null);
     useEffect(() => { inputRef.current?.select(); }, []);
 
-    // Escape unmounts the input, and unmounting a focused input can fire blur —
-    // which would save the very draft that was just abandoned. One settle per
-    // editor, whichever exit runs first.
+    // Escape unmounts the input, and unmounting a focused input can fire blur — which would save the very draft that
+    // was just abandoned. One settle per editor, whichever exit runs first.
     const settled = useRef(false);
     const finish = (save: boolean) => {
         if (settled.current) return;
@@ -286,9 +270,8 @@ export function TaskRow({ task, testIdPrefix, actions }: TaskRowProps) {
         );
     }
 
-    // The selection has to be visible to be usable — keyboard nav with no ring
-    // is just invisible state. A ring rather than a background so it reads as
-    // "focused" and does not collide with the checked/line-through styling.
+    // The selection has to be visible to be usable — keyboard nav with no ring is just invisible state. A ring rather
+    // than a background so it reads as "focused" and does not collide with the checked/line-through styling.
     const selectionClass = selected
         ? 'ring-2 ring-blue-500 dark:ring-blue-400 rounded bg-blue-50/50 dark:bg-blue-900/20'
         : '';
@@ -301,9 +284,8 @@ export function TaskRow({ task, testIdPrefix, actions }: TaskRowProps) {
             onMouseDown={() => onSelect?.(task.id)}
             data-testid={`${testIdPrefix}-${task.id}`}
         >
-            {/* `min-w-0` + `flex-wrap`: a long title wraps and the `shrink-0`
-                chips fall to the next line, instead of the row growing past the
-                viewport and taking the page's horizontal scrollbar with it. */}
+            {/* `min-w-0` + `flex-wrap`: a long title wraps and the `shrink-0` chips fall to the next line, instead of
+                the row growing past the viewport and taking the page's horizontal scrollbar with it. */}
             <label className="flex-1 min-w-0 flex flex-wrap items-start gap-2 text-sm cursor-pointer">
                 <input
                     type="checkbox"
@@ -311,9 +293,8 @@ export function TaskRow({ task, testIdPrefix, actions }: TaskRowProps) {
                     onChange={() => onToggle(task)}
                     data-testid={`my-work-today-check-${task.id}`}
                 />
-                {/* Double-click is the shortcut; the pencil is the discoverable
-                    path. `onDoubleClick` on the span alone would still toggle
-                    the checkbox via the label, hence the preventDefault. */}
+                {/* Double-click is the shortcut; the pencil is the discoverable path. `onDoubleClick` on the span
+                    alone would still toggle the checkbox via the label, hence the preventDefault. */}
                 <span
                     className={`min-w-0 break-words ${isDone(task) ? 'line-through text-gray-400' : ''}`}
                     onDoubleClick={e => { e.preventDefault(); if (!busy) setEditingId(task.id); }}
@@ -324,8 +305,7 @@ export function TaskRow({ task, testIdPrefix, actions }: TaskRowProps) {
                 <TagPills task={task} />
                 <AgeBadge task={task} />
             </label>
-            {/* Outside the `<label>`: inside, any click would toggle the box on
-                the way through. */}
+            {/* Outside the `<label>`: inside, any click would toggle the box on the way through. */}
             <button
                 type="button"
                 className={ACTION_BTN_CLASS}

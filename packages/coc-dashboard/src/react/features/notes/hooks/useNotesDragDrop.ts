@@ -1,13 +1,4 @@
-/**
- * useNotesDragDrop — HTML5 drag-and-drop for the notes sidebar tree.
- *
- * Supports two modes based on where the item is dropped:
- *   - Reorder mode: same-parent drop → changes `.order.json` sibling order.
- *   - Move mode:    cross-parent drop → moves the file/folder to a new parent.
- *
- * Follows the factory-handler pattern established by useTaskDragDrop /
- * useQueueDragDrop (enter-count ref, custom MIME type, above/below indicator).
- */
+/** useNotesDragDrop — HTML5 drag-and-drop for the notes sidebar tree. */
 
 import { useCallback, useRef, useState } from 'react';
 import type { NoteTreeNode } from '../notesApi';
@@ -23,9 +14,8 @@ export interface NoteDragItem {
     name: string;
     type: NoteTreeNode['type'];
     /**
-     * When the dragged row is part of a multi-selection, this carries the full
-     * set of dragged rows (including this one). Absent for single-item drags, so
-     * the wire format stays backward-compatible with existing single drags.
+     * When the dragged row is part of a multi-selection, this carries the full set of dragged rows (including this
+     * one). Absent for single-item drags, so the wire format stays backward-compatible with existing single drags.
      */
     items?: NoteDragItem[];
 }
@@ -116,12 +106,10 @@ export function canNoteDrop(dragged: NoteDragItem, target: NoteDragItem, _positi
 /**
  * Plan the renames for moving a multi-selection into `destParent` (`''` = root).
  *
- * - Only selection "roots" move: if a selected folder and one of its selected
- *   descendants are both present, moving the folder already carries the child,
- *   so the nested descendant is dropped from the plan.
+ * - Only selection "roots" move: if a selected folder and one of its selected descendants are both present, moving
+ *   the folder already carries the child, so the nested descendant is dropped from the plan.
  * - System folders and rows already living in `destParent` are skipped.
- * - Rows whose move would land inside themselves/a descendant are skipped
- *   (descendant-drop guard).
+ * - Rows whose move would land inside themselves/a descendant are skipped (descendant-drop guard).
  */
 export function planBulkMove(
     items: NoteDragItem[],

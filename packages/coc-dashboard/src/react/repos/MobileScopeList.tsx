@@ -1,24 +1,15 @@
 /**
- * MobileScopeList — the narrow-viewport (`breakpoint === 'mobile'`) replacement
- * for `ReposGrid` on the Repos tab.
+ * MobileScopeList — the narrow-viewport (`breakpoint === 'mobile'`) replacement for `ReposGrid` on the Repos tab.
  *
- * Where the grid only ever showed git-remote clusters of *registered repos*, this
- * list is the full scope model the desktop shell works in: pinned scopes, the
- * virtual scopes (My Work / My Life), repo-*group* virtual workspaces, and the
- * git-remote clusters — in that order, in one scroll container. Repo groups were
- * previously unreachable on mobile except by deep link, because `ReposContext`
- * filters virtual workspaces out of `repos`.
+ * Where the grid only ever showed git-remote clusters of *registered repos*, this list is the full scope model the
+ * desktop shell works in: pinned scopes, the virtual scopes (My Work / My Life), repo-*group* virtual workspaces, and
+ * the git-remote clusters — in that order, in one scroll container. Repo groups were previously unreachable on mobile
+ * except by deep link, because `ReposContext` filters virtual workspaces out of `repos`.
  *
- * Every row goes through `useScopePickerModel`, so selection runs the desktop
- * path (`selectClone` → target-aware route restore, the unsaved-Explorer guard,
- * and the `RECORD_REMOTE_CLONE` bookkeeping). The old grid called
- * `navigateToWorkspace` directly and skipped that bookkeeping, which is why a
- * pick made on the phone did not carry back to the desktop shell.
- *
- * Cluster ordering and expansion stay shared with the desktop grid: the same
- * `gitGroupOrder` preference and the same `coc-git-group-expanded-state` key. A
- * single-clone cluster navigates straight into the clone — the extra tap to
- * expand a list of one buys nothing.
+ * Every row goes through `useScopePickerModel`, so selection runs the desktop path (`selectClone` → target-aware
+ * route restore, the unsaved-Explorer guard, and the `RECORD_REMOTE_CLONE` bookkeeping). The old grid called
+ * `navigateToWorkspace` directly and skipped that bookkeeping, which is why a pick made on the phone did not carry
+ * back to the desktop shell.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -109,8 +100,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
         buildRemoteRow,
     } = model;
 
-    // Same persisted order the desktop grid uses, so a reorder on either surface
-    // is visible on both.
+    // Same persisted order the desktop grid uses, so a reorder on either surface is visible on both.
     useEffect(() => {
         let cancelled = false;
         getGlobalPreferences().then((prefs: any) => {
@@ -139,10 +129,9 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
     }, []);
 
     /**
-     * One clone under an expanded cluster. Mirrors the desktop clone popover's
-     * contract rather than `RepoCard`, because an offline remote clone has to
-     * stay visible but disabled (`data-offline` + `clone-offline-badge`) and the
-     * card has no such state.
+     * One clone under an expanded cluster. Mirrors the desktop clone popover's contract rather than `RepoCard`,
+     * because an offline remote clone has to stay visible but disabled (`data-offline` + `clone-offline-badge`) and
+     * the card has no such state.
      */
     const renderCloneRow = (clone: RepoData) => {
         const selectionId = getRepoSelectionId(clone);
@@ -228,11 +217,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
         );
     };
 
-    /**
-     * A git-remote cluster. One clone → tapping the row opens it. Several →
-     * tapping expands, and the state persists in the same key the desktop grid
-     * writes.
-     */
+    /** A git-remote cluster. */
     const renderClusterRow = (row: ScopePickerRemoteRow) => {
         const multi = row.summary.cloneCount > 1;
         const expanded = row.group.expanded;

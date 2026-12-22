@@ -1,6 +1,4 @@
-/**
- * NotificationBell — bell icon button with badge and dropdown notification panel.
- */
+/** NotificationBell — bell icon button with badge and dropdown notification panel. */
 
 import { useState, useRef, useCallback } from 'react';
 import ReactDOM from 'react-dom';

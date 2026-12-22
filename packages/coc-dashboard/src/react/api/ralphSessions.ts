@@ -1,15 +1,10 @@
 /**
- * Ralph sessions (journal read, attention count, continue, new loop, resume,
- * answer, stop, submit PR, iteration cap) as AutomationService automations
- * (ListAutomations ralph, GetAutomation, RunAutomation's ralph actions),
- * aimed at the same server (and through the same fetch) as the clone-aware
- * `CocClient` the caller holds.
+ * Ralph sessions (journal read, attention count, continue, new loop, resume, answer, stop, submit PR, iteration cap)
+ * as AutomationService automations (ListAutomations ralph, GetAutomation, RunAutomation's ralph actions), aimed at
+ * the same server (and through the same fetch) as the clone-aware `CocClient` the caller holds.
  *
- * `ralphSessions(client)` keeps the old `client.workspaces` method names and
- * answers (`RalphSessionResponse`, `RalphContinueResponse`, ...) so the Ralph
- * panes keep their result handling. Connect errors throw as plain `Error`s
- * with the server's message and the HTTP `status` the old route sent (404 for
- * a missing session, 409 for a wrong phase, 400 for bad input).
+ * `ralphSessions(client)` keeps the old `client.workspaces` method names and answers (`RalphSessionResponse`,
+ * `RalphContinueResponse`, ...) so the Ralph panes keep their result handling.
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';

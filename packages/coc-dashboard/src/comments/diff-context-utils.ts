@@ -1,7 +1,4 @@
-/**
- * Shared helpers for building context strings from diff selections.
- * Used by both "Ask AI" and "Copy as Context" flows.
- */
+/** Shared helpers for building context strings from diff selections. */
 
 import type { DiffCommentSelection } from './diff-comment-types';
 

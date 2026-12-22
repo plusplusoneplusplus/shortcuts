@@ -1,13 +1,10 @@
 /**
  * Base64, URL-component and HTML-entity encoders/decoders.
  *
- * Base64 is hand-rolled over raw bytes rather than going through `btoa`/`atob`:
- * those only speak Latin-1, so round-tripping non-ASCII through them needs an
- * escape dance that is easy to get subtly wrong. Working on the `TextEncoder`
- * bytes directly is UTF-8 safe by construction, and gives us the base64url
- * variant the JWT decoder needs for free.
- *
- * React-free; every entry point returns `{ ok } | { ok: false, error }`.
+ * Base64 is hand-rolled over raw bytes rather than going through `btoa`/`atob`: those only speak Latin-1, so
+ * round-tripping non-ASCII through them needs an escape dance that is easy to get subtly wrong. Working on the
+ * `TextEncoder` bytes directly is UTF-8 safe by construction, and gives us the base64url variant the JWT decoder
+ * needs for free.
  */
 
 import { escapeHtmlAttribute } from '@plusplusoneplusplus/tiptap-kit/html';
@@ -31,10 +28,7 @@ export function bytesToBase64(bytes: Uint8Array): string {
     return out;
 }
 
-/**
- * Decode standard *or* URL-safe base64 into raw bytes. Padding is optional;
- * whitespace is ignored.
- */
+/** Decode standard *or* URL-safe base64 into raw bytes. Padding is optional; whitespace is ignored. */
 export function base64ToBytes(text: string): { ok: true; value: Uint8Array } | { ok: false; error: string } {
     const cleaned = text.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
     const bytes: number[] = [];

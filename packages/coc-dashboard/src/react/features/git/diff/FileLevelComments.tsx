@@ -6,10 +6,7 @@
 import type { ReactNode } from 'react';
 import { isFileDiffComment, isLineDiffComment, type DiffComment, type LineDiffComment } from '../../../../comments/diff-comment-types';
 
-/**
- * Line comments for the diff viewers, file comments for this strip. A list
- * with no file comments is returned as is, so viewers keep a stable array.
- */
+/** Line comments for the diff viewers, file comments for this strip. */
 export function splitFileComments(comments: DiffComment[]): { lineComments: LineDiffComment[]; fileComments: DiffComment[] } {
     if (!comments.some(isFileDiffComment)) return { lineComments: comments as LineDiffComment[], fileComments: [] };
     return { lineComments: comments.filter(isLineDiffComment), fileComments: comments.filter(isFileDiffComment) };

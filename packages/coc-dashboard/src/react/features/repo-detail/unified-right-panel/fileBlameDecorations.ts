@@ -1,14 +1,10 @@
 /**
- * fileBlameDecorations — paints a file's `HEAD` blame into a Monaco editor
- * (`features.fileBlame`).
+ * fileBlameDecorations — paints a file's `HEAD` blame into a Monaco editor (`features.fileBlame`).
  *
- * Every buffer line gets a fixed-width label injected before its text, so the
- * code stays aligned: the first line of a run names its commit (author and
- * date) or "Not committed yet", the rest of the run is blank. Hovering a line
- * shows the full subject, author and date. Clicking an attributed label hands
- * its commit hash to the host. The mapping is recomputed on every buffer edit,
- * so changed lines turn "Not committed yet" instead of keeping a stale commit.
- * The hover's short hash links to the same commit.
+ * Every buffer line gets a fixed-width label injected before its text, so the code stays aligned: the first line of a
+ * run names its commit (author and date) or "Not committed yet", the rest of the run is blank. Hovering a line shows
+ * the full subject, author and date. Clicking an attributed label hands its commit hash to the host. The mapping is
+ * recomputed on every buffer edit, so changed lines turn "Not committed yet" instead of keeping a stale commit.
  */
 
 import type { editor as monacoEditor, IMarkdownString } from 'monaco-editor';
@@ -106,10 +102,7 @@ export function buildBlameDecorations(
     return decorations;
 }
 
-/**
- * Attaches blame decorations to a mounted editor and returns their cleanup.
- * `onOpenCommit` receives the hash of a clicked attributed label or hover link.
- */
+/** Attaches blame decorations to a mounted editor and returns their cleanup. */
 export function attachFileBlameDecorations(
     { editor, monaco, model }: Pick<EditorModelMountContext, 'editor' | 'monaco' | 'model'>,
     blame: FileBlameData,

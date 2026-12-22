@@ -1,14 +1,4 @@
-/**
- * HistoryGroupHeader — collapsible header for plan-file task groups.
- *
- * Renders as a compact one-line row matching the activity-compact reference's
- * `.row.has-children` style: status dot + compact mode pill + title (with rotating
- * chevron) + relative time, in the same `[10px_20px_minmax(0,1fr)_auto]`
- * grid as `renderChatListRow`. The mode pill collapses children's modes:
- * if every child shares the same mode the parent shows that mode
- * (ASK/AUTO/SCRP); when they differ a neutral "MIX" pill is shown with the
- * per-mode breakdown surfaced as a tooltip.
- */
+/** HistoryGroupHeader — collapsible header for plan-file task groups. */
 
 import { cn } from '../../../ui';
 import { formatRelativeTime } from '../../../utils/format';

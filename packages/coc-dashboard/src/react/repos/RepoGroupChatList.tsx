@@ -1,15 +1,9 @@
 /**
  * RepoGroupChatList — the repo group's combined chat list (canvas option B).
  *
- * Rows come from `useRepoGroupChatFeed`: chats owned by the group itself and by
- * every explicit member, in Running, Queued, Pinned and History sections with
- * history in global latest-activity order. A member row carries a plain, muted
- * `repo /` prefix on the title line; group-owned rows show only the title. Full
- * owner and server details sit in the row's tooltip and accessible label, and the
- * owning server is named in the list header.
+ * A member row carries a plain, muted `repo /` prefix on the title line; group-owned rows show only the title.
  *
- * Rows keep the native status dot, mode pill, time and selection styling from
- * `chat-row-style`. Mutations always target the row or run's concrete source owner.
+ * Mutations always target the row or run's concrete source owner.
  */
 import { useMemo, useState } from 'react';
 import { cn, Dialog } from '../ui';

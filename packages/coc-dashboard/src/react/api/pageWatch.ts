@@ -23,10 +23,9 @@ interface Attempt { abort: AbortController; slots: Slot[]; seamless: Set<Slot>; 
 const servers = new Set<PageWatch>();
 export const HIDDEN_WATCH_GRACE_MS = 30_000;
 /**
- * How long a replaced stream stays open for its `changes` subscription. The
- * server holds back a topic's signal for up to a second after sending one
- * (CHANGES_MIN_INTERVAL_MS), so a change made just before the handoff may
- * still be on its way through the old stream; the new stream never sends it.
+ * How long a replaced stream stays open for its `changes` subscription. The server holds back a topic's signal for up
+ * to a second after sending one (CHANGES_MIN_INTERVAL_MS), so a change made just before the handoff may still be on
+ * its way through the old stream; the new stream never sends it.
  */
 export const CHANGES_HANDOFF_DRAIN_MS = 1_500;
 /** Reconnect delay cap; after {@link SLOW_RETRY_AFTER} straight failures it rises to {@link SLOW_RETRY_MS}. */

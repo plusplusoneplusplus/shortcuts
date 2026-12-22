@@ -1,21 +1,18 @@
 /**
- * Repository -> file -> match grouping for the content-search overlay (AC-03).
+ * Repository -> file -> match grouping for the content-search overlay.
  *
- * The request layer hands the overlay a flat, ordered list of match rows. This
- * module is the only place that turns that list into the two-level tree the
- * dialog draws, and back into the flat list the keyboard model walks.
+ * The request layer hands the overlay a flat, ordered list of match rows. This module is the only place that turns
+ * that list into the two-level tree the dialog draws, and back into the flat list the keyboard model walks.
  *
  * Two rules make the round trip safe:
  *
- *  1. **Order is the server's.** Groups appear in first-seen order — membership
- *     order for repositories, and the server's file order within each — so a
- *     re-render can never reshuffle what the user is looking at.
- *  2. **Only what is on screen is selectable.** `visibleMatches` flattens the
- *     tree with collapsed repositories and files skipped, so an arrow key never
- *     walks into a row that is not rendered.
+ *  1. **Order is the server's.** Groups appear in first-seen order — membership order for repositories, and the
+ *     server's file order within each — so a re-render can never reshuffle what the user is looking at.
+ *  2. **Only what is on screen is selectable.** `visibleMatches` flattens the tree with collapsed repositories and
+ *     files skipped, so an arrow key never walks into a row that is not rendered.
  *
- * Identity includes the clone route and member workspace id, so equal paths
- * from separate group members or clones stay in distinct file groups.
+ * Identity includes the clone route and member workspace id, so equal paths from separate group members or clones
+ * stay in distinct file groups.
  */
 import type { ContentSearchOverlayMatch } from './ContentSearchOverlay';
 
@@ -51,10 +48,7 @@ export function fileGroupKey(workspaceId: string, path: string, routingRef?: str
     return `${repoGroupKey(workspaceId, routingRef)}${SEPARATOR}${path}`;
 }
 
-/**
- * Bucket matches into repository -> file groups, preserving the order the rows
- * arrived in at every level.
- */
+/** Bucket matches into repository -> file groups, preserving the order the rows arrived in at every level. */
 export function groupOverlayMatches(
     matches: readonly ContentSearchOverlayMatch[],
 ): ContentSearchRepoGroup[] {
@@ -92,9 +86,8 @@ export function groupOverlayMatches(
 }
 
 /**
- * The rows the user can actually reach right now, in render order. A collapsed
- * repository hides its files and their matches; a collapsed file hides only its
- * own matches.
+ * The rows the user can actually reach right now, in render order. A collapsed repository hides its files and their
+ * matches; a collapsed file hides only its own matches.
  */
 export function visibleMatches(
     repos: readonly ContentSearchRepoGroup[],

@@ -13,10 +13,7 @@ export interface ImageGalleryProps {
     imagesCount?: number;
 }
 
-/**
- * Read-only gallery of image thumbnails with click-to-expand lightbox.
- * Used in chat conversation bubbles to display user-attached images.
- */
+/** Read-only gallery of image thumbnails with click-to-expand lightbox. */
 export function ImageGallery({ images, className, loading, imagesCount }: ImageGalleryProps) {
     const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 

@@ -1,8 +1,4 @@
-/**
- * StorageSection — displays the SQLite storage backend's location and size.
- *
- * Loaded lazily in DataOperationsPanel via React.lazy.
- */
+/** StorageSection — displays the SQLite storage backend's location and size. */
 
 import { useState, useEffect } from 'react';
 import { ServerService, type ServerDataStats } from '@plusplusoneplusplus/coc-api';

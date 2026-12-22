@@ -1,7 +1,4 @@
-/**
- * Checks tab content - combines the provider-derived checks/CI table with
- * a side-by-side merge readiness checklist.
- */
+/** Checks tab content - combines the provider-derived checks/CI table with a side-by-side merge readiness checklist. */
 
 import { cn } from '../../ui';
 import { checkStatusClass, findingTagClass } from './pr-derived-data';

@@ -1,10 +1,6 @@
 /**
- * ProjectActivityFeed — reports a project's status from its chat feed: chats
- * running, queued or waiting on the user, latest activity and member repos.
- * The sidebar row says "Running" from it and the Projects page card shows it.
- * Reads the group's chat feed (one history row per page), which stays live
- * through the owning server's process and queue events. While the server is
- * offline the feed is off and the last report stands. Renders nothing.
+ * ProjectActivityFeed — reports a project's status from its chat feed: chats running, queued or waiting on the user,
+ * latest activity and member repos.
  */
 
 import { useEffect, useMemo } from 'react';

@@ -1,12 +1,8 @@
 /**
  * Admin > Plugins: Claude Code and Copilot plugins managed by CoC.
  *
- * Three views: Installed (global on/off, update, remove), Marketplaces (add a
- * GitHub repo, refresh, remove) and Browse (search every added marketplace,
- * install). GitHub fetches use the connected account picked for each repo, so
- * private marketplaces work once an account with access is connected. While
- * the `plugins.enabled` flag is off the server answers 404 and the page says
- * where to turn it on.
+ * GitHub fetches use the connected account picked for each repo, so private marketplaces work once an account with
+ * access is connected.
  */
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';

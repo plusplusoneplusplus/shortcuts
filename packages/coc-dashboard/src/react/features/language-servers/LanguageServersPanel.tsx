@@ -1,21 +1,4 @@
-/**
- * LanguageServersPanel — workspace settings for language support.
- *
- * Renders the effective definition list (presets layered with workspace
- * overrides) with a per-server on/off switch for this workspace, and an
- * editor for custom standard LSP definitions. Nothing here is TypeScript-specific: presets arrive from the
- * server like any other definition.
- *
- * The executable search paths section edits folders the owning server puts
- * in front of its inherited PATH. Saving them restarts the workspace's
- * running servers; editors reattach on their own.
- *
- * A rejected write returns field-level errors anchored on
- * `definitions.<index>.<field>` or `searchPaths.<index>` plus the untouched
- * on-disk config. The editor
- * stays open with those messages attached to their inputs, and the last valid
- * configuration is restored from the echoed config.
- */
+/** LanguageServersPanel — workspace settings for language support. */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { LanguageServerConfigUpdate, LanguageServerDefinition, LanguageServerRuntimeState } from '@plusplusoneplusplus/coc-shared/coc';
@@ -215,10 +198,7 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
         return () => { cancelled = true; };
     }, [workspaceId, applyResponse, api]);
 
-    /**
-     * Write `definitions`, reporting field errors against `draftIndex` when the
-     * server rejects the body. Returns true when the write landed.
-     */
+    /** Write `definitions`, reporting field errors against `draftIndex` when the server rejects the body. */
     const save = useCallback(async (
         next: Pick<LanguageServerConfigUpdate, 'definitions' | 'disabled'>,
         draftIndex = -1,

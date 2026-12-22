@@ -1,11 +1,10 @@
 /**
- * Splits composer text into plain runs and backticked file-path runs so the
- * RichTextInput overlay can draw a pill behind each path.
+ * Splits composer text into plain runs and backticked file-path runs so the RichTextInput overlay can draw a pill
+ * behind each path.
  *
- * This exists because the composer's contentEditable stays plain text: a
- * mention inserts `` `path` `` as ordinary characters (see
- * `buildFilePathInsertion`), and the pill is painted by a transparent-text
- * overlay sitting on top of it. Nothing here changes the input's value.
+ * This exists because the composer's contentEditable stays plain text: a mention inserts `` `path` `` as ordinary
+ * characters (see `buildFilePathInsertion`), and the pill is painted by a transparent-text overlay sitting on top of
+ * it.
  */
 
 export interface RichTextSegment {
@@ -22,9 +21,8 @@ const CODE_SPAN = /`([^`\n]+)`/g;
 const FILE_EXTENSION_SUFFIX = /\.[A-Za-z0-9_]+$/;
 
 /**
- * Whether a code span's contents look like a file path rather than prose or an
- * inline code snippet. Deliberately narrow: only whitespace-free tokens that
- * contain a `/` or end in an extension, so ordinary `` `npm test` `` stays
+ * Whether a code span's contents look like a file path rather than prose or an inline code snippet. Deliberately
+ * narrow: only whitespace-free tokens that contain a `/` or end in an extension, so ordinary `` `npm test` `` stays
  * unstyled.
  */
 export function isFilePathCodeSpan(inner: string): boolean {
@@ -33,9 +31,8 @@ export function isFilePathCodeSpan(inner: string): boolean {
 }
 
 /**
- * Split `text` into consecutive segments whose concatenation is exactly `text`.
- * Adjacent plain runs are merged, so a pill segment is always surrounded by (at
- * most) one plain segment on each side.
+ * Split `text` into consecutive segments whose concatenation is exactly `text`. Adjacent plain runs are merged, so a
+ * pill segment is always surrounded by (at most) one plain segment on each side.
  */
 export function splitFilePathPills(text: string): RichTextSegment[] {
     if (!text) return [];

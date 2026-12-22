@@ -1,7 +1,6 @@
 /**
- * WorkingChangesSummary — the short "N files" hint next to "Uncommitted
- * changes" in the commit switcher. Reads the working tree when it mounts, so
- * the read only happens while the switcher is open.
+ * WorkingChangesSummary — the short "N files" hint next to "Uncommitted changes" in the commit switcher. Reads the
+ * working tree when it mounts, so the read only happens while the switcher is open.
  */
 
 import { useEffect, useState } from 'react';

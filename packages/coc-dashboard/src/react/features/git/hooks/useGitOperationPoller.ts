@@ -1,21 +1,16 @@
 /**
  * useGitOperationPoller — lifecycle-aware polling for asynchronous git operations.
  *
- * Several git actions (pull, rebase autosquash, drop commit, reorder) return a
- * `jobId` and complete asynchronously on the server. Callers poll `getOperation`
- * until the job leaves the `running` state. Doing this with a raw `setInterval`
- * inside each handler leaks intervals on unmount / repo switch and can update
- * state for a workspace the user already navigated away from.
+ * Several git actions (pull, rebase autosquash, drop commit, reorder) return a `jobId` and complete asynchronously on
+ * the server. Callers poll `getOperation` until the job leaves the `running` state. Doing this with a raw
+ * `setInterval` inside each handler leaks intervals on unmount / repo switch and can update state for a workspace the
+ * user already navigated away from.
  *
- * This hook owns the interval handle in a ref and clears it on unmount, on
- * workspace change, and on explicit `stop()`. It captures the workspace id and a
- * generation token for each `start()`, so a tick that resolves after the poll was
- * replaced/stopped — or after the mounted workspace changed — is dropped instead
- * of firing stale callbacks.
+ * This hook owns the interval handle in a ref and clears it on unmount, on workspace change, and on explicit
+ * `stop()`. It captures the workspace id and a generation token for each `start()`, so a tick that resolves after the
+ * poll was replaced/stopped — or after the mounted workspace changed — is dropped instead of firing stale callbacks.
  *
- * The hook owns LIFECYCLE only. Domain semantics (which refresh to run, which
- * error banner to set, per-operation completion rules) stay in the per-call
- * callbacks supplied to `start()`.
+ * The hook owns LIFECYCLE only.
  */
 
 import { useCallback, useEffect, useRef } from 'react';
@@ -36,8 +31,8 @@ export interface GitOperationPollerCallbacks {
     /** A poll request threw. Polling always stops first; this only reports. */
     onError?: (err: unknown) => void;
     /**
-     * Decide whether a fetched job is terminal. Returning `true` ends polling.
-     * Default: a missing job or any status other than `running` is terminal.
+     * Decide whether a fetched job is terminal. Default: a missing job or any status other than `running` is
+     * terminal.
      */
     isComplete?: (job: PolledGitOperation) => boolean;
 }
@@ -73,7 +68,7 @@ export function useGitOperationPoller(
     workspaceId: string,
     options?: UseGitOperationPollerOptions,
 ): UseGitOperationPollerReturn {
-    // Route getOperation to the workspace's clone server (AC-07).
+    // Route getOperation to the workspace's clone server.
     const cloneClient = useCocClient(workspaceId);
     const intervalMs = options?.intervalMs ?? DEFAULT_INTERVAL_MS;
 

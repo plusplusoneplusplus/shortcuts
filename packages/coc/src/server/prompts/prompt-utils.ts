@@ -1,11 +1,11 @@
 /**
  * Discover and read `.prompt.md` files without editor-host dependencies.
- * Scanning is delegated to forge's findPromptFiles().
+ * Scanning is delegated to coc-native's findPromptFiles().
  */
 
 import * as fs from 'fs';
-import { findPromptFiles } from '@plusplusoneplusplus/forge';
-import type { PromptFileInfo } from '@plusplusoneplusplus/forge';
+import { findPromptFiles } from '@plusplusoneplusplus/coc-native';
+import type { PromptFileInfo } from '@plusplusoneplusplus/coc-native';
 
 export type { PromptFileInfo };
 

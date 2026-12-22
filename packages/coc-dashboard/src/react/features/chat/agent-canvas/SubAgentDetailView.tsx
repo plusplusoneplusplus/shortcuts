@@ -1,6 +1,5 @@
-// Read-only, in-place view of one sub-agent's conversation. A breadcrumb
-// (orchestrator → … → this agent) sits above the very same ConversationArea the
-// main thread uses, fed synthetic turns from buildSubAgentTurns — so tool calls
+// Read-only, in-place view of one sub-agent's conversation. A breadcrumb (orchestrator → … → this agent) sits above
+// the very same ConversationArea the main thread uses, fed synthetic turns from buildSubAgentTurns — so tool calls
 // render identically. There is no follow-up input: this view is read-only.
 
 import { useEffect, useRef, useState } from 'react';

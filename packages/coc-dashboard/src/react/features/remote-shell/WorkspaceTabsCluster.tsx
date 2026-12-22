@@ -169,9 +169,8 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
     const overflowActive = hiddenCloneTabs.some(t => t.key === activeTab);
 
     const buildMenuItems = useCallback((menuRepo: RepoData): ContextMenuItem[] => {
-        // A remote repo is owned by the CoC server that contributed it, so removal
-        // is routed there. When that server is unreachable the DELETE cannot land —
-        // disable up front rather than failing after the confirm.
+        // A remote repo is owned by the CoC server that contributed it, so removal is routed there. When that server
+        // is unreachable the DELETE cannot land — disable up front rather than failing after the confirm.
         const removeBlock = describeRemoveBlock(menuRepo, cloneStatus[String(menuRepo.workspace.id)]);
         const close = () => setCtxMenu(null);
         return [

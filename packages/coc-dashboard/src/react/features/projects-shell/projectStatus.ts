@@ -1,9 +1,7 @@
 /**
- * A project's status at a glance: threads working now, threads that need the
- * user, when anything last happened, and how many repos it holds. Built only
- * from data the shell already reads: each project's live chat feed (the one
- * behind the sidebar's "Running" mark, local and remote) and the Inbox's
- * sandbox threads (local projects). No reads of its own.
+ * A project's status at a glance: threads working now, threads that need the user, when anything last happened, and
+ * how many repos it holds. Built only from data the shell already reads: each project's live chat feed (the one
+ * behind the sidebar's "Running" mark, local and remote) and the Inbox's sandbox threads (local projects).
  */
 
 import type { RepoGroupChatFeedModel, RepoGroupChatRow } from '../../repos/repoGroupChatFeed';
@@ -50,10 +48,7 @@ export function feedProjectStatus(model: RepoGroupChatFeedModel): ProjectStatus 
     return { working, needsYou, queued: model.queued.length, ...(lastActivityAt ? { lastActivityAt } : {}), repoCount: members };
 }
 
-/**
- * Each project's status: its feed status plus its sandbox threads from the
- * Inbox. A project with neither is left out.
- */
+/** Each project's status: its feed status plus its sandbox threads from the Inbox. */
 export function mergeProjectStatuses(
     feeds: ReadonlyMap<string, ProjectStatus>,
     inbox: readonly InboxItem[],

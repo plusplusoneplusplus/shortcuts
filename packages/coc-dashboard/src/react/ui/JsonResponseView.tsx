@@ -1,7 +1,4 @@
-/**
- * JsonResponseView — renders parsed JSON with an interactive collapsible tree.
- * Uses @uiw/react-json-view with dark/light theme from the dashboard.
- */
+/** JsonResponseView — renders parsed JSON with an interactive collapsible tree. */
 import React, { useMemo } from 'react';
 import JsonView from '@uiw/react-json-view';
 import { darkTheme } from '@uiw/react-json-view/dark';

@@ -5,16 +5,8 @@ import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { useWorkspaceSettingsRepos } from '../repo-settings/workspaceSettingsClient';
 import { routingRefForPanelOwner } from '../repo-detail/unified-right-panel/unifiedPanelOwnerRouting';
 /**
- * PullRequestsTab — fetches and renders the redesigned "PR review
- * command queue" left rail plus the PR detail / batch panel right pane.
- *
- * The queue is grouped into two sections (Needs review / Ready after
- * checks) and filtered via pills (All / Mine / Blocked / Ready).
- * Real PR data drives the list plus queue row file count and
- * deterministic risk badges.
- *
- * Desktop: resizable split-panel (queue left, detail right).
- * Mobile: single-pane toggle (queue ↔ detail).
+ * PullRequestsTab — fetches and renders the redesigned "PR review command queue" left rail plus the PR detail / batch
+ * panel right pane.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';

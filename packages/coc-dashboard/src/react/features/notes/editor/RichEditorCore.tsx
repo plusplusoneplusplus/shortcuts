@@ -1,11 +1,9 @@
 /**
- * RichEditorCore — the CoC editor: tiptap-react's `RichEditor` shell plus the
- * CoC nodes (PDF, map, paper/YouTube embeds, note links, sidenotes, file
- * paths, AI-edit marks, comments), CoC link opening (`canvas://` panel tabs,
+ * RichEditorCore — the CoC editor: tiptap-react's `RichEditor` shell plus the CoC nodes (PDF, map, paper/YouTube
+ * embeds, note links, sidenotes, file paths, AI-edit marks, comments), CoC link opening (`canvas://` panel tabs,
  * link-handler settings) and the embed dialogs.
  *
  * Does NOT depend on notes REST APIs, comments hooks, or workspace routing.
- * The parent component (e.g. NoteEditor) orchestrates load/save/mode switching.
  */
 
 import { useRef, useCallback, useState } from 'react';
@@ -38,11 +36,10 @@ import { openLink } from '../../../utils/link-handler';
 import { parseCanvasLink } from '../../../shared/canvasLink';
 import { useUnifiedPanelHost } from '../../repo-detail/unified-right-panel/unifiedPanelHost';
 import { openCanvasLink } from '../../repo-detail/unified-right-panel/openCanvasLink';
-// Every rule in this stylesheet is scoped to `.note-editor .ProseMirror`, so it
-// belongs to the editor, not to the note page that happens to host it. Imported
-// here (rather than only from NoteEditor) so a mount outside Notes — the
-// markdown review dialog's rich view, for one — still gets the styles even if
-// the bundler ever code-splits the two apart.
+// Every rule in this stylesheet is scoped to `.note-editor .ProseMirror`, so it belongs to the editor, not to the
+// note page that happens to host it. Imported here (rather than only from NoteEditor) so a mount outside Notes — the
+// markdown review dialog's rich view, for one — still gets the styles even if the bundler ever code-splits the two
+// apart.
 import '@plusplusoneplusplus/tiptap-react/styles.css';
 import '@plusplusoneplusplus/tiptap-embeds/styles.css';
 import './noteEditor.css';
@@ -67,22 +64,17 @@ export interface RichEditorCoreProps {
     /** ProseMirror `handleDrop` override — lets the parent intercept file drops. */
     handleDrop?: (view: EditorView, event: DragEvent) => boolean;
     /**
-     * Goal 1: workspace the PDF Quick Ask answer endpoint runs against. Threaded
-     * into the PdfBlock + full-window overlay so a paper text-layer selection can
-     * be asked→answered. Undefined disables the Quick Ask layer.
+     * Goal 1: workspace the PDF Quick Ask answer endpoint runs against. Threaded into the PdfBlock + full-window
+     * overlay so a paper text-layer selection can be asked→answered. Undefined disables the Quick Ask layer.
      */
     workspaceId?: string;
     /**
-     * paper-link-embed (AC-03/AC-04): resolve a decorated paper link to a
-     * pdf.js-loadable target ({url,label}); for a direct `.pdf` it echoes the
-     * href. Wires the Open inline (ephemeral) and Popout (maximized modal) actions. Undefined
-     * → those two actions are inert (New tab still works standalone).
+     * paper-link-embed: resolve a decorated paper link to a pdf.js-loadable target ({url,label}); for a direct `.pdf`
+     * it echoes the href. Undefined → those two actions are inert (New tab still works standalone).
      */
     resolvePaperSource?: (info: PaperLinkInfo) => Promise<PdfPopupTarget>;
     /**
-     * The scrolling element wrapping this editor, used to pin a heading to the
-     * top after a same-note `#anchor` click. Optional: a bare mount (the
-     * markdown review dialog) passes nothing and the caret move alone stands in.
+     * The scrolling element wrapping this editor, used to pin a heading to the top after a same-note `#anchor` click.
      */
     scrollContainerRef?: { current: HTMLElement | null };
 }
@@ -104,9 +96,8 @@ export function RichEditorCore({
     resolvePaperSource,
     scrollContainerRef,
 }: RichEditorCoreProps) {
-    // The extension config is captured once by `useEditor`, but the note
-    // path/root, callbacks and link context change on navigation and
-    // re-render — so extensions read them through refs at call time.
+    // The extension config is captured once by `useEditor`, but the note path/root, callbacks and link context change
+    // on navigation and re-render — so extensions read them through refs at call time.
     const resolvePaperSourceRef = useRef(resolvePaperSource);
     resolvePaperSourceRef.current = resolvePaperSource;
     const onCommentActivatedRef = useRef(onCommentActivated);
@@ -124,17 +115,15 @@ export function RichEditorCore({
     const [popupPdf, setPopupPdf] = useState<PdfFullWindowRequest | null>(null);
     const [popupPaper, setPopupPaper] = useState<PaperLinkInfo | null>(null);
 
-    // Stable (so the dialogs' resolve effects do not refire) yet always calls
-    // the latest `resolvePaperSource` prop.
+    // Stable (so the dialogs' resolve effects do not refire) yet always calls the latest `resolvePaperSource` prop.
     const stableResolvePaper = useCallback((info: PaperLinkInfo): Promise<PdfPopupTarget> => {
         const fn = resolvePaperSourceRef.current;
         if (!fn) return Promise.reject(new Error('paper resolver unavailable'));
         return fn(info);
     }, []);
 
-    // A `canvas://<id>` or `artifact://<id>` link opens as a panel tab; with no panel or
-    // owning workspace it is a no-op, never a window.open. Anything else goes
-    // through the user's link-handler settings.
+    // A `canvas://<id>` or `artifact://<id>` link opens as a panel tab; with no panel or owning workspace it is a
+    // no-op, never a window.open. Anything else goes through the user's link-handler settings.
     const openNoteLink = useCallback((href: string): boolean => {
         const { host, workspaceId: ownerWorkspaceId, linkHandlerConfig: config } = linkContextRef.current;
         const canvasLink = parseCanvasLink(href);
@@ -163,9 +152,8 @@ export function RichEditorCore({
                 MathInline,
                 MathDisplay,
             ]}
-            // CodeBlockLowlight with a per-block language picker. A block with
-            // an explicit language is highlighted live; one without stays plain
-            // (codeLowlight disables auto-detection).
+            // CodeBlockLowlight with a per-block language picker. A block with an explicit language is highlighted
+            // live; one without stays plain (codeLowlight disables auto-detection).
             codeBlock={CodeBlock.configure({ lowlight: codeLowlight })}
             extensions={[
                 ResizableImage.configure({ inline: false, allowBase64: false }),

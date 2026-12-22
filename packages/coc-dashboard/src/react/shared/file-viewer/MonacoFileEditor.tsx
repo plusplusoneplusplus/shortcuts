@@ -1,10 +1,8 @@
 /**
  * MonacoFileEditor: the dashboard's file editor.
  *
- * Wraps monaco-kit's `CodeEditor` with what only CoC knows: the dashboard
- * theme, the language-server marker owner, and the chat selection-attach pill
- * for repository previews. Everything else (layout, controlled value, save,
- * reveal, highlight, markers, `onModelMount`) is `CodeEditor`'s.
+ * Wraps monaco-kit's `CodeEditor` with what only CoC knows: the dashboard theme, the language-server marker owner,
+ * and the chat selection-attach pill for repository previews.
  */
 
 import { useCallback, useMemo, useRef } from 'react';
@@ -17,9 +15,8 @@ import {
 import { MonacoSelectionAttachPill } from '../monaco/MonacoSelectionAttachPill';
 import { createFileSelectionContextPayload } from '../../features/chat/sessionContextDrag';
 import { useTheme } from '../../layout/ThemeProvider';
-// A constant, from a module with no runtime Monaco or React dependency: the
-// marker owner has to be the same string here and in the layer that builds the
-// markers, so it lives in exactly one place.
+// A constant, from a module with no runtime Monaco or React dependency: the marker owner has to be the same string
+// here and in the layer that builds the markers, so it lives in exactly one place.
 import { LANGUAGE_MARKER_OWNER } from '../../features/language-servers/monacoBridge';
 
 export { LANGUAGE_MARKER_OWNER };

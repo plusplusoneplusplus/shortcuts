@@ -1,12 +1,7 @@
 /**
- * QuickReplyPopover — the "Write a reply" box opened from the selection pill's
- * Reply action. It quotes the selection above a small auto-growing textarea:
- * Enter sends, Shift+Enter adds a line, Escape closes. The reply is sent as a
- * normal message into the current chat (see `formatQuotedReply`).
+ * QuickReplyPopover — the "Write a reply" box opened from the selection pill's Reply action.
  *
- * The mic uses the composer's voice dictation and only renders when the
- * `voice.enabled` admin setting is on. `autoDictate` starts recording on open
- * (the pill's mic action).
+ * The mic uses the composer's voice dictation and only renders when the `voice.enabled` admin setting is on.
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';

@@ -1,20 +1,12 @@
 /**
  * useRepoGitSelection — right-panel selection for the Git tab.
  *
- * Owns which detail surface is showing (`RightPanelView`), the hunk a file
- * navigation should land on, and the "opened by SHA" commit that direct lookup
- * produces. Every navigation goes through one of the `select*` callbacks,
- * which only ever touch this component's own state — addressing lives
- * entirely with the host: `RepoGitTab` reports each resulting view upward
- * through its own `onViewChange` prop (see its "Report what the detail
- * shows" effect), and a host that owns a `coc://git` page
+ * Every navigation goes through one of the `select*` callbacks, which only ever touch this component's own state —
+ * addressing lives entirely with the host: `RepoGitTab` reports each resulting view upward through its own
+ * `onViewChange` prop (see its "Report what the detail shows" effect), and a host that owns a `coc://git` page
  * (`useSplitGitPanel`) turns that into the page's own address.
  *
- * A host restores a previously addressed view by passing `restore` to
- * `hydrateFromInitialLoad` (mount time) or by bumping `viewScopeKey` and
- * calling `switchViewScope` (an external open while already mounted — see
- * `RepoGitTab`'s `viewScopeKey` effect). A commit outside the loaded page
- * falls back to a direct `getCommit` lookup.
+ * A commit outside the loaded page falls back to a direct `getCommit` lookup.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -74,19 +66,16 @@ export interface UseRepoGitSelectionReturn {
     /** Truthy for a commit-ish view — drives CommitList's initial expansion. */
     initialCommitHash: string | null;
     /**
-     * Resolve the view the tab mounted with, once the first commit page has
-     * landed: `restore` — a view a host persisted (e.g. the right panel's
-     * Git page address) — is refetched; commits by hash, everything else
-     * re-read from current state. With no `restore`, plain history shows.
+     * Resolve the view the tab mounted with, once the first commit page has landed: `restore` — a view a host
+     * persisted (e.g. the right panel's Git page address) — is refetched; commits by hash, everything else re-read
+     * from current state.
      */
     hydrateFromInitialLoad: (loaded: GitCommitItem[], restore?: PersistedGitView | null) => void;
     /** Set when a restored view's commit no longer exists; cleared by any selection. */
     restoreNotFound: string | null;
     /**
-     * The host's view scope changed — e.g. an external open changed the right
-     * panel's Git page address while this tab was already mounted: drop the
-     * current view and every pending lookup, then refetch `restore` or show
-     * nothing.
+     * The host's view scope changed — e.g. an external open changed the right panel's Git page address while this tab
+     * was already mounted: drop the current view and every pending lookup, then refetch `restore` or show nothing.
      */
     switchViewScope: (restore: PersistedGitView | null) => void;
 }
@@ -94,7 +83,7 @@ export interface UseRepoGitSelectionReturn {
 export function useRepoGitSelection({
     workspaceId, commits,
 }: UseRepoGitSelectionOptions): UseRepoGitSelectionReturn {
-    // AC-07: direct commit lookup targets the selected clone's server.
+    // Direct commit lookup targets the selected clone's server.
     const cloneClient = useCocClient(workspaceId);
 
     const [view, setView] = useState<RightPanelView | null>(null);
@@ -103,8 +92,7 @@ export function useRepoGitSelection({
     const [commitLookupError, setCommitLookupError] = useState<string | null>(null);
     const [restoreNotFound, setRestoreNotFound] = useState<string | null>(null);
 
-    // `refreshAll` and other async callers need the view as of *now*, not as of
-    // whenever their callback was memoized.
+    // `refreshAll` and other async callers need the view as of *now*, not as of whenever their callback was memoized.
     const viewRef = useRef(view);
     viewRef.current = view;
     const getView = useCallback(() => viewRef.current, []);
@@ -190,17 +178,13 @@ export function useRepoGitSelection({
     // ── Direct SHA lookup ─────────────────────────────────────────────────────
 
     /**
-     * Monotonic request generation. Re-routing the clone client, or
-     * unmounting, bumps it, so a slow `getCommit` that lands afterwards
-     * cannot overwrite the new detail.
+     * Monotonic request generation. Re-routing the clone client, or unmounting, bumps it, so a slow `getCommit` that
+     * lands afterwards cannot overwrite the new detail.
      */
     const lookupGenerationRef = useRef(0);
     useEffect(() => () => { lookupGenerationRef.current += 1; }, [workspaceId, cloneClient]);
 
-    /**
-     * Fetch a commit that isn't in the loaded page and pin the panel to it.
-     * Failure leaves the current view untouched.
-     */
+    /** Fetch a commit that isn't in the loaded page and pin the panel to it. */
     const openCommitBySha = useCallback((
         sha: string,
         options?: { filePath?: string | null },
@@ -246,9 +230,8 @@ export function useRepoGitSelection({
     // ── Restoring a persisted view ────────────────────────────────────────────
 
     /**
-     * Refetch a persisted view. A commit outside the loaded page is looked up
-     * by hash; one that no longer exists leaves no view and a not-found notice
-     * rather than a blank detail.
+     * Refetch a persisted view. A commit outside the loaded page is looked up by hash; one that no longer exists
+     * leaves no view and a not-found notice rather than a blank detail.
      */
     const restorePersistedView = useCallback((persisted: PersistedGitView, loaded: GitCommitItem[]) => {
         // A commit the opener already read counts as loaded.
@@ -298,11 +281,10 @@ export function useRepoGitSelection({
     }, [restorePersistedView]);
 
     /**
-     * The host switched to another view scope — e.g. an external open changed
-     * the right panel's Git page address while this tab was already mounted
-     * (see `useSplitGitPanel`'s `viewScopeKey`, and `RepoGitTab`'s effect that
-     * calls this on a change): drop the current view and every pending
-     * lookup, then refetch `restore` or show nothing.
+     * The host switched to another view scope — e.g. an external open changed the right panel's Git page address
+     * while this tab was already mounted (see `useSplitGitPanel`'s `viewScopeKey`, and `RepoGitTab`'s effect that
+     * calls this on a change): drop the current view and every pending lookup, then refetch `restore` or show
+     * nothing.
      */
     const switchViewScope = useCallback((restore: PersistedGitView | null) => {
         // A lookup still in flight belongs to the scope being left.
@@ -330,9 +312,8 @@ export function useRepoGitSelection({
         return null;
     }, [view, commits]);
 
-    // Truthy exactly for a view with a commit-ish identity (not a transient
-    // comments/multi-commit view) — drives CommitList's
-    // initial ancestor expansion the same way a deep-linked hash used to.
+    // Truthy exactly for a view with a commit-ish identity (not a transient comments/multi-commit view) — drives
+    // CommitList's initial ancestor expansion the same way a deep-linked hash used to.
     const initialCommitHash = view?.type === 'commit' ? view.commit.hash
         : view?.type === 'commit-file' ? view.hash
         : view?.type === 'branch-range' || view?.type === 'branch-file' || view?.type === 'working-tree-all' ? view.type

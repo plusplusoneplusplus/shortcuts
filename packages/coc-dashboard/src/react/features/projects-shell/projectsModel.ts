@@ -1,14 +1,4 @@
-/**
- * projectsModel — pure building blocks for the Projects shell (`features.projectsShell`).
- *
- * A project is any workspace the dashboard already knows about:
- *   - a registered repo or folder is a single-repo project,
- *   - a repo-group virtual workspace (`group-*`) is a multi-repo project, which
- *     may have no members yet (an empty project),
- *   - remote servers' repos and groups are projects listed under their server.
- * Chats are the workspace's top-level processes; a chat's threads are the
- * processes it spawned (`parentProcessId`), at any depth.
- */
+/** projectsModel — pure building blocks for the Projects shell (`features.projectsShell`). */
 
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { formatUsageLimitRetryTime, isSandboxClosedFailure, plainChatFailure, isPullRequestSettled, isResidualTasksStatus, parseDashboardChatReference, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
@@ -109,11 +99,8 @@ function toProject(ws: any): ShellProject | null {
 }
 
 /**
- * Build the sidebar's project sections from the local workspace list plus the
- * remote repos and groups that ReposContext aggregates. Local comes first;
- * remote servers follow in label order. Duplicate selection ids are dropped.
- * An online server whose list failed to load (`failures`) keeps its section,
- * with no projects or its cached ones, carrying the error.
+ * Build the sidebar's project sections from the local workspace list plus the remote repos and groups that
+ * ReposContext aggregates.
  */
 export function buildProjectSections(
     localWorkspaces: readonly any[],
@@ -169,9 +156,8 @@ export function isGlobalSelection(selectionId: string | null | undefined): boole
 }
 
 /**
- * Split sections into what the sidebar shows: projects (repo groups, which may
- * be empty) per server, every single repo in one flat list for the
- * collapsed Repos section, and archived projects for the Archived section.
+ * Split sections into what the sidebar shows: projects (repo groups, which may be empty) per server, every single
+ * repo in one flat list for the collapsed Repos section, and archived projects for the Archived section.
  */
 export function splitProjects(sections: readonly ProjectSection[]): { projectSections: ProjectSection[]; repos: ShellProject[]; archived: ShellProject[] } {
     const repos: ShellProject[] = [];
@@ -196,9 +182,8 @@ export function findProject(sections: readonly ProjectSection[], selectionId: st
 // ── Chats and threads ────────────────────────────────────────────────────────
 
 /**
- * `residual`: the reply is finished but background work the agent started (a
- * dev server, a long test run) still runs, so the turn is still open. Kept
- * apart from `working`, which means the agent itself is busy.
+ * `residual`: the reply is finished but background work the agent started (a dev server, a long test run) still runs,
+ * so the turn is still open.
  */
 export type ThreadState = 'needs-you' | 'working' | 'residual' | 'queued' | 'done' | 'failed' | 'cancelled' | 'limited';
 
@@ -272,20 +257,15 @@ export interface StageInput {
     pullRequests?: ReadonlyArray<{ state?: SandboxPullRequestState }>;
 }
 
-/**
- * True when a finished chat still has a PR to review: at least one that is
- * not merged or closed. A chat whose PRs all merged (on GitHub or in CoC) is Idle.
- */
+/** True when a finished chat still has a PR to review: at least one that is not merged or closed. */
 export function hasPullRequestsToReview(pullRequests: StageInput['pullRequests']): boolean {
     return !!pullRequests?.some(pr => !isPullRequestSettled(pr));
 }
 
 /**
- * Whether a chat counts as resolved: finished (done, failed or stopped) with
- * no activity since its cutoff. The cutoff is its own Resolve mark, none
- * after a Reopen, else `adoptedAt` (a project's switch to the Projects look).
- * Stopping a chat does not resolve it: Stop interrupts work, it does not
- * finish it. A view rule only: continuing a resolved chat reopens it by itself.
+ * Whether a chat counts as resolved: finished (done, failed or stopped) with no activity since its cutoff. Stopping a
+ * chat does not resolve it: Stop interrupts work, it does not finish it. A view rule only: continuing a resolved chat
+ * reopens it by itself.
  */
 export function isThreadResolved(item: StageInput, adoptedAt?: string): boolean {
     if (item.state !== 'done' && item.state !== 'failed' && item.state !== 'cancelled') {return false;}
@@ -384,12 +364,7 @@ function startTime(summary: ProcessSummaryLike): number {
     return Number.isFinite(t) ? t : 0;
 }
 
-/**
- * Group a flat summary list into chats and their threads. A summary whose
- * parent is not in the list is a chat. Threads keep spawn order (oldest first),
- * descendants directly after their parent; chats sort by latest activity in
- * the whole tree. Archived chats are left out.
- */
+/** Group a flat summary list into chats and their threads. A summary whose parent is not in the list is a chat. */
 export function buildChats(summaries: readonly ProcessSummaryLike[]): ShellChat[] {
     const byId = new Map(summaries.map(s => [s.id, s]));
     const children = new Map<string, ProcessSummaryLike[]>();
@@ -461,9 +436,8 @@ export function taskWorkspaceId(chats: readonly ShellChat[], taskId: string | nu
 export interface ArtifactRef { selectionId: string; artifactId: string }
 
 /**
- * The shell reuses the classic `#repos/<selectionId>/chats/<taskId>` hashes, so
- * links, pop-outs and the new-chat composer's post-send navigation all land in
- * the right place whichever shell is on.
+ * The shell reuses the classic `#repos/<selectionId>/chats/<taskId>` hashes, so links, pop-outs and the new-chat
+ * composer's post-send navigation all land in the right place whichever shell is on.
  */
 export type ShellRoute =
     | { kind: 'home' }
@@ -516,10 +490,9 @@ export function parseShellRoute(hash: string): ShellRoute {
 }
 
 /**
- * The workspace selection the Projects look has open for `hash`, or null on
- * pages with no project (Home, Inbox, global chats...). The Projects look
- * routes from the hash and never sets `selectedRepoId`, so this is its
- * equivalent for things like the active-workspace report.
+ * The workspace selection the Projects look has open for `hash`, or null on pages with no project (Home, Inbox,
+ * global chats...). The Projects look routes from the hash and never sets `selectedRepoId`, so this is its equivalent
+ * for things like the active-workspace report.
  */
 export function shellRouteSelectionId(hash: string): string | null {
     const route = parseShellRoute(hash);
@@ -564,9 +537,8 @@ export function linkedChatProcessId(href: string | null | undefined): string | n
 }
 
 /**
- * A project's panel thread id for a chat id: the thread row with that id, a
- * sandbox thread whose chat it is (`sandbox:<link>` for the linked chat,
- * `sandbox:<link>:<process>` for another chat in its sandbox), or null when
+ * A project's panel thread id for a chat id: the thread row with that id, a sandbox thread whose chat it is
+ * (`sandbox:<link>` for the linked chat, `sandbox:<link>:<process>` for another chat in its sandbox), or null when
  * the project lists no such thread.
  */
 export function projectThreadIdForChat(
@@ -592,12 +564,10 @@ export interface SandboxThreadLink {
 }
 
 /**
- * The full page of a project's thread, where narrow screens open it (the
- * Threads panel is hidden there): a chat in one of the project's sandboxes
- * opens the way the Inbox opens it (`#repos/<project>/remote-chats/<link>`),
- * any other listed chat as a project chat page. `href` is the clicked link;
- * a `#chat-references/…/sandbox-<id>/…` one names the sandbox even when its
- * chat is not listed yet. Null when the project lists no such chat.
+ * The full page of a project's thread, where narrow screens open it (the Threads panel is hidden there): a chat in
+ * one of the project's sandboxes opens the way the Inbox opens it (`#repos/<project>/remote-chats/<link>`), any other
+ * listed chat as a project chat page. `href` is the clicked link; a `#chat-references/…/sandbox-<id>/…` one names the
+ * sandbox even when its chat is not listed yet. Null when the project lists no such chat.
  */
 export function projectThreadPageHash(
     selectionId: string,
@@ -631,11 +601,7 @@ export function projectHash(selectionId: string): string {
     return `#repos/${encodeSegment(selectionId)}/project`;
 }
 
-/**
- * Where a link to a project's own chat lands in the Projects look: the project
- * page, which shows that chat. The link's `?…` params (a panel thread, a turn
- * to jump to) carry over.
- */
+/** Where a link to a project's own chat lands in the Projects look: the project page, which shows that chat. */
 export function projectOwnChatHash(selectionId: string, linkHash: string): string {
     const at = linkHash.indexOf('?');
     return projectHash(selectionId) + (at < 0 ? '' : linkHash.slice(at));
@@ -690,9 +656,8 @@ export function notifyThreadPinsChanged(): void {
 }
 
 /**
- * Pinned chats, kept per browser. Projects pin on their server
- * (`ShellProject.pinned`); project keys stay here only for servers too old to
- * say, and are moved to the server once it does (`effectivePinned`).
+ * Pinned chats, kept per browser. Projects pin on their server (`ShellProject.pinned`); project keys stay here only
+ * for servers too old to say, and are moved to the server once it does (`effectivePinned`).
  */
 export const PINNED_KEY = 'coc-projects-shell-pinned';
 
@@ -742,10 +707,8 @@ export function resolvePinned(pinned: readonly string[], projects: readonly Shel
 }
 
 /**
- * The pin keys the sidebar shows, in order: projects pinned on their server
- * (local first, then remote servers, each in the user's order), then the
- * browser's own keys (chats, and projects on servers that don't keep pins).
- * Also returns the browser's project keys a server now keeps, to move there.
+ * The pin keys the sidebar shows, in order: projects pinned on their server (local first, then remote servers, each
+ * in the user's order), then the browser's own keys (chats, and projects on servers that don't keep pins).
  */
 export function effectivePinned(local: readonly string[], projects: readonly ShellProject[]): { pinned: string[]; toMigrate: ShellProject[] } {
     const byKey = new Map(projects.map(p => [pinKey({ kind: 'project', selectionId: p.selectionId }), p]));
@@ -786,9 +749,8 @@ export function applyProjectOverrides(sections: readonly ProjectSection[], overr
 }
 
 /**
- * Places for a dragged list: the projects keep the sort_order values they
- * hold, handed out in the new order (as the server's UpdateProject
- * sort_order moves do).
+ * Places for a dragged list: the projects keep the sort_order values they hold, handed out in the new order (as the
+ * server's UpdateProject sort_order moves do).
  */
 export function reorderedSortOrders(projects: readonly ShellProject[], newOrder: readonly string[]): Record<string, number> {
     const slots = projects.map(p => p.sortOrder ?? 0).sort((a, b) => a - b);
@@ -806,10 +768,7 @@ export function movedId(before: readonly string[], after: readonly string[]): st
     return null;
 }
 
-/**
- * The new order after dragging `moved` onto `target` (above or below it).
- * Returns null when nothing moves.
- */
+/** The new order after dragging `moved` onto `target` (above or below it). Returns null when nothing moves. */
 export function reorderIds(ids: readonly string[], moved: string, target: string, position: 'above' | 'below'): string[] | null {
     if (moved === target || !ids.includes(moved) || !ids.includes(target)) {return null;}
     const rest = ids.filter(id => id !== moved);

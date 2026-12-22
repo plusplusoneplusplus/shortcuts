@@ -1,44 +1,28 @@
 /**
- * UnifiedPanelOpenMenu — the searchable "+" menu of the unified right panel
- * (AC-03), replacing the shell's temporary action popover at the same
- * `onOpenMenu` seam.
+ * UnifiedPanelOpenMenu — the searchable "+" menu of the unified right panel, replacing the shell's temporary action
+ * popover at the same `onOpenMenu` seam.
  *
- * One popover, one cursor: file search results and resource actions (File via
- * search, New Terminal, Explorer, Notes, Browser, Canvas, Changes) share a single
- * arrow-navigable list built by `unifiedPanelOpenMenuModel`. A query that is an
- * http(s) URL or bare domain adds an "Open in Browser" row; one written with
- * another scheme adds an inline "not supported" row. There is no blank "Diff"
- * item — diffs arrive through existing
- * diff links, except for Changes, which is listed only when the selected chat
- * has recorded a file change and opens that chat's whole-chat diff in one
- * reused tab.
+ * A query that is an http(s) URL or bare domain adds an "Open in Browser" row; one written with another scheme adds
+ * an inline "not supported" row. There is no blank "Diff" item — diffs arrive through existing diff links, except for
+ * Changes, which is listed only when the selected chat has recorded a file change and opens that chat's whole-chat
+ * diff in one reused tab.
  *
  * What this component owns beyond rendering:
  *
- *  - **Search that behaves like QuickOpen's.** Nothing is fetched until the
- *    first keystroke (a repo's path list is megabytes and must never be pulled
- *    into the browser), typing is debounced, and each new query aborts the
- *    previous request. Highlights come from the server's `indices`, so the
- *    emphasis always shows the match the ranking used.
- *  - **A stale result can never open the wrong repo.** The repo picker lives on
- *    the tab strip, outside this menu, and a switch there closes the menu
- *    outright. Even so, a target change aborts the in-flight search before
- *    issuing the new one and discards the aborted request's response, so a
- *    result can never be listed under a repo it was not searched in.
- *  - **Every state is visible.** Loading, empty query, no results, and a failed
- *    search (with Retry) are all rendered; an unavailable target disables the
- *    repo-bound actions with the reason rather than silently dropping them.
+ *  - **Search that behaves like QuickOpen's.** Nothing is fetched until the first keystroke (a repo's path list is
+ *    megabytes and must never be pulled into the browser), typing is debounced, and each new query aborts the
+ *    previous request. Highlights come from the server's `indices`, so the emphasis always shows the match the
+ *    ranking used.
+ *  - **A stale result can never open the wrong repo.** The repo picker lives on the tab strip, outside this menu, and
+ *    a switch there closes the menu outright. Even so, a target change aborts the in-flight search before issuing the
+ *    new one and discards the aborted request's response, so a result can never be listed under a repo it was not
+ *    searched in.
+ *  - **Every state is visible.** Loading, empty query, no results, and a failed search (with Retry) are all rendered;
+ *    an unavailable target disables the repo-bound actions with the reason rather than silently dropping them.
  *
- * Extensions is a submenu: hovering it, selecting it or ArrowRight on it shows
- * the workspace's discovered Copilot canvas extensions in a flyout beside the
- * menu; ArrowLeft or Escape leave it. Picking one opens its canvas in the
- * selected chat. A query in the main list also reaches matching extensions
- * directly.
- *
- * Selection is handed back as an `OpenUnifiedTabInput` (files, canvases,
- * changes) or a workspace-resource action (terminal, explorer, notes) — `explorer` toggles
- * the panel's file-tree column rather than opening a tab; the panel owns the tab
- * session, so this component never touches it directly.
+ * Selection is handed back as an `OpenUnifiedTabInput` (files, canvases, changes) or a workspace-resource action
+ * (terminal, explorer, notes) — `explorer` toggles the panel's file-tree column rather than opening a tab; the panel
+ * owns the tab session, so this component never touches it directly.
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -111,10 +95,9 @@ export interface UnifiedPanelOpenMenuProps {
      */
     onOpenCocAddress: (address: CocAddress) => string | void;
     /**
-     * The element that opened the menu (the strip's "+"). When given, the
-     * menu drops down right under it, left-aligned and kept inside the
-     * viewport; without it the menu keeps its old spot at the panel's
-     * top-right corner.
+     * The element that opened the menu (the strip's "+"). When given, the menu drops down right under it,
+     * left-aligned and kept inside the viewport; without it the menu keeps its old spot at the panel's top-right
+     * corner.
      */
     anchor?: HTMLElement | null;
 }
@@ -124,9 +107,8 @@ const MENU_MARGIN = 8;
 const MENU_GAP = 4;
 
 /**
- * Where the "+" menu sits, in viewport px, for a trigger at `anchor`:
- * left-aligned under it, shifted left when it would run off the right edge,
- * and flipped above the trigger when there is more room there than below.
+ * Where the "+" menu sits, in viewport px, for a trigger at `anchor`: left-aligned under it, shifted left when it
+ * would run off the right edge, and flipped above the trigger when there is more room there than below.
  */
 export function anchoredOpenMenuPosition(
     anchor: { left: number; right: number; top: number; bottom: number },
@@ -168,8 +150,7 @@ export function UnifiedPanelOpenMenu({
     const [createError, setCreateError] = useState<string | null>(null);
     const [cocError, setCocError] = useState<string | null>(null);
     useEffect(() => { setCocError(null); }, [query]);
-    // The Extensions flyout: null when closed; `cursor` is -1 until the
-    // keyboard moves into it.
+    // The Extensions flyout: null when closed; `cursor` is -1 until the keyboard moves into it.
     const [flyout, setFlyout] = useState<{ cursor: number } | null>(null);
     const [flyoutPosition, setFlyoutPosition] = useState<{ left: number; top: number } | null>(null);
     const [extensions, setExtensions] = useState<readonly OpenMenuExtensionResult[]>([]);
@@ -231,9 +212,8 @@ export function UnifiedPanelOpenMenu({
         return () => { cancelled = true; };
     }, [target, targetRoutingRef, webEligible, webKey, webAttempt]);
 
-    // The selected chat's own recorded edits, published by its transcript. Read
-    // live rather than fetched: the entry has to appear the moment the first
-    // edit of a streaming turn completes, with the menu already open.
+    // The selected chat's own recorded edits, published by its transcript. Read live rather than fetched: the entry
+    // has to appear the moment the first edit of a streaming turn completes, with the menu already open.
     const chatChanges = useUnifiedChatChanges(workspaceId, chatId);
 
     const actions = useMemo(() => openMenuActions({
@@ -264,8 +244,7 @@ export function UnifiedPanelOpenMenu({
     }, [items]);
 
     useEffect(() => {
-        // Focus the search box on open: typing is the primary action, and the
-        // trigger gets focus back on Escape.
+        // Focus the search box on open: typing is the primary action, and the trigger gets focus back on Escape.
         const raf = requestAnimationFrame(() => inputRef.current?.focus());
         return () => cancelAnimationFrame(raf);
     }, []);
@@ -289,10 +268,9 @@ export function UnifiedPanelOpenMenu({
         return () => { cancelled = true; };
     }, [workspaceId, chatId]);
 
-    // The workspace's discovered extensions, listed once per workspace. The
-    // server answers from discovery alone, so this never starts an extension.
-    // Best-effort like canvases: a failure (or a server without the route)
-    // just leaves the Extensions entry out.
+    // The workspace's discovered extensions, listed once per workspace. The server answers from discovery alone, so
+    // this never starts an extension. Best-effort like canvases: a failure (or a server without the route) just
+    // leaves the Extensions entry out.
     useEffect(() => {
         let cancelled = false;
         Promise.resolve()
@@ -312,8 +290,7 @@ export function UnifiedPanelOpenMenu({
         return () => { cancelled = true; };
     }, [workspaceId]);
 
-    // Debounced server-side search, one request in flight, scoped to the repo
-    // that was the target when it was issued.
+    // Debounced server-side search, one request in flight, scoped to the repo that was the target when it was issued.
     const runSearch = useCallback((raw: string) => {
         const trimmed = raw.trim();
         abortRef.current?.abort();
@@ -325,9 +302,8 @@ export function UnifiedPanelOpenMenu({
         }
         const abort = new AbortController();
         abortRef.current = abort;
-        // The repo this request is for is captured here, not read back later:
-        // the effect below re-runs on a target change, which aborts this
-        // request first, so a superseded response can never be applied.
+        // The repo this request is for is captured here, not read back later: the effect below re-runs on a target
+        // change, which aborts this request first, so a superseded response can never be applied.
         const issuedFor = target;
         setLoading(true);
         setSearchError(false);
@@ -397,8 +373,7 @@ export function UnifiedPanelOpenMenu({
             });
             onOpenResource(canvasOpenInput({ id: canvasIdOf(created), title: created.name, type: canvasTypeOf(created) }, {
                 ...ownerContext,
-                // A canvas belongs to the chat's workspace, not to whichever
-                // repo the terminal happens to point at.
+                // A canvas belongs to the chat's workspace, not to whichever repo the terminal happens to point at.
                 ownerWorkspaceId: workspaceId,
             }));
             onClose();
@@ -416,8 +391,7 @@ export function UnifiedPanelOpenMenu({
         setFlyout(null);
         setExtensionError(null);
     }, []);
-    // Typing changes the list under the flyout, and a list without the
-    // Extensions row has nothing to hang it from.
+    // Typing changes the list under the flyout, and a list without the Extensions row has nothing to hang it from.
     const extensionsListed = items.some(item => item.type === 'action'
         && item.action.id === 'extensions' && item.action.disabled !== true);
     useEffect(() => { closeFlyout(); }, [query, closeFlyout]);
@@ -565,9 +539,8 @@ export function UnifiedPanelOpenMenu({
             return;
         }
         if (item.action.id === 'changes') {
-            // The entry only exists with a context and a chat, but both are
-            // read again here: the publish could have been withdrawn between
-            // the render and the click.
+            // The entry only exists with a context and a chat, but both are read again here: the publish could have
+            // been withdrawn between the render and the click.
             if (chatChanges === null || chatId === null) return;
             onOpenResource(chatChangesTabInput({
                 changes: chatChanges,
@@ -675,9 +648,8 @@ export function UnifiedPanelOpenMenu({
             <div className="max-h-[300px] min-h-0 overflow-y-auto py-1" ref={listRef} data-testid="unified-panel-open-menu-list">
                 {items.map((item, index) => {
                     const selected = index === cursor;
-                    // The row owns the foreground so monochrome icons (currentColor
-                    // SVGs, ▶, ±) inherit the theme color instead of the button
-                    // default, which is black and unreadable on the dark popover.
+                    // The row owns the foreground so monochrome icons (currentColor SVGs, ▶, ±) inherit the theme
+                    // color instead of the button default, which is black and unreadable on the dark popover.
                     const rowClass = cn(
                         'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-[#1f1f1f] dark:text-[#cccccc]',
                         selected ? 'bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/25' : 'hover:bg-[#f0f0f0] dark:hover:bg-[#37373d]',
