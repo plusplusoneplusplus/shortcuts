@@ -273,7 +273,16 @@ impl SshConnectorCore {
         };
         // A forward that cannot bind (another ssh, or a leftover from an earlier
         // run, holds the port) must end the child, not leave it up without it.
-        let args = vec!["-N".into(), "-o".into(), "ExitOnForwardFailure=yes".into(), host];
+        let args = vec![
+            "-N".into(),
+            "-o".into(),
+            "ExitOnForwardFailure=yes".into(),
+            "-o".into(),
+            "ServerAliveInterval=15".into(),
+            "-o".into(),
+            "ServerAliveCountMax=3".into(),
+            host,
+        ];
         SshAttempt { effective_url, child, command: "ssh".into(), args }
     }
 
@@ -562,6 +571,7 @@ fn child_failure(
         });
         return effects;
     }
+    clear_reconnect_timer(entry, &mut effects);
     record_failure(entry, context, message, permanent, true, now, &mut effects);
     effects
 }
