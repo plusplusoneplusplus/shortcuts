@@ -5,7 +5,8 @@ import * as path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { StringDecoder } from 'node:string_decoder';
 
-const START_TIMEOUT_MS = 30_000;
+/** The first start on a busy Windows machine can take over 30 seconds. */
+const START_TIMEOUT_MS = 60_000;
 const COMMAND_TIMEOUT_MS = 60_000;
 const STDERR_TAIL = 2000;
 const APPARMOR_HELP = 'https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md';

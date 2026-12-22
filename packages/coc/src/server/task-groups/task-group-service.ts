@@ -18,14 +18,14 @@ import {
     getLogger,
     LogCategory,
 } from '@plusplusoneplusplus/coc-core';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import {
     SqliteTaskGroupStore,
-    type ProcessStore,
     type ListTaskGroupsOptions,
     type TaskGroupChildLink,
     type TaskGroupStatus,
     type TaskGroupSummaryRecord,
-} from '@plusplusoneplusplus/forge';
+} from '@plusplusoneplusplus/coc-native';
 import type { ChatFolderGroupStore } from '../processes/chat-folders';
 
 export interface CreateTaskGroupInput {

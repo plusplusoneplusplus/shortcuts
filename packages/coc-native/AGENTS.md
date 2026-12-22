@@ -58,6 +58,8 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 
 - `store::tool_output` stores each tool call's args and result once per turn. Every turn insert packs `tool_calls` and `timeline`, and every read that returns turn rows (sync rows, pooled JSON reads, history pages, truncation) resolves them. A new turn read must do the same. Values are compared and copied as raw JSON text, never re-encoded. `rust/core/tests/fixtures/tool_output/golden.json` pins the TypeScript it replaced.
 - `store::domain` maps process, turn and workspace rows to and from forge's domain JSON (camelCase, forge's key order, absent values omitted, metadata envelope keys split out). `store::process_ops` builds on it for reads, inserts, updates, fork, reset and prompt-preview repair. Date fields carry the stored string; `NativeProcessStore` in `src/process-store.ts` turns them into `Date` objects with the old JavaScript rules. Keep the key order: callers and the dashboard compare JSON text. `rust/core/tests/fixtures/process_mapping/golden.json` pins the TypeScript it replaced; `scenarios.cjs` is shared with forge's `sqlite-process-store-golden.test.ts`.
+- `store::queue_domain` and `store::task_group_domain` map queue and task-group rows to and from forge's domain objects, which cross as JSON. Reads copy JSON columns as raw text; an update re-encodes the merged `extra` exactly as `JSON.stringify` would. `rust/core/tests/fixtures/queue_domain/golden.json` pins the TypeScript they replaced, rows written included.
+- `workspace_id` computes machine-scoped workspace IDs with this platform's `path.resolve` rules; `rust/core/tests/fixtures/workspace_id/golden.json` pins POSIX and Windows inputs.
 
 ### Language servers
 

@@ -9,7 +9,7 @@
  * orchestration code.
  */
 
-import type { TaskGroupStatus } from '@plusplusoneplusplus/forge';
+import type { TaskGroupStatus } from '@plusplusoneplusplus/coc-native';
 import type { TaskGroupService } from './task-group-service';
 import type { RalphSessionRecord } from '../ralph/types';
 import type { DreamRunRecord } from '../dreams/types';

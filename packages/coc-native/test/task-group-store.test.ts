@@ -3,10 +3,10 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { NativeDatabase as Database, type NativeDatabase } from '@plusplusoneplusplus/coc-native';
 
-import { initializeDatabase } from '../src/sqlite-schema';
-import { SqliteTaskGroupStore, TaskGroupRecord } from '../src/task-group-store';
+import { initializeProcessDatabase } from '../src/process-store';
+import { NativeDatabase as Database, type NativeDatabase } from '../src/sqlite';
+import { SqliteTaskGroupStore, type TaskGroupRecord } from '../src/task-group-store';
 
 function makeGroup(overrides?: Partial<TaskGroupRecord>): TaskGroupRecord {
     return {
@@ -27,7 +27,7 @@ describe('SqliteTaskGroupStore', () => {
 
     beforeEach(() => {
         db = new Database(':memory:');
-        initializeDatabase(db);
+        initializeProcessDatabase(db);
         store = new SqliteTaskGroupStore(db);
     });
 

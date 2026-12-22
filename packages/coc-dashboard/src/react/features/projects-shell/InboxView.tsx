@@ -21,7 +21,7 @@ import { setChatResolved } from '../../api/chatUpdates';
 import { UnreadableServers, splitServerNames } from './ArtifactsView';
 import { ThreadStateBadge } from './ThreadStateDot';
 import { getRepoGroup, listSandboxThreads, updateProjectThreads, type ProjectThreadsState } from '../../repos/repoGroupService';
-import { notPushedLine, panelThreads, sandboxChatState, sandboxThreadState, threadStatusLine } from './ProjectView';
+import { notPushedLine, panelThreads, threadStatusLine } from './ProjectView';
 import { ThreadPrList } from './ThreadPrChip';
 import type { ThreadItem } from './ThreadList';
 import { isLocalSandboxChat, remoteChatNote } from './RemoteProjectChats';
@@ -90,6 +90,11 @@ function inInbox(item: InboxItem, now: number): boolean {
     return ORDER[item.state] !== undefined;
 }
 
+/** The badge counts attention rows from the same list the Inbox displays. */
+export function inboxAttentionCount(items: readonly InboxItem[]): number {
+    return items.filter(item => item.state === 'needs-you' || item.state === 'failed').length;
+}
+
 /** Where a sandbox thread runs, as its Inbox row's second line says it. */
 export function sandboxWhere(link: SandboxThread): string {
     return remoteChatNote(link) ?? `Sandbox on ${isLocalSandboxChat(link) ? 'this computer' : link.serverLabel || link.serverId}`;
@@ -148,16 +153,10 @@ export function sandboxActivity(projects: readonly ProjectSandboxThreads[]): Map
     return out;
 }
 
-/** Whether any of a project's sandbox threads failed: only then do its Resolve marks change the Inbox. */
-function hasFailedThread(links: readonly SandboxThread[]): boolean {
-    return links.some(link => sandboxThreadState(link) === 'failed'
-        || link.sandboxChats.some(chat => sandboxChatState(chat.status, chat.pendingQuestions) === 'failed'));
-}
-
 /** One local project's sandbox threads, from this server (which asks each sandbox's server). */
 export async function loadProjectSandboxThreads(project: ShellProject): Promise<ProjectSandboxThreads> {
     const links = await listSandboxThreads(project.workspaceId);
-    if (!hasFailedThread(links)) return { project, links };
+    if (!links.length) return { project, links };
     const threads = await getRepoGroup(project.workspaceId)
         .then(details => ({ adoptedAt: details.adoptedAt, threadMarks: details.threadMarks }))
         .catch(() => undefined);
@@ -171,7 +170,7 @@ export async function loadProjectSandboxThreads(project: ShellProject): Promise<
 export interface InboxReadState {
     /** `loading` until the first read ends; `failed` while the recent-threads read fails and nothing was read yet. */
     status: 'loading' | 'ready' | 'failed';
-    retry: () => void;
+    retry: () => void | Promise<void>;
     /** Newest sandbox thread activity per project selection id, from the last read. */
     activity?: ReadonlyMap<string, string>;
     /** The projects (`inboxProjectsKey`) the read that ended covered; compare with the current list before trusting `activity`. */
@@ -187,7 +186,11 @@ export function useInbox(projects: readonly ShellProject[] = [], active = false,
     const [covered, setCovered] = useState<string | undefined>(undefined);
     const [sandboxes, setSandboxes] = useState<readonly ProjectSandboxThreads[] | undefined>(undefined);
     const reloadRef = useRef<() => void>(() => {});
-    const retry = useCallback(() => reloadRef.current(), []);
+    const refreshWaiters = useRef<Array<() => void>>([]);
+    const retry = useCallback(() => new Promise<void>(resolve => {
+        refreshWaiters.current.push(resolve);
+        reloadRef.current();
+    }), []);
     const onStateRef = useRef(onState);
     onStateRef.current = onState;
     useEffect(() => { onStateRef.current?.({ status, retry, activity, covered, sandboxes }); }, [status, retry, activity, covered, sandboxes]);
@@ -199,6 +202,7 @@ export function useInbox(projects: readonly ShellProject[] = [], active = false,
     useEffect(() => {
         let live = true;
         const load = async () => {
+            const waiters = refreshWaiters.current.splice(0);
             try {
                 const processes = chatReads(getSpaCocClient());
                 const current = ownersRef.current;
@@ -226,6 +230,8 @@ export function useInbox(projects: readonly ShellProject[] = [], active = false,
                     setStatus(prev => (prev === 'ready' ? prev : 'failed'));
                     setCovered(inboxProjectsKey(ownersRef.current));
                 }
+            } finally {
+                waiters.forEach(resolve => resolve());
             }
         };
         const inbox = startLiveRead({
@@ -236,6 +242,7 @@ export function useInbox(projects: readonly ShellProject[] = [], active = false,
         return () => {
             live = false;
             inbox.stop();
+            refreshWaiters.current.splice(0).forEach(resolve => resolve());
         };
     }, [ownersKey, active]);
     return items;
@@ -284,17 +291,25 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
 }) {
     const split = useMemo(() => splitServerNames(unreachable, unreadable), [unreachable, unreadable]);
     const names = useMemo(() => new Map(projects.filter(p => !p.baseUrl).map(p => [p.workspaceId, p.name])), [projects]);
-    // Rows resolved here leave at once; the next refresh drops them for good.
-    const [resolved, setResolved] = useState<ReadonlySet<string>>(() => new Set());
+    const [resolveError, setResolveError] = useState(false);
+    const [resolving, setResolving] = useState<ReadonlySet<string>>(() => new Set());
     // Sandbox chats no project links to: they can only be resolved.
     const [untraceable, setUntraceable] = useState<ReadonlySet<string>>(() => new Set());
     const resolve = (item: InboxItem) => {
-        setResolved(prev => new Set(prev).add(item.key));
-        resolveItem(item).catch(() => {
-            setResolved(prev => { const next = new Set(prev); next.delete(item.key); return next; });
-        });
+        setResolveError(false);
+        setResolving(prev => new Set(prev).add(item.key));
+        void (async () => {
+            try {
+                await resolveItem(item);
+                await read?.retry();
+            } catch {
+                setResolveError(true);
+            } finally {
+                setResolving(prev => { const next = new Set(prev); next.delete(item.key); return next; });
+            }
+        })();
     };
-    const visible = items.filter(item => !resolved.has(item.key));
+    const visible = items.filter(item => !resolving.has(item.key));
     return (
         <div className="h-full overflow-y-auto" data-testid="projects-inbox-view">
             <div className="mx-auto flex max-w-[860px] flex-col gap-3 px-4 py-4 md:px-7 md:py-6">
@@ -303,6 +318,7 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
                     <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">Threads that need you, failed in the last day, are working now, or finished with commits not pushed, across every project on this computer, wherever its sandboxes run.</p>
                 </div>
                 <UnreadableServers servers={split.failed} offline={split.offline} />
+                {resolveError && <div role="alert">Could not resolve the thread.</div>}
                 {visible.length === 0 && read?.status === 'failed' && (
                     <div role="alert" data-testid="projects-inbox-error" className="flex items-center gap-2 text-[13px] text-[#616161]">
                         <span>Could not load your threads.</span>
