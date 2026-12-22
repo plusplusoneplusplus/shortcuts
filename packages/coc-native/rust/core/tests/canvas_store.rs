@@ -405,7 +405,18 @@ fn write_queue_serializes_and_degrades() {
 
     // A stale lock is taken over at once.
     let old = SystemTime::now() - Duration::from_secs(60);
-    fs::File::open(&lock).unwrap().set_modified(old).ok();
+    // Windows opens a directory only with FILE_FLAG_BACKUP_SEMANTICS, and
+    // needs write access to change its times.
+    #[cfg(windows)]
+    let dir = {
+        use std::os::windows::fs::OpenOptionsExt;
+        fs::OpenOptions::new().write(true).custom_flags(0x0200_0000).open(&lock)
+    };
+    #[cfg(not(windows))]
+    let dir = fs::File::open(&lock);
+    if let Ok(dir) = dir {
+        dir.set_modified(old).ok();
+    }
     if fs::metadata(&lock).unwrap().modified().unwrap() <= old + Duration::from_secs(1) {
         let started = Instant::now();
         queue.run_exclusive(&locks, "ws", "c", || {});
