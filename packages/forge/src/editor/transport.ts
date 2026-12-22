@@ -1,5 +1,9 @@
-import type { Disposable } from '../utils/process-monitor';
 import type { BackendToWebviewMessage, WebviewToBackendMessage } from './messages';
+
+/** Handle that unregisters a listener. */
+export interface Disposable {
+    dispose(): void;
+}
 
 export type MessageListener<T> = (message: T) => void;
 

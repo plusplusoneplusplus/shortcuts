@@ -1,13 +1,4 @@
-import { spawn } from 'child_process';
-import type { ChildProcess } from 'child_process';
-import type { ManagedChildProcess, HealthChecker } from './types';
-
-export function startProcess(command: string, args: string[]): ManagedChildProcess {
-    return spawn(command, args, {
-        windowsHide: true,
-        stdio: 'ignore',
-    }) as ChildProcess as ManagedChildProcess;
-}
+import type { HealthChecker } from './types';
 
 export async function defaultHealthChecker(url: string, signal?: AbortSignal): Promise<boolean> {
     const res = await fetch(`${url}/api/health`, { signal });

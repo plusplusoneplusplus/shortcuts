@@ -105,29 +105,54 @@ pub fn forge_paste_threshold() -> u32 {
     paste::PASTE_THRESHOLD as u32
 }
 
-/// `.json`, `.md` or `.txt`.
-#[napi]
-pub fn forge_sniff_content_extension(content: String) -> String {
-    paste::sniff_content_extension(&content).into()
-}
-
 #[napi(object)]
-pub struct SeparatedPaste {
-    pub question: Option<String>,
-    pub pasted_content: String,
+pub struct RewrittenPastePrompt {
+    pub rewritten_prompt: String,
+    pub file_path: String,
 }
 
-#[napi]
-pub fn forge_separate_question_from_paste(text: String) -> SeparatedPaste {
-    let (question, pasted_content) = paste::separate_question_from_paste(&text);
-    SeparatedPaste { question, pasted_content }
+fn blocking_error(error: impl ToString) -> napi::Error {
+    napi::Error::new(napi::Status::GenericFailure, error.to_string())
 }
 
+/// `rewriteLargePrompt`: null when the prompt is under the threshold, else the
+/// rewritten prompt and the file now holding the pasted part.
 #[napi]
-pub fn forge_build_paste_file_reference(
-    file_path: String,
-    char_count: f64,
-    question_prefix: Option<String>,
-) -> String {
-    paste::build_paste_file_reference(&file_path, char_count, question_prefix.as_deref())
+pub async fn forge_rewrite_large_prompt(
+    prompt: String,
+    data_dir: String,
+    workspace_id: String,
+) -> napi::Result<Option<RewrittenPastePrompt>> {
+    napi::tokio::task::spawn_blocking(move || {
+        paste::rewrite_large_prompt(&prompt, &data_dir, &workspace_id)
+    })
+    .await
+    .map_err(blocking_error)?
+    .map(|rewritten| {
+        rewritten.map(|r| RewrittenPastePrompt {
+            rewritten_prompt: r.rewritten_prompt,
+            file_path: r.file_path,
+        })
+    })
+    .map_err(blocking_error)
+}
+
+/// Best-effort delete of a file written by `forgeRewriteLargePrompt`.
+#[napi]
+pub fn forge_remove_paste_file(file_path: String) {
+    paste::remove_paste_file(&file_path);
+}
+
+/// `cleanupAllStalePasteFiles`: stale paste files deleted across all workspaces.
+#[napi]
+pub async fn forge_cleanup_stale_paste_files(
+    data_dir: String,
+    max_age_ms: Option<f64>,
+) -> napi::Result<u32> {
+    let max_age = max_age_ms.unwrap_or(paste::DEFAULT_MAX_AGE_MS);
+    napi::tokio::task::spawn_blocking(move || {
+        paste::cleanup_all_stale_paste_files(&data_dir, max_age)
+    })
+    .await
+    .map_err(blocking_error)
 }

@@ -5,8 +5,8 @@ import type { NativeAddonStatus } from './types';
 const FUNCTIONS = [
     'forgeCompareVersions', 'forgeExtractJson', 'forgeParseAiResponse', 'forgeTemplateSubstitute',
     'forgeTemplateVariables', 'forgeTemplateHasVariables', 'forgeMessagePreview', 'forgeReplyPreview',
-    'forgeFinalReplyText', 'forgeLatestNoteText', 'forgePasteThreshold', 'forgeSniffContentExtension',
-    'forgeSeparateQuestionFromPaste', 'forgeBuildPasteFileReference',
+    'forgeFinalReplyText', 'forgeLatestNoteText', 'forgePasteThreshold', 'forgeRewriteLargePrompt',
+    'forgeRemovePasteFile', 'forgeCleanupStalePasteFiles',
 ] as const;
 
 export type NativeForgeUtilsAddon = Pick<typeof Bindings, typeof FUNCTIONS[number]>;
@@ -97,28 +97,53 @@ export function computeReplyPreview(content: string | undefined | null): string 
 
 type TurnRecord = Record<string, unknown>;
 
-/** Final text of the latest request; undefined when `turns` has no response to it. */
-export function finalReplyText(turns: readonly TurnRecord[]): string | undefined {
+/**
+ * The final answer of a chat's latest run: the text after its last real tool
+ * call, or its successful task_complete summary; '' when its last response has
+ * none (still streaming, interrupted, or it ended on a tool). Undefined when
+ * `turns` holds no response to the latest request. A message steered into a
+ * running response does not start a new request.
+ */
+export function finalReplyText(turns: readonly object[]): string | undefined {
     return loadNativeForgeUtils().forgeFinalReplyText(turns as TurnRecord[]) ?? undefined;
 }
 
-export function latestNoteText(turns: readonly TurnRecord[]): string {
+/**
+ * What a running chat last said: the newest finished note of its latest
+ * response, else the previous request's final answer (or newest note); ''
+ * when there is none.
+ */
+export function latestNoteText(turns: readonly object[]): string {
     return loadNativeForgeUtils().forgeLatestNoteText(turns as TurnRecord[]);
 }
 
+/** Minimum prompt length (UTF-16 units) before its pasted part moves to a file. */
 export function pasteThreshold(): number {
     return loadNativeForgeUtils().forgePasteThreshold();
 }
 
-export function sniffContentExtension(content: string): string {
-    return loadNativeForgeUtils().forgeSniffContentExtension(content);
+/**
+ * A prompt over {@link pasteThreshold}: its pasted part (after a short leading
+ * question, else all of it) is saved under `<dataDir>/repos/<workspaceId>/paste-context/`
+ * and the prompt rewritten to reference that file. `cleanup` deletes the file
+ * (best effort). Undefined when the prompt is small enough.
+ */
+export async function rewriteLargePrompt(
+    prompt: string,
+    dataDir: string,
+    workspaceId: string,
+): Promise<{ rewrittenPrompt: string; filePath: string; cleanup: () => void } | undefined> {
+    const native = loadNativeForgeUtils();
+    const rewritten = await native.forgeRewriteLargePrompt(prompt, dataDir, workspaceId);
+    if (!rewritten) return undefined;
+    const { rewrittenPrompt, filePath } = rewritten;
+    return { rewrittenPrompt, filePath, cleanup: () => native.forgeRemovePasteFile(filePath) };
 }
 
-export function separateQuestionFromPaste(text: string): { question: string | undefined; pastedContent: string } {
-    const { question, pastedContent } = loadNativeForgeUtils().forgeSeparateQuestionFromPaste(text);
-    return { question: question ?? undefined, pastedContent };
-}
-
-export function buildPasteFileReference(filePath: string, charCount: number, questionPrefix?: string): string {
-    return loadNativeForgeUtils().forgeBuildPasteFileReference(filePath, charCount, questionPrefix);
+/**
+ * Delete files older than `maxAgeMs` (default 1 hour) from every
+ * workspace's paste-context directory; run once at server start. Resolves to how many went.
+ */
+export function cleanupAllStalePasteFiles(dataDir: string, maxAgeMs?: number): Promise<number> {
+    return loadNativeForgeUtils().forgeCleanupStalePasteFiles(dataDir, maxAgeMs);
 }

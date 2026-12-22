@@ -1,5 +1,27 @@
 import { describe, it, expect } from 'vitest';
-import { DevTunnelPortParseError, parseDevTunnelForwardedPort, parseDevTunnelHttpPort, parseDevTunnelHttpPortInfo } from '../../src/connectors/devtunnel-port-parser';
+/**
+ * `devtunnel port list` / `devtunnel connect` output parsing that forge's
+ * DevTunnel connector relies on, through the TypeScript wrapper.
+ */
+import { forgeConnectorsParseForwardedPort, forgeConnectorsParseHttpPortInfo } from '../src/forge-connectors';
+
+class DevTunnelPortParseError extends Error {
+    constructor(public readonly code: string, message: string) {
+        super(message);
+    }
+}
+
+function parseDevTunnelHttpPortInfo(output: string): { port: number; publicUrl?: string } {
+    const info = forgeConnectorsParseHttpPortInfo(output);
+    if ('error' in info) throw new DevTunnelPortParseError(info.error, info.message);
+    return info;
+}
+
+function parseDevTunnelHttpPort(output: string): number {
+    return parseDevTunnelHttpPortInfo(output).port;
+}
+
+const parseDevTunnelForwardedPort = forgeConnectorsParseForwardedPort;
 
 describe('parseDevTunnelHttpPort', () => {
     it('returns the single HTTP port from table output', () => {
