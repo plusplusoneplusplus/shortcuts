@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import test from "node:test";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expandedSteps, jobText, loadAction, loadWorkflow } from "./ci/workflow.mjs";
 
 const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
@@ -403,6 +405,30 @@ build_coc
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.ok(result.stdout.includes('Build succeeded.'), result.stdout);
 });
+
+// --prebuild is the build-while-serving half: it must run only ensure:native and
+// exit with its status, so a failed Rust build leaves the old server untouched.
+for (const [label, npmStatus] of [['succeeds', 0], ['fails', 31]]) {
+    test(`--prebuild runs only ensure:native and ${label}`, { skip: !haveBash }, () => {
+        const dir = mkdtempSync(join(tmpdir(), 'prebuild-'));
+        try {
+            mkdirSync(join(dir, 'packages', 'coc'), { recursive: true });
+            mkdirSync(join(dir, 'bin'));
+            writeFileSync(join(dir, 'bin', 'npm'), `#!/usr/bin/env bash\necho "npm $*" >> "${dir}/calls"\nexit ${npmStatus}\n`, { mode: 0o755 });
+            const scriptPath = fileURLToPath(new URL('./coc-serve-loop.sh', import.meta.url));
+            const result = spawnSync('bash', [scriptPath, '--prebuild'], {
+                cwd: dir,
+                encoding: 'utf8',
+                env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}` },
+            });
+            assert.equal(result.status, npmStatus === 0 ? 0 : 1, result.stdout + result.stderr);
+            assert.equal(readFileSync(join(dir, 'calls'), 'utf8'), 'npm run ensure:native\n');
+            assert.ok(!result.stdout.includes('Starting coc serve'), result.stdout);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+}
 
 test('the Windows service installer builds the addon before registering a build-skipping task', () => {
     const script = readFileSync(new URL('./Manage-CoCService.ps1', import.meta.url), 'utf8');

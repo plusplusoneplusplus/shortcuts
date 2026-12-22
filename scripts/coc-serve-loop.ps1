@@ -16,6 +16,13 @@
 .PARAMETER SkipInitialBuild
     Skip the first build (useful when you've just built manually).
 
+.PARAMETER Prebuild
+    Build only the Rust addon and helpers, then exit, without touching dist or
+    starting a server. Run it while the old server is still serving and restart
+    only if it exits 0. On Windows a running helper or addon cannot be replaced,
+    so a changed binary can fail this step; the old server is unaffected and the
+    normal restart path still works.
+
 .PARAMETER LogFile
     Path to a log file. When set, all output is written to this file with timestamps
     (in addition to the console). The file is rotated when it exceeds 10 MB.
@@ -43,6 +50,7 @@
 param(
     [int]$Port = 4000,
     [switch]$SkipInitialBuild,
+    [switch]$Prebuild,
     [string]$LogFile = '',
     [string]$TunnelId = '',
     [string]$BindAddress = '127.0.0.1'
@@ -440,6 +448,26 @@ function Build-Coc {
     } finally {
         Pop-Location
     }
+}
+
+function Invoke-PrebuildNative {
+    Push-Location $repoRoot
+    try {
+        Write-Log '=== Prebuilding native addon ===' -Color Cyan
+        npm run ensure:native 2>&1 | ForEach-Object { Write-Host $_ }
+        if ($LASTEXITCODE -ne 0) {
+            Write-Log "Native prebuild failed with exit code $LASTEXITCODE. The running server was not touched." -Color Red
+            return $false
+        }
+        Write-Log 'Native prebuild succeeded. Safe to restart.' -Color Green
+        return $true
+    } finally {
+        Pop-Location
+    }
+}
+
+if ($Prebuild) {
+    if (Invoke-PrebuildNative) { exit 0 } else { exit 1 }
 }
 
 # ── Main loop ──────────────────────────────────────────────────────────────────

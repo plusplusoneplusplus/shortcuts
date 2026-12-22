@@ -8,6 +8,12 @@
 # 3. When the server exits with code 75 (restart requested), loops back to step 1.
 # 4. Any other exit code (0 = clean shutdown, Ctrl+C, etc.) stops the loop.
 #
+# --prebuild does the slow Rust build only and exits, without touching dist or
+# starting a server. Run it while the old server is still up, and restart only
+# if it exits 0; the loop's own ensure:native then finds a fresh addon and
+# costs a few stat() calls:
+#   ./scripts/coc-serve-loop.sh --prebuild && systemctl restart coc   # or POST /api/admin/restart
+#
 # In tunnel mode (--tunnel-id), hosts the Microsoft Dev Tunnel configured by
 # config-devtunnel.sh and serves on its configured HTTP port. Run
 # `devtunnel host` is managed for you per serve iteration.
@@ -16,6 +22,7 @@
 #   ./scripts/coc-serve-loop.sh
 #   ./scripts/coc-serve-loop.sh -p 8080
 #   ./scripts/coc-serve-loop.sh --skip-initial-build
+#   ./scripts/coc-serve-loop.sh --prebuild   # while the old server is still serving
 #   ./scripts/config-devtunnel.sh --tunnel-id my-remote-coc
 #   ./scripts/coc-serve-loop.sh --tunnel-id my-remote-coc
 
@@ -26,6 +33,7 @@ PORT=4000
 PORT_PROVIDED=false
 HOST=127.0.0.1
 SKIP_INITIAL_BUILD=false
+PREBUILD=false
 TUNNEL_ID=""
 
 while [[ $# -gt 0 ]]; do
@@ -47,8 +55,12 @@ while [[ $# -gt 0 ]]; do
             SKIP_INITIAL_BUILD=true
             shift
             ;;
+        --prebuild)
+            PREBUILD=true
+            shift
+            ;;
         -h|--help)
-            echo "Usage: $0 [-p|--port PORT] [-H|--host ADDR] [-t|--tunnel-id ID] [--skip-initial-build]"
+            echo "Usage: $0 [-p|--port PORT] [-H|--host ADDR] [-t|--tunnel-id ID] [--skip-initial-build] [--prebuild]"
             echo ""
             echo "Options:"
             echo "  -p, --port PORT        Port to serve on (default: 4000). Cannot be used"
@@ -58,6 +70,8 @@ while [[ $# -gt 0 ]]; do
             echo "  -t, --tunnel-id ID     Host the Dev Tunnel with this ID and serve on its"
             echo "                         configured HTTP port (see config-devtunnel.sh)."
             echo "  --skip-initial-build   Skip the first build"
+            echo "  --prebuild             Build only the Rust addon and helpers, then exit"
+            echo "                         (safe while a server is running; exit 0 = ready to restart)"
             exit 0
             ;;
         *)
@@ -81,6 +95,22 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 if [[ -d "$PWD/packages/coc" ]]; then
     REPO_ROOT="$PWD"
 fi
+
+# Slow, non-destructive half of the build: cargo output goes to target/ and the
+# installed binaries are replaced atomically, so a running server is unaffected.
+prebuild_native() {
+    local status
+    pushd "$REPO_ROOT" > /dev/null
+    echo -e "\033[36m=== Prebuilding native addon ===\033[0m"
+    npm run ensure:native || {
+        status=$?
+        echo -e "\033[31mNative prebuild failed with exit code $status. The running server was not touched.\033[0m"
+        popd > /dev/null
+        return 1
+    }
+    echo -e "\033[32mNative prebuild succeeded. Safe to restart.\033[0m"
+    popd > /dev/null
+}
 
 build_coc() {
     echo ""
@@ -348,6 +378,11 @@ if [[ -n "$TUNNEL_ID" ]]; then
     fi
     PORT="$resolved_port"
     echo -e "\033[32mUsing dev tunnel '$TUNNEL_ID' configured HTTP port $PORT.\033[0m"
+fi
+
+if $PREBUILD; then
+    prebuild_native
+    exit $?
 fi
 
 first=true
