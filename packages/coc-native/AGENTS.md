@@ -105,8 +105,9 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 ### Notes sync
 
 - `notes_sync` holds the notes sync engine's decisions (`packages/coc/src/server/sync`): the mirror and union-merge planners, the reconcile and last-resolution markers in the mirror's `.git` (read collapses anything untrustworthy to `null`; write is `JSON.stringify(v, null, 2)` + newline through a temp file), the reconcile predicates, the tree reads, the merge write-back, the commit messages, the textual conflict merge, the AI prompt and answer checks, and every git command the mirror runs (`runSyncGit`, one operation per crossing, on `execGitAsync`'s route with 120 s and 10 MiB per command).
-- coc keeps the tick order, the lock, the AI calls, logging and the mirror copy's I/O. `applySyncMergePlan` resolves `combined` paths through the caller's callback before the native write.
-- `rust/core/tests/fixtures/sync_mirror/golden.json` and `sync_reconcile/golden.json` pin the TypeScript they replaced; the git cases replay a scripted runner.
+- `notes_sync::run` runs a whole sync in order (lock, mirror check, baseline, copy out, commit, pull, conflicts, push, copy back, or the first union merge) on a blocking worker. `runNotesSync` reads its steps: log lines, status changes, and prompts for the AI resolver. `files` does the mirror copy's I/O and `lock` the process lock.
+- coc keeps the timer and its backoff, the status object, the logger and the AI call.
+- `rust/core/tests/fixtures/sync_mirror/golden.json` and `sync_reconcile/golden.json` pin the planners and texts (the git cases replay a scripted runner); `sync_run/golden.json` holds whole syncs over real repositories (`tests/sync_run.rs`).
 
 ### Dreams
 
