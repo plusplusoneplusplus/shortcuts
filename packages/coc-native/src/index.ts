@@ -611,15 +611,19 @@ export type {
     NativeRepoGateUpdate,
 } from './queue-state';
 export { loadNativeQueueStore, NativeQueueStore } from './queue-store';
-export type { NativeQueueControlState, NativeQueueStoreAddon } from './queue-store';
-export { loadNativeTaskGroupStore, NativeTaskGroupStore } from './task-group-store';
+export type { NativeQueueControlState, NativeQueueItemObject, NativeQueueRepoStateObject, NativeQueueStoreAddon } from './queue-store';
+export { CHAT_FOLDER_GROUP_TYPE, loadNativeTaskGroupStore, SqliteTaskGroupStore } from './task-group-store';
 export type {
-    NativeTaskGroupChildLink,
-    NativeTaskGroupFilter,
-    NativeTaskGroupList,
-    NativeTaskGroupRows,
+    ListTaskGroupsOptions,
     NativeTaskGroupStoreAddon,
+    TaskGroupChildLink,
+    TaskGroupRecord,
+    TaskGroupStatus,
+    TaskGroupSummaryRecord,
+    TaskGroupUpdate,
 } from './task-group-store';
+export { computeWorkspaceId } from './workspace-id';
+export type { NativeWorkspaceIdAddon } from './workspace-id';
 export type {
     NativeNotesContentOptions,
     NativeNotesCreatedEntry,

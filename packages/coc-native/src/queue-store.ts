@@ -1,12 +1,13 @@
 /**
- * The queue store's row queries — `queue_tasks` (tasks and pause markers)
+ * The queue store — `queue_tasks` (tasks and pause markers)
  * and per-repo `queue_repo_state` — in Rust over a shared
  * {@link NativeDatabase}.
  *
  * Every call is synchronous and runs on the database's writer connection, so
- * it joins an enclosing `NativeDatabase.transaction`. Rows come back as plain
- * SQLite rows; serializing tasks to rows and back stays with the caller
- * (forge's `SqliteQueueStore`). There is no JavaScript fallback.
+ * it joins an enclosing `NativeDatabase.transaction`. Tasks, pause markers
+ * and repo states cross as JSON; mapping them to and from rows happens in
+ * Rust (`rust/core/src/store/queue_domain.rs`). forge's `SqliteQueueStore`
+ * types them. There is no JavaScript fallback.
  *
  * These shapes alias `native-bindings.ts`, generated from the `#[napi]` items
  * in `rust/napi/src/queue_store.rs`.
@@ -15,13 +16,7 @@
 import { observed } from './observe';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import {
-    type NativeDatabase,
-    nativeDatabaseHandle,
-    type NativeSqliteRow,
-    normalizeValue,
-    withSqliteError,
-} from './sqlite';
+import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sqlite';
 
 export type NativeQueueControlState = Bindings.NativeQueueControlState;
 
@@ -31,7 +26,9 @@ export interface NativeQueueStoreAddon {
 }
 
 function isQueueStoreAddon(addon: unknown): addon is NativeQueueStoreAddon {
-    return typeof (addon as NativeQueueStoreAddon | null)?.NativeQueueStoreHandle === 'function';
+    const handle = (addon as NativeQueueStoreAddon | null)?.NativeQueueStoreHandle;
+    // The last capability added; a binary without it predates the domain mapping.
+    return typeof handle === 'function' && typeof handle.prototype?.getAllQueueRepoStatesJson === 'function';
 }
 
 /** Throws {@link NativeAddonLoadError} for a missing, unloadable or capability-stale binary. */
@@ -45,13 +42,23 @@ export function loadNativeQueueStore(): NativeQueueStoreAddon {
     );
 }
 
-function normalizeRow(row: Record<string, unknown>): NativeSqliteRow {
-    const result: NativeSqliteRow = {};
-    for (const [name, value] of Object.entries(row)) result[name] = normalizeValue(value);
-    return result;
+/** A queued task or pause marker in forge's shape (`QueuedTask`, `PauseMarker`). */
+export type NativeQueueItemObject = Record<string, any>;
+
+/** A repo's persisted queue state in forge's `QueueRepoState` shape. */
+export type NativeQueueRepoStateObject = Record<string, any>;
+
+const REPO_STATE_KEYS = ['isPaused', 'pauseReason', 'queuePaused', 'queuePausedUntil', 'autopilotPaused',
+    'autopilotPausedUntil', 'taskDelayMinutes', 'autopilotTaskDelayMinutes', 'prGate'] as const;
+
+/** Every repo-state key present, unset ones as `undefined`, as forge's mapping returned them. */
+function repoState(parsed: NativeQueueRepoStateObject): NativeQueueRepoStateObject {
+    const state: NativeQueueRepoStateObject = {};
+    for (const key of REPO_STATE_KEYS) state[key] = parsed[key];
+    return state;
 }
 
-/** The queue store's row queries over one shared database. */
+/** The queue store over one shared database. */
 export class NativeQueueStore {
     private readonly handle: Bindings.NativeQueueStoreHandle;
 
@@ -60,9 +67,14 @@ export class NativeQueueStore {
         this.handle = observed(new (loadNativeQueueStore().NativeQueueStoreHandle)(databaseHandle), 'queue');
     }
 
-    /** Insert or replace a task or pause-marker row; missing columns bind NULL. */
-    public upsertQueueTask(row: Record<string, unknown>): void {
-        withSqliteError(() => this.handle.upsertQueueTask(normalizeRow(row)));
+    /** Insert or replace a task. */
+    public upsertQueueTask(task: NativeQueueItemObject, queuePosition?: number): void {
+        withSqliteError(() => this.handle.upsertQueueTaskJson(JSON.stringify(task), queuePosition));
+    }
+
+    /** Insert or replace a task or pause marker; `repoId` stands in for a marker without one. */
+    public upsertQueueItem(item: NativeQueueItemObject, repoId: string, queuePosition?: number): void {
+        withSqliteError(() => this.handle.upsertQueueItemJson(JSON.stringify(item), repoId, queuePosition));
     }
 
     public removeQueueTask(id: string): number {
@@ -70,14 +82,16 @@ export class NativeQueueStore {
     }
 
     /**
-     * Rows in queue order (position, unpositioned last, then creation time),
-     * optionally of one repo and in the given statuses. `tasksOnly` leaves
-     * out pause markers.
+     * Tasks in queue order (position, unpositioned last, then creation time),
+     * optionally of one repo and in the given statuses (empty means any).
      */
-    public getQueueTaskRows(repoId: string | undefined, statuses: readonly string[] | undefined, tasksOnly: boolean): NativeSqliteRow[] {
-        return withSqliteError(
-            () => this.handle.getQueueTaskRows(repoId, statuses ? [...statuses] : undefined, tasksOnly) as NativeSqliteRow[],
-        );
+    public getQueueTasks(repoId?: string, statuses?: readonly string[]): NativeQueueItemObject[] {
+        return JSON.parse(withSqliteError(() => this.handle.getQueueTasksJson(repoId, statuses ? [...statuses] : undefined)));
+    }
+
+    /** Tasks and pause markers in queue order; throws on an invalid persisted marker. */
+    public getQueueItems(repoId?: string, statuses?: readonly string[]): NativeQueueItemObject[] {
+        return JSON.parse(withSqliteError(() => this.handle.getQueueItemsJson(repoId, statuses ? [...statuses] : undefined)));
     }
 
     /** One repo's rows, or every row without a repo id. */
@@ -85,26 +99,30 @@ export class NativeQueueStore {
         return withSqliteError(() => this.handle.clearQueueTasks(repoId));
     }
 
-    public getQueueRepoStateRow(repoId: string): NativeSqliteRow | undefined {
-        return withSqliteError(() => (this.handle.getQueueRepoStateRow(repoId) as NativeSqliteRow | null) ?? undefined);
+    public getQueueRepoState(repoId: string): NativeQueueRepoStateObject | undefined {
+        const json = withSqliteError(() => this.handle.getQueueRepoStateJson(repoId));
+        return json === null ? undefined : repoState(JSON.parse(json));
     }
 
-    public getAllQueueRepoStateRows(): NativeSqliteRow[] {
-        return withSqliteError(() => this.handle.getAllQueueRepoStateRows() as NativeSqliteRow[]);
+    /** Every repo's state, keyed by repo id. */
+    public getAllQueueRepoStates(): Map<string, NativeQueueRepoStateObject> {
+        const pairs: [string, NativeQueueRepoStateObject][] = JSON.parse(withSqliteError(() => this.handle.getAllQueueRepoStatesJson()));
+        return new Map(pairs.map(([repoId, state]) => [repoId, repoState(state)]));
     }
 
-    /** `pauseReason` is JSON or `null`. */
-    public setQueueRepoState(repoId: string, isPaused: boolean, pauseReason: string | null): void {
-        withSqliteError(() => this.handle.setQueueRepoState(repoId, isPaused, pauseReason));
+    /** Set the legacy pause flag and reason, keeping the repo's other state. */
+    public setQueueRepoState(repoId: string, isPaused: boolean, pauseReason?: unknown): void {
+        const reason = pauseReason !== undefined ? JSON.stringify(pauseReason) : null;
+        withSqliteError(() => this.handle.setQueueRepoState(repoId, isPaused, reason));
     }
 
     public setQueueControlState(repoId: string, state: NativeQueueControlState): void {
         withSqliteError(() => this.handle.setQueueControlState(repoId, state));
     }
 
-    /** `gate` is JSON; `null` clears it. */
-    public setRepoGateState(repoId: string, gate: string | null): void {
-        withSqliteError(() => this.handle.setRepoGateState(repoId, gate));
+    /** Persist the repo's implement-plan chain gate; `undefined` clears it. */
+    public setRepoGateState(repoId: string, gate?: unknown): void {
+        withSqliteError(() => this.handle.setRepoGateState(repoId, gate === undefined ? null : JSON.stringify(gate)));
     }
 
     public removeQueueRepoState(repoId: string): number {

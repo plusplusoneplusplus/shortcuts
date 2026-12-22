@@ -14,7 +14,7 @@ import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import { processOperationAdmission } from './process-operation-admission';
-import { CHAT_FOLDER_GROUP_TYPE } from '@plusplusoneplusplus/forge';
+import { CHAT_FOLDER_GROUP_TYPE } from '@plusplusoneplusplus/coc-native';
 import { applyFolder, processWorkspaceId, type ChatFolderGroupStore } from './chat-folders';
 
 /** A refused change: 400 bad input, 404 unknown chat/folder/workspace, 409 busy. */

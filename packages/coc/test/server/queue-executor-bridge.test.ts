@@ -4212,7 +4212,7 @@ describe('createQueueExecutorBridge', () => {
 
     it('should process multiple tasks in order', async () => {
         const { executor } = createQueueExecutorBridge(queueManager, store, {
-            maxConcurrency: 1,
+            sharedConcurrency: 1,
         });
 
         const completedTasks: string[] = [];
@@ -4250,8 +4250,10 @@ describe('createQueueExecutorBridge', () => {
         // Pause first so we can enqueue in specific order
         queueManager.pause();
 
+        // Ask chats take shared slots; one slot makes the start order the
+        // reply order (with the default 5 both run and either can reply first).
         const { executor } = createQueueExecutorBridge(queueManager, store, {
-            maxConcurrency: 1,
+            sharedConcurrency: 1,
         });
 
         // Only this test's tasks: a slow runner can still deliver a late call from an earlier test.
@@ -6002,7 +6004,7 @@ describe('createQueueExecutorBridge', () => {
             });
 
             const { executor } = createQueueExecutorBridge(queueManager, store, {
-                maxConcurrency: 1,
+                sharedConcurrency: 1,
                 autoStart: false,
                 aiService: bridgeMock.service as any,
             });
