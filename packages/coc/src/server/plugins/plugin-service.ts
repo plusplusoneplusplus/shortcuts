@@ -19,7 +19,7 @@ import { extractGitHubTarball, normalizeRepoPath } from './tar-extract';
 import { GitHubSource, type GitHubRepoRef, type PluginFetch, type RepoTokenResolver } from './github-source';
 import {
     PluginInputError, isValidPluginName, parseGitHubRepo, readMarketplace, readPluginManifest,
-    type MarketplaceEntry, type PluginManifestSummary, type PluginProvider,
+    type MarketplaceEntry, type PluginManifestSummary, type PluginProvider, type PluginSourceSpec,
 } from './plugin-manifest';
 
 export const DIRECT_MARKETPLACE = 'direct';
@@ -157,6 +157,24 @@ export function parseGitHubSpec(spec: string): (GitHubRepoRef & { ref?: string; 
         p = normalizeRepoPath(parts.slice(4).join('/')) || undefined;
     }
     return { host: url.hostname.toLowerCase(), owner, repo, ...(ref ? { ref } : {}), ...(p ? { path: p } : {}) };
+}
+
+/** The GitHub page of a plugin's source folder, or undefined for a local one. */
+export function pluginSourceUrl(source: InstalledSource | PluginSourceSpec, marketplace?: MarketplaceRecord): string | undefined {
+    const market = marketplace?.source.kind === 'github' ? marketplace.source : undefined;
+    let repo: GitHubRepoRef | undefined;
+    let ref: string | undefined;
+    if (source.kind === 'github') {
+        repo = { host: 'host' in source ? source.host : market?.host ?? 'github.com', owner: source.owner, repo: source.repo };
+        ref = source.sha ?? source.ref;
+    } else if ((source.kind === 'path' || source.kind === 'marketplace') && market) {
+        repo = market;
+        ref = source.kind === 'marketplace' ? source.sha : marketplace?.sha;
+    }
+    if (!repo) return undefined;
+    const rel = 'path' in source ? source.path : undefined;
+    const base = `https://${repo.host}/${repo.owner}/${repo.repo}`;
+    return ref || rel ? `${base}/tree/${encodeURIComponent(ref ?? 'HEAD')}${rel ? `/${rel.split('/').map(encodeURIComponent).join('/')}` : ''}` : base;
 }
 
 /** Folder-name-safe form of a plugin id, for data dirs. */
@@ -343,6 +361,35 @@ export class PluginService {
         }));
     }
 
+    /** What a catalog plugin would add, read from its source without installing it. */
+    async preview(id: string): Promise<PluginManifestSummary> {
+        const at = id.lastIndexOf('@');
+        const [name, market] = [id.slice(0, at), id.slice(at + 1)];
+        const m = (await this.read()).marketplaces.find(x => x.name === market);
+        const entry = m?.catalog.find(e => e.name === name);
+        if (!m || !entry) throw new PluginNotFoundError(`Plugin ${id}`);
+        const src = entry.source;
+        if (src.kind === 'unsupported') throw new PluginInputError(`${id} uses a "${src.type}" source, which CoC does not support yet (GitHub only)`);
+        if (src.kind === 'path') return readPluginManifest(this.entryDir(m, entry.name, src.path), entry.name);
+        const repo: GitHubRepoRef = { host: m.source.kind === 'github' ? m.source.host : 'github.com', owner: src.owner, repo: src.repo };
+        const sha = src.sha ?? (await this.github.resolveSha(repo, src.ref)).sha;
+        const staged = await this.tempDir();
+        try {
+            await this.extract(repo, sha, staged, src.path);
+            return await readPluginManifest(staged, entry.name);
+        } finally {
+            await fs.rm(staged, { recursive: true, force: true });
+        }
+    }
+
+    /** Folder of a plugin that lives inside its marketplace. */
+    private entryDir(m: MarketplaceRecord, name: string, rel: string): string {
+        if (m.source.kind !== 'local') return path.join(this.root, 'marketplaces', m.name, ...rel.split('/').filter(Boolean));
+        const dir = path.resolve(m.source.path, rel);
+        if (path.relative(m.source.path, dir).startsWith('..')) throw new PluginInputError(`${name} points outside its marketplace`);
+        return dir;
+    }
+
     // -- Install, update, remove ---------------------------------------------------
 
     async list(): Promise<InstalledPlugin[]> {
@@ -401,12 +448,11 @@ export class PluginService {
         if (src.kind === 'unsupported') throw new PluginInputError(`${entry.name}@${m.name} uses a "${src.type}" source, which CoC does not support yet (GitHub only)`);
         if (src.kind === 'path') {
             if (m.source.kind === 'local') {
-                const dir = path.resolve(m.source.path, src.path);
-                if (path.relative(m.source.path, dir).startsWith('..')) throw new PluginInputError(`${entry.name} points outside its marketplace`);
+                const dir = this.entryDir(m, entry.name, src.path);
                 const manifest = await readPluginManifest(dir, entry.name);
                 return this.record(entry.name, m.name, { kind: 'local', path: dir }, dir, manifest, entry.version);
             }
-            const from = path.join(this.root, 'marketplaces', m.name, ...src.path.split('/').filter(Boolean));
+            const from = this.entryDir(m, entry.name, src.path);
             const manifest = await readPluginManifest(from, entry.name);
             const staged = await this.tempDir();
             try {

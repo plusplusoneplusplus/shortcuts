@@ -27,6 +27,9 @@ export interface PluginManifestSummary {
     name: string;
     version?: string;
     description?: string;
+    displayName?: string;
+    author?: string;
+    homepage?: string;
     format: PluginFormat;
     components: PluginComponents;
     /** Providers that can load this folder. */
@@ -44,6 +47,10 @@ export interface MarketplaceEntry {
     description?: string;
     version?: string;
     category?: string;
+    displayName?: string;
+    author?: string;
+    /** An https page about the plugin. */
+    homepage?: string;
     source: PluginSourceSpec;
 }
 
@@ -93,6 +100,14 @@ async function listDir(dir: string): Promise<import('fs').Dirent[]> {
 
 function str(value: unknown): string | undefined {
     return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+/** Display-only fields plugin manifests and marketplace entries share. */
+function displayFields(raw: Record<string, unknown> | undefined): { displayName?: string; author?: string; homepage?: string } {
+    const author = str(raw?.author) ?? str((raw?.author as Record<string, unknown> | undefined)?.name);
+    const homepage = [str(raw?.homepage), str(raw?.repository)].find(url => url && /^https:\/\/\S+$/i.test(url));
+    const displayName = str(raw?.displayName);
+    return { ...(displayName ? { displayName } : {}), ...(author ? { author } : {}), ...(homepage ? { homepage } : {}) };
 }
 
 /** `owner/repo`, `https://github.com/owner/repo(.git)` -> parts; anything else -> null. */
@@ -151,6 +166,7 @@ export async function readMarketplace(root: string): Promise<MarketplaceCatalog>
                 ...(str(e.description) ? { description: str(e.description) } : {}),
                 ...(str(e.version) ? { version: str(e.version) } : {}),
                 ...(str(e.category) ? { category: str(e.category) } : {}),
+                ...displayFields(e),
                 source: parsePluginSource(e.source, pluginRoot),
             });
         }
@@ -233,5 +249,5 @@ export async function readPluginManifest(dir: string, fallbackName?: string): Pr
     const description = str(manifest?.description);
     // Copilot reads `.claude-plugin/` too; neither CLI reads a Codex-only manifest.
     const providers: PluginProvider[] = format === 'codex' ? [] : ['claude', 'copilot'];
-    return { name, ...(version ? { version } : {}), ...(description ? { description } : {}), format, components, providers };
+    return { name, ...(version ? { version } : {}), ...(description ? { description } : {}), ...displayFields(manifest), format, components, providers };
 }
