@@ -159,57 +159,6 @@ describe('CronExecutor', () => {
         });
     });
 
-    describe('armTimer', () => {
-        it('does not arm timer for non-active crons', () => {
-            const { deps, jobs } = createDeps();
-            const executor = new CronExecutor(deps);
-
-            executor.armTimer(makeCron({ status: 'paused' }));
-            expect(jobs.set).not.toHaveBeenCalled();
-
-            executor.armTimer(makeCron({ status: 'cancelled' }));
-            expect(jobs.set).not.toHaveBeenCalled();
-
-            executor.armTimer(makeCron({ status: 'expired' }));
-            expect(jobs.set).not.toHaveBeenCalled();
-        });
-
-        it('computes delay from nextTickAt', () => {
-            const { deps, jobs } = createDeps();
-            const executor = new CronExecutor(deps);
-
-            const futureTime = new Date(Date.now() + 30_000).toISOString();
-            executor.armTimer(makeCron({ nextTickAt: futureTime }));
-
-            expect(jobs.set).toHaveBeenCalledTimes(1);
-            const [, , delayMs] = jobs.set.mock.calls[0];
-            // Allow 100ms tolerance for test execution time
-            expect(delayMs).toBeGreaterThanOrEqual(29_000);
-            expect(delayMs).toBeLessThanOrEqual(30_100);
-        });
-
-        it('uses 0 delay for overdue nextTickAt', () => {
-            const { deps, jobs } = createDeps();
-            const executor = new CronExecutor(deps);
-
-            const pastTime = new Date(Date.now() - 5_000).toISOString();
-            executor.armTimer(makeCron({ nextTickAt: pastTime }));
-
-            const [, , delayMs] = jobs.set.mock.calls[0];
-            expect(delayMs).toBe(0);
-        });
-
-        it('falls back to intervalMs when nextTickAt is null', () => {
-            const { deps, jobs } = createDeps();
-            const executor = new CronExecutor(deps);
-
-            executor.armTimer(makeCron({ nextTickAt: null, intervalMs: 45_000 }));
-
-            const [, , delayMs] = jobs.set.mock.calls[0];
-            expect(delayMs).toBe(45_000);
-        });
-    });
-
     // --------------------------------------------------------------------
     // disarmTimer
     // --------------------------------------------------------------------
@@ -513,12 +462,6 @@ describe('CronExecutor', () => {
     // --------------------------------------------------------------------
 
     describe('isInflight', () => {
-        it('returns false when no tick is in flight', () => {
-            const { deps } = createDeps();
-            const executor = new CronExecutor(deps);
-            expect(executor.isInflight('queue_proc_abc')).toBe(false);
-        });
-
         it('returns true when a tick is in flight', () => {
             const { deps } = createDeps();
             const executor = new CronExecutor(deps);

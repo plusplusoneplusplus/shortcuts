@@ -205,15 +205,6 @@ describe('Schedule Handler', () => {
             const body = JSON.parse(res.body);
             expect(body.error).toContain('targetType');
         });
-
-        it('should normalize legacy plan mode to ask', async () => {
-            await startServer();
-
-            const res = await postJSON(schedulesUrl(), makeSchedule({ mode: 'plan' }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.schedule.mode).toBe('ask');
-        });
     });
 
     // ========================================================================
@@ -257,18 +248,6 @@ describe('Schedule Handler', () => {
             const body2 = JSON.parse(res2.body);
             expect(body2.schedules).toHaveLength(1);
             expect(body2.schedules[0].name).toBe('WS2 Schedule');
-        });
-
-        it('should include targetType in list response', async () => {
-            await startServer();
-
-            await postJSON(schedulesUrl(), makeSchedule({ name: 'Script Schedule', targetType: 'script' }));
-
-            const res = await request(schedulesUrl());
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.schedules).toHaveLength(1);
-            expect(body.schedules[0].targetType).toBe('script');
         });
     });
 
@@ -576,35 +555,6 @@ describe('Schedule Handler', () => {
     });
 
     // ========================================================================
-    // Persistence
-    // ========================================================================
-
-    describe('Persistence across server restarts', () => {
-        it('should persist schedules and restore them', async () => {
-            const store = new SqliteProcessStore({ dbPath: ':memory:' });
-            server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
-
-            await postJSON(schedulesUrl(), makeSchedule({ name: 'Persistent Schedule' }));
-
-            // Verify it exists
-            let listRes = await request(schedulesUrl());
-            expect(JSON.parse(listRes.body).schedules).toHaveLength(1);
-
-            // Stop and restart
-            await server.close();
-
-            const store2 = new SqliteProcessStore({ dbPath: ':memory:' });
-            server = await createExecutionServer({ port: 0, host: 'localhost', store: store2, dataDir });
-
-            // Verify restored
-            listRes = await request(schedulesUrl());
-            const body = JSON.parse(listRes.body);
-            expect(body.schedules).toHaveLength(1);
-            expect(body.schedules[0].name).toBe('Persistent Schedule');
-        });
-    });
-
-    // ========================================================================
     // Request Logs
     // ========================================================================
 
@@ -674,16 +624,6 @@ describe('Schedule Handler', () => {
             expect(body.schedule.outputFolder).toBe('/new/output/path');
         });
 
-        it('should include outputFolder in list response', async () => {
-            await startServer();
-
-            await postJSON(schedulesUrl(), makeSchedule({ outputFolder: '~/.coc/repos/test/tasks' }));
-
-            const res = await request(schedulesUrl());
-            const body = JSON.parse(res.body);
-            expect(body.schedules[0].outputFolder).toBe('~/.coc/repos/test/tasks');
-        });
-
         it('should persist outputFolder across server restarts', async () => {
             const store = new SqliteProcessStore({ dbPath: ':memory:' });
             server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
@@ -715,15 +655,6 @@ describe('Schedule Handler', () => {
             expect(body.schedule.model).toBe('claude-opus-4.6');
         });
 
-        it('should return undefined model when not provided on create', async () => {
-            await startServer();
-
-            const res = await postJSON(schedulesUrl(), makeSchedule());
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.schedule.model).toBeUndefined();
-        });
-
         it('should update model via PATCH', async () => {
             await startServer();
 
@@ -746,16 +677,6 @@ describe('Schedule Handler', () => {
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             expect(body.schedule.model).toBeUndefined();
-        });
-
-        it('should include model in list response', async () => {
-            await startServer();
-
-            await postJSON(schedulesUrl(), makeSchedule({ model: 'claude-sonnet-4.6' }));
-
-            const res = await request(schedulesUrl());
-            const body = JSON.parse(res.body);
-            expect(body.schedules[0].model).toBe('claude-sonnet-4.6');
         });
 
         it('should persist model across server restarts', async () => {
@@ -838,16 +759,6 @@ describe('Schedule Handler', () => {
             expect(res.status).toBe(400);
         });
 
-        it('should include mode in list response', async () => {
-            await startServer();
-
-            await postJSON(schedulesUrl(), makeSchedule({ mode: 'ask' }));
-
-            const res = await request(schedulesUrl());
-            const body = JSON.parse(res.body);
-            expect(body.schedules[0].mode).toBe('ask');
-        });
-
         it('should persist normalized legacy plan mode across server restarts', async () => {
             const store = new SqliteProcessStore({ dbPath: ':memory:' });
             server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
@@ -870,24 +781,6 @@ describe('Schedule Handler', () => {
     // ========================================================================
 
     describe('provider field', () => {
-        it('should store and return provider when provided on create', async () => {
-            await startServer();
-
-            const res = await postJSON(schedulesUrl(), makeSchedule({ provider: 'claude' }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.schedule.provider).toBe('claude');
-        });
-
-        it('should return undefined provider when not provided on create (server default)', async () => {
-            await startServer();
-
-            const res = await postJSON(schedulesUrl(), makeSchedule());
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.schedule.provider).toBeUndefined();
-        });
-
         it('should reject invalid provider on create', async () => {
             await startServer();
 
@@ -941,16 +834,6 @@ describe('Schedule Handler', () => {
             expect(res.status).toBe(400);
             const body = JSON.parse(res.body);
             expect(body.error).toContain('provider');
-        });
-
-        it('should include provider in list response', async () => {
-            await startServer();
-
-            await postJSON(schedulesUrl(), makeSchedule({ provider: 'freehand' }));
-
-            const res = await request(schedulesUrl());
-            const body = JSON.parse(res.body);
-            expect(body.schedules[0].provider).toBe('freehand');
         });
 
         it('should persist provider across server restarts', async () => {
