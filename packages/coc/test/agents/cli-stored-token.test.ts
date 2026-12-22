@@ -167,6 +167,14 @@ describe('readCliStoredToken', () => {
         expect(probe.stop).toHaveBeenCalledOnce();
     });
 
+    it('rethrows the second client creation error after retrying', async () => {
+        write(JSON.stringify(base));
+        const error = new Error('Copilot CLI runtime not found');
+        const create = vi.fn().mockRejectedValueOnce(new Error('temporary error')).mockRejectedValueOnce(error);
+        await expect(resolveCliStoredToken(create, {}, home)).rejects.toBe(error);
+        expect(create).toHaveBeenCalledTimes(2);
+    });
+
     it('preserves runtime credentials after a retry', async () => {
         write('{ invalid json');
         const first = runtime('gh-cli');

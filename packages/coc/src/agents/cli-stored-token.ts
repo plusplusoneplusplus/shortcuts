@@ -176,7 +176,10 @@ export async function resolveCliStoredToken(
         } catch (error) {
             if (error instanceof CliCredentialConfigError) throw error;
             getSDKLogger().warn({ attempt, phase, error: safeProbeError(error) }, 'Copilot authentication probe failed (error details redacted).');
-            if (attempt === 2) throw new Error('Copilot runtime authentication discovery failed.');
+            if (attempt === 2) {
+                if (!client) throw error;
+                throw new Error('Copilot runtime authentication discovery failed.');
+            }
             continue;
         } finally {
             clearTimeout(timer);
