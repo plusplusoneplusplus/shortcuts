@@ -30,7 +30,7 @@ Copilot is the default. The others are optional and enabled in Admin. Process ha
 
 Check an option against the installed SDK or CLI before relying on it, and test the mapping at the provider boundary.
 
-`transform` is the one-shot call for titles, follow-ups, decisions and similar. It can use direct HTTP for reviewed Copilot models (`copilot.transformTransport`).
+`transform` is the one-shot text call for titles, decisions and similar. Copilot can answer it over direct HTTP for reviewed models (`copilot.transformTransport`). Claude and Codex answer it through their CLI with no tools, user or project customizations, or saved session. A chat is titled by its own provider, on that provider's cheapest model; a failure never falls back to another provider.
 
 ## Models and effort
 

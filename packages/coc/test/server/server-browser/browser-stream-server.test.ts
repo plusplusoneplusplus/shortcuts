@@ -2,7 +2,7 @@ import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { BROWSER_STREAM_OFF, type BrowserStreamClientMessage, type BrowserStreamServerMessage, type BrowserStreamTab } from '@plusplusoneplusplus/coc-shared/coc';
+import { BROWSER_STREAM_OFF, type BrowserPinsReport, type BrowserStreamClientMessage, type BrowserStreamServerMessage, type BrowserStreamTab } from '@plusplusoneplusplus/coc-shared/coc';
 import { BrowserStreamServer } from '../../../src/server/server-browser/browser-stream-server';
 import { findChromium } from '../../../src/server/server-browser/chromium-executable';
 import { ServerBrowser } from '../../../src/server/server-browser/server-browser';
@@ -27,7 +27,10 @@ function jpegSize(jpeg: Buffer): [number, number] {
 
 class Viewer {
     tabs: BrowserStreamTab[] | undefined;
+    comments?: boolean;
     errors: string[] = [];
+    pins: (BrowserPinsReport | undefined)[] = [];
+    annotation: ({ requestId: string } & Extract<BrowserStreamServerMessage, { type: 'annotation' }>['event'])[] = [];
     frames: { seq: number; jpeg: Buffer }[] = [];
     closed?: number;
     private readonly socket: WebSocket;
@@ -42,8 +45,10 @@ class Viewer {
                 return;
             }
             const message = JSON.parse(String(data)) as BrowserStreamServerMessage;
-            if (message.type === 'tabs') this.tabs = message.tabs;
-            else this.errors.push(message.message);
+            if (message.type === 'tabs') { this.tabs = message.tabs; this.comments = message.comments; }
+            else if (message.type === 'error') this.errors.push(message.message);
+            else if (message.type === 'pins') this.pins.push(message.report);
+            else this.annotation.push({ requestId: message.requestId, ...message.event });
         });
     }
     send(message: BrowserStreamClientMessage): void { this.socket.send(JSON.stringify(message)); }
@@ -58,13 +63,16 @@ describe('BrowserStreamServer', () => {
     let browser: ServerBrowser;
     let stream: BrowserStreamServer;
     let enabled: boolean;
+    let commentsEnabled: boolean;
     const listen = (server: http.Server) => new Promise<number>(resolve => server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port)));
 
     beforeEach(async () => {
         enabled = true;
+        commentsEnabled = true;
         pages = http.createServer((request, response) => {
             response.setHeader('Content-Type', 'text/html');
-            response.end(request.url === '/second' ? '<title>Second</title><h1>Second</h1>' : `<title>Home</title>
+            response.end(request.url === '/tall' ? '<title>Tall</title><style>body{margin:0;height:3000px} div{position:absolute;top:1200px;left:50px;width:80px;height:40px;background:#00c800}</style><div id="target" onclick="document.title=\'Clicked\'"></div>'
+                : request.url === '/second' ? '<title>Second</title><h1>Second</h1>' : `<title>Home</title>
                 <style>body{margin:0} button,input{position:absolute;left:0;width:100px;height:40px} button{top:0} input{top:50px} a{position:absolute;top:100px;height:40px}</style>
                 <button onclick="document.title='Clicked'">Click</button>
                 <input oninput="document.title='Typed '+this.value">
@@ -72,7 +80,7 @@ describe('BrowserStreamServer', () => {
         });
         base = `http://localhost:${await listen(pages)}`;
         browser = new ServerBrowser({ args: ['--no-sandbox'] });
-        stream = new BrowserStreamServer(store, browser, () => enabled);
+        stream = new BrowserStreamServer(store, browser, () => enabled, () => commentsEnabled);
         streams = http.createServer().on('upgrade', (request, socket, head) => stream.handleUpgrade(request, socket, head));
         url = `ws://127.0.0.1:${await listen(streams)}`;
     });
@@ -151,6 +159,76 @@ describe('BrowserStreamServer', () => {
             await eventually(() => expect(viewer.tabs!.map(tab => tab.title)).toEqual(['Second']));
         }, 60_000);
 
+        it('lets the user comment on the page, and shows saved comments as pins', async () => {
+            const runtime = new ServerBrowserRuntime({ getEnabled: () => true, execute: vi.fn() }, browser, () => true);
+            const viewer = new Viewer(url);
+            await eventually(() => expect(viewer.comments).toBe(true));
+            viewer.send({ type: 'open', tab: 'v', url: `${base}/tall` });
+            await eventually(() => expect(viewer.tabs).toMatchObject([{ title: 'Tall', loading: false }]), CHROMIUM_START_MS);
+            viewer.send({ type: 'watch', seq: 1, tab: 'v', width: 400, height: 300, scale: 1 });
+            await eventually(() => expect(viewer.frames.length).toBeGreaterThan(0));
+            const click = (x: number, y: number) => {
+                for (const event of ['move', 'down', 'up'] as const) {
+                    viewer.send({ type: 'input', tab: 'v', input: { kind: 'mouse', event, x: x / 400, y: y / 300, button: event === 'move' ? 'none' : 'left', buttons: event === 'down' ? 1 : 0, clicks: event === 'move' ? 0 : 1 } });
+                }
+            };
+            // Drawing a saved comment's pin also scrolls to it.
+            const target = { selector: '#target', shadowHosts: [], tag: 'div', text: '' };
+            const pins = { pins: [{ id: 'c1', number: 4, state: 'open' as const, target }, { id: 'c2', number: 5, state: 'open' as const, target: { ...target, selector: '#missing', tag: 'nav', text: 'x' } }], reveal: 'c1' };
+            viewer.send({ type: 'pins', tab: 'v', command: pins });
+            await eventually(() => expect(viewer.pins).toEqual([{ gone: ['c2'], clicked: [] }]));
+
+            viewer.send({ type: 'annotate', tab: 'v', requestId: 'r1', action: 'start' });
+            await eventually(() => expect(viewer.annotation).toEqual([{ requestId: 'r1', type: 'started', active: true }]));
+            await expect(runtime.execute('ws', 'p', { action: 'screenshot' }, browser.currentTabs('["ws","p"]')[0].id)).rejects.toThrow('The user is commenting on this page');
+            // The target sits in the middle of the page now; its pin does not take the click.
+            click(90, 150);
+            const events = () => viewer.annotation.flatMap(event => (event.type === 'events' ? event.events : []));
+            await eventually(() => expect(events()).toMatchObject([{ type: 'selection', kind: 'element', element: { id: 'target' }, image: { width: 80, height: 40 } }]));
+            const { image } = events()[0] as { image: { dataUrl: string } };
+            const page = browser.currentTabs('["ws","p"]')[0];
+            const { result } = await page.cdp('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: `(async () => {
+                const image = await createImageBitmap(await (await fetch(${JSON.stringify(image.dataUrl)})).blob());
+                const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d');
+                canvas.drawImage(image, 0, 0);
+                return [[0, 0], [79, 39], [40, 20]].map(([x, y]) => [...canvas.getImageData(x, y, 1, 1).data].join());
+            })()` }) as { result: { value: string[] } };
+            expect(result.value).toEqual(Array(3).fill('0,200,0,255'));
+            viewer.send({ type: 'input', tab: 'v', input: { kind: 'text', text: 'Make it blue' } });
+            for (const [key, code, keyCode] of [['Tab', 'Tab', 9], ['Enter', 'Enter', 13]] as const) {
+                for (const event of ['down', 'up'] as const) viewer.send({ type: 'input', tab: 'v', input: { kind: 'key', event, key, code, keyCode } });
+            }
+            await eventually(() => expect(events()[1]).toMatchObject({ type: 'comment', id: '1', comment: 'Make it blue', selection: { immediate: false } }));
+            viewer.send({ type: 'annotate', tab: 'v', requestId: 'r1', action: 'remove', id: '1' });
+            await eventually(() => expect(events()[2]).toEqual({ type: 'delete', id: '1' }));
+            viewer.send({ type: 'annotate', tab: 'v', requestId: 'r1', action: 'stop' });
+            await eventually(() => expect(viewer.annotation.at(-1)).toEqual({ requestId: 'r1', type: 'ended', reason: 'stop' }));
+            expect(viewer.tabs![0].title).toBe('Tall');
+
+            // Redrawing the same pins sends no new pictures.
+            await new Promise(resolve => setTimeout(resolve, 700));
+            const still = viewer.frames.length;
+            for (let i = 0; i < 4; i++) {
+                viewer.send({ type: 'pins', tab: 'v', command: { pins: pins.pins } });
+                await new Promise(resolve => setTimeout(resolve, 250));
+            }
+            expect(viewer.frames.length).toBe(still);
+
+            // A viewer with its own editor only gets the selection; leaving ends the mode.
+            viewer.send({ type: 'annotate', tab: 'v', requestId: 'r2', action: 'start', pick: true });
+            await eventually(() => expect(viewer.annotation.at(-1)).toEqual({ requestId: 'r2', type: 'started', active: true }));
+            click(90, 150);
+            await eventually(() => expect(events().at(-1)).toMatchObject({ type: 'selection', scroll: { x: 0 }, image: { width: 80 } }));
+            viewer.close();
+            await eventually(() => expect(browser.currentTabs('["ws","p"]')[0].commenting).toBe(false));
+
+            commentsEnabled = false;
+            const later = new Viewer(url);
+            await eventually(() => expect(later.comments).toBe(false));
+            later.send({ type: 'annotate', tab: 'v', requestId: 'r3', action: 'start' });
+            await eventually(() => expect(later.annotation).toEqual([{ requestId: 'r3', type: 'started', active: false }]));
+        }, 60_000);
+
         it('shares pages with the agent, keeps chats apart and keeps pages when a viewer leaves', async () => {
             const runtime = new ServerBrowserRuntime({ getEnabled: () => true, execute: vi.fn() }, browser, () => true);
             const viewer = new Viewer(url);
@@ -159,7 +237,7 @@ describe('BrowserStreamServer', () => {
             const { tab } = await runtime.execute('ws', 'p', { action: 'open', url: `${base}/` });
             await eventually(() => expect(viewer.tabs).toMatchObject([{ id: tab, title: 'Home' }]));
             viewer.send({ type: 'open', tab: 'mine', url: `${base}/second` });
-            await eventually(() => expect(viewer.tabs).toHaveLength(2));
+            await eventually(() => expect(viewer.tabs!.map(entry => entry.title)).toEqual(['Home', 'Second']));
             const { tabs } = await runtime.execute('ws', 'p', { action: 'tabs' });
             expect(tabs!.map(entry => entry.title)).toEqual(['Home', 'Second']);
             viewer.close();

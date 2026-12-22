@@ -134,12 +134,12 @@ export function openAskUserBatchId(process: { status?: string; pendingAskUser?: 
 
 /**
  * The questions to keep when a turn ends while they are still open: every
- * ask_user question, marked detached. Approval prompts gate a tool call of
- * the ended turn, so they are dropped.
+ * ask_user question, marked detached. A blocking approval prompt gates a tool
+ * call of the ended turn, so it is dropped; a posted one stays.
  */
 export function detachOpenAskUserQuestions(pending: readonly PendingAskUserQuestion[] | undefined): PendingAskUserQuestion[] {
     return (pending ?? [])
-        .filter(question => !(question as { approval?: unknown }).approval)
+        .filter(question => question.detached || !(question as { approval?: unknown }).approval)
         .map(question => ({ ...question, detached: true }));
 }
 
@@ -176,7 +176,9 @@ function buildResumeInstructions(record: PendingAskUserAnswer): string {
     }
     // The answers show option labels; the values the agent offered stay here, out of the user's bubble.
     record.answers.forEach((entry, index) => {
-        if (entry.answerLabel !== undefined && entry.answer !== null) {
+        if (entry.outcome) {
+            lines.push(`Answer ${index + 1}: ${entry.outcome}`);
+        } else if (entry.answerLabel !== undefined && entry.answer !== null) {
             lines.push(`Answer ${index + 1} shows the chosen option label; its option value is: ${formatEntryAnswer(entry.answer)}`);
         }
     });

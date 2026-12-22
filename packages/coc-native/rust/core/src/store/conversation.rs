@@ -122,6 +122,6 @@ pub fn truncate_turns(
         database
             .prepare("DELETE FROM conversation_turns WHERE process_id = ? AND turn_index >= ?")
             .run(&values)?;
-        Ok(removed)
+        Ok(super::tool_output::unpack_turn_rows(removed))
     })
 }

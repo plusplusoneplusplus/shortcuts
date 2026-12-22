@@ -52,6 +52,10 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - Secrets stay in native memory or the OS store, and never appear in errors or logs.
 - Each provider pins the selected account. No silent fallback and no import from another tool unless the caller asks.
 
+### Process store
+
+- `store::tool_output` stores each tool call's args and result once per turn. Every turn insert packs `tool_calls` and `timeline`, and every read that returns turn rows (sync rows, pooled JSON reads, history pages, truncation) resolves them. A new turn read must do the same. Values are compared and copied as raw JSON text, never re-encoded. `rust/core/tests/fixtures/tool_output/golden.json` pins the TypeScript it replaced.
+
 ### Rust front
 
 `coc-server` owns the public port and proxies to the Node server on loopback. Node learns a client's real address only through `clientAddress(req)` in `packages/coc/src/server/front.ts`; use it for every locality check, never `req.socket.remoteAddress`. The desktop app uses the front; `coc serve` and Docker do not.

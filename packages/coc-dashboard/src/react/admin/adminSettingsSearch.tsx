@@ -12,7 +12,7 @@ import { createContext, isValidElement, useContext, useMemo, type ReactNode } fr
 interface SettingsSearchState {
     /** Lower-cased search terms; empty when search is off. */
     terms: readonly string[];
-    /** Label of the enclosing search section (e.g. "Configure › Chat"). */
+    /** Label of the enclosing search section (e.g. "Chat"). */
     sectionText: string;
 }
 
@@ -69,7 +69,7 @@ export function AdminSettingsSearchProvider({ query, children }: { query: string
     return <SettingsSearchContext.Provider value={value}>{children}</SettingsSearchContext.Provider>;
 }
 
-/** One labelled block of search results (e.g. "Configure › Chat"). */
+/** One labelled block of search results (e.g. "Chat"). */
 export function AdminSearchSection({ label, children, 'data-testid': dataTestId }: {
     label: string;
     children: ReactNode;

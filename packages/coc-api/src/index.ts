@@ -48,6 +48,7 @@ export * from './queue-ids';
 export * from './run-location';
 export * from './search';
 export * from './task-generation';
+export * from './tool-meaning';
 export * from './tool-output';
 export * from './turns';
 

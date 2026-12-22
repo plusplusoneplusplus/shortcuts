@@ -5,7 +5,8 @@
 //! `relay` own the process store's row queries; `queue` and `task_group` own
 //! the queue and task-group stores'. All run on the database's writer
 //! connection, synchronously, so a TypeScript `db.transaction` around them
-//! keeps its atomicity. Row-to-domain mapping (dates, JSON envelopes,
+//! keeps its atomicity. `tool_output` packs each turn's shared tool args and
+//! results on insert and resolves them on every turn read. Row-to-domain mapping (dates, JSON envelopes,
 //! booleans) and the change event bus stay in TypeScript.
 
 pub mod conversation;
@@ -18,4 +19,5 @@ mod schema_sql;
 mod search_index;
 mod sql;
 pub mod task_group;
+pub mod tool_output;
 pub mod workspace;

@@ -79,10 +79,10 @@ describe('buildChatTurnContext', () => {
         const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 'orch', metadata: { orchestrator: true } }) };
         const list = vi.fn().mockResolvedValue([]);
         const ctx = await buildChatTurnContext({
-            store, workspaceId: 'group-p', processId: 'orch', excludeTools: ['tavily_web_search'],
+            store, workspaceId: 'group-p', processId: 'orch', dataDir: '/tmp/coc-test-data', excludeTools: ['tavily_web_search'],
             sendToConversationRuntime: {
                 projectThreads: { start: vi.fn(), list }, projectInstructions: { read: vi.fn(), write: vi.fn() },
-                projectMembership: { addMember: vi.fn() },
+                projectMembership: { addMember: vi.fn(), addFolder: vi.fn(), addRepo: vi.fn() },
             },
         });
         expect(ctx.excludedTools).toEqual(expect.arrayContaining(['bash', 'edit', 'Bash', 'Edit', 'Write', 'Task']));
@@ -115,7 +115,7 @@ describe('buildChatTurnContext', () => {
         }]);
         const runtime = {
             projectThreads: { start: vi.fn(), list }, projectInstructions: { read: vi.fn(), write: vi.fn() },
-            projectMembership: { addMember: vi.fn() },
+            projectMembership: { addMember: vi.fn(), addFolder: vi.fn(), addRepo: vi.fn() },
         };
         const ctx = await buildChatTurnContext({ store, workspaceId: 'group-p', processId: 'orch', sendToConversationRuntime: runtime });
         expect(ctx.browserPrompt).toContain('[Project threads right now');
@@ -343,7 +343,7 @@ describe('buildChatTurnContext', () => {
         const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 's', metadata: { mode: 'sentinel' } }) };
         const ctx = await buildChatTurnContext({
             store, workspaceId: 'group-p', processId: 's',
-            sendToConversationRuntime: { projectInstructions: { read: vi.fn(), write: vi.fn() }, projectMembership: { addMember: vi.fn() } },
+            sendToConversationRuntime: { projectInstructions: { read: vi.fn(), write: vi.fn() }, projectMembership: { addMember: vi.fn(), addFolder: vi.fn(), addRepo: vi.fn() } },
         });
         expect(ctx.excludedTools).toEqual([]);
         expect(ctx.orchestrator).toBe(false);

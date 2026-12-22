@@ -745,6 +745,13 @@ export declare class NativeProcessStoreHandle {
   hasRelayRequestAdmission(processId: string, relayRequestId: string): boolean
   hasRelayReceiptTurn(processId: string, relayRequestId: string): boolean
   getRelayRequestProjection(processId: string, relayRequestId: string): NativeRelayProjection
+  /** * Pack up to `batchSize` finished turns after row id `afterId` that were
+   * stored before tool args and results were stored once per turn. One
+   * write transaction; `scanned` 0 means nothing is left.
+   */
+  compactTurnToolOutput(afterId: number, batchSize: number): NativeCompactionBatch
+  /** Drop the fields the final turn holds from up to `batchSize` stored results after `afterRowId`.  */
+  compactProcessResults(afterRowId: number, batchSize: number): NativeCompactionBatch
 }
 
 export declare class NativePty {
@@ -2043,6 +2050,10 @@ export interface CodexClientThreadOptions {
   approvalPolicy?: string
   /** `turn/start`'s `effort`. */
   modelReasoningEffort?: string
+  /** A new thread's `baseInstructions`, in place of Codex's own. */
+  baseInstructions?: string
+  /** Start a new thread that Codex does not save (default false). */
+  ephemeral?: boolean
 }
 
 /**
@@ -4024,6 +4035,16 @@ export interface NativeCocToolBridgeRegistration {
   mcpUrl: string
 }
 
+/** One compaction batch. Bytes are UTF-16 code units of the rewritten columns. */
+export interface NativeCompactionBatch {
+  scanned: number
+  rewritten: number
+  bytesBefore: number
+  bytesAfter: number
+  /** The cursor for the next batch. */
+  lastId: number
+}
+
 export interface NativeConversationSearchFilter {
   workspaceId?: string
   statuses?: Array<string>
@@ -4954,6 +4975,12 @@ export declare function processGitHistory(output: string): Promise<GitLogCommit[
 
 /** Shared supplied-patch processing, including summaries and truncation. */
 export declare function processGitPatch(raw: string, maxLines?: number | undefined | null): Promise<PatchResult>
+
+/**
+ * A chat result object's JSON (`JSON.stringify`) without `toolCalls`,
+ * `timeline` and `pendingSuggestions`, which its final turn already stores.
+ */
+export declare function processResultText(json: string): string
 
 /**
  * The schema version `initializeProcessDatabase` stamps and the oldest one

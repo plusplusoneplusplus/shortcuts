@@ -93,12 +93,12 @@ describe('AdminPanel responsive layout inside the admin dialog', () => {
     });
 
     it('keys the page-content responsive blocks off the main pane, not the viewport', () => {
-        // The summary grid steps 4 → 2 → 1 as the pane narrows.
+        // Provider rows drop their usage bars to a second line in a narrow pane.
         expect(adminRedesignCss).toMatch(
-            /@container ar-main \(max-width: 660px\)[\s\S]*?\.aip-summary-grid\s*\{[\s\S]*grid-template-columns:\s*repeat\(2/
+            /@container ar-main \(max-width: 660px\)[\s\S]*?\.aip-row-head\s*\{[^}]*flex-wrap:\s*wrap/
         );
         expect(adminRedesignCss).toMatch(
-            /@container ar-main \(max-width: 600px\)[\s\S]*?\.aip-summary-grid\s*\{[\s\S]*grid-template-columns:\s*1fr/
+            /@container ar-main \(max-width: 600px\)[\s\S]*?\.aip-toolbar\s*\{[^}]*grid-template-columns:\s*1fr/
         );
     });
 
@@ -134,14 +134,10 @@ describe('AdminPanel responsive layout inside the admin dialog', () => {
     it('gives every wide table its own horizontal scroller instead of overflowing the pane', () => {
         // Tables that need more than the pane width scroll inside their own
         // wrapper; the dialog itself never grows a horizontal scrollbar.
-        for (const wrapper of ['aip-routing-table', 'aip-model-table']) {
-            expect(adminRedesignCss).toMatch(
-                new RegExp(`\\.admin-redesign \\.${wrapper} \\{[^}]*overflow-x:\\s*auto`)
-            );
-        }
+        expect(adminRedesignCss).toMatch(/\.admin-redesign \.aip-model-table \{[^}]*overflow-x:\s*auto/);
     });
 
-    it('stacks the Auto routing rule controls in a narrow pane so the % suffix is not clipped', () => {
+    it('stacks the Dreams activity rows in a narrow pane so nothing is clipped', () => {
         // The base grid needs 240px + 420px; the card clips overflow, so below
         // the 660px step the rule must drop to one column that can shrink.
         expect(adminRedesignCss).toMatch(

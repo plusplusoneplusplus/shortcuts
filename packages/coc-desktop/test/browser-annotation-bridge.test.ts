@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrowserAnnotationBridge, type BrowserAnnotationIdentity } from '../src/browser-annotation-bridge';
-import type { BrowserAnnotationTabSink } from '../src/browser-annotation-tab';
+import type { BrowserAnnotationTabSink } from '@plusplusoneplusplus/coc/browser-control';
 
 const identity: BrowserAnnotationIdentity = { viewId: 'tab', sessionKey: 'clone/workspace', requestId: 'generation-1' };
 const request = (action: 'start' | 'stop' | 'remove', fields = {}) => ({ ...identity, action, ...fields });
 let sinks: BrowserAnnotationTabSink[];
-let manager: { startAnnotation: ReturnType<typeof vi.fn>; stopAnnotation: ReturnType<typeof vi.fn>; removeAnnotation: ReturnType<typeof vi.fn>; setAnnotationEnabled: ReturnType<typeof vi.fn> };
+let manager: { startAnnotation: ReturnType<typeof vi.fn>; stopAnnotation: ReturnType<typeof vi.fn>; removeAnnotation: ReturnType<typeof vi.fn>; setAnnotationEnabled: ReturnType<typeof vi.fn>; showPins: ReturnType<typeof vi.fn> };
 let bridge: BrowserAnnotationBridge;
 let send: ReturnType<typeof vi.fn>;
 beforeEach(() => {
@@ -15,12 +15,26 @@ beforeEach(() => {
         stopAnnotation: vi.fn(async () => {}),
         removeAnnotation: vi.fn(async () => {}),
         setAnnotationEnabled: vi.fn(async () => {}),
+        showPins: vi.fn(async () => ({ gone: ['a'], clicked: [] })),
     };
     bridge = new BrowserAnnotationBridge(manager);
     send = vi.fn();
 });
 
 describe('owner-bound annotation bridge', () => {
+    it('draws saved pins for the caller\'s own tab and refuses malformed ones', async () => {
+        const pin = { id: 'a', number: 1, state: 'open', target: { x: 0, y: 1, width: 2, height: 3 } };
+        const pins = (command: unknown, viewId = identity.viewId) => bridge.command(10, { action: 'pins', viewId, sessionKey: identity.sessionKey, command }, send);
+        expect(await pins({ pins: [pin], reveal: 'a' })).toEqual({ gone: ['a'], clicked: [] });
+        expect(manager.showPins).toHaveBeenCalledExactlyOnceWith(10, identity.viewId, identity.sessionKey, { pins: [pin], reveal: 'a' });
+        for (const bad of [null, {}, { pins: 'x' }, { pins: [{ ...pin, state: 'resolved' }] }, { pins: [{ ...pin, target: { x: 0 } }] },
+            { pins: [{ ...pin, target: { tag: 'p', text: 1, shadowHosts: [], selector: null } }] }, { pins: [], reveal: 1 }, { pins: Array(501).fill(pin) }]) {
+            await expect(pins(bad)).rejects.toThrow('Invalid page pins');
+        }
+        await expect(pins({ pins: [] }, '')).rejects.toThrow('Invalid page pins');
+        expect(manager.showPins).toHaveBeenCalledTimes(1);
+    });
+
     it('transports main-captured PNGs only through their original owner and request lease', async () => {
         const other = vi.fn();
         await bridge.command(10, request('start'), send);

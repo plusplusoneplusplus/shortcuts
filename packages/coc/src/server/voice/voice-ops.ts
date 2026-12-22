@@ -38,6 +38,7 @@ import {
 import { discoverFoundryEndpoint, transcribeWithFoundry } from './foundry-local';
 import { findWhisperServerBinary, sharedWhisperServerPool, type WhisperServerPool } from './whisper-server';
 import { applyDictationFixes, DictationFixStore, extractDictationTerms, whisperPromptWithTerms } from './dictation-fixes';
+import { fixDictationWithAI, type DictationAIAsk } from './dictation-ai-fixes';
 import * as fs from 'fs';
 
 /** 25 MB is about 13 minutes of 16 kHz 16-bit mono audio. */
@@ -50,6 +51,8 @@ export interface VoiceConfig {
     whisperPath?: string;
     language?: string;
     foundryModel?: string;
+    /** Fix misheard words with a small AI model in `fix` (default on). */
+    aiFixes?: boolean;
 }
 
 export interface VoiceOpsDeps {
@@ -61,6 +64,8 @@ export interface VoiceOpsDeps {
     installDeps?: WhisperInstallDeps;
     /** Warm whisper-server for live dictation (defaults to the shared pool). */
     serverPool?: WhisperServerPool;
+    /** Asks the AI model for fixes (defaults to the Copilot one-shot model). */
+    askAI?: DictationAIAsk;
 }
 
 /** whisper-cli from voice.whisperPath, PATH and common dirs, else a CoC-managed install. */
@@ -259,8 +264,12 @@ export interface VoiceOps {
      * the dictation (the chat). Both help pick the right words.
      */
     transcribe(wav: Buffer, prompt?: string, context?: string): Promise<string>;
-    /** Learned fixes and context terms applied to text from any engine; also the terms. */
-    fix(text: string, context?: string): { text: string; terms: string[] };
+    /**
+     * Learned fixes and context terms applied to text from any engine, then
+     * misheard words fixed by a small AI model unless voice.aiFixes is off;
+     * also the terms. Empty text only returns the terms.
+     */
+    fix(text: string, context?: string): Promise<{ text: string; terms: string[] }>;
     /** Count the user's corrections between dictated and sent text; returns how many. */
     recordFix(dictated: string, sent: string): number;
 }
@@ -289,9 +298,13 @@ export function createVoiceOps(deps: VoiceOpsDeps): VoiceOps {
             if (!deleteWhisperModel(deps.dataDir, model)) throw new VoiceOpError('downloading', 'The model is downloading');
             return listVoiceModels(deps.dataDir, config());
         },
-        fix(text, context) {
+        async fix(text, context) {
             const terms = termsOf(context);
-            return { text: text ? fixText(text, terms) : text, terms };
+            if (!text.trim()) return { text, terms };
+            const fixed = fixText(text, terms);
+            if (config().aiFixes === false) return { text: fixed, terms };
+            const known = [...new Set([...fixes.active().map(f => f.meant), ...terms])];
+            return { text: await fixDictationWithAI(fixed, { context, terms: known, ask: deps.askAI }), terms };
         },
         recordFix(dictated, sent) {
             try {

@@ -1,20 +1,4 @@
-export interface BrowserAnnotationPageSnapshot {
-    url: string;
-    title: string;
-    viewport: { width: number; height: number; devicePixelRatio: number };
-}
-
-export interface BrowserAnnotationElementSnapshot {
-    /** Selector within the element's document or open shadow root; null when no bounded unique path exists. */
-    selector: string | null;
-    /** Outermost first: select each host, enter its open shadow root, then use selector. */
-    shadowHosts: (string | null)[];
-    tag: string;
-    id: string;
-    classes: string[];
-    text: string;
-    outerHTML: string;
-}
+import type { BrowserAnnotationElementSnapshot, BrowserAnnotationPageSnapshot } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** Serialized into the isolated world; keep every dependency inside this function. */
 export function browserAnnotationSnapshot(element?: Element): {

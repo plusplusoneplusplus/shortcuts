@@ -9,10 +9,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import {
-    ALL_TOOL_NAV_ITEMS,
-    TOOL_TAB_GROUP_LABELS,
-} from '../../src/react/admin/AdminPanel';
+import { ALL_TOOL_NAV_ITEMS } from '../../src/react/admin/AdminPanel';
 
 // ── ALL_TOOL_NAV_ITEMS ────────────────────────────────────────────────────────
 
@@ -53,33 +50,5 @@ describe('ALL_TOOL_NAV_ITEMS', () => {
         expect(tabs).toContain('stats');
         expect(tabs).toContain('logs');
         expect(tabs).toContain('servers');
-    });
-});
-
-// ── TOOL_TAB_GROUP_LABELS ─────────────────────────────────────────────────────
-
-describe('TOOL_TAB_GROUP_LABELS', () => {
-    it('places skills in the Knowledge group (AC-02)', () => {
-        expect(TOOL_TAB_GROUP_LABELS['skills']).toBe('Knowledge');
-    });
-
-    it('places dreams-admin in the Knowledge group (Dreams tab)', () => {
-        expect(TOOL_TAB_GROUP_LABELS['dreams-admin']).toBe('Knowledge');
-    });
-
-    it('does not have a models group label (standalone Models page removed)', () => {
-        expect(TOOL_TAB_GROUP_LABELS['models' as string]).toBeUndefined();
-    });
-
-    it('places servers in Configure', () => {
-        expect(TOOL_TAB_GROUP_LABELS['servers']).toBe('Configure');
-    });
-
-    it('places stats in Operations', () => {
-        expect(TOOL_TAB_GROUP_LABELS['stats']).toBe('Operations');
-    });
-
-    it('places logs in Operations', () => {
-        expect(TOOL_TAB_GROUP_LABELS['logs']).toBe('Operations');
     });
 });

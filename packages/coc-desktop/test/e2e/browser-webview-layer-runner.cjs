@@ -235,9 +235,9 @@ app.whenReady().then(async () => {
             return root;
         };
     }; void 0;`);
-    await until(() => js(`!!document.querySelector('[aria-label="Annotate"]:not(:disabled)')`),
+    await until(() => js(`!!document.querySelector('[aria-label="Comment on page"]:not(:disabled)')`),
         'annotation toolbar ready', () => js('document.body.innerText'));
-    await js(`document.querySelector('[aria-label="Annotate"]').click()`);
+    await js(`document.querySelector('[aria-label="Comment on page"]').click()`);
     await until(() => annotationEval('!!window.fixtureAnnotationRoot?.host.isConnected'), 'production overlay');
     const guestClick = (x, y, modifiers = []) => {
         for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) guest.sendInputEvent({type,x,y,button:'left',clickCount:1,modifiers});
@@ -286,7 +286,7 @@ app.whenReady().then(async () => {
     assert(await guest.executeJavaScript('window.annotationClicks === 0 && !window.__cocBrowserAnnotation'), 'Annotation input or private state leaked into website');
     assert(await guest.executeJavaScript('window.annotationCaptureClicks === 0 && window.annotationCaptureKeys === 0'), 'Pre-existing page window capture handlers reacted to annotation input');
     assert(await js(`document.getElementById('composer-error').textContent === ''`), 'Composer reported an error');
-    await js(`document.querySelector('[aria-label="Annotate"]').click()`);
+    await js(`document.querySelector('[aria-label="Comment on page"]').click()`);
     await until(() => rootEval('!root.host.isConnected'), 'toolbar tears down overlay');
     guestClick(90, 80);
     for (const type of ['keyDown', 'keyUp']) guest.sendInputEvent({ type, keyCode: 'A' });

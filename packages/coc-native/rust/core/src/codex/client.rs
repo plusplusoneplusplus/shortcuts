@@ -66,6 +66,10 @@ pub struct ThreadOptions {
     pub approval_policy: Option<String>,
     /// `turn/start`'s `effort`.
     pub reasoning_effort: Option<String>,
+    /// `thread/start`'s `baseInstructions`: replaces Codex's own instructions.
+    pub base_instructions: Option<String>,
+    /// `thread/start`'s `ephemeral`: Codex keeps no rollout of the thread.
+    pub ephemeral: bool,
 }
 
 /// What a turn produced, in order. `Done` or `Error` comes last, once.
@@ -844,7 +848,14 @@ impl Actor {
         let options = turn.options.clone();
         match thread_id {
             None => {
-                let params = Json::Obj(self.thread_params(&options)).stringify();
+                let mut entries = self.thread_params(&options);
+                if let Some(instructions) = options.base_instructions.clone() {
+                    entries.push(("baseInstructions".to_owned(), Json::Str(instructions)));
+                }
+                if options.ephemeral {
+                    entries.push(("ephemeral".to_owned(), Json::Bool(true)));
+                }
+                let params = Json::Obj(entries).stringify();
                 self.request("thread/start", &params, Purpose::ThreadStart(id), REQUEST_TIMEOUT);
             }
             Some(thread_id) if !self.loaded.contains(&thread_id) => {

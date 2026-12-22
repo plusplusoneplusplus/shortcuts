@@ -9,6 +9,7 @@ import {
     DEFAULT_SETTINGS_SUBTAB,
     buildAdminNavGroups,
     deriveActiveNav,
+    findAdminPages,
     getAdminTabLabel,
     getAdminTabIcon,
     getSettingsSubTabMeta,
@@ -29,13 +30,14 @@ describe('parseSettingsSubTabFromHash', () => {
 
     it('parses a valid explicit sub-tab', () => {
         expect(parseSettingsSubTabFromHash('#admin/settings/appearance')).toBe('appearance');
-        expect(parseSettingsSubTabFromHash('#admin/settings/advanced')).toBe('advanced');
     });
 
     it('returns null for an unknown sub-tab', () => {
         expect(parseSettingsSubTabFromHash('#admin/settings/nope')).toBeNull();
         // The Sentinel tab is retired.
         expect(parseSettingsSubTabFromHash('#admin/settings/sentinel')).toBeNull();
+        // Each page folds its own advanced settings now.
+        expect(parseSettingsSubTabFromHash('#admin/settings/advanced')).toBeNull();
     });
 
     // Chat Style lives as a card inside the Chat tab; its old sub-tab id is gone.
@@ -50,13 +52,13 @@ describe('Chat sub-tab registration', () => {
         expect(SETTINGS_SUBTABS.filter(t => /chat/i.test(t.id) || /chat/i.test(t.label))).toEqual([
             { id: 'chat', label: 'Chat', icon: '◌' },
         ]);
-        expect(SETTINGS_SUBTAB_DESCRIPTIONS.chat).toMatch(/chat style/i);
+        expect(SETTINGS_SUBTAB_DESCRIPTIONS.chat).toMatch(/writing style/i);
         expect(getSettingsSubTabMeta('chat').label).toBe('Chat');
     });
 
-    it('keeps the other settings tabs in order', () => {
+    it('lists the settings pages in sidebar order', () => {
         expect(SETTINGS_SUBTABS.map(t => t.id)).toEqual([
-            'ai', 'chat', 'appearance', 'features', 'integrations', 'providers', 'advanced',
+            'appearance', 'chat', 'ai', 'features', 'providers', 'integrations',
         ]);
     });
 });
@@ -69,8 +71,8 @@ describe('removed Editors sub-tab', () => {
 });
 
 describe('getAdminTabLabel / getAdminTabIcon', () => {
-    it('labels agents "AI Provider" and messaging "Teams"', () => {
-        expect(getAdminTabLabel('agents')).toBe('AI Provider');
+    it('labels agents "AI providers" and messaging "Teams"', () => {
+        expect(getAdminTabLabel('agents')).toBe('AI providers');
         expect(getAdminTabIcon('agents')).toBe('◉');
         expect(getAdminTabLabel('messaging')).toBe('Teams');
         expect(getAdminTabLabel('server')).toBe('Server');
@@ -78,109 +80,88 @@ describe('getAdminTabLabel / getAdminTabIcon', () => {
 });
 
 describe('buildAdminNavGroups', () => {
-    const labels = (groups: ReturnType<typeof buildAdminNavGroups>) => groups.map(g => g.label);
-    const keys = (groups: ReturnType<typeof buildAdminNavGroups>, label: string) =>
-        groups.find(g => g.label === label)?.items.map(i => i.key) ?? [];
+    const shape = (serversEnabled: boolean) =>
+        Object.fromEntries(buildAdminNavGroups({ serversEnabled }).map(g => [g.label, g.items.map(i => i.label)]));
 
-    it('servers disabled: Teams and WhatsApp get their own rows, no servers row', () => {
-        const groups = buildAdminNavGroups({ serversEnabled: false });
-        expect(labels(groups)).toEqual(['Configure', 'Knowledge', 'Connections', 'Operations', 'Developer / Internals']);
-        expect(keys(groups, 'Connections')).toEqual(['admin:messaging', 'admin:whatsapp']);
-        const connections = groups.find(g => g.label === 'Connections')?.items ?? [];
-        expect(connections.map(i => i.label)).toEqual(['Teams', 'WhatsApp']);
-        expect(connections[1].testId).toBe('admin-tab-whatsapp');
-        expect(keys(groups, 'Configure')).toEqual(['settings:configure', 'admin:agents', 'admin:browser', 'admin:sandboxes', 'admin:voice', 'admin:plugins']);
-        expect(keys(groups, 'Configure')).not.toContain('tool:servers');
-    });
-
-    it('servers enabled: adds the servers tool row to Configure', () => {
-        const groups = buildAdminNavGroups({ serversEnabled: true });
-        expect(keys(groups, 'Configure')).toEqual(['settings:configure', 'admin:agents', 'admin:browser', 'admin:sandboxes', 'admin:voice', 'admin:plugins', 'tool:servers']);
-    });
-
-    it('Browser row follows AI Provider with its own label, icon, and test id', () => {
-        const configure = buildAdminNavGroups({ serversEnabled: true }).find(g => g.label === 'Configure')?.items ?? [];
-        const browser = configure.find(i => i.key === 'admin:browser');
-        expect(configure.map(i => i.label)).toEqual(['Configure', 'AI Provider', 'Browser', 'Sandboxes', 'Voice', 'Plugins', 'Servers']);
-        expect(browser).toMatchObject({ label: 'Browser', icon: '◎', testId: 'admin-tab-browser', action: { kind: 'admin', tab: 'browser' } });
-    });
-
-    it('Sandboxes row follows Browser with its own label, icon, and test id', () => {
-        const configure = buildAdminNavGroups({ serversEnabled: false }).find(g => g.label === 'Configure')?.items ?? [];
-        expect(configure.find(i => i.key === 'admin:sandboxes')).toMatchObject({
-            label: 'Sandboxes', icon: '⧉', testId: 'admin-tab-sandboxes', action: { kind: 'admin', tab: 'sandboxes' },
+    it('lists every page as one row under a plain-language group', () => {
+        expect(shape(true)).toEqual({
+            General: ['Appearance', 'Chat', 'Voice'],
+            AI: ['AI providers', 'Models', 'AI behavior', 'System prompts', 'Skills', 'Plugins', 'Dreams'],
+            Workspace: ['Code & tools', 'Browser', 'Sandboxes'],
+            Connections: ['Accounts', 'Servers', 'Phones', 'Integrations', 'Teams', 'WhatsApp'],
+            System: ['Usage & costs', 'Server', 'Logs', 'Backup & reset'],
         });
     });
 
-    // Browser hosts server-backed browser features too, so the row shows in
-    // the web dashboard, not just the desktop shell.
-    it('always shows the Browser row, including the web dashboard', () => {
-        const web = buildAdminNavGroups({ serversEnabled: true });
-        expect(keys(web, 'Configure')).toEqual(['settings:configure', 'admin:agents', 'admin:browser', 'admin:sandboxes', 'admin:voice', 'admin:plugins', 'tool:servers']);
-        expect(web.flatMap(g => g.items).filter(i => i.key === 'admin:browser')).toHaveLength(1);
+    it('hides only the Servers row when servers are off', () => {
+        expect(shape(false)).toEqual({
+            ...shape(true),
+            Connections: ['Accounts', 'Phones', 'Integrations', 'Teams', 'WhatsApp'],
+        });
     });
 
-    it('Knowledge group always lists skills and dreams in order', () => {
-        const groups = buildAdminNavGroups({ serversEnabled: false });
-        expect(keys(groups, 'Knowledge')).toEqual(['tool:skills', 'tool:dreams-admin']);
+    it('gives every row a unique key and reaches every settings page', () => {
+        const items = buildAdminNavGroups({ serversEnabled: true }).flatMap(g => g.items);
+        expect(new Set(items.map(i => i.key)).size).toBe(items.length);
+        for (const { id } of SETTINGS_SUBTABS) {
+            expect(items.find(i => i.key === `settings:${id}`)).toMatchObject({
+                testId: `settings-subtab-${id}`, action: { kind: 'settings', subTab: id },
+            });
+        }
+        expect(items.find(i => i.key === 'admin:browser')).toMatchObject({
+            icon: '◎', testId: 'admin-tab-browser', action: { kind: 'admin', tab: 'browser' },
+        });
+    });
+});
+
+describe('findAdminPages', () => {
+    const groups = buildAdminNavGroups({ serversEnabled: true });
+    const find = (...terms: string[]) => findAdminPages(groups, terms).map(i => i.label);
+
+    it('finds a page by its label or by common words for it', () => {
+        expect(find('github')).toEqual(['Accounts']);
+        expect(find('iphone')).toEqual(['Phones']);
+        expect(find('restart')).toEqual(['Server']);
+        expect(find('backup')).toEqual(['Backup & reset']);
+    });
+
+    it('needs every term to match, and returns nothing without terms', () => {
+        expect(find('pull', 'requests')).toEqual(['Code & tools']);
+        expect(find('github', 'iphone')).toEqual([]);
+        expect(find()).toEqual([]);
     });
 });
 
 describe('deriveActiveNav', () => {
-    it('whatsapp tab highlights its own row under Connections', () => {
+    it.each([
+        ['whatsapp', 'WhatsApp', 'Connections'],
+        ['browser', 'Browser', 'Workspace'],
+        ['phones', 'Phones', 'Connections'],
+        ['data', 'Backup & reset', 'System'],
+    ] as const)('admin page %s highlights its own row', (tab, label, group) => {
         const d = deriveActiveNav({
-            isToolEmbedded: false,
-            activeDashboardTab: 'admin', activeTab: 'whatsapp', settingsSubTab: 'ai',
+            isToolEmbedded: false, activeDashboardTab: 'admin', activeTab: tab, settingsSubTab: 'ai',
         });
-        expect(d.activeNavKey).toBe('admin:whatsapp');
-        expect(d.activeTabLabel).toBe('WhatsApp');
-        expect(d.activeBreadcrumbGroup).toBe('Connections');
+        expect(d).toMatchObject({ activeNavKey: `admin:${tab}`, activeTabLabel: label, activeBreadcrumbGroup: group });
+        expect(d.activePageDescription).not.toBe('');
     });
 
-    it('browser tab highlights its own row under Configure with a description', () => {
+    it.each([
+        ['chat', 'Chat', 'General'],
+        ['ai', 'AI behavior', 'AI'],
+        ['features', 'Code & tools', 'Workspace'],
+        ['providers', 'Accounts', 'Connections'],
+    ] as const)('settings page %s highlights its own row', (subTab, label, group) => {
         const d = deriveActiveNav({
-            isToolEmbedded: false,
-            activeDashboardTab: 'admin', activeTab: 'browser', settingsSubTab: 'ai',
+            isToolEmbedded: false, activeDashboardTab: 'admin', activeTab: 'settings', settingsSubTab: subTab,
         });
-        expect(d.activeNavKey).toBe('admin:browser');
-        expect(d.activeTabLabel).toBe('Browser');
-        expect(d.activeBreadcrumbGroup).toBe('Configure');
-        expect(d.activePageDescription).toBe('Desktop browser engines, sign-ins and history, plus AI browser features.');
-    });
-
-    it('settings sub-tab (non-advanced) highlights settings:configure', () => {
-        const d = deriveActiveNav({
-            isToolEmbedded: false,
-            activeDashboardTab: 'admin', activeTab: 'settings', settingsSubTab: 'chat',
-        });
-        expect(d.activeNavKey).toBe('settings:configure');
-        expect(d.activeBreadcrumbGroup).toBe('Configure');
-        expect(d.activeTabLabel).toBe('Chat');
-    });
-
-    it('advanced sub-tab highlights settings:advanced', () => {
-        const d = deriveActiveNav({
-            isToolEmbedded: false,
-            activeDashboardTab: 'admin', activeTab: 'settings', settingsSubTab: 'advanced',
-        });
-        expect(d.activeNavKey).toBe('settings:advanced');
+        expect(d).toMatchObject({ activeNavKey: `settings:${subTab}`, activeTabLabel: label, activeBreadcrumbGroup: group });
     });
 
     it('embedded tool routes highlight the tool key and use the tool group', () => {
         const d = deriveActiveNav({
-            isToolEmbedded: true,
-            activeDashboardTab: 'logs', activeTab: 'settings', settingsSubTab: 'ai',
+            isToolEmbedded: true, activeDashboardTab: 'logs', activeTab: 'settings', settingsSubTab: 'ai',
         });
-        expect(d.activeNavKey).toBe('tool:logs');
-        expect(d.activeBreadcrumbGroup).toBe('Operations');
-    });
-
-    it('admin sub-tab uses the admin key and its group label', () => {
-        const d = deriveActiveNav({
-            isToolEmbedded: false,
-            activeDashboardTab: 'admin', activeTab: 'data', settingsSubTab: 'ai',
-        });
-        expect(d.activeNavKey).toBe('admin:data');
-        expect(d.activeBreadcrumbGroup).toBe('Operations');
+        expect(d).toMatchObject({ activeNavKey: 'tool:logs', activeBreadcrumbGroup: 'System' });
     });
 });

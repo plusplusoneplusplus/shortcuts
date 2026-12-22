@@ -87,7 +87,7 @@ describe('global admin system prompt — background structured-job exclusions (A
                 path.join(__dirname, '..', '..', '..', 'src', 'server', 'executors', 'title-generator.ts'),
                 'utf-8',
             );
-            expect(source).toContain('this.options.aiService.transform(');
+            expect(source).toContain('this.options.resolveAiService(provider).transform(');
             // No system-message channel exists here, so the global block cannot reach it.
             expect(source).not.toContain('.sendMessage(');
         });

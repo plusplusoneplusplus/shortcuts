@@ -1,5 +1,5 @@
 /**
- * useAdminPreferencesForm — controller for the "Appearance & Navigation" card.
+ * useAdminPreferencesForm — controller for the "Theme & chat display" card.
  *
  * The card hydrates from two sources — the resolved admin config and the global preferences endpoint — so it exposes
  * two hydrate helpers that each patch the shared dirty snapshot.

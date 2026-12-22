@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BROWSER_STREAM_OFF, type BrowserStreamClientMessage, type BrowserStreamServerMessage } from '@plusplusoneplusplus/coc-shared/coc';
+import { BROWSER_STREAM_OFF, type BrowserStreamClientMessage, type BrowserStreamServerMessage, type PageComment } from '@plusplusoneplusplus/coc-shared/coc';
 import { BrowserTab } from '../../../src/react/features/repo-detail/unified-right-panel/ServerBrowserTab';
 import { UnifiedPanelHostProvider } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { useServerBrowserChat } from '../../../src/react/features/repo-detail/unified-right-panel/useServerBrowserChat';
@@ -10,6 +10,8 @@ import { readUnifiedPanelState } from '../../../src/react/features/repo-detail/u
 import { subscribeWorkspaceDockReveal } from '../../../src/react/features/repo-detail/WorkspaceDockToggle';
 
 const mocks = vi.hoisted(() => ({ enabled: undefined as boolean | undefined, open: vi.fn() }));
+const api = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), resolve: vi.fn() }));
+vi.mock('../../../src/react/api/comments', () => ({ commentsApi: () => api }));
 vi.mock('../../../src/react/api/runtimeConfig', async importOriginal => ({
     ...await importOriginal<typeof import('../../../src/react/api/runtimeConfig')>(),
     fetchRuntimeConfig: () => mocks.enabled === undefined ? new Promise(() => {}) : Promise.resolve({ features: { browserControlEnabled: true, serverBrowserEnabled: mocks.enabled } }),
@@ -66,6 +68,7 @@ const tabSocket = async () => { await screen.findByTestId('server-browser-tab');
 
 beforeEach(() => {
     vi.clearAllMocks();
+    api.list.mockResolvedValue([]);
     localStorage.clear();
     mocks.enabled = true;
     FakeSocket.all = [];
@@ -167,6 +170,51 @@ describe('BrowserTab with a server browser', () => {
         FakeSocket.all[1].receive({ type: 'tabs', tabs: [page(viewId)] });
         expect(FakeSocket.all[1].sent.filter(message => message.type === 'open')).toEqual([]);
         expect(screen.queryByRole('status')).toBeNull();
+    });
+
+    const selection = {
+        type: 'selection' as const, kind: 'element' as const, immediate: false, captureId: '1', rect: { x: 1, y: 2, width: 3, height: 4 },
+        page: { url: 'http://localhost:3000/', title: 'Dev app', viewport: { width: 800, height: 600, devicePixelRatio: 1 } },
+        element: { selector: '#save', shadowHosts: [], tag: 'button', id: 'save', classes: [], text: 'Save', outerHTML: '<button id="save">Save</button>' },
+    };
+    const image = { dataUrl: 'data:image/png;base64,cG5n', width: 3, height: 4 };
+    const button = () => screen.getByRole('button', { name: 'Comment on page' });
+
+    it('saves a comment written on the streamed page and draws its pin there', async () => {
+        const saved = { id: 'c1', number: 1, comment: 'Wider', status: 'open', hasImage: true, selection, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' } as PageComment;
+        api.create.mockImplementation(async () => { api.list.mockResolvedValue([saved]); return saved; });
+        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+        const ws = await tabSocket();
+        ws.receive({ type: 'tabs', tabs: [page(viewId)], comments: true });
+        await waitFor(() => expect(button()).toBeEnabled());
+        fireEvent.click(button());
+        const starts = () => ws.sent.filter(message => message.type === 'annotate');
+        await waitFor(() => expect(starts()).toMatchObject([{ tab: viewId, action: 'start' }]));
+        const { requestId } = starts()[0];
+        const tell = (event: Extract<BrowserStreamServerMessage, { type: 'annotation' }>['event']) => ws.receive({ type: 'annotation', tab: viewId, requestId, event });
+        tell({ type: 'started', active: true });
+        await waitFor(() => expect(button()).toHaveAttribute('aria-pressed', 'true'));
+        tell({ type: 'events', events: [{ ...selection, image }] });
+        tell({ type: 'events', events: [{ type: 'comment', id: '1', number: 1, comment: 'Wider', selection, scroll: { x: 0, y: 5 } }] });
+        await waitFor(() => expect(api.create).toHaveBeenCalledWith('ws', 'page', 'p', { comment: 'Wider', selection, scroll: { x: 0, y: 5 }, image: image.dataUrl }));
+        // The overlay's own pin makes way for the saved one.
+        await waitFor(() => expect(starts().at(-1)).toMatchObject({ action: 'remove', id: '1' }));
+        const drawn = () => ws.sent.filter(message => message.type === 'pins').at(-1);
+        await waitFor(() => expect(drawn()).toMatchObject({ tab: viewId, command: { pins: [{ id: 'c1', number: 1, target: { selector: '#save' } }] } }));
+        expect(await screen.findByText('Wider')).toBeInTheDocument();
+        ws.receive({ type: 'pins', tab: viewId, report: { gone: ['c1'], clicked: [] } });
+        expect(await screen.findByText('Element is gone')).toBeInTheDocument();
+        // The server ends the mode with the connection.
+        ws.drop(1006);
+        await waitFor(() => expect(button()).toHaveAttribute('aria-pressed', 'false'));
+    });
+
+    it('offers no comments on a server without them', async () => {
+        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+        const ws = await tabSocket();
+        ws.receive({ type: 'tabs', tabs: [page(viewId)] });
+        expect(screen.queryByRole('button', { name: 'Comment on page' })).toBeNull();
+        expect(ws.sent.some(message => message.type === 'pins')).toBe(false);
     });
 });
 

@@ -28,7 +28,7 @@ import type {
     TaskExecutionResult,
     TurnSource,
 } from '@plusplusoneplusplus/forge';
-import { processResultText } from '@plusplusoneplusplus/forge';
+import { processResultText } from '@plusplusoneplusplus/coc-native';
 import type {
     Attachment,
     StoredEffortTiersMap,

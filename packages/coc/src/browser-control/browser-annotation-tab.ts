@@ -1,24 +1,25 @@
 import { randomUUID } from 'node:crypto';
-import { buildBrowserAnnotationExpression, type BrowserAnnotationCommand, type BrowserAnnotationEvent, type BrowserAnnotationResult, type BrowserAnnotationSelection } from './browser-annotation-dom';
-import type { BrowserHostedView, BrowserAnnotationImage } from './browser-host-contract';
-import type { BrowserControl, BrowserControlEventListener } from '@plusplusoneplusplus/coc/browser-control';
-import { validateBrowserUrl } from './browser-view-policy';
+import type { BrowserAnnotationDeliveryEvent, BrowserAnnotationEndReason, BrowserAnnotationImage, BrowserAnnotationPageSnapshot, BrowserAnnotationRect, BrowserAnnotationSelection } from '@plusplusoneplusplus/coc-shared/coc';
+import { buildBrowserAnnotationExpression, type BrowserAnnotationCommand, type BrowserAnnotationResult } from './browser-annotation-dom';
+import type { BrowserControl, BrowserControlEventListener } from './browser-control-engine';
 
 export const BROWSER_ANNOTATION_WORLD = 'coc-browser-annotation';
 export const BROWSER_ANNOTATION_POLL_MS = 100;
-export type BrowserAnnotationEndReason = Extract<BrowserAnnotationEvent, { type: 'exit' }>['reason'] | 'unavailable' | 'failed';
-export type BrowserAnnotationDeliveryEvent = Exclude<BrowserAnnotationEvent, BrowserAnnotationSelection>
-    | (BrowserAnnotationSelection & { image?: BrowserAnnotationImage });
 
 export interface BrowserAnnotationTabSink {
     events(events: BrowserAnnotationDeliveryEvent[]): void;
     ended(reason: BrowserAnnotationEndReason, error?: unknown): void;
 }
 
-type AnnotationView = Pick<BrowserHostedView, 'control' | 'waitForControlReady' | 'captureAnnotation'>;
+export interface BrowserAnnotationView {
+    readonly control?: BrowserControl;
+    waitForControlReady?(signal: AbortSignal): Promise<void>;
+    /** Selection crop. The annotation transport owns document checks and hiding chrome. */
+    captureAnnotation?(rect: BrowserAnnotationRect, viewport: BrowserAnnotationPageSnapshot['viewport']): Promise<BrowserAnnotationImage>;
+}
 
 /**
- * Main-only transport for one admitted URL guest and one document. The caller must resolve
+ * Host-side transport for one admitted URL guest and one document. The caller must resolve
  * exact ownership and settle human takeover before start; hide/close/setting changes call stop.
  * A stopped instance cannot restart. It never installs scripts on future documents.
  */
@@ -36,9 +37,10 @@ export class BrowserAnnotationTab {
     private stopping?: Promise<void>;
     private tail: Promise<unknown> = Promise.resolve();
 
-    constructor(private readonly view: AnnotationView, private readonly sink: BrowserAnnotationTabSink,
+    constructor(private readonly view: BrowserAnnotationView, private readonly sink: BrowserAnnotationTabSink,
         private readonly pollMs = BROWSER_ANNOTATION_POLL_MS,
-        private readonly isAppUrl: (url: string) => boolean = () => false) {
+        private readonly isAppUrl: (url: string) => boolean = () => false,
+        private readonly pick = false) {
         this.control = view.control;
     }
 
@@ -61,7 +63,7 @@ export class BrowserAnnotationTab {
             const frameId = frame?.id;
             if (typeof frameId !== 'string' || !frameId) throw new Error('Annotation page has no main frame.');
             // Engine-owned document facts, never renderer toolbar hints or website DOM metadata.
-            if (typeof frame?.url !== 'string' || !validateBrowserUrl(frame.url).ok
+            if (typeof frame?.url !== 'string' || !/^https?:/.test(frame.url)
                 || typeof frame.mimeType !== 'string' || !frame.mimeType.trim()
                 || /^application\/(?:pdf|x-google-chrome-pdf)(?:\s*;|$)/i.test(frame.mimeType.trim())
                 || /\.pdf$/i.test(new URL(frame.url).pathname) || this.isAppUrl(frame.url)) {
@@ -189,7 +191,7 @@ export class BrowserAnnotationTab {
     private evaluate(action: 'start' | 'drain' | 'stop' | 'remove', id?: string): Promise<BrowserAnnotationResult> {
         return this.evaluateCommand(action === 'remove'
             ? { action, session: this.session, id: id! }
-            : action === 'start' ? { action, session: this.session, captureRequired: true }
+            : action === 'start' ? { action, session: this.session, captureRequired: true, ...(this.pick ? { pick: true } : {}) }
                 : { action, session: this.session });
     }
 

@@ -3,6 +3,7 @@ syntax = "proto3";
 package coc.v1;
 
 import "coc/v1/common.proto";
+import "coc/v1/project.proto";
 import "coc/v1/pull_request.proto";
 import "coc/v1/sandbox.proto";
 import "coc/v1/side_note.proto";
@@ -205,6 +206,10 @@ message Chat {
   // user or is idle; the server drops each entry once its process exits.
   // Only providers that report the process (Copilot) fill it.
   repeated BackgroundCommand background_commands = 40;
+  // The AI's current checklist, whichever tool it keeps it with (CoC's
+  // update_checklist or the provider's own todo list). Unset when it has none,
+  // and once a reply starts after a finished one. Set on GetChat and WatchChat.
+  Checklist checklist = 41;
 }
 
 // A shell command running outside the chat's finished turn.
@@ -491,6 +496,34 @@ message Message {
   google.protobuf.Timestamp pinned_at = 12;
   // ROLE_SIDE_NOTE messages: the selection and the thread (side_note.proto).
   SideNote side_note = 16;
+  // User messages the server posted to hand over what threads did: one entry
+  // per thread, oldest first. Show these instead of the parts, whose text is
+  // written for the model.
+  repeated ThreadResult thread_results = 17;
+}
+
+// What a thread did, handed to the chat that started it.
+message ThreadResult {
+  string title = 1;
+  // What the thread said last, or why it stopped (Markdown).
+  string text = 2;
+  // "completed", "failed", "cancelled", "waiting" (for the user's answer) or
+  // "running" (a pull request event while the thread still works).
+  string outcome = 3;
+  // What went wrong, in a word or two; empty when nothing did.
+  string problem = 4;
+  // The thread's chat, under each id it may be listed by.
+  repeated string chat_ids = 5;
+  // The question set a waiting thread asks, when known.
+  string ask_batch_id = 6;
+  repeated ThreadResultPullRequest pull_requests = 7;
+}
+
+message ThreadResultPullRequest {
+  string name = 1;
+  string url = 2;
+  // "open", "draft", "merged" or "closed"; empty when unknown.
+  string state = 3;
 }
 
 // The chat a message came from.
@@ -570,6 +603,42 @@ message ToolCall {
   ToolCallStatus status = 5;
   // Calls made by a sub-agent this call started.
   repeated ToolCall children = 6;
+  // What a call to one of CoC's own tools means in the chat, so a client need
+  // not read input_json or output (tool_output_max_bytes leaves it whole).
+  // Unset for every other tool.
+  ToolCallMeaning meaning = 7;
+}
+
+message ToolCallMeaning {
+  // The call wrote to or stopped another chat.
+  ChatRelay relay = 1;
+  // The emoji a finished `react` put on the user message this reply answers.
+  string reaction = 2;
+  // What a finished `task_complete` says: the agent's answer (Markdown).
+  string summary = 3;
+  // The decision card a finished `request_decision` posted (ChatDecision.id).
+  string decision_id = 4;
+  // The chats the call started, wrote to or stopped, under each id they may
+  // be listed by, and the title it gave them.
+  repeated string chat_ids = 5;
+  string chat_title = 6;
+}
+
+// A message from this chat to another one.
+message ChatRelay {
+  // The call stopped the other chat instead of writing to it.
+  bool stopped = 1;
+  // The other chat is its project's own chat.
+  bool to_project_chat = 2;
+  // The message (Markdown).
+  string text = 3;
+  // Why it did not go through; empty when it did.
+  string error = 4;
+  // Did not go through, but the same message did later in this reply.
+  bool retried = 5;
+  // Set once delivered: calls of one reply with the same key sent the same
+  // message, so a client can show them as one row.
+  string delivery_key = 6;
 }
 
 enum ToolCallStatus {
@@ -608,6 +677,24 @@ message Question {
   string answer = 6;
   // More than one option can be picked.
   bool multiple = 7;
+  // Set when the question asks to add a repo or folder to the project. The
+  // first option allows it, the second does not.
+  ProjectAccess project_access = 8;
+}
+
+// What an approval card asks to add to a project.
+message ProjectAccess {
+  ContextKind kind = 1;
+  // "owner/repo", or the folder's name.
+  string name = 2;
+  // The repo's URL, or the full path when machine is set.
+  string location = 3;
+  // The computer the path is on; empty for a URL.
+  string machine = 4;
+  // Empty = the repo's default branch.
+  string branch = 5;
+  bool read_only = 6;
+  string project_name = 7;
 }
 
 message ArtifactRef {
