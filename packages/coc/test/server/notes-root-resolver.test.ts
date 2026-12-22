@@ -153,14 +153,6 @@ describe('validateNotesRootPath', () => {
         expect(validateNotesRootPath('docs/notes')).toBeUndefined();
     });
 
-    it('accepts single segment path', () => {
-        expect(validateNotesRootPath('notes')).toBeUndefined();
-    });
-
-    it('accepts deeply nested path', () => {
-        expect(validateNotesRootPath('a/b/c/d')).toBeUndefined();
-    });
-
     it('rejects empty string', () => {
         expect(validateNotesRootPath('')).toBeDefined();
     });

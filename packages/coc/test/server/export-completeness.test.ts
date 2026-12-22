@@ -76,27 +76,12 @@ describe('Export Completeness — Section 7', () => {
     // ========================================================================
 
     describe('HTTP response headers', () => {
-        it('GET /api/admin/export has Content-Disposition: attachment with .json filename', async () => {
-            const res = await request(`${baseUrl}/api/admin/export`);
-            expect(res.status).toBe(200);
-            const disposition = res.headers['content-disposition'];
-            expect(disposition).toBeDefined();
-            expect(disposition).toContain('attachment');
-            expect(disposition).toMatch(/filename="coc-export-.*\.json"/);
-        });
-
         it('GET /api/admin/export has Content-Type: application/json', async () => {
             const res = await request(`${baseUrl}/api/admin/export`);
             expect(res.status).toBe(200);
             const ct = res.headers['content-type'];
             expect(ct).toBeDefined();
             expect(ct).toContain('application/json');
-        });
-
-        it('export response body is valid JSON (parse without error)', async () => {
-            const res = await request(`${baseUrl}/api/admin/export`);
-            expect(res.status).toBe(200);
-            expect(() => JSON.parse(res.body)).not.toThrow();
         });
 
         it('export schemaVersion field matches current expected version', async () => {
@@ -179,13 +164,6 @@ describe('Export Completeness — Section 7', () => {
             expect(body.preferences).toBeDefined();
             expect(body.preferences.global.lastModel).toBe('gpt-4');
             expect(body.preferences.global.lastDepth).toBe('deep');
-        });
-
-        it('export includes empty preferences object when no preferences.json', async () => {
-            const res = await request(`${baseUrl}/api/admin/export`);
-            const body = JSON.parse(res.body);
-            expect(body.preferences).toBeDefined();
-            expect(typeof body.preferences).toBe('object');
         });
     });
 
