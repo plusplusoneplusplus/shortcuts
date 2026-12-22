@@ -34,6 +34,7 @@ import {
     resolveChatSubTab,
     type RouteContext,
 } from './dashboardRoutes';
+import { tr } from '../../i18n';
 
 // Re-export the route registry (parsers, builders, canonicalizers) so existing
 // importers that reach for them via `layout/Router` keep working unchanged.
@@ -250,7 +251,7 @@ export function Router() {
         case 'repos':
             return <ReposView />;
         case 'reports':
-            return <StubView id="view-reports" label="Reports" />;
+            return <StubView id="view-reports" label={tr('layout.reports')} />;
         default:
             return <ReposView />;
     }

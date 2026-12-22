@@ -1,21 +1,18 @@
 /** Pure helpers for the Plugins admin page. */
 
 import type { CatalogEntryView, InstalledPluginView, MarketplaceView, PluginComponentsView, PluginsState } from './pluginsApi';
-
-function plural(n: number, word: string): string {
-    return `${n} ${word}${n === 1 ? '' : 's'}`;
-}
+import { tr } from '../../../i18n';
 
 /** "3 skills · 1 MCP server · hooks" — empty string when the plugin has nothing. */
 export function componentSummary(c: PluginComponentsView): string {
     const parts: string[] = [];
-    if (c.skills.length) parts.push(plural(c.skills.length, 'skill'));
-    if (c.agents.length) parts.push(plural(c.agents.length, 'agent'));
-    if (c.commands.length) parts.push(plural(c.commands.length, 'command'));
-    if (c.mcpServers.length) parts.push(plural(c.mcpServers.length, 'MCP server'));
-    if (c.lspServers) parts.push('LSP servers');
-    if (c.hooks) parts.push('hooks');
-    if (c.bin) parts.push('programs');
+    if (c.skills.length) parts.push(tr('admin.skillCount', { count: c.skills.length }));
+    if (c.agents.length) parts.push(tr('admin.agentCount', { count: c.agents.length }));
+    if (c.commands.length) parts.push(tr('admin.commandCount', { count: c.commands.length }));
+    if (c.mcpServers.length) parts.push(tr('admin.mcpServerCount', { count: c.mcpServers.length }));
+    if (c.lspServers) parts.push(tr('admin.lspServers'));
+    if (c.hooks) parts.push(tr('admin.hooksPart'));
+    if (c.bin) parts.push(tr('admin.programsPart'));
     return parts.join(' · ');
 }
 
@@ -35,9 +32,9 @@ export function marketplaceSourceLabel(m: MarketplaceView): string {
 
 /** Well-known public marketplaces offered as one-click adds. */
 export const SUGGESTED_MARKETPLACES: ReadonlyArray<{ source: string; label: string; description: string }> = [
-    { source: 'anthropics/claude-plugins-official', label: 'Claude Code plugins', description: "Anthropic's official Claude Code marketplace." },
-    { source: 'github/copilot-plugins', label: 'Copilot plugins', description: "GitHub's official Copilot plugin marketplace." },
-    { source: 'github/awesome-copilot', label: 'Awesome Copilot', description: 'Community Copilot plugins curated by GitHub.' },
+    { source: 'anthropics/claude-plugins-official', label: tr('admin.claudeCodePlugins'), description: tr('admin.anthropicsOfficialClaudeCodeMarketplace') },
+    { source: 'github/copilot-plugins', label: tr('admin.copilotPlugins'), description: tr('admin.gitHubsOfficialCopilotPluginMarketplace') },
+    { source: 'github/awesome-copilot', label: tr('admin.awesomeCopilot'), description: tr('admin.communityCopilotPluginsCuratedByGitHub') },
 ];
 
 function repoKey(source: string): string {
@@ -56,13 +53,13 @@ function versionText(version: string): string {
 }
 
 export function versionLabel(p: Pick<InstalledPluginView, 'version'>): string {
-    return p.version ? versionText(p.version) : 'local';
+    return p.version ? versionText(p.version) : tr('admin.localVersion');
 }
 
 export function updateLabel(p: InstalledPluginView): string | null {
     if (!p.update) return null;
-    const to = p.update.version && p.update.version !== 'new' ? versionText(p.update.version) : 'new version';
-    return `Update to ${to}`;
+    const to = p.update.version && p.update.version !== 'new' ? versionText(p.update.version) : tr('admin.newVersion');
+    return tr('admin.updateToTo', { to });
 }
 
 /** The name to show for a plugin. */
@@ -97,10 +94,10 @@ export function catalogCategories(entries: Pick<CatalogEntryView, 'category'>[])
 
 /** What a plugin adds, as titled lists for the details dialog. */
 export function componentGroups(c: PluginComponentsView): Array<{ title: string; names: string[] }> {
-    const runs = [...(c.hooks ? ['Hooks'] : []), ...(c.lspServers ? ['Language servers'] : []), ...(c.bin ? ['Programs'] : [])];
+    const runs = [...(c.hooks ? [tr('admin.hooks')] : []), ...(c.lspServers ? [tr('admin.languageServers')] : []), ...(c.bin ? [tr('admin.programs')] : [])];
     return [
-        { title: 'Skills', names: c.skills }, { title: 'Agents', names: c.agents }, { title: 'Commands', names: c.commands },
-        { title: 'MCP servers', names: c.mcpServers }, { title: 'Also runs', names: runs },
+        { title: tr('admin.skills'), names: c.skills }, { title: tr('admin.agents'), names: c.agents }, { title: tr('admin.commands'), names: c.commands },
+        { title: tr('admin.mcpServers'), names: c.mcpServers }, { title: tr('admin.alsoRuns'), names: runs },
     ].filter(g => g.names.length > 0);
 }
 

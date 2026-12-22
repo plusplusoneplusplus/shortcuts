@@ -11,6 +11,7 @@ import type { GitWorkingTreeChange } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace, resolveCloneRoute } from '../../../repos/cloneRegistry';
 import { normalizeStatus, STATUS_LABELS } from '../../git/diff/FileTree';
 import { readWorkingTree } from '../../git/gitModels';
+import { tr } from '../../../../i18n';
 
 export type GitDecorationTone = 'conflict' | 'modified' | 'deleted' | 'added' | 'untracked' | 'renamed';
 
@@ -47,13 +48,13 @@ export const GIT_TONE_CLASSES: Record<GitDecorationTone, string> = {
 
 function decorationFor(change: GitWorkingTreeChange): GitFileDecoration {
     const status = normalizeStatus(change.status);
-    if (change.stage === 'untracked' || status === '?') return { letter: 'U', tone: 'untracked', label: 'Untracked' };
+    if (change.stage === 'untracked' || status === '?') return { letter: 'U', tone: 'untracked', label: tr('repoDetail.untracked') };
     switch (status) {
-        case 'U': return { letter: '!', tone: 'conflict', label: 'Conflict' };
-        case 'A': return { letter: 'A', tone: 'added', label: 'Added' };
-        case 'D': return { letter: 'D', tone: 'deleted', label: 'Deleted' };
-        case 'R': return { letter: 'R', tone: 'renamed', label: 'Renamed' };
-        default: return { letter: 'M', tone: 'modified', label: STATUS_LABELS[status] ?? 'Modified' };
+        case 'U': return { letter: '!', tone: 'conflict', label: tr('repoDetail.conflict') };
+        case 'A': return { letter: 'A', tone: 'added', label: tr('repoDetail.added') };
+        case 'D': return { letter: 'D', tone: 'deleted', label: tr('repoDetail.deleted') };
+        case 'R': return { letter: 'R', tone: 'renamed', label: tr('repoDetail.renamed') };
+        default: return { letter: 'M', tone: 'modified', label: STATUS_LABELS[status] ?? tr('repoDetail.modified') };
     }
 }
 

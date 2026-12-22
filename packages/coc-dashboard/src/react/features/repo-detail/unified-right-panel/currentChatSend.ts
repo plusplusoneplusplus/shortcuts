@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useUnifiedPanelHost, type UnifiedPanelHost } from './unifiedPanelHost';
 import { lookupCloneBaseUrl, subscribeCloneBaseUrl } from '../../../repos/cloneRegistry';
+import { tr } from '../../../../i18n';
 
 interface CurrentChatSender {
     disabledReason?: string;
@@ -33,7 +34,7 @@ export function usePublishCurrentChatSend(host: UnifiedPanelHost | null, sender:
     activeKey.current = key;
     const lock = useMemo(() => ({ pending: false }), [key]);
     const disabledReason = (host?.routingRef && !baseUrl) || (baseUrl ?? '') !== (ownerBaseUrl ?? '')
-        ? 'The open chat server is unavailable or does not match this panel.' : sender.disabledReason;
+        ? tr('repoDetail.theOpenChatServerIsUnavailable') : sender.disabledReason;
     const latest = useRef(sender);
     latest.current = { ...sender, disabledReason };
     const entry = useMemo(() => {
@@ -44,14 +45,14 @@ export function usePublishCurrentChatSend(host: UnifiedPanelHost | null, sender:
                 const currentBaseUrl = host?.routingRef ? lookupCloneBaseUrl(host.routingRef) : undefined;
                 if (!key || activeKey.current !== key || entries.get(key) !== value
                     || currentBaseUrl !== baseUrl || latest.current.targetKey !== sender.targetKey) {
-                    throw new Error('The open chat changed. Send again from the current review.');
+                    throw new Error(tr('repoDetail.theOpenChatChangedSendAgain'));
                 }
                 if (disabledReason) throw new Error(disabledReason);
                 if (latest.current.disabledReason) throw new Error(latest.current.disabledReason);
                 if (!!latest.current.requiresAutopilotConfirmation !== switchToAutopilot) {
-                    throw new Error('Confirm switching this Ask chat to Autopilot before sending review comments.');
+                    throw new Error(tr('repoDetail.confirmSwitchingThisAskChatTo'));
                 }
-                if (lock.pending) throw new Error('Comments are already being sent.');
+                if (lock.pending) throw new Error(tr('repoDetail.commentsAreAlreadyBeingSent'));
                 lock.pending = true;
                 try {
                     await latest.current.send(message, switchToAutopilot);
@@ -85,7 +86,7 @@ export function useCurrentChatSend(): CurrentChatSender {
         () => undefined,
     );
     return entry ?? {
-        disabledReason: host?.chatId ? 'Sending is unavailable in the open chat.' : 'Open a chat to send comments.',
-        send: async () => { throw new Error('Open a suitable chat to send comments.'); },
+        disabledReason: host?.chatId ? tr('repoDetail.sendingIsUnavailableInTheOpen') : tr('repoDetail.openAChatToSendComments'),
+        send: async () => { throw new Error(tr('repoDetail.openASuitableChatToSend')); },
     };
 }

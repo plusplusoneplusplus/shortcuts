@@ -22,6 +22,7 @@ import { sandboxChatState, sandboxThreadState } from './ProjectView';
 import type { ProjectSandboxThreads } from './InboxView';
 import { summaryFromChat } from '../../api/chatRecords';
 import { startLiveRead } from '../../api/liveRead';
+import { tr } from '../../../i18n';
 
 /** Most pinned chats read at once. */
 export const PINNED_CHATS_LIMIT = 200;
@@ -84,11 +85,11 @@ export function buildPinnedThreads(
         });
         for (const link of links) {
             const linkPin = isoTime(link.pinnedAt);
-            if (linkPin) add(`sandbox:${link.id}`, link.title || 'Untitled chat', sandboxThreadState(link), linkPin);
+            if (linkPin) add(`sandbox:${link.id}`, link.title || tr('projects.untitledChat'), sandboxThreadState(link), linkPin);
             for (const chat of link.sandboxChats) {
                 const chatPin = isoTime(chat.pinnedAt);
                 if (!chatPin) continue;
-                add(`sandbox:${link.id}:${chat.chatId}`, chatDisplayTitle(chat) || 'Untitled chat',
+                add(`sandbox:${link.id}:${chat.chatId}`, chatDisplayTitle(chat) || tr('projects.untitledChat'),
                     sandboxChatState(chat.status, chat.pendingQuestions, chat.openDecisions, chat.liveStatus, isoTime(chat.usageLimitRetryAt), chat.lastReplyPreview), chatPin);
             }
         }

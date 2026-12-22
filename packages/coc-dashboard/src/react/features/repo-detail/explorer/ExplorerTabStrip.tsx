@@ -18,6 +18,7 @@ import { cn } from '../../../ui/cn';
 import type { ExplorerTab } from './explorerTabsModel';
 import { FileNameIcon } from './FileTypeIcon';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
+import { tr } from '../../../../i18n';
 
 /** The full-path tooltip a tab shows on hover. */
 export function tabTooltip(tab: ExplorerTab): string {
@@ -150,7 +151,7 @@ export function ExplorerTabStrip({
         <div className={cn('relative flex-shrink-0', className)} data-testid="explorer-tab-strip">
             <div
                 role="tablist"
-                aria-label="Open editors"
+                aria-label={tr('repoDetail.openEditors')}
                 aria-orientation="horizontal"
                 className="flex items-stretch overflow-x-auto overflow-y-hidden border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526]"
                 data-testid="explorer-tab-list"
@@ -246,10 +247,10 @@ export function ExplorerTabStrip({
                                 {label}
                             </span>
                             <span className="sr-only">
-                                {tab.preview ? ' (preview)' : ''}
-                                {isDirty ? ' (unsaved changes)' : ''}
-                                {isLoading ? ' (loading)' : ''}
-                                {hasError ? ' (failed to load)' : ''}
+                                {tab.preview ? ` ${tr('repoDetail.preview2')}` : ''}
+                                {isDirty ? ` ${tr('repoDetail.unsavedChanges2')}` : ''}
+                                {isLoading ? ` ${tr('repoDetail.loading')}` : ''}
+                                {hasError ? ` ${tr('repoDetail.failedToLoad')}` : ''}
                             </span>
                             {/* The dirty dot sits where the close button goes and swaps with it on hover or keyboard
                                 focus, so a dirty tab never loses its close affordance and the strip never jumps width. */}
@@ -264,8 +265,8 @@ export function ExplorerTabStrip({
                             )}
                             <button
                                 type="button"
-                                aria-label={`Close ${label}`}
-                                title={`Close ${label}`}
+                                aria-label={tr('repoDetail.closeLabel', { label })}
+                                title={tr('repoDetail.closeLabel', { label })}
                                 data-testid={`explorer-tab-close-${tab.id}`}
                                 onClick={event => {
                                     event.stopPropagation();
@@ -288,16 +289,16 @@ export function ExplorerTabStrip({
                 <div
                     ref={menuRef}
                     role="menu"
-                    aria-label="Tab actions"
+                    aria-label={tr('repoDetail.tabActions')}
                     data-testid="explorer-tab-menu"
                     style={{ top: menu.y, left: menu.x }}
                     className="fixed z-50 min-w-[160px] py-1 rounded shadow-lg border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] text-xs text-[#1e1e1e] dark:text-[#cccccc]"
                 >
                     {[
-                        { key: 'close', label: 'Close', run: () => onClose(menu.tabId) },
-                        { key: 'close-others', label: 'Close Others', run: () => onCloseOthers(menu.tabId) },
-                        { key: 'close-right', label: 'Close to the Right', run: () => onCloseToRight(menu.tabId) },
-                        { key: 'close-all', label: 'Close All', run: () => onCloseAll() },
+                        { key: 'close', label: tr('common.close'), run: () => onClose(menu.tabId) },
+                        { key: 'close-others', label: tr('repoDetail.closeOthers'), run: () => onCloseOthers(menu.tabId) },
+                        { key: 'close-right', label: tr('repoDetail.closeToTheRight'), run: () => onCloseToRight(menu.tabId) },
+                        { key: 'close-all', label: tr('repoDetail.closeAll'), run: () => onCloseAll() },
                     ].map(item => (
                         <button
                             key={item.key}

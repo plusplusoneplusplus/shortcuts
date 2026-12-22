@@ -5,8 +5,10 @@
  * rendering, grouping, and drag/drop reuse one parsing implementation instead of duplicating goal-spec parsing logic.
  */
 
+import { tr } from '../../../i18n';
+
 /** Shown when a goal is missing or yields no usable title. */
-export const RALPH_FALLBACK_TITLE = 'Ralph Session';
+export const RALPH_FALLBACK_TITLE = tr('chat.ralphSession2');
 
 /** Default maximum rendered length before truncation with an ellipsis. */
 const DEFAULT_MAX_LENGTH = 80;

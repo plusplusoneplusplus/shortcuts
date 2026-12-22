@@ -5,6 +5,7 @@ import {
     type SpawnedTreeEntry,
     type SpawnedTreeNode,
 } from './spawned-tree-grouping';
+import { tr } from '../../../i18n';
 
 /**
  * SpawnedTreeRow — renders a `send_message` spawn tree in the chat list.
@@ -37,7 +38,7 @@ export interface SpawnedTreeRowProps {
 }
 
 function descendantLabel(count: number): string {
-    return `${count} sub-job${count === 1 ? '' : 's'}`;
+    return tr('chat.subJobs', { count });
 }
 
 interface NodeProps {
@@ -71,7 +72,7 @@ function SpawnedTreeNodeRow({ node, depth, collapsedIds, onToggleCollapsed, rend
             )}
             onClick={e => { e.stopPropagation(); onToggleCollapsed(nodeId); }}
             data-testid="spawned-tree-chevron"
-            aria-label={isExpanded ? 'Collapse spawned chats' : 'Expand spawned chats'}
+            aria-label={isExpanded ? tr('chat.collapseSpawnedChats') : tr('chat.expandSpawnedChats')}
             aria-expanded={isExpanded}
         >
             <span className="text-[12px] leading-none" aria-hidden="true">›</span>

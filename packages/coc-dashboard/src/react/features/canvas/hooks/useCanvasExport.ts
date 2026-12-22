@@ -13,6 +13,7 @@ import { downloadBlobPartsFor, downloadFilenameFor, notesPathFor } from '../canv
 import { exportCanvasAsHtml, type ExportableCanvas } from '../html-export/exportCanvasAsHtml';
 import { createHtmlExportDeps } from '../html-export/htmlExportDeps';
 import { notesFiles } from '../../notes/notesFiles';
+import { tr } from '../../../../i18n';
 
 const EXPORT_STATUS_MS = 2500;
 
@@ -75,9 +76,9 @@ export function useCanvasExport({ client, workspaceId, canvasRef, notify, deps }
         if (!current || canvasTypeOf(current) === 'copilot-extension' || canvasTypeOf(current) === 'image') return;
         try {
             await copyText(current.content);
-            flashExportStatus('Copied');
+            flashExportStatus(tr('common.copied'));
         } catch {
-            flashExportStatus('Copy failed');
+            flashExportStatus(tr('canvas.copyFailed'));
         }
     }, [flashExportStatus]);
 
@@ -88,9 +89,9 @@ export function useCanvasExport({ client, workspaceId, canvasRef, notify, deps }
             const { data, type } = downloadBlobPartsFor(current);
             const blob = new Blob([data], { type });
             downloadBlob(blob, downloadFilenameFor(current));
-            flashExportStatus('Downloaded');
+            flashExportStatus(tr('canvas.downloaded'));
         } catch {
-            flashExportStatus('Download failed');
+            flashExportStatus(tr('canvas.downloadFailed'));
         }
     }, [flashExportStatus]);
 
@@ -99,9 +100,9 @@ export function useCanvasExport({ client, workspaceId, canvasRef, notify, deps }
         if (!current || canvasTypeOf(current) !== 'markdown') return;
         try {
             await notesFiles(client).saveContent(workspaceId, notesPathFor(current), current.content);
-            flashExportStatus('Saved to Notes');
+            flashExportStatus(tr('canvas.savedToNotes'));
         } catch {
-            flashExportStatus('Save to Notes failed');
+            flashExportStatus(tr('canvas.saveToNotesFailed'));
         }
     }, [workspaceId, flashExportStatus]);
 
@@ -130,16 +131,16 @@ export function useCanvasExport({ client, workspaceId, canvasRef, notify, deps }
             if (result.ok) {
                 if (result.warnings.length > 0) {
                     const n = result.warnings.length;
-                    notify(`Exported HTML with ${n} warning${n === 1 ? '' : 's'}`, 'info');
+                    notify(tr('canvas.exportedHtmlWithCountWarnings', { count: n }), 'info');
                 }
-                flashExportStatus('Exported HTML');
+                flashExportStatus(tr('canvas.exportedHtml'));
             } else {
-                notify(result.error ?? 'Export failed', 'error');
-                flashExportStatus('Export failed');
+                notify(result.error ?? tr('canvas.exportFailed'), 'error');
+                flashExportStatus(tr('canvas.exportFailed'));
             }
         } catch {
-            notify('Export failed', 'error');
-            flashExportStatus('Export failed');
+            notify(tr('canvas.exportFailed'), 'error');
+            flashExportStatus(tr('canvas.exportFailed'));
         }
     }, [workspaceId, flashExportStatus, notify, client]);
 

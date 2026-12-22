@@ -13,6 +13,7 @@ import { getCodexFileChanges } from './toolNormalization';
 import { shortenPath, isImageDataUrl, MAX_RESULT_LENGTH, TRUNCATED_RESULT_LENGTH, type ToolCallRenderModel } from './toolCallRenderModel';
 import { TaskCompleteBody } from './TaskCompleteBody';
 import { ToolResultThumbnails } from './ToolResultThumbnails';
+import { tr } from '../../../../../i18n';
 
 /** Small inline copy button for the Command section header. */
 export function CopyCommandBtn({ command }: { command: string }) {
@@ -32,7 +33,7 @@ export function CopyCommandBtn({ command }: { command: string }) {
     return (
         <button
             className="ml-1.5 text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] opacity-0 group-hover/cmd:opacity-100 transition-opacity text-[10px]"
-            title="Copy command"
+            title={tr('chat.copyCommand')}
             onClick={handleCopy}
             data-testid="command-copy-btn"
             style={{
@@ -91,7 +92,7 @@ function EditToolView({ args }: { args: Record<string, any> }) {
                 <>
                     {oldStr && (
                         <div>
-                            <div className="text-[10px] uppercase text-[#848484] mb-0.5">Old</div>
+                            <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.old')}</div>
                             <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
                                 <code>{oldStr}</code>
                             </pre>
@@ -99,7 +100,7 @@ function EditToolView({ args }: { args: Record<string, any> }) {
                     )}
                     {newStr && (
                         <div>
-                            <div className="text-[10px] uppercase text-[#848484] mb-0.5">New</div>
+                            <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.new2')}</div>
                             <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
                                 <code>{newStr}</code>
                             </pre>
@@ -165,7 +166,7 @@ function ApplyPatchToolView({ patchText }: { patchText: string }) {
         <div className="space-y-1.5">
             {changes.length > 0 && (
                 <div className="space-y-0.5">
-                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">Files</div>
+                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.files3')}</div>
                     {changes.map(change => (
                         <div key={change.path} className="text-[11px] text-[#1e1e1e] dark:text-[#cccccc]">
                             <FilePathLink path={change.path} noTruncate />
@@ -183,7 +184,7 @@ function CodexFileChangeView({ args }: { args: Record<string, any> }) {
     if (changes.length === 0) return null;
     return (
         <div className="space-y-0.5">
-            <div className="text-[10px] uppercase text-[#848484] mb-0.5">Files</div>
+            <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.files3')}</div>
             {changes.map(change => (
                 <div key={`${change.kind}:${change.path}`} className="text-[11px] text-[#1e1e1e] dark:text-[#cccccc]">
                     <span className="mr-1 text-[#848484]">{change.kind}</span>
@@ -238,7 +239,7 @@ function ViewToolView({ args, result, onImageClick }: { args: Record<string, any
                 {filePath && <span className="uppercase">📁 <FilePathLink path={filePath} noTruncate /></span>}
                 {viewRange && (
                     <span className="bg-[#e0e0e0] dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] px-1 rounded text-[9px]">
-                        L{viewRange[0]}–{viewRange[1] === -1 ? 'EOF' : `L${viewRange[1]}`}
+                        L{viewRange[0]}–{viewRange[1] === -1 ? tr('chat.eof') : `L${viewRange[1]}`}
                     </span>
                 )}
                 {ext && (
@@ -307,14 +308,14 @@ export function ToolCallDetailSections({ model, errorClassName, onImageClick, on
         && !(name === 'apply_patch' && (applyPatchText || codexFileChanges.length > 0))
         && !isTaskComplete && !!argsText;
     const visibleError = isShellLike && error && error.length > MAX_RESULT_LENGTH
-        ? `${error.slice(0, TRUNCATED_RESULT_LENGTH)}\n... (preview truncated)`
+        ? tr('chat.errorPreviewTruncated', { error: error.slice(0, TRUNCATED_RESULT_LENGTH) })
         : error;
 
     return (
         <>
             {isShellLike && bashDescription && (
                 <div>
-                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">Description</div>
+                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.description')}</div>
                     <div className="text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
                         {bashDescription}
                     </div>
@@ -323,7 +324,7 @@ export function ToolCallDetailSections({ model, errorClassName, onImageClick, on
             {isShellLike && bashCommand && (
                 <div>
                     <div className="relative group/cmd flex items-center">
-                        <div className="text-[10px] uppercase text-[#848484] mb-0.5">Command</div>
+                        <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.command')}</div>
                         <CopyCommandBtn command={bashCommand} />
                     </div>
                     <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
@@ -333,7 +334,7 @@ export function ToolCallDetailSections({ model, errorClassName, onImageClick, on
             )}
             {isShellLike && bashOptionsText && (
                 <div>
-                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">Options</div>
+                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.options')}</div>
                     <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
                         <code>{bashOptionsText}</code>
                     </pre>
@@ -341,11 +342,11 @@ export function ToolCallDetailSections({ model, errorClassName, onImageClick, on
             )}
             {isShellLike && onShowShellOutput && (
                 <button type="button" className="text-[#5b4bdb] dark:text-[#8577f5] underline"
-                    onClick={onShowShellOutput}>Show available command output</button>
+                    onClick={onShowShellOutput}>{tr('chat.showAvailableCommandOutput')}</button>
             )}
             {isSql && sqlDescription && (
                 <div>
-                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">Description</div>
+                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.description')}</div>
                     <div className="text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
                         {sqlDescription}
                     </div>
@@ -353,7 +354,7 @@ export function ToolCallDetailSections({ model, errorClassName, onImageClick, on
             )}
             {isSql && sqlQuery && (
                 <div>
-                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">Query</div>
+                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.query')}</div>
                     <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
                         <code>{sqlQuery}</code>
                     </pre>
@@ -361,7 +362,7 @@ export function ToolCallDetailSections({ model, errorClassName, onImageClick, on
             )}
             {isSql && sqlOptionsText && (
                 <div>
-                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">Options</div>
+                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.options')}</div>
                     <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
                         <code>{sqlOptionsText}</code>
                     </pre>
@@ -369,7 +370,7 @@ export function ToolCallDetailSections({ model, errorClassName, onImageClick, on
             )}
             {scriptCode && (
                 <div>
-                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">Script</div>
+                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.script')}</div>
                     <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]" data-testid="tool-script-code">
                         <code className="language-javascript">{scriptCode}</code>
                     </pre>
@@ -382,7 +383,7 @@ export function ToolCallDetailSections({ model, errorClassName, onImageClick, on
             {name === 'apply_patch' && !applyPatchText && codexFileChanges.length > 0 && argsObj && <CodexFileChangeView args={argsObj} />}
             {showGenericArgs && (
                 <div>
-                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">Arguments</div>
+                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.arguments')}</div>
                     <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
                         <code>{argsText}</code>
                     </pre>
@@ -392,14 +393,14 @@ export function ToolCallDetailSections({ model, errorClassName, onImageClick, on
             {model.resultImages.length > 0 && <ToolResultThumbnails images={model.resultImages} onImageClick={onImageClick} />}
             {name !== 'view' && !isTaskComplete && resultText && (
                 <div>
-                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">Result</div>
+                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.result')}</div>
                     {isImageDataUrl(resultText) ? (
                         <img
                             src={resultText}
-                            alt="Tool result image"
+                            alt={tr('chat.toolResultImage')}
                             className={'max-w-full max-h-64 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] ' + (onImageClick ? 'cursor-zoom-in' : 'cursor-pointer')}
                             data-testid="tool-result-image"
-                            onClick={onImageClick ? (e) => { e.stopPropagation(); onImageClick(resultText, 'Tool result image'); } : undefined}
+                            onClick={onImageClick ? (e) => { e.stopPropagation(); onImageClick(resultText, tr('chat.toolResultImage')); } : undefined}
                         />
                     ) : (
                         <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
@@ -410,7 +411,7 @@ export function ToolCallDetailSections({ model, errorClassName, onImageClick, on
             )}
             {error && (
                 <div>
-                    <div className={cn('text-[10px] uppercase mb-0.5', errorClassName)}>Error</div>
+                    <div className={cn('text-[10px] uppercase mb-0.5', errorClassName)}>{tr('common.error')}</div>
                     <pre className={cn('overflow-x-auto text-[11px] whitespace-pre-wrap break-words', errorClassName)}>
                         <code>{visibleError}</code>
                     </pre>
@@ -418,7 +419,7 @@ export function ToolCallDetailSections({ model, errorClassName, onImageClick, on
             )}
             {startTimeDetailLabel && (
                 <div className="text-[10px] text-[#848484]" data-testid="tool-call-timing">
-                    Started {startTimeDetailLabel}
+                    {tr('chat.startedStartTimeDetailLabel', { startTimeDetailLabel })}
                     {duration && ` · ${duration}`}
                 </div>
             )}

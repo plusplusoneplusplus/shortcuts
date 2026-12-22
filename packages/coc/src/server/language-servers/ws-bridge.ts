@@ -35,13 +35,8 @@ import {
     translateUrisToServer,
     type UriMappingFailure,
 } from '@plusplusoneplusplus/coc-native';
-import {
-    ExternalSourceRegistry,
-    canonicalizeExternalFile,
-    describeExternalSourceFailure,
-    externalSemanticTokensRequest,
-    readExternalSource,
-} from './external-sources';
+import { describeExternalSourceFailure, externalSemanticTokensRequest } from '@plusplusoneplusplus/coc-native';
+import { ExternalSourceRegistry, canonicalizeExternalFile, readExternalSource } from './external-sources';
 import type { ExternalSemanticTokensFailure, ExternalSourceGrant } from './external-sources';
 
 /** Exported so a teardown test can identify this interval among all timers. */

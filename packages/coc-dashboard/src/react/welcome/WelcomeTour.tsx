@@ -8,6 +8,7 @@ import { CocIcon } from './CocIcon';
 import { WELCOME_TOUR_STEPS } from './welcomeTourSteps';
 import { WELCOME_TOUR_STYLES } from './welcomeTourStyles';
 import { usePortalContainer } from '../ui/usePortalContainer';
+import { tr } from '../../i18n';
 
 export interface WelcomeTourProps {
     /** Called after the tour is dismissed via "Get started". Parent may use this to scroll to FirstStepsCard. */
@@ -117,10 +118,10 @@ export function WelcomeTour({ onGetStarted }: WelcomeTourProps) {
                         <header className="welcome-tour__head">
                             <div className="welcome-tour__brand">
                                 <span className="welcome-tour__brand-mark">
-                                    <CocIcon size={20} idPrefix="welcome-tour-brand" aria-label="CoC" data-testid="welcome-tour-brand-icon" />
+                                    <CocIcon size={20} idPrefix="welcome-tour-brand" aria-label={'CoC'} data-testid="welcome-tour-brand-icon" />
                                 </span>
                                 <span className="welcome-tour__brand-name">
-                                    CoC <span className="welcome-tour__brand-sub">· first run</span>
+                                    {'CoC '}<span className="welcome-tour__brand-sub">{tr('tasks.firstRun')}</span>
                                 </span>
                             </div>
                             <ol className="welcome-tour__steps" data-testid="welcome-tour-steps">
@@ -150,8 +151,8 @@ export function WelcomeTour({ onGetStarted }: WelcomeTourProps) {
                                 type="button"
                                 className="welcome-tour__close"
                                 onClick={() => { void handleSkip(); }}
-                                aria-label="Skip tour"
-                                title="Skip tour (Esc)"
+                                aria-label={tr('tasks.skipTour')}
+                                title={tr('tasks.skipTourEsc')}
                                 data-testid="welcome-tour-close"
                                 disabled={saving}
                             >
@@ -205,7 +206,7 @@ export function WelcomeTour({ onGetStarted }: WelcomeTourProps) {
                                         return <span key={s.id} className={cls} aria-hidden="true" />;
                                     })}
                                 </div>
-                                <span data-testid="welcome-tour-counter">{step + 1} of {TOTAL}</span>
+                                <span data-testid="welcome-tour-counter">{tr('tasks.stepOfTotal', { step: step + 1, TOTAL })}</span>
                             </div>
                             <div className="welcome-tour__foot-right">
                                 <button
@@ -215,7 +216,7 @@ export function WelcomeTour({ onGetStarted }: WelcomeTourProps) {
                                     disabled={saving}
                                     data-testid="welcome-tour-skip"
                                 >
-                                    Skip tour
+                                    {tr('tasks.skipTour')}
                                 </button>
                                 <button
                                     type="button"
@@ -227,7 +228,7 @@ export function WelcomeTour({ onGetStarted }: WelcomeTourProps) {
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                                         <polyline points="15,6 9,12 15,18" />
                                     </svg>
-                                    Back
+                                    {tr('common.back')}
                                 </button>
                                 <button
                                     type="button"
@@ -236,7 +237,7 @@ export function WelcomeTour({ onGetStarted }: WelcomeTourProps) {
                                     disabled={saving}
                                     data-testid="welcome-tour-next"
                                 >
-                                    <span data-testid="welcome-tour-next-label">{isLast ? 'Get started' : 'Next'}</span>
+                                    <span data-testid="welcome-tour-next-label">{isLast ? tr('tasks.getStarted2') : tr('common.next')}</span>
                                     <kbd className="welcome-tour__btn-kbd">↵</kbd>
                                 </button>
                             </div>

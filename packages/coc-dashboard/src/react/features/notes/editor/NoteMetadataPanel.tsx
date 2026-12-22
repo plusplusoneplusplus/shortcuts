@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { getFrontMatterFieldCount, type ParsedFrontMatter } from '@plusplusoneplusplus/tiptap-kit/front-matter';
+import { tr } from '../../../../i18n';
 
 interface NoteMetadataPanelProps {
     frontMatter: ParsedFrontMatter;
@@ -18,22 +19,22 @@ function isScalar(value: unknown): value is string | number | boolean {
 }
 
 function scalarLabel(value: string | number | boolean): string {
-    if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+    if (typeof value === 'boolean') return value ? tr('common.yes') : tr('common.no');
     return String(value);
 }
 
 function formatMetadataValue(value: unknown): { label: string; empty: boolean } {
     if (value === null || value === undefined || value === '') {
-        return { label: 'Empty', empty: true };
+        return { label: tr('notes.empty'), empty: true };
     }
     if (isScalar(value)) {
         return { label: scalarLabel(value), empty: false };
     }
     if (value instanceof Date) {
-        return { label: Number.isNaN(value.getTime()) ? 'Empty' : value.toISOString().slice(0, 10), empty: Number.isNaN(value.getTime()) };
+        return { label: Number.isNaN(value.getTime()) ? tr('notes.empty') : value.toISOString().slice(0, 10), empty: Number.isNaN(value.getTime()) };
     }
     if (Array.isArray(value)) {
-        if (value.length === 0) return { label: 'Empty', empty: true };
+        if (value.length === 0) return { label: tr('notes.empty'), empty: true };
         if (value.every(isScalar)) {
             return { label: value.map(scalarLabel).join(', '), empty: false };
         }
@@ -67,13 +68,13 @@ export function NoteMetadataPanel({ frontMatter }: NoteMetadataPanelProps) {
     return (
         <section
             className="mx-4 mt-4 mb-1 rounded-md border border-[#d0d7de] bg-[#f6f8fa] text-[#24292f] dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#d4d4d4]"
-            aria-label="Metadata"
+            aria-label={tr('notes.metadata')}
             data-testid="note-metadata-panel"
         >
             <button
                 type="button"
                 className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs"
-                title="Stored as YAML front matter. Edit in MD mode."
+                title={tr('notes.storedAsYamlFrontMatterEdit')}
                 aria-expanded={expanded}
                 aria-controls="note-metadata-fields"
                 data-testid="note-metadata-toggle"
@@ -90,8 +91,8 @@ export function NoteMetadataPanel({ frontMatter }: NoteMetadataPanelProps) {
                         {chip}
                     </span>
                 ))}
-                <span className="font-medium">Metadata</span>
-                <span className="text-[#57606a] dark:text-[#9a9a9a]">· {fieldCount} {fieldCount === 1 ? 'field' : 'fields'}</span>
+                <span className="font-medium">{tr('notes.metadata')}</span>
+                <span className="text-[#57606a] dark:text-[#9a9a9a]">· {fieldCount} {fieldCount === 1 ? tr('notes.field') : tr('notes.fields')}</span>
             </button>
 
             {expanded && (
@@ -102,8 +103,8 @@ export function NoteMetadataPanel({ frontMatter }: NoteMetadataPanelProps) {
                 >
                     {fields.length === 0 && (
                         <>
-                            <dt className="font-medium text-[#57606a] dark:text-[#9a9a9a]">Fields</dt>
-                            <dd className="min-w-0 text-[#57606a] dark:text-[#9a9a9a]">Empty</dd>
+                            <dt className="font-medium text-[#57606a] dark:text-[#9a9a9a]">{tr('notes.fields2')}</dt>
+                            <dd className="min-w-0 text-[#57606a] dark:text-[#9a9a9a]">{tr('notes.empty')}</dd>
                         </>
                     )}
                     {fields.map(([key, value]) => {

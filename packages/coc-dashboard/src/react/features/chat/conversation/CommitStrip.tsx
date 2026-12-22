@@ -6,6 +6,7 @@ import { useGitReviewPopOut, gitReviewPopOutKey } from '../../../contexts/GitRev
 import { lookupCloneBaseUrl } from '../../../repos/cloneRegistry';
 import { popOutOpened } from '../../../utils/popOutWindow';
 import { activateChatCommit, useChatCommitOpener } from './chatCommitOpener';
+import { tr } from '../../../../i18n';
 
 export interface CommitStripProps {
     commits: DetectedCommit[];
@@ -78,7 +79,7 @@ export function CommitStrip({ commits, workspaceId, sourceSelectionId, sourceBas
                                 <span className="text-[#d32f2f]">−{commit.deletions}</span>
                             )}
                             {commit.filesChanged != null && (
-                                <>, {commit.filesChanged} file{commit.filesChanged !== 1 ? 's' : ''}</>
+                                <>{tr('chat.countFiles', { count: commit.filesChanged })}</>
                             )}
                         </span>
                     )}
@@ -87,10 +88,10 @@ export function CommitStrip({ commits, workspaceId, sourceSelectionId, sourceBas
                         <button
                             type="button"
                             onClick={(e) => handlePopOut(e, commit)}
-                            title="Open in new window"
+                            title={tr('chat.openInNewWindow')}
                             className="shrink-0 text-xs px-1 py-0.5 rounded hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
                             data-testid={`commit-strip-popout-${commit.shortHash}`}
-                            aria-label="Open commit in new window"
+                            aria-label={tr('chat.openCommitInNewWindow')}
                         >
                             ↗️
                         </button>

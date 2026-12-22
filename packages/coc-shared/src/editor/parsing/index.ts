@@ -51,7 +51,7 @@ export {
 export {
     // Types
     TableRenderOptions,
-    CodeBlockRenderOptions,
+    CodeBlockRenderOptions, CodeBlockText,
     // Renderers
     renderTable,
     renderCodeBlock,

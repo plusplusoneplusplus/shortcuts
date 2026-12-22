@@ -16,6 +16,7 @@ import { PopOutReviewChatLens, PopOutReviewChatSidePanel } from './PopOutReviewC
 import { usePopOutReviewModel } from './usePopOutReviewModel';
 import type { GitCommitItem } from '../../features/git/commits/CommitList';
 import { readCommitItem } from '../../features/git/gitModels';
+import { tr } from '../../../i18n';
 
 export interface CommitReviewContentProps {
     workspaceId: string;
@@ -55,13 +56,13 @@ export function CommitReviewContent({ workspaceId, commitHash, attachmentDestina
     const model = usePopOutReviewModel({ files: fileList, progress, diffIdentity: `${attachmentDestinationId ?? workspaceId}:${workspaceId}:${commitHash}` });
     const header = useCommitReviewHeader({
         commit, fileCount: fileList.length, resetKey: JSON.stringify([attachmentDestinationId ?? workspaceId, workspaceId, commitHash]),
-        actions: [{ id: 'chat', label: 'Toggle AI chat', icon: <CommitDetailIcon name="spark" />, onClick: chat.toggleChat, pressed: chat.chatOpen, testId: 'commit-popout-chat-toggle' }],
+        actions: [{ id: 'chat', label: tr('layout.toggleAiChat'), icon: <CommitDetailIcon name="spark" />, onClick: chat.toggleChat, pressed: chat.chatOpen, testId: 'commit-popout-chat-toggle' }],
     });
 
     if (loading) {
         return (
             <div className="flex items-center justify-center flex-1 gap-2 text-xs text-[#848484]">
-                <Spinner size="sm" /> Loading commit…
+                <Spinner size="sm" />{' '}{tr('layout.loadingCommit')}
             </div>
         );
     }

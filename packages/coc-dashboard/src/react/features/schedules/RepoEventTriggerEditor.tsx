@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { REPO_EVENT_ACTIONS, REPO_EVENT_FILTER_FIELDS, REPO_EVENT_FILTER_OPS, MAX_REPO_EVENT_TRIGGERS, MAX_REPO_EVENT_FILTERS, parseRepoEventTriggers, type RepoEventFilterField, type RepoEventFilterOp, type RepoEventKind, type RepoEventTrigger } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button } from '../../ui';
+import { tr } from '../../../i18n';
 
 /** Editor labels for event kinds; the chip text comes from describeRepoEventTrigger. */
 export const REPO_EVENT_KIND_OPTIONS: ReadonlyArray<{ value: RepoEventKind; label: string }> = [
-    { value: 'pull_request', label: 'Pull request' },
-    { value: 'issues', label: 'Issue' },
-    { value: 'release', label: 'Release' },
-    { value: 'workflow_run', label: 'Workflow run' },
+    { value: 'pull_request', label: tr('schedules.pullRequest') },
+    { value: 'issues', label: tr('schedules.issue') },
+    { value: 'release', label: tr('schedules.release') },
+    { value: 'workflow_run', label: tr('schedules.workflowRun') },
 ];
 
 const LIST_OPS: readonly RepoEventFilterOp[] = ['one_of', 'not_one_of'];
@@ -78,7 +79,7 @@ export function RepoEventTriggerEditor({ triggers, onSave, onCancel }: RepoEvent
 
     const save = async () => {
         if (drafts.some(d => d.filters.some(f => !f.value.trim()))) {
-            setError('Fill in every filter value, or remove the filter.');
+            setError(tr('schedules.fillInEveryFilterValueOr'));
             return;
         }
         const parsed = parseRepoEventTriggers(draftsToRaw(drafts));
@@ -104,11 +105,11 @@ export function RepoEventTriggerEditor({ triggers, onSave, onCancel }: RepoEvent
                 return (
                     <div key={i} className="border border-[#d0d7de] dark:border-[#3c3c3c] rounded p-2.5 flex flex-col gap-2" data-testid={`repo-event-row-${i}`}>
                         <div className="flex items-center gap-2">
-                            <span className="text-xs text-[#656d76] dark:text-[#848484]">When a</span>
+                            <span className="text-xs text-[#656d76] dark:text-[#848484]">{tr('schedules.whenA')}</span>
                             <select
                                 className={selectClass}
                                 value={d.event}
-                                aria-label="Event"
+                                aria-label={tr('schedules.event')}
                                 data-testid={`repo-event-kind-${i}`}
                                 onChange={e => {
                                     const event = e.target.value as RepoEventKind;
@@ -124,10 +125,10 @@ export function RepoEventTriggerEditor({ triggers, onSave, onCancel }: RepoEvent
                                 onClick={() => setDrafts(prev => prev.filter((_, j) => j !== i))}
                                 data-testid={`repo-event-remove-${i}`}
                             >
-                                Remove
+                                {tr('common.remove')}
                             </button>
                         </div>
-                        <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs" role="group" aria-label="Actions">
+                        <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs" role="group" aria-label={tr('schedules.actions')}>
                             {REPO_EVENT_ACTIONS[d.event].map(action => (
                                 <label key={action} className="inline-flex items-center gap-1 text-[#1f2328] dark:text-[#cccccc]">
                                     <input
@@ -144,15 +145,15 @@ export function RepoEventTriggerEditor({ triggers, onSave, onCancel }: RepoEvent
                                     {action.replace(/_/g, ' ')}
                                 </label>
                             ))}
-                            <span className="text-[#656d76] dark:text-[#848484]">{d.actions.length ? '' : '(none checked = any change)'}</span>
+                            <span className="text-[#656d76] dark:text-[#848484]">{d.actions.length ? '' : tr('schedules.noneCheckedAnyChange')}</span>
                         </div>
                         {d.filters.map((f, k) => (
                             <div key={k} className="flex items-center gap-1.5" data-testid={`repo-event-filter-${i}-${k}`}>
-                                <span className="text-xs text-[#656d76] dark:text-[#848484]">{k === 0 ? 'where' : 'and'}</span>
+                                <span className="text-xs text-[#656d76] dark:text-[#848484]">{k === 0 ? tr('schedules.where') : tr('schedules.and')}</span>
                                 <select
                                     className={selectClass}
                                     value={f.field}
-                                    aria-label="Filter field"
+                                    aria-label={tr('schedules.filterField')}
                                     onChange={e => update(i, cur => ({
                                         ...cur,
                                         filters: cur.filters.map((g, m) => (m === k ? { ...g, field: e.target.value as RepoEventFilterField } : g)),
@@ -163,7 +164,7 @@ export function RepoEventTriggerEditor({ triggers, onSave, onCancel }: RepoEvent
                                 <select
                                     className={selectClass}
                                     value={f.op}
-                                    aria-label="Filter operator"
+                                    aria-label={tr('schedules.filterOperator')}
                                     onChange={e => update(i, cur => ({
                                         ...cur,
                                         filters: cur.filters.map((g, m) => (m === k ? { ...g, op: e.target.value as RepoEventFilterOp } : g)),
@@ -174,8 +175,8 @@ export function RepoEventTriggerEditor({ triggers, onSave, onCancel }: RepoEvent
                                 <input
                                     className={`${selectClass} flex-1 min-w-0`}
                                     value={f.value}
-                                    aria-label="Filter value"
-                                    placeholder={LIST_OPS.includes(f.op) ? 'a, b, c' : 'value'}
+                                    aria-label={tr('schedules.filterValue')}
+                                    placeholder={LIST_OPS.includes(f.op) ? 'a, b, c' : tr('schedules.value')}
                                     data-testid={`repo-event-filter-value-${i}-${k}`}
                                     onChange={e => update(i, cur => ({
                                         ...cur,
@@ -185,7 +186,7 @@ export function RepoEventTriggerEditor({ triggers, onSave, onCancel }: RepoEvent
                                 <button
                                     type="button"
                                     className="text-xs text-[#656d76] hover:text-[#cf222e]"
-                                    aria-label="Remove filter"
+                                    aria-label={tr('schedules.removeFilter')}
                                     onClick={() => update(i, cur => ({ ...cur, filters: cur.filters.filter((_, m) => m !== k) }))}
                                 >
                                     ×
@@ -202,7 +203,7 @@ export function RepoEventTriggerEditor({ triggers, onSave, onCancel }: RepoEvent
                                     filters: [...cur.filters, { field: REPO_EVENT_FILTER_FIELDS[cur.event][0], op: 'equals', value: '' }],
                                 }))}
                             >
-                                + Filter
+                                {tr('schedules.filter')}
                             </button>
                         )}
                     </div>
@@ -215,15 +216,15 @@ export function RepoEventTriggerEditor({ triggers, onSave, onCancel }: RepoEvent
                     onClick={() => setDrafts(prev => [...prev, newTrigger()])}
                     data-testid="repo-event-add"
                 >
-                    + Event
+                    {tr('schedules.event2')}
                 </button>
             )}
             {error && <div className="text-xs text-[#cf222e]" role="alert" data-testid="repo-event-error">{error}</div>}
             <div className="flex items-center gap-2">
                 <Button size="sm" variant="primary" disabled={saving} onClick={save} data-testid="repo-event-save">
-                    {saving ? 'Saving…' : 'Save'}
+                    {saving ? tr('common.saving') : tr('common.save')}
                 </Button>
-                <Button size="sm" variant="secondary" onClick={onCancel}>Cancel</Button>
+                <Button size="sm" variant="secondary" onClick={onCancel}>{tr('common.cancel')}</Button>
             </div>
         </div>
     );

@@ -1,5 +1,7 @@
 import { Dialog } from '../../../ui/Dialog';
 import { Button } from '../../../ui/Button';
+import { tr } from '../../../../i18n';
+import { Tr } from '../../../../i18n/Tr';
 
 export interface RewindConfirmDialogProps {
     /** Whether the dialog is shown (i.e. a rewind target turn is selected). */
@@ -22,26 +24,23 @@ export function RewindConfirmDialog({ open, pending = false, onConfirm, onCancel
             id="rewind-confirm-dialog"
             open={open}
             onClose={pending ? () => {} : onCancel}
-            title="Rewind conversation?"
+            title={tr('chat.rewindConversation')}
             disableClose={pending}
             footer={
                 <>
                     <Button variant="secondary" id="rewind-cancel-btn" onClick={onCancel} disabled={pending}>
-                        Cancel
+                        {tr('common.cancel')}
                     </Button>
                     <Button variant="danger" id="rewind-confirm-btn" onClick={onConfirm} disabled={pending}>
-                        {pending ? 'Rewinding…' : 'Rewind'}
+                        {pending ? tr('chat.rewinding') : tr('chat.rewind')}
                     </Button>
                 </>
             }
         >
             <div className="space-y-2">
-                <p>
-                    This permanently discards this message and <strong>everything after it</strong> from the
-                    conversation, then restores the message into the composer so you can edit and resend.
-                </p>
+                <p><Tr k="chat.thisPermanentlyDiscardsThisMessageAnd" tags={{ b: <strong /> }} /></p>
                 <p className="text-[#848484]">
-                    Chat history only — your workspace files, git state, and code edits are not reverted.
+                    {tr('chat.chatHistoryOnlyYourWorkspaceFiles')}
                 </p>
             </div>
         </Dialog>

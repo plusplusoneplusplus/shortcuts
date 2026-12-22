@@ -11,7 +11,7 @@ import {
     claimsToolchain,
     npmEntryPoint,
     resolveToolchainRuntime,
-} from '../../../src/server/language-servers/toolchain-adapter';
+} from '@plusplusoneplusplus/coc-native';
 
 const nothingOnPath = () => undefined;
 

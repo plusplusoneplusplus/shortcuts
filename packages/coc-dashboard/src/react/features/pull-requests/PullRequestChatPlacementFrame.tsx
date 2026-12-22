@@ -1,6 +1,7 @@
 import { ReviewChatPlacementFrame } from '../git/reviewChat/ReviewChatPlacementFrame';
 import { PullRequestChatPanel } from './PullRequestChatPanel';
 import type { ReviewChatPresentation } from '../git/commits/commitChatPlacement';
+import { tr } from '../../../i18n';
 
 export interface PullRequestChatPlacementFrameProps {
     workspaceId: string;
@@ -37,7 +38,7 @@ export function PullRequestChatPlacementFrame({
 
     return (
         <ReviewChatPlacementFrame
-            title="PR Chat"
+            title={tr('pullRequests.prChat2')}
             identifier={prLabel}
             presentation={presentation}
             onClose={onClose}

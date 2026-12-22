@@ -27,6 +27,7 @@ import type { ThreadItem } from './ThreadList';
 import { isLocalSandboxChat, remoteChatNote } from './RemoteProjectChats';
 import { chatHash, chatTitle, isThreadResolved, remoteChatHash, summaryStageInput, threadState, timeAgo, type ProcessSummaryLike, type ShellProject, type ThreadState } from './projectsModel';
 import { startLiveRead } from '../../api/liveRead';
+import { locale, tr } from '../../../i18n';
 
 export const INBOX_REFRESH_MS = 10000;
 /** Safety re-read while this server signals chat and sandbox changes. */
@@ -97,7 +98,7 @@ export function inboxAttentionCount(items: readonly InboxItem[]): number {
 
 /** Where a sandbox thread runs, as its Inbox row's second line says it. */
 export function sandboxWhere(link: SandboxThread): string {
-    return remoteChatNote(link) ?? `Sandbox on ${isLocalSandboxChat(link) ? 'this computer' : link.serverLabel || link.serverId}`;
+    return remoteChatNote(link) ?? tr('projects.sandboxOnServer', { value: isLocalSandboxChat(link) ? tr('projects.thisComputer') : link.serverLabel || link.serverId });
 }
 
 /** Inbox rows: needs-you first, then failed (last day), working, queued; newest activity first within each. */
@@ -314,19 +315,19 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
         <div className="h-full overflow-y-auto" data-testid="projects-inbox-view">
             <div className="mx-auto flex max-w-[860px] flex-col gap-3 px-4 py-4 md:px-7 md:py-6">
                 <div>
-                    <h1 className="m-0 max-md:sr-only text-[22px] font-bold">Inbox</h1>
-                    <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">Threads that need you, failed in the last day, are working now, or finished with commits not pushed, across every project on this computer, wherever its sandboxes run.</p>
+                    <h1 className="m-0 max-md:sr-only text-[22px] font-bold">{tr('projects.inbox')}</h1>
+                    <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">{tr('projects.threadsThatNeedYouFailedIn')}</p>
                 </div>
                 <UnreadableServers servers={split.failed} offline={split.offline} />
-                {resolveError && <div role="alert">Could not resolve the thread.</div>}
+                {resolveError && <div role="alert">{tr('projects.couldNotResolveTheThread')}</div>}
                 {visible.length === 0 && read?.status === 'failed' && (
                     <div role="alert" data-testid="projects-inbox-error" className="flex items-center gap-2 text-[13px] text-[#616161]">
-                        <span>Could not load your threads.</span>
-                        <button type="button" onClick={read.retry} className="rounded border border-[#c8c8c8] px-2 py-0.5 text-[12px] hover:bg-[#f0f0f0] dark:border-[#3c3c3c] dark:hover:bg-[#2a2a2a]">Try again</button>
+                        <span>{tr('projects.couldNotLoadYourThreads')}</span>
+                        <button type="button" onClick={read.retry} className="rounded border border-[#c8c8c8] px-2 py-0.5 text-[12px] hover:bg-[#f0f0f0] dark:border-[#3c3c3c] dark:hover:bg-[#2a2a2a]">{tr('projects.tryAgain')}</button>
                     </div>
                 )}
-                {visible.length === 0 && read?.status === 'loading' && <div role="status" className="text-[13px] text-[#616161]">Loading…</div>}
-                {visible.length === 0 && (!read || read.status === 'ready') && <div className="text-[13px] text-[#616161]">Nothing needs you right now.</div>}
+                {visible.length === 0 && read?.status === 'loading' && <div role="status" className="text-[13px] text-[#616161]">{tr('common.loading')}</div>}
+                {visible.length === 0 && (!read || read.status === 'ready') && <div className="text-[13px] text-[#616161]">{tr('projects.nothingNeedsYouRightNow')}</div>}
                 {visible.map((item, index) => {
                     const { summary, sandbox: thread, state } = item;
                     const workspaceId = summary?.workspaceId ?? '';
@@ -336,12 +337,12 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
                     const href = thread
                         ? remoteChatHash(thread.project.selectionId, thread.linkId, thread.processId)
                         : chatHash(workspaceId, summary!.id);
-                    const owner = thread ? thread.project.name : names.get(workspaceId) ?? (loose ? 'Sandbox' : workspaceId);
+                    const owner = thread ? thread.project.name : names.get(workspaceId) ?? (loose ? tr('projects.sandbox') : workspaceId);
                     const ago = timeAgo(item.activityAt);
                     const prs = (item.pullRequests ?? []).map(pr => ({ key: pr.url, ref: { url: pr.url, name: pr.name, state: pr.state } }));
                     return (
                         <Fragment key={item.key}>
-                        {item.notPushed && !visible[index - 1]?.notPushed && <h2 data-testid="projects-inbox-not-pushed" className="m-0 mt-1 text-[13px] font-semibold text-[#616161] dark:text-[#a0a0a0]">Not pushed yet</h2>}
+                        {item.notPushed && !visible[index - 1]?.notPushed && <h2 data-testid="projects-inbox-not-pushed" className="m-0 mt-1 text-[13px] font-semibold text-[#616161] dark:text-[#a0a0a0]">{tr('projects.notPushedYet')}</h2>}
                         <div data-testid="projects-inbox-row"
                             className="group relative rounded-xl border border-[#e0e0e0] text-[13px] text-[#1e1e1e] hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]">
                             <a href={href} data-testid="projects-inbox-item"
@@ -359,7 +360,7 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
                                     <span className="flex min-w-0 items-baseline gap-2">
                                         <span className="min-w-0 flex-1 truncate font-semibold">{item.title}</span>
                                         {ago && (
-                                            <span data-testid="projects-inbox-time" title={item.activityAt ? new Date(item.activityAt).toLocaleString() : undefined}
+                                            <span data-testid="projects-inbox-time" title={item.activityAt ? new Date(item.activityAt).toLocaleString(locale) : undefined}
                                                 className={`flex-none text-[11px] text-[#8a8a8a] ${lost ? '[@media(hover:hover)_and_(pointer:fine)]:invisible' : '[@media(hover:hover)_and_(pointer:fine)]:group-hover:invisible [@media(hover:hover)_and_(pointer:fine)]:group-focus-within:invisible'}`}>{ago}</span>
                                         )}
                                     </span>
@@ -368,7 +369,7 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
                                         <span data-testid="projects-inbox-owner">{owner}</span>
                                         {thread && <span data-testid="projects-inbox-where" className="text-[#8a8a8a] dark:text-[#858585]"> · {thread.where}</span>}
                                     </span>
-                                    {lost && <span className="text-[12px] text-[#a1260d] dark:text-[#f48771]" data-testid="projects-inbox-untraceable">This sandbox's project can't be found, so the thread can't be opened. Resolve it to clear it.</span>}
+                                    {lost && <span className="text-[12px] text-[#a1260d] dark:text-[#f48771]" data-testid="projects-inbox-untraceable">{tr('projects.thisSandboxsProjectCantBeFound')}</span>}
                                 </span>
                             </a>
                             {item.fixLink && (
@@ -383,9 +384,9 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
                                 </div>
                             )}
                             <button type="button" onClick={() => resolve(item)} data-testid="projects-inbox-resolve"
-                                aria-label={`Resolve ${item.title}`}
+                                aria-label={tr('projects.resolveTitle', { title: item.title })}
                                 className={`absolute right-2.5 top-2 rounded-md border border-[#e0e0e0] bg-white px-2 py-0.5 text-[12px] text-[#1e1e1e] hover:border-[#a0a0a0] focus:pointer-events-auto focus:opacity-100 dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc] [@media(hover:none)]:static [@media(hover:none)]:mb-2 [@media(hover:none)]:ml-auto [@media(hover:none)]:mr-2.5 [@media(hover:none)]:block [@media(hover:none)]:min-h-9 [@media(pointer:coarse)]:static [@media(pointer:coarse)]:mb-2 [@media(pointer:coarse)]:ml-auto [@media(pointer:coarse)]:mr-2.5 [@media(pointer:coarse)]:block [@media(pointer:coarse)]:min-h-9 ${lost ? 'opacity-100' : '[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100'}`}>
-                                Resolve
+                                {tr('projects.resolve')}
                             </button>
                         </div>
                         </Fragment>

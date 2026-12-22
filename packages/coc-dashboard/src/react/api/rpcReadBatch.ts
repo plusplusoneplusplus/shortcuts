@@ -296,6 +296,8 @@ export function batchRpcReads(base?: FetchFn): FetchFn {
             && (new Headers(init?.headers).get('content-type') ?? '').startsWith('application/json');
         if (!match || !isUnaryJsonPost) {return fetchImpl(input, init);}
         const [, rpcBase, method] = match;
+        // A remote health probe can take seconds and must not hold up other reads on buffered connections.
+        if (method === 'coc.v1.ServerService/GetRemoteServer') {return fetchImpl(input, init);}
         if (method === 'coc.v1.ServerService/GetServer') {
             probed.add(rpcBase);
             const answer = fetchImpl(input, init);

@@ -15,6 +15,7 @@
  */
 
 import { errorMessage } from '../../../utils/errorMessage';
+import { tr } from '../../../../i18n';
 
 /** A serialized SVG element, or anything with `outerHTML` (a real SVGSVGElement satisfies this). */
 type SvgElementLike = { outerHTML?: string | null } | string | null | undefined;
@@ -114,7 +115,7 @@ export async function excalidrawToInlineSvg(
     if (scene.elements.length === 0) {
         return {
             svg: EXCALIDRAW_PLACEHOLDER,
-            warnings: ['Excalidraw scene is empty or invalid — nothing to render.'],
+            warnings: [tr('canvas.excalidrawSceneIsEmptyOrInvalid')],
         };
     }
 
@@ -136,7 +137,7 @@ export async function excalidrawToInlineSvg(
         if (!svg || !svg.trim()) {
             return {
                 svg: EXCALIDRAW_PLACEHOLDER,
-                warnings: ['Excalidraw scene rendered no SVG — kept as placeholder.'],
+                warnings: [tr('canvas.excalidrawSceneRenderedNoSvgKept')],
             };
         }
         return { svg, warnings: [] };
@@ -144,7 +145,7 @@ export async function excalidrawToInlineSvg(
         return {
             svg: EXCALIDRAW_PLACEHOLDER,
             warnings: [
-                `Failed to render excalidraw scene (${errorMessage(err)}) — kept as placeholder.`,
+                tr('canvas.failedToRenderExcalidrawSceneErr', { err: errorMessage(err) }),
             ],
         };
     }

@@ -8,6 +8,7 @@
 
 import { useEffect, useState } from 'react';
 import { cn } from '../../ui';
+import { tr } from '../../../i18n';
 
 export const SIDEBAR_COLLAPSED_KEY = 'coc-projects-shell-sidebar-collapsed';
 
@@ -77,16 +78,16 @@ export function TitleBarNav({ collapsed, onToggleSidebar, className }: {
     return (
         <div className={cn('flex flex-none items-center gap-0.5', className)} data-testid="projects-titlebar-nav">
             <button type="button" className={BUTTON} onClick={onToggleSidebar} data-testid="projects-sidebar-toggle"
-                aria-label={collapsed ? 'Show sidebar' : 'Hide sidebar'} aria-expanded={!collapsed}
-                title={collapsed ? 'Show sidebar' : 'Hide sidebar'}>
+                aria-label={collapsed ? tr('projects.showSidebar') : tr('projects.hideSidebar')} aria-expanded={!collapsed}
+                title={collapsed ? tr('projects.showSidebar') : tr('projects.hideSidebar')}>
                 <Glyph name="sidebar" />
             </button>
             <button type="button" className={BUTTON} onClick={() => window.history.back()} disabled={!canGoBack}
-                data-testid="projects-nav-back" aria-label="Back" title="Back">
+                data-testid="projects-nav-back" aria-label={tr('common.back')} title={tr('common.back')}>
                 <Glyph name="back" />
             </button>
             <button type="button" className={BUTTON} onClick={() => window.history.forward()} disabled={!canGoForward}
-                data-testid="projects-nav-forward" aria-label="Forward" title="Forward">
+                data-testid="projects-nav-forward" aria-label={tr('projects.forward')} title={tr('projects.forward')}>
                 <Glyph name="forward" />
             </button>
         </div>

@@ -22,11 +22,12 @@ import { explorerApi } from '../../repo-detail/explorer/explorerApi';
 import { locateWorkingTreeDefinition } from './workingTreeDefinitionTarget';
 import { ToastContext } from '../../../contexts/ToastContext';
 import { readWorkingTree, readWorkingTreeFileSides } from '../gitModels';
+import { tr } from '../../../../i18n';
 
 type Stage = WorkingTreeChange['stage'];
-const STAGE_LABEL: Record<Stage, string> = { staged: 'Staged', unstaged: 'Unstaged', untracked: 'Untracked' };
+const STAGE_LABEL: Record<Stage, string> = { staged: tr('git.staged'), unstaged: tr('git.unstaged'), untracked: tr('git.untracked') };
 const DEFINITION_BACK_LIMIT = 50;
-const DEFINITION_BACK_UNAVAILABLE = 'That spot is no longer in the working changes.';
+const DEFINITION_BACK_UNAVAILABLE = tr('git.thatSpotIsNoLongerIn');
 
 /** Where a Go to Definition jump started: the entry and its exact side, cursor and scroll. */
 interface DefinitionOrigin { key: string; label: string; position: DiffEditorPosition }
@@ -54,7 +55,7 @@ export function WorkingTreeAllFilesDiff(props: WorkingTreeAllFilesDiffProps) {
     const endpoint = useCloneBaseUrl(routingTarget);
     const client = useCocClient(routingTarget);
     if (resolveCloneRoute(routingTarget).kind === 'unresolved-remote') {
-        return <div role="alert" className="git-review-empty">Git review owner is unavailable</div>;
+        return <div role="alert" className="git-review-empty">{tr('git.gitReviewOwnerIsUnavailable')}</div>;
     }
     return <WorkspaceOwnerContext.Provider value={{ workspaceId: props.workspaceId, selectionId: owner, baseUrl: endpoint, client, rootPath: props.repoRoot }}>
         <WorkingChangesReview key={JSON.stringify([owner, endpoint, props.workspaceId])} {...props} />
@@ -95,7 +96,7 @@ function WorkingChangesReview(props: WorkingTreeAllFilesDiffProps) {
         const strict = refreshKey !== mountRefreshKey || attempt > 0;
         readWorkingTree(client, workspaceId, strict ? { refresh: true } : {})
             .then(data => { if (!cancelled) { setChanges(data.changes ?? []); setLoaded(true); } })
-            .catch(err => { if (!cancelled) setError(err.message || 'Failed to load changes'); });
+            .catch(err => { if (!cancelled) setError(err.message || tr('git.failedToLoadChanges')); });
         return () => { cancelled = true; };
     }, [client, workspaceId, refreshKey, attempt]);
 
@@ -197,9 +198,9 @@ function WorkingChangesReview(props: WorkingTreeAllFilesDiffProps) {
                 if (change) setContentSearchTarget({ ...match, filePath: change.filePath });
             } } : undefined}
             loading={!loaded && !error} error={!loaded ? error : undefined} onRetry={retry}
-            header={{ identity: <ReviewViewIdentity title="Uncommitted changes" viewId="working-changes" picker={props.switcher} />,
+            header={{ identity: <ReviewViewIdentity title={tr('git.uncommittedChanges')} viewId="working-changes" picker={props.switcher} />,
                 below: loaded && error
-                ? <div role="alert">{error} <button type="button" onClick={retry}>Retry</button></div> : undefined }}
+                ? <div role="alert">{error} <button type="button" onClick={retry}>{tr('common.retry')}</button></div> : undefined }}
             rowDrag={file => {
                 const change = byKey.get(reviewFileKey(file));
                 // A retained dirty editor may outlive its entry in the refreshed status.
@@ -217,17 +218,17 @@ function WorkingChangesReview(props: WorkingTreeAllFilesDiffProps) {
                     // The same context and owner route WorkingTreeFileDiff uses for this file's comments.
                     workspaceId, routingTarget: attachmentDestinationId === undefined ? undefined : ownerRoute,
                     context: workingTreeCommentContext(workspaceId, change.filePath, change.stage),
-                    unavailableReason: 'Untracked files have no comments',
+                    unavailableReason: tr('git.untrackedFilesHaveNoComments'),
                     displayPath: file.path,
                 }), copyPath.menuItem(repoRelative(change.filePath, change.repositoryRoot)),
                 // A retained dirty editor may outlive its entry; only rows in the current status can be reverted.
                 ...(changes.some(current => changeKey(current) === changeKey(change)) ? [
                     { label: '', separator: true, onClick: () => {} },
                     revert.menuItem(change, changes, dirty && selected?.filePath === change.filePath
-                        ? 'Save or discard your unsaved edits first.' : undefined),
+                        ? tr('git.saveOrDiscardYourUnsavedEdits') : undefined),
                 ] : [])] : [];
             }}
-            renderEmpty={<div className="git-review-empty" data-testid="working-tree-all-files-empty">{files.length ? 'No matching files.' : 'No working-tree changes'}</div>}
+            renderEmpty={<div className="git-review-empty" data-testid="working-tree-all-files-empty">{files.length ? tr('git.noMatchingFiles') : tr('git.noWorkingTreeChanges')}</div>}
             renderFile={({ file, paths, select, target }) => {
                 const change = byKey.get(reviewFileKey(file))!;
                 // An untracked folder (git lists it as `dir/`, often a nested repository)
@@ -235,7 +236,7 @@ function WorkingChangesReview(props: WorkingTreeAllFilesDiffProps) {
                 if (change.filePath.endsWith('/')) {
                     return (
                         <div className="git-review-empty" data-testid="working-tree-untracked-folder">
-                            {`${repoRelative(change.filePath, change.repositoryRoot || props.repoRoot || '')} is a folder, so there is no file diff to show. It may be a nested repository.`}
+                            {tr('git.filePathIsAFolderSoThere', { filePath: repoRelative(change.filePath, change.repositoryRoot || props.repoRoot || '') })}
                         </div>
                     );
                 }

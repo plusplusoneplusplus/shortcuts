@@ -14,6 +14,8 @@ import { useEffect, useState } from 'react';
 import { Dialog } from '../../../../ui/Dialog';
 import { PdfPopupDialog, type PdfPopupTarget } from './PdfPopupDialog';
 import type { PaperLinkInfo } from './paperLink';
+import { tr } from '../../../../../i18n';
+import { Tr } from '../../../../../i18n/Tr';
 
 export interface PaperPopupDialogProps {
     /** The paper to show maximized, or `null` to keep the dialog closed. */
@@ -77,16 +79,10 @@ export function PaperPopupDialog({
             className="max-w-[96vw] h-[90vh]"
         >
             {status === 'error' ? (
-                <div className="paper-embed-popup-error" data-testid="paper-popup-error">
-                    Couldn’t load this paper.{' '}
-                    <a href={paper.href} target="_blank" rel="noopener noreferrer">
-                        Open it in a new tab
-                    </a>
-                    .
-                </div>
+                <div className="paper-embed-popup-error" data-testid="paper-popup-error"><Tr k="notes.couldntLoadThisPaperOpenIt" tags={{ link: <a href={paper.href} target="_blank" rel="noopener noreferrer" /> }} /></div>
             ) : (
                 <div className="paper-embed-popup-loading" data-testid="paper-popup-loading">
-                    Loading paper…
+                    {tr('notes.loadingPaper')}
                 </div>
             )}
         </Dialog>

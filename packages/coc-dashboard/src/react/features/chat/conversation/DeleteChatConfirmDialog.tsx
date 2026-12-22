@@ -1,5 +1,6 @@
 import { Dialog } from '../../../ui/Dialog';
 import { Button } from '../../../ui/Button';
+import { tr } from '../../../../i18n';
 
 export interface DeleteChatConfirmDialogProps {
     open: boolean;
@@ -20,30 +21,30 @@ export function DeleteChatConfirmDialog({ open, pending = false, error, onConfir
             id="delete-chat-confirm-dialog"
             open={open}
             onClose={pending ? () => {} : onCancel}
-            title="Delete chat?"
+            title={tr('chat.deleteChat2')}
             disableClose={pending}
             footer={
                 <>
                     <Button variant="secondary" id="delete-chat-cancel-btn" onClick={onCancel} disabled={pending}>
-                        Cancel
+                        {tr('common.cancel')}
                     </Button>
                     {onArchiveInstead && (
                         <Button variant="secondary" id="delete-chat-archive-btn" onClick={onArchiveInstead} disabled={pending}>
-                            Archive instead
+                            {tr('chat.archiveInstead')}
                         </Button>
                     )}
                     <Button variant="danger" id="delete-chat-confirm-btn" onClick={onConfirm} disabled={pending}>
-                        {pending ? 'Deleting…' : 'Delete'}
+                        {pending ? tr('common.deleting') : tr('common.delete')}
                     </Button>
                 </>
             }
         >
             <div className="space-y-2" data-testid="delete-chat-confirm-body">
                 <p>
-                    This permanently deletes the chat and its history, and any chats it started. You can't undo this.
+                    {tr('chat.thisPermanentlyDeletesTheChatAnd')}
                 </p>
                 <p className="text-[#848484]">
-                    Files, branches, commits and pull requests are not touched.
+                    {tr('chat.filesBranchesCommitsAndPullRequests')}
                 </p>
                 {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
             </div>

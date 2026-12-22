@@ -83,6 +83,7 @@ export function getRepoGroupHeaderConfig(
 }
 
 import { repoGroupDockTargets } from './repoGroupDockTargets';
+import { tr } from '../../i18n';
 export { REPO_GROUP_ROOT_TARGET_LABEL, repoGroupDockTargets } from './repoGroupDockTargets';
 
 export interface RepoGroupViewProps {
@@ -148,7 +149,7 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
     const chatServerKey = parseRemoteCloneKey(selectionId)?.serverId ?? LOCAL_CHAT_FEED_SERVER_KEY;
     const chatServerLabel = typeof remoteMarker?.serverLabel === 'string' && remoteMarker.serverLabel
         ? remoteMarker.serverLabel
-        : 'This server';
+        : tr('repos.thisServer');
     const [chatFilters, setChatFilters] = useRepoGroupChatFilters(selectionId);
     const chatFeed = useRepoGroupChatFeed({
         groupId: workspaceId,
@@ -181,7 +182,7 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
         try {
             const results = await Promise.allSettled([chatFeed.refresh(), refreshSidebarGit()]);
             const errors = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected');
-            if (errors.length) toast?.addToast(`Could not refresh sidebar: ${errors.map(result => result.reason instanceof Error ? result.reason.message : String(result.reason)).join('; ')}`, 'error');
+            if (errors.length) toast?.addToast(tr('repos.couldNotRefreshSidebarValue', { value: errors.map(result => result.reason instanceof Error ? result.reason.message : String(result.reason)).join('; ') }), 'error');
         } finally {
             unavailableRefreshFlight.current = false;
             setUnavailableRefreshing(false);
@@ -240,7 +241,7 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
         <RailUnreadChats scopeKey={`${selectionId}:${groupBaseUrl ?? ''}:${JSON.stringify(chatFilters)}:${chatFeed.model?.membershipKey ?? ''}:${groupOwnerAvailable}`} scopeLabel={chatServerLabel}
             onMarkAllRead={async signal => {
                 try {
-                    if (!chatFeed.model) throw new Error('The unread list is unavailable. Try again.');
+                    if (!chatFeed.model) throw new Error(tr('repos.theUnreadListIsUnavailableTry'));
                     await markGroupUnreadRead({ groupId: workspaceId, baseUrl: groupBaseUrl, serverKey: chatServerKey,
                         membershipKey: chatFeed.model.membershipKey, signal });
                 } finally {
@@ -249,7 +250,7 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
             }}
             markAllReadDisabledReason={!groupOwnerAvailable || !chatFeed.model || chatFeed.status === 'error'
                 || chatFeed.model.counts.partial || chatFeed.model.counts.unread === undefined || chatFeed.model.sources.some(source => !source.available || source.stale)
-                ? 'Some repositories are unavailable. Try again when the full list is available.' : undefined}
+                ? tr('repos.someRepositoriesAreUnavailableTryAgain') : undefined}
             count={chatFeed.model?.counts.unread}
             partial={chatFeed.model?.counts.unread === undefined || chatFeed.model?.counts.partial || chatFeed.model?.hasMore || chatFeed.status === 'error'}
             rows={(chatFeed.model?.history ?? []).filter(isUnseenGroupChat).map(row => ({
@@ -362,7 +363,7 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
                     <div className="h-full min-w-0 overflow-hidden">
                             <SplitWorkspacePanel
                                 workspaceId={workspaceId}
-                                mobileChatBackLabel={aggregatedChats ? 'Back to project chats' : undefined}
+                                mobileChatBackLabel={aggregatedChats ? tr('repos.backToProjectChats') : undefined}
                                 onMobileChatBack={aggregatedChats ? memberChat.backToGroupChats : undefined}
                                 footer={isMobile ? undefined : <StatusActions variant="sidebar" />}
                                 onNewChat={handleSplitNewChat}
@@ -374,7 +375,7 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
                                 queuedCount={aggregatedChats && chatFeed.model ? chatFeed.model.counts.queued : queueQueuedCount}
                                 jobPreview={{
                                     ...queueJobs,
-                                    scopeLabel: `${resolveRepoGroupDisplayName(selectionId, state.workspaces, remoteGroups)} / Project queue`,
+                                    scopeLabel: `${resolveRepoGroupDisplayName(selectionId, state.workspaces, remoteGroups)} / ${tr('repos.projectQueueScope')}`,
                                     routeId: selectionId,
                                     scopeKey: `${selectionId}:${workspaceReadSource(queueClient)}:chats`,
                                 }}
@@ -386,7 +387,7 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
                                         client={queueClient}
                                         members={members}
                                         status={railGitStatus}
-                                        scopeLabel={`${resolveRepoGroupDisplayName(selectionId, state.workspaces, remoteGroups)} / Project`}
+                                        scopeLabel={`${resolveRepoGroupDisplayName(selectionId, state.workspaces, remoteGroups)} / ${tr('repos.projectScope')}`}
                                     />
                                 ) : undefined}
                                 chatHeaderExtra={
@@ -397,7 +398,7 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
                                         onClick={handleSplitNewChat}
                                         data-testid="repo-group-split-new-chat"
                                     >
-                                        + New Chat
+                                        {tr('repos.newChat')}
                                     </button>
                                 }
                                 chatList={
@@ -413,7 +414,7 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
                                         layout="split-workspace"
                                         detailContainer={splitDetailNode}
                                         railShortcutContainer={splitRailShortcutNode}
-                                        railScopeLabel={`${resolveRepoGroupDisplayName(selectionId, state.workspaces, remoteGroups)} / Project`}
+                                        railScopeLabel={`${resolveRepoGroupDisplayName(selectionId, state.workspaces, remoteGroups)} / ${tr('repos.projectScope')}`}
                                         detailActive={true}
                                         onActivateDetail={() => setSplitLastClicked('chat')}
                                         renderList={aggregatedChats ? renderAggregatedList : undefined}
@@ -435,7 +436,7 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
                                                 onBack={memberChat.backToGroupChats}
                                             />
                                         ) : aggregatedChats && !groupOwnerAvailable
-                                            ? <div role="status">The owning server is unavailable.</div> : undefined}
+                                            ? <div role="status">{tr('repos.theOwningServerIsUnavailable')}</div> : undefined}
                                     />
                                     </WorkspaceOwnerContext.Provider>
                                 }
@@ -461,13 +462,11 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
                                         data-testid="split-workspace-git-header-toolbar"
                                     />
                                 }
-                                detail={
-                                    <div
+                                detail={<div
                                         ref={setSplitDetailNode}
                                         className="flex flex-col flex-1 min-h-0 min-w-0 h-full w-full overflow-hidden"
                                         data-testid="split-workspace-detail-host"
-                                    />
-                                }
+                                    />}
                             />
                     </div>
                 </div>

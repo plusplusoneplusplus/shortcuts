@@ -5,6 +5,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { ProjectSectionError } from './projectsModel';
+import { tr } from '../../../i18n';
 
 export function RemoteSectionError({ error, onRetry, className }: {
     error: ProjectSectionError;
@@ -26,7 +27,7 @@ export function RemoteSectionError({ error, onRetry, className }: {
             {onRetry && (
                 <button type="button" onClick={() => { void retry(); }} disabled={retrying} data-testid="projects-section-retry"
                     className="shrink-0 rounded px-1.5 text-[#5b4bdb] hover:underline disabled:opacity-60 dark:text-[#8577f5]">
-                    {retrying ? 'Retrying…' : 'Retry'}
+                    {retrying ? tr('projects.retrying') : tr('common.retry')}
                 </button>
             )}
         </div>

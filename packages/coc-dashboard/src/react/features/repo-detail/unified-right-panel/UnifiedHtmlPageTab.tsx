@@ -8,6 +8,7 @@ import { NativeViewNavButtons, NativeViewTab, nativeViewAddressField, nativeView
 import { desktopBrowserBridge } from '../../../shared/file-path/browser-bridge';
 import { prepareBrowserWebview, useBrowserWebviewError } from './browserWebviewLayerStore';
 import { BrowserSiteInfoButton } from './BrowserSiteInfo';
+import { tr } from '../../../../i18n';
 
 export interface UnifiedHtmlPageTabProps {
     tabId: string;
@@ -53,7 +54,7 @@ export function UnifiedHtmlPageTab({
             if (browser) attach?.(result.ok ? { ...result, engine: 'electron' } : result, browser);
             if (disposed) return;
             if (!result.ok) {
-                setLoadState({ pageId, status: 'failed', error: `Could not open page: ${result.reason}` });
+                setLoadState({ pageId, status: 'failed', error: tr('repoDetail.couldNotOpenPageReason', { reason: result.reason }) });
             } else {
                 setEmbed(result.embed);
                 setOpened(true);
@@ -61,7 +62,7 @@ export function UnifiedHtmlPageTab({
         }).catch(error => {
             if (disposed) return;
             console.error('Could not open HTML page:', error);
-            setLoadState({ pageId, status: 'failed', error: 'Could not open this page.' });
+            setLoadState({ pageId, status: 'failed', error: tr('repoDetail.couldNotOpenThisPage') });
         });
         return () => {
             disposed = true;
@@ -92,7 +93,7 @@ export function UnifiedHtmlPageTab({
             />
             <div className={`flex items-center pl-0.5 ${nativeViewAddressField}`} data-testid="html-page-path-pill">
                 <BrowserSiteInfoButton
-                    source={bridge ? { kind: 'local-file', path: filePath } : { kind: 'unavailable', message: 'Local previews run in the CoC desktop app.' }}
+                    source={bridge ? { kind: 'local-file', path: filePath } : { kind: 'unavailable', message: tr('repoDetail.localPreviewsRunInTheCoC') }}
                     scopeKey={JSON.stringify([pageId, filePath])}
                     enabled={active && visible}
                 />
@@ -104,8 +105,8 @@ export function UnifiedHtmlPageTab({
                     {filePath}
                 </span>
             </div>
-            <button className={toolbarButton} type="button" onClick={viewSource}>View source</button>
-            <button className={toolbarButton} type="button" onClick={() => bridge?.openExternal(pageId)}>Open in system browser</button>
+            <button className={toolbarButton} type="button" onClick={viewSource}>{tr('repoDetail.viewSource')}</button>
+            <button className={toolbarButton} type="button" onClick={() => bridge?.openExternal(pageId)}>{tr('repoDetail.openInSystemBrowser')}</button>
         </div>
     );
 
@@ -121,8 +122,8 @@ export function UnifiedHtmlPageTab({
         >
             {failed && (
                 <div role="alert" className="p-4 text-sm">
-                    <p>Could not load page: {attachError ?? loadState?.error ?? 'Unknown error'}</p>
-                    <button className={toolbarButton} type="button" onClick={viewSource}>View source</button>
+                    <p>{tr('repoDetail.couldNotLoadPageAttachError', { attachError: attachError ?? loadState?.error ?? tr('common.unknownError') })}</p>
+                    <button className={toolbarButton} type="button" onClick={viewSource}>{tr('repoDetail.viewSource')}</button>
                 </div>
             )}
         </NativeViewTab>

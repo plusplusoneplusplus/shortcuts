@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { readMyWorkTimeline } from './myWorkItems';
 import type { TimelineEntry as MyWorkTimelineEntry } from './timeline';
+import { tr } from '../../../i18n';
 
 const DISMISS_KEY = 'myWork.whatChanged.dismissed';
 
@@ -88,12 +89,12 @@ export function WhatChangedStrip({ workspaceId, active = true }: WhatChangedStri
     return (
         <section
             className="rounded border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 px-3 py-2"
-            aria-label="What changed"
+            aria-label={tr('myWork.whatChanged')}
             data-testid="my-work-today-timeline"
         >
             <div className="flex items-center justify-between gap-3 mb-1">
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-                    What changed
+                    {tr('myWork.whatChanged')}
                 </h3>
                 <div className="flex items-center gap-3">
                     {total > entries.length && notePath && (
@@ -103,14 +104,14 @@ export function WhatChangedStrip({ workspaceId, active = true }: WhatChangedStri
                             onClick={() => openNote(notePath)}
                             data-testid="my-work-today-timeline-view-all"
                         >
-                            View all {total}
+                            {tr('myWork.viewAllTotal', { total })}
                         </button>
                     )}
                     <button
                         type="button"
                         className="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
                         onClick={dismiss}
-                        aria-label="Dismiss what changed"
+                        aria-label={tr('myWork.dismissWhatChanged')}
                         data-testid="my-work-today-timeline-dismiss"
                     >
                         ✕

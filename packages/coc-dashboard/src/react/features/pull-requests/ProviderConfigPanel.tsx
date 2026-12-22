@@ -9,6 +9,8 @@ import { CocApiError, CocNetworkError } from '../../api/coc-client';
 import { getSpaCocClient } from '../../api/cocClient';
 import { integrationCredentialsApi } from '../../api/integrations';
 import { accountsApi } from '../../admin/accounts/accountsApi';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 export interface ProviderConfigPanelProps {
     detected: 'GitHub' | 'ADO' | string | null;
@@ -52,7 +54,7 @@ export function ProviderConfigPanel({ detected, remoteUrl, noCredentials, onConf
                 data-testid="save-success"
             >
                 <p className="text-sm text-green-800 dark:text-green-200">
-                    ✅ Configured! Loading pull requests...
+                    {tr('pullRequests.configuredLoadingPullRequests')}
                 </p>
             </div>
         );
@@ -64,42 +66,38 @@ export function ProviderConfigPanel({ detected, remoteUrl, noCredentials, onConf
             data-testid="provider-config-panel"
         >
             <p className="text-sm font-medium text-yellow-800 dark:text-yellow-200 mb-2">
-                ⚠️ No provider configured for this repository.
+                {tr('pullRequests.noProviderConfiguredForThisRepository')}
             </p>
 
             {remoteUrl && (
-                <p className="text-xs text-yellow-700 dark:text-yellow-300 mb-1">
-                    Remote: <span className="font-mono">{remoteUrl}</span>
+                <p className="text-xs text-yellow-700 dark:text-yellow-300 mb-1"><Tr k="pullRequests.remoteRemoteUrl" vars={{ remoteUrl }} tags={{ span: <span className="font-mono" /> }} />
                 </p>
             )}
 
             {detected ? (
-                <p className="text-xs text-yellow-700 dark:text-yellow-300 mb-3">
-                    Detected provider: <strong>{detected}</strong>
+                <p className="text-xs text-yellow-700 dark:text-yellow-300 mb-3"><Tr k="pullRequests.detectedProviderDetected" vars={{ detected }} tags={{ b: <strong /> }} />
                 </p>
             ) : (
                 <p className="text-xs text-yellow-700 dark:text-yellow-300 mb-3">
-                    Provider could not be detected for this remote URL.
+                    {tr('pullRequests.providerCouldNotBeDetectedFor')}
                 </p>
             )}
 
             {detected ? (
                 <>
                     <p className="text-xs text-yellow-700 dark:text-yellow-300 mb-2">
-                        To view pull requests, configure a personal access token:
+                        {tr('pullRequests.toViewPullRequestsConfigureA')}
                     </p>
 
                     {detected === 'ADO' && noCredentials && (
-                        <p className="text-xs text-yellow-700 dark:text-yellow-300 mb-2" data-testid="az-login-hint">
-                            Alternatively, run <span className="font-mono">az login</span> in your terminal to use Azure CLI credentials automatically.
-                        </p>
+                        <p className="text-xs text-yellow-700 dark:text-yellow-300 mb-2" data-testid="az-login-hint"><Tr k="pullRequests.alternativelyRunAzLoginInYour" tags={{ span: <span className="font-mono" /> }} /></p>
                     )}
 
                     <div className="flex flex-col gap-2">
                         {detected === 'ADO' && (
                             <div className="flex items-center gap-2">
                                 <label className="text-xs text-yellow-800 dark:text-yellow-200 w-36 shrink-0">
-                                    Organization URL
+                                    {tr('pullRequests.organizationUrl')}
                                 </label>
                                 <input
                                     type="text"
@@ -114,7 +112,7 @@ export function ProviderConfigPanel({ detected, remoteUrl, noCredentials, onConf
 
                         <div className="flex items-center gap-2">
                             <label className="text-xs text-yellow-800 dark:text-yellow-200 w-36 shrink-0">
-                                {detected === 'ADO' ? 'Personal Access Token' : 'GitHub Token'}
+                                {detected === 'ADO' ? tr('pullRequests.personalAccessToken') : tr('pullRequests.gitHubToken')}
                             </label>
                             <div className="flex flex-1 gap-1">
                                 <input
@@ -129,7 +127,7 @@ export function ProviderConfigPanel({ detected, remoteUrl, noCredentials, onConf
                                     type="button"
                                     className="px-2 text-yellow-700 dark:text-yellow-300 hover:text-yellow-900 dark:hover:text-yellow-100"
                                     onClick={() => setShowToken(v => !v)}
-                                    aria-label={showToken ? 'Hide token' : 'Show token'}
+                                    aria-label={showToken ? tr('pullRequests.hideToken') : tr('pullRequests.showToken')}
                                     data-testid="toggle-token-visibility"
                                 >
                                     👁
@@ -141,7 +139,7 @@ export function ProviderConfigPanel({ detected, remoteUrl, noCredentials, onConf
                                     disabled={isSaveDisabled}
                                     data-testid="save-button"
                                 >
-                                    {saving ? 'Saving…' : 'Save'}
+                                    {saving ? tr('common.saving') : tr('common.save')}
                                 </button>
                             </div>
                         </div>
@@ -151,12 +149,12 @@ export function ProviderConfigPanel({ detected, remoteUrl, noCredentials, onConf
 
             {saveError && (
                 <p className="mt-2 text-xs text-red-600 dark:text-red-400" data-testid="save-error">
-                    ❌ Error: {saveError}
+                    {tr('pullRequests.errorSaveError', { saveError })}
                 </p>
             )}
 
             <p className="mt-3 text-xs text-yellow-600 dark:text-yellow-400">
-                Token is stored locally in ~/.coc/providers.json
+                {tr('pullRequests.tokenIsStoredLocallyInCoc')}
             </p>
         </div>
     );
@@ -167,7 +165,7 @@ function formatSaveError(err: unknown): string {
         return err.rawMessage;
     }
     if (err instanceof CocApiError) {
-        return `API error: ${err.status} ${err.statusText}`;
+        return tr('pullRequests.apiErrorStatusStatusText', { status: err.status, statusText: err.statusText });
     }
     if (err instanceof CocNetworkError && err.cause instanceof Error) {
         return err.cause.message;
@@ -175,5 +173,5 @@ function formatSaveError(err: unknown): string {
     if (err instanceof Error) {
         return err.message;
     }
-    return 'Failed to save';
+    return tr('pullRequests.failedToSave');
 }

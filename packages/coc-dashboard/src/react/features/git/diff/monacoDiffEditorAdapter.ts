@@ -13,6 +13,7 @@ import type { DiffEditorSide } from './diffCoords';
 import type { MonacoRange } from '../../language-servers/monacoBridge';
 import { DIFF_REF_URI_SCHEME, type DiffEditorOptions } from './monacoDiffOptions';
 import { createModelRegistry, type ModelLease, type ModelRegistry } from './monacoDiffModelRegistry';
+import { tr } from '../../../../i18n';
 
 type Monaco = typeof MonacoApi;
 type TextModel = MonacoApi.editor.ITextModel;
@@ -293,7 +294,7 @@ export function createMonacoDiffEditorAdapter(
         addSaveCommand(run): Disposable {
             return editor.getModifiedEditor().addAction({
                 id: SAVE_ACTION_ID,
-                label: 'Save File',
+                label: tr('git.saveFile'),
                 keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
                 run: () => run(),
             });

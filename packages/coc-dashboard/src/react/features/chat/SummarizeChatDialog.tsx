@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Dialog } from '../../ui/Dialog';
 import { Button } from '../../ui';
+import { tr } from '../../../i18n';
 
 export interface SummarizeChatDialogProps {
     open: boolean;
@@ -28,28 +29,28 @@ export function SummarizeChatDialog({ open, chatCount, onClose, onConfirm }: Sum
         try {
             await onConfirm(userPrompt.trim());
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Failed to summarize');
+            setError(err instanceof Error ? err.message : tr('chat.failedToSummarize'));
         } finally {
             setLoading(false);
         }
     }, [onConfirm, userPrompt]);
 
     const subtitle = chatCount === 1
-        ? 'Summarizing 1 conversation'
-        : `Summarizing ${chatCount} conversations`;
+        ? tr('chat.summarizing1Conversation')
+        : tr('chat.summarizingChatCountConversations', { chatCount });
 
     return (
         <Dialog
             open={open}
             onClose={onClose}
-            title="Summarize chats"
+            title={tr('chat.summarizeChats')}
             footer={
                 <>
                     <Button variant="secondary" onClick={onClose} disabled={loading}>
-                        Cancel
+                        {tr('common.cancel')}
                     </Button>
                     <Button variant="primary" onClick={handleConfirm} disabled={loading}>
-                        {loading ? 'Summarizing…' : 'Summarize'}
+                        {loading ? tr('chat.summarizing') : tr('chat.summarize')}
                     </Button>
                 </>
             }
@@ -58,7 +59,7 @@ export function SummarizeChatDialog({ open, chatCount, onClose, onConfirm }: Sum
             <textarea
                 className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 resize-none focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                 rows={4}
-                placeholder="Optional: add a question or focus area for the summary…"
+                placeholder={tr('chat.optionalAddAQuestionOrFocus')}
                 value={userPrompt}
                 onChange={e => setUserPrompt(e.target.value)}
                 disabled={loading}

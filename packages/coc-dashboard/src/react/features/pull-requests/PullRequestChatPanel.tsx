@@ -12,6 +12,7 @@ import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
 import { InitialChatComposer } from '../chat/NewChatArea';
 import type { InitialChatComposerSubmission } from '../chat/NewChatArea';
 import { getReviewChatTargetStorageId } from '../git/commits/commitChatPlacement';
+import { tr } from '../../../i18n';
 
 export interface PullRequestChatPanelProps {
     workspaceId: string;
@@ -76,7 +77,7 @@ export function PullRequestChatPanel({
             {!hideEmptyHeader && !taskId && (
                 <div className="flex items-center justify-between px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
                     <div className="flex items-center gap-2">
-                        <span className="text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc]">💬 PR Chat</span>
+                        <span className="text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('pullRequests.prChat')}</span>
                         <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#e8e8e8] dark:bg-[#333] text-blue-600 dark:text-blue-400">
                             {prLabel}
                         </span>
@@ -85,7 +86,7 @@ export function PullRequestChatPanel({
                         onClick={onClose}
                         className="text-xs px-1 text-[#848484] hover:text-[#1e1e1e] dark:hover:text-white"
                         data-testid="pr-chat-close-btn"
-                        title="Close"
+                        title={tr('common.close')}
                     >
                         ✕
                     </button>
@@ -95,7 +96,7 @@ export function PullRequestChatPanel({
             {/* Loading state */}
             {loading && (
                 <div className="flex-1 flex items-center justify-center">
-                    <div className="text-sm text-[#848484]">Loading...</div>
+                    <div className="text-sm text-[#848484]">{tr('common.loadingDots')}</div>
                 </div>
             )}
 
@@ -121,12 +122,12 @@ export function PullRequestChatPanel({
                     <InitialChatComposer
                         workspaceId={workspaceId}
                         onSubmit={handleComposerSubmit}
-                        heroTitle="Chat about this PR"
+                        heroTitle={tr('pullRequests.chatAboutThisPr')}
                         heroDescription={`${prLabel}${prTitle ? ` · ${prTitle}` : ''}`}
-                        placeholder="Ask about this pull request, or type / for commands..."
+                        placeholder={tr('pullRequests.askAboutThisPullRequestOr')}
                         testIdPrefix="pr-chat"
                         draftKey={draftKey}
-                        sourceLabel="PR chat composer"
+                        sourceLabel={tr('pullRequests.prChatComposer')}
                         enableRalphDirectGoal={false}
                         settingsLayout="compact"
                     />
@@ -141,7 +142,7 @@ export function PullRequestChatPanel({
                         workspaceId={workspaceId}
                         variant="floating"
                         standalone
-                        title={`PR Chat · ${prLabel}`}
+                        title={tr('pullRequests.prChatPrLabel', { prLabel })}
                         hideModeSelector
                         onBack={onClose}
                         onStartFreshSameContext={startFreshChat}

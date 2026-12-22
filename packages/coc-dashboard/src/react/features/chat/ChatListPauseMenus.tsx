@@ -8,6 +8,7 @@ import { useAnchoredPanelPosition } from '../../shared/useAnchoredPanelPosition'
 import { cn } from '../../ui';
 import { formatQuotaTypeLabel, getMostConstrainedProviderQuota, getQuotaPercent, getTightestFiniteQuotaType, providerQuotas, type ProviderQuotaList } from '../../shared/quotaUtils';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { locale, tr } from '../../../i18n';
 
 export type QueuePauseOptions = { durationHours?: number; until?: number | string };
 export type PauseMenuScope = 'all' | 'autopilot';
@@ -55,7 +56,7 @@ function formatPauseDurationLabel(durationHours: number): string {
 export function formatPauseResumeTime(value: number | string | undefined): string | undefined {
     const until = pauseUntilMs(value);
     if (until === undefined) return undefined;
-    return new Date(until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return new Date(until).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
 }
 
 /** One selectable group in {@link PauseDurationMenu}. */
@@ -68,7 +69,7 @@ type PauseMenuSectionSpec = {
 };
 
 const TASK_DELAY_PRESETS = [
-    { value: null, label: 'Off', testId: 'off' },
+    { value: null, label: tr('common.off'), testId: 'off' },
     { value: 1, label: '1m', testId: '1' },
     { value: 5, label: '5m', testId: '5' },
     { value: 15, label: '15m', testId: '15' },
@@ -102,7 +103,7 @@ function TaskDelaySection({
         try {
             await onSelect(minutes);
         } catch (cause) {
-            setError(cause instanceof Error ? cause.message : 'Could not update task delay');
+            setError(cause instanceof Error ? cause.message : tr('chat.couldNotUpdateTaskDelay'));
         } finally {
             setSubmitting(false);
         }
@@ -114,7 +115,7 @@ function TaskDelaySection({
         try {
             await onSkip();
         } catch (cause) {
-            setError(cause instanceof Error ? cause.message : 'Could not skip task delay');
+            setError(cause instanceof Error ? cause.message : tr('chat.couldNotSkipTaskDelay'));
         } finally {
             setSubmitting(false);
         }
@@ -123,7 +124,7 @@ function TaskDelaySection({
     const submitCustom = () => {
         const parsed = Number(customValue.trim() || NaN);
         if (!Number.isInteger(parsed) || parsed < 1 || parsed > 1440) {
-            setError('Enter a whole number of minutes from 1 to 1440');
+            setError(tr('chat.enterAWholeNumberOfMinutes'));
             return;
         }
         void apply(parsed);
@@ -132,7 +133,7 @@ function TaskDelaySection({
     return (
         <div className="mt-1 pt-1 border-t border-[#e8e8e8] dark:border-[#3f3f46]">
             <div className="px-2 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#6e6e6e] dark:text-[#999]">
-                Delay between tasks
+                {tr('chat.delayBetweenTasks')}
             </div>
             {pending && (
                 <button
@@ -142,7 +143,7 @@ function TaskDelaySection({
                     onClick={() => void skip()}
                     data-testid={`task-delay-${scope}-skip`}
                 >
-                    Start next now
+                    {tr('chat.startNextNow')}
                 </button>
             )}
             {TASK_DELAY_PRESETS.map(preset => {
@@ -157,7 +158,7 @@ function TaskDelaySection({
                         data-testid={`task-delay-${scope}-${preset.testId}`}
                     >
                         <span>{preset.label}</span>
-                        {active && <span aria-label="Active task delay">✓</span>}
+                        {active && <span aria-label={tr('chat.activeTaskDelay')}>✓</span>}
                     </button>
                 );
             })}
@@ -169,8 +170,8 @@ function TaskDelaySection({
                     onClick={() => setCustomOpen(true)}
                     data-testid={`task-delay-${scope}-custom`}
                 >
-                    <span>{isCustomActive ? `Custom… (${activeMinutes}m)` : 'Custom…'}</span>
-                    {isCustomActive && <span aria-label="Active task delay">✓</span>}
+                    <span>{isCustomActive ? tr('chat.customActiveMinutesM', { activeMinutes }) : tr('chat.custom')}</span>
+                    {isCustomActive && <span aria-label={tr('chat.activeTaskDelay')}>✓</span>}
                 </button>
             ) : (
                 <div className="px-2 py-1.5" data-testid={`task-delay-${scope}-custom-editor`}>
@@ -185,17 +186,17 @@ function TaskDelaySection({
                             value={customValue}
                             onChange={(event) => { setCustomValue(event.target.value); setError(null); }}
                             onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); submitCustom(); } }}
-                            placeholder="Minutes"
+                            placeholder={tr('chat.minutes')}
                             className="w-20 px-1.5 py-0.5 rounded border border-[#d0d0d0] dark:border-[#3f3f46] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] disabled:opacity-50"
                             data-testid={`task-delay-${scope}-custom-input`}
                         />
-                        <span className="text-[#6e6e6e] dark:text-[#999]">minutes</span>
+                        <span className="text-[#6e6e6e] dark:text-[#999]">{tr('chat.minutes2')}</span>
                         <button
                             type="button"
                             disabled={submitting}
                             className="px-1.5 py-0.5 rounded text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] disabled:opacity-50"
                             onClick={submitCustom}
-                            title="Apply task delay"
+                            title={tr('chat.applyTaskDelay')}
                             data-testid={`task-delay-${scope}-custom-submit`}
                         >
                             ✓
@@ -238,7 +239,7 @@ function PauseDurationSection({
     const submitCustom = () => {
         const parsed = Number(customValue.trim() || NaN);
         if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 24) {
-            setCustomError('Enter a number of hours greater than 0 and at most 24');
+            setCustomError(tr('chat.enterANumberOfHoursGreater'));
             return;
         }
         setCustomError(null);
@@ -261,7 +262,7 @@ function PauseDurationSection({
                 onClick={() => onSelect()}
                 data-testid={`pause-duration-${testIdScope}-indefinite`}
             >
-                Until resumed
+                {tr('chat.untilResumed')}
             </button>
             {PAUSE_HOUR_PRESETS.map(hours => (
                 <button
@@ -271,7 +272,7 @@ function PauseDurationSection({
                     onClick={() => onSelect({ durationHours: hours })}
                     data-testid={`pause-duration-${testIdScope}-${hours}h`}
                 >
-                    {hours} {hours === 1 ? 'hour' : 'hours'}
+                    {hours} {hours === 1 ? tr('chat.hour') : tr('chat.hours')}
                 </button>
             ))}
             {!customOpen ? (
@@ -281,7 +282,7 @@ function PauseDurationSection({
                     onClick={() => setCustomOpen(true)}
                     data-testid={`pause-duration-${testIdScope}-custom`}
                 >
-                    Custom…
+                    {tr('chat.custom')}
                 </button>
             ) : (
                 <div className="px-2 py-1.5" data-testid={`pause-duration-${testIdScope}-custom-editor`}>
@@ -295,16 +296,16 @@ function PauseDurationSection({
                             value={customValue}
                             onChange={(e) => { setCustomValue(e.target.value); setCustomError(null); }}
                             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submitCustom(); } }}
-                            placeholder="Hours"
+                            placeholder={tr('chat.hours2')}
                             className="w-16 px-1.5 py-0.5 rounded border border-[#d0d0d0] dark:border-[#3f3f46] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc]"
                             data-testid={`pause-duration-${testIdScope}-custom-input`}
                         />
-                        <span className="text-[#6e6e6e] dark:text-[#999]">hours</span>
+                        <span className="text-[#6e6e6e] dark:text-[#999]">{tr('chat.hours')}</span>
                         <button
                             type="button"
                             className="px-1.5 py-0.5 rounded text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
                             onClick={submitCustom}
-                            title="Apply custom duration"
+                            title={tr('chat.applyCustomDuration')}
                             data-testid={`pause-duration-${testIdScope}-custom-submit`}
                         >
                             ✓
@@ -330,10 +331,10 @@ function PauseDurationSection({
                         data-testid={`pause-duration-${testIdScope}-until-provider-resets`}
                     >
                         <span className="block">
-                            Until {mostConstrained.provider.id} {formatQuotaTypeLabel(mostConstrained.quotaType.type)} resets
+                            {tr('chat.untilIdTypeResets', { id: mostConstrained.provider.id, type: formatQuotaTypeLabel(mostConstrained.quotaType.type) })}
                         </span>
                         <span className="block text-[10px] text-[#6e6e6e] dark:text-[#999]">
-                            {formatPauseRemaining(mostConstrainedResetFuture, now)} left
+                            {tr('chat.mostConstrainedResetFutureLeft', { mostConstrainedResetFuture: formatPauseRemaining(mostConstrainedResetFuture, now) })}
                         </span>
                     </button>
                 </>
@@ -346,9 +347,9 @@ function PauseDurationSection({
                     onClick={() => onSelect({ until: allConstrainedResetMs })}
                     data-testid={`pause-duration-${testIdScope}-until-all-recover`}
                 >
-                    <span className="block">Until all quotas recover</span>
+                    <span className="block">{tr('chat.untilAllQuotasRecover')}</span>
                     <span className="block text-[10px] text-[#6e6e6e] dark:text-[#999]">
-                        {formatPauseRemaining(allConstrainedResetMs, now)} left
+                        {tr('chat.allConstrainedResetMsLeft', { allConstrainedResetMs: formatPauseRemaining(allConstrainedResetMs, now) })}
                     </span>
                 </button>
             )}
@@ -473,9 +474,9 @@ export function PauseMarkerRow({ markerId, durationHours, scope, onRemove }: {
 }) {
     const isAutopilotScoped = scope === 'autopilot';
     const durationLabel = durationHours === undefined ? undefined : formatPauseDurationLabel(durationHours);
-    const subject = isAutopilotScoped ? 'Autopilot' : 'Queue';
-    const label = durationLabel === undefined ? `${subject} pauses here` : `${subject} pauses here · ${durationLabel}`;
-    const what = isAutopilotScoped ? 'Autopilot tasks' : 'Queue';
+    const subject = isAutopilotScoped ? 'Autopilot' : tr('chat.queue');
+    const label = durationLabel === undefined ? tr('chat.subjectPausesHere', { subject }) : tr('chat.subjectPausesHereDurationLabel', { subject, durationLabel });
+    const what = isAutopilotScoped ? tr('chat.autopilotTasks') : tr('chat.queue');
     return (
         <div
             className={cn(
@@ -488,15 +489,15 @@ export function PauseMarkerRow({ markerId, durationHours, scope, onRemove }: {
             data-testid="pause-marker-row"
             data-scope={isAutopilotScoped ? 'autopilot' : 'all'}
             title={durationLabel === undefined
-                ? `${what} will pause when it reaches this point`
-                : `${what} will pause for ${durationLabel} when it reaches this point`}
+                ? tr('chat.whatWillPauseWhenItReaches', { what })
+                : tr('chat.whatWillPauseForDurationLabelWhen', { what, durationLabel })}
         >
             <span className="shrink-0 text-[11px]">⏸</span>
             <span className="flex-1 text-[11px]">{label}</span>
             <button
                 className="shrink-0 text-[10px] opacity-50 hover:opacity-100 transition-opacity leading-none"
                 onClick={onRemove}
-                title="Remove pause point"
+                title={tr('chat.removePausePoint')}
                 data-testid="pause-marker-remove-btn"
             >
                 ✕
@@ -529,12 +530,12 @@ export function PauseInsertZone({ index, active, menuOpen, onCloseMenu, onMouseE
             onMouseLeave={onMouseLeave}
             onClick={onClick}
             data-testid={`pause-insert-zone-${index}`}
-            title="Insert pause here"
+            title={tr('chat.insertPauseHere')}
         >
             {active && (
                 <div className="flex items-center gap-1 text-[10px] text-yellow-600 dark:text-yellow-400 border border-dashed border-yellow-400/60 rounded px-2 py-0.5 w-full justify-center">
                     <span>⏸</span>
-                    <span>Insert pause here</span>
+                    <span>{tr('chat.insertPauseHere')}</span>
                 </div>
             )}
             {menuOpen && (
@@ -544,13 +545,13 @@ export function PauseInsertZone({ index, active, menuOpen, onCloseMenu, onMouseE
                     testIdScope={`insert-${index}`}
                     sections={[
                         {
-                            label: 'Pause all',
+                            label: tr('chat.pauseAll'),
                             // Unsuffixed so the pre-scope insert-zone test ids stay stable.
                             testIdScope: `insert-${index}`,
                             onSelect: (options) => onSelectDuration(options),
                         },
                         {
-                            label: 'Pause autopilot',
+                            label: tr('chat.pauseAutopilot'),
                             testIdScope: `insert-${index}-autopilot`,
                             onSelect: (options) => onSelectDuration({ ...options, scope: 'autopilot' }),
                         },

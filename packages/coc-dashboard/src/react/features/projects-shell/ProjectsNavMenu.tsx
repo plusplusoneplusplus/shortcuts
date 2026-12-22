@@ -4,6 +4,7 @@
  * has one header row, not two.
  */
 import { createContext, useContext, useLayoutEffect } from 'react';
+import { tr } from '../../../i18n';
 
 export interface ProjectsNavMenu {
     /** Whether the drawer is open. */
@@ -21,11 +22,11 @@ export const ProjectsNavMenuContext = createContext<ProjectsNavMenu | null>(null
 
 export function NavMenuButton({ menu }: { menu: ProjectsNavMenu }) {
     return (
-        <button type="button" aria-label="Open projects menu" aria-expanded={menu.open} data-testid="projects-menu-btn"
+        <button type="button" aria-label={tr('projects.openProjectsMenu')} aria-expanded={menu.open} data-testid="projects-menu-btn"
             onClick={event => menu.onOpen(event.currentTarget)}
             className="flex h-10 w-10 flex-none items-center justify-center rounded-md text-[18px] hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]">
             <span aria-hidden="true">☰</span>
-            {menu.inboxCount > 0 && <span className="sr-only">{menu.inboxCount} in inbox</span>}
+            {menu.inboxCount > 0 && <span className="sr-only">{tr('projects.inboxCountInInbox', { inboxCount: menu.inboxCount })}</span>}
         </button>
     );
 }

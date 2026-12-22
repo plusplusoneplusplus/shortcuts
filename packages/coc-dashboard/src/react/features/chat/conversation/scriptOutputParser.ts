@@ -24,6 +24,8 @@
  * plain markdown.
  */
 
+import { tr } from '../../../../i18n';
+
 export type ScriptStatus = 'success' | 'failed' | 'timeout' | 'unknown';
 
 export interface ParsedScriptOutput {
@@ -197,11 +199,11 @@ export function parseScriptOutput(content: string): ParsedScriptOutput {
  * `undefined` when there is nothing worth showing.
  */
 export function describeScriptExit(parsed: ParsedScriptOutput): string | undefined {
-    if (parsed.status === 'timeout') return 'timed out';
+    if (parsed.status === 'timeout') return tr('chat.timedOut2');
     if (parsed.status === 'success') return 'exit 0';
     if (parsed.status === 'failed') {
-        return parsed.exitCode != null ? `exit ${parsed.exitCode}` : 'failed';
+        return parsed.exitCode != null ? tr('chat.exitExitCode', { exitCode: parsed.exitCode }) : 'failed';
     }
-    if (parsed.exitCode != null) return `exit ${parsed.exitCode}`;
+    if (parsed.exitCode != null) return tr('chat.exitExitCode', { exitCode: parsed.exitCode });
     return undefined;
 }

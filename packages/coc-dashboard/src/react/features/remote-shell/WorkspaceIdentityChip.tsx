@@ -33,6 +33,7 @@ import {
     type ScopePickerGroupRow,
     type ScopePickerRemoteRow,
 } from './useScopePickerModel';
+import { tr } from '../../../i18n';
 
 export { resolveRepoCopyPath } from './useScopePickerModel';
 
@@ -104,8 +105,8 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                 data-pin-key={ref.key}
                 aria-pressed={pinned}
                 disabled={blocked}
-                aria-label={`${pinned ? 'Unpin' : 'Pin'} ${label}`}
-                title={blocked ? 'Pin limit reached' : pinned ? 'Unpin from the scope switcher' : 'Pin to the scope switcher'}
+                aria-label={`${pinned ? tr('layout.unpin2') : tr('layout.pin')} ${label}`}
+                title={blocked ? tr('layout.pinLimitReached') : pinned ? tr('layout.unpinFromTheScopeSwitcher') : tr('layout.pinToTheScopeSwitcher')}
                 onClick={e => { e.stopPropagation(); togglePin(ref); }}
                 className={
                     'flex-shrink-0 inline-flex items-center justify-center w-6 h-6 rounded '
@@ -135,8 +136,8 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
             <button
                 data-testid="remote-dropdown-row-menu"
                 data-remote-key={row.key}
-                aria-label={`More actions for ${row.summary.name}`}
-                title="More actions"
+                aria-label={tr('layout.moreActionsForName', { name: row.summary.name })}
+                title={tr('layout.moreActions')}
                 onClick={e => {
                     e.stopPropagation();
                     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -180,8 +181,8 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
             <button
                 data-testid="repo-group-row-menu"
                 data-remote-key={row.id}
-                aria-label={`More actions for ${row.name}`}
-                title="More actions"
+                aria-label={tr('layout.moreActionsForName', { name: row.name })}
+                title={tr('layout.moreActions')}
                 onClick={e => {
                     e.stopPropagation();
                     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -223,7 +224,7 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
 
     const displayName = groupIdentity
         ? groupIdentity.name
-        : (activeSummary?.name ?? (repo?.workspace.name ?? 'Select repository'));
+        : (activeSummary?.name ?? (repo?.workspace.name ?? tr('layout.selectRepository')));
     const identityLabel = !groupIdentity && repo ? getWorkspaceCloneLabel(repo, displayName) : displayName;
     const chipTitle = groupIdentity
         ? groupIdentity.name
@@ -268,8 +269,8 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                     data-remote-key={activeGroupKey ?? ''}
                     aria-haspopup="menu"
                     aria-expanded={open}
-                    aria-label="Open remote picker"
-                    title="Switch remote"
+                    aria-label={tr('layout.openRemotePicker')}
+                    title={tr('layout.switchRemote')}
                     onClick={toggle}
                     className="relative inline-flex items-center h-[26px] px-1.5 rounded-md text-[#656d76] dark:text-[#999] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
                 >
@@ -283,8 +284,8 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                         data-testid="remote-chip"
                         data-remote-key={activeGroupKey ?? ''}
                         data-repo-group-id={groupIdentity?.id}
-                        title={`Switch to ${chipTitle}`}
-                        aria-label={`Switch to ${identityLabel}`}
+                        title={tr('layout.switchToChipTitle', { chipTitle })}
+                        aria-label={tr('layout.switchToIdentityLabel', { identityLabel })}
                         onClick={onSwitchBack}
                         className="group/identity relative inline-flex items-center min-w-0 gap-1.5 h-[26px] pl-2 pr-1 rounded-l-md hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
                     >
@@ -295,8 +296,8 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                         data-testid="remote-chip-chevron"
                         aria-haspopup="menu"
                         aria-expanded={open}
-                        aria-label="Open remote picker"
-                        title="Switch remote"
+                        aria-label={tr('layout.openRemotePicker')}
+                        title={tr('layout.switchRemote')}
                         onClick={toggle}
                         className="relative inline-flex items-center h-[26px] pl-1 pr-2 rounded-r-md hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
                     >
@@ -326,12 +327,12 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                 dropdownTestId="remote-dropdown"
                 searchTestId="remote-search-input"
                 searchRef={searchRef}
-                searchPlaceholder="Search remotes and projects"
+                searchPlaceholder={tr('layout.searchRemotesAndProjects')}
                 query={query}
                 onQueryChange={setQuery}
                 footer={
                     <div className="mt-1 pt-1 border-t border-[#eaeef2] dark:border-[#3c3c3c]">
-                        <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-[0.07em] text-[#848484] dark:text-[#777]">Add repository</div>
+                        <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-[0.07em] text-[#848484] dark:text-[#777]">{tr('layout.addRepository')}</div>
                         {footerActions.map(action => (
                             <button
                                 key={action.key}
@@ -347,20 +348,20 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                     </div>
                 }
             >
-                <PickerSection label="Projects" />
+                <PickerSection label={tr('layout.projects')} />
                 {groupRows.length > 0 ? (
                     groupRows.map(row => renderGroupRow(row))
                 ) : (
-                    <PickerEmpty>No projects</PickerEmpty>
+                    <PickerEmpty>{tr('layout.noProjects')}</PickerEmpty>
                 )}
 
                 <div className="mt-1 border-t border-[#eaeef2] dark:border-[#3c3c3c]" />
 
-                <PickerSection label={query.trim() ? 'Search results' : 'Recent remotes'} />
+                <PickerSection label={query.trim() ? tr('layout.searchResults') : tr('layout.recentRemotes')} />
                 {remoteRows.length > 0 ? (
                     remoteRows.map(row => renderRemoteRow(row))
                 ) : (
-                    <PickerEmpty>No remotes found</PickerEmpty>
+                    <PickerEmpty>{tr('layout.noRemotesFound')}</PickerEmpty>
                 )}
                 {!query.trim() && showAllCount > 0 && (
                     <button
@@ -369,7 +370,7 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                         onClick={() => setShowAll(v => !v)}
                         className="mt-1 w-full flex items-center justify-between px-2 py-1.5 rounded-md text-[12px] font-semibold text-[#656d76] dark:text-[#999] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
                     >
-                        <span>{showAll ? 'Hide all' : `Show all (${showAllCount})`}</span>
+                        <span>{showAll ? tr('layout.hideAll') : tr('layout.showAllShowAllCount', { showAllCount })}</span>
                         <Chevron />
                     </button>
                 )}

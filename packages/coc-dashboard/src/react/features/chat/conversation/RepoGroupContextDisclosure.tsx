@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { cn } from '../../../ui/cn';
+import { tr } from '../../../../i18n';
 
 export interface RepoGroupContextDisclosureProps {
     /** The `<repo_group_context>` block persisted on this user turn, verbatim. */
@@ -32,7 +33,7 @@ export function RepoGroupContextDisclosure({ context }: RepoGroupContextDisclosu
                 onClick={() => setExpanded(v => !v)}
             >
                 <span aria-hidden="true">{expanded ? '▾' : '▸'}</span>
-                <span>{expanded ? 'Hide project context' : 'Project context'}</span>
+                <span>{expanded ? tr('chat.hideProjectContext') : tr('chat.projectContext')}</span>
             </button>
             {expanded && (
                 <pre

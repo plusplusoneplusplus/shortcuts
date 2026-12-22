@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { desktopBrowserBridge, type BrowserDemoCommand, type BrowserDemoCommandResult, type BrowserDemoOwner, type BrowserDemoState, type DesktopBrowserDemo } from './browser-bridge';
 import { clearBrowserDemoEdits } from './browser-demo-review';
+import { tr } from '../../../i18n';
 
 /**
  * This window's live browser demo states, mirrored from desktop main. Main owns the drafts; this store holds counts
@@ -14,7 +15,7 @@ let unloadGuardAttached = false;
 function beforeUnload(event: BeforeUnloadEvent): void {
     if (!states.size) return;
     event.preventDefault();
-    event.returnValue = 'Unsent browser demos will be discarded.';
+    event.returnValue = tr('shared.unsentBrowserDemosWillBeDiscarded');
 }
 
 const notify = () => {
@@ -140,11 +141,11 @@ export function isBrowserDemoChatInView(owner: BrowserDemoOwner): boolean {
 /** Run one recorder command; failures, including a missing host, come back as values. */
 export async function runBrowserDemoCommand(command: BrowserDemoCommand): Promise<BrowserDemoCommandResult> {
     const demo = attach();
-    if (!demo) return { ok: false, reason: 'engine-unsupported', message: 'Demo recording is unavailable in this desktop version.' };
+    if (!demo) return { ok: false, reason: 'engine-unsupported', message: tr('shared.demoRecordingIsUnavailableInThis2') };
     if (command.action === 'start' || command.action === 'resume' || command.action === 'add-tab') {
         const owner = command.action === 'start' ? command.owner : states.get(command.id)?.owner;
         if (!owner || !isBrowserDemoChatInView(owner)) {
-            return { ok: false, reason: 'invalid', message: 'Open the recording chat to continue.' };
+            return { ok: false, reason: 'invalid', message: tr('shared.openTheRecordingChatToContinue') };
         }
     }
     let result: BrowserDemoCommandResult;

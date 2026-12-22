@@ -5,6 +5,8 @@
  * folder and unarchiving puts it right back.
  */
 
+import { tr } from '../../../i18n';
+
 /** What an "Archive all chats" on one folder would do, resolved before asking. */
 export interface FolderArchiveTargets {
     /** Members that will be archived. */
@@ -57,12 +59,12 @@ export function canArchiveFolder(targets: FolderArchiveTargets): boolean {
 
 /** `1 chat` / `12 chats` — the count the confirm and the toast both name. */
 export function formatChatCount(count: number): string {
-    return count === 1 ? '1 chat' : `${count} chats`;
+    return tr('chat.chatCount', { count });
 }
 
 /** The confirm's title: "Archive 12 chats?" — the count is the whole question. */
 export function buildArchiveAllTitle(count: number): string {
-    return `Archive ${formatChatCount(count)}?`;
+    return tr('chat.archiveCount', { count: formatChatCount(count) });
 }
 
 /**
@@ -70,7 +72,7 @@ export function buildArchiveAllTitle(count: number): string {
  * confirm, because the user cannot act on them beforehand.
  */
 export function buildArchiveUndoMessage(folderName: string, archivedCount: number, pinnedSkipped: number): string {
-    const base = `Archived ${formatChatCount(archivedCount)} in “${folderName}”`;
+    const base = tr('chat.archivedArchivedCountInFolderName', { archivedCount: formatChatCount(archivedCount), folderName });
     if (pinnedSkipped === 0) {return base;}
-    return `${base} · ${pinnedSkipped} pinned skipped`;
+    return tr('chat.basePinnedSkippedPinnedSkipped', { base, pinnedSkipped });
 }

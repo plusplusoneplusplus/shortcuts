@@ -11,6 +11,7 @@ import { getCategoryLabel, getToolGroupStatus, getShellGroupSemanticLabel } from
 import type { DetectedCommit } from '../commitDetection';
 import { CommitStrip } from '../CommitStrip';
 import { useToolCallVariant } from './ToolCallVariant';
+import { tr } from '../../../../../i18n';
 
 export interface RenderToolCall {
     id: string;
@@ -192,7 +193,7 @@ export function ToolCallGroupView({
                                 isWhisperRow ? 'text-[#6b7280] dark:text-[#9aa0a6]' : 'text-[#848484]',
                             )}
                         >
-                            {` + ${messageCount} message${messageCount > 1 ? 's' : ''}`}
+                            {tr('chat.countMessages', { count: messageCount })}
                         </span>
                     )}
                 </span>
@@ -243,7 +244,7 @@ export function ToolCallGroupView({
                         )}
                         data-testid="whisper-group-toggle"
                     >
-                        <span>{expanded ? 'Hide' : 'Show'}</span>
+                        <span>{expanded ? tr('chat.hide') : tr('chat.show')}</span>
                         <span className="text-[9px]">{expanded ? '▾' : '▸'}</span>
                     </span>
                 ) : (

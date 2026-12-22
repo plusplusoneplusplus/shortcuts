@@ -3,6 +3,7 @@ import { getEditTurnRewindErrorMessage } from '../utils/editTurnErrors';
 import { chatRpc } from '../../../api/chatRpc';
 import type { InlineTurnEditorSubmission } from '../conversation/InlineTurnEditor';
 import type { ChatAttachment } from '../../../types/attachments';
+import { tr } from '../../../../i18n';
 
 /** The client whose server holds the chat; the rewind goes over its ChatService. */
 export type EditTurnCapableClient = Parameters<typeof chatRpc>[0];
@@ -112,7 +113,7 @@ export function useEditTurn({
 
         if (didSendFail()) {
             restoreComposer(submission.text, submission.attachments);
-            onError('Message edited but not sent — restored into the composer.');
+            onError(tr('chat.messageEditedButNotSentRestored'));
         }
     }, [client, processId, refreshConversation, sendEdited, didSendFail, restoreComposer, onError]);
 

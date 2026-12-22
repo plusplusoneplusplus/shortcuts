@@ -31,6 +31,7 @@ import {
 } from './resolve';
 import type { SourceCanvasFileRef } from './types';
 import { fetchFilePreview } from '../../../shared/file-viewer/fetchFilePreview';
+import { tr } from '../../../../i18n';
 
 export type SourceCanvasTreeStatus = 'loading' | 'success' | 'error';
 
@@ -162,7 +163,7 @@ export function useSourceCanvasTree(
                         return;
                     }
                     if (!preview.path || !preview.resolvedRepoId) {
-                        throw new Error('Preview did not identify the owning workspace');
+                        throw new Error(tr('chat.previewDidNotIdentifyTheOwning'));
                     }
                     resolvedPath = preview.path;
                     resolvedWorkspaceId = preview.resolvedRepoId;
@@ -217,7 +218,7 @@ export function useSourceCanvasTree(
                     relativePath,
                     wsId: resolvedWorkspaceId,
                     workspaceRootPath: workspace?.rootPath || undefined,
-                    error: getSpaCocClientErrorMessage(err, 'Failed to load folder'),
+                    error: getSpaCocClientErrorMessage(err, tr('chat.failedToLoadFolder')),
                 });
             }
         };
@@ -265,7 +266,7 @@ export function useSourceCanvasTree(
                 }
                 setErrorPaths((prev) => {
                     const next = new Map(prev);
-                    next.set(path, getSpaCocClientErrorMessage(err, 'Failed to load folder'));
+                    next.set(path, getSpaCocClientErrorMessage(err, tr('chat.failedToLoadFolder')));
                     return next;
                 });
             })

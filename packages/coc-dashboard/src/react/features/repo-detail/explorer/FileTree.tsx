@@ -10,6 +10,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { TreeNode } from './TreeNode';
 import type { TreeEntry } from './types';
 import { EMPTY_GIT_DECORATIONS, type GitDecorations } from './explorerGitDecorations';
+import { tr } from '../../../../i18n';
 
 export interface FileTreeProps {
     workspaceId: string;
@@ -337,7 +338,7 @@ export function FileTree({
             <div
                 ref={setScrollElement}
                 role="tree"
-                aria-label="Files"
+                aria-label={tr('repoDetail.files2')}
                 className="group/tree flex-1 min-h-0 overflow-y-auto overflow-x-hidden pb-2 focus:outline-none"
                 tabIndex={0}
                 onKeyDown={handleKeyDown}
@@ -361,7 +362,7 @@ export function FileTree({
                 ) : rows.map(renderRow)}
                 {filterQuery && hideUnfetchedDirs && rows.length === 0 && (
                     <div className="px-3 py-2 text-xs text-[#848484]" data-testid="file-tree-no-matches">
-                        No matching files
+                        {tr('repoDetail.noMatchingFiles')}
                     </div>
                 )}
             </div>

@@ -1,3 +1,5 @@
+import { tr } from '../../i18n';
+
 export interface TipContent {
     title: string;
     body: string;
@@ -5,15 +7,15 @@ export interface TipContent {
 
 export const TIPS: Record<string, TipContent> = {
     'memory-intro': {
-        title: 'AI Memory',
-        body: 'Memory lets AI remember facts across sessions. Enable it per-repo in settings to help AI learn your codebase patterns.',
+        title: tr('tasks.aiMemory'),
+        body: tr('tasks.memoryLetsAiRememberFactsAcross'),
     },
     'skills-intro': {
-        title: 'Agent Skills',
-        body: 'Skills extend what AI can do. Browse the gallery to install pre-built skills, or create custom ones from GitHub repos.',
+        title: tr('tasks.agentSkills'),
+        body: tr('tasks.skillsExtendWhatAiCanDo'),
     },
     'admin-intro': {
-        title: 'Dashboard Settings',
-        body: 'Configure AI providers, manage data exports, and customize system prompts from here.',
+        title: tr('tasks.dashboardSettings'),
+        body: tr('tasks.configureAiProvidersManageDataExports'),
     },
 };

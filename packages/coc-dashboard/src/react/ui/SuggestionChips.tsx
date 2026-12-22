@@ -4,6 +4,7 @@
  * Default: single click populates the input field.
  */
 import { cn } from './cn';
+import { tr } from '../../i18n';
 
 export interface SuggestionChipsProps {
     suggestions: string[];
@@ -24,7 +25,7 @@ const keyframesStyle = `@keyframes suggestionFadeIn { from { opacity: 0; transfo
 export function SuggestionChips({ suggestions, onSelect, disabled, ctrlHeld, onDismiss }: SuggestionChipsProps) {
     if (suggestions.length === 0) return null;
 
-    const hint = ctrlHeld ? 'Click to send' : 'Click to edit · Ctrl+Click to send';
+    const hint = ctrlHeld ? tr('ui.clickToSend') : tr('ui.clickToEditCtrlClickTo');
 
     return (
         <>
@@ -62,8 +63,8 @@ export function SuggestionChips({ suggestions, onSelect, disabled, ctrlHeld, onD
                         type="button"
                         className="shrink-0 h-5 w-5 flex items-center justify-center rounded-full text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#e0e0e0] dark:hover:bg-[#3c3c3c] text-[10px] leading-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]/50"
                         onClick={onDismiss}
-                        aria-label="Dismiss suggestions"
-                        title="Dismiss suggestions"
+                        aria-label={tr('ui.dismissSuggestions')}
+                        title={tr('ui.dismissSuggestions')}
                         data-testid="dismiss-suggestions-btn"
                     >
                         ✕

@@ -20,9 +20,10 @@ export interface DictationControl {
 }
 import { replaceLiveText } from './live-dictation';
 import { fixDictation, recordDictationFix } from './useVoiceDictation';
+import { tr } from '../../../../i18n';
 
 /** The empty composer's placeholder while dictation runs. */
-export const LISTENING_PLACEHOLDER = 'Listening…';
+export const LISTENING_PLACEHOLDER = tr('chat.listening');
 
 export function useDictationDraft(getDraft: () => string, setDraft: (next: string) => void, getChatContext?: () => string) {
     const suffixRef = useRef('');

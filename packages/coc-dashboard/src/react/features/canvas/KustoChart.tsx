@@ -20,6 +20,7 @@ import {
 import { ChartLegend } from './ChartLegend';
 import { KustoChartStaticSvg } from './KustoChartStaticSvg';
 import { loadRecharts, type RechartsNamespace } from './rechartsLoader';
+import { tr } from '../../../i18n';
 
 export {
     CHART_PALETTE,
@@ -346,7 +347,7 @@ function RechartsChart({ rc, data, type, compact, hidden }: RechartsChartProps) 
                     className="absolute right-1 top-1 z-10 rounded-md border border-[#8884] bg-white dark:bg-[#252526] px-1.5 py-0.5 text-[10px] text-[#616161] dark:text-[#cccccc]"
                     data-testid="kusto-chart-reset-zoom"
                 >
-                    Reset zoom
+                    {tr('canvas.resetZoom')}
                 </button>
             )}
             <ResponsiveContainer width="100%" height={height}>
@@ -400,14 +401,14 @@ export function KustoChart({ columns, rows, config, compact = false }: KustoChar
     if (!config.y || config.y.length === 0) {
         return (
             <div className="text-[11px] italic text-[#848484] text-center py-6" data-testid="kusto-chart-unconfigured">
-                Pick a Y column to draw a chart.
+                {tr('canvas.pickAYColumnToDraw')}
             </div>
         );
     }
     if (data.labels.length === 0) {
         return (
             <div className="text-[11px] italic text-[#848484] text-center py-6" data-testid="kusto-chart-empty">
-                No data to chart.
+                {tr('canvas.noDataToChart')}
             </div>
         );
     }
@@ -422,7 +423,7 @@ export function KustoChart({ columns, rows, config, compact = false }: KustoChar
                     style={{ height: compact ? COMPACT_CHART_HEIGHT : CHART_HEIGHT }}
                     data-testid="kusto-chart-loading"
                 >
-                    Loading chart…
+                    {tr('canvas.loadingChart')}
                 </div>
             </div>
         );

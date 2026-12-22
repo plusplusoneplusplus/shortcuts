@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import { cn } from '../../../ui';
 import type { Checklist, ChecklistStep } from './checklist';
+import { tr } from '../../../../i18n';
 
 /** Steps shown before "Show N more". */
 export const CHECKLIST_VISIBLE_STEPS = 5;
@@ -32,7 +33,7 @@ function StepIcon({ status }: { status: ChecklistStep['status'] }) {
     return <span aria-hidden="true" className="h-3.5 w-3.5 flex-none rounded-full border-[1.5px] border-[#a0a0a0]" />;
 }
 
-const STATUS_LABEL: Record<ChecklistStep['status'], string> = { done: 'Done', in_progress: 'In progress', pending: 'Not started' };
+const STATUS_LABEL: Record<ChecklistStep['status'], string> = { done: tr('common.done'), in_progress: tr('chat.inProgress'), pending: tr('chat.notStarted') };
 
 export function ChecklistCard({ checklist }: { checklist: Checklist }) {
     const [expanded, setExpanded] = useState(false);
@@ -41,13 +42,13 @@ export function ChecklistCard({ checklist }: { checklist: Checklist }) {
     const shown = expanded ? steps : visibleSteps(steps);
     const hidden = steps.length - shown.length;
     return (
-        <section aria-label={checklist.title ?? 'Progress'} data-testid="chat-checklist-card"
+        <section aria-label={checklist.title ?? tr('chat.progress')} data-testid="chat-checklist-card"
             className="rounded-xl border border-[#e0e0e0] bg-white px-3.5 py-3 text-[13px] dark:border-[#3c3c3c] dark:bg-[#252526]">
             {/* Provider todo lists carry no title: the steps alone, like the Claude app. */}
             {checklist.title && (
                 <div className="mb-2 flex items-baseline justify-between gap-3">
                     <span className="truncate font-medium text-[#1e1e1e] dark:text-[#e0e0e0]">{checklist.title}</span>
-                    <span className="flex-none text-[11.5px] text-[#8a8a8a]" data-testid="chat-checklist-count">{done} of {steps.length} done</span>
+                    <span className="flex-none text-[11.5px] text-[#8a8a8a]" data-testid="chat-checklist-count">{tr('chat.doneOfCountDone', { done, count: steps.length })}</span>
                 </div>
             )}
             <ol className="flex flex-col gap-1.5">
@@ -64,7 +65,7 @@ export function ChecklistCard({ checklist }: { checklist: Checklist }) {
             {(hidden > 0 || expanded) && steps.length > CHECKLIST_VISIBLE_STEPS && (
                 <button type="button" onClick={() => setExpanded(e => !e)} data-testid="chat-checklist-toggle"
                     className="mt-2 text-[12px] text-[#616161] hover:underline dark:text-[#a0a0a0]">
-                    {expanded ? 'Show less' : `Show ${hidden} more`}
+                    {expanded ? tr('common.showLess') : tr('chat.showHiddenMore', { hidden })}
                 </button>
             )}
         </section>

@@ -10,7 +10,7 @@ import * as crypto from 'crypto';
 
 describe('getBundleETag', () => {
     // Import fresh module for each test to reset cached state
-    let getBundleETag: () => string;
+    let getBundleETag: (pageRevision?: number | string) => string;
 
     beforeEach(async () => {
         // Clear module cache to get a fresh import with reset static state
@@ -28,6 +28,11 @@ describe('getBundleETag', () => {
         const etag1 = getBundleETag();
         const etag2 = getBundleETag();
         expect(etag1).toBe(etag2);
+    });
+
+    it('changes with the page revision, so a new language is not served from cache', () => {
+        expect(getBundleETag('1:en')).not.toBe(getBundleETag('1:zh-Hans'));
+        expect(getBundleETag('1:en')).toBe(getBundleETag('1:en'));
     });
 });
 

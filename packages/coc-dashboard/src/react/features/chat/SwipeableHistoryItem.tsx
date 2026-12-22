@@ -7,6 +7,7 @@
 
 import { type ReactNode } from 'react';
 import { useSwipeToArchive } from './hooks/useSwipeToArchive';
+import { tr } from '../../../i18n';
 
 export interface SwipeableHistoryItemProps {
     /** Whether mobile swipe is enabled. */
@@ -58,7 +59,7 @@ export function SwipeableHistoryItem({
                 data-testid="swipe-reveal-layer"
             >
                 <span className="text-white text-sm font-medium">
-                    {isArchived ? '📤 Unarchive' : '📦 Archive'}
+                    {isArchived ? tr('chat.unarchive2') : tr('chat.archive')}
                 </span>
             </div>
             {/* Foreground row */}

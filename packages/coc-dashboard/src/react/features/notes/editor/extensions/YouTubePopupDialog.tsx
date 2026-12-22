@@ -7,6 +7,7 @@
 
 import { Dialog } from '../../../../ui/Dialog';
 import { YouTubePopupPlayer } from '@plusplusoneplusplus/tiptap-embeds/youtube';
+import { tr } from '../../../../../i18n';
 
 export interface YouTubePopupDialogProps {
     /** The video id to play, or `null` to keep the dialog closed / unmounted. */
@@ -20,7 +21,7 @@ export function YouTubePopupDialog({ videoId, onClose }: YouTubePopupDialogProps
     if (!videoId) return null;
 
     return (
-        <Dialog open onClose={onClose} title="YouTube" className="max-w-[800px]">
+        <Dialog open onClose={onClose} title={tr('notes.youTube')} className="max-w-[800px]">
             <YouTubePopupPlayer videoId={videoId} />
         </Dialog>
     );

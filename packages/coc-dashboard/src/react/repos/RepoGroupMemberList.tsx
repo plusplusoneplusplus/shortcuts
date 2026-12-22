@@ -28,16 +28,17 @@ import { getRepoGroupWriterConflicts, repoAccessOf } from './repoGroupAccess';
 import { RepoGroupAccessStatus } from './RepoGroupAccessStatus';
 import { parseRemoteCloneKey } from './cloneIdentity';
 import { useWorkspaceOwner } from './workspaceOwnerContext';
+import { tr } from '../../i18n';
 
 /** Muted prompt shown in an empty description field. */
-export const REPO_GROUP_DESCRIPTION_PLACEHOLDER = 'Add description';
+export const REPO_GROUP_DESCRIPTION_PLACEHOLDER = tr('repos.addDescription');
 
 /** Checkbox label, reused by the create/edit dialog's per-member row. */
 export const REPO_GROUP_READ_ONLY_LABEL = 'Read-only';
 
 /** Label suffix explaining why a member is unusable; mirrors RepoGroupView. */
 function staleBadgeLabel(reason: Repo['missingReason']): string {
-    return reason === 'workspace-removed' ? 'removed' : 'path missing';
+    return reason === 'workspace-removed' ? 'removed' : tr('repos.pathMissing');
 }
 
 export interface RepoGroupMemberListProps {
@@ -113,7 +114,7 @@ export function RepoGroupMemberList({ workspaceId, selectionId = workspaceId, ba
             setSaved(prev => ({ ...prev, [memberId]: previous }));
             setErrors(prev => ({
                 ...prev,
-                [memberId]: getRepositoryApiErrorMessage(err, 'Failed to save description'),
+                [memberId]: getRepositoryApiErrorMessage(err, tr('repos.failedToSaveDescription')),
             }));
         }
     }, [drafts, dropDraft, committed, clearError, saveGroup]);
@@ -140,7 +141,7 @@ export function RepoGroupMemberList({ workspaceId, selectionId = workspaceId, ba
             setSavedReadOnly(current => ({ ...current, [memberId]: previous }));
             setReadOnlyErrors(current => ({
                 ...current,
-                [memberId]: getRepositoryApiErrorMessage(err, 'Failed to save read-only policy'),
+                [memberId]: getRepositoryApiErrorMessage(err, tr('repos.failedToSaveReadOnlyPolicy')),
             }));
         } finally {
             setSavingReadOnly(current => {
@@ -154,14 +155,14 @@ export function RepoGroupMemberList({ workspaceId, selectionId = workspaceId, ba
     if (members.length === 0) {
         return (
             <div className="text-xs text-[#848484] px-3 py-2" data-testid="repo-group-members-empty">
-                This project has no member repos yet. Add some from the project menu → Edit project.
+                {tr('repos.thisProjectHasNoMemberRepos')}
             </div>
         );
     }
 
     return (
         <div className="flex flex-col" data-testid="repo-group-member-list">
-            {sharing.access?.exclusiveWriter && <p className="text-xs px-3 py-2">Saved access applies on the next turn; running turns continue. Revoke the writer first, then grant another project access.</p>}
+            {sharing.access?.exclusiveWriter && <p className="text-xs px-3 py-2">{tr('repos.savedAccessAppliesOnTheNext')}</p>}
             {sharing.error && <p role="status" className="text-xs px-3 py-2">{sharing.error}</p>}
             {members.map(member => {
                 const memberId = member.id;
@@ -183,8 +184,8 @@ export function RepoGroupMemberList({ workspaceId, selectionId = workspaceId, ba
                                 <span
                                     data-testid="repo-group-stale-badge"
                                     title={member.missingReason === 'workspace-removed'
-                                        ? 'This workspace is no longer registered in CoC'
-                                        : 'The repo folder no longer exists on disk'}
+                                        ? tr('repos.thisWorkspaceIsNoLongerRegistered')
+                                        : tr('repos.theRepoFolderNoLongerExists')}
                                     className="px-1 rounded text-[10px] font-semibold bg-[#fff1e5] text-[#bc4c00] dark:bg-[#bc4c00]/20 dark:text-[#f0883e]"
                                 >
                                     {staleBadgeLabel(member.missingReason)}
@@ -193,10 +194,10 @@ export function RepoGroupMemberList({ workspaceId, selectionId = workspaceId, ba
                             {readOnly && (
                                 <span
                                     data-testid={`repo-group-read-only-badge-${memberId}`}
-                                    title="Provider tools enforce this repo as read-only"
+                                    title={tr('repos.providerToolsEnforceThisRepoAs')}
                                     className="px-1 rounded text-[10px] font-semibold bg-[#eef2ff] text-[#3538cd] dark:bg-[#3538cd]/20 dark:text-[#a5b4fc]"
                                 >
-                                    read-only
+                                    {tr('projects.readOnly')}
                                 </span>
                             )}
                             {member.rootPath && (
@@ -217,7 +218,7 @@ export function RepoGroupMemberList({ workspaceId, selectionId = workspaceId, ba
                                 value={value}
                                 maxLength={REPO_GROUP_DESCRIPTION_MAX_LENGTH}
                                 placeholder={REPO_GROUP_DESCRIPTION_PLACEHOLDER}
-                                aria-label={`Description for ${member.name || memberId}`}
+                                aria-label={tr('repos.descriptionForName', { name: member.name || memberId })}
                                 data-testid={`repo-group-member-description-${memberId}`}
                                 onChange={e => setDrafts(prev => ({ ...prev, [memberId]: e.target.value }))}
                                 onKeyDown={e => {
@@ -249,7 +250,7 @@ export function RepoGroupMemberList({ workspaceId, selectionId = workspaceId, ba
                                     id={`repo-group-member-read-only-${memberId}`}
                                     checked={readOnly}
                                     disabled={savingReadOnly.has(memberId)}
-                                    aria-label={`Read-only ${member.name || memberId}`}
+                                    aria-label={tr('repos.readOnlyName', { name: member.name || memberId })}
                                     data-testid={`repo-group-member-read-only-${memberId}`}
                                     onChange={() => void toggleReadOnly(member)}
                                 />

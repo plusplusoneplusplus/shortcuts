@@ -7,6 +7,7 @@ import { DASHBOARD_AI_COMMANDS } from '../../shared/ai-commands';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { tr } from '../../../i18n';
 
 export interface AICommandMenuProps {
     onCommand: (commandId: string, customQuestion?: string) => void;
@@ -82,8 +83,8 @@ export function AICommandMenu({
                 ref={triggerRef}
                 className={triggerClassName}
                 onClick={handleToggleMenu}
-                title="Ask AI"
-                aria-label="Ask AI"
+                title={tr('tasks.askAi')}
+                aria-label={tr('tasks.askAi')}
                 disabled={disabled || loading}
                 data-testid={`${testIdPrefix}-menu-trigger`}
             >
@@ -112,7 +113,7 @@ export function AICommandMenu({
                                     ref={customInputRef}
                                     type="text"
                                     className="w-full p-2 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] min-h-[44px]"
-                                    placeholder="Ask anything…"
+                                    placeholder={tr('tasks.askAnything')}
                                     value={customText}
                                     onChange={e => setCustomText(e.target.value)}
                                     onKeyDown={e => {
@@ -121,7 +122,7 @@ export function AICommandMenu({
                                     }}
                                     data-testid={`${testIdPrefix}-custom-input`}
                                 />
-                                <Button size="sm" disabled={!customText.trim()} onClick={handleCustomSubmit}>Ask</Button>
+                                <Button size="sm" disabled={!customText.trim()} onClick={handleCustomSubmit}>{'Ask'}</Button>
                             </div>
                         }
                     </div>
@@ -153,7 +154,7 @@ export function AICommandMenu({
                                 ref={customInputRef}
                                 type="text"
                                 className="w-full p-1 text-xs rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc]"
-                                placeholder="Ask anything…"
+                                placeholder={tr('tasks.askAnything')}
                                 value={customText}
                                 onChange={e => setCustomText(e.target.value)}
                                 onKeyDown={e => {
@@ -162,7 +163,7 @@ export function AICommandMenu({
                                 }}
                                 data-testid={`${testIdPrefix}-custom-input`}
                             />
-                            <Button size="sm" disabled={!customText.trim()} onClick={handleCustomSubmit}>Ask</Button>
+                            <Button size="sm" disabled={!customText.trim()} onClick={handleCustomSubmit}>{'Ask'}</Button>
                         </div>
                     }
                 </div>,

@@ -11,9 +11,10 @@ import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { toTokenUsage } from '../../api/usageStats';
 import { chatHash, projectHash, withPanelThread, type ShellProject } from './projectsModel';
+import { locale, tr } from '../../../i18n';
 
 const MUTED = 'text-[12px] text-[#616161] dark:text-[#a0a0a0]';
-const RANGES = [{ days: 7, label: 'Last 7 days' }, { days: 30, label: 'Last 30 days' }, { days: 0, label: 'All time' }] as const;
+const RANGES = [{ days: 7, label: tr('projects.last7Days') }, { days: 30, label: tr('projects.last30Days') }, { days: 0, label: tr('projects.allTime') }] as const;
 /** Threads shown before "Show all". */
 const TOP_THREADS = 10;
 
@@ -31,7 +32,7 @@ export function formatTokens(n: number): string {
     return String(n);
 }
 
-const USD = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const USD = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** "$1,103.29", "<$0.01", "" when there is no price. */
 export function formatUsd(usd: number | undefined): string {
@@ -46,8 +47,8 @@ export function formatShare(part: number, whole: number): string {
     return p === 0 && part > 0 ? '<1%' : `${p}%`;
 }
 
-const DATE = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
-const DATE_TIME = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const DATE = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' });
+const DATE_TIME = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 /** "Dec 3" (or "Dec 3, 2:05 PM" with `withTime`) for a usage row's start; "" when unknown. */
 export function formatStartDate(seconds: bigint | undefined, withTime = false): string {
@@ -59,7 +60,7 @@ export function formatStartDate(seconds: bigint | undefined, withTime = false): 
  * its start date (and time, when the date is shared too), so they can be told apart.
  */
 export function usageThreadNames(threads: ReadonlyArray<Pick<ProjectUsageThread, 'chatId' | 'title' | 'projectChat' | 'startedAt'>>): Map<string, string> {
-    const base = (t: Pick<ProjectUsageThread, 'title' | 'projectChat'>) => (t.projectChat ? 'Project chat' : t.title);
+    const base = (t: Pick<ProjectUsageThread, 'title' | 'projectChat'>) => (t.projectChat ? tr('projects.projectChat') : t.title);
     const count = (keys: string[]) => keys.reduce((m, k) => m.set(k, (m.get(k) ?? 0) + 1), new Map<string, number>());
     const byName = count(threads.map(base));
     const byNameAndDate = count(threads.map(t => `${base(t)}\n${formatStartDate(t.startedAt?.seconds)}`));
@@ -81,7 +82,7 @@ export function unpricedTokens(rows: ReadonlyArray<{ usage?: ProjectUsageThread[
     }, 0);
 }
 
-const NO_PRICE = 'no price';
+const NO_PRICE = tr('projects.noPrice');
 
 function formatBytes(n: number): string {
     if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
@@ -109,7 +110,7 @@ export function ProjectUsageSection({ project, onClose }: { project: ShellProjec
         setError(null);
         createRpcClient(ProjectService, rpcTargetForBaseUrl(project.baseUrl)).getProjectUsage({ projectId: project.workspaceId, days })
             .then(next => { if (live) setUsage(next); })
-            .catch(err => { if (live) setError(getSpaCocClientErrorMessage(err, 'Could not load the project usage.')); });
+            .catch(err => { if (live) setError(getSpaCocClientErrorMessage(err, tr('projects.couldNotLoadTheProjectUsage'))); });
         return () => { live = false; };
     }, [project.workspaceId, project.baseUrl, days]);
 
@@ -132,8 +133,8 @@ export function ProjectUsageSection({ project, onClose }: { project: ShellProjec
     return (
         <div className="flex flex-col gap-3" data-testid="project-settings-usage">
             <div className="flex items-center justify-between gap-3">
-                <h3 className="m-0 text-[14px] font-semibold">Usage</h3>
-                <div role="group" aria-label="Period" className="flex rounded-lg border border-[#d4d4d4] p-0.5 dark:border-[#3c3c3c]">
+                <h3 className="m-0 text-[14px] font-semibold">{tr('projects.usage')}</h3>
+                <div role="group" aria-label={tr('projects.period')} className="flex rounded-lg border border-[#d4d4d4] p-0.5 dark:border-[#3c3c3c]">
                     {RANGES.map(r => (
                         <button key={r.days} type="button" onClick={() => setDays(r.days)} aria-pressed={days === r.days}
                             data-testid={`project-usage-range-${r.days}`}
@@ -143,41 +144,41 @@ export function ProjectUsageSection({ project, onClose }: { project: ShellProjec
                     ))}
                 </div>
             </div>
-            <p className={cn('m-0', MUTED)}>Whole-chat totals of the chats active in the period, threads on other servers included.</p>
+            <p className={cn('m-0', MUTED)}>{tr('projects.wholeChatTotalsOfTheChats')}</p>
             {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
-            {!error && !usage && <div className={MUTED}>Loading…</div>}
+            {!error && !usage && <div className={MUTED}>{tr('common.loading')}</div>}
             {usage && total && (
                 <>
                     <div className="grid grid-cols-4 gap-2" data-testid="project-usage-totals">
-                        <Stat label="Tokens" value={formatTokens(total.totalTokens)} />
-                        <Stat label="Est. cost" value={formatUsd(total.displayedUsdCost) || '—'}
-                            note={unpriced > 0 ? `excludes ${formatTokens(unpriced)} tokens without a known price` : undefined}
+                        <Stat label={tr('projects.tokens')} value={formatTokens(total.totalTokens)} />
+                        <Stat label={tr('projects.estCost')} value={formatUsd(total.displayedUsdCost) || '—'}
+                            note={unpriced > 0 ? tr('projects.excludesUnpricedTokensWithoutAKnown', { unpriced: formatTokens(unpriced) }) : undefined}
                             testId="project-usage-cost" />
-                        <Stat label="Threads" value={String(usage.threadCount)} detail={hasProjectChat ? '+ project chat' : undefined}
+                        <Stat label={tr('projects.threads')} value={String(usage.threadCount)} detail={hasProjectChat ? tr('projects.projectChat2') : undefined}
                             testId="project-usage-thread-count" />
-                        <Stat label="PRs opened" value={String(usage.pullRequests)}
-                            detail={usage.pullRequests > 0 ? `${usage.mergedPullRequests} merged` : undefined} />
+                        <Stat label={tr('projects.pRsOpened')} value={String(usage.pullRequests)}
+                            detail={usage.pullRequests > 0 ? tr('projects.mergedPullRequestsMerged', { mergedPullRequests: usage.mergedPullRequests }) : undefined} />
                     </div>
                     <div className={MUTED} data-testid="project-usage-kinds">
-                        Input {formatTokens(total.inputTokens)} · Output {formatTokens(total.outputTokens)} · Cache read {formatTokens(total.cacheReadTokens)} · Cache write {formatTokens(total.cacheWriteTokens)} · {total.turnCount} turns
-                        {usage.fileCount > 0 && <> · {usage.fileCount} project files ({formatBytes(Number(usage.fileBytes))})</>}
+                        {tr('projects.inputInputTokensOutputOutputTokensCacheRead', { inputTokens: formatTokens(total.inputTokens), outputTokens: formatTokens(total.outputTokens), cacheReadTokens: formatTokens(total.cacheReadTokens), cacheWriteTokens: formatTokens(total.cacheWriteTokens), turnCount: total.turnCount })}
+                        {usage.fileCount > 0 && <>{' '}{tr('projects.fileCountProjectFilesFileBytes', { fileCount: usage.fileCount, fileBytes: formatBytes(Number(usage.fileBytes)) })}</>}
                     </div>
                     {(usage.linesAdded > 0 || usage.linesRemoved > 0 || usage.artifacts > 0) && (
                         <div className={MUTED} data-testid="project-usage-output">
                             {[
-                                usage.linesAdded > 0 || usage.linesRemoved > 0 ? `${formatLines(usage.linesAdded, usage.linesRemoved)} lines in PRs` : '',
-                                usage.artifacts > 0 ? `${usage.artifacts} artifact${usage.artifacts === 1 ? '' : 's'}` : '',
+                                usage.linesAdded > 0 || usage.linesRemoved > 0 ? tr('projects.linesAddedLinesInPRs', { linesAdded: formatLines(usage.linesAdded, usage.linesRemoved) }) : '',
+                                usage.artifacts > 0 ? tr('projects.countArtifacts2', { count: usage.artifacts }) : '',
                             ].filter(Boolean).join(' · ')}
                         </div>
                     )}
                     {usage.uncountedServers.length > 0 && (
                         <div className="text-[12px] text-[#b45309] dark:text-[#f59e0b]" data-testid="project-usage-uncounted">
-                            {usage.uncountedServers.join(', ')} not counted: the server could not be reached.
+                            {tr('projects.uncountedServersNotCountedTheServerCould', { uncountedServers: usage.uncountedServers.join(', ') })}
                         </div>
                     )}
                     {usage.models.length > 0 && (
                         <section className="flex flex-col gap-1">
-                            <h4 className="m-0 text-[13px] font-semibold">By model</h4>
+                            <h4 className="m-0 text-[13px] font-semibold">{tr('projects.byModel')}</h4>
                             <table className="w-full text-[12px]" data-testid="project-usage-models">
                                 <tbody>
                                     {usage.models.map(m => {
@@ -196,25 +197,25 @@ export function ProjectUsageSection({ project, onClose }: { project: ShellProjec
                         </section>
                     )}
                     <section className="flex flex-col gap-1">
-                        <h4 className="m-0 text-[13px] font-semibold">By thread</h4>
-                        {threads.length === 0 ? <div className={MUTED}>No chats used tokens in this period.</div> : (
+                        <h4 className="m-0 text-[13px] font-semibold">{tr('projects.byThread')}</h4>
+                        {threads.length === 0 ? <div className={MUTED}>{tr('projects.noChatsUsedTokensInThis')}</div> : (
                             <table className="w-full text-[12px]" data-testid="project-usage-threads">
                                 <thead>
                                     <tr className={MUTED}>
-                                        <th className="py-1 pr-2 text-left font-normal">Thread</th>
-                                        <th className={NUM_HEAD}>Tokens</th>
-                                        <th className={NUM_HEAD}>Share</th>
-                                        {showPrs && <th className={NUM_HEAD}>PRs</th>}
-                                        {showLines && <th className={NUM_HEAD}>Lines</th>}
-                                        {showArtifacts && <th className={NUM_HEAD}>Artifacts</th>}
-                                        <th className="w-px whitespace-nowrap py-1 text-right font-normal">Cost</th>
+                                        <th className="py-1 pr-2 text-left font-normal">{tr('projects.thread')}</th>
+                                        <th className={NUM_HEAD}>{tr('projects.tokens')}</th>
+                                        <th className={NUM_HEAD}>{tr('projects.share')}</th>
+                                        {showPrs && <th className={NUM_HEAD}>{tr('projects.pRs')}</th>}
+                                        {showLines && <th className={NUM_HEAD}>{tr('projects.lines')}</th>}
+                                        {showArtifacts && <th className={NUM_HEAD}>{tr('projects.artifacts')}</th>}
+                                        <th className="w-px whitespace-nowrap py-1 text-right font-normal">{tr('projects.cost')}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {shown.map(t => {
                                         const u = toTokenUsage(t.usage);
                                         const name = names.get(t.chatId) ?? t.title;
-                                        const where = t.serverLabel ? `on ${t.serverLabel}` : '';
+                                        const where = t.serverLabel ? tr('projects.onServerLabel', { serverLabel: t.serverLabel }) : '';
                                         return (
                                             <tr key={`${t.serverId}:${t.chatId}`} className="border-t border-[#eee] dark:border-[#333]" data-testid="project-usage-thread">
                                                 <td className="max-w-0 py-1 pr-2">
@@ -232,8 +233,8 @@ export function ProjectUsageSection({ project, onClose }: { project: ShellProjec
                                                 <td className={NUM}>{formatTokens(u.totalTokens)}</td>
                                                 <td className={NUM}>{formatShare(u.totalTokens, total.totalTokens)}</td>
                                                 {showPrs && (
-                                                    <td className={NUM} title={t.pullRequests ? `${t.mergedPullRequests} of ${t.pullRequests} merged` : undefined}>
-                                                        {t.pullRequests ? <>{t.pullRequests}{t.mergedPullRequests > 0 && <span className={MUTED}> ({t.mergedPullRequests} merged)</span>}</> : ''}
+                                                    <td className={NUM} title={t.pullRequests ? tr('projects.mergedPullRequestsOfPullRequestsMerged', { mergedPullRequests: t.mergedPullRequests, pullRequests: t.pullRequests }) : undefined}>
+                                                        {t.pullRequests ? <>{t.pullRequests}{t.mergedPullRequests > 0 && <span className={MUTED}>{' '}{tr('projects.mergedPullRequestsMerged2', { mergedPullRequests: t.mergedPullRequests })}</span>}</> : ''}
                                                     </td>
                                                 )}
                                                 {showLines && <td className={NUM}>{t.linesAdded || t.linesRemoved ? formatLines(t.linesAdded, t.linesRemoved) : ''}</td>}
@@ -248,7 +249,7 @@ export function ProjectUsageSection({ project, onClose }: { project: ShellProjec
                         {threads.length > TOP_THREADS && (
                             <button type="button" onClick={() => setShowAll(v => !v)} data-testid="project-usage-show-all"
                                 className="self-start text-[12px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]">
-                                {showAll ? 'Show fewer' : `Show all ${threads.length} chats`}
+                                {showAll ? tr('projects.showFewer') : tr('projects.showAllCountChats', { count: threads.length })}
                             </button>
                         )}
                     </section>
@@ -266,7 +267,7 @@ const NUM_HEAD = 'w-px whitespace-nowrap py-1 pr-2 text-right font-normal';
 function Cost({ usd }: { usd: number | undefined }) {
     return (
         <td className="w-px whitespace-nowrap py-1 text-right tabular-nums">
-            {usd === undefined ? <span className={MUTED} title="No known price for this model; left out of Est. cost">{NO_PRICE}</span> : formatUsd(usd)}
+            {usd === undefined ? <span className={MUTED} title={tr('projects.noKnownPriceForThisModel')}>{NO_PRICE}</span> : formatUsd(usd)}
         </td>
     );
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { formatRelativeTime } from './pr-utils';
 import type { CommentThread } from './pr-utils';
+import { tr } from '../../../i18n';
 
 interface ThreadListProps {
     threads: CommentThread[];
@@ -12,7 +13,7 @@ export function ThreadList({ threads }: ThreadListProps) {
     if (threads.length === 0) {
         return (
             <div className="px-4 py-6 text-center text-sm text-gray-500" data-testid="threads-empty">
-                No comment threads.
+                {tr('pullRequests.noCommentThreads')}
             </div>
         );
     }
@@ -63,7 +64,7 @@ export function ThreadList({ threads }: ThreadListProps) {
                             )}
                             <div className="flex-1 min-w-0">
                                 <span className="text-xs font-medium text-gray-700 dark:text-gray-300 mr-1">
-                                    @{first.author?.displayName ?? first.author?.email ?? 'Unknown'}
+                                    @{first.author?.displayName ?? first.author?.email ?? tr('common.unknown')}
                                 </span>
                                 <span className="text-xs text-gray-500">— &ldquo;{preview}&rdquo;</span>
                             </div>
@@ -85,7 +86,7 @@ export function ThreadList({ threads }: ThreadListProps) {
                                         <div className="flex-1 min-w-0">
                                             <div className="flex items-center gap-2">
                                                 <span className="text-xs font-medium text-gray-700 dark:text-gray-300">
-                                                    @{comment.author?.displayName ?? comment.author?.email ?? 'Unknown'}
+                                                    @{comment.author?.displayName ?? comment.author?.email ?? tr('common.unknown')}
                                                 </span>
                                                 <span className="text-xs text-gray-400">
                                                     {formatRelativeTime(comment.createdAt)}

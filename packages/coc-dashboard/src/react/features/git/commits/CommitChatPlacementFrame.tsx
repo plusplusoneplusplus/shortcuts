@@ -2,6 +2,7 @@ import { useCallback, useRef } from 'react';
 import { CommitChatPanel, type BindExistingChatFn } from './CommitChatPanel';
 import { ReviewChatPlacementFrame } from '../reviewChat/ReviewChatPlacementFrame';
 import type { CommitChatPresentation } from './commitChatPlacement';
+import { tr } from '../../../../i18n';
 
 export interface CommitChatPlacementFrameProps {
     workspaceId: string;
@@ -40,7 +41,7 @@ export function CommitChatPlacementFrame({
 
     return (
         <ReviewChatPlacementFrame
-            title="Commit Chat"
+            title={tr('git.commitChat2')}
             identifier={commitHash.slice(0, 7)}
             presentation={presentation}
             onClose={onClose}

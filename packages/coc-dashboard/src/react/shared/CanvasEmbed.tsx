@@ -26,6 +26,7 @@ import { useKustoEmbedGroup } from './KustoEmbedGroup';
 import { isSvgCodeCanvas } from '../features/canvas/canvas-panel-model';
 import { readCachedCanvas, rememberCanvas } from '../features/canvas/canvasRecordCache';
 import { canvasLanguageOf, canvasTypeOf, getCanvas, recordErrorMessage, type CanvasDoc } from '../features/canvas/canvasRecords';
+import { tr } from '../../i18n';
 
 export interface CanvasEmbedProps {
     workspaceId: string;
@@ -38,12 +39,12 @@ export interface CanvasEmbedProps {
 /** Compact one-line summary of a Kusto canvas for its collapsed header. */
 function kustoSummary(canvas: CanvasDoc): string {
     const parsed = parseKustoContent(canvas.content);
-    if (parsed.lastRun?.status === 'error') return 'Query failed';
+    if (parsed.lastRun?.status === 'error') return tr('shared.queryFailed');
     const rowCount = parsed.lastRun?.rowCount ?? parsed.rows.length;
     if (rowCount > 0 || parsed.columns.length > 0) {
-        return `${rowCount.toLocaleString()} row${rowCount === 1 ? '' : 's'}`;
+        return tr('shared.rowCountRows', { count: rowCount, rowCount: rowCount.toLocaleString() });
     }
-    return 'Not run yet';
+    return tr('shared.notRunYet');
 }
 
 function SvgCanvasPreview({ canvas }: { canvas: CanvasDoc }) {
@@ -126,9 +127,9 @@ function CanvasEmbedOpenAction({
             className="shrink-0 rounded px-1.5 py-1 text-[11px] text-[#657188] hover:bg-[#eef1f6] hover:text-[#172033] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] dark:text-[#a0a0a0] dark:hover:bg-[#2d2d2d] dark:hover:text-[#cccccc]"
             onClick={() => (host && input ? openUnifiedPanelTab(host.workspaceId, input) : thread?.({ artifactId: canvasId, title }, workspaceId))}
             data-testid="canvas-embed-open-in-panel"
-            title="Open as a tab in the right panel"
+            title={tr('shared.openAsATabInThe')}
         >
-            Open in panel ↗
+            {tr('shared.openInPanel')}
         </button>
     );
 }
@@ -138,8 +139,8 @@ export function CanvasEmbed({ workspaceId, canvasId, reference, disclosureState 
     const reported = useContext(ReportedCanvasOwnersContext);
     const explicit = reference ? parseCanvasReference(reference) : null;
     const owner = explicit?.owner ?? reported.get(canvasId);
-    if (reference && (!explicit?.owner || explicit.canvasId !== canvasId)) return <CanvasReferenceError message="Invalid artifact source reference." />;
-    if (owner === null) return <CanvasReferenceError message="This link has multiple possible owners. Open the artifact from its source thread." />;
+    if (reference && (!explicit?.owner || explicit.canvasId !== canvasId)) return <CanvasReferenceError message={tr('shared.invalidArtifactSourceReference')} />;
+    if (owner === null) return <CanvasReferenceError message={tr('shared.thisLinkHasMultiplePossibleOwners')} />;
     if (owner) return <OwnedCanvasEmbed key={JSON.stringify([owner, canvasId])} owner={owner} canvasId={canvasId} disclosureState={disclosureState} />;
     return <CanvasEmbedContent key={JSON.stringify([conversationOwnerKey, workspaceId, chatId, canvasId])} workspaceId={workspaceId} canvasId={canvasId} disclosureState={disclosureState} />;
 }
@@ -158,7 +159,7 @@ function OwnedCanvasEmbed({ owner, ...props }: Omit<CanvasEmbedProps, 'workspace
         setVerified(null);
         setError(null);
         if (!route) {
-            setError('Artifact source server unavailable. Reconnect it and try again.');
+            setError(tr('shared.artifactSourceServerUnavailableReconnectIt'));
             return;
         }
         const client = getCocClientFor(route.baseUrl);
@@ -166,17 +167,17 @@ function OwnedCanvasEmbed({ owner, ...props }: Omit<CanvasEmbedProps, 'workspace
             .then(({ server }) => {
                 if (controller.signal.aborted || getDashboardTopology() !== topology) return;
                 if (server?.identity !== owner.serverIdentity) {
-                    setError('Artifact source server identity changed. Reconnect the original server.');
+                    setError(tr('shared.artifactSourceServerIdentityChangedReconnect'));
                     return;
                 }
                 setVerified({ topology, value: { ...route, client } });
             }, err => {
-                if (!controller.signal.aborted) setError(`Could not verify artifact source: ${recordErrorMessage(err, 'Server unavailable')}`);
+                if (!controller.signal.aborted) setError(tr('shared.couldNotVerifyArtifactSourceErr', { err: recordErrorMessage(err, tr('shared.serverUnavailable')) }));
             });
         return () => controller.abort();
     }, [topology, owner.serverIdentity, owner.workspaceId, owner.processId]);
     if (error) return <CanvasReferenceError message={error} />;
-    if (!verified || verified.topology !== topology) return <div role="status" data-testid="canvas-embed-loading">Checking artifact source...</div>;
+    if (!verified || verified.topology !== topology) return <div role="status" data-testid="canvas-embed-loading">{tr('shared.checkingArtifactSource')}</div>;
     return <WorkspaceOwnerContext.Provider value={verified.value}>
         <CanvasEmbedContent {...props} workspaceId={verified.value.selectionId} sourceOwner={owner} />
     </WorkspaceOwnerContext.Provider>;
@@ -205,7 +206,7 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState, sourceOwne
     }, [isKusto, register, wrapperEl]);
 
     const expanded = userExpanded ?? (!isKusto || !group || group.isLast(wrapperEl));
-    const title = canvas?.name || (isKusto ? 'Kusto query' : canvas || error ? 'Canvas' : 'Loading canvas…');
+    const title = canvas?.name || (isKusto ? tr('shared.kustoQuery') : canvas || error ? tr('shared.canvas') : tr('shared.loadingCanvas'));
 
     useEffect(() => {
         let cancelled = false;
@@ -218,12 +219,12 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState, sourceOwne
                 if (sourceOwner) {
                     const ref = parseDocumentId(loaded.path);
                     if (ref?.workspaceId !== sourceOwner.workspaceId || ref.artifactId !== canvasId || loaded.document?.chatId !== sourceOwner.processId) {
-                        throw new Error('The artifact does not belong to the reported source thread.');
+                        throw new Error(tr('shared.theArtifactDoesNotBelongTo'));
                     }
                     const { server } = await createRpcClient(ServerService, rpcTargetOf(client)).getServer({}, { timeoutMs: 10_000 });
                     if (cancelled) return;
                     if (server?.identity !== sourceOwner.serverIdentity) {
-                        throw new Error('Artifact source server identity changed. Reconnect the original server.');
+                        throw new Error(tr('shared.artifactSourceServerIdentityChangedReconnect'));
                     }
                 }
                 rememberCanvas(cacheScope, loaded);
@@ -233,8 +234,8 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState, sourceOwne
                 if (!cancelled) {
                     setCanvas(null);
                     setError(sourceOwner && err instanceof ConnectError && err.code === Code.NotFound
-                        ? 'Artifact unavailable in its source workspace. It may have been deleted or its thread purged.'
-                        : recordErrorMessage(err, 'Failed to load canvas'));
+                        ? tr('shared.artifactUnavailableInItsSourceWorkspace')
+                        : recordErrorMessage(err, tr('shared.failedToLoadCanvas')));
                 }
             });
 
@@ -264,7 +265,7 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState, sourceOwne
                     <span className="text-[10px] text-[#848484]" aria-hidden="true">{expanded ? '▾' : '▸'}</span>
                     <span className="min-w-0 truncate font-semibold">{title}</span>
                 </button>
-                {canvas && <span className="shrink-0 text-[10px] text-[#657188] dark:text-[#a0a0a0]">{type === 'code' ? canvasLanguageOf(canvas) || 'code' : type}</span>}
+                {canvas && <span className="shrink-0 text-[10px] text-[#657188] dark:text-[#a0a0a0]">{type === 'code' ? canvasLanguageOf(canvas) || tr('shared.code2') : type}</span>}
                 {isKusto && (
                     <>
                         <div
@@ -290,11 +291,11 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState, sourceOwne
                 data-testid="canvas-embed-body"
             >
                 {error ? (
-                    <div className="p-3 text-xs text-red-500" data-testid="canvas-embed-error">Failed to load canvas: {error}</div>
+                    <div className="p-3 text-xs text-red-500" data-testid="canvas-embed-error">{tr('shared.failedToLoadCanvasError', { error })}</div>
                 ) : !canvas ? (
-                    <div className="p-3 text-xs text-[#848484]" data-testid="canvas-embed-loading">Loading canvas…</div>
+                    <div className="p-3 text-xs text-[#848484]" data-testid="canvas-embed-loading">{tr('shared.loadingCanvas')}</div>
                 ) : type === 'copilot-extension' ? (
-                    <div className="p-3 text-xs text-[#848484]">Open in the CoC desktop app</div>
+                    <div className="p-3 text-xs text-[#848484]">{tr('shared.openInTheCoCDesktopApp')}</div>
                 ) : type === 'excalidraw' ? (
                     <ExcalidrawPreview workspaceId={workspaceId} canvasId={canvasId} canvas={canvas} />
                 ) : type === 'image' ? (

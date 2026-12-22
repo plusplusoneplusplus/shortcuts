@@ -15,6 +15,7 @@
 
 import { useEffect, useRef } from 'react';
 import { cn } from '../../../ui/cn';
+import { tr } from '../../../../i18n';
 
 export interface UnifiedPanelCloseConfirmProps {
     /** What closing would destroy, in one sentence. */
@@ -32,7 +33,7 @@ export interface UnifiedPanelCloseConfirmProps {
 }
 
 export function UnifiedPanelCloseConfirm({
-    message, confirmLabel, error = null, busy = false, label = 'Confirm close', onCancel, onConfirm,
+    message, confirmLabel, error = null, busy = false, label = tr('repoDetail.confirmClose'), onCancel, onConfirm,
 }: UnifiedPanelCloseConfirmProps) {
     const cancelRef = useRef<HTMLButtonElement | null>(null);
 
@@ -94,7 +95,7 @@ export function UnifiedPanelCloseConfirm({
                             'dark:border-[#3c3c3c] dark:text-[#cccccc] dark:hover:bg-[#37373d]',
                         )}
                     >
-                        Cancel
+                        {tr('common.cancel')}
                     </button>
                     <button
                         type="button"
@@ -107,7 +108,7 @@ export function UnifiedPanelCloseConfirm({
                             'disabled:cursor-not-allowed disabled:opacity-60',
                         )}
                     >
-                        {busy ? 'Working…' : error !== null ? 'Retry' : confirmLabel}
+                        {busy ? tr('repoDetail.working') : error !== null ? tr('common.retry') : confirmLabel}
                     </button>
                 </div>
             </div>

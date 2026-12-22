@@ -24,6 +24,7 @@ import { ScheduleDetail } from '../schedules/ScheduleDetail';
 import { describeScheduleNextRun, describeScheduleTimer } from '../schedules/scheduleTypes';
 import { timeUntil } from '../schedules/scheduleClock';
 import { startLiveRead } from '../../api/liveRead';
+import { locale, tr } from '../../../i18n';
 
 export interface ListedSchedule { schedule: Schedule; source: ArtifactSource }
 
@@ -94,20 +95,27 @@ export async function loadChatFollowUps(
 /** "Once at 4:30 AM" (with the day when it isn't today) for a wake-up. */
 export function wakeupWhen(firesAt: string | null, now = new Date()): string {
     const at = new Date(firesAt ?? '');
-    if (!Number.isFinite(at.getTime())) return 'Once';
-    const time = at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    if (!Number.isFinite(at.getTime())) return tr('projects.once');
+    const time = at.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
     const sameDay = at.toDateString() === now.toDateString();
-    return sameDay ? `Once at ${time}` : `Once, ${at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} at ${time}`;
+    return sameDay ? tr('projects.onceAtTime', { time }) : tr('projects.onceDateAtTime', { date: at.toLocaleDateString(locale, { month: 'short', day: 'numeric' }), time });
 }
 
 /** "Every day at 9:00 AM", "API trigger", or "Manual only". */
 export function scheduleWhen(schedule: Pick<Schedule, 'cron' | 'cronDescription' | 'api'> & Partial<Pick<Schedule, 'cronTimeZone' | 'nextRun'>>): string {
     if (schedule.cron) return describeScheduleTimer(schedule) || schedule.cron;
-    if (schedule.api) return 'API trigger';
-    return 'Manual only';
+    if (schedule.api) return tr('projects.apiTrigger');
+    return tr('projects.manualOnly');
 }
 
 const REFRESH_MS = 30_000;
+const COULD_NOT = {
+    run: 'projects.couldNotRunName',
+    pause: 'projects.couldNotPauseName',
+    resume: 'projects.couldNotResumeName',
+    cancel: 'projects.couldNotCancelName',
+    stop: 'projects.couldNotStopName',
+} as const;
 
 /** A local project or repo a new schedule can be added to. */
 export interface ScheduleTarget { workspaceId: string; name: string; kind: ProjectKind }
@@ -132,19 +140,19 @@ export function NewSchedulePanel({ targets, onCreated, onCancel }: {
 
     return (
         <section className="flex flex-col gap-3 rounded-xl border border-[#e0e0e0] px-4 py-4 dark:border-[#3c3c3c]" data-testid="projects-scheduled-new">
-            <h2 className="m-0 text-[15px] font-semibold">New schedule</h2>
+            <h2 className="m-0 text-[15px] font-semibold">{tr('projects.newSchedule')}</h2>
             <label className="flex flex-wrap items-center gap-2 text-[13px]">
-                <span>Add to</span>
+                <span>{tr('projects.addTo')}</span>
                 <select className={fieldClass} value={workspaceId} data-testid="projects-scheduled-new-target"
                     onChange={e => setWorkspaceId(e.target.value)}>
-                    <option value="" disabled>Choose a project or repo…</option>
-                    {projects.length > 0 && <optgroup label="Projects">{projects.map(option)}</optgroup>}
-                    {repos.length > 0 && <optgroup label="Repos">{repos.map(option)}</optgroup>}
+                    <option value="" disabled>{tr('projects.chooseAProjectOrRepo')}</option>
+                    {projects.length > 0 && <optgroup label={tr('projects.projects')}>{projects.map(option)}</optgroup>}
+                    {repos.length > 0 && <optgroup label={tr('projects.repos')}>{repos.map(option)}</optgroup>}
                 </select>
             </label>
             {!target && (
                 <div className="flex justify-end">
-                    <button type="button" className="rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] dark:border-[#3c3c3c]" onClick={onCancel} data-testid="projects-scheduled-new-cancel">Cancel</button>
+                    <button type="button" className="rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] dark:border-[#3c3c3c]" onClick={onCancel} data-testid="projects-scheduled-new-cancel">{tr('common.cancel')}</button>
                 </div>
             )}
             {/* Keyed by workspace: the form's defaults (like the output folder) come from it. */}
@@ -172,9 +180,9 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
     const [creating, setCreating] = useState(false);
     const list = useProjectListStatus();
     const noTargetsReason = targets.length > 0 ? undefined
-        : list.state === 'loading' ? 'Projects are still loading'
-            : list.state === 'error' ? 'Projects did not load; try again from the sidebar'
-                : 'Add a project or repo first';
+        : list.state === 'loading' ? tr('projects.projectsAreStillLoading')
+            : list.state === 'error' ? tr('projects.projectsDidNotLoadTryAgain')
+                : tr('projects.addAProjectOrRepoFirst');
     const [scheduleReads, setScheduleReads] = useState<SourceReads<ListedSchedule> | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -256,7 +264,7 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
         schedulesApi(getCocClientFor(openEntry.source.baseUrl)).history(openEntry.source.workspaceId, openEntry.schedule.id)
             .then(runs => { if (!cancelled) setHistory(runs); })
             .catch(error => {
-                if (!cancelled) setHistoryError(getSpaCocClientErrorMessage(error, 'Could not load run history.'));
+                if (!cancelled) setHistoryError(getSpaCocClientErrorMessage(error, tr('projects.couldNotLoadRunHistory')));
             });
         return () => { cancelled = true; };
     }, [
@@ -276,17 +284,17 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
         try {
             if (item.kind === 'wakeup') {
                 await wakeupsApi(client).cancel(ws, item.wakeup.id);
-                setNotice(`Cancelled "${label}".`);
+                setNotice(tr('projects.cancelledLabel', { label }));
             } else {
                 const crons = cronsApi(client);
                 if (action === 'pause') {await crons.pause(ws, item.cron.id);}
                 else if (action === 'resume') {await crons.resume(ws, item.cron.id);}
-                else {await crons.delete(ws, item.cron.id); setNotice(`Stopped "${label}".`);}
+                else {await crons.delete(ws, item.cron.id); setNotice(tr('projects.stoppedLabel', { label }));}
             }
             await reload();
         } catch (err) {
-            const verb = action === 'cancel' ? (item.kind === 'wakeup' ? 'cancel' : 'stop') : action;
-            setError(getSpaCocClientErrorMessage(err, `Could not ${verb} "${label}".`));
+            const verb = action === 'cancel' && item.kind !== 'wakeup' ? 'stop' : action;
+            setError(getSpaCocClientErrorMessage(err, tr(COULD_NOT[verb], { name: label })));
         } finally {
             setBusy(null);
         }
@@ -300,14 +308,14 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
             const client = schedulesApi(getCocClientFor(source.baseUrl));
             if (action === 'run') {
                 await client.run(source.workspaceId, schedule.id);
-                setNotice(`Started "${schedule.name}".`);
+                setNotice(tr('projects.startedName', { name: schedule.name }));
             } else {
                 if (action === 'pause') {await client.disable(source.workspaceId, schedule.id);}
                 else {await client.enable(source.workspaceId, schedule.id);}
             }
             await reload();
         } catch (err) {
-            setError(getSpaCocClientErrorMessage(err, `Could not ${action} "${schedule.name}".`));
+            setError(getSpaCocClientErrorMessage(err, tr(COULD_NOT[action], { name: schedule.name })));
         } finally {
             setBusy(null);
         }
@@ -317,19 +325,19 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
         const { schedule, source } = entry;
         const slug = schedule.id.replace(/^repo:/, '');
         const message = schedule.source === 'repo'
-            ? `This will permanently delete .github/schedules/${slug}.yaml. This cannot be undone. Continue?`
-            : 'Delete this schedule?';
+            ? tr('projects.thisWillPermanentlyDeleteGithubSchedules', { slug })
+            : tr('projects.deleteThisSchedule');
         if (!confirm(message)) return;
         setBusy(`${source.selectionId}/${schedule.id}`);
         setError(null);
         try {
             await schedulesApi(getCocClientFor(source.baseUrl)).delete(source.workspaceId, schedule.id);
             setEditingId(null);
-            setNotice(`Deleted "${schedule.name}".`);
+            setNotice(tr('projects.deletedName', { name: schedule.name }));
             location.hash = SCHEDULED_HASH;
             await reload();
         } catch (err) {
-            setError(getSpaCocClientErrorMessage(err, `Could not delete "${schedule.name}".`));
+            setError(getSpaCocClientErrorMessage(err, tr('projects.couldNotDeleteName', { name: schedule.name })));
         } finally {
             setBusy(null);
         }
@@ -343,13 +351,13 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
             setHistory(runs);
             setHistoryError(null);
         } catch (err) {
-            setHistoryError(getSpaCocClientErrorMessage(err, 'Could not load run history.'));
+            setHistoryError(getSpaCocClientErrorMessage(err, tr('projects.couldNotLoadRunHistory')));
         }
     }, [act, openEntry]);
 
     const onCreated = useCallback((target: ScheduleTarget) => {
         setCreating(false); setError(null);
-        setNotice(`Added a schedule to ${target.name}.`);
+        setNotice(tr('projects.addedAScheduleToName', { name: target.name }));
         void reload();
     }, [reload]);
 
@@ -360,18 +368,18 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
         <div className="h-full overflow-y-auto" data-testid="projects-scheduled-view">
             <div className="mx-auto flex max-w-[960px] flex-col gap-4 px-4 py-6 md:px-8">
                 <div className="flex items-center justify-between gap-3 min-h-[36px]">
-                    <h1 className="m-0 max-md:sr-only text-[24px] font-semibold">Scheduled</h1>
+                    <h1 className="m-0 max-md:sr-only text-[24px] font-semibold">{tr('projects.scheduled')}</h1>
                     {!open && !creating && (
                         <button type="button" disabled={targets.length === 0} title={noTargetsReason}
                             onClick={() => { setCreating(true); setNotice(null); }}
                             className="rounded-lg bg-[#5b4bdb] px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-[#4a3bc4] disabled:opacity-50" data-testid="projects-scheduled-new-button">
-                            New schedule
+                            {tr('projects.newSchedule')}
                         </button>
                     )}
                 </div>
                 {!open && <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">
-                    Prompts and scripts that run on a schedule or by API, and what chats scheduled for themselves, from every project and repo on this machine and your connected servers.
-                    {items && counts.total > 0 && ` ${counts.active} of ${counts.total} active.`}
+                    {tr('projects.promptsAndScriptsThatRunOn')}
+                    {items && counts.total > 0 && ` ${tr('projects.activeOfTotalActive', { active: counts.active, total: counts.total })}`}
                 </p>}
                 {error && <div role="alert" className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[12.5px] text-[#b91c1c]">{error}</div>}
                 {notice && <div role="status" className="text-[12.5px] text-[#137333] dark:text-[#81c995]">{notice}</div>}
@@ -381,12 +389,12 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
                     <section className="flex flex-col gap-3" data-testid="projects-scheduled-detail">
                         <div className="flex flex-wrap items-center gap-2 text-[13px]">
                             <a href={SCHEDULED_HASH} className="text-[#5b4bdb] dark:text-[#4fc3f7] hover:underline" data-testid="projects-scheduled-back">
-                                ← Back to schedules
+                                {tr('projects.backToSchedules')}
                             </a>
                             {openEntry && <ServerName source={openEntry.source} testId="projects-scheduled-detail-server" />}
                         </div>
                         {historyError && <div role="alert" className="text-[12px] text-[#b91c1c]">{historyError}</div>}
-                        {keepDeletedDraft && <div role="alert" className="text-[12px] text-[#b91c1c]">This schedule was deleted. Your unsaved changes are still shown below.</div>}
+                        {keepDeletedDraft && <div role="alert" className="text-[12px] text-[#b91c1c]">{tr('projects.thisScheduleWasDeletedYourUnsaved')}</div>}
                         {openEntry ? (
                             <ScheduleDetail
                                 schedule={openEntry.schedule}
@@ -408,22 +416,22 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
                                 onSaved={() => { setEditingId(null); setRetainDeletedDraft(false); void reload(); }}
                             />
                         ) : items === null ? (
-                            <div className="text-[13px] text-[#616161]">Loading schedule…</div>
+                            <div className="text-[13px] text-[#616161]">{tr('projects.loadingSchedule')}</div>
                         ) : (
                             <div className="rounded-lg border border-[#e0e0e0] px-4 py-3 text-[13px] text-[#616161] dark:border-[#3c3c3c] dark:text-[#a0a0a0]" data-testid="projects-scheduled-detail-unavailable">
-                                Schedule details are unavailable. It may have been deleted or its server may be offline.
+                                {tr('projects.scheduleDetailsAreUnavailableItMay')}
                             </div>
                         )}
                     </section>
                 ) : (
                     <>
-                {items === null && <div className="text-[13px] text-[#616161]">Loading…</div>}
+                {items === null && <div className="text-[13px] text-[#616161]">{tr('common.loading')}</div>}
                 {items !== null && items.length === 0 && followUps !== null && followUps.length > 0 && (
-                    <div className="text-[13px] text-[#616161] dark:text-[#a0a0a0]">No schedules yet.</div>
+                    <div className="text-[13px] text-[#616161] dark:text-[#a0a0a0]">{tr('projects.noSchedulesYet')}</div>
                 )}
                 {items !== null && items.length === 0 && followUps !== null && followUps.length === 0 && (
                     <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:border-[#3c3c3c]">
-                        Nothing scheduled yet. Click New schedule to run a prompt or script on a timer, or ask a chat to run something on a schedule.
+                        {tr('projects.nothingScheduledYetClickNewSchedule')}
                     </div>
                 )}
                 {items !== null && items.length > 0 && (
@@ -443,7 +451,7 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
                                             {schedule.name}
                                         </a>
                                         <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
-                                            <span className="truncate" title={describeScheduleNextRun(schedule)}>{scheduleWhen(schedule)} · {source.name}{schedule.targetType === 'script' ? ' · script' : ''}</span>
+                                            <span className="truncate" title={describeScheduleNextRun(schedule)}>{scheduleWhen(schedule)} · {source.name}{schedule.targetType === 'script' ? ` ${tr('projects.script')}` : ''}</span>
                                             <ServerName source={source} testId="projects-scheduled-server" />
                                         </span>
                                     </div>
@@ -458,9 +466,9 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
                                         ].filter(Boolean).join(' · ')}
                                     </span>
                                     <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', STATUS_STYLE[schedule.status] ?? 'bg-[#f0f0f0] text-[#616161] dark:bg-[#2a2a2a]')}>{schedule.status}</span>
-                                    <button type="button" className={button} disabled={busy === key || schedule.isRunning} onClick={() => act(entry, 'run')} data-testid="projects-scheduled-run">Run now</button>
+                                    <button type="button" className={button} disabled={busy === key || schedule.isRunning} onClick={() => act(entry, 'run')} data-testid="projects-scheduled-run">{tr('projects.runNow')}</button>
                                     <button type="button" className={button} disabled={busy === key} onClick={() => act(entry, active ? 'pause' : 'resume')} data-testid="projects-scheduled-toggle">
-                                        {active ? 'Pause' : 'Resume'}
+                                        {active ? tr('projects.pause') : tr('projects.resume')}
                                     </button>
                                 </div>
                             );
@@ -469,8 +477,8 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
                 )}
                 {followUps !== null && followUps.length > 0 && (
                     <section className="flex flex-col gap-2" data-testid="projects-scheduled-chats">
-                        <h2 className="m-0 text-[15px] font-semibold">From chats</h2>
-                        <p className="m-0 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">Wake-ups and loops that chats scheduled for themselves.</p>
+                        <h2 className="m-0 text-[15px] font-semibold">{tr('projects.fromChats')}</h2>
+                        <p className="m-0 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">{tr('projects.wakeUpsAndLoopsThatChats')}</p>
                         <div className="flex flex-col divide-y divide-[#e0e0e0] rounded-xl border border-[#e0e0e0] dark:divide-[#2b2b2b] dark:border-[#3c3c3c]">
                             {followUps.map(item => {
                                 const ws = item.source.selectionId;
@@ -485,21 +493,21 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
                                         <div className="flex min-w-0 flex-1 flex-col max-sm:basis-full">
                                             <span className="truncate text-[14px] font-semibold" title={isWakeup ? item.wakeup.prompt : item.cron.prompt}>{name}</span>
                                             <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
-                                                <span className="truncate">{when} · {item.source.name} · <a href={chatHash(item.source.selectionId, processId)} className="underline-offset-2 hover:underline" data-testid="projects-scheduled-open-chat">Open chat</a></span>
+                                                <span className="truncate">{when} · {item.source.name} · <a href={chatHash(item.source.selectionId, processId)} className="underline-offset-2 hover:underline" data-testid="projects-scheduled-open-chat">{tr('projects.openChat')}</a></span>
                                                 <ServerName source={item.source} testId="projects-scheduled-server" />
                                             </span>
                                         </div>
                                         <span className="text-[12px] text-[#616161] dark:text-[#a0a0a0]">{paused ? '' : timeUntil(followUpNext(item))}</span>
                                         <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', paused ? STATUS_STYLE.paused : STATUS_STYLE.active)}>
-                                            {isWakeup ? 'wake-up' : paused ? 'paused' : 'loop'}
+                                            {isWakeup ? 'wake-up' : paused ? tr('projects.paused') : tr('projects.loop')}
                                         </span>
                                         {!isWakeup && (
                                             <button type="button" className={button} disabled={busy === key} onClick={() => actOnFollowUp(item, paused ? 'resume' : 'pause')} data-testid="projects-scheduled-chat-toggle">
-                                                {paused ? 'Resume' : 'Pause'}
+                                                {paused ? tr('projects.resume') : tr('projects.pause')}
                                             </button>
                                         )}
                                         <button type="button" className={button} disabled={busy === key} onClick={() => actOnFollowUp(item, 'cancel')} data-testid="projects-scheduled-chat-cancel">
-                                            {isWakeup ? 'Cancel' : 'Stop'}
+                                            {isWakeup ? tr('common.cancel') : tr('projects.stop')}
                                         </button>
                                     </div>
                                 );

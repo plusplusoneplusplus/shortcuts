@@ -20,6 +20,7 @@ import type { ExplorerTreeEntry } from '@plusplusoneplusplus/coc-shared/coc';
 import type { SourceCanvasTreeState } from './useSourceCanvasTree';
 import type { SourceCanvasFileRef } from './types';
 import { getTreeNodePaddingLeft } from '../../repo-detail/explorer/treeIndent';
+import { tr } from '../../../../i18n';
 
 export interface SourceCanvasTreeBodyProps {
     /** Tree state (root load status + per-folder expansion). */
@@ -138,7 +139,7 @@ function TreeRow({ entry, depth, tree, onNavigate }: {
                     style={childIndent}
                     data-testid="source-canvas-tree-node-empty"
                 >
-                    Empty
+                    {tr('chat.empty')}
                 </div>
             )}
         </>
@@ -152,7 +153,7 @@ export function SourceCanvasTreeBody({ tree, folderName, onNavigate }: SourceCan
                 className="flex items-center gap-2 p-4 text-xs text-[#848484]"
                 data-testid="source-canvas-dir-loading"
             >
-                <Spinner size="sm" /> Loading {folderName}…
+                <Spinner size="sm" />{' '}{tr('chat.loadingFolderName', { folderName })}
             </div>
         );
     }
@@ -164,7 +165,7 @@ export function SourceCanvasTreeBody({ tree, folderName, onNavigate }: SourceCan
                     className="font-medium text-[#cc4444] dark:text-[#f48771]"
                     data-testid="source-canvas-dir-error-msg"
                 >
-                    {`Couldn't load ${tree.resolvedPath || folderName}`}
+                    {tr('chat.couldntLoadResolvedPath', { resolvedPath: tree.resolvedPath || folderName })}
                 </div>
                 {tree.error && <div className="mt-1 text-[#848484]">{tree.error}</div>}
             </div>
@@ -174,7 +175,7 @@ export function SourceCanvasTreeBody({ tree, folderName, onNavigate }: SourceCan
     if (tree.rootEntries.length === 0) {
         return (
             <div className="p-4 text-xs text-[#848484]" data-testid="source-canvas-dir-empty">
-                This folder is empty.
+                {tr('chat.thisFolderIsEmpty')}
             </div>
         );
     }
@@ -186,7 +187,7 @@ export function SourceCanvasTreeBody({ tree, folderName, onNavigate }: SourceCan
                     className="px-3 py-1.5 text-[11px] text-[#848484] border-b border-[#e0e0e0] dark:border-[#3c3c3c]"
                     data-testid="source-canvas-dir-truncated"
                 >
-                    Showing a partial listing — this folder has more entries than can be shown.
+                    {tr('chat.showingAPartialListingThisFolder')}
                 </div>
             )}
             <div className="py-1">

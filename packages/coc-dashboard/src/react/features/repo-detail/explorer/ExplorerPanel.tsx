@@ -49,6 +49,7 @@ import { closeDeletedExplorerTabs } from '../unified-right-panel/unifiedPanelSto
 import { quickOpenShortcut, registerExplorerQuickOpen } from '../unified-right-panel/quickOpenRouting';
 import type { PaletteMode } from './paletteQuery';
 import type { WorkspaceSymbolResult } from '../../language-servers/workspaceSymbols';
+import { tr } from '../../../../i18n';
 
 /**
  * How much of the Explorer this mount renders.
@@ -193,7 +194,7 @@ export function isMissingDirError(err: unknown): boolean {
 /** Best-effort human message for a rejected tree request. */
 function errorMessage(reason: unknown): string {
     const message = reason instanceof Error ? reason.message : '';
-    return message || 'Failed to load directory';
+    return message || tr('repoDetail.failedToLoadDirectory');
 }
 
 /**
@@ -295,9 +296,9 @@ function ToolbarButton({ onClick, title, disabled, busy, testId, children }: {
 }
 
 export function explorerDeleteProtection(path: string): string | undefined {
-    if (!path || /^[./\\]*$/.test(path)) return 'The workspace root cannot be deleted.';
+    if (!path || /^[./\\]*$/.test(path)) return tr('repoDetail.theWorkspaceRootCannotBeDeleted');
     if (path.split(/[/\\]/).some(component => component.toLowerCase() === '.git')) {
-        return 'Git metadata cannot be deleted.';
+        return tr('repoDetail.gitMetadataCannotBeDeleted');
     }
     return undefined;
 }
@@ -576,7 +577,7 @@ export function ExplorerPanel({
             publishExplorerDeletion({ owner: request.owner, path: request.entry.path, success: false });
             if (generation === deletionGenerationRef.current) {
                 const message = error instanceof Error ? error.message : String(error);
-                setDeleteRequest({ ...request, error: removed ? `Entry was deleted, but editor cleanup failed: ${message}` : message });
+                setDeleteRequest({ ...request, error: removed ? tr('repoDetail.entryWasDeletedButEditorCleanup', { message }) : message });
             }
             return;
         } finally {
@@ -622,7 +623,7 @@ export function ExplorerPanel({
                 }
             })
             .catch((err: Error) => {
-                if (!cancelled) setError(err.message || 'Failed to load directory');
+                if (!cancelled) setError(err.message || tr('repoDetail.failedToLoadDirectory'));
             })
             .finally(() => { if (!cancelled) setLoading(false); });
         return () => { cancelled = true; };
@@ -796,8 +797,8 @@ export function ExplorerPanel({
         setPendingClose({ ids: failed, dirtyIds: failed });
         setCloseError(
             failed.length === 1
-                ? 'Failed to save the file. It is still open with unsaved changes.'
-                : `Failed to save ${failed.length} files. They are still open with unsaved changes.`,
+                ? tr('repoDetail.failedToSaveTheFileIt')
+                : tr('repoDetail.failedToSaveCountFilesThey', { count: failed.length }),
         );
     }, [closeTabsNow]);
 
@@ -937,12 +938,12 @@ export function ExplorerPanel({
 
         if (isDir) {
             items.push({
-                label: isExpanded ? 'Collapse' : 'Expand',
+                label: isExpanded ? tr('common.collapse') : tr('common.expand'),
                 icon: isExpanded ? '📂' : '📁',
                 onClick: () => handleToggle(entry.path),
             });
             items.push({
-                label: 'Find in Folder',
+                label: tr('repoDetail.findInFolder'),
                 icon: '🔍',
                 onClick: () => handleFindInFolder(entry.path),
             });
@@ -950,14 +951,14 @@ export function ExplorerPanel({
             // "Open" is the permanent-open affordance a keyboard user reaches for: Enter on a tree row previews, and
             // the context menu (Menu key or Shift+F10) is how that preview is made to stay.
             items.push({
-                label: 'Open',
+                label: tr('common.open'),
                 icon: '📄',
                 onClick: () => {
                     openFileInEditor({ path: entry.path, name: entry.name }, { preview: false });
                 },
             });
             items.push({
-                label: 'Open Preview',
+                label: tr('repoDetail.openPreview'),
                 icon: '👁️',
                 onClick: () => {
                     openFileInEditor({ path: entry.path, name: entry.name }, { preview: true });
@@ -972,13 +973,13 @@ export function ExplorerPanel({
         });
 
         items.push({
-            label: 'Copy Path',
+            label: tr('repoDetail.copyPath'),
             icon: '📋',
             onClick: () => { navigator.clipboard.writeText(entry.path); },
         });
 
         items.push({
-            label: 'Copy Name',
+            label: tr('repoDetail.copyName'),
             icon: '📝',
             onClick: () => { navigator.clipboard.writeText(entry.name); },
         });
@@ -990,7 +991,7 @@ export function ExplorerPanel({
         });
 
         items.push({
-            label: 'Reveal in File Explorer',
+            label: tr('repoDetail.revealInFileExplorer'),
             icon: '🗂️',
             onClick: async () => {
                 await explorerApi.reveal(workspaceId, entry.path, routingRef);
@@ -1000,7 +1001,7 @@ export function ExplorerPanel({
         const reason = explorerDeleteProtection(entry.path);
         items.push({ label: '', separator: true, onClick: () => {} });
         items.push({
-            label: 'Delete', icon: '🗑️', destructive: true,
+            label: tr('common.delete'), icon: '🗑️', destructive: true,
             disabled: !!reason || deleting,
             title: reason,
             onClick: () => requestDelete(entry),
@@ -1539,7 +1540,7 @@ export function ExplorerPanel({
                 data-explorer-mode={panelMode}
                 // A bare <aside> is an unlabelled complementary region. As a
                 // column beside the host's tabs it needs a name of its own.
-                aria-label={sidebarMode ? 'File tree' : undefined}
+                aria-label={sidebarMode ? tr('repoDetail.fileTree') : undefined}
             >
                 {/* The persisted sidebar width only means something beside an editor; in navigator mode the tree IS
                     the panel and takes the host's full width. */}
@@ -1548,7 +1549,7 @@ export function ExplorerPanel({
                 )}
                 <div className="flex items-center justify-between h-[35px] flex-shrink-0 pl-3 pr-2">
                     {!sidebarMode && (
-                        <div className="flex items-center gap-3 h-full" role="tablist" aria-label="Explorer view">
+                        <div className="flex items-center gap-3 h-full" role="tablist" aria-label={tr('repoDetail.explorerView')}>
                             {(['tree', 'search'] as const).map(target => (
                                 <button
                                     key={target}
@@ -1562,7 +1563,7 @@ export function ExplorerPanel({
                                     }`}
                                     data-testid={`explorer-view-${target}`}
                                 >
-                                    {target === 'tree' ? 'Files' : 'Search'}
+                                    {target === 'tree' ? tr('repoDetail.files2') : tr('common.search')}
                                 </button>
                             ))}
                         </div>
@@ -1582,15 +1583,15 @@ export function ExplorerPanel({
                             <>
                                 <span
                                     className={`inline-block w-1.5 h-1.5 mr-1.5 rounded-full ${live ? 'bg-[#388a34] dark:bg-[#89d185]' : 'bg-[#848484]/60'}`}
-                                    title={live ? 'Live: the tree updates when files change' : 'Checking for file changes every few seconds'}
-                                    aria-label={live ? 'Live updates on' : 'Live updates unavailable, polling'}
+                                    title={live ? tr('repoDetail.liveTheTreeUpdatesWhenFiles') : tr('repoDetail.checkingForFileChangesEveryFew')}
+                                    aria-label={live ? tr('repoDetail.liveUpdatesOn') : tr('repoDetail.liveUpdatesUnavailablePolling')}
                                     role="status"
                                     data-testid="explorer-live-indicator"
                                     data-live={live ? 'true' : 'false'}
                                 />
                                 <ToolbarButton
                                     onClick={handleRefresh}
-                                    title="Refresh Explorer"
+                                    title={tr('repoDetail.refreshExplorer')}
                                     disabled={refreshing}
                                     busy={refreshing}
                                     testId="explorer-refresh-btn"
@@ -1599,7 +1600,7 @@ export function ExplorerPanel({
                                 </ToolbarButton>
                                 <ToolbarButton
                                     onClick={handleRevealOpenFile}
-                                    title="Reveal open file"
+                                    title={tr('repoDetail.revealOpenFile')}
                                     disabled={!openFilePath}
                                     testId="explorer-reveal-file-btn"
                                 >
@@ -1607,7 +1608,7 @@ export function ExplorerPanel({
                                 </ToolbarButton>
                                 <ToolbarButton
                                     onClick={handleCollapseAll}
-                                    title="Collapse folders"
+                                    title={tr('repoDetail.collapseFolders')}
                                     disabled={expandedPaths.size === 0}
                                     testId="explorer-collapse-all-btn"
                                 >
@@ -1653,11 +1654,11 @@ export function ExplorerPanel({
                             onChange={onSearchChange}
                             onClear={onSearchClear}
                             inputRef={searchInputRef}
-                            placeholder="Filter files…"
+                            placeholder={tr('repoDetail.filterFiles')}
                         />
                         {serverSearchLoading && (
                             <div className="px-3 py-0.5 text-xs text-[#848484]" data-testid="explorer-server-search-loading">
-                                Searching…
+                                {tr('repoDetail.searching')}
                             </div>
                         )}
                         <FileTree
@@ -1694,7 +1695,7 @@ export function ExplorerPanel({
                 data-testid="explorer-resize-handle"
                 role="separator"
                 aria-orientation="vertical"
-                aria-label="Resize sidebar"
+                aria-label={tr('repoDetail.resizeSidebar')}
                 tabIndex={0}
             />
 
@@ -1719,7 +1720,7 @@ export function ExplorerPanel({
                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4">
                                     <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
                                 </svg>
-                                Files
+                                {tr('repoDetail.files2')}
                             </button>
                             <span className="text-xs text-[#848484] truncate flex-1 text-right">{tabs.active?.name ?? ''}</span>
                         </div>
@@ -1742,7 +1743,7 @@ export function ExplorerPanel({
                     <div className="flex-1 min-h-0">
                         {tabsState.tabs.length === 0 ? (
                             <div className="flex items-center justify-center w-full h-full">
-                                <p className="text-[#848484] text-sm">Click a file to preview</p>
+                                <p className="text-[#848484] text-sm">{tr('repoDetail.clickAFileToPreview')}</p>
                             </div>
                         ) : tabsState.tabs.map(tab => {
                             // Every tab stays mounted: its buffer owns its own loading, error, content, dirty and

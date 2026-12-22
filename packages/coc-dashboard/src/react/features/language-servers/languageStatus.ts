@@ -12,6 +12,7 @@
 
 import type { LanguageDocumentSnapshot } from './documentStore';
 import type { LanguageServerSessionStateView } from './languageServerClient';
+import { tr } from '../../../i18n';
 
 /** Drives the colour of the indicator; not a status in its own right. */
 export type LanguageStatusTone = 'ready' | 'pending' | 'warning' | 'error';
@@ -36,17 +37,17 @@ export interface LanguageStatusDescription {
  * refusals a retry cannot fix by itself, so the label says what to change.
  */
 const UNAVAILABLE_LABELS: Record<string, string> = {
-    disabled: 'Language support off',
-    'no-definition': 'No language server',
-    capacity: 'Language servers busy',
-    'invalid-path': 'Language support unavailable',
+    disabled: tr('languageServers.languageSupportOff'),
+    'no-definition': tr('languageServers.noLanguageServer'),
+    capacity: tr('languageServers.languageServersBusy'),
+    'invalid-path': tr('languageServers.languageSupportUnavailable'),
 };
 
 export function describeLanguageStatus(
     snapshot: LanguageDocumentSnapshot | null | undefined,
 ): LanguageStatusDescription {
     if (!snapshot) {
-        return { label: 'Language support off', title: 'Language support is off for this file.', tone: 'warning', canRestart: false, busy: false };
+        return { label: tr('languageServers.languageSupportOff'), title: tr('languageServers.languageSupportIsOffForThis'), tone: 'warning', canRestart: false, busy: false };
     }
 
     const state = snapshot.state;
@@ -54,7 +55,7 @@ export function describeLanguageStatus(
 
     if (snapshot.status === 'unavailable') {
         const reason = snapshot.unavailable?.reason ?? '';
-        const label = UNAVAILABLE_LABELS[reason] ?? 'Language support unavailable';
+        const label = UNAVAILABLE_LABELS[reason] ?? tr('languageServers.languageSupportUnavailable');
         return {
             label,
             title: snapshot.unavailable?.detail || label,
@@ -68,17 +69,17 @@ export function describeLanguageStatus(
 
     switch (state?.status) {
         case 'starting':
-            return { label: `Starting ${name}…`, title: detailed(`Starting ${name}`, state), tone: 'pending', canRestart: false, busy: true };
+            return { label: tr('languageServers.startingName', { name }), title: detailed(tr('languageServers.startingName', { name }), state), tone: 'pending', canRestart: false, busy: true };
         case 'reconnecting':
-            return { label: `Restarting ${name}…`, title: detailed(`Restarting ${name}`, state), tone: 'pending', canRestart: false, busy: true };
+            return { label: tr('languageServers.restartingName', { name }), title: detailed(tr('languageServers.restartingName', { name }), state), tone: 'pending', canRestart: false, busy: true };
         case 'indexing':
-            return { label: `Indexing with ${name}…`, title: detailed(`${name} is indexing`, state), tone: 'pending', canRestart: false, busy: true };
+            return { label: tr('languageServers.indexingWithName', { name }), title: detailed(tr('languageServers.nameIsIndexing', { name }), state), tone: 'pending', canRestart: false, busy: true };
         case 'unavailable':
-            return failureDescription(`${name} unavailable`, `${name} could not be started`, state);
+            return failureDescription(tr('languageServers.nameUnavailable', { name }), tr('languageServers.nameCouldNotBeStarted', { name }), state);
         case 'timeout':
-            return failureDescription(`${name} timed out`, `${name} initialization timed out`, state);
+            return failureDescription(tr('languageServers.nameTimedOut', { name }), tr('languageServers.nameInitializationTimedOut', { name }), state);
         case 'failed':
-            return failureDescription(`${name} failed`, `${name} failed`, state);
+            return failureDescription(tr('languageServers.nameFailed', { name }), tr('languageServers.nameFailed', { name }), state);
         default:
             break;
     }
@@ -101,17 +102,17 @@ export function describeLanguageStatus(
     }
 
     if (snapshot.status === 'ready') {
-        return { label: name, title: detailed(`${name} is ready`, state), tone: 'ready', canRestart: true, busy: false };
+        return { label: name, title: detailed(tr('languageServers.nameIsReady', { name }), state), tone: 'ready', canRestart: true, busy: false };
     }
 
     // Attached to nothing, with no failure reported: the socket is down, the session was replaced, or the process has
     // not been asked for yet. All three resolve themselves, and all three are worth a retry.
-    return { label: `${name} connecting…`, title: detailed(`Connecting to ${name}`, state), tone: 'pending', canRestart: true, busy: true };
+    return { label: tr('languageServers.nameConnecting', { name }), title: detailed(tr('languageServers.connectingToName', { name }), state), tone: 'pending', canRestart: true, busy: true };
 }
 
 /** The server's own name beats the definition's, because it is the truth. */
 function serverLabel(state: LanguageServerSessionStateView | null | undefined, displayName: string | null): string {
-    return state?.serverName || state?.displayName || displayName || 'Language server';
+    return state?.serverName || state?.displayName || displayName || tr('languageServers.languageServer');
 }
 
 /**
@@ -121,7 +122,7 @@ function serverLabel(state: LanguageServerSessionStateView | null | undefined, d
 function detailed(headline: string, state: LanguageServerSessionStateView | null | undefined): string {
     const parts = [headline];
     if (state?.serverVersion) {
-        parts.push(`Version ${state.serverVersion}`);
+        parts.push(tr('languageServers.versionVersion', { version: state.serverVersion }));
     }
     if (state?.runtime) {
         parts.push(state.runtime);
@@ -130,7 +131,7 @@ function detailed(headline: string, state: LanguageServerSessionStateView | null
         parts.push(state.detail);
     }
     if (typeof state?.restarts === 'number' && state.restarts > 0) {
-        parts.push(`${state.restarts} restart${state.restarts === 1 ? '' : 's'}`);
+        parts.push(tr('languageServers.countRestarts', { count: state.restarts }));
     }
     return parts.join(' · ');
 }

@@ -11,7 +11,7 @@ import {
     SYMBOLS_LSP_BUILD_COMMAND,
     resolveSymbolsRuntime,
     symbolIndexDatabasePath,
-} from '../../../src/server/language-servers/symbols-adapter';
+} from '@plusplusoneplusplus/coc-native';
 
 const BINARY = path.join('/opt', 'coc', 'coc-symbols-lsp.linux-x64-gnu');
 const DATA_DIR = path.join('/var', 'coc-data');

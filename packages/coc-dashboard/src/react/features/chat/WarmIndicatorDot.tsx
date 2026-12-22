@@ -1,5 +1,6 @@
 import { cn } from '../../ui/cn';
 import type { WarmClientStatus } from './hooks/useWarmClientStatus';
+import { tr } from '../../../i18n';
 
 export interface WarmIndicatorDotProps {
     /** Stream-derived warm status from {@link useWarmClientStatus}. */
@@ -37,7 +38,7 @@ export function WarmIndicatorDot({ status, className }: WarmIndicatorDotProps) {
 
     // `warm` (parked, ready) and `active` (a turn already in flight on a live
     // client) both mean the next reply starts fast → the same green "ready" dot.
-    const label = 'Conversation warm - next reply starts fast';
+    const label = tr('chat.conversationWarmNextReplyStartsFast');
 
     return (
         <span

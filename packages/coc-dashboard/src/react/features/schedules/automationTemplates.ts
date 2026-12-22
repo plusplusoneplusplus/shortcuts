@@ -1,5 +1,6 @@
 import type { RepoEventTrigger, ScheduleChatPolicy } from '@plusplusoneplusplus/coc-shared/coc';
 import type { PromptSchedulePreset } from './schedulePresets';
+import { tr } from '../../../i18n';
 
 /** A starter for the New automation form: name, instructions and triggers. */
 export interface AutomationTemplate {
@@ -18,7 +19,7 @@ export interface AutomationTemplate {
 export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
     {
         id: 'review-prs',
-        label: 'Review new PRs',
+        label: tr('schedules.reviewNewPrs'),
         name: 'review-new-prs',
         instructions: 'Review the pull request named in the fire payload. Read its diff, check it against the repo\'s conventions and tests, '
             + 'and post a short review with concrete findings. Do not push changes.',
@@ -28,7 +29,7 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
     },
     {
         id: 'triage-issues',
-        label: 'Triage new issues',
+        label: tr('schedules.triageNewIssues'),
         name: 'triage-new-issues',
         instructions: 'Triage the issue named in the fire payload: find the code it concerns, say whether it is a bug, a feature request '
             + 'or a question, suggest labels, and note any duplicates you find.',
@@ -38,7 +39,7 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
     },
     {
         id: 'failed-ci',
-        label: 'Explain failed CI runs',
+        label: tr('schedules.explainFailedCiRuns'),
         name: 'explain-failed-ci',
         instructions: 'A workflow run named in the fire payload failed. Read its logs, find the first real error, and explain the likely '
             + 'cause and the fix. Do not push changes.',
@@ -47,7 +48,7 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
     },
     {
         id: 'weekly-summary',
-        label: 'Weekly summary',
+        label: tr('schedules.weeklySummary'),
         name: 'weekly-summary',
         instructions: 'Summarize what changed in this repo over the past week: merged pull requests, notable commits and open risks. '
             + 'Keep it short and link each item.',

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Dialog } from './Dialog';
 import { Button } from './Button';
+import { tr } from '../../i18n';
 
 export interface RenameDialogProps {
     open: boolean;
@@ -30,8 +31,8 @@ export function RenameDialog({ open, currentTitle, onConfirm, onCancel }: Rename
 
     const handleConfirm = useCallback(() => {
         const trimmed = title.trim();
-        if (!trimmed) { setError('Title is required'); return; }
-        if (trimmed.length > TITLE_MAX) { setError(`Title must be ${TITLE_MAX} characters or less`); return; }
+        if (!trimmed) { setError(tr('ui.titleIsRequired')); return; }
+        if (trimmed.length > TITLE_MAX) { setError(tr('ui.titleMustBeTitleMaxCharacters', { TITLE_MAX })); return; }
         onConfirm(trimmed);
     }, [title, onConfirm]);
 
@@ -44,11 +45,11 @@ export function RenameDialog({ open, currentTitle, onConfirm, onCancel }: Rename
             id="rename-chat-dialog"
             open={open}
             onClose={onCancel}
-            title="Rename Chat"
+            title={tr('ui.renameChat')}
             footer={
                 <>
-                    <Button variant="secondary" id="rename-cancel-btn" onClick={onCancel}>Cancel</Button>
-                    <Button id="rename-confirm-btn" onClick={handleConfirm}>Rename</Button>
+                    <Button variant="secondary" id="rename-cancel-btn" onClick={onCancel}>{tr('common.cancel')}</Button>
+                    <Button id="rename-confirm-btn" onClick={handleConfirm}>{tr('common.rename')}</Button>
                 </>
             }
         >
@@ -61,7 +62,7 @@ export function RenameDialog({ open, currentTitle, onConfirm, onCancel }: Rename
                     onKeyDown={handleKeyDown}
                     maxLength={TITLE_MAX}
                     className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[var(--vscode-foreground,#1e1e1e)] outline-none focus:border-[#5b4bdb]"
-                    placeholder="Chat title"
+                    placeholder={tr('ui.chatTitle')}
                     autoComplete="off"
                     autoCorrect="off"
                     spellCheck={false}
