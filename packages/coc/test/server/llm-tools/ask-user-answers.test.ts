@@ -113,4 +113,20 @@ describe('ask_user answers kept on the asking message', () => {
         const answered = questionIn(turnToMessage('chat-1', turn, [], undefined, [{ questionId: 'q-add', answer: 'deny' }]));
         expect(answered).toEqual([expect.objectContaining({ answer: "Don't Allow", projectAccess: expect.objectContaining(access) })]);
     });
+
+    it.each([['with', ASK_ARGS], ['without', {}]])('keeps the answered card once when the call has a start row and a finished row %s its args', (_, args) => {
+        const turn = askingTurn();
+        const [finished, content] = turn.timeline!;
+        turn.timeline = [
+            { ...finished, type: 'tool-start', toolCall: { ...finished.toolCall!, status: 'running', result: undefined } },
+            { ...finished, toolCall: { ...finished.toolCall!, args } },
+            { ...finished, toolCall: { ...finished.toolCall!, args } },
+            content,
+        ];
+        const message = turnToMessage('chat-1', turn, [], undefined, [
+            { questionId: 'q-os', answer: 'ubuntu' }, { questionId: 'q-run', answer: 'true' },
+        ]);
+        expect(message.parts.flatMap(p => p.kind.case === 'question' ? [[p.kind.value.id, p.kind.value.answer]] : []))
+            .toEqual([['q-os', 'Ubuntu'], ['q-run', 'Yes']]);
+    });
 });
