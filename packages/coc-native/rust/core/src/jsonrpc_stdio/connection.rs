@@ -84,6 +84,11 @@ pub trait Protocol: Send + Sync + 'static {
     /// captured stderr.
     fn exit_reason(code: Option<i32>, signal: Option<&str>, stderr: &str) -> String;
 
+    /// The notification a chunk of stderr becomes, for a protocol whose
+    /// caller follows stderr live; `None` only captures it.
+    fn stderr_event(_text: &str) -> Option<Classified<Self::Params, Self::Outcome>> {
+        None
+    }
     /// The line for a client→peer request (JSON-RPC unless overridden).
     fn request_line(id: u32, method: &str, params: Option<&str>) -> String {
         wire::request_line(id, method, params)
@@ -229,6 +234,13 @@ impl<P: Protocol> Inner<P> {
         self.emit(events);
     }
 
+    fn on_stderr(&self, text: &str) {
+        self.capture_stderr(text);
+        if let Some(Classified::Notification { method, params }) = P::stderr_event(text) {
+            self.emit(vec![Event::Notification { method, params }]);
+        }
+    }
+
     fn capture_stderr(&self, text: &str) {
         let mut held = lock(&self.stderr);
         match P::STDERR {
@@ -338,9 +350,9 @@ impl<P: Protocol> Connection<P> {
                     let mut decoder = Utf8StreamDecoder::new();
                     let mut chunk = vec![0u8; 64 * 1024];
                     while let Ok(read @ 1..) = stderr.read(&mut chunk) {
-                        inner.capture_stderr(&decoder.decode(&chunk[..read]));
+                        inner.on_stderr(&decoder.decode(&chunk[..read]));
                     }
-                    inner.capture_stderr(&decoder.finish());
+                    inner.on_stderr(&decoder.finish());
                     let _ = done.send(());
                 }),
             )?;
