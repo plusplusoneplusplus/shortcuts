@@ -7,6 +7,7 @@
 
 import type { ToolChunk, ToolGroupChunk, WhisperSummary } from './toolGroupUtils';
 import type { WhisperDiffToolCall } from './buildWhisperFileDiff';
+import { tr } from '../../../../../i18n';
 
 export type WhisperHeaderPartKind =
     | 'agent' | 'commit' | 'amend' | 'fixup' | 'pr' | 'push' | 'file' | 'removed-file' | 'skill' | 'memory';
@@ -38,10 +39,10 @@ export function buildWhisperAgentPart(summary: WhisperSummary): WhisperHeaderPar
     const total = summary.agents?.length ?? 0;
     if (total === 0) return undefined;
     const running = summary.agentRunningCount ?? 0;
-    if (running === 0) return { text: `${total} agent${total !== 1 ? 's' : ''}`, kind: 'agent' };
+    if (running === 0) return { text: tr('chat.countAgents', { count: total }), kind: 'agent' };
     const done = total - running;
     return {
-        text: `${running} agent${running !== 1 ? 's' : ''} running${done > 0 ? ` (${done} done)` : ''}`,
+        text: tr('chat.countAgentsRunningValue', { count: running, value: done > 0 ? ` ${tr('chat.doneDone', { done })}` : '' }),
         kind: 'agent',
     };
 }
@@ -50,42 +51,42 @@ export function buildWhisperAgentPart(summary: WhisperSummary): WhisperHeaderPar
 export function buildWhisperHeaderParts(summary: WhisperSummary): WhisperHeaderPart[] {
     const parts: WhisperHeaderPart[] = [];
     if (summary.toolCallCount > 0) {
-        parts.push({ text: `${summary.toolCallCount} tool call${summary.toolCallCount !== 1 ? 's' : ''}` });
+        parts.push({ text: tr('chat.countToolCalls', { count: summary.toolCallCount }) });
     }
     if (summary.messageCount > 0) {
-        parts.push({ text: `${summary.messageCount} message${summary.messageCount !== 1 ? 's' : ''}` });
+        parts.push({ text: tr('chat.countMessages2', { count: summary.messageCount }) });
     }
     const agentPart = buildWhisperAgentPart(summary);
     if (agentPart) parts.push(agentPart);
     if (summary.fileEditCount && summary.fileEditCount > 0) {
         const activeCount = summary.fileEditCount - (summary.deletedFileCount ?? 0);
         if (activeCount > 0) {
-            parts.push({ text: `${activeCount} file${activeCount !== 1 ? 's' : ''}`, kind: 'file' });
+            parts.push({ text: tr('chat.countFiles2', { count: activeCount }), kind: 'file' });
         }
         if (summary.deletedFileCount && summary.deletedFileCount > 0) {
-            parts.push({ text: `${summary.deletedFileCount} removed`, kind: 'removed-file' });
+            parts.push({ text: tr('chat.deletedFileCountRemoved', { deletedFileCount: summary.deletedFileCount }), kind: 'removed-file' });
         }
     }
     if (summary.commitCount && summary.commitCount > 0) {
-        parts.push({ text: `${summary.commitCount} commit${summary.commitCount !== 1 ? 's' : ''}`, kind: 'commit' });
+        parts.push({ text: tr('chat.countCommits', { count: summary.commitCount }), kind: 'commit' });
     }
     if (summary.amendCount && summary.amendCount > 0) {
-        parts.push({ text: `${summary.amendCount} amended`, kind: 'amend' });
+        parts.push({ text: tr('chat.amendCountAmended', { amendCount: summary.amendCount }), kind: 'amend' });
     }
     if (summary.fixupCommitCount && summary.fixupCommitCount > 0) {
-        parts.push({ text: `${summary.fixupCommitCount} fixup${summary.fixupCommitCount !== 1 ? 's' : ''}`, kind: 'fixup' });
+        parts.push({ text: tr('chat.countFixups', { count: summary.fixupCommitCount }), kind: 'fixup' });
     }
     if (summary.prCount && summary.prCount > 0) {
-        parts.push({ text: `${summary.prCount} PR${summary.prCount !== 1 ? 's' : ''}`, kind: 'pr' });
+        parts.push({ text: tr('chat.countPRs', { count: summary.prCount }), kind: 'pr' });
     }
     if (summary.pushCount && summary.pushCount > 0) {
-        parts.push({ text: `${summary.pushCount} pushed`, kind: 'push' });
+        parts.push({ text: tr('chat.pushCountPushed', { pushCount: summary.pushCount }), kind: 'push' });
     }
     if (summary.skillCount && summary.skillCount > 0) {
-        parts.push({ text: `${summary.skillCount} skill${summary.skillCount !== 1 ? 's' : ''}`, kind: 'skill' });
+        parts.push({ text: tr('chat.countSkills', { count: summary.skillCount }), kind: 'skill' });
     }
     if (summary.memoryCount && summary.memoryCount > 0) {
-        parts.push({ text: `${summary.memoryCount} memor${summary.memoryCount !== 1 ? 'ies' : 'y'}`, kind: 'memory' });
+        parts.push({ text: tr('chat.countMemories', { count: summary.memoryCount }), kind: 'memory' });
     }
     return parts;
 }

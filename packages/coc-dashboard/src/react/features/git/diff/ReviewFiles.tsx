@@ -12,6 +12,8 @@ import { ContextMenu, type ContextMenuItem } from '../../../tasks/comments/Conte
 import { ReviewContentSearchPanel, type ReviewContentSearchPanelProps } from './ReviewContentSearchPanel';
 import { useReviewContentSearchShortcut } from './useReviewContentSearchShortcut';
 import './git-file-review.css';
+import { tr } from '../../../../i18n';
+import { Tr } from '../../../../i18n/Tr';
 
 export const NAV_DEFAULT_WIDTH = 262, NAV_MIN_WIDTH = 180, NAV_MAX_WIDTH = 560, NAV_CONTENT_MIN = 320, NAV_KEY_STEP = 16;
 export const NAV_WIDTH_STORAGE_KEY = 'git-review-nav-width';
@@ -59,11 +61,11 @@ export interface ReviewFilesProps {
     rowMenu?: (file: ReviewFile, anchor: ReviewRowMenuAnchor) => ContextMenuItem[];
 }
 
-const KIND_OPTIONS = [['all', 'All'], ['source', 'Source'], ['tests', 'Tests'], ['docs', 'Docs']] as const;
+const KIND_OPTIONS = [['all', tr('common.all')], ['source', tr('git.source')], ['tests', tr('git.tests')], ['docs', tr('git.docs')]] as const;
 const STATUS_OPTIONS = ['all', 'A', 'M', 'D', 'R', 'C', 'T'];
 function statusOptions(suffix: '' | ':unviewed') {
     return STATUS_OPTIONS.map(code => <option key={code + suffix} value={code + suffix}>
-        {`Status: ${code === 'all' ? 'All' : STATUS_LABELS[code] ?? code}${suffix ? ' · unviewed' : ''}`}</option>);
+        {suffix ? tr('git.statusValueUnviewed', { value: code === 'all' ? tr('common.all') : STATUS_LABELS[code] ?? code }) : tr('git.statusValue', { value: code === 'all' ? tr('common.all') : STATUS_LABELS[code] ?? code })}</option>);
 }
 
 export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onRetry, reviewedFiles, onToggleReviewed,
@@ -218,7 +220,7 @@ export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onR
             <span className="git-review-file-name"><strong>{name}</strong>{file.oldPath ? <small>{`${file.oldPath} → ${directory}`}</small> : showDirectory && <small>{directory}</small>}</span>
             <span className="git-review-counts"><span className="git-review-add">{file.additions == null ? '' : `+${file.additions}`}</span><span className="git-review-del">{file.deletions == null ? '' : `−${file.deletions}`}</span></span>
             {rowDetails?.(file)}
-            {viewed.has(reviewFileKey(file)) && <span aria-label="Viewed" className="git-review-add">✓</span>}
+            {viewed.has(reviewFileKey(file)) && <span aria-label={tr('git.viewed')} className="git-review-add">✓</span>}
         </button>;
     }
     function openMenu(file: ReviewFile, row: HTMLElement, at: { x: number; y: number } | null) {
@@ -248,9 +250,9 @@ export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onR
                 </button>{!collapsed.has(node.path) && treeRows(node.children, depth + 1)}
             </section>);
     }
-    const viewControls = <div className="git-review-filter-row git-review-layouts" role="group" aria-label="File list view">
+    const viewControls = <div className="git-review-filter-row git-review-layouts" role="group" aria-label={tr('git.fileListView')}>
         {(['groups', 'tree', 'flat'] as const).map(mode => {
-            const label = mode === 'groups' ? 'Groups' : mode === 'tree' ? 'Tree' : 'Flat';
+            const label = mode === 'groups' ? tr('git.groups') : mode === 'tree' ? tr('git.tree2') : tr('git.flat2');
             return <button type="button" key={mode} aria-label={label} title={label} aria-pressed={viewMode === mode} onClick={() => setViewMode(mode)}>
                 <svg className="git-review-layout-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
                     {mode === 'groups' ? <><rect x="2" y="2" width="12" height="4" rx="1" /><rect x="2" y="10" width="12" height="4" rx="1" /></>
@@ -261,42 +263,42 @@ export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onR
             </button>;
         })}
     </div>;
-    const indexText = selected && !overview ? `${index + 1}/${ordered.length}` : `${visible.length} files`;
+    const indexText = selected && !overview ? `${index + 1}/${ordered.length}` : tr('git.countFiles', { count: visible.length });
     return <div ref={reviewRef} className="git-file-review" data-testid="git-file-review" data-review-content-search={canSearch ? 'true' : undefined}>
         <GitReviewToolbar header={header} progress={reviewEnabled ? { viewed: viewedCount, total: files.length } : undefined}>
-            <button type="button" className="git-review-drawer-trigger" ref={drawerTrigger} aria-expanded={drawer} aria-controls={navId} onClick={() => setDrawer(value => !value)}>Files · {files.length}</button>
-            {canSearch && <button type="button" className="git-review-icon" aria-label="Search review contents" title="Search review contents"
+            <button type="button" className="git-review-drawer-trigger" ref={drawerTrigger} aria-expanded={drawer} aria-controls={navId} onClick={() => setDrawer(value => !value)}>{tr('git.filesCount', { count: files.length })}</button>
+            {canSearch && <button type="button" className="git-review-icon" aria-label={tr('git.searchReviewContents')} title={tr('git.searchReviewContents')}
                 aria-pressed={searching} onClick={() => { setNavigatorMode('search'); setDrawer(true); contentSearchRef.current?.focus(); }}>
-                <span aria-hidden="true">⌕</span><span className="git-review-wide">Search</span>
+                <span aria-hidden="true">⌕</span><span className="git-review-wide">{tr('common.search')}</span>
             </button>}
-            <GitReviewFileMenu label={`File review: ${indexText}${reviewEnabled && files.length > 0 ? `, ${viewedCount} of ${files.length} reviewed` : ''}`} summary={<>
+            <GitReviewFileMenu label={tr('git.fileReviewIndexTextValue', { indexText, value: reviewEnabled && files.length > 0 ? tr('git.viewedCountOfCountReviewed', { viewedCount, count: files.length }) : '' })} summary={<>
                 <span className="git-review-muted" title={selected && !overview ? selected.path : undefined} data-testid="git-review-file-index">{indexText}</span>
                 {reviewEnabled && files.length > 0 && <span className="git-review-muted git-review-md">· {viewedCount}/{files.length} ✓</span>}
             </>}>
-                <button type="button" aria-pressed={overview} aria-label={overview ? 'Read diff' : 'Overview'} onClick={() => { const proceed = () => setOverview(value => !value); if (beforeNavigate) beforeNavigate(proceed); else proceed(); }}>
+                <button type="button" aria-pressed={overview} aria-label={overview ? tr('git.readDiff') : tr('git.overview')} onClick={() => { const proceed = () => setOverview(value => !value); if (beforeNavigate) beforeNavigate(proceed); else proceed(); }}>
                     <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1" /><rect x="9" y="2" width="5" height="5" rx="1" /><rect x="2" y="9" width="5" height="5" rx="1" /><rect x="9" y="9" width="5" height="5" rx="1" /></svg>
-                    <span>{overview ? 'Read diff' : 'Overview'}</span>
+                    <span>{overview ? tr('git.readDiff') : tr('git.overview')}</span>
                 </button>
-                <div className="git-review-file-nav" role="group" aria-label="File navigation">
-                    <button type="button" aria-label="Previous file" title="Previous file" disabled={index <= 0} onClick={() => select(reviewFileKey(ordered[index - 1]))}>← <span>Previous</span></button>
-                    <button type="button" aria-label="Next file" title="Next file" disabled={index < 0 || index >= ordered.length - 1} onClick={() => select(reviewFileKey(ordered[index + 1]))}><span>Next</span> →</button>
+                <div className="git-review-file-nav" role="group" aria-label={tr('git.fileNavigation')}>
+                    <button type="button" aria-label={tr('git.previousFile')} title={tr('git.previousFile')} disabled={index <= 0} onClick={() => select(reviewFileKey(ordered[index - 1]))}>← <span>{tr('common.previous')}</span></button>
+                    <button type="button" aria-label={tr('git.nextFile')} title={tr('git.nextFile')} disabled={index < 0 || index >= ordered.length - 1} onClick={() => select(reviewFileKey(ordered[index + 1]))}><span>{tr('common.next')}</span> →</button>
                 </div>
                 {selected && !overview && <span className="git-review-change" data-testid="git-review-change-stats"
-                    title={`${STATUS_LABELS[reviewFileStatus(selected.status)] ?? selected.status} · ${selected.additions ?? 0} additions, ${selected.deletions ?? 0} deletions`}>
+                    title={tr('git.statusLabelsAdditionsAdditionsDeletionsDeletions', { STATUS_LABELS: STATUS_LABELS[reviewFileStatus(selected.status)] ?? selected.status, additions: selected.additions ?? 0, deletions: selected.deletions ?? 0 })}>
                     <span className="git-review-status">{reviewFileStatus(selected.status)}</span>
                     <span className="git-review-counts"><span className="git-review-add">{selected.additions == null ? '' : `+${selected.additions}`}</span><span className="git-review-del">{selected.deletions == null ? '' : `−${selected.deletions}`}</span></span></span>}
-                {reviewEnabled && files.length > 0 && <span className="git-review-muted git-review-reviewed" title={`${viewedCount} of ${files.length} files reviewed`} data-testid="git-review-reviewed-count">
-                    {viewedCount}/{files.length} reviewed</span>}
-                {reviewEnabled && selected && <button type="button" className="git-review-viewed" aria-pressed={viewed.has(reviewFileKey(selected))} aria-label={viewed.has(reviewFileKey(selected)) ? 'Viewed' : 'Mark viewed'}
-                    title={viewed.has(reviewFileKey(selected)) ? 'Viewed — click to unmark' : 'Mark viewed'} onClick={() => toggleViewed(reviewFileKey(selected))}>
-                    <span aria-hidden="true">{viewed.has(reviewFileKey(selected)) ? '✓' : '○'}</span><span>{viewed.has(reviewFileKey(selected)) ? 'Viewed' : 'Mark viewed'}</span>
+                {reviewEnabled && files.length > 0 && <span className="git-review-muted git-review-reviewed" title={tr('git.viewedCountOfCountFilesReviewed', { viewedCount, count: files.length })} data-testid="git-review-reviewed-count">
+                    {tr('git.viewedCountCountReviewed', { viewedCount, count: files.length })}</span>}
+                {reviewEnabled && selected && <button type="button" className="git-review-viewed" aria-pressed={viewed.has(reviewFileKey(selected))} aria-label={viewed.has(reviewFileKey(selected)) ? tr('git.viewed') : tr('git.markViewed')}
+                    title={viewed.has(reviewFileKey(selected)) ? tr('git.viewedClickToUnmark') : tr('git.markViewed')} onClick={() => toggleViewed(reviewFileKey(selected))}>
+                    <span aria-hidden="true">{viewed.has(reviewFileKey(selected)) ? '✓' : '○'}</span><span>{viewed.has(reviewFileKey(selected)) ? tr('git.viewed') : tr('git.markViewed')}</span>
                 </button>}
             </GitReviewFileMenu>
             <span className="git-review-spacer" />
         </GitReviewToolbar>
         <div className="git-review-body" ref={bodyRef} style={{ '--git-review-nav-width': `${navWidth}px` } as CSSProperties}>
-            {drawer && <button type="button" className="git-review-scrim" aria-label="Close file navigator" onClick={() => setDrawer(false)} />}
-            <aside id={navId} ref={navRef} className={`git-review-nav git-review-nav-compact${drawer ? ' open' : ''}`} aria-label="Changed files"
+            {drawer && <button type="button" className="git-review-scrim" aria-label={tr('git.closeFileNavigator')} onClick={() => setDrawer(false)} />}
+            <aside id={navId} ref={navRef} className={`git-review-nav git-review-nav-compact${drawer ? ' open' : ''}`} aria-label={tr('git.changedFiles')}
                 onKeyDown={event => {
                     // Menu items portal to the body but bubble here through React.
                     if (menu) return;
@@ -322,10 +324,10 @@ export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onR
                         select(path, 'first', false); buttons[next].focus();
                     }
                 }}>
-                {canSearch && <div className="git-review-filter-row" role="group" aria-label="Review navigator">
-                    <button type="button" aria-pressed={!searching} onClick={() => setNavigatorMode('files')}>Files</button>
-                    <button type="button" aria-pressed={searching} onClick={() => setNavigatorMode('search')}>Search</button>
-                    {searching && <button type="button" className="git-review-drawer-trigger" aria-label="Close search navigator" onClick={() => setDrawer(false)}>×</button>}
+                {canSearch && <div className="git-review-filter-row" role="group" aria-label={tr('git.reviewNavigator')}>
+                    <button type="button" aria-pressed={!searching} onClick={() => setNavigatorMode('files')}>{tr('git.files2')}</button>
+                    <button type="button" aria-pressed={searching} onClick={() => setNavigatorMode('search')}>{tr('common.search')}</button>
+                    {searching && <button type="button" className="git-review-drawer-trigger" aria-label={tr('git.closeSearchNavigator')} onClick={() => setDrawer(false)}>×</button>}
                 </div>}
                 {canSearch && <div hidden={!searching} style={{ display: searching ? 'flex' : 'none', flex: 1, minHeight: 0 }}>
                     <ReviewContentSearchPanel key={identity} {...contentSearch!} onOpenMatch={openContentMatch} inputRef={contentSearchRef} />
@@ -333,42 +335,42 @@ export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onR
                 <div hidden={searching} style={{ display: searching ? 'none' : 'contents' }}>
                 <div className="git-review-filters">
                     <div className="git-review-filter-title">
-                        <strong><span title="Changed files">Changed files</span><span className="git-review-file-count" aria-label={`${visible.length} matching ${visible.length === 1 ? 'file' : 'files'}`}>{visible.length}</span></strong>
+                        <strong><span title={tr('git.changedFiles')}>{tr('git.changedFiles')}</span><span className="git-review-file-count" aria-label={tr('git.countMatchingFiles', { count: visible.length })}>{visible.length}</span></strong>
                         {viewControls}
-                        <button type="button" className="git-review-drawer-trigger" aria-label="Close file navigator" onClick={() => setDrawer(false)}>×</button>
+                        <button type="button" className="git-review-drawer-trigger" aria-label={tr('git.closeFileNavigator')} onClick={() => setDrawer(false)}>×</button>
                     </div>
-                    <input ref={searchRef} aria-label="Search changed files by name or path" placeholder="Search files or path…" value={query} onChange={event => setQuery(event.target.value)} />
+                    <input ref={searchRef} aria-label={tr('git.searchChangedFilesByNameOr')} placeholder={tr('git.searchFilesOrPath')} value={query} onChange={event => setQuery(event.target.value)} />
                     <div className="git-review-filter-row git-review-type-filters">
-                        <select aria-label="File type filter" value={kind} onChange={event => setKind(event.target.value as ReviewFileKind)}>
-                            {KIND_OPTIONS.map(([value, label]) => <option key={value} value={value}>{`Type: ${label} (${kindCounts[value]})`}</option>)}</select>
+                        <select aria-label={tr('git.fileTypeFilter')} value={kind} onChange={event => setKind(event.target.value as ReviewFileKind)}>
+                            {KIND_OPTIONS.map(([value, label]) => <option key={value} value={value}>{tr('git.typeLabelKindCounts', { label, kindCounts: kindCounts[value] })}</option>)}</select>
                         {/* One native select carries both filters: `<status>` or `<status>:unviewed`. */}
-                        <select aria-label="Change status filter" value={hideViewed && reviewEnabled ? `${status}:unviewed` : status}
+                        <select aria-label={tr('git.changeStatusFilter')} value={hideViewed && reviewEnabled ? `${status}:unviewed` : status}
                             onChange={event => { const [code, viewedFilter] = event.target.value.split(':'); setStatus(code); setHideViewed(viewedFilter === 'unviewed'); }}>
-                            {reviewEnabled ? <><optgroup label="All files">{statusOptions('')}</optgroup><optgroup label="Hide viewed">{statusOptions(':unviewed')}</optgroup></> : statusOptions('')}</select>
+                            {reviewEnabled ? <><optgroup label={tr('git.allFiles')}>{statusOptions('')}</optgroup><optgroup label={tr('git.hideViewed')}>{statusOptions(':unviewed')}</optgroup></> : statusOptions('')}</select>
                     </div>
                 </div>
                 {selected && !overview && index < 0 && <div className="git-review-muted" role="status" data-testid="git-review-hidden-selection">
-                    {reviewFileParts(selected.path).name} is hidden by the current filters <button type="button" onClick={clear}>Clear filters</button></div>}
+                    {tr('git.nameIsHiddenByTheCurrent', { name: reviewFileParts(selected.path).name })}{' '}<button type="button" onClick={clear}>{tr('git.clearFilters')}</button></div>}
                 <div className="git-review-file-list">{viewMode === 'flat' ? visible.map(file => row(file)) : viewMode === 'tree' ? treeRows(tree) : <>{groupRoot && <div className="git-review-root" title={groupRoot} data-testid="git-review-group-root">{groupRoot}/</div>}{groups.map(group => <section key={group.directory}>
-                    <button type="button" className="git-review-directory" aria-label={`${group.directory} ${group.files.length} files`} aria-expanded={!collapsed.has(group.directory)} onClick={() => setCollapsed(previous => { const next = new Set(previous); if (next.has(group.directory)) next.delete(group.directory); else next.add(group.directory); return next; })}>
+                    <button type="button" className="git-review-directory" aria-label={tr('git.directoryCountFiles', { directory: group.directory, count: group.files.length })} aria-expanded={!collapsed.has(group.directory)} onClick={() => setCollapsed(previous => { const next = new Set(previous); if (next.has(group.directory)) next.delete(group.directory); else next.add(group.directory); return next; })}>
                         <span>{collapsed.has(group.directory) ? '▸' : '▾'}</span><span title={group.directory}>{groupRoot ? group.directory.slice(groupRoot.length + 1) : group.directory}</span><small>{group.files.length}</small>
                     </button>{!collapsed.has(group.directory) && group.files.map(file => row(file, false, false))}
-                </section>)}</>}{!loading && !visible.length && <div className="git-review-empty">{files.length ? 'No matching files.' : 'No file changes.'}<button type="button" onClick={clear}>Clear filters</button></div>}</div>
-                {reviewEnabled && <div className="git-review-progress">{viewedCount} / {files.length} viewed · {visible.length} shown<progress aria-label="Files viewed" value={viewedCount} max={files.length || 1} /></div>}
+                </section>)}</>}{!loading && !visible.length && <div className="git-review-empty">{files.length ? tr('git.noMatchingFiles') : tr('git.noFileChanges')}<button type="button" onClick={clear}>{tr('git.clearFilters')}</button></div>}</div>
+                {reviewEnabled && <div className="git-review-progress">{tr('git.viewedCountCountViewedCount2Shown', { viewedCount, count: files.length, count2: visible.length })}<progress aria-label={tr('git.filesViewed')} value={viewedCount} max={files.length || 1} /></div>}
                 </div>
             </aside>
             <div className={`git-review-resizer${navSize.isDragging ? ' dragging' : ''}`} role="separator" aria-orientation="vertical" tabIndex={0}
-                aria-label="Resize changed files list" aria-controls={navId} aria-valuemin={NAV_MIN_WIDTH} aria-valuemax={navMax} aria-valuenow={navWidth}
-                title="Drag to resize · double-click to reset" data-testid="git-review-resizer"
+                aria-label={tr('git.resizeChangedFilesList')} aria-controls={navId} aria-valuemin={NAV_MIN_WIDTH} aria-valuemax={navMax} aria-valuenow={navWidth}
+                title={tr('git.dragToResizeDoubleClickTo')} data-testid="git-review-resizer"
                 onMouseDown={navSize.handleMouseDown} onTouchStart={navSize.handleTouchStart} onDoubleClick={navSize.resetWidth} onKeyDown={resizeNav} />
             {menu && <ContextMenu position={{ x: menu.x, y: menu.y }} items={menu.items} onClose={closeMenu} />}
-            <main className="git-review-content" aria-label="Focused file diff">
-                {loading ? <div role="status" className="git-review-empty">Loading files…</div> : error ? <div role="alert" className="git-review-empty">{error}<button type="button" onClick={onRetry}>Retry</button></div> : overview ? <div className="git-review-overview">
-                    <div className="git-review-overview-summary">{visible.length} files · {groups.length} directories {reviewEnabled ? `· ${viewedCount} viewed` : ''} <span className="git-review-add">+{visible.reduce((sum, file) => sum + (file.additions ?? 0), 0)}</span> <span className="git-review-del">−{visible.reduce((sum, file) => sum + (file.deletions ?? 0), 0)}</span></div>
+            <main className="git-review-content" aria-label={tr('git.focusedFileDiff')}>
+                {loading ? <div role="status" className="git-review-empty">{tr('git.loadingFiles2')}</div> : error ? <div role="alert" className="git-review-empty">{error}<button type="button" onClick={onRetry}>{tr('common.retry')}</button></div> : overview ? <div className="git-review-overview">
+                    <div className="git-review-overview-summary"><Tr k="git.countFilesCount2DirectoriesValueValue2" vars={{ count: visible.length, count2: groups.length, value: reviewEnabled ? tr('git.viewedCountViewed', { viewedCount }) : '', value2: visible.reduce((sum, file) => sum + (file.additions ?? 0), 0), value3: visible.reduce((sum, file) => sum + (file.deletions ?? 0), 0) }} tags={{ span: <span className="git-review-add" />, span2: <span className="git-review-del" /> }} /></div>
                     {groups.map(group => <section key={group.directory}><div className="git-review-directory">{group.directory} · {group.files.length}</div>{group.files.map(file => row(file, true))}</section>)}
                 </div> : selected ? renderFile({ file: selected, paths, allPaths, select, target,
                     toggleViewed: () => toggleViewed(reviewFileKey(selected)) })
-                    : renderEmpty ?? <div className="git-review-empty">{files.length ? 'No matching files.' : 'No file changes.'}{!!files.length && <button type="button" onClick={clear}>Clear filters</button>}</div>}
+                    : renderEmpty ?? <div className="git-review-empty">{files.length ? tr('git.noMatchingFiles') : tr('git.noFileChanges')}{!!files.length && <button type="button" onClick={clear}>{tr('git.clearFilters')}</button>}</div>}
             </main>
         </div>
     </div>;

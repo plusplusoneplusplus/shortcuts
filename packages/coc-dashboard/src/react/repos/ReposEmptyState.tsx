@@ -1,5 +1,6 @@
 import React from 'react';
 import { Button } from '../ui/Button';
+import { tr } from '../../i18n';
 
 export interface ReposEmptyStateProps {
     onAddRepo: () => void;
@@ -34,8 +35,8 @@ export function ReposEmptyState({ onAddRepo, onCloneRepo, compact = false }: Rep
                 <button
                     type="button"
                     onClick={onAddRepo}
-                    title="Add repository"
-                    aria-label="Add repository"
+                    title={tr('repos.addRepository2')}
+                    aria-label={tr('repos.addRepository2')}
                     className="text-[#c8c8c8] dark:text-[#555555] hover:text-[#5b4bdb] dark:hover:text-[#5b4bdb] transition-colors p-1 rounded"
                 >
                     <FolderIcon size={20} />
@@ -50,18 +51,18 @@ export function ReposEmptyState({ onAddRepo, onCloneRepo, compact = false }: Rep
                 <FolderIcon size={40} />
             </div>
             <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
-                No repositories yet
+                {tr('repos.noRepositoriesYet')}
             </h3>
             <p className="text-xs text-[#848484]">
-                Add a repository to start working with AI workflows.
+                {tr('repos.addARepositoryToStartWorking')}
             </p>
             <div className="flex items-center gap-2">
                 <Button variant="primary" size="sm" onClick={onAddRepo}>
-                    + Add Repository
+                    {tr('repos.addRepository3')}
                 </Button>
                 {onCloneRepo && (
                     <Button variant="secondary" size="sm" onClick={onCloneRepo}>
-                        Clone Repository
+                        {tr('repos.cloneRepository')}
                     </Button>
                 )}
             </div>

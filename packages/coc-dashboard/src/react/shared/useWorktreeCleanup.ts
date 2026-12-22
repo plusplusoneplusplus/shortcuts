@@ -10,6 +10,7 @@ import type { CleanupWorktreeResponse } from '@plusplusoneplusplus/coc-shared/co
 import { useCocClient } from '../repos/cloneRouting';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { cleanupWorktree } from '../features/git/gitModels';
+import { tr } from '../../i18n';
 
 export interface WorktreeCleanupState {
     /** Id of the worktree whose cleanup is in flight, or `null` when idle. */
@@ -51,7 +52,7 @@ export function useWorktreeCleanup(workspaceId: string): WorktreeCleanupState {
             try {
                 return await cleanupWorktree(cocClient, workspaceId, worktreeId);
             } catch (err) {
-                const message = getSpaCocClientErrorMessage(err, 'Failed to clean up worktree');
+                const message = getSpaCocClientErrorMessage(err, tr('shared.failedToCleanUpWorktree'));
                 setErrors(prev => ({ ...prev, [worktreeId]: message }));
                 return null;
             } finally {

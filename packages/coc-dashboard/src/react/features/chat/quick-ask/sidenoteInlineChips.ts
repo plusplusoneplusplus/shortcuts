@@ -13,6 +13,8 @@
  * `cloneRange`/`collapse`/`insertNode`/`normalize`).
  */
 
+import { tr } from '../../../../i18n';
+
 /** Marker attribute stamped on every injected inline chip (used to find + remove). */
 export const SIDENOTE_INLINE_ATTR = 'data-quick-ask-inline-chip';
 /** Base visual class for the inline chip (see sidenoteHighlight.css). */
@@ -77,7 +79,7 @@ export function injectInlineChip(
     chip.setAttribute(SIDENOTE_INLINE_ATTR, '');
     chip.setAttribute('data-testid', SIDENOTE_INLINE_TESTID);
     chip.setAttribute('data-sidenote-id', opts.id);
-    chip.setAttribute('aria-label', `Side note: ${opts.label}`);
+    chip.setAttribute('aria-label', tr('chat.sideNoteLabel', { label: opts.label }));
     chip.setAttribute('title', opts.label);
     chip.setAttribute('data-tip', tipTextFor(opts.fullText));
     chip.className = opts.isError

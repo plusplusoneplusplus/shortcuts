@@ -5,13 +5,13 @@
  * reachable here.
  */
 
+import { changeTriggerStatus, removeTrigger } from '@plusplusoneplusplus/coc-native';
 import { logAutomationScopeMismatch } from '../shared/automation-scope';
 import type { TriggerStore } from './trigger-store';
 import type { TriggerEventEmit } from './trigger-manager';
-import type { Trigger, TriggerEvent, TriggerChangeEvent } from './trigger-types';
-import { DEFAULT_CI_POLL_INTERVAL_MS, isTriggerExpired } from './trigger-types';
+import type { Trigger, TriggerChangeEvent } from './trigger-types';
 import { createTrigger, type CreateTriggerContext } from './create-trigger-service';
-export { validateCreateTriggerBody, buildTriggerFromCreateRequest, CreateTriggerError, type CreateTriggerValidation } from './create-trigger-service';
+export { CreateTriggerError } from './create-trigger-service';
 
 export type TriggerOpsContext = CreateTriggerContext;
 
@@ -48,10 +48,6 @@ function safeEmit(emit: TriggerEventEmit | undefined, event: TriggerChangeEvent)
     }
 }
 
-function pollInterval(event: TriggerEvent): number {
-    return event.type === 'condition-monitor' ? event.pollIntervalMs : DEFAULT_CI_POLL_INTERVAL_MS;
-}
-
 /** Create (or reuse the chat's existing) CI watch for a pull request. */
 export function createPrWatch(ctx: TriggerOpsContext, workspaceId: string, body: Record<string, unknown>): Promise<Trigger> {
     return createTrigger(ctx, workspaceId, body, true);
@@ -78,38 +74,19 @@ export function setTriggerStatus(
     target: 'active' | 'paused' | 'disarmed',
 ): string | undefined {
     const now = ctx.now ?? Date.now;
-    trigger.revision += 1;
-    if (target === 'active') {
-        if (isTriggerExpired(trigger, now())) {
-            ctx.manager.disarm(trigger.id);
-            trigger.status = 'expired';
-            trigger.nextTickAt = null;
-            ctx.store.update(trigger);
-            safeEmit(ctx.emit, { type: 'trigger-expired', trigger });
-            return 'Trigger has expired and cannot be resumed';
-        }
-        trigger.status = 'active';
-        trigger.nextTickAt = new Date(now() + pollInterval(trigger.event)).toISOString();
-        ctx.store.update(trigger);
-        ctx.manager.arm(trigger);
-        safeEmit(ctx.emit, { type: 'trigger-updated', trigger });
-        return undefined;
-    }
-    ctx.manager.disarm(trigger.id);
-    trigger.status = target;
-    trigger.nextTickAt = null;
+    const change = changeTriggerStatus(trigger, target, now());
+    if (!change.arm) ctx.manager.disarm(trigger.id);
     ctx.store.update(trigger);
-    safeEmit(ctx.emit, { type: target === 'paused' ? 'trigger-paused' : 'trigger-disarmed', trigger });
-    return undefined;
+    if (change.arm) ctx.manager.arm(trigger);
+    safeEmit(ctx.emit, { type: change.emit, trigger });
+    return change.error;
 }
 
 /** Disarm and delete a watch; one with a fix in flight is kept, disarmed, until it lands. */
 export function deleteTrigger(ctx: TriggerOpsContext, trigger: Trigger): void {
     ctx.manager.disarm(trigger.id);
-    trigger.status = 'disarmed';
-    trigger.revision += 1;
-    trigger.nextTickAt = null;
-    if (trigger.inFlight) ctx.store.update(trigger);
+    const { keep } = removeTrigger(trigger);
+    if (keep) ctx.store.update(trigger);
     else ctx.store.delete(trigger.id);
     safeEmit(ctx.emit, { type: 'trigger-disarmed', trigger });
 }

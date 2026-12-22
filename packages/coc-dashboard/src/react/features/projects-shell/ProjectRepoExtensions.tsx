@@ -12,6 +12,7 @@ import { ExtensionKind, ExtensionService, ExtensionSetting, InstallAction, Skill
 import { cn } from '../../ui';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
+import { tr } from '../../../i18n';
 
 const MUTED = 'text-[12px] text-[#616161] dark:text-[#a0a0a0]';
 const PILL = 'rounded-full bg-[#ececec] px-1.5 text-[11px] font-medium text-[#616161] dark:bg-[#2d2d2d] dark:text-[#a0a0a0]';
@@ -64,7 +65,7 @@ export function projectMcpServers(extensions: readonly Extension[]): ProjectMcpS
             const stdio = m.transport === 'stdio' || (!m.url && !!m.command);
             const target = stdio ? [m.command, ...m.args].filter(Boolean).join(' ') : m.url;
             const needsSignIn = !stdio && x.enabled && m.effective && (m.status === 'auth' || m.authStatus === 'required' || m.authStatus === 'expired');
-            const note = !m.effective ? 'Project server used' : !x.enabled ? undefined : needsSignIn ? 'Needs sign-in' : m.status === 'err' ? 'Error' : undefined;
+            const note = !m.effective ? tr('projects.projectServerUsed') : !x.enabled ? undefined : needsSignIn ? tr('projects.needsSignIn') : m.status === 'err' ? tr('common.error') : undefined;
             return {
                 name: x.name, enabled: x.enabled, needsSignIn,
                 detail: [m.transport, target].filter(Boolean).join(' · '),
@@ -111,7 +112,7 @@ function useProjectList<T>(projectId: string, baseUrl: string | undefined, kind:
                 if (controller.signal.aborted) {return;}
                 setLoaded({ state: 'loaded', items: pick(res.extensions), names: res.extensions.map(x => x.name), ...(res.mcpPolicy ? { policy: res.mcpPolicy } : {}) });
             })
-            .catch(err => { if (!controller.signal.aborted) setLoaded({ state: 'error', message: getSpaCocClientErrorMessage(err, 'Could not load.') }); });
+            .catch(err => { if (!controller.signal.aborted) setLoaded({ state: 'error', message: getSpaCocClientErrorMessage(err, tr('projects.couldNotLoad')) }); });
         return () => controller.abort();
         // `pick` is a module-level function.
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -134,7 +135,7 @@ function Block<T>({ title, sub, empty, loaded, testId, action, children, row }: 
             </div>
             <div className={MUTED}>{sub}</div>
             {children}
-            {loaded.state === 'loading' && <div className={cn('py-2', MUTED)}>Loading…</div>}
+            {loaded.state === 'loading' && <div className={cn('py-2', MUTED)}>{tr('common.loading')}</div>}
             {loaded.state === 'error' && <div role="alert" className="py-2 text-[12px] text-[#dc2626]">{loaded.message}</div>}
             {loaded.state === 'loaded' && loaded.items.length === 0 && <div className={cn('py-2', MUTED)} data-testid={`${testId}-empty`}>{empty}</div>}
             {loaded.state === 'loaded' && loaded.items.length > 0 && (
@@ -150,11 +151,11 @@ function AddSkillForm({ onAdd, onCancel }: { onAdd: (source: string) => Promise<
     return (
         <form className="my-1 flex flex-col gap-1.5 rounded-md border border-[#e5e5e5] p-2 dark:border-[#3c3c3c]" data-testid="project-settings-add-skill"
             onSubmit={e => { e.preventDefault(); setBusy(true); void onAdd(source.trim()).finally(() => setBusy(false)); }}>
-            <input className={INPUT} placeholder="GitHub or ClawHub URL, or a folder on the server" value={source} aria-label="Skill source"
+            <input className={INPUT} placeholder={tr('projects.gitHubOrClawHubUrlOrA')} value={source} aria-label={tr('projects.skillSource')}
                 onChange={e => setSource(e.target.value)} data-testid="project-settings-add-skill-source" autoFocus />
             <div className="flex justify-end gap-2">
-                <button type="button" className={BUTTON} onClick={onCancel}>Cancel</button>
-                <button type="submit" className={BUTTON} disabled={busy || !source.trim()} data-testid="project-settings-add-skill-submit">{busy ? 'Adding…' : 'Add'}</button>
+                <button type="button" className={BUTTON} onClick={onCancel}>{tr('common.cancel')}</button>
+                <button type="submit" className={BUTTON} disabled={busy || !source.trim()} data-testid="project-settings-add-skill-submit">{busy ? tr('projects.adding') : tr('common.add')}</button>
             </div>
         </form>
     );
@@ -172,22 +173,22 @@ function AddServerForm({ onAdd, onCancel }: { onAdd: (x: { name: string; transpo
         <form className="my-1 flex flex-col gap-1.5 rounded-md border border-[#e5e5e5] p-2 dark:border-[#3c3c3c]" data-testid="project-settings-add-server"
             onSubmit={e => { e.preventDefault(); setBusy(true); void onAdd({ name: name.trim(), transport, commandLine, url: url.trim(), env }).finally(() => setBusy(false)); }}>
             <div className="flex gap-2">
-                <input className={INPUT} placeholder="Name" value={name} aria-label="Server name" onChange={e => setName(e.target.value)} data-testid="project-settings-add-server-name" autoFocus />
-                <select className={cn(INPUT, 'w-auto')} value={transport} aria-label="Transport" onChange={e => setTransport(e.target.value as 'stdio' | 'http')} data-testid="project-settings-add-server-transport">
-                    <option value="stdio">Command (stdio)</option>
-                    <option value="http">URL (HTTP)</option>
+                <input className={INPUT} placeholder={tr('common.name')} value={name} aria-label={tr('projects.serverName')} onChange={e => setName(e.target.value)} data-testid="project-settings-add-server-name" autoFocus />
+                <select className={cn(INPUT, 'w-auto')} value={transport} aria-label={tr('projects.transport')} onChange={e => setTransport(e.target.value as 'stdio' | 'http')} data-testid="project-settings-add-server-transport">
+                    <option value="stdio">{tr('projects.commandStdio')}</option>
+                    <option value="http">{tr('projects.urlHttp')}</option>
                 </select>
             </div>
             {transport === 'stdio'
-                ? <input className={cn(INPUT, 'font-mono')} placeholder="npx -y @playwright/mcp" value={commandLine} aria-label="Command"
+                ? <input className={cn(INPUT, 'font-mono')} placeholder={tr('projects.npxYPlaywrightMcp')} value={commandLine} aria-label={tr('projects.command')}
                     onChange={e => setCommandLine(e.target.value)} data-testid="project-settings-add-server-command" />
-                : <input className={cn(INPUT, 'font-mono')} placeholder="https://example.com/mcp" value={url} aria-label="URL"
+                : <input className={cn(INPUT, 'font-mono')} placeholder="https://example.com/mcp" value={url} aria-label={tr('projects.url')}
                     onChange={e => setUrl(e.target.value)} data-testid="project-settings-add-server-url" />}
-            <textarea className={cn(INPUT, 'font-mono')} rows={2} placeholder="Environment, one KEY=value per line (optional)" value={env} aria-label="Environment"
+            <textarea className={cn(INPUT, 'font-mono')} rows={2} placeholder={tr('projects.environmentOneKeyValuePerLine')} value={env} aria-label={tr('projects.environment')}
                 onChange={e => setEnv(e.target.value)} data-testid="project-settings-add-server-env" />
             <div className="flex justify-end gap-2">
-                <button type="button" className={BUTTON} onClick={onCancel}>Cancel</button>
-                <button type="submit" className={BUTTON} disabled={busy || !ready} data-testid="project-settings-add-server-submit">{busy ? 'Adding…' : 'Add'}</button>
+                <button type="button" className={BUTTON} onClick={onCancel}>{tr('common.cancel')}</button>
+                <button type="submit" className={BUTTON} disabled={busy || !ready} data-testid="project-settings-add-server-submit">{busy ? tr('projects.adding') : tr('common.add')}</button>
             </div>
         </form>
     );
@@ -208,7 +209,7 @@ export function ProjectRepoExtensions({ projectId, baseUrl }: { projectId: strin
             await action();
             after();
         } catch (err) {
-            setError(getSpaCocClientErrorMessage(err, 'That did not work.'));
+            setError(getSpaCocClientErrorMessage(err, tr('projects.thatDidNotWork')));
         } finally {
             setBusy(null);
         }
@@ -230,8 +231,8 @@ export function ProjectRepoExtensions({ projectId, baseUrl }: { projectId: strin
         const added = res.results.filter(r => ok(r.action)).map(r => r.name);
         const failed = res.results.filter(r => !ok(r.action));
         if (!added.length && failed.length) {throw new Error(failed.map(r => `${r.name}: ${r.reason}`).join('; '));}
-        if (!added.length) {throw new Error('No skills found there.');}
-        setNotice(`Added ${added.join(', ')}.`);
+        if (!added.length) {throw new Error(tr('projects.noSkillsFoundThere'));}
+        setNotice(tr('projects.addedAdded', { added: added.join(', ') }));
     }, () => { setAdding(null); skills.reload(); });
 
     const toggleServer = (server: ProjectMcpServer, on: boolean) => run(`mcp:${server.name}`, async () => {
@@ -267,37 +268,35 @@ export function ProjectRepoExtensions({ projectId, baseUrl }: { projectId: strin
     }, () => { setAdding(null); servers.reload(); });
     const signIn = (server: ProjectMcpServer) => run(`mcp:${server.name}`, async () => {
         const res = await client().createMcpAuthRequest({ serverName: server.name, repoId: projectId });
-        if (res.alreadyAuthenticated) {setNotice(`${server.name} is already signed in.`); return;}
+        if (res.alreadyAuthenticated) {setNotice(tr('projects.nameIsAlreadySignedIn', { name: server.name })); return;}
         if (res.request?.authorizationUrl) {window.open(res.request.authorizationUrl, '_blank', 'noopener,noreferrer');}
     }, servers.reload);
 
     const removeButton = (label: string, key: string, onClick: () => void, testId: string) => (
         <button type="button" className={cn(BUTTON, 'border-transparent text-[#616161] dark:text-[#a0a0a0]')} aria-label={label} title={label}
-            disabled={busy === key} onClick={onClick} data-testid={testId}>Remove</button>
+            disabled={busy === key} onClick={onClick} data-testid={testId}>{tr('common.remove')}</button>
     );
 
     return (
         <div className="flex flex-col gap-5" data-testid="project-settings-extensions">
             <div>
-                <h3 className="m-0 text-[14px] font-semibold">Skills and MCP</h3>
+                <h3 className="m-0 text-[14px] font-semibold">{tr('projects.skillsAndMcp')}</h3>
                 <p className={cn('m-0 mt-1', MUTED)}>
-                    The project's own skills and MCP servers, and the ones its repos bring (marked with the repo's name). Every chat and
-                    thread in the project uses the ones that are on, and a project server wins over another with the same name. Switching
-                    a repo's item off only affects this project; global ones come from plugins.
+                    {tr('projects.theProjectsOwnSkillsAndMcp')}
                 </p>
             </div>
             {error && <div role="alert" className="text-[12px] text-[#dc2626]" data-testid="project-settings-extensions-error">{error}</div>}
             {notice && <div className={MUTED} data-testid="project-settings-extensions-notice">{notice}</div>}
-            <Block title="Skills" sub="Instructions the agent loads when a task needs them." empty="No skills in this project or its repos yet."
+            <Block title={tr('projects.skills')} sub={tr('projects.instructionsTheAgentLoadsWhenA')} empty={tr('projects.noSkillsInThisProjectOr')}
                 loaded={skills.loaded} testId="project-settings-skills"
-                action={adding !== 'skill' && <button type="button" className={BUTTON} onClick={() => setAdding('skill')} data-testid="project-settings-add-skill-btn">Add skill</button>}
+                action={adding !== 'skill' && <button type="button" className={BUTTON} onClick={() => setAdding('skill')} data-testid="project-settings-add-skill-btn">{tr('projects.addSkill')}</button>}
                 row={s => (
                     <li key={`${s.repo ?? ''}/${s.name}`} className="py-2" data-testid="project-settings-skill">
                         <div className="flex items-center gap-2">
                             <span className={cn('font-mono text-[13px]', !s.enabled && 'opacity-60')}>{s.name}</span>
-                            {s.repo && <span className={PILL} title={`From the ${s.repo} repo`} data-testid="project-settings-skill-repo">{s.repo}</span>}
+                            {s.repo && <span className={PILL} title={tr('projects.fromTheRepoRepo', { repo: s.repo })} data-testid="project-settings-skill-repo">{s.repo}</span>}
                             <span className="ml-auto flex items-center gap-1">
-                                {!s.repo && removeButton(`Remove ${s.name}`, `skill:${s.name}`, () => void removeSkill(s), 'project-settings-skill-remove')}
+                                {!s.repo && removeButton(tr('projects.removeName', { name: s.name }), `skill:${s.name}`, () => void removeSkill(s), 'project-settings-skill-remove')}
                                 <Switch label={s.name} checked={s.enabled} disabled={busy === `skill:${s.name}`} onChange={on => void toggleSkill(s, on)} testId="project-settings-skill-switch" />
                             </span>
                         </div>
@@ -306,18 +305,18 @@ export function ProjectRepoExtensions({ projectId, baseUrl }: { projectId: strin
                 )}>
                 {adding === 'skill' && <AddSkillForm onAdd={addSkill} onCancel={() => setAdding(null)} />}
             </Block>
-            <Block title="MCP servers" sub="Tools the agent can call: a local command or a remote URL." empty="No MCP servers in this project or its repos yet."
+            <Block title={tr('projects.mcpServers')} sub={tr('projects.toolsTheAgentCanCallA')} empty={tr('projects.noMcpServersInThisProject')}
                 loaded={servers.loaded} testId="project-settings-mcp"
-                action={adding !== 'server' && <button type="button" className={BUTTON} onClick={() => setAdding('server')} data-testid="project-settings-add-server-btn">Add server</button>}
+                action={adding !== 'server' && <button type="button" className={BUTTON} onClick={() => setAdding('server')} data-testid="project-settings-add-server-btn">{tr('projects.addServer')}</button>}
                 row={s => (
                     <li key={`${s.repo ?? ''}/${s.name}`} className="py-2" data-testid="project-settings-mcp-server">
                         <div className="flex items-center gap-2">
                             <span className={cn('font-mono text-[13px]', !s.enabled && 'opacity-60')}>{s.name}</span>
-                            {s.repo && <span className={PILL} title={`From the ${s.repo} repo`} data-testid="project-settings-mcp-repo">{s.repo}</span>}
+                            {s.repo && <span className={PILL} title={tr('projects.fromTheRepoRepo', { repo: s.repo })} data-testid="project-settings-mcp-repo">{s.repo}</span>}
                             {s.note && <span className={PILL}>{s.note}</span>}
                             <span className="ml-auto flex items-center gap-1">
-                                {s.needsSignIn && <button type="button" className={BUTTON} disabled={busy === `mcp:${s.name}`} onClick={() => void signIn(s)} data-testid="project-settings-mcp-sign-in">Sign in</button>}
-                                {!s.repo && removeButton(`Remove ${s.name}`, `mcp:${s.name}`, () => void removeServer(s), 'project-settings-mcp-remove')}
+                                {s.needsSignIn && <button type="button" className={BUTTON} disabled={busy === `mcp:${s.name}`} onClick={() => void signIn(s)} data-testid="project-settings-mcp-sign-in">{tr('projects.signIn')}</button>}
+                                {!s.repo && removeButton(tr('projects.removeName', { name: s.name }), `mcp:${s.name}`, () => void removeServer(s), 'project-settings-mcp-remove')}
                                 {<Switch label={s.name} checked={s.enabled} disabled={busy === `mcp:${s.name}`} onChange={on => void toggleServer(s, on)} testId="project-settings-mcp-switch" />}
                             </span>
                         </div>

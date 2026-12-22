@@ -25,6 +25,7 @@ import { useRepoHoverPrefetch } from '../../repos/useHoverPrefetch';
 import { WorkspaceCloneLabel, getWorkspaceCloneLabel } from './WorkspaceCloneLabel';
 import { WorkspaceIdentityChip } from './WorkspaceIdentityChip';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { tr } from '../../../i18n';
 
 export interface ScopeSlideSwitcherProps {
     repo?: RepoData;
@@ -111,8 +112,8 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
             tabIndex={0}
             data-testid="scope-segment-popout"
             data-workspace-id={workspaceId}
-            aria-label={`Open ${label} in new window`}
-            title="Open in new window"
+            aria-label={tr('layout.openLabelInNewWindow', { label })}
+            title={tr('layout.openInNewWindow')}
             className="hidden group-hover:inline-flex group-focus-within:inline-flex items-center justify-center w-4 h-4 rounded text-current opacity-70 hover:opacity-100 hover:bg-black/[0.08] dark:hover:bg-white/[0.12] transition-opacity"
             onClick={e => { e.stopPropagation(); e.preventDefault(); popOut(workspaceId); }}
             onKeyDown={e => {
@@ -325,7 +326,7 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
                 aria-label={label}
                 // Pop-out and unpin moved off the pill into its context menu, so
                 // the tooltip is the only hint left that the pill has actions.
-                title={`${label} — right-click for options`}
+                title={tr('layout.labelRightClickForOptions', { label })}
                 {...prefetchHandlers}
                 onClick={() => selectClone(pin.targetId)}
                 onContextMenu={e => openScopeMenu(e, pin.workspaceId, pin.label, pinMenuContext(pin, index))}
@@ -356,7 +357,7 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
                     <span
                         data-testid="scope-pin-unseen-badge"
                         data-pin-id={pin.id}
-                        aria-label={`${pin.unseen} unread${pin.partial ? ', partial' : ''}`}
+                        aria-label={pin.partial ? tr('layout.unseenUnreadPartial', { unseen: pin.unseen }) : tr('layout.unseenUnread', { unseen: pin.unseen })}
                         data-partial={pin.partial || undefined}
                         className="min-w-[14px] h-[14px] px-[3px] rounded-full bg-[#d16969] text-white text-[8px] font-semibold flex items-center justify-center leading-none"
                     >
@@ -383,7 +384,7 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
             data-active-scope={groupScopeActive ? 'group' : fixedScope}
             data-active-pin={activePin?.id}
             role="tablist"
-            aria-label="Scope"
+            aria-label={tr('layout.scope')}
             className="relative hidden md:flex items-center gap-0.5 min-w-0 flex-shrink-0 rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-white/70 dark:bg-[#1e1e1e]/70 px-1"
         >
             {thumb && thumb.width > 0 && (
@@ -394,7 +395,7 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
                     style={{ left: thumb.left, width: thumb.width, background: `${SCOPE_ACCENTS[activeAccent]}26` }}
                 />
             )}
-            {myWorkEnabled && renderVirtualSegment('work', 'my-work-toggle', '💼', 'My Work', goToMyWork, MY_WORK_WORKSPACE_ID)}
+            {myWorkEnabled && renderVirtualSegment('work', 'my-work-toggle', '💼', tr('layout.myWork'), goToMyWork, MY_WORK_WORKSPACE_ID)}
             {pinSegments.length > 0 && (
                 // Below `lg` the pins are dropped entirely so identity + the
                 // virtual scopes keep their room in a narrow header.
@@ -441,7 +442,7 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
                             popOut(id);
                         }}
                     >
-                        🪟 Open in new window
+                        {tr('layout.openInNewWindow2')}
                     </button>
                     {/* Reorder lives here rather than on the segment so an idle pin collapses to dot + label + badge.
                         A direction that is unavailable (first / last pin) is omitted, not disabled — with a single pin
@@ -461,7 +462,7 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
                                 movePin(ref, -1);
                             }}
                         >
-                            ‹ Move left
+                            {tr('layout.moveLeft')}
                         </button>
                     )}
                     {menu.pin && menu.canMoveRight && (
@@ -476,7 +477,7 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
                                 movePin(ref, 1);
                             }}
                         >
-                            › Move right
+                            {tr('layout.moveRight')}
                         </button>
                     )}
                     {/* Last, behind its own separator: unpin used to be an `✕` on the pill itself, which crowded a
@@ -495,7 +496,7 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
                                     togglePin(ref);
                                 }}
                             >
-                                ✕ Unpin
+                                {tr('layout.unpin')}
                             </button>
                         </>
                     )}

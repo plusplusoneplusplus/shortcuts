@@ -23,6 +23,7 @@ import {
     splitPath,
     type FileBanner,
 } from './fileBannerModel';
+import { tr } from '../../../../i18n';
 
 export interface FileBannerRowProps {
     banner: FileBanner;
@@ -57,7 +58,7 @@ function FileBannerDetails({ details }: { details: string }) {
             <button
                 type="button"
                 className="shrink-0 cursor-help select-none rounded text-[10px] leading-none text-[#8b949e] hover:text-[#57606a] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-[#6e7681] dark:hover:text-[#8b949e]"
-                aria-label="Show Git file details"
+                aria-label={tr('git.showGitFileDetails')}
                 aria-describedby={position ? tooltipId : undefined}
                 data-testid="diff-file-banner-details"
                 onMouseEnter={(event: MouseEvent<HTMLButtonElement>) => showTooltip(event.currentTarget)}
@@ -127,7 +128,7 @@ export function FileBannerRow({ banner, pinned = false, files = [], onSelectFile
             )}
             {banner.binary && (
                 <span className="shrink-0 text-[10px] text-[#57606a] dark:text-[#8b949e]" data-testid="diff-file-banner-binary">
-                    binary
+                    {tr('git.binary')}
                 </span>
             )}
             <span className="ml-auto shrink-0 whitespace-nowrap text-[10px] font-semibold tabular-nums" data-testid="diff-file-banner-counts">

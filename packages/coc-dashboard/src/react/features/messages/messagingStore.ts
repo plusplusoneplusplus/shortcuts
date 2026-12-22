@@ -12,6 +12,7 @@ import {
 import { getRawApiBase } from '../../utils/config';
 import { watchPageEvents } from '../../api/pageWatch';
 import { rpcTargetForBaseUrl } from '../../api/rpc';
+import { tr } from '../../../i18n';
 
 export type MessagingClient = ReturnType<typeof createMessagingClient>;
 
@@ -104,14 +105,14 @@ export function conversationTime(conversation: Conversation): number {
 
 export function conversationTitle(conversation: Conversation): string {
     if (conversation.title) {return conversation.title;}
-    if (conversation.kind === ConversationKind.SELF) {return 'Notes to self';}
+    if (conversation.kind === ConversationKind.SELF) {return tr('messages.notesToSelf');}
     const other = conversation.lastMessage && !conversation.lastMessage.fromMe ? conversation.lastMessage.senderName : '';
-    return other || (conversation.kind === ConversationKind.DIRECT ? 'Direct chat' : 'Group chat');
+    return other || (conversation.kind === ConversationKind.DIRECT ? tr('messages.directChat') : tr('messages.groupChat'));
 }
 
 function errorText(error: unknown): string {
     const message = error instanceof Error ? (error as { rawMessage?: string }).rawMessage ?? error.message : '';
-    return message || 'Teams request failed';
+    return message || tr('messages.teamsRequestFailed');
 }
 
 /** What a chat message can carry besides its text. */
@@ -130,7 +131,7 @@ function fileBytes(file: File): Promise<Uint8Array> {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
-        reader.onerror = () => reject(reader.error ?? new Error('Could not read the image'));
+        reader.onerror = () => reject(reader.error ?? new Error(tr('messages.couldNotReadTheImage')));
         reader.readAsArrayBuffer(file);
     });
 }
@@ -327,7 +328,7 @@ export class MessagingStore {
      */
     image(attachmentId: string): Promise<string> {
         const chatId = this.snapshot.openChatId;
-        if (!chatId) {return Promise.reject(new Error('No chat open'));}
+        if (!chatId) {return Promise.reject(new Error(tr('messages.noChatOpen')));}
         const key = `${chatId}\n${attachmentId}`;
         let url = this.images.get(key);
         if (!url) {

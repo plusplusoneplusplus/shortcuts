@@ -8,6 +8,7 @@ import { cn } from '../../ui';
 import { PullRequestChatPanel } from './PullRequestChatPanel';
 import { PullRequestChatPlacementFrame } from './PullRequestChatPlacementFrame';
 import type { ReviewChatPresentation } from '../git/commits/commitChatPlacement';
+import { tr } from '../../../i18n';
 
 export interface PrAiAssistantDrawerProps {
     open: boolean;
@@ -55,12 +56,12 @@ export function PrAiAssistantDrawer({
         <>
             <header className="flex items-center justify-between gap-1.5 border-b border-gray-200 px-2 py-1.5 dark:border-gray-700">
                 <h2 className="m-0 text-[13px] font-semibold leading-tight text-gray-900 dark:text-gray-100">
-                    Ask about this PR
+                    {tr('pullRequests.askAboutThisPr')}
                 </h2>
                 <button
                     type="button"
                     onClick={onClose}
-                    aria-label="Close assistant"
+                    aria-label={tr('pullRequests.closeAssistant')}
                     className="grid h-6 w-6 place-items-center rounded-[5px] border border-gray-300 bg-white text-xs text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
                     data-testid="pr-ai-assistant-close"
                 >
@@ -86,7 +87,7 @@ export function PrAiAssistantDrawer({
             {open && (
                 <button
                     type="button"
-                    aria-label="Dismiss AI assistant"
+                    aria-label={tr('pullRequests.dismissAiAssistant')}
                     onClick={onClose}
                     className="fixed inset-0 z-30 cursor-default bg-black/30 lg:hidden"
                     data-testid="pr-ai-assistant-backdrop"

@@ -20,6 +20,7 @@ import { getExplorerTreeGeneration } from './explorerTreeCache';
 import { getTreeGuideLeft, getTreeNodePaddingLeft } from './treeIndent';
 import { GIT_TONE_CLASSES, type GitDecorationTone, type GitFileDecoration } from './explorerGitDecorations';
 import { createFilePathDragPayload, writeFilePathDragData } from '../../chat/sessionContextDrag';
+import { tr } from '../../../../i18n';
 
 function highlightMatch(text: string, query: string): ReactNode {
     const idx = text.toLowerCase().indexOf(query.toLowerCase());
@@ -227,8 +228,8 @@ export function TreeNode({
                     <span
                         role="button"
                         tabIndex={0}
-                        title={`${loadError} — click to retry`}
-                        aria-label={`Failed to load ${entry.name} — click to retry`}
+                        title={tr('repoDetail.loadErrorClickToRetry', { loadError })}
+                        aria-label={tr('repoDetail.failedToLoadNameClickTo', { name: entry.name })}
                         data-testid={`tree-node-error-${entry.path}`}
                         className="ml-1 flex-shrink-0 text-[11px] text-red-600 dark:text-red-400"
                         onClick={e => { e.stopPropagation(); setLoadError(null); }}

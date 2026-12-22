@@ -14,6 +14,7 @@ import type { AnyComment, AnyCommentCategory } from '../../../comments/shared-co
 import { getAnyCommentCategory, getAnyCommentCategoryInfo } from '../../../comments/shared-comment-types';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { BottomSheet } from '../../ui/BottomSheet';
+import { tr } from '../../../i18n';
 
 const ACTION_BTN = 'inline-flex items-center justify-center w-6 h-6 rounded transition-colors text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]';
 
@@ -89,9 +90,9 @@ export function CommentPopover({
             {/* Header: status dot + category + author + time + close */}
             <div className="flex items-center gap-1.5">
                 <span className={cn('w-2 h-2 rounded-full shrink-0', isResolved ? 'bg-green-500' : 'bg-[#5b4bdb]')}
-                    title={isResolved ? 'Resolved' : 'Open'} />
+                    title={isResolved ? tr('tasks.resolved') : tr('common.open')} />
                 <span className="text-[10px] text-[#848484]" title={info.label}>{info.icon}</span>
-                <span className="text-[10px] text-[#848484] truncate">{comment.author || 'Anonymous'}</span>
+                <span className="text-[10px] text-[#848484] truncate">{comment.author || tr('tasks.anonymous')}</span>
                 {comment.createdAt && (
                     <span className="text-[10px] text-[#a0a0a0] ml-auto shrink-0">
                         {new Date(comment.createdAt).toLocaleString()}
@@ -102,7 +103,7 @@ export function CommentPopover({
                         className="shrink-0 w-5 h-5 inline-flex items-center justify-center rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] text-sm leading-none"
                         onClick={onClose}
                         data-testid="popover-close"
-                        aria-label="Close"
+                        aria-label={tr('common.close')}
                     >
                         &times;
                     </button>
@@ -129,8 +130,8 @@ export function CommentPopover({
                         autoFocus
                     />
                     <div className="flex gap-1 justify-end">
-                        <Button size="sm" variant="secondary" onClick={() => setEditing(false)}>Cancel</Button>
-                        <Button size="sm" onClick={handleSave}>Save</Button>
+                        <Button size="sm" variant="secondary" onClick={() => setEditing(false)}>{tr('common.cancel')}</Button>
+                        <Button size="sm" onClick={handleSave}>{tr('common.save')}</Button>
                     </div>
                 </div>
             ) : (
@@ -141,7 +142,7 @@ export function CommentPopover({
 
             {(comment.aiResponse || (aiLoading && !comment.aiResponse)) && (
                 <div className="p-1.5 rounded bg-[#5b4bdb]/5 dark:bg-[#8577f5]/5 border-l-2 border-[#5b4bdb] dark:border-[#8577f5]" data-testid="popover-ai-response">
-                    <div className="text-[10px] text-[#5b4bdb] dark:text-[#8577f5] font-medium mb-0.5">🤖 AI</div>
+                    <div className="text-[10px] text-[#5b4bdb] dark:text-[#8577f5] font-medium mb-0.5">{tr('tasks.ai2')}</div>
                     {aiLoading && !comment.aiResponse ? (
                         <div data-testid="popover-ai-loading"><Spinner size="sm" /></div>
                     ) : (
@@ -159,7 +160,7 @@ export function CommentPopover({
                 >
                     <span className="flex-1">{aiError}</span>
                     {onClearAiError && (
-                        <button className="shrink-0 hover:opacity-70" onClick={() => onClearAiError(comment.id)} aria-label="Dismiss error">×</button>
+                        <button className="shrink-0 hover:opacity-70" onClick={() => onClearAiError(comment.id)} aria-label={tr('tasks.dismissError')}>×</button>
                     )}
                 </div>
             )}
@@ -168,12 +169,12 @@ export function CommentPopover({
             {!editing && (
                 <div className={cn('flex items-center gap-0.5 pt-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c]', isMobile && 'flex-wrap gap-1')}>
                     {isResolved ? (
-                        <button className={cn(ACTION_BTN, isMobile && 'touch-target')} onClick={() => onUnresolve(comment.id)} disabled={isResolving} title="Reopen" aria-label="Reopen">🔓</button>
+                        <button className={cn(ACTION_BTN, isMobile && 'touch-target')} onClick={() => onUnresolve(comment.id)} disabled={isResolving} title={tr('tasks.reopen')} aria-label={tr('tasks.reopen')}>🔓</button>
                     ) : (
-                        <button className={cn(ACTION_BTN, isMobile && 'touch-target')} onClick={() => onResolve(comment.id)} disabled={isResolving} title="Resolve" aria-label="Resolve">✅</button>
+                        <button className={cn(ACTION_BTN, isMobile && 'touch-target')} onClick={() => onResolve(comment.id)} disabled={isResolving} title={tr('tasks.resolve')} aria-label={tr('tasks.resolve')}>✅</button>
                     )}
-                    <button className={cn(ACTION_BTN, isMobile && 'touch-target')} onClick={() => { setEditing(true); setEditText(comment.comment); }} title="Edit" aria-label="Edit">✏️</button>
-                    <button className={cn(ACTION_BTN, isMobile && 'touch-target')} onClick={() => { onDelete(comment.id); onClose(); }} disabled={isDeleting} title="Delete" aria-label="Delete">🗑️</button>
+                    <button className={cn(ACTION_BTN, isMobile && 'touch-target')} onClick={() => { setEditing(true); setEditText(comment.comment); }} title={tr('common.edit')} aria-label={tr('common.edit')}>✏️</button>
+                    <button className={cn(ACTION_BTN, isMobile && 'touch-target')} onClick={() => { onDelete(comment.id); onClose(); }} disabled={isDeleting} title={tr('common.delete')} aria-label={tr('common.delete')}>🗑️</button>
                     {onAskAI && (
                         <AICommandMenu
                             onCommand={(cmdId, q) => onAskAI(comment.id, cmdId, q)}
@@ -186,8 +187,8 @@ export function CommentPopover({
                         <button
                             className={cn(ACTION_BTN, isMobile && 'touch-target')}
                             onClick={() => onFixWithAI(comment.id)}
-                            title="Fix with AI"
-                            aria-label="Fix with AI"
+                            title={tr('tasks.fixWithAi')}
+                            aria-label={tr('tasks.fixWithAi')}
                             data-testid="popover-fix-with-ai"
                         >
                             🔧

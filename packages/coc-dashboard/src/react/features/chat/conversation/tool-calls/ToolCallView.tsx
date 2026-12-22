@@ -18,6 +18,7 @@ import { ToolCallDetailSections } from './ToolCallDetailSections';
 import { LlmToolApprovalBadge } from './LlmToolApprovalBadge';
 import { ShellOutputDialog } from './ShellOutputDialog';
 import { useChatRenderContext } from '../ChatRenderContext';
+import { tr } from '../../../../../i18n';
 
 interface ToolCallData {
     id?: string;
@@ -176,8 +177,8 @@ export function ToolCallView({
     ) : null;
     const outputButton = model.isShellLike ? <button type="button"
         className="shrink-0 text-[11px] text-[#5b4bdb] dark:text-[#8577f5] underline"
-        aria-label="Show available command output" title="Show available command output"
-        onClick={e => { e.stopPropagation(); showShellOutput(); }}>Output</button> : null;
+        aria-label={tr('chat.showAvailableCommandOutput')} title={tr('chat.showAvailableCommandOutput')}
+        onClick={e => { e.stopPropagation(); showShellOutput(); }}>{tr('chat.output')}</button> : null;
 
     const responseSize = model.responseSize ? (
         <span
@@ -241,7 +242,7 @@ export function ToolCallView({
                                 : model.kindPillClass,
                         )}
                         data-testid="tool-call-kind"
-                        title={model.isSemanticShell ? 'Executed through shell; expand for the exact command' : undefined}
+                        title={model.isSemanticShell ? tr('chat.executedThroughShellExpandForThe') : undefined}
                     >
                         {model.kindInfo.label}
                     </span>
@@ -249,8 +250,8 @@ export function ToolCallView({
                         <button
                             type="button"
                             className="text-[#9aa0a6] hover:text-[#1f2328] dark:hover:text-[#cccccc] shrink-0 text-[10px]"
-                            aria-label={subtoolsCollapsed ? 'Expand subtools' : 'Collapse subtools'}
-                            title={subtoolsCollapsed ? 'Expand subtools' : 'Collapse subtools'}
+                            aria-label={subtoolsCollapsed ? tr('chat.expandSubtools') : tr('chat.collapseSubtools')}
+                            title={subtoolsCollapsed ? tr('chat.expandSubtools') : tr('chat.collapseSubtools')}
                             onClick={(e) => {
                                 e.stopPropagation();
                                 onToggleSubtools?.();
@@ -302,8 +303,8 @@ export function ToolCallView({
                         <button
                             type="button"
                             className="text-[#9aa0a6] hover:text-[#5b4bdb] dark:hover:text-[#79c0ff] shrink-0 text-[11px]"
-                            aria-label="Preview result"
-                            title="Preview result"
+                            aria-label={tr('chat.previewResult')}
+                            title={tr('chat.previewResult')}
                             data-testid="mobile-preview-btn"
                             onClick={handleMobilePreviewTap}
                         >
@@ -366,8 +367,8 @@ export function ToolCallView({
                     <button
                         type="button"
                         className="text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]"
-                        aria-label={subtoolsCollapsed ? 'Expand subtools' : 'Collapse subtools'}
-                        title={subtoolsCollapsed ? 'Expand subtools' : 'Collapse subtools'}
+                        aria-label={subtoolsCollapsed ? tr('chat.expandSubtools') : tr('chat.collapseSubtools')}
+                        title={subtoolsCollapsed ? tr('chat.expandSubtools') : tr('chat.collapseSubtools')}
                         onClick={(e) => {
                             e.stopPropagation();
                             onToggleSubtools?.();
@@ -401,8 +402,8 @@ export function ToolCallView({
                         type="button"
                         className={cn('text-[#848484] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] shrink-0',
                             !model.duration && !model.responseSize && 'ml-auto')}
-                        aria-label="Preview result"
-                        title="Preview result"
+                        aria-label={tr('chat.previewResult')}
+                        title={tr('chat.previewResult')}
                         data-testid="mobile-preview-btn"
                         onClick={handleMobilePreviewTap}
                     >

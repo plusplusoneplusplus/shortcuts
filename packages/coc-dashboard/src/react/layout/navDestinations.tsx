@@ -7,6 +7,7 @@
  */
 
 import type { DashboardTab } from '../types/dashboard';
+import { tr } from '../../i18n';
 
 // ── Inline SVG icon components (24×24, currentColor) ───────────────────
 
@@ -120,8 +121,8 @@ export interface NavItem {
  * can fold the same list into its `⋯` sheet rather than keeping a second copy that drifts.
  */
 export const NAV_ITEMS: NavItem[] = [
-    { tab: 'skills', label: 'Skills', icon: (active) => active ? <PuzzleIconFilled /> : <PuzzleIconOutline /> },
-    { tab: 'stats', label: 'Usage', icon: (active) => active ? <ChartBarIconFilled /> : <ChartBarIconOutline /> },
-    { tab: 'servers', label: 'Servers', icon: (active) => active ? <ServerIconFilled /> : <ServerIconOutline /> },
-    { tab: 'logs', label: 'Logs', icon: (active) => active ? <TerminalIconFilled /> : <TerminalIconOutline /> },
+    { tab: 'skills', label: tr('layout.skills'), icon: (active) => active ? <PuzzleIconFilled /> : <PuzzleIconOutline /> },
+    { tab: 'stats', label: tr('layout.usage'), icon: (active) => active ? <ChartBarIconFilled /> : <ChartBarIconOutline /> },
+    { tab: 'servers', label: tr('layout.servers'), icon: (active) => active ? <ServerIconFilled /> : <ServerIconOutline /> },
+    { tab: 'logs', label: tr('layout.logs'), icon: (active) => active ? <TerminalIconFilled /> : <TerminalIconOutline /> },
 ];

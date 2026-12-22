@@ -6,6 +6,7 @@
  */
 
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { tr } from '../../i18n';
 
 interface Props {
     children: ReactNode;
@@ -84,11 +85,10 @@ export class ErrorBoundary extends Component<Props, State> {
             }}>
                 <div style={{ fontSize: '2.5rem', marginBottom: '1rem' }}>⚠️</div>
                 <h1 style={{ fontSize: '1.25rem', fontWeight: 600, margin: '0 0 0.5rem' }}>
-                    Something went wrong
+                    {tr('ui.somethingWentWrong')}
                 </h1>
                 <p style={{ color: '#999', fontSize: '0.875rem', margin: '0 0 1.5rem', textAlign: 'center', maxWidth: 420 }}>
-                    The dashboard encountered an unexpected error. This can happen when
-                    the browser has cached stale data from a previous session.
+                    {tr('ui.theDashboardEncounteredAnUnexpectedError')}
                 </p>
 
                 <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', justifyContent: 'center' }}>
@@ -104,7 +104,7 @@ export class ErrorBoundary extends Component<Props, State> {
                             fontSize: '0.875rem',
                         }}
                     >
-                        Reload
+                        {tr('ui.reload')}
                     </button>
                     <button
                         onClick={this.handleClearAndReload}
@@ -118,14 +118,14 @@ export class ErrorBoundary extends Component<Props, State> {
                             fontSize: '0.875rem',
                         }}
                     >
-                        Clear Cache &amp; Reload
+                        {tr('ui.clearCacheReload')}
                     </button>
                 </div>
 
                 {error && (
                     <details style={{ marginTop: '1.5rem', width: '100%', maxWidth: 600 }}>
                         <summary style={{ cursor: 'pointer', color: '#848484', fontSize: '0.75rem' }}>
-                            Error details
+                            {tr('ui.errorDetails')}
                         </summary>
                         <pre style={{
                             marginTop: '0.5rem',

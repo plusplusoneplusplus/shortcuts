@@ -5,6 +5,8 @@
  * there is no bare `Date.now()` in here, so tests are deterministic.
  */
 
+import { tr } from '../../../../i18n';
+
 export type TimestampResult =
     | { ok: true; value: TimestampView }
     | { ok: false; error: string };
@@ -40,16 +42,20 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+/** Text keys for a time ahead and a time past. */
+const RELATIVE = {
+    second: ['devTools.inSeconds', 'devTools.secondsAgo'],
+    minute: ['devTools.inMinutes', 'devTools.minutesAgo'],
+    hour: ['devTools.inHours', 'devTools.hoursAgo'],
+    day: ['devTools.inDays', 'devTools.daysAgo'],
+} as const;
+
 /** Human-readable offset between two instants, e.g. `3 minutes ago`. */
 export function formatRelative(epochMs: number, nowMs: number): string {
     const delta = epochMs - nowMs;
     const abs = Math.abs(delta);
-    const say = (n: number, unit: string) => {
-        const rounded = Math.round(n);
-        const label = `${rounded} ${unit}${rounded === 1 ? '' : 's'}`;
-        return delta >= 0 ? `in ${label}` : `${label} ago`;
-    };
-    if (abs < 1000) return 'now';
+    const say = (n: number, unit: keyof typeof RELATIVE) => tr(RELATIVE[unit][delta >= 0 ? 0 : 1], { count: Math.round(n) });
+    if (abs < 1000) return tr('devTools.rightNow');
     if (abs < MINUTE) return say(abs / 1000, 'second');
     if (abs < HOUR) return say(abs / MINUTE, 'minute');
     if (abs < DAY) return say(abs / HOUR, 'hour');
@@ -59,7 +65,7 @@ export function formatRelative(epochMs: number, nowMs: number): string {
 function viewFor(epochMs: number, detectedUnit: EpochUnit, nowMs: number): TimestampResult {
     const date = new Date(epochMs);
     if (Number.isNaN(date.getTime())) {
-        return { ok: false, error: 'Timestamp is out of range' };
+        return { ok: false, error: tr('devTools.timestampIsOutOfRange') };
     }
     return {
         ok: true,
@@ -76,7 +82,7 @@ function viewFor(epochMs: number, detectedUnit: EpochUnit, nowMs: number): Times
 
 /** Build a view from an explicit epoch value in a known unit. */
 export function fromEpoch(value: number, unit: EpochUnit, nowMs: number): TimestampResult {
-    if (!Number.isFinite(value)) return { ok: false, error: 'Enter a number' };
+    if (!Number.isFinite(value)) return { ok: false, error: tr('devTools.enterANumber') };
     return viewFor(unit === 'seconds' ? value * 1000 : value, unit, nowMs);
 }
 
@@ -86,7 +92,7 @@ export function fromEpoch(value: number, unit: EpochUnit, nowMs: number): Timest
  */
 export function parseTimestamp(text: string, nowMs: number): TimestampResult {
     const trimmed = text.trim();
-    if (!trimmed) return { ok: false, error: 'Enter a timestamp' };
+    if (!trimmed) return { ok: false, error: tr('devTools.enterATimestamp') };
 
     if (/^[+-]?\d+(\.\d+)?$/.test(trimmed)) {
         const numeric = Number(trimmed);
@@ -96,7 +102,7 @@ export function parseTimestamp(text: string, nowMs: number): TimestampResult {
 
     const parsed = Date.parse(trimmed);
     if (Number.isNaN(parsed)) {
-        return { ok: false, error: 'Not an epoch number or a recognisable date string' };
+        return { ok: false, error: tr('devTools.notAnEpochNumberOrA') };
     }
     return viewFor(parsed, 'milliseconds', nowMs);
 }

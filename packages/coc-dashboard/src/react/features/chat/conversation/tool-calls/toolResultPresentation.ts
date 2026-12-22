@@ -1,3 +1,5 @@
+import { tr } from '../../../../../i18n';
+
 export interface ToolResultPresentation {
     text: string;
     images: Array<{ src: string; alt: string }>;
@@ -8,7 +10,7 @@ export function getToolResultPresentation(result: unknown): ToolResultPresentati
     let value = result;
     if (typeof value === 'string') {
         if (/^data:image\/(?:png|jpeg|jpg|gif|webp);base64,/i.test(value.trim())) {
-            return { text: '', images: [{ src: value.trim(), alt: 'Tool result image' }] };
+            return { text: '', images: [{ src: value.trim(), alt: tr('chat.toolResultImage') }] };
         }
         const text = value;
         try { value = JSON.parse(text); } catch { return { text, images: [] }; }
@@ -29,7 +31,7 @@ export function getToolResultPresentation(result: unknown): ToolResultPresentati
             || !/^[A-Za-z0-9+/]+={0,2}$/.test(image.data)) continue;
         images.push({
             src: `data:${image.mimeType};base64,${image.data}`,
-            alt: typeof image.description === 'string' ? image.description : 'Browser screenshot',
+            alt: typeof image.description === 'string' ? image.description : tr('chat.browserScreenshot'),
         });
     }
     const text = typeof object.textResultForLlm === 'string'

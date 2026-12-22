@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AgentSkillsIcons as I } from './agent-skills-icons';
 import type { SkillsSourceItem } from './skills-ui-model';
+import { tr } from '../../../i18n';
 
 export interface SkillsSourceRailProps {
     scopeKey: string;
@@ -46,7 +47,7 @@ function SourceRow({
                     role="button"
                     tabIndex={0}
                     className="ask-source-remove"
-                    title="Remove this source"
+                    title={tr('skills.removeThisSource')}
                     onClick={event => {
                         event.stopPropagation();
                         onRemove();
@@ -93,7 +94,7 @@ export function SkillsSourceRail({
 
     return (
         <aside className="ask-rail">
-            <h4>Sources</h4>
+            <h4>{tr('skills.sources')}</h4>
             <div className="ask-source-list">
                 {sources.map(source => (
                     <SourceRow
@@ -130,7 +131,7 @@ export function SkillsSourceRail({
                         onClick={submitFolder}
                         data-testid="extra-folder-add-btn"
                     >
-                        Add
+                        {tr('common.add')}
                     </button>
                     <button
                         type="button"
@@ -139,7 +140,7 @@ export function SkillsSourceRail({
                             setFolderInput('');
                             setShowAddFolder(false);
                         }}
-                        aria-label="Cancel"
+                        aria-label={tr('common.cancel')}
                     >
                         <I.x className="ask-icon" />
                     </button>
@@ -151,21 +152,21 @@ export function SkillsSourceRail({
                     onClick={() => setShowAddFolder(true)}
                     data-testid="source-add-folder-btn"
                 >
-                    <I.plus className="ask-icon" /> Add folder or link repo
+                    <I.plus className="ask-icon" />{' '}{tr('skills.addFolderOrLinkRepo')}
                 </button>
             )}
 
             <div className="ask-rail-help">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
                     <I.zap className="ask-icon" />
-                    <b>How resolution works</b>
+                    <b>{tr('skills.howResolutionWorks')}</b>
                 </div>
-                When two skills share a name, the first one wins by source order:
+                {tr('skills.whenTwoSkillsShareAName3')}
                 <div className="ask-mono" style={{ marginTop: 6, color: 'var(--ask-text-2)' }}>
-                    repo → global → linked → extra
+                    {tr('skills.repoGlobalLinkedExtra')}
                 </div>
                 <a href="https://agentskills.io" target="_blank" rel="noreferrer" style={{ display: 'inline-block', marginTop: 8 }}>
-                    Read the spec →
+                    {tr('skills.readTheSpec')}
                 </a>
             </div>
         </aside>

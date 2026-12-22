@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import type { TokenUsageStatsResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { useAdminServer } from '../../../admin/adminTarget';
 import { usageStatsApi } from '../../../api/usageStats';
+import { locale } from '../../../../i18n';
 
 export function useTokenUsageStats(days?: number): {
     data: TokenUsageStatsResponse | null;
@@ -36,7 +37,7 @@ export function useTokenUsageStats(days?: number): {
 /** The browser's IANA time zone, or undefined when it does not report one. */
 export function viewerTimeZone(): string | undefined {
     try {
-        return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+        return Intl.DateTimeFormat(locale).resolvedOptions().timeZone || undefined;
     } catch {
         return undefined;
     }

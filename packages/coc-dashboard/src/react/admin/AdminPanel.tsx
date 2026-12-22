@@ -50,17 +50,17 @@ import { EnvironmentsCard } from './EnvironmentsCard';
 import type { FeatureSettingTab } from '@plusplusoneplusplus/coc-shared/coc';
 
 const GUARDED_FEATURE_TABS: { tab: FeatureSettingTab; label: string }[] = [
-    { tab: 'ai', label: 'AI behavior' },
-    { tab: 'chat', label: 'Chat features' },
-    { tab: 'appearance', label: 'Layout & files' },
-    { tab: 'features', label: 'Code & tools' },
-    { tab: 'integrations', label: 'Integration features' },
-    { tab: 'teamsMessages', label: 'Messages setting' },
-    { tab: 'teams', label: 'Teams features' },
-    { tab: 'browser', label: 'Browser features' },
-    { tab: 'server', label: 'Phone connection settings' },
-    { tab: 'sandboxes', label: 'Sandbox settings' },
-    { tab: 'voice', label: 'Voice settings' },
+    { tab: 'ai', label: tr('admin.aiBehavior') },
+    { tab: 'chat', label: tr('admin.chatFeatures') },
+    { tab: 'appearance', label: tr('admin.layoutFiles') },
+    { tab: 'features', label: tr('admin.codeTools') },
+    { tab: 'integrations', label: tr('admin.integrationFeatures') },
+    { tab: 'teamsMessages', label: tr('admin.messagesSetting') },
+    { tab: 'teams', label: tr('admin.teamsFeatures') },
+    { tab: 'browser', label: tr('admin.browserFeatures') },
+    { tab: 'server', label: tr('admin.phoneConnectionSettings') },
+    { tab: 'sandboxes', label: tr('admin.sandboxSettings') },
+    { tab: 'voice', label: tr('admin.voiceSettings') },
 ];
 import { ChatStyleSettingsCard } from './ChatStyleSettingsCard';
 import { useAdminConfigForm } from './useAdminConfigForm';
@@ -78,6 +78,7 @@ import { ServerService } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetOf } from '../api/rpc';
 import { getServerConfig, getUserPreferences } from '../api/settings';
 import { useRunningVersion } from '../hooks/useRunningVersion';
+import { tr } from '../../i18n';
 
 // Re-exported so existing consumers (e.g. AdminPanel.nav.test) keep importing the navigation constants from the admin
 // shell. Pure policy now lives in `./adminNavigation`.
@@ -231,15 +232,15 @@ export function AdminPanel() {
 
     // Every unsaved server-owned draft in the shell, whichever page is
     // visible, guards a machine switch (Save / Discard / Cancel).
-    useAdminDirtyGuard('ai-exec', { label: 'Task limits', dirty: configFormCtl.aiExecDirty, saving: configFormCtl.aiExecSaving, save: configFormCtl.handleSaveAiExec });
-    useAdminDirtyGuard('chat', { label: 'Chat', dirty: configFormCtl.chatDirty, saving: configFormCtl.chatSaving, save: configFormCtl.handleSaveChat });
-    useAdminDirtyGuard('chat-style', { label: 'Chat style', dirty: chatStyle.dirty, saving: chatStyle.saving, save: chatStyle.handleSave });
-    useAdminDirtyGuard('appearance', { label: 'Appearance', dirty: prefsCtl.appearanceDirty, saving: prefsCtl.appearanceSaving, save: prefsCtl.handleSaveAppearance });
-    useAdminDirtyGuard('dreams', { label: 'Dreams', dirty: dreams.dreamsDirty, saving: dreams.dreamsSaving, save: dreams.handleSaveDreams });
-    useAdminDirtyGuard('server-name', { label: 'Server name', dirty: serverRuntime.serverNameDirty, saving: serverRuntime.serverNameSaving, save: serverRuntime.handleSaveServerName });
+    useAdminDirtyGuard('ai-exec', { label: tr('admin.taskLimits'), dirty: configFormCtl.aiExecDirty, saving: configFormCtl.aiExecSaving, save: configFormCtl.handleSaveAiExec });
+    useAdminDirtyGuard('chat', { label: tr('common.chat'), dirty: configFormCtl.chatDirty, saving: configFormCtl.chatSaving, save: configFormCtl.handleSaveChat });
+    useAdminDirtyGuard('chat-style', { label: tr('admin.chatStyle'), dirty: chatStyle.dirty, saving: chatStyle.saving, save: chatStyle.handleSave });
+    useAdminDirtyGuard('appearance', { label: tr('admin.appearance'), dirty: prefsCtl.appearanceDirty, saving: prefsCtl.appearanceSaving, save: prefsCtl.handleSaveAppearance });
+    useAdminDirtyGuard('dreams', { label: tr('admin.dreams'), dirty: dreams.dreamsDirty, saving: dreams.dreamsSaving, save: dreams.handleSaveDreams });
+    useAdminDirtyGuard('server-name', { label: tr('admin.serverName'), dirty: serverRuntime.serverNameDirty, saving: serverRuntime.serverNameSaving, save: serverRuntime.handleSaveServerName });
     const dirtyFeatureTabs = GUARDED_FEATURE_TABS.filter(({ tab }) => features.isTabDirty(tab));
     useAdminDirtyGuard('features', {
-        label: dirtyFeatureTabs.map(t => t.label).join(', ') || 'Feature settings',
+        label: dirtyFeatureTabs.map(t => t.label).join(', ') || tr('admin.featureSettings'),
         dirty: dirtyFeatureTabs.length > 0,
         saving: features.savingTab !== null,
         save: async () => {
@@ -343,7 +344,7 @@ export function AdminPanel() {
             setSyncSnapshot({ gitRemote: sgr, intervalMinutes: sim });
         } catch (err: unknown) {
             const detail = getSpaCocClientErrorMessage(err, '');
-            setConfigError(detail ? `Failed to load configuration: ${detail}` : 'Failed to load configuration');
+            setConfigError(detail ? tr('admin.failedToLoadConfigurationDetail', { detail }) : tr('admin.failedToLoadConfiguration'));
         } finally {
             setConfigLoading(false);
         }
@@ -384,9 +385,9 @@ export function AdminPanel() {
                     dismissedTips: [],
                 },
             });
-            addToast('Welcome tour will appear on next page load', 'success');
+            addToast(tr('admin.welcomeTourWillAppearOnNext'), 'success');
         } catch (err: any) {
-            addToast(err.message || 'Failed to reset welcome tour', 'error');
+            addToast(err.message || tr('admin.failedToResetWelcomeTour'), 'error');
         } finally {
             setRelaunchingWelcome(false);
         }
@@ -427,8 +428,8 @@ export function AdminPanel() {
     );
     const renderBrowserFeatures = () => renderTabFeatures(
         'browser',
-        'Browser features',
-        'AI browser control and in-app page behavior on this server.',
+        tr('admin.browserFeatures'),
+        tr('admin.aiBrowserControlAndInApp'),
     );
     const renderServerRuntime = () => (
         <ServerRuntimePanel
@@ -457,23 +458,23 @@ export function AdminPanel() {
     const renderSandboxSettings = () => renderTabFeatures(
         'sandboxes',
         'Sandboxes',
-        'Where sandboxes and Git worktrees are made, and whether other CoC servers can run project chats here.',
+        tr('admin.whereSandboxesAndGitWorktreesAre'),
     );
     const renderVoiceFeatures = () => renderTabFeatures(
         'voice',
-        'Voice dictation',
-        'Turn on the mic button and pick the transcription engine.',
+        tr('admin.voiceDictation'),
+        tr('admin.turnOnTheMicButtonAnd'),
     );
     const renderMessagesToggle = () => renderTabFeatures(
         'teamsMessages',
         'Messages',
-        'Turn the Teams chats Messages view on or off for this server. When off, CoC does not sync or watch your Teams chats.',
+        tr('admin.turnTheTeamsChatsMessagesView'),
         'admin-teams-messages-card',
     );
     const renderTeamsFeatures = () => renderTabFeatures(
         'teams',
-        'Teams features',
-        'Optional Teams behavior. Turning a feature on shows its extra settings. Saved separately from the connection.',
+        tr('admin.teamsFeatures'),
+        tr('admin.optionalTeamsBehaviorTurningAFeature'),
     );
 
     // One settings page's cards. Settings search renders every
@@ -483,7 +484,7 @@ export function AdminPanel() {
             {/* ── AI behavior ── */}
             {sub === 'ai' && (
                 <>
-                    {renderTabFeatures('ai', 'Modes & tools', '')}
+                    {renderTabFeatures('ai', tr('admin.modesTools'), '')}
                     <AiExecutionCard
                         configForm={configFormCtl.configForm}
                         setConfigForm={configFormCtl.setConfigForm}
@@ -528,7 +529,7 @@ export function AdminPanel() {
                         sources={sources}
                         isDefaultValue={isDefaultValue}
                     />
-                    {renderTabFeatures('chat', 'Conversations & project threads', '')}
+                    {renderTabFeatures('chat', tr('admin.conversationsProjectThreads'), '')}
                 </>
             )}
 
@@ -539,6 +540,8 @@ export function AdminPanel() {
                     <AppearanceCard
                         theme={prefsCtl.theme}
                         setTheme={prefsCtl.setTheme}
+                        languageSetting={prefsCtl.languageSetting}
+                        setLanguageSetting={prefsCtl.setLanguageSetting}
 
                         reposSidebarCollapsed={prefsCtl.reposSidebarCollapsed}
                         setReposSidebarCollapsed={prefsCtl.setReposSidebarCollapsed}
@@ -563,7 +566,7 @@ export function AdminPanel() {
                     />
                     {renderTabFeatures(
                         'appearance',
-                        'Layout & files',
+                        tr('admin.layoutFiles'),
                         '',
                     )}
                 </>
@@ -573,7 +576,7 @@ export function AdminPanel() {
             {sub === 'features' && (
                 renderTabFeatures(
                     'features',
-                    'Code & tools',
+                    tr('admin.codeTools'),
                     '',
                     'settings-features',
                 )
@@ -583,9 +586,9 @@ export function AdminPanel() {
             {sub === 'integrations' && (
                 <>
                     <SettingsCard
-                        title="Link handlers"
+                        title={tr('admin.linkHandlers')}
                         badge={localBadge}
-                        description="Open these links in their desktop app instead of a browser tab."
+                        description={tr('admin.openTheseLinksInTheirDesktop')}
                         data-testid="settings-link-handlers"
                     >
                         {getLinkHandlersMeta().map(meta => (
@@ -625,8 +628,8 @@ export function AdminPanel() {
     const renderWelcomeTour = () => SHOW_WELCOME_TUTORIAL && (
         <SettingsCard data-testid="admin-welcome-tour">
             <AdminRow
-                name={localBadge === 'This desktop' ? 'Welcome tour (this desktop)' : 'Welcome tour'}
-                hint="Show the welcome window and onboarding steps again."
+                name={localBadge === tr('admin.thisDesktop') ? tr('admin.welcomeTourThisDesktop') : tr('admin.welcomeTour')}
+                hint={tr('admin.showTheWelcomeWindowAndOnboarding')}
             >
                 <button
                     type="button"
@@ -636,7 +639,7 @@ export function AdminPanel() {
                     data-testid="relaunch-welcome-btn"
                 >
                     {relaunchingWelcome && <Spinner size="sm" />}
-                    Show again
+                    {tr('admin.showAgain')}
                 </button>
             </AdminRow>
         </SettingsCard>
@@ -650,7 +653,7 @@ export function AdminPanel() {
                 ref={placement === 'sidebar' ? searchInputRef : undefined}
                 type="text"
                 className="ar-settings-search-input"
-                placeholder="Search settings"
+                placeholder={tr('admin.searchSettings')}
                 value={settingsQuery}
                 onChange={e => setSettingsQuery(e.target.value)}
                 onKeyDown={e => {
@@ -660,7 +663,7 @@ export function AdminPanel() {
                     e.stopPropagation();
                     setSettingsQuery('');
                 }}
-                aria-label="Search settings"
+                aria-label={tr('admin.searchSettings')}
                 data-testid={placement === 'sidebar' ? 'admin-settings-search-input' : 'admin-settings-search-input-mobile'}
             />
             {settingsQuery ? (
@@ -668,14 +671,14 @@ export function AdminPanel() {
                     type="button"
                     className="ar-settings-search-clear"
                     onClick={() => setSettingsQuery('')}
-                    title="Clear search"
-                    aria-label="Clear search"
+                    title={tr('admin.clearSearch')}
+                    aria-label={tr('admin.clearSearch')}
                     data-testid={placement === 'sidebar' ? 'admin-settings-search-clear' : undefined}
                 >
                     ✕
                 </button>
             ) : (
-                <kbd className="ar-settings-search-kbd" title="Press / to search">/</kbd>
+                <kbd className="ar-settings-search-kbd" title={tr('admin.pressToSearch')}>/</kbd>
             )}
         </div>
     );
@@ -724,13 +727,13 @@ export function AdminPanel() {
         <div id="view-admin" className="admin-redesign" data-testid="admin-scroll-container">
             <div id="admin-page-content" className="ar-shell">
                 {/* ── Sidebar ── */}
-                <aside className="ar-sidebar" aria-label="Admin sections">
+                <aside className="ar-sidebar" aria-label={tr('admin.adminSections')}>
                     <div className="ar-sidebar-head">
                         <div className="ar-brand">
                             <div className="ar-brand-logo" aria-hidden="true" />
                             <div className="ar-brand-text">
-                                <span className="ar-brand-name">CoC Admin</span>
-                                <span className="ar-brand-sub" title={versionError ?? undefined}>{adminServer.isRemote ? `${adminServer.label}${versionInfo?.version ? ` · Server v${versionInfo.version}` : ''}` : versionInfo?.version ? `Server v${versionInfo.version}` : versionError ? 'Server version unavailable' : 'Local server'}</span>
+                                <span className="ar-brand-name">{tr('admin.coCAdmin')}</span>
+                                <span className="ar-brand-sub" title={versionError ?? undefined}>{adminServer.isRemote ? `${adminServer.label}${versionInfo?.version ? ` · Server v${versionInfo.version}` : ''}` : versionInfo?.version ? tr('admin.serverVVersion', { version: versionInfo.version }) : versionError ? tr('admin.serverVersionUnavailable') : tr('admin.localServer')}</span>
                             </div>
                         </div>
                     </div>
@@ -776,9 +779,9 @@ export function AdminPanel() {
                                 onClick={serverRuntime.handleRestart}
                                 disabled={serverRuntime.restarting}
                                 data-testid="sidebar-restart-btn"
-                                title={serverRuntime.restarting ? serverRuntime.restartStatus : 'Rebuild & restart the CoC server'}
+                                title={serverRuntime.restarting ? serverRuntime.restartStatus : tr('admin.rebuildRestartTheCoCServer')}
                             >
-                                {serverRuntime.restarting ? <><Spinner size="sm" /> Restarting…</> : '↻ Restart Server'}
+                                {serverRuntime.restarting ? <><Spinner size="sm" />{' '}{tr('admin.restarting')}</> : tr('admin.restartServerButton')}
                             </button>
                         )}
                     </div>
@@ -790,9 +793,9 @@ export function AdminPanel() {
                 {/* ── Main pane ── */}
                 <main className={`ar-main${isToolEmbedded ? ' ar-main--embed' : ''}`}>
                     <header className="ar-topbar">
-                        <nav className="ar-breadcrumb" aria-label="Breadcrumb">
+                        <nav className="ar-breadcrumb" aria-label={tr('admin.breadcrumb')}>
                             {searching ? (
-                                <span className="ar-crumb-now">Search settings</span>
+                                <span className="ar-crumb-now">{tr('admin.searchSettings')}</span>
                             ) : isToolEmbedded && activeToolItem ? (
                                 <>
                                     <span className="ar-crumb">{activeBreadcrumbGroup}</span>
@@ -811,7 +814,7 @@ export function AdminPanel() {
                             className="ar-tab-select ar-mobile-tab-select"
                             value={activeNavKey}
                             onChange={e => handleNavSelectChange(e.target.value)}
-                            aria-label="Select admin section"
+                            aria-label={tr('admin.selectAdminSection')}
                         >
                             {navGroups.map(group => (
                                 <optgroup key={group.label} label={group.label}>
@@ -830,11 +833,11 @@ export function AdminPanel() {
                             <header className="ar-search-head">
                                 <h2 className="ar-search-title" data-testid="admin-settings-search-summary">
                                     {searchMatchCount === 0 && matchingPages.length === 0
-                                        ? `No settings match “${settingsQuery.trim()}”`
-                                        : `${searchMatchCount} ${searchMatchCount === 1 ? 'setting matches' : 'settings match'} “${settingsQuery.trim()}”`}
+                                        ? tr('admin.noSettingsMatchSettingsQuery', { settingsQuery: settingsQuery.trim() })
+                                        : tr('admin.countSettingsMatchSettingsQuery', { count: searchMatchCount, settingsQuery: settingsQuery.trim() })}
                                 </h2>
                                 {matchingPages.length > 0 && (
-                                    <nav className="ar-search-pages" aria-label="Matching pages" data-testid="admin-settings-search-pages">
+                                    <nav className="ar-search-pages" aria-label={tr('admin.matchingPages')} data-testid="admin-settings-search-pages">
                                         {matchingPages.map(item => (
                                             <button
                                                 key={item.key}
@@ -850,7 +853,7 @@ export function AdminPanel() {
                             </header>
                             {configLoading ? (
                                 <section className="ar-card">
-                                    <div className="ar-section ar-hstack ar-muted"><Spinner size="sm" /> Loading…</div>
+                                    <div className="ar-section ar-hstack ar-muted"><Spinner size="sm" />{' '}{tr('common.loading')}</div>
                                 </section>
                             ) : configError ? (
                                 <section className="ar-card">
@@ -890,7 +893,7 @@ export function AdminPanel() {
                                         {renderMessagesToggle()}
                                         {renderTeamsFeatures()}
                                     </AdminSearchSection>
-                                    <AdminSearchSection label="Dreams" data-testid="admin-settings-search-section-dreams">
+                                    <AdminSearchSection label={tr('admin.dreams')} data-testid="admin-settings-search-section-dreams">
                                         <Suspense fallback={null}>
                                             <DreamsSettingsCard
                                                 config={dreams.dreamsForm}
@@ -907,7 +910,7 @@ export function AdminPanel() {
                         </div>
                     ) : isToolEmbedded && activeToolItem ? (
                         <div className="ar-tool-embed" data-testid={`admin-tool-embed-${activeToolItem.tab}`}>
-                            <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" /> Loading…</div>}>
+                            <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" />{' '}{tr('common.loading')}</div>}>
                                 {activeToolItem.tab === 'skills' && <SkillsView />}
                                 {activeToolItem.tab === 'dreams-admin' && <DreamsView
                                     config={dreams.dreamsForm}
@@ -944,7 +947,7 @@ export function AdminPanel() {
                                 <div className="space-y-3" data-testid="settings-cards">
                                     {configLoading ? (
                                         <section className="ar-card">
-                                            <div className="ar-section ar-hstack ar-muted"><Spinner size="sm" /> Loading…</div>
+                                            <div className="ar-section ar-hstack ar-muted"><Spinner size="sm" />{' '}{tr('common.loading')}</div>
                                         </section>
                                     ) : configError ? (
                                         <section className="ar-card">
@@ -1016,17 +1019,17 @@ export function AdminPanel() {
 
                             {/* ── AI providers, Models ── shown once the config loads: their changes save at once. */}
                             {(activeTab === 'agents' || activeTab === 'models') && (configLoading
-                                ? <div className="ar-section ar-hstack ar-muted"><Spinner size="sm" /> Loading…</div>
+                                ? <div className="ar-section ar-hstack ar-muted"><Spinner size="sm" />{' '}{tr('common.loading')}</div>
                                 : configError
                                     ? <div className="ar-section" style={{ color: 'var(--ar-danger)' }}>{configError}</div>
                                     : activeTab === 'agents'
                                         ? <AIProviderPage providers={providers} />
-                                        : <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" /> Loading…</div>}><ModelsPage providers={providers} /></Suspense>)}
+                                        : <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" />{' '}{tr('common.loading')}</div>}><ModelsPage providers={providers} /></Suspense>)}
 
                             {/* Messages on/off sits above the connection card so it's the first thing on the page. */}
                             {activeTab === 'messaging' && !configLoading && !configError && renderMessagesToggle()}
                             {activeTab === 'messaging' && (
-                                <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" /> Loading…</div>}>
+                                <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" />{' '}{tr('common.loading')}</div>}>
                                     <TeamsConnectionCard>
                                         <TeamsIc3StatusCard />
                                     </TeamsConnectionCard>
@@ -1035,7 +1038,7 @@ export function AdminPanel() {
                             {/* Hidden until the admin config loads so edits are never overwritten by hydration. */}
                             {activeTab === 'messaging' && !configLoading && !configError && renderTeamsFeatures()}
                             {activeTab === 'whatsapp' && (
-                                <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" /> Loading…</div>}>
+                                <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" />{' '}{tr('common.loading')}</div>}>
                                     <WhatsAppConnectionCard />
                                 </Suspense>
                             )}

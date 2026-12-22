@@ -4,6 +4,7 @@ import { resolveCanonicalOriginId } from '../../../repos/originScope';
 import { useRequestScope } from '../../../hooks/useRequestScope';
 import { enqueueReviewChat, type ReviewChatComposerSendOptions } from '../../../shared/reviewChatRequest';
 import { prReads } from '../../../api/pullRequests';
+import { tr } from '../../../../i18n';
 export type { ReviewChatComposerSendOptions } from '../../../shared/reviewChatRequest';
 
 export interface UsePullRequestChatBindingOptions {
@@ -58,7 +59,7 @@ export function usePullRequestChatBinding(opts: UsePullRequestChatBindingOptions
             .catch(err => {
                 if (cancelled || !isCurrentRequest()) return;
                 if (err?.status === 404 || err?.message?.includes('404')) setTaskId(null);
-                else setError('Failed to load pull request chat');
+                else setError(tr('pullRequests.failedToLoadPullRequestChat'));
             })
             .finally(() => { if (!cancelled && isCurrentRequest()) setLoading(false); });
 
@@ -72,7 +73,7 @@ export function usePullRequestChatBinding(opts: UsePullRequestChatBindingOptions
         }
         try {
             const newTaskId = await enqueueReviewChat(cloneClient, workspaceId, prompt, { prId, prNumber, prTitle, repoId, originId }, options);
-            if (!newTaskId) throw new Error('Failed to create pull request chat task');
+            if (!newTaskId) throw new Error(tr('pullRequests.failedToCreatePullRequestChat'));
 
             await prReads(cloneClient).createChatBindingForOrigin(originId, prId, newTaskId, { workspaceId, ...(repoId ? { repoId } : {}) });
 
@@ -83,7 +84,7 @@ export function usePullRequestChatBinding(opts: UsePullRequestChatBindingOptions
             return newTaskId;
         } catch (err) {
             if (isCurrentRequest()) {
-                setError(err instanceof Error ? err.message : 'Failed to create pull request chat');
+                setError(err instanceof Error ? err.message : tr('pullRequests.failedToCreatePullRequestChat2'));
             }
             return null;
         }
@@ -104,7 +105,7 @@ export function usePullRequestChatBinding(opts: UsePullRequestChatBindingOptions
             return true;
         } catch (err) {
             if (isCurrentRequest()) {
-                setError(err instanceof Error ? err.message : 'Failed to start fresh pull request chat');
+                setError(err instanceof Error ? err.message : tr('pullRequests.failedToStartFreshPullRequest'));
             }
             return false;
         } finally {

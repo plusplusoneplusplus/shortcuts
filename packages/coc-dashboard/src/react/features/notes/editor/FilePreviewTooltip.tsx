@@ -7,6 +7,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { notesApi } from '../notesApi';
+import { tr } from '../../../../i18n';
 
 export interface FilePreviewTooltipProps {
     /** The file path being previewed. */
@@ -131,10 +132,10 @@ export function FilePreviewTooltip({
 
             <div className="file-preview-tooltip-body">
                 {loading && (
-                    <div className="file-preview-tooltip-loading">Loading…</div>
+                    <div className="file-preview-tooltip-loading">{tr('common.loading')}</div>
                 )}
                 {!loading && (error || !preview?.exists) && (
-                    <div className="file-preview-tooltip-not-found">File not found</div>
+                    <div className="file-preview-tooltip-not-found">{tr('notes.fileNotFound')}</div>
                 )}
                 {!loading && preview?.exists && (
                     <>
@@ -143,7 +144,7 @@ export function FilePreviewTooltip({
                         </pre>
                         {isTruncated && (
                             <div className="file-preview-tooltip-truncated">
-                                … {totalLines - MAX_PREVIEW_LINES} more lines
+                                {tr('notes.totalLinesMoreLines', { totalLines: totalLines - MAX_PREVIEW_LINES })}
                             </div>
                         )}
                     </>
@@ -159,7 +160,7 @@ export function FilePreviewTooltip({
                         onClick={handleOpen}
                         data-testid="file-preview-open-btn"
                     >
-                        Open
+                        {tr('common.open')}
                     </button>
                 </div>
             )}

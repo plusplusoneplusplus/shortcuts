@@ -5,6 +5,7 @@ import { useProviderModelConfig, type ProviderModelInfo, type AgentProvider } fr
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { Spinner } from '../../ui';
 import { useAdminServer } from '../../admin/adminTarget';
+import { tr } from '../../../i18n';
 
 type CapFilter = 'all' | 'vision' | 'reasoning' | 'enabled';
 type ViewMode = 'catalog' | 'query';
@@ -78,13 +79,13 @@ export function ProviderModelsSection({ provider, available, unavailableMessage,
             });
             setQueryState({
                 response: result.response ?? '',
-                error: result.success ? '' : (result.error ?? 'Model query failed'),
+                error: result.success ? '' : (result.error ?? tr('models.modelQueryFailed')),
                 model: result.model,
                 sessionId: result.sessionId,
                 durationMs: result.durationMs,
             });
         } catch (err) {
-            setQueryState({ response: '', error: getSpaCocClientErrorMessage(err, 'Model query failed') });
+            setQueryState({ response: '', error: getSpaCocClientErrorMessage(err, tr('models.modelQueryFailed')) });
         } finally {
             setQueryRunning(false);
         }
@@ -97,9 +98,9 @@ export function ProviderModelsSection({ provider, available, unavailableMessage,
             <section className="ar-card" data-testid="provider-models-unavailable">
                 <header className="aip-panel-head">
                     <div>
-                        <h3 className="aip-panel-title">{providerLabel} Models</h3>
+                        <h3 className="aip-panel-title">{tr('models.providerLabelModels', { providerLabel })}</h3>
                         <p className="aip-panel-desc">
-                            {unavailableMessage || `${providerLabel} is not available. Set it up in AI providers to see its models.`}
+                            {unavailableMessage || tr('models.providerLabelIsNotAvailableSetIt', { providerLabel })}
                         </p>
                     </div>
                 </header>
@@ -112,11 +113,11 @@ export function ProviderModelsSection({ provider, available, unavailableMessage,
             <section className="ar-card" data-testid="provider-models-loading">
                 <header className="aip-panel-head">
                     <div>
-                        <h3 className="aip-panel-title">Model catalog and query</h3>
-                        <p className="aip-panel-desc">Loading {providerLabel} models…</p>
+                        <h3 className="aip-panel-title">{tr('models.modelCatalogAndQuery')}</h3>
+                        <p className="aip-panel-desc">{tr('models.loadingProviderLabelModels', { providerLabel })}</p>
                     </div>
                 </header>
-                <div className="aip-empty"><Spinner size="sm" /> Loading models…</div>
+                <div className="aip-empty"><Spinner size="sm" />{' '}{tr('models.loadingModels')}</div>
             </section>
         );
     }
@@ -126,8 +127,8 @@ export function ProviderModelsSection({ provider, available, unavailableMessage,
             <section className="ar-card" data-testid="provider-models-error">
                 <header className="aip-panel-head">
                     <div>
-                        <h3 className="aip-panel-title">Model catalog and query</h3>
-                        <p className="aip-panel-desc">Failed to load {providerLabel} models: {error}</p>
+                        <h3 className="aip-panel-title">{tr('models.modelCatalogAndQuery')}</h3>
+                        <p className="aip-panel-desc">{tr('models.failedToLoadProviderLabelModelsError', { providerLabel, error })}</p>
                     </div>
                 </header>
                 <div className="aip-empty">
@@ -137,7 +138,7 @@ export function ProviderModelsSection({ provider, available, unavailableMessage,
                         onClick={reload}
                         data-testid="provider-models-retry"
                     >
-                        Retry
+                        {tr('common.retry')}
                     </button>
                 </div>
             </section>
@@ -152,17 +153,17 @@ export function ProviderModelsSection({ provider, available, unavailableMessage,
         <section className="ar-card" data-testid="provider-models-section" aria-labelledby="models-title">
             <header className="aip-panel-head">
                 <div>
-                    <h3 className="aip-panel-title" id="models-title">Model catalog and query</h3>
-                    <p className="aip-panel-desc">A dense workspace for filtering enabled models, setting effort, and running a provider test.</p>
+                    <h3 className="aip-panel-title" id="models-title">{tr('models.modelCatalogAndQuery')}</h3>
+                    <p className="aip-panel-desc">{tr('models.aDenseWorkspaceForFilteringEnabled')}</p>
                 </div>
                 <span className="ar-badge" data-testid="provider-models-count">
-                    {filtered.length} model{filtered.length !== 1 ? 's' : ''}
+                    {tr('models.countModels', { count: filtered.length })}
                 </span>
             </header>
 
-            <div className={`aip-toolbar ${allProviders ? 'aip-toolbar-5col' : ''}`} aria-label="Model controls">
+            <div className={`aip-toolbar ${allProviders ? 'aip-toolbar-5col' : ''}`} aria-label={tr('models.modelControls')}>
                 {allProviders && onProviderChange && (
-                    <div className="aip-seg" role="tablist" aria-label="Provider">
+                    <div className="aip-seg" role="tablist" aria-label={tr('models.provider')}>
                         {allProviders.map(p => (
                             <button
                                 key={p}
@@ -181,25 +182,25 @@ export function ProviderModelsSection({ provider, available, unavailableMessage,
                 <input
                     className="aip-search"
                     type="search"
-                    placeholder="Search models by name or ID"
-                    aria-label="Search models"
+                    placeholder={tr('models.searchModelsByNameOrId')}
+                    aria-label={tr('models.searchModels')}
                     value={search}
                     onChange={e => setSearch(e.target.value)}
                     data-testid="provider-models-search"
                 />
                 <select
                     className="aip-select"
-                    aria-label="Capability filter"
+                    aria-label={tr('models.capabilityFilter')}
                     value={capFilter}
                     onChange={e => setCapFilter(e.target.value as CapFilter)}
                     data-testid="provider-models-filter"
                 >
-                    <option value="all">All capabilities</option>
-                    <option value="vision">Vision</option>
-                    <option value="reasoning">Reasoning</option>
-                    <option value="enabled">Enabled</option>
+                    <option value="all">{tr('models.allCapabilities')}</option>
+                    <option value="vision">{tr('models.vision')}</option>
+                    <option value="reasoning">{tr('models.reasoning')}</option>
+                    <option value="enabled">{tr('common.enabled')}</option>
                 </select>
-                <div className="aip-seg" role="tablist" aria-label="Model view">
+                <div className="aip-seg" role="tablist" aria-label={tr('models.modelView')}>
                     <button
                         type="button"
                         className={viewMode === 'catalog' ? 'is-active' : ''}
@@ -208,7 +209,7 @@ export function ProviderModelsSection({ provider, available, unavailableMessage,
                         aria-selected={viewMode === 'catalog'}
                         data-testid="provider-models-tab-catalog"
                     >
-                        Catalog
+                        {tr('models.catalog')}
                     </button>
                     <button
                         type="button"
@@ -218,7 +219,7 @@ export function ProviderModelsSection({ provider, available, unavailableMessage,
                         aria-selected={viewMode === 'query'}
                         data-testid="provider-models-tab-query"
                     >
-                        Query
+                        {tr('models.query')}
                     </button>
                 </div>
             </div>
@@ -227,20 +228,20 @@ export function ProviderModelsSection({ provider, available, unavailableMessage,
                 filtered.length === 0 ? (
                     <div className="aip-empty" data-testid="provider-models-empty">
                         {models.length === 0
-                            ? `No models available from ${providerLabel}.`
-                            : <>No models match the current filter. <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => { setSearch(''); setCapFilter('all'); }}>Clear</button></>
+                            ? tr('models.noModelsAvailableFromProviderLabel', { providerLabel })
+                            : <>{tr('models.noModelsMatchTheCurrentFilter')}{' '}<button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => { setSearch(''); setCapFilter('all'); }}>{tr('common.clear')}</button></>
                         }
                     </div>
                 ) : (
                     <div className="aip-model-table" data-testid="provider-models-grid">
-                        <table aria-label="Provider models">
+                        <table aria-label={tr('models.providerModels')}>
                             <thead>
                                 <tr>
-                                    <th>Model</th>
-                                    <th>Capabilities</th>
-                                    <th>Context</th>
-                                    <th>Reasoning</th>
-                                    <th>Enabled</th>
+                                    <th>{tr('common.model')}</th>
+                                    <th>{tr('models.capabilities')}</th>
+                                    <th>{tr('models.context')}</th>
+                                    <th>{tr('models.reasoning')}</th>
+                                    <th>{tr('common.enabled')}</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -268,12 +269,12 @@ export function ProviderModelsSection({ provider, available, unavailableMessage,
                                             </td>
                                             <td>
                                                 <div className="aip-cap-list">
-                                                    {vision && <span className="ar-badge ar-badge-accent" data-testid="badge-vision">Vision</span>}
-                                                    {reasoning && <span className="ar-badge ar-badge-accent" data-testid="badge-reasoning">Reasoning</span>}
-                                                    {!vision && !reasoning && <span className="ar-badge">Base</span>}
+                                                    {vision && <span className="ar-badge ar-badge-accent" data-testid="badge-vision">{tr('models.vision')}</span>}
+                                                    {reasoning && <span className="ar-badge ar-badge-accent" data-testid="badge-reasoning">{tr('models.reasoning')}</span>}
+                                                    {!vision && !reasoning && <span className="ar-badge">{tr('models.base')}</span>}
                                                 </div>
                                             </td>
-                                            <td className="aip-mono">{ctx ? fmt(ctx) : 'Not reported'}</td>
+                                            <td className="aip-mono">{ctx ? fmt(ctx) : tr('models.notReported')}</td>
                                             <td>
                                                 {supportedEfforts.length > 0 ? (
                                                     <div className="aip-effort">
@@ -299,7 +300,7 @@ export function ProviderModelsSection({ provider, available, unavailableMessage,
                                                         ))}
                                                     </div>
                                                 ) : (
-                                                    <span className="ar-badge">None</span>
+                                                    <span className="ar-badge">{tr('common.none')}</span>
                                                 )}
                                             </td>
                                             <td>
@@ -308,7 +309,7 @@ export function ProviderModelsSection({ provider, available, unavailableMessage,
                                                     className="aip-toggle"
                                                     role="switch"
                                                     aria-checked={model.enabled}
-                                                    aria-label={model.enabled ? 'Disable model' : 'Enable model'}
+                                                    aria-label={model.enabled ? tr('models.disableModel') : tr('models.enableModel')}
                                                     aria-disabled={saving}
                                                     onClick={() => toggleModel(model.id, !model.enabled)}
                                                     data-testid="provider-model-toggle"
@@ -329,7 +330,7 @@ export function ProviderModelsSection({ provider, available, unavailableMessage,
                 <div className="aip-query-grid" data-testid="provider-model-query-view">
                     <form className="aip-query-card" onSubmit={e => { e.preventDefault(); handleRunQuery(); }}>
                         <div className="aip-field">
-                            <label htmlFor="query-model">Model</label>
+                            <label htmlFor="query-model">{tr('common.model')}</label>
                             <select
                                 id="query-model"
                                 className="aip-select"
@@ -337,18 +338,18 @@ export function ProviderModelsSection({ provider, available, unavailableMessage,
                                 onChange={e => setQueryModel(e.target.value)}
                                 data-testid="provider-model-query-select"
                             >
-                                <option value="">Provider default</option>
+                                <option value="">{tr('models.providerDefault')}</option>
                                 {queryModels.map(m => (
                                     <option key={m.id} value={m.id}>{m.name || m.id}</option>
                                 ))}
                             </select>
                         </div>
                         <div className="aip-field">
-                            <label htmlFor="query-prompt">Prompt</label>
+                            <label htmlFor="query-prompt">{tr('models.prompt')}</label>
                             <textarea
                                 id="query-prompt"
                                 className="aip-textarea"
-                                placeholder="Ask the selected provider a short verification question."
+                                placeholder={tr('models.askTheSelectedProviderAShort')}
                                 value={queryPrompt}
                                 onChange={e => setQueryPrompt(e.target.value)}
                                 data-testid="provider-model-query-prompt"
@@ -360,17 +361,17 @@ export function ProviderModelsSection({ provider, available, unavailableMessage,
                             disabled={!queryPrompt.trim() || queryRunning}
                             data-testid="provider-model-query-run"
                         >
-                            {queryRunning ? <><Spinner size="sm" /> Running…</> : 'Run provider query'}
+                            {queryRunning ? <><Spinner size="sm" />{' '}{tr('models.running')}</> : tr('models.runProviderQuery')}
                         </button>
                     </form>
                     <div>
                         <div className="aip-panel-head" style={{ border: '1px solid var(--ar-border)', borderBottom: 0, borderRadius: 'var(--ar-radius-sm) var(--ar-radius-sm) 0 0' }}>
                             <div>
-                                <h4 className="aip-panel-title" style={{ fontSize: 14 }}>Result</h4>
+                                <h4 className="aip-panel-title" style={{ fontSize: 14 }}>{tr('models.result')}</h4>
                                 <p className="aip-panel-desc" data-testid="query-meta">
                                     {queryState.durationMs !== undefined
-                                        ? `${queryState.model || selectedQueryModel || 'provider default'} · ${queryState.durationMs}ms${queryState.sessionId ? ` · ${queryState.sessionId}` : ''}`
-                                        : 'No query has run yet.'}
+                                        ? tr('models.modelDurationMsMsValue', { model: queryState.model || selectedQueryModel || tr('models.providerDefault2'), durationMs: queryState.durationMs, value: queryState.sessionId ? ` · ${queryState.sessionId}` : '' })
+                                        : tr('models.noQueryHasRunYet')}
                                 </p>
                             </div>
                         </div>
@@ -379,7 +380,7 @@ export function ProviderModelsSection({ provider, available, unavailableMessage,
                         ) : queryState.response ? (
                             <pre className="aip-result" style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0 }} data-testid="provider-model-query-result">{queryState.response}</pre>
                         ) : (
-                            <pre className="aip-result" style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0, color: 'var(--ar-text-mute)' }} data-testid="provider-model-query-empty">Select a model, enter a prompt, then run a provider query.</pre>
+                            <pre className="aip-result" style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0, color: 'var(--ar-text-mute)' }} data-testid="provider-model-query-empty">{tr('models.selectAModelEnterAPrompt')}</pre>
                         )}
                     </div>
                 </div>
@@ -387,7 +388,7 @@ export function ProviderModelsSection({ provider, available, unavailableMessage,
 
             {/* Enabled count footer */}
             <div style={{ padding: '8px 16px', borderTop: '1px solid var(--ar-border)', fontSize: 12, color: 'var(--ar-text-mute)' }} data-testid="provider-models-enabled-count">
-                {enabledCount} of {models.length} enabled{saving ? ' …' : ''}
+                {saving ? tr('models.enabledCountOfCountEnabled', { enabledCount, count: models.length }) : tr('models.enabledCountOfCountEnabled2', { enabledCount, count: models.length })}
             </div>
         </section>
     );

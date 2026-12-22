@@ -115,6 +115,14 @@ impl Store {
         Ok(Self { conn: Mutex::new(conn) })
     }
 
+    /// Close the database file now (Windows can't delete an open file).
+    /// Later calls fail: the store is left with an empty in-memory database.
+    pub fn close(&self) {
+        if let Ok(empty) = Connection::open_in_memory() {
+            drop(std::mem::replace(&mut *self.conn.lock(), empty));
+        }
+    }
+
     /// Queue an event for `peer`. With a `coalesce_key`, an event with the
     /// same key still waiting for that peer stands for this one: its id is
     /// returned and nothing is added. Returns the event's id.
@@ -402,6 +410,17 @@ mod tests {
         store.ack("a", seq).unwrap();
         assert_eq!(store.pending("a", 0, 10).unwrap().len(), 1);
         assert_eq!(store.pending("b", 0, 10).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn close_lets_go_of_the_file() {
+        let dir = std::env::temp_dir().join(format!("peer-store-close-{}", std::process::id()));
+        let path = dir.join("peer-channel.db");
+        let store = Store::open(&path).unwrap();
+        put(&store, "p", "1", 0);
+        store.close();
+        assert!(store.pending("p", 0, 10).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

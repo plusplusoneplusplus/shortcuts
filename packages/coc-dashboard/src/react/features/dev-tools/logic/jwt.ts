@@ -10,6 +10,7 @@
 
 import { base64ToBytes } from './encoders';
 import { formatRelative } from './timestamp';
+import { tr } from '../../../../i18n';
 
 export type JwtResult = { ok: true; value: DecodedJwt } | { ok: false; error: string };
 
@@ -43,17 +44,17 @@ const TIME_CLAIMS = ['exp', 'iat', 'nbf'] as const;
 
 function decodeSegment(segment: string, label: string): { ok: true; value: unknown } | { ok: false; error: string } {
     const bytes = base64ToBytes(segment);
-    if (!bytes.ok) return { ok: false, error: `${label} is not valid base64url: ${bytes.error}` };
+    if (!bytes.ok) return { ok: false, error: tr('devTools.labelIsNotValidBase64urlError', { label, error: bytes.error }) };
     let text: string;
     try {
         text = new TextDecoder('utf-8', { fatal: true }).decode(bytes.value);
     } catch {
-        return { ok: false, error: `${label} does not decode to UTF-8 text` };
+        return { ok: false, error: tr('devTools.labelDoesNotDecodeToUtf', { label }) };
     }
     try {
         return { ok: true, value: JSON.parse(text) };
     } catch {
-        return { ok: false, error: `${label} is not valid JSON` };
+        return { ok: false, error: tr('devTools.labelIsNotValidJson', { label }) };
     }
 }
 
@@ -62,8 +63,8 @@ function claimTime(name: string, value: number, nowMs: number): JwtClaimTime {
     return {
         name,
         epochSeconds: value,
-        iso: Number.isNaN(date.getTime()) ? 'out of range' : date.toISOString(),
-        local: Number.isNaN(date.getTime()) ? 'out of range' : date.toLocaleString(),
+        iso: Number.isNaN(date.getTime()) ? tr('devTools.outOfRange') : date.toISOString(),
+        local: Number.isNaN(date.getTime()) ? tr('devTools.outOfRange') : date.toLocaleString(),
         relative: Number.isNaN(date.getTime()) ? '' : formatRelative(value * 1000, nowMs),
     };
 }
@@ -71,16 +72,16 @@ function claimTime(name: string, value: number, nowMs: number): JwtClaimTime {
 /** Split, decode and describe a JWT. The signature is never verified. */
 export function decodeJwt(token: string, nowMs: number): JwtResult {
     const trimmed = token.trim();
-    if (!trimmed) return { ok: false, error: 'Paste a JWT' };
+    if (!trimmed) return { ok: false, error: tr('devTools.pasteAJwt') };
 
     const segments = trimmed.split('.');
     if (segments.length !== 3) {
-        return { ok: false, error: `A JWT has 3 dot-separated segments, this has ${segments.length}` };
+        return { ok: false, error: tr('devTools.aJwtHas3DotSeparated', { count: segments.length }) };
     }
 
-    const header = decodeSegment(segments[0]!, 'Header');
+    const header = decodeSegment(segments[0]!, tr('devTools.jwtHeader'));
     if (!header.ok) return header;
-    const payload = decodeSegment(segments[1]!, 'Payload');
+    const payload = decodeSegment(segments[1]!, tr('devTools.jwtPayload'));
     if (!payload.ok) return payload;
 
     const claims = (payload.value ?? {}) as Record<string, unknown>;

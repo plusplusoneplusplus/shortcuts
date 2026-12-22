@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import type { AnyCommentReply } from '../../../comments/shared-comment-types';
 import { formatRelativeTime } from '../../utils/format';
+import { tr } from '../../../i18n';
 
 interface CommentReplyProps {
     reply: AnyCommentReply;
@@ -36,17 +37,17 @@ export function CommentReply({ reply, onEdit, onDelete }: CommentReplyProps) {
             onClick={e => { if (onEdit || onDelete) e.stopPropagation(); }}
         >
             <div className="flex items-center gap-2 text-[10px] text-[#848484]">
-                <span className="font-medium">{reply.isAI ? '🤖 AI' : reply.author}</span>
+                <span className="font-medium">{reply.isAI ? tr('tasks.ai2') : reply.author}</span>
                 <span>{formatRelativeTime(reply.createdAt)}</span>
                 {!editing && (onEdit || onDelete) && (
                     <span className="ml-auto flex gap-1 opacity-0 group-hover/reply:opacity-100 focus-within:opacity-100">
                         {onEdit && (
                             <button className={REPLY_ACTION} onClick={() => { cancelled.current = false; setText(reply.text); setEditing(true); }}
-                                title="Edit reply" aria-label="Edit reply" data-testid={`edit-reply-${reply.id}`}>✏️</button>
+                                title={tr('tasks.editReply')} aria-label={tr('tasks.editReply')} data-testid={`edit-reply-${reply.id}`}>✏️</button>
                         )}
                         {onDelete && (
                             <button className={REPLY_ACTION} onClick={onDelete}
-                                title="Delete reply" aria-label="Delete reply" data-testid={`delete-reply-${reply.id}`}>🗑️</button>
+                                title={tr('tasks.deleteReply')} aria-label={tr('tasks.deleteReply')} data-testid={`delete-reply-${reply.id}`}>🗑️</button>
                         )}
                     </span>
                 )}
@@ -61,7 +62,7 @@ export function CommentReply({ reply, onEdit, onDelete }: CommentReplyProps) {
                         if (e.key === 'Escape') { cancelled.current = true; setEditing(false); }
                     }}
                     onBlur={save}
-                    aria-label="Edit reply"
+                    aria-label={tr('tasks.editReply')}
                     data-testid={`edit-reply-input-${reply.id}`}
                     className="w-full text-xs px-2 py-1 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] text-[#1e1e1e] dark:text-[#cccccc]"
                     autoFocus

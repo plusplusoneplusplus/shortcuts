@@ -17,6 +17,8 @@ import { type TaskFolder, filterGitMetadataFolders } from './taskFolders';
 import { getSpaCocClient } from '../api/cocClient';
 import { getActiveProvider } from '../utils/config';
 import { tasksFiles } from './tasksRpc';
+import { tr } from '../../i18n';
+import { Tr } from '../../i18n/Tr';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -67,9 +69,9 @@ export const EFFORT_PRESETS: Record<EffortLevel, EffortPreset> = {
 };
 
 const EFFORT_DESCRIPTIONS: Record<EffortLevel, string> = {
-    low: 'Sonnet-class model, normal analysis',
-    medium: 'Opus-class model, normal analysis',
-    high: 'Opus-class model, deep analysis',
+    low: tr('tasks.sonnetClassModelNormalAnalysis'),
+    medium: tr('tasks.opusClassModelNormalAnalysis'),
+    high: tr('tasks.opusClassModelDeepAnalysis'),
 };
 
 // ── props ────────────────────────────────────────────────────────────────────
@@ -174,7 +176,7 @@ export function GenerateTaskDialog({
     // --- notify parent after successful enqueue (user navigates to Queue tab manually) ---
     useEffect(() => {
         if (status === 'queued') {
-            addToast(`Task queued${taskId ? ` (${taskId.slice(0, 8)})` : ''}`, 'success');
+            addToast(tr('tasks.taskQueuedValue', { value: taskId ? ` (${taskId.slice(0, 8)})` : '' }), 'success');
             clearAttachments();
             onSuccess(taskId || '');
         }
@@ -239,15 +241,14 @@ export function GenerateTaskDialog({
                 variant="secondary"
                 onClick={onClose}
             >
-                Close
+                {tr('common.close')}
             </Button>
             <Button
                 id="gen-task-generate"
                 onClick={handleGenerate}
                 loading={isSubmitting}
                 disabled={!prompt.trim() || isSubmitting || isQueued}
-            >
-                Generate <kbd className="ml-1 text-[9px] opacity-60">Ctrl+Enter</kbd>
+            ><Tr k="tasks.generateCtrlEnter" tags={{ kbd: <kbd className="ml-1 text-[9px] opacity-60" /> }} />
             </Button>
         </>
     );
@@ -259,7 +260,7 @@ export function GenerateTaskDialog({
         return {
             id: 'generate-task',
             icon: '📋',
-            label: 'Generate Plan',
+            label: tr('tasks.generatePlan'),
             preview: pillPreview || undefined,
             onRestore,
         };
@@ -270,7 +271,7 @@ export function GenerateTaskDialog({
     const dialogContent = (
         <div className="flex flex-col gap-4">
                 <div className="flex flex-col gap-1">
-                    <label className="text-xs text-[#616161] dark:text-[#999]">Prompt</label>
+                    <label className="text-xs text-[#616161] dark:text-[#999]">{tr('tasks.prompt')}</label>
                     {/* Hidden file input for the attach button */}
                     <input
                         ref={fileInputRef}
@@ -302,7 +303,7 @@ export function GenerateTaskDialog({
                     >
                         {isDragOver && (
                             <div className="absolute inset-0 flex items-center justify-center bg-[#5b4bdb]/5 dark:bg-[#5b4bdb]/10 rounded pointer-events-none z-10" data-testid="gen-task-drop-zone-overlay">
-                                <span className="text-sm font-medium text-[#5b4bdb]">📎 Drop files here</span>
+                                <span className="text-sm font-medium text-[#5b4bdb]">{tr('tasks.dropFilesHere')}</span>
                             </div>
                         )}
                         <RichTextInput
@@ -318,7 +319,7 @@ export function GenerateTaskDialog({
                             }}
                             onPaste={isSubmitting || isQueued ? undefined : addFromPaste}
                             disabled={isSubmitting || isQueued}
-                            placeholder="Describe the task to generate…"
+                            placeholder={tr('tasks.describeTheTaskToGenerate')}
                             data-testid="gen-task-prompt-input"
                         />
                     </div>
@@ -329,13 +330,13 @@ export function GenerateTaskDialog({
                             onClick={() => fileInputRef.current?.click()}
                             className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#1f1f1f] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#5b4bdb]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                             data-testid="gen-task-attach-btn"
-                            aria-label="Attach image"
-                            title="Attach images or drag & drop"
+                            aria-label={tr('tasks.attachImage')}
+                            title={tr('tasks.attachImagesOrDragDrop')}
                         >
-                            📎 Attach
+                            {tr('tasks.attach')}
                         </button>
                         <span className="text-[11px] text-[#a0a0a0] dark:text-[#666]">
-                            or paste images (Ctrl+V) / drag &amp; drop
+                            {tr('tasks.orPasteImagesCtrlVDrag')}
                         </span>
                     </div>
                     <AttachmentPreviews attachments={attachments} onRemove={removeAttachment} data-testid="gen-task-attachment-previews" />
@@ -343,8 +344,7 @@ export function GenerateTaskDialog({
 
                 {/* Task name (optional) */}
                 <div className="flex flex-col gap-1">
-                    <label className="text-xs text-[#616161] dark:text-[#999]">
-                        Task name <span className="text-[#848484]">(optional)</span>
+                    <label className="text-xs text-[#616161] dark:text-[#999]"><Tr k="tasks.taskNameOptional" tags={{ span: <span className="text-[#848484]" /> }} />
                     </label>
                     <input
                         id="gen-task-name"
@@ -353,14 +353,13 @@ export function GenerateTaskDialog({
                         value={name}
                         onChange={e => setName(e.target.value)}
                         disabled={isSubmitting || isQueued}
-                        placeholder="Leave blank — AI will decide"
+                        placeholder={tr('tasks.leaveBlankAiWillDecide')}
                     />
                 </div>
 
                 {/* Target folder (optional) */}
                 <div className="flex flex-col gap-1">
-                    <label className="text-xs text-[#616161] dark:text-[#999]">
-                        Target folder <span className="text-[#848484]">(optional)</span>
+                    <label className="text-xs text-[#616161] dark:text-[#999]"><Tr k="tasks.targetFolderOptional" tags={{ span: <span className="text-[#848484]" /> }} />
                     </label>
                     <select
                         id="gen-task-folder"
@@ -372,8 +371,8 @@ export function GenerateTaskDialog({
                         }}
                         disabled={isSubmitting || isQueued}
                     >
-                        <option value={AUTO_FOLDER_SENTINEL}>✨ Auto (AI decides)</option>
-                        <option value="">Root</option>
+                        <option value={AUTO_FOLDER_SENTINEL}>{tr('tasks.autoAiDecides')}</option>
+                        <option value="">{tr('tasks.root')}</option>
                         {folders
                             .filter(f => f !== '')
                             .map(f => (
@@ -383,7 +382,7 @@ export function GenerateTaskDialog({
                             ))}
                     </select>
                     {targetFolder === AUTO_FOLDER_SENTINEL && (
-                        <p className="text-[10px] text-[#848484] mt-0.5">✨ AI will choose an existing folder or create a new one based on the task.</p>
+                        <p className="text-[10px] text-[#848484] mt-0.5">{tr('tasks.aiWillChooseAnExistingFolder')}</p>
                     )}
                 </div>
 
@@ -398,15 +397,15 @@ export function GenerateTaskDialog({
                         disabled={isSubmitting || isQueued}
                     />
                     <span className="flex flex-col">
-                        <span className="text-xs text-[#1e1e1e] dark:text-[#cccccc]">Include folder context</span>
-                        <span className="text-[10px] text-[#848484]">Attach plan.md, spec.md, and related files from the target folder</span>
+                        <span className="text-xs text-[#1e1e1e] dark:text-[#cccccc]">{tr('tasks.includeFolderContext')}</span>
+                        <span className="text-[10px] text-[#848484]">{tr('tasks.attachPlanMdSpecMdAnd')}</span>
                     </span>
                 </label>
 
                 {/* ── Configuration tabs ─────────────────────────────────── */}
                 <div className="border-t border-[#e0e0e0] dark:border-[#3c3c3c] pt-3 mt-1">
                     <div className="flex flex-col gap-1 mb-3">
-                        <label className="text-xs text-[#616161] dark:text-[#999]">AI</label>
+                        <label className="text-xs text-[#616161] dark:text-[#999]">{tr('tasks.ai')}</label>
                         <ModalJobAiControls
                             selection={aiSelection}
                             disabled={isSubmitting || isQueued}
@@ -426,7 +425,7 @@ export function GenerateTaskDialog({
                             onClick={() => setConfigTab('effort')}
                             disabled={isSubmitting || isQueued}
                         >
-                            Effort
+                            {tr('tasks.effort')}
                         </button>
                         <button
                             role="tab"
@@ -440,7 +439,7 @@ export function GenerateTaskDialog({
                             onClick={() => setConfigTab('advanced')}
                             disabled={isSubmitting || isQueued}
                         >
-                            Advanced
+                            {tr('tasks.advanced')}
                         </button>
                     </div>
 
@@ -469,8 +468,7 @@ export function GenerateTaskDialog({
                         <div data-testid="advanced-panel" className="flex flex-col gap-4">
                             {/* Model (optional) */}
                             <div className="flex flex-col gap-1">
-                                <label className="text-xs text-[#616161] dark:text-[#999]">
-                                    Model <span className="text-[#848484]">(optional)</span>
+                                <label className="text-xs text-[#616161] dark:text-[#999]"><Tr k="tasks.modelOptional" tags={{ span: <span className="text-[#848484]" /> }} />
                                 </label>
                                 <select
                                     id="gen-task-model"
@@ -482,7 +480,7 @@ export function GenerateTaskDialog({
                                     }}
                                     disabled={isSubmitting || isQueued}
                                 >
-                                    <option value="">Default</option>
+                                    <option value="">{tr('common.default')}</option>
                                     {models.map(m => (
                                         <option key={m} value={m}>
                                             {m}
@@ -493,8 +491,7 @@ export function GenerateTaskDialog({
 
                             {/* Priority (optional) */}
                             <div className="flex flex-col gap-1">
-                                <label className="text-xs text-[#616161] dark:text-[#999]">
-                                    Priority <span className="text-[#848484]">(optional)</span>
+                                <label className="text-xs text-[#616161] dark:text-[#999]"><Tr k="tasks.priorityOptional" tags={{ span: <span className="text-[#848484]" /> }} />
                                 </label>
                                 <select
                                     id="gen-task-priority"
@@ -503,16 +500,15 @@ export function GenerateTaskDialog({
                                     onChange={e => setPriority(e.target.value as 'high' | 'normal' | 'low')}
                                     disabled={isSubmitting || isQueued}
                                 >
-                                    <option value="high">High</option>
-                                    <option value="normal">Normal</option>
-                                    <option value="low">Low</option>
+                                    <option value="high">{tr('tasks.high')}</option>
+                                    <option value="normal">{tr('tasks.normal')}</option>
+                                    <option value="low">{tr('tasks.low')}</option>
                                 </select>
                             </div>
 
                             {/* Depth (optional) */}
                             <div className="flex flex-col gap-1">
-                                <label className="text-xs text-[#616161] dark:text-[#999]">
-                                    Depth <span className="text-[#848484]">(optional)</span>
+                                <label className="text-xs text-[#616161] dark:text-[#999]"><Tr k="tasks.depthOptional" tags={{ span: <span className="text-[#848484]" /> }} />
                                 </label>
                                 <select
                                     id="gen-task-depth"
@@ -524,8 +520,8 @@ export function GenerateTaskDialog({
                                     }}
                                     disabled={isSubmitting || isQueued}
                                 >
-                                    <option value="deep">Deep (uses go-deep skill)</option>
-                                    <option value="normal">Normal</option>
+                                    <option value="deep">{tr('tasks.deepUsesGoDeepSkill')}</option>
+                                    <option value="normal">{tr('tasks.normal')}</option>
                                 </select>
                             </div>
                         </div>
@@ -540,7 +536,7 @@ export function GenerateTaskDialog({
                     >
                         <span>{error}</span>
                         <button className="underline" onClick={reset}>
-                            Retry
+                            {tr('common.retry')}
                         </button>
                     </div>
                 )}
@@ -555,7 +551,7 @@ export function GenerateTaskDialog({
                 onClose={isSubmitting ? () => {} : onClose}
                 onMinimize={isSubmitting ? undefined : onMinimize}
                 disableClose={isSubmitting}
-                title="📋 Generate Plan"
+                title={tr('tasks.generatePlan2')}
                 className="max-w-[600px]"
                 footer={footer}
                 resizable
@@ -573,7 +569,7 @@ export function GenerateTaskDialog({
             onClose={isSubmitting ? () => {} : onClose}
             onMinimize={isSubmitting ? undefined : onMinimize}
             disableClose={isSubmitting}
-            title="📋 Generate Plan"
+            title={tr('tasks.generatePlan2')}
             className="max-w-[600px]"
             footer={footer}
             hidden={minimized}

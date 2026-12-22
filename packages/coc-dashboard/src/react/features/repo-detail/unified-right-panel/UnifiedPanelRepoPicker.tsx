@@ -20,6 +20,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '../../../ui/cn';
 import type { DockTarget } from '../WorkspaceDockToggle';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
+import { tr } from '../../../../i18n';
 
 export interface UnifiedPanelRepoPickerProps {
     /** The repo new resources and file search act on. */
@@ -75,7 +76,7 @@ export function UnifiedPanelRepoPicker({
     const current = targets.find(option => option.workspaceId === target);
     if (targets.length <= 1) return null;
 
-    const label = current?.label ?? 'Repository';
+    const label = current?.label ?? tr('repoDetail.repository');
 
     const onKeyDown = (event: React.KeyboardEvent) => {
         if (event.key === 'Escape') {
@@ -104,8 +105,8 @@ export function UnifiedPanelRepoPicker({
                 type="button"
                 aria-haspopup="listbox"
                 aria-expanded={open}
-                aria-label={`Repository: ${label}. New resources open here.`}
-                title={`New resources open in ${label}`}
+                aria-label={tr('repoDetail.repositoryLabelNewResourcesOpenHere', { label })}
+                title={tr('repoDetail.newResourcesOpenInLabel', { label })}
                 data-testid="unified-panel-repo-picker"
                 data-target={target}
                 onClick={() => setOpen(prev => !prev)}
@@ -128,7 +129,7 @@ export function UnifiedPanelRepoPicker({
             {open && (
                 <div
                     role="listbox"
-                    aria-label="Repository"
+                    aria-label={tr('repoDetail.repository')}
                     data-testid="unified-panel-repo-picker-list"
                     className={cn(
                         'absolute left-0 top-[35px] z-30 flex max-h-[300px] w-[220px] max-w-[70vw] flex-col overflow-y-auto',

@@ -5,6 +5,7 @@ import { isAbsolutePath, resolveRelativePath } from '../../../utils/path-resolut
 import { parseNoteResourceId } from './unifiedNoteTabs';
 import { canDuplicateBrowserTab } from './unifiedBrowserTabs';
 import { cocPageKindOf } from './unifiedPanelAddresses';
+import { tr } from '../../../../i18n';
 
 export type UnifiedPanelBulkCloseAction =
     | 'close-others'
@@ -82,67 +83,67 @@ export function unifiedPanelTabMenuItems(
     if (movableIds) {
         const index = movableIds.indexOf(tab.id);
         items.push(
-            { action: 'move-left', label: 'Move left', group: 'move', disabled: index <= 0 },
-            { action: 'move-right', label: 'Move right', group: 'move', disabled: index < 0 || index >= movableIds.length - 1 },
+            { action: 'move-left', label: tr('repoDetail.moveLeft'), group: 'move', disabled: index <= 0 },
+            { action: 'move-right', label: tr('repoDetail.moveRight'), group: 'move', disabled: index < 0 || index >= movableIds.length - 1 },
         );
     }
     if (cocPageKindOf(tab.browserUrl) === 'git' && gitOpenAvailable) {
-        items.push({ action: 'open-git', label: 'Open', group: 'git', disabled: false });
+        items.push({ action: 'open-git', label: tr('common.open'), group: 'git', disabled: false });
     }
     if (cocPageKindOf(tab.browserUrl) === 'git' && gitSwitchAvailable) {
-        items.push({ action: 'switch-git-repo', label: 'Switch repository', group: 'git', disabled: false });
+        items.push({ action: 'switch-git-repo', label: tr('repoDetail.switchRepository'), group: 'git', disabled: false });
     }
     if (tab.preview) {
-        items.push({ action: 'keep-open', label: 'Keep Open', group: 'keep-open', disabled: false });
+        items.push({ action: 'keep-open', label: tr('repoDetail.keepOpen'), group: 'keep-open', disabled: false });
     }
     // Only web tabs duplicate; file and HTML previews keep their own open rules.
     if (tab.kind === 'browser') {
-        items.push({ action: 'duplicate', label: 'Duplicate', group: 'browser', disabled: !canDuplicateBrowserTab(tab) });
+        items.push({ action: 'duplicate', label: tr('repoDetail.duplicate'), group: 'browser', disabled: !canDuplicateBrowserTab(tab) });
     }
     items.push(
-        { action: 'close', label: 'Close', group: 'close', disabled: false },
+        { action: 'close', label: tr('common.close'), group: 'close', disabled: false },
         {
             action: 'close-others',
-            label: 'Close Others',
+            label: tr('repoDetail.closeOthers'),
             group: 'close-other',
             disabled: unifiedPanelBulkCloseTargets(tabs, tab.id, 'close-others', dirtyIds).length === 0,
         },
         {
             action: 'close-right',
-            label: 'Close to the Right',
+            label: tr('repoDetail.closeToTheRight'),
             group: 'close-other',
             disabled: unifiedPanelBulkCloseTargets(tabs, tab.id, 'close-right', dirtyIds).length === 0,
         },
         {
             action: 'close-saved',
-            label: 'Close Saved',
+            label: tr('repoDetail.closeSaved'),
             group: 'close-other',
             disabled: unifiedPanelBulkCloseTargets(tabs, tab.id, 'close-saved', dirtyIds).length === 0,
         },
         {
             action: 'close-all',
-            label: 'Close All',
+            label: tr('repoDetail.closeAll'),
             group: 'close-other',
             disabled: unifiedPanelBulkCloseTargets(tabs, tab.id, 'close-all', dirtyIds).length === 0,
         },
     );
     if (fileActions.copyPath && (tab.kind === 'file' || tab.kind === 'note')) {
-        items.push({ action: 'copy-path', label: 'Copy path', group: 'file', disabled: false });
+        items.push({ action: 'copy-path', label: tr('repoDetail.copyPath2'), group: 'file', disabled: false });
     }
     if (tab.kind === 'file') {
         if (fileActions.openToSide) {
-            items.push({ action: 'open-to-side', label: 'Open to the Right', group: 'file', disabled: false });
+            items.push({ action: 'open-to-side', label: tr('repoDetail.openToTheRight2'), group: 'file', disabled: false });
         }
         items.push(
             {
                 action: 'copy-relative-path',
-                label: 'Copy Relative Path',
+                label: tr('repoDetail.copyRelativePath'),
                 group: 'file',
                 disabled: !fileActions.copyRelativePath,
             },
             {
                 action: 'reveal-in-explorer',
-                label: 'Reveal in Explorer',
+                label: tr('repoDetail.revealInExplorer'),
                 group: 'file',
                 disabled: !fileActions.revealInExplorer,
             },

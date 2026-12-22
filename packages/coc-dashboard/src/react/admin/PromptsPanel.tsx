@@ -12,6 +12,7 @@ import { GlobalSystemPromptEditor } from './GlobalSystemPromptEditor';
 import { useAdminServer } from './adminTarget';
 import { ExtensionKind, ExtensionService, type Extension } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetOf } from '../api/rpc';
+import { tr } from '../../i18n';
 
 interface PromptsPanelProps {
     onError: (msg: string) => void;
@@ -34,7 +35,7 @@ export function PromptsPanel({ onError }: PromptsPanelProps) {
             const rpc = createRpcClient(ExtensionService, rpcTargetOf(adminServer.client));
             setPrompts((await rpc.listExtensions({ kinds: [ExtensionKind.PROMPT] })).extensions);
         } catch (err: unknown) {
-            onErrorRef.current(getSpaCocClientErrorMessage(err, 'Failed to load prompts'));
+            onErrorRef.current(getSpaCocClientErrorMessage(err, tr('admin.failedToLoadPrompts')));
         } finally {
             setLoading(false);
         }
@@ -62,15 +63,15 @@ export function PromptsPanel({ onError }: PromptsPanelProps) {
             <GlobalSystemPromptEditor onError={onError} />
 
             <div>
-                <h2 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-1">Prompt Templates</h2>
+                <h2 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-1">{tr('admin.promptTemplates')}</h2>
                 <p className="text-xs text-[#616161] dark:text-[#9d9d9d]">
-                    Built-in AI instructions used by CoC (read-only).
+                    {tr('admin.builtInAiInstructionsUsedBy')}
                 </p>
             </div>
 
             {loading ? (
                 <div className="flex items-center gap-2 text-sm text-[#848484]" data-testid="prompts-loading">
-                    <Spinner size="sm" /> Loading…
+                    <Spinner size="sm" />{' '}{tr('common.loading')}
                 </div>
             ) : (
                 sortedGroups.map(([group, items]) => (

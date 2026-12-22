@@ -122,7 +122,7 @@ describe('MessagesView', () => {
     it('explains when Teams chats are not set up and hides the badge', async () => {
         const { store } = fakeClient(MessagingState.NOT_CONFIGURED, MessagingState.NOT_CONFIGURED);
         render(<><MessagesView chatId={null} store={store} /><Badge store={store} /></>);
-        await waitFor(() => expect(screen.getByTestId('messages-not-ready')).toHaveTextContent(/not set up/));
+        await waitFor(() => expect(screen.getByTestId('messages-not-ready')).toHaveTextContent(/Set the region/));
         expect(screen.getByTestId('badge')).toHaveTextContent('hidden');
     });
 
@@ -369,7 +369,7 @@ describe('MessagesView', () => {
         const { store } = fakeClient(MessagingState.NOT_CONFIGURED);
         render(<><MessagesView chatId={null} store={store} /><Badge store={store} /></>);
         expect(await screen.findAllByTestId('messages-channel')).toHaveLength(2);
-        expect(screen.getByTestId('messages-list')).toHaveTextContent(/not set up/);
+        expect(screen.getByTestId('messages-list')).toHaveTextContent(/Set the region/);
         expect(screen.getByTestId('badge')).toHaveTextContent('0');
 
         const signedOut = fakeClient(MessagingState.READY, MessagingState.SIGNED_OUT);

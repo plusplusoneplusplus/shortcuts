@@ -19,6 +19,8 @@ import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import type { NotesGitConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { useGlobalToast } from '../../contexts/ToastContext';
 import { formatRelativeTime } from '../../utils/format';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 // ── Shared CSS constants (mirrors RepoPreferencesSection) ────────────────────
 const labelClass = 'text-xs w-28 shrink-0 text-[#616161] dark:text-[#999]';
@@ -28,13 +30,13 @@ const sectionHeadClass =
     'text-xs font-semibold text-[#616161] dark:text-[#999] uppercase tracking-wide mb-2';
 
 const INTERVAL_OPTIONS: { label: string; value: number }[] = [
-    { label: '1 min',  value:    60_000 },
-    { label: '2 min',  value:   120_000 },
-    { label: '5 min',  value:   300_000 },
-    { label: '10 min', value:   600_000 },
-    { label: '15 min', value:   900_000 },
-    { label: '30 min', value: 1_800_000 },
-    { label: '1 hour', value: 3_600_000 },
+    { label: tr('repoSettings.n1Min'),  value:    60_000 },
+    { label: tr('repoSettings.n2Min'),  value:   120_000 },
+    { label: tr('repoSettings.n5Min'),  value:   300_000 },
+    { label: tr('repoSettings.n10Min'), value:   600_000 },
+    { label: tr('repoSettings.n15Min'), value:   900_000 },
+    { label: tr('repoSettings.n30Min'), value: 1_800_000 },
+    { label: tr('repoSettings.n1Hour'), value: 3_600_000 },
 ];
 
 interface NotesSettingsSectionProps {
@@ -130,9 +132,9 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
             if (client) await patchWorkspacePreferences(workspaceId, { notesGit: config }, client);
             else await patchWorkspacePreferences(workspaceId, { notesGit: config });
             setNotesGitConfig(config);
-            addToast('Origin settings saved', 'success');
+            addToast(tr('repoSettings.originSettingsSaved'), 'success');
         } catch (e: any) {
-            addToast(e?.message ?? 'Failed to save origin settings', 'error');
+            addToast(e?.message ?? tr('repoSettings.failedToSaveOriginSettings'), 'error');
         } finally {
             setSavingOrigin(false);
         }
@@ -146,9 +148,9 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
             await notesApi.addRoot(workspaceId, trimmed);
             setNewRootPath('');
             await fetchRoots();
-            addToast(`Root '${trimmed}' added`, 'success');
+            addToast(tr('repoSettings.rootTrimmedAdded', { trimmed }), 'success');
         } catch (e: any) {
-            addToast(e?.message ?? 'Failed to add root', 'error');
+            addToast(e?.message ?? tr('repoSettings.failedToAddRoot'), 'error');
         } finally {
             setAddingRoot(false);
         }
@@ -159,9 +161,9 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
         try {
             await notesApi.removeRoot(workspaceId, rootPath);
             await fetchRoots();
-            addToast(`Root '${rootPath}' removed`, 'success');
+            addToast(tr('repoSettings.rootRootPathRemoved', { rootPath }), 'success');
         } catch (e: any) {
-            addToast(e?.message ?? 'Failed to remove root', 'error');
+            addToast(e?.message ?? tr('repoSettings.failedToRemoveRoot'), 'error');
         } finally {
             setRemovingRoot(null);
         }
@@ -190,7 +192,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
             await notesApi.initializeGit(workspaceId);
             setGitInitialized(true);
         } catch (e: any) {
-            addToast(e?.message ?? 'Failed to initialize git tracking', 'error');
+            addToast(e?.message ?? tr('repoSettings.failedToInitializeGitTracking'), 'error');
         } finally {
             setInitBusy(false);
         }
@@ -206,9 +208,9 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
             await notesApi.deinitGit(workspaceId);
             setGitInitialized(false);
             setConfirmingDeinit(false);
-            addToast('Git tracking disabled', 'success');
+            addToast(tr('repoSettings.gitTrackingDisabled'), 'success');
         } catch (e: any) {
-            addToast(e?.message ?? 'Failed to disable git tracking', 'error');
+            addToast(e?.message ?? tr('repoSettings.failedToDisableGitTracking'), 'error');
         } finally {
             setDeinitBusy(false);
         }
@@ -222,7 +224,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                 await disable();
             }
         } catch (e: any) {
-            addToast(e?.message ?? 'Failed to update auto-commit', 'error');
+            addToast(e?.message ?? tr('repoSettings.failedToUpdateAutoCommit'), 'error');
         }
     };
 
@@ -230,7 +232,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
         try {
             await updateInterval(ms);
         } catch (e: any) {
-            addToast(e?.message ?? 'Failed to update interval', 'error');
+            addToast(e?.message ?? tr('repoSettings.failedToUpdateInterval'), 'error');
         }
     };
 
@@ -241,7 +243,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
             {/* Notes location */}
             {notesRoot && (
                 <div className="flex flex-col md:flex-row items-start md:items-center gap-1 md:gap-2 mb-3">
-                    <label className={labelClass}>Location</label>
+                    <label className={labelClass}>{tr('repoSettings.location')}</label>
                     <span
                         className="text-xs text-[#616161] dark:text-[#999] font-mono break-all"
                         data-testid="notes-absolute-path"
@@ -253,17 +255,17 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
             )}
 
             <div className={sectionHeadClass} data-testid="section-additional-roots">
-                Additional Notes Roots
+                {tr('repoSettings.additionalNotesRoots')}
             </div>
 
             <div className="flex flex-col gap-2 mb-4" data-testid="additional-roots-section">
                 <div className="text-xs text-[#616161] dark:text-[#cccccc] mb-1">
-                    Add subfolders from the workspace git repo as additional notes roots. Only markdown files will be shown.
+                    {tr('repoSettings.addSubfoldersFromTheWorkspaceGit')}
                 </div>
 
                 {/* Existing additional roots list */}
                 {rootsLoading ? (
-                    <div className="text-xs text-[#848484]" data-testid="roots-loading">Loading…</div>
+                    <div className="text-xs text-[#848484]" data-testid="roots-loading">{tr('common.loading')}</div>
                 ) : additionalRoots.length > 0 ? (
                     <div className="flex flex-col gap-1" data-testid="roots-list">
                         {additionalRoots.map(root => (
@@ -281,7 +283,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                                     onClick={() => handleRemoveRoot(root.rootId)}
                                     className="px-1.5 py-0.5 text-xs rounded text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-[#3c1f1f] disabled:opacity-60 disabled:cursor-not-allowed shrink-0"
                                     data-testid={`root-remove-${root.rootId}`}
-                                    title={`Remove ${root.label}`}
+                                    title={tr('repoSettings.removeLabel', { label: root.label })}
                                 >
                                     {removingRoot === root.rootId ? '…' : '✕'}
                                 </button>
@@ -290,7 +292,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                     </div>
                 ) : (
                     <div className="text-xs text-[#848484]" data-testid="roots-empty">
-                        No additional roots configured.
+                        {tr('repoSettings.noAdditionalRootsConfigured')}
                     </div>
                 )}
 
@@ -302,7 +304,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                             value={newRootPath}
                             onChange={e => setNewRootPath(e.target.value)}
                             onKeyDown={e => { if (e.key === 'Enter' && newRootPath.trim()) handleAddRoot(); }}
-                            placeholder="Relative path from git root (e.g., docs/notes)"
+                            placeholder={tr('repoSettings.relativePathFromGitRootE')}
                             disabled={addingRoot}
                             className="flex-1 px-2 py-1 text-xs rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#999]"
                             data-testid="add-root-input"
@@ -314,29 +316,28 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                             className="px-3 py-1 text-xs rounded bg-[#5b4bdb] text-white hover:bg-[#4a3bcc] disabled:opacity-60 disabled:cursor-not-allowed shrink-0"
                             data-testid="add-root-button"
                         >
-                            {addingRoot ? 'Adding…' : 'Add root'}
+                            {addingRoot ? tr('repoSettings.adding') : tr('repoSettings.addRoot')}
                         </button>
                     </div>
                 )}
 
                 {!rootsLoading && additionalRoots.length >= maxAdditionalRoots && (
                     <div className="text-xs text-[#848484]" data-testid="roots-max-reached">
-                        Maximum of {maxAdditionalRoots} additional roots reached.
+                        {tr('repoSettings.maximumOfMaxAdditionalRootsAdditionalRootsReached', { maxAdditionalRoots })}
                     </div>
                 )}
             </div>
 
             {/* Origin (Reset from origin) */}
             <div className={sectionHeadClass} data-testid="section-notes-origin">
-                Origin
+                {tr('repoSettings.origin')}
             </div>
             <div className="flex flex-col gap-2 mb-4" data-testid="notes-origin-section">
                 <div className="text-xs text-[#616161] dark:text-[#cccccc] mb-1">
-                    Configure a GitHub remote to enable the destructive “Reset from origin” action
-                    in the Git tab. Reset wipes local notes and re-clones from this repo.
+                    {tr('repoSettings.configureAGitHubRemoteToEnable')}
                 </div>
                 <div className="flex flex-col md:flex-row items-start md:items-center gap-1 md:gap-2">
-                    <label className={labelClass} htmlFor="notes-origin-remote-url">Remote URL</label>
+                    <label className={labelClass} htmlFor="notes-origin-remote-url">{tr('repoSettings.remoteUrl')}</label>
                     <input
                         id="notes-origin-remote-url"
                         type="text"
@@ -356,7 +357,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                     />
                 </div>
                 <div className="flex flex-col md:flex-row items-start md:items-center gap-1 md:gap-2">
-                    <label className={labelClass} htmlFor="notes-origin-branch">Branch</label>
+                    <label className={labelClass} htmlFor="notes-origin-branch">{tr('repoSettings.branch')}</label>
                     <input
                         id="notes-origin-branch"
                         type="text"
@@ -378,12 +379,12 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
             </div>
 
             <div className={sectionHeadClass} data-testid="section-git-tracking">
-                Git Version Tracking
+                {tr('repoSettings.gitVersionTracking')}
             </div>
 
             {isLoading ? (
                 <div className="text-xs text-[#848484]" data-testid="notes-settings-loading">
-                    Loading…
+                    {tr('common.loading')}
                 </div>
             ) : gitInitialized === false ? (
                 <div
@@ -391,9 +392,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                     data-testid="notes-git-not-initialized"
                 >
                     <div className="text-xs text-[#616161] dark:text-[#cccccc]">
-                        <span className="mr-1" aria-hidden>📝</span>
-                        Track changes to notes with git. View history, diffs, and restore previous versions.
-                    </div>
+                        <Tr k="repoSettings.trackChangesToNotesWithGit" tags={{ span: <span className="mr-1" aria-hidden /> }} /></div>
                     <div>
                         <button
                             type="button"
@@ -402,7 +401,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                             className="px-3 py-1 text-xs rounded bg-[#5b4bdb] text-white hover:bg-[#4a3bcc] disabled:opacity-60 disabled:cursor-not-allowed"
                             data-testid="notes-git-init-button"
                         >
-                            {initBusy ? 'Initializing…' : 'Initialize Git Tracking'}
+                            {initBusy ? tr('repoSettings.initializing') : tr('repoSettings.initializeGitTracking')}
                         </button>
                     </div>
                 </div>
@@ -410,7 +409,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                 <div className="flex flex-col gap-2 mb-1">
                     {/* Enable toggle */}
                     <div className="flex flex-col md:flex-row items-start md:items-center gap-1 md:gap-2">
-                        <label className={labelClass}>Auto-commit</label>
+                        <label className={labelClass}>{tr('repoSettings.autoCommit')}</label>
                         <div className="flex items-center gap-2 flex-1">
                             <input
                                 type="checkbox"
@@ -421,7 +420,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                                 data-testid="auto-commit-toggle"
                             />
                             <span className="text-xs text-[#616161] dark:text-[#999]">
-                                {autoCommitEnabled ? 'Enabled' : 'Disabled'}
+                                {autoCommitEnabled ? tr('common.enabled') : tr('common.disabled')}
                             </span>
                         </div>
                     </div>
@@ -429,7 +428,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                     {/* Interval dropdown — only shown when enabled */}
                     {autoCommitEnabled && (
                         <div className="flex flex-col md:flex-row items-start md:items-center gap-1 md:gap-2">
-                            <label className={labelClass}>Interval</label>
+                            <label className={labelClass}>{tr('repoSettings.interval')}</label>
                             <select
                                 className={selectClass}
                                 value={intervalMs ?? 1_800_000}
@@ -448,7 +447,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                     {/* Last committed timestamp */}
                     {autoCommitEnabled && lastCommittedAt && (
                         <div className="flex flex-col md:flex-row items-start md:items-center gap-1 md:gap-2">
-                            <label className={labelClass}>Last committed</label>
+                            <label className={labelClass}>{tr('repoSettings.lastCommitted')}</label>
                             <span
                                 className="text-xs text-[#616161] dark:text-[#999]"
                                 data-testid="last-committed-at"
@@ -460,7 +459,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
 
                     {autoCommitEnabled && lastError && (
                         <div className="flex flex-col md:flex-row items-start md:items-center gap-1 md:gap-2">
-                            <label className={labelClass}>Last error</label>
+                            <label className={labelClass}>{tr('repoSettings.lastError')}</label>
                             <span
                                 className="text-xs text-red-500 dark:text-red-400"
                                 data-testid="last-error"
@@ -472,7 +471,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
 
                     {/* Danger Zone — disable git tracking */}
                     <div className="mt-3 pt-3 border-t border-[#e0e0e0] dark:border-[#3c3c3c]" data-testid="notes-git-danger-zone">
-                        <div className={sectionHeadClass}>Danger Zone</div>
+                        <div className={sectionHeadClass}>{tr('repoSettings.dangerZone')}</div>
                         {!confirmingDeinit ? (
                             <div className="flex flex-col gap-1">
                                 <button
@@ -481,10 +480,10 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                                     className="self-start px-2 py-0.5 text-xs rounded border border-transparent text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-[#3c1f1f]"
                                     data-testid="notes-git-deinit-button"
                                 >
-                                    Disable Git Tracking
+                                    {tr('repoSettings.disableGitTracking')}
                                 </button>
                                 <span className="text-xs text-[#848484]">
-                                    Removes version history for notes. Notes files are kept.
+                                    {tr('repoSettings.removesVersionHistoryForNotesNotes')}
                                 </span>
                             </div>
                         ) : (
@@ -493,7 +492,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                                 data-testid="notes-git-deinit-confirm"
                             >
                                 <span className="text-xs text-red-700 dark:text-red-300">
-                                    This will remove all version history for notes in this workspace. Notes files themselves are preserved. This cannot be undone.
+                                    {tr('repoSettings.thisWillRemoveAllVersionHistory')}
                                 </span>
                                 <div className="flex gap-2">
                                     <button
@@ -503,7 +502,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                                         className="px-2 py-0.5 text-xs rounded bg-red-600 text-white hover:bg-red-700 disabled:opacity-60 disabled:cursor-not-allowed"
                                         data-testid="notes-git-deinit-confirm-button"
                                     >
-                                        {deinitBusy ? 'Disabling…' : 'Yes, disable'}
+                                        {deinitBusy ? tr('repoSettings.disabling') : tr('repoSettings.yesDisable')}
                                     </button>
                                     <button
                                         type="button"
@@ -512,7 +511,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                                         className="px-2 py-0.5 text-xs rounded border border-[#e0e0e0] dark:border-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f0f0f0] dark:hover:bg-[#2a2a2a] disabled:opacity-60"
                                         data-testid="notes-git-deinit-cancel-button"
                                     >
-                                        Cancel
+                                        {tr('common.cancel')}
                                     </button>
                                 </div>
                             </div>

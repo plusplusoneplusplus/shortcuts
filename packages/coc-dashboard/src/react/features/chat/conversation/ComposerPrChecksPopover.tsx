@@ -14,6 +14,7 @@ import { checkStatusEmoji, checkStatusLabel, checkSummaryBucket, summarizeCheckR
 import { checkStatusClass } from '../../pull-requests/pr-derived-data';
 import type { PrCheckRow } from '../../pull-requests/pr-derived-data';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
+import { tr } from '../../../../i18n';
 
 /** CI auto-fix controls surfaced in the failed-checks popover. */
 export interface ComposerPrChecksAutoFix {
@@ -85,26 +86,26 @@ const CATEGORIES = [
         bucket: 'pending' as const,
         /** Testid suffix — matches the pre-existing count testids. */
         id: 'pending',
-        label: 'In progress',
+        label: tr('chat.inProgress'),
         glyph: '●',
         glyphClass: 'text-[#5b4bdb] dark:text-[#8577f5]',
-        emptyText: 'No checks in progress.',
+        emptyText: tr('chat.noChecksInProgress'),
     },
     {
         bucket: 'passing' as const,
         id: 'passed',
-        label: 'Passed',
+        label: tr('chat.passed'),
         glyph: '✓',
         glyphClass: 'text-[#1a7f37] dark:text-[#3fb950]',
-        emptyText: 'No passing checks.',
+        emptyText: tr('chat.noPassingChecks'),
     },
     {
         bucket: 'failing' as const,
         id: 'failed',
-        label: 'Failed',
+        label: tr('chat.failed2'),
         glyph: '✕',
         glyphClass: 'text-[#cf222e] dark:text-[#f85149]',
-        emptyText: 'No failing checks right now — arm auto-fix to catch the next failure.',
+        emptyText: tr('chat.noFailingChecksRightNowArm'),
     },
 ];
 
@@ -199,7 +200,7 @@ export function ComposerPrChecksPopover({
         <div
             ref={popoverRef}
             role="dialog"
-            aria-label={`CI monitoring for pull request #${prNumber}`}
+            aria-label={tr('chat.ciMonitoringForPullRequestPrNumber', { prNumber })}
             data-testid={`composer-pr-chip-checks-popover-${itemKey}`}
             className="fixed z-[10003] w-[340px] max-w-[calc(100vw-16px)] rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] p-2 shadow-lg"
             style={{
@@ -214,7 +215,7 @@ export function ComposerPrChecksPopover({
             {/* ── Header ───────────────────────────────────────────────────── */}
             <div className="mb-2 flex items-center justify-between px-1">
                 <span className="text-[11px] font-semibold text-[#1f2328] dark:text-[#c9d1d9]">
-                    CI monitoring
+                    {tr('chat.ciMonitoring')}
                 </span>
                 {openHref && (
                     <a
@@ -222,7 +223,7 @@ export function ComposerPrChecksPopover({
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex h-5 w-5 items-center justify-center rounded text-[#57606a] hover:bg-black/[0.05] hover:text-[#5b4bdb] dark:text-[#8b949e] dark:hover:bg-white/[0.08] dark:hover:text-[#8577f5]"
-                        title="Open pull request"
+                        title={tr('chat.openPullRequest')}
                         data-testid={`composer-pr-chip-popover-open-${itemKey}`}
                         onClick={onClose}
                     >
@@ -248,7 +249,7 @@ export function ComposerPrChecksPopover({
                                 key={c.bucket}
                                 type="button"
                                 aria-pressed={active}
-                                title={`Show ${c.label.toLowerCase()} checks`}
+                                title={tr('chat.showLabelChecks', { label: c.label.toLowerCase() })}
                                 data-testid={`composer-pr-chip-category-${c.id}-${itemKey}`}
                                 data-active={active ? 'true' : 'false'}
                                 // Clicking the active category clears the filter back to Failed.
@@ -357,7 +358,7 @@ export function ComposerPrChecksPopover({
                             role="checkbox"
                             aria-checked={autoFix!.armed}
                             disabled={Boolean(autoFix!.disabledReason) || autoFix!.busy}
-                            title={autoFix!.disabledReason ?? (autoFix!.armed ? 'PR auto-fix is on — click to turn off' : 'Authorize CI and merge-conflict repairs, commits and pushes to this same PR in its owner chat')}
+                            title={autoFix!.disabledReason ?? (autoFix!.armed ? tr('chat.prAutoFixIsOnClick') : tr('chat.authorizeCiAndMergeConflictRepairs'))}
                             data-testid={`composer-pr-chip-autofix-toggle-${itemKey}`}
                             data-armed={autoFix!.armed ? 'true' : 'false'}
                             onClick={() => autoFix!.onToggle(!autoFix!.armed)}
@@ -369,12 +370,12 @@ export function ComposerPrChecksPopover({
                             )}
                         >
                             <CheckboxMark checked={autoFix!.armed} />
-                            <span>{autoFix!.ciOnly ? 'Auto-fix CI only' : 'Auto-fix CI & conflicts'}</span>
+                            <span>{autoFix!.ciOnly ? tr('chat.autoFixCiOnly') : tr('chat.autoFixCiConflicts')}</span>
                         </button>
                         <button
                             type="button"
                             disabled={Boolean(autoFix!.disabledReason || autoFix!.fixNowDisabledReason)}
-                            title={autoFix!.disabledReason ?? autoFix!.fixNowDisabledReason ?? 'Send one fix message now'}
+                            title={autoFix!.disabledReason ?? autoFix!.fixNowDisabledReason ?? tr('chat.sendOneFixMessageNow')}
                             data-testid={`composer-pr-chip-autofix-fixnow-${itemKey}`}
                             onClick={() => autoFix!.onFixNow()}
                             className={cn(
@@ -383,15 +384,15 @@ export function ComposerPrChecksPopover({
                                 'disabled:cursor-default disabled:opacity-60 disabled:hover:bg-[#5b4bdb] dark:disabled:hover:bg-[#5b4bdb]',
                             )}
                         >
-                            Fix now
+                            {tr('chat.fixNow')}
                         </button>
                     </div>
                     {autoFix!.ciOnly && (
                         <button type="button" disabled={Boolean(autoFix!.disabledReason) || autoFix!.busy}
                             onClick={autoFix!.onUpgrade}
                             className="text-left text-[11px] text-[#5b4bdb] dark:text-[#8577f5]"
-                            title="Explicitly authorize merge-conflict resolution, commits and pushes to this existing PR">
-                            Authorize CI &amp; conflicts
+                            title={tr('chat.explicitlyAuthorizeMergeConflictResolutionCommits')}>
+                            {tr('chat.authorizeCiConflicts')}
                         </button>
                     )}
                     {autoFix!.status && <div role="status" className="px-1.5 text-[10px] text-[#656d76] dark:text-[#8b949e]">{autoFix!.status}</div>}
@@ -403,7 +404,7 @@ export function ComposerPrChecksPopover({
                             role="checkbox"
                             aria-checked={autoMerge.enabled}
                             disabled={Boolean(autoMerge.disabledReason) || autoMerge.busy}
-                            title={autoMerge.disabledReason ?? (autoMerge.enabled ? 'Auto-merge is on — click to turn off' : 'Enable auto-merge for this PR when all checks pass')}
+                            title={autoMerge.disabledReason ?? (autoMerge.enabled ? tr('chat.autoMergeIsOnClickTo') : tr('chat.enableAutoMergeForThisPr'))}
                             data-testid={`composer-pr-chip-automerge-${itemKey}`}
                             data-enabled={autoMerge.enabled ? 'true' : 'false'}
                             onClick={() => autoMerge.onToggle(!autoMerge.enabled)}
@@ -415,17 +416,17 @@ export function ComposerPrChecksPopover({
                             )}
                         >
                             <CheckboxMark checked={autoMerge.enabled} />
-                            <span>Auto-merge when ready</span>
+                            <span>{tr('chat.autoMergeWhenReady')}</span>
                         </button>
                     ) : (
                         <div
                             className="flex items-center gap-2 rounded-md px-1.5 py-1 text-[11px] text-[#1f2328] opacity-60 dark:text-[#c9d1d9]"
-                            title="Auto-merge toggle coming soon"
+                            title={tr('chat.autoMergeToggleComingSoon')}
                             data-testid={`composer-pr-chip-automerge-${itemKey}`}
                             data-enabled="false"
                         >
                             <CheckboxMark checked={false} />
-                            <span>Auto-merge when ready</span>
+                            <span>{tr('chat.autoMergeWhenReady')}</span>
                         </div>
                     )}
                 </div>
@@ -439,7 +440,7 @@ export function ComposerPrChecksPopover({
                     data-testid={`composer-pr-chip-archive-settings-${itemKey}`}
                     onClick={() => { onOpenArchiveSettings?.(); onClose(); }}
                 >
-                    <span>Auto-archive settings</span>
+                    <span>{tr('chat.autoArchiveSettings')}</span>
                     <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <path d="M3 8h10M9 4l4 4-4 4" />
                     </svg>

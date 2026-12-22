@@ -24,6 +24,8 @@ import {
 import { PDF_WORKER_URL } from './pdfWorker';
 import { PdfQuickAskLayer } from './PdfQuickAskLayer';
 import { PdfRegionAskLayer } from './PdfRegionAskLayer';
+import { tr } from '../../../../../i18n';
+import { Tr } from '../../../../../i18n/Tr';
 
 export interface PdfPopupTarget {
     /** The (already-classified, safe) PDF URL to render. */
@@ -103,13 +105,13 @@ export function PdfPopupDialog({ pdf, onClose, workspaceId }: PdfPopupDialogProp
                         <div
                             className="pdf-popup-zoom-controls"
                             data-testid="pdf-popup-zoom-controls"
-                            aria-label="PDF zoom controls"
+                            aria-label={tr('notes.pdfZoomControls')}
                         >
                             <button
                                 type="button"
                                 data-testid="pdf-popup-zoom-out"
-                                aria-label="Zoom out"
-                                title="Zoom out"
+                                aria-label={tr('notes.zoomOut')}
+                                title={tr('notes.zoomOut')}
                                 disabled={scale <= MIN_PDF_SCALE}
                                 onClick={() => zoomBy(-PDF_SCALE_STEP)}
                             >
@@ -125,8 +127,8 @@ export function PdfPopupDialog({ pdf, onClose, workspaceId }: PdfPopupDialogProp
                             <button
                                 type="button"
                                 data-testid="pdf-popup-zoom-in"
-                                aria-label="Zoom in"
-                                title="Zoom in"
+                                aria-label={tr('notes.zoomIn')}
+                                title={tr('notes.zoomIn')}
                                 disabled={scale >= MAX_PDF_SCALE}
                                 onClick={() => zoomBy(PDF_SCALE_STEP)}
                             >
@@ -135,12 +137,12 @@ export function PdfPopupDialog({ pdf, onClose, workspaceId }: PdfPopupDialogProp
                             <button
                                 type="button"
                                 data-testid="pdf-popup-zoom-reset"
-                                aria-label="Reset zoom"
-                                title="Reset zoom"
+                                aria-label={tr('notes.resetZoom')}
+                                title={tr('notes.resetZoom')}
                                 disabled={scale === DEFAULT_PDF_SCALE}
                                 onClick={resetZoom}
                             >
-                                Reset
+                                {tr('common.reset')}
                             </button>
                         </div>
                         <PdfJsRenderer url={pdf.url} workerSrc={PDF_WORKER_URL} label={pdf.label} scale={scale} onError={handlePdfJsError} />
@@ -157,10 +159,7 @@ export function PdfPopupDialog({ pdf, onClose, workspaceId }: PdfPopupDialogProp
                         />
                     </>
                 )}
-                <div className="pdf-node-view-fallback">
-                    If the PDF does not display,{' '}
-                    <a href={pdf.url} target="_blank" rel="noopener noreferrer">open it in a new tab</a>.
-                </div>
+                <div className="pdf-node-view-fallback"><Tr k="notes.ifThePdfDoesNotDisplay" tags={{ link: <a href={pdf.url} target="_blank" rel="noopener noreferrer" /> }} /></div>
             </div>
         </Dialog>
     );

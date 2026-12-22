@@ -7,6 +7,7 @@
  */
 
 import { Dialog, Button } from '../../../ui';
+import { tr } from '../../../../i18n';
 
 export interface ExplorerCloseTabsDialogProps {
     /** Whether the prompt is showing. */
@@ -34,25 +35,25 @@ export function ExplorerCloseTabsDialog({
     if (!open) return null;
 
     const title = paths.length === 1
-        ? 'Do you want to save the changes you made?'
-        : `Do you want to save the changes to ${paths.length} files?`;
+        ? tr('repoDetail.doYouWantToSaveThe')
+        : tr('repoDetail.doYouWantToSaveThe2', { count: paths.length });
 
     return (
         <Dialog
             open
             onClose={onCancel}
-            title="Unsaved changes"
+            title={tr('repoDetail.unsavedChanges')}
             id="explorer-close-tabs-dialog"
             footer={
                 <div className="flex items-center justify-end gap-2">
                     <Button variant="secondary" size="sm" onClick={onCancel} disabled={saving} data-testid="explorer-close-cancel-btn">
-                        Cancel
+                        {tr('common.cancel')}
                     </Button>
                     <Button variant="secondary" size="sm" onClick={onDontSave} disabled={saving} data-testid="explorer-close-dont-save-btn">
-                        Don&apos;t Save
+                        {tr('repoDetail.dontSave')}
                     </Button>
                     <Button variant="primary" size="sm" onClick={onSave} disabled={saving} data-testid="explorer-close-save-btn">
-                        {saving ? 'Saving…' : 'Save'}
+                        {saving ? tr('common.saving') : tr('common.save')}
                     </Button>
                 </div>
             }
@@ -66,7 +67,7 @@ export function ExplorerCloseTabsDialog({
                         </li>
                     ))}
                 </ul>
-                <p className="text-xs text-[#848484]">Your changes will be lost if you don&apos;t save them.</p>
+                <p className="text-xs text-[#848484]">{tr('repoDetail.yourChangesWillBeLostIf')}</p>
                 {error && (
                     <span className="text-xs text-[#d32f2f] dark:text-[#f48771]" data-testid="explorer-close-tabs-error">{error}</span>
                 )}

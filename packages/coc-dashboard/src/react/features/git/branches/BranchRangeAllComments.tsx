@@ -1,6 +1,7 @@
 /** BranchRangeAllComments — right-panel view showing all comments across all branch-range files, grouped by file. */
 
 import { ReviewAllComments } from '../diff/ReviewAllComments';
+import { tr } from '../../../../i18n';
 
 export interface BranchRangeAllCommentsProps {
     workspaceId: string;
@@ -11,5 +12,5 @@ export interface BranchRangeAllCommentsProps {
 
 export function BranchRangeAllComments({ workspaceId, attachmentDestinationId, branchLabel }: BranchRangeAllCommentsProps) {
     return <ReviewAllComments workspaceId={workspaceId} attachmentDestinationId={attachmentDestinationId}
-        scope={{ kind: 'branch-range', label: branchLabel }} title={`Branch Changes: ${branchLabel} — All Comments`} testId="branch-range-all-comments" />;
+        scope={{ kind: 'branch-range', label: branchLabel }} title={tr('git.branchChangesBranchLabelAllComments', { branchLabel })} testId="branch-range-all-comments" />;
 }

@@ -28,6 +28,7 @@ import {
 import { useRunningVersion } from '../../hooks/useRunningVersion';
 import { getHostname } from '../../utils/config';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { tr } from '../../../i18n';
 
 /** One provider's line in the menu's Usage section. */
 export interface UsageRow {
@@ -52,7 +53,7 @@ export function usageErrorDetail(message: string): string {
 
 /** A quota error as a short reason the user can act on; the full message stays in the tooltip. */
 export function usageErrorReason(message: string): string {
-    return AUTH_ERROR.test(message) ? 'Not signed in' : 'Unavailable';
+    return AUTH_ERROR.test(message) ? tr('projects.notSignedIn') : tr('projects.unavailable');
 }
 
 /** Turn the quota response into one row per provider (pure, for tests). */
@@ -71,7 +72,7 @@ export function buildUsageRows(quota: ProviderQuotaList | null, now: number = Da
             }];
         }
         if (getUnlimitedQuotaTypes(snapshots).length === 0) return [];
-        return [{ id, label, remainingPercent: null, detail: 'Unlimited' }];
+        return [{ id, label, remainingPercent: null, detail: tr('projects.unlimited') }];
     });
 }
 
@@ -93,9 +94,9 @@ const MoonIcon = () => <svg {...SVG}><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 
 const MonitorIcon = () => <svg {...SVG}><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8M12 17v4" /></svg>;
 /** Icon-only so the switch fits a narrow sidebar; the label is the tooltip. */
 const THEMES: { id: Theme; label: string; Icon: () => JSX.Element }[] = [
-    { id: 'light', label: 'Light', Icon: SunIcon },
-    { id: 'dark', label: 'Dark', Icon: MoonIcon },
-    { id: 'auto', label: 'System', Icon: MonitorIcon },
+    { id: 'light', label: tr('projects.light'), Icon: SunIcon },
+    { id: 'dark', label: tr('projects.dark'), Icon: MoonIcon },
+    { id: 'auto', label: tr('projects.system'), Icon: MonitorIcon },
 ];
 
 export interface AccountMenuViewProps {
@@ -126,18 +127,18 @@ export function AccountMenuView(props: AccountMenuViewProps) {
     const rows = useMemo(() => buildUsageRows(quota), [quota]);
     const constrained = useMemo(() => getMostConstrainedProviderQuota(quota, providerQuotas(quota).map(p => p.id)), [quota]);
     const ringTitle = constrained
-        ? `${PROVIDER_LABELS[constrained.provider.id] ?? constrained.provider.id} ${formatQuotaTypeLabel(constrained.quotaType.type)}: ${constrained.remainingPercent}% left`
-        : 'Provider quota';
+        ? tr('projects.providerQuotaLeft', { provider: PROVIDER_LABELS[constrained.provider.id] ?? constrained.provider.id, type: formatQuotaTypeLabel(constrained.quotaType.type), remainingPercent: constrained.remainingPercent })
+        : tr('projects.providerQuota');
     const initial = (machineName.trim()[0] ?? 'C').toUpperCase();
-    const versionLabel = version ? `CoC server v${version}` : versionError ? 'Server version unavailable' : 'CoC server';
+    const versionLabel = version ? tr('projects.coCServerVVersion', { version }) : versionError ? tr('projects.serverVersionUnavailable') : tr('projects.coCServer');
     const versionTitle = [commit ? `${versionLabel} (${commit.slice(0, 7)})` : versionLabel,
-        desktopVersion ? `Desktop app v${desktopVersion}` : desktopVersionError ? 'Desktop app version unavailable' : null].filter(Boolean).join(' · ');
+        desktopVersion ? tr('projects.desktopAppVDesktopVersion', { desktopVersion }) : desktopVersionError ? tr('projects.desktopAppVersionUnavailable') : null].filter(Boolean).join(' · ');
     const act = (fn: () => void) => () => { setOpen(false); fn(); };
 
     return (
         <div ref={rootRef} className="relative flex flex-none items-center gap-1 border-t border-[#e0e0e0] p-1.5 dark:border-[#2b2b2b]" data-testid="projects-account">
             {open && (
-                <div role="menu" aria-label="Machine menu" data-testid="projects-account-menu"
+                <div role="menu" aria-label={tr('projects.machineMenu')} data-testid="projects-account-menu"
                     className={cn(MENU, 'absolute bottom-full left-1.5 right-1.5 z-[1001] mb-1 max-h-[80vh] overflow-y-auto')}>
                     <div className="flex items-center gap-1.5 px-2 py-1">
                         <span className="min-w-0 truncate text-[13px] font-semibold">{machineName}</span>
@@ -148,20 +149,20 @@ export function AccountMenuView(props: AccountMenuViewProps) {
                         </span>
                     </div>
                     <div className="px-2 py-0.5 text-[11px] text-[#8a8a8a]" title={versionError ?? versionTitle}
-                        data-testid="projects-account-version">{version ? `Server v${version}` : versionError ? 'Version unavailable' : 'CoC'}</div>
-                    {desktopVersion && <div className="px-2 py-0.5 text-[11px] text-[#8a8a8a]" data-testid="projects-account-desktop-version">Desktop app v{desktopVersion}</div>}
-                    {desktopVersionError && <div className="px-2 py-0.5 text-[11px] text-[#8a8a8a]" title={desktopVersionError}>Desktop app version unavailable</div>}
+                        data-testid="projects-account-version">{version ? tr('projects.serverVVersion', { version }) : versionError ? tr('projects.versionUnavailable') : tr('projects.coC')}</div>
+                    {desktopVersion && <div className="px-2 py-0.5 text-[11px] text-[#8a8a8a]" data-testid="projects-account-desktop-version">{tr('projects.desktopAppVDesktopVersion', { desktopVersion })}</div>}
+                    {desktopVersionError && <div className="px-2 py-0.5 text-[11px] text-[#8a8a8a]" title={desktopVersionError}>{tr('projects.desktopAppVersionUnavailable')}</div>}
                     <div className={SEP} />
                     <div className="flex items-center px-2 pt-0.5 text-[11px] font-medium text-[#616161] dark:text-[#a0a0a0]">
-                        Usage
+                        {tr('projects.usage')}
                         <button type="button" role="menuitem" className="ml-auto rounded px-1 font-normal text-[#8a8a8a] hover:bg-[#e8e8e8] hover:text-[#1e1e1e] dark:hover:bg-[#2a2d2e] dark:hover:text-[#cccccc]"
-                            data-testid="projects-account-usage-details" title="Usage details" onClick={act(() => onNavigate('#admin/agents'))}>
-                            Details ›
+                            data-testid="projects-account-usage-details" title={tr('projects.usageDetails')} onClick={act(() => onNavigate('#admin/agents'))}>
+                            {tr('projects.details')}
                         </button>
                     </div>
                     <div className="pb-0.5" data-testid="projects-account-usage">
                         {rows.length === 0 && (
-                            <div className="px-2 py-0.5 text-[12px] text-[#8a8a8a]">{quotaLoading ? 'Loading quota…' : 'No provider quota data'}</div>
+                            <div className="px-2 py-0.5 text-[12px] text-[#8a8a8a]">{quotaLoading ? tr('projects.loadingQuota') : tr('projects.noProviderQuotaData')}</div>
                         )}
                         {rows.map(row => {
                             const pct = row.remainingPercent;
@@ -177,12 +178,12 @@ export function AccountMenuView(props: AccountMenuViewProps) {
                                         )
                                         : <span className="flex-1" />}
                                     <span className="flex-none text-right text-[11px] tabular-nums text-[#8a8a8a]">
-                                        {pct !== null ? `${pct}% left` : row.error ? `${row.error} ›` : row.detail}
+                                        {pct !== null ? tr('projects.pctLeft', { pct }) : row.error ? `${row.error} ›` : row.detail}
                                     </span>
                                 </>
                             );
                             const rowClass = cn('flex h-[22px] w-full items-center gap-2 px-2 text-left text-[12px]', dim && 'text-[#8a8a8a]');
-                            const title = pct !== null ? `${pct}% left · ${row.detail}` : row.detail;
+                            const title = pct !== null ? tr('projects.pctLeftDetail', { pct, detail: row.detail }) : row.detail;
                             return row.error
                                 ? (
                                     <button key={row.id} type="button" role="menuitem" title={title}
@@ -202,9 +203,9 @@ export function AccountMenuView(props: AccountMenuViewProps) {
                     <div className={SEP} />
                     <div className="flex items-center gap-1">
                         <button type="button" role="menuitem" className={cn(ITEM, 'min-w-0 flex-1')} data-testid="projects-settings" onClick={act(onOpenSettings)}>
-                            <span aria-hidden="true" className="w-4 text-center">{'⚙\uFE0E'}</span>Settings
+                            <span aria-hidden="true" className="w-4 text-center">{'⚙\uFE0E'}</span>{tr('common.settings')}
                         </button>
-                        <span className="mr-1 flex flex-none overflow-hidden rounded-md border border-[#d0d0d0] dark:border-[#3c3c3c]" role="group" aria-label="Theme">
+                        <span className="mr-1 flex flex-none overflow-hidden rounded-md border border-[#d0d0d0] dark:border-[#3c3c3c]" role="group" aria-label={tr('projects.theme')}>
                             {THEMES.map(t => (
                                 <button key={t.id} type="button" aria-pressed={theme === t.id} aria-label={t.label} title={t.label} data-testid={`projects-account-theme-${t.id}`}
                                     onClick={() => onSelectTheme(t.id)}
@@ -243,7 +244,7 @@ export function AccountMenu({ onOpenSettings }: { onOpenSettings: () => void }) 
 
     return (
         <AccountMenuView
-            machineName={getHostname() || 'This machine'}
+            machineName={getHostname() || tr('projects.thisMachine')}
             version={versionInfo?.version ?? null}
             commit={versionInfo?.commit ?? null}
             versionError={versionError}

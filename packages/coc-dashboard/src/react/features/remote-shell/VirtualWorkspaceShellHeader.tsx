@@ -17,6 +17,7 @@ import { isRemoteRepo } from '../../repos/repoGrouping';
 import { getRepoWsl, getServerName, isRepoOffline, shortPath } from '../../repos/repoPickerModel';
 import { WslBadge } from './WslBadge';
 import { getRepoSelectionId } from '../../repos/cloneIdentity';
+import { tr } from '../../../i18n';
 
 export interface VirtualWorkspaceShellHeaderProps {
     config: VirtualWorkspaceHeaderConfig;
@@ -65,7 +66,7 @@ export function VirtualWorkspaceShellHeader({ config, repos, onSelectRepo, hideI
     }, [onSelectRepo, close]);
 
     const renderRepoRow = (repo: RepoData, testId: string) => {
-        const name = String(repo.workspace.name ?? repo.workspace.id ?? 'Unknown');
+        const name = String(repo.workspace.name ?? repo.workspace.id ?? tr('common.unknown'));
         const offline = isRepoOffline(repo);
         const sublabel = isRemoteRepo(repo)
             ? getServerName(repo)
@@ -86,7 +87,7 @@ export function VirtualWorkspaceShellHeader({ config, repos, onSelectRepo, hideI
                         {wsl && <WslBadge distro={wsl.distro} />}
                         {offline && (
                             <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[#848484]/10 text-[#848484] dark:text-[#666] flex-shrink-0">
-                                offline
+                                {tr('layout.offline')}
                             </span>
                         )}
                     </>
@@ -112,8 +113,8 @@ export function VirtualWorkspaceShellHeader({ config, repos, onSelectRepo, hideI
                     data-testid={`${prefix}-shell-identity`}
                     aria-haspopup="menu"
                     aria-expanded={open}
-                    aria-label={`${config.label} — switch repository`}
-                    title="Switch repository"
+                    aria-label={tr('layout.labelSwitchRepository', { label: config.label })}
+                    title={tr('layout.switchRepository')}
                     onClick={toggle}
                     className="inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-[#f6f8fa] dark:bg-[#2a2a2a] text-[13px] font-semibold text-[#1f2328] dark:text-[#cccccc] hover:bg-[#eaeef2] dark:hover:bg-[#333] transition-colors"
                 >
@@ -127,25 +128,25 @@ export function VirtualWorkspaceShellHeader({ config, repos, onSelectRepo, hideI
                     dropdownTestId={`${prefix}-repo-dropdown`}
                     searchTestId={`${prefix}-repo-search`}
                     searchRef={searchRef}
-                    searchPlaceholder="Search repositories"
+                    searchPlaceholder={tr('layout.searchRepositories')}
                     query={query}
                     onQueryChange={setQuery}
                 >
                     {isEmpty ? (
                         <PickerEmpty>
-                            {query.trim() ? 'No repositories match' : 'No repositories — use ☰ to add one'}
+                            {query.trim() ? tr('layout.noRepositoriesMatch') : tr('layout.noRepositoriesUseToAddOne')}
                         </PickerEmpty>
                     ) : (
                         <>
                             {localRepos.length > 0 && (
                                 <>
-                                    <PickerSection label="Local" />
+                                    <PickerSection label={tr('layout.local')} />
                                     {localRepos.map(r => renderRepoRow(r, `${prefix}-repo-local-row`))}
                                 </>
                             )}
                             {remoteRepos.length > 0 && (
                                 <>
-                                    <PickerSection label="Remote" />
+                                    <PickerSection label={tr('layout.remote')} />
                                     {remoteRepos.map(r => renderRepoRow(r, `${prefix}-repo-remote-row`))}
                                 </>
                             )}

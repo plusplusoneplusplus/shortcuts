@@ -287,6 +287,9 @@ impl PeerChannel {
         if let Some(thread) = self.thread.lock().take() {
             let _ = thread.join();
         }
+        // The links are stopped: let go of the database file now, not when
+        // JS collects the handle (Windows can't delete an open file).
+        self.shared.store.close();
     }
 }
 

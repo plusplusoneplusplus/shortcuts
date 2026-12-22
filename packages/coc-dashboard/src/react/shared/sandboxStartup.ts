@@ -5,6 +5,7 @@
 
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import type { SandboxStartup, SandboxStartupStep, SandboxThread } from '@plusplusoneplusplus/coc-api';
+import { tr } from '../../i18n';
 
 export interface StartupRow {
     label: string;
@@ -22,16 +23,16 @@ export interface ThreadStartupTimes {
 }
 
 const STEP_LABELS: Record<string, string> = {
-    slot: 'Wait for a free prepare slot',
-    clone: 'Clone',
-    fetch: 'Fetch',
-    base: 'Find base commit',
-    worktree: 'Create worktree',
-    submodules: 'Init submodules',
-    warm: 'Reset prewarmed checkout',
-    copy: 'Copy ignored files',
-    setup: 'Setup command',
-    finish: 'Finish (sign-in, hooks)',
+    slot: tr('shared.waitForAFreePrepareSlot'),
+    clone: tr('shared.clone'),
+    fetch: tr('shared.fetch'),
+    base: tr('shared.findBaseCommit'),
+    worktree: tr('shared.createWorktree'),
+    submodules: tr('shared.initSubmodules'),
+    warm: tr('shared.resetPrewarmedCheckout'),
+    copy: tr('shared.copyIgnoredFiles'),
+    setup: tr('shared.setupCommand'),
+    finish: tr('shared.finishSignInHooks'),
 };
 
 /** "320 ms", "4.2 s", "1 m 12 s", "1 h 3 m". */
@@ -79,16 +80,16 @@ export function threadStartupTimes(
         return when !== undefined && created !== undefined ? Math.max(0, when - created) + recordMs : undefined;
     };
     const milestones: StartupRow[] = [];
-    if (recordMs > 0) milestones.push({ label: 'Thread recorded', ms: recordMs });
+    if (recordMs > 0) milestones.push({ label: tr('shared.threadRecorded'), ms: recordMs });
     if (totalMs !== undefined) {
         // A failed setup command, copy or submodule init leaves the sandbox ready; any other failed step fails it.
         const failed = (thread.startup?.steps ?? []).some(step => step.failed && step.step !== 'setup' && step.step !== 'copy' && step.step !== 'submodules');
-        milestones.push({ label: failed ? 'Sandbox failed' : 'Sandbox ready', ms: totalMs + recordMs, ...(failed ? { failed: true } : {}) });
+        milestones.push({ label: failed ? tr('shared.sandboxFailed') : tr('shared.sandboxReady'), ms: totalMs + recordMs, ...(failed ? { failed: true } : {}) });
     }
     const queued = since(thread.chatQueuedAt);
-    if (queued !== undefined) milestones.push({ label: 'First message queued', ms: queued });
+    if (queued !== undefined) milestones.push({ label: tr('shared.firstMessageQueued'), ms: queued });
     const started = since(thread.chatStartedAt);
-    if (started !== undefined) milestones.push({ label: 'First run started', ms: started });
+    if (started !== undefined) milestones.push({ label: tr('shared.firstRunStarted'), ms: started });
     if (steps.length === 0 && milestones.length === 0) return undefined;
     return { steps, ...(slowest ? { slowest } : {}), milestones };
 }

@@ -7,6 +7,7 @@ import { Code, ConnectError, type Client } from '@connectrpc/connect';
 import { ChangeStage, GitService } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from '../../api/coc-client';
 import { createRpcClient, rpcTargetOf } from '../../api/rpc';
+import { tr } from '../../../i18n';
 
 export type GitServiceClient = Client<typeof GitService>;
 
@@ -29,7 +30,7 @@ export function gitService(client: Pick<CocClient, 'options'>): GitServiceClient
 }
 
 /** A failed Run's message (git's own text), or `fallback`. */
-export const runError = (r: { message: string }, fallback = 'Git operation failed'): string => r.message || fallback;
+export const runError = (r: { message: string }, fallback = tr('git.gitOperationFailed')): string => r.message || fallback;
 
 const STAGES: Record<string, ChangeStage> = { staged: ChangeStage.STAGED, unstaged: ChangeStage.UNSTAGED, untracked: ChangeStage.UNTRACKED };
 

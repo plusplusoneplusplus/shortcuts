@@ -89,6 +89,18 @@ export class TeamsMessagingManager {
         return this.config.ic3Region ?? null;
     }
 
+    /**
+     * Saves a region found by probing Teams, only while none is set: a
+     * region picked by hand always wins. Leaves the bridge connected.
+     */
+    adoptIc3Region(region: Ic3DirectMessageRegion): boolean {
+        if (this.config.ic3Region != null || !isIc3DirectMessageRegion(region)) {return false;}
+        this.config.ic3Region = region;
+        this.saveConfig();
+        for (const listener of this.ic3RegionListeners) listener();
+        return true;
+    }
+
     onIc3RegionChange(listener: () => void): () => void {
         this.ic3RegionListeners.add(listener);
         return () => { this.ic3RegionListeners.delete(listener); };

@@ -47,6 +47,7 @@ import {
     selectedRepoGroupGitMember,
     useRepoGroupGitMemberPreference,
 } from './repoGroupGitMemberSelection';
+import { tr } from '../../i18n';
 
 /** Members whose Git list stays mounted (hidden) after a switch away. */
 export const KEEP_ALIVE_MEMBERS = 4;
@@ -191,7 +192,7 @@ export function RepoGroupGitTab({
     const pageAddressKey = explicitAddress ? JSON.stringify(explicitAddress) : null;
     useEffect(() => {
         if (!rightPanel || !pageAddressKey || !selectedName) return;
-        setGitPageLabel(workspaceId, rightPanel.ownerRoutingRef, `Git · ${selectedName}`);
+        setGitPageLabel(workspaceId, rightPanel.ownerRoutingRef, tr('repos.gitSelectedName', { selectedName }));
     }, [rightPanel, pageAddressKey, selectedName, workspaceId]);
 
     // Badges for every member the picker can select, from one batch request.
@@ -265,7 +266,7 @@ export function RepoGroupGitTab({
         } catch (err) {
             setPullAllResults([{
                 workspaceId,
-                name: 'Pull all',
+                name: tr('repos.pullAll'),
                 outcome: 'failed',
                 message: err instanceof Error ? err.message : String(err),
             }]);
@@ -282,7 +283,7 @@ export function RepoGroupGitTab({
     if (members === undefined) {
         return (
             <div className="text-xs text-[#848484] px-3 py-2" data-testid="repo-group-git-loading">
-                Loading member repos…
+                {tr('repos.loadingMemberRepos')}
             </div>
         );
     }
@@ -361,13 +362,12 @@ export function RepoGroupGitTab({
                         data-requested-member={unavailableMemberId}
                     >
                         <p>
-                            This link points at a repository that is no longer part of this project. Pick
-                            one of its repositories to continue.
+                            {tr('repos.thisLinkPointsAtARepository')}
                         </p>
                     </div>
                 ) : (
                     <div className="text-xs text-[#848484] px-3 py-2" data-testid="repo-group-git-empty">
-                        <p>This project has no usable member repo to show git history for.</p>
+                        <p>{tr('repos.thisProjectHasNoUsableMember')}</p>
                     </div>
                 )}
             </div>

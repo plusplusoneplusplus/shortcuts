@@ -4,6 +4,7 @@ import type { NotesGitConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { translateSpaCocClientError } from '../../api/cocClient';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import { getRepoPreferences, patchRepoPreferences } from '../../api/repoPreferences';
+import { tr } from '../../../i18n';
 
 /**
  * Client-side subset of PerRepoPreferences (server: preferences-handler.ts). Only the fields consumed by the
@@ -34,7 +35,7 @@ export async function getWorkspacePreferences(wsId: string, client = getCocClien
     return await getRepoPreferences(client, wsId) as PerRepoPrefsClient;
   } catch (error) {
     if (error instanceof CocApiError) {
-      throw new Error(`Failed to load preferences: ${error.status} ${error.statusText}`);
+      throw new Error(tr('servers.failedToLoadPreferencesStatusStatusText', { status: error.status, statusText: error.statusText }));
     }
     translateSpaCocClientError(error);
   }
@@ -53,7 +54,7 @@ export async function patchWorkspacePreferences(
     await patchRepoPreferences(client, wsId, partial);
   } catch (error) {
     if (error instanceof CocApiError) {
-      throw new Error(`Failed to patch preferences: ${error.status} ${error.statusText}`);
+      throw new Error(tr('servers.failedToPatchPreferencesStatusStatusText', { status: error.status, statusText: error.statusText }));
     }
     translateSpaCocClientError(error);
   }

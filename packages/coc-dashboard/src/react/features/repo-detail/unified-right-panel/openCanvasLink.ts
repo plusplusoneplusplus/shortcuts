@@ -11,8 +11,9 @@ import { canvasEmbedTabInput, type CanvasEmbedWorkspace } from './unifiedCanvasE
 import { openUnifiedPanelTab } from './unifiedPanelOpen';
 import type { CanvasReferenceOwner } from '@plusplusoneplusplus/coc-shared/coc';
 import { canvasReferenceRoute } from '../../../shared/reportedCanvasOwners';
+import { tr } from '../../../../i18n';
 
-export const CANVAS_LINK_NO_CHAT_MESSAGE = 'Open a chat in this repo to view the canvas.';
+export const CANVAS_LINK_NO_CHAT_MESSAGE = tr('repoDetail.openAChatInThisRepo');
 
 export interface OpenCanvasLinkArgs {
     canvasId: string;
@@ -28,7 +29,7 @@ export interface OpenCanvasLinkArgs {
 export function openCanvasLink(args: OpenCanvasLinkArgs): { ok: true } | { ok: false; reason: string } {
     const { host } = args;
     const source = args.owner ? canvasReferenceRoute(args.owner) : undefined;
-    if (args.owner && !source) return { ok: false, reason: 'Artifact source server unavailable. Reconnect it and try again.' };
+    if (args.owner && !source) return { ok: false, reason: tr('repoDetail.artifactSourceServerUnavailableReconnectIt') };
     const input = host === null ? null : canvasEmbedTabInput({
         canvasId: args.canvasId,
         ...(args.artifact ? { artifact: true } : {}),

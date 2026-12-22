@@ -4,6 +4,7 @@ import { getDashboardTopology, subscribeDashboardTopology } from '../shared/dash
 import { openUnifiedPanelTab } from '../features/repo-detail/unified-right-panel/unifiedPanelOpen';
 import { WORKSPACE_PREVIEW_PREFIX } from '../shared/file-viewer/workspacePreview';
 import { isSandboxWorkspaceId } from '../repos/virtualWorkspaceIds';
+import { tr } from '../../i18n';
 
 const WorkspaceChatView = lazy(() => import('../repos/UnlistedWorkspaceChat').then(module => ({ default: module.WorkspaceChatView })));
 type ResolvedReference = Awaited<ReturnType<typeof resolveDashboardChatReference>>;
@@ -66,7 +67,7 @@ export function DashboardChatReferenceRoute({ hash }: { hash: string }) {
                         kind: 'file', ownerWorkspaceId: result.workspaceId,
                         ownerRoutingRef: result.selectionId === result.workspaceId ? null : result.selectionId,
                         chatId: result.processId, resourceId: WORKSPACE_PREVIEW_PREFIX + result.artifactPath,
-                        label: result.artifactPath.replace(/\\/g, '/').split('/').pop() || 'Artifact',
+                        label: result.artifactPath.replace(/\\/g, '/').split('/').pop() || tr('layout.artifact'),
                     });
                 }
                 window.history.replaceState(null, '', result.href);
@@ -93,8 +94,8 @@ export function DashboardChatReferenceRoute({ hash }: { hash: string }) {
         // a sandbox, select an unrelated workspace, or enable execution controls.
         return (
             <div className="flex min-h-0 flex-1 flex-col" data-testid="chat-reference-transcript">
-                <p className="m-0 px-4 py-2 text-[12px] text-[#616161] dark:text-[#a0a0a0]">Read-only chat. Open its project thread to send a message.</p>
-                <Suspense fallback={<div role="status" className="p-6">Loading chat…</div>}>
+                <p className="m-0 px-4 py-2 text-[12px] text-[#616161] dark:text-[#a0a0a0]">{tr('layout.readOnlyChatOpenItsProject')}</p>
+                <Suspense fallback={<div role="status" className="p-6">{tr('layout.loadingChat')}</div>}>
                     <WorkspaceChatView key={`${hash}|${topology.revision}`} taskId={processId}
                         owner={unlistedOwner} readOnly />
                 </Suspense>
@@ -105,16 +106,16 @@ export function DashboardChatReferenceRoute({ hash }: { hash: string }) {
     const retry = (
         <button type="button" onClick={() => setAttempt(value => value + 1)} data-testid="chat-reference-retry"
             className="rounded-md border border-[#e0e0e0] px-3 py-1 text-[13px] text-[#333] hover:bg-[#f3f3f3] dark:border-[#3c3c3c] dark:text-[#d0d0d0] dark:hover:bg-[#2a2a2a]">
-            Retry
+            {tr('common.retry')}
         </button>
     );
     return <div role="status" aria-live="polite" data-testid="chat-reference-route"
         className="flex flex-col items-start gap-3 p-6 text-[13px] text-[#616161] dark:text-[#a0a0a0]">
-        {checking ? 'Checking referenced chat or artifact…' : goneFrom !== null ? <>
-            <p className="m-0 max-w-[560px] text-[#1e1e1e] dark:text-[#e0e0e0]" data-testid="chat-reference-gone">This chat's workspace is no longer on {goneFrom}. Its sandbox may have been closed. Threads of a project open from the project's Threads tab.</p>
+        {checking ? tr('layout.checkingReferencedChatOrArtifact') : goneFrom !== null ? <>
+            <p className="m-0 max-w-[560px] text-[#1e1e1e] dark:text-[#e0e0e0]" data-testid="chat-reference-gone">{tr('layout.thisChatsWorkspaceIsNoLonger', { goneFrom })}</p>
             {retry}
         </> : <>
-            <p className="m-0 max-w-[560px] text-[#1e1e1e] dark:text-[#e0e0e0]">Referenced chat or artifact unavailable. Reconnect its server and try again.</p>
+            <p className="m-0 max-w-[560px] text-[#1e1e1e] dark:text-[#e0e0e0]">{tr('layout.referencedChatOrArtifactUnavailableReconnect')}</p>
             {retry}
         </>}
     </div>;

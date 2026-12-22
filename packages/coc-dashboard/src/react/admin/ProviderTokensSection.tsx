@@ -7,6 +7,8 @@ import { useState, useEffect } from 'react';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { useAdminDirtyGuard, useAdminServer } from './adminTarget';
 import { integrationCredentialsApi } from '../api/integrations';
+import { tr } from '../../i18n';
+import { Tr } from '../../i18n/Tr';
 
 interface ProviderTokensSectionProps {
     onError: (msg: string) => void;
@@ -41,7 +43,7 @@ export function ProviderTokensSection({ onError, onSuccess }: ProviderTokensSect
                 }
                 setHasTavilyApiKey(credentials.hasTavilyApiKey);
             } catch (err: unknown) {
-                onError(getSpaCocClientErrorMessage(err, 'Failed to load provider config'));
+                onError(getSpaCocClientErrorMessage(err, tr('admin.failedToLoadProviderConfig')));
             }
         }
         load();
@@ -57,10 +59,10 @@ export function ProviderTokensSection({ onError, onSuccess }: ProviderTokensSect
             setTavilyApiKey('');
             setHasTavilyApiKey(true);
             setTavilyStatus('success');
-            onSuccess('Tavily API key saved');
+            onSuccess(tr('admin.tavilyApiKeySaved'));
             setTimeout(() => setTavilyStatus('idle'), 3000);
         } catch (err: unknown) {
-            setTavilyError(getSpaCocClientErrorMessage(err, 'Failed to save'));
+            setTavilyError(getSpaCocClientErrorMessage(err, tr('admin.failedToSave')));
             setTavilyStatus('error');
         }
     };
@@ -73,20 +75,20 @@ export function ProviderTokensSection({ onError, onSuccess }: ProviderTokensSect
             await integrationCredentialsApi(adminServer.client).saveAdoOrgUrl(adoOrgUrl);
             setAdoOrgUrlSaved(adoOrgUrl);
             setAdoStatus('success');
-            onSuccess('ADO settings saved');
+            onSuccess(tr('admin.adoSettingsSaved'));
             setTimeout(() => setAdoStatus('idle'), 3000);
         } catch (err: unknown) {
-            setAdoError(getSpaCocClientErrorMessage(err, 'Failed to save'));
+            setAdoError(getSpaCocClientErrorMessage(err, tr('admin.failedToSave')));
             setAdoStatus('error');
         }
     };
 
     const tokenDrafts = [
-        tavilyApiKey.trim() ? 'Tavily API key' : null,
-        adoOrgUrl.trim() && adoOrgUrl !== adoOrgUrlSaved ? 'Azure DevOps organization' : null,
+        tavilyApiKey.trim() ? tr('admin.tavilyApiKey') : null,
+        adoOrgUrl.trim() && adoOrgUrl !== adoOrgUrlSaved ? tr('admin.azureDevOpsOrganization') : null,
     ].filter((label): label is string => label !== null);
     useAdminDirtyGuard('provider-credentials', {
-        label: tokenDrafts.join(', ') || 'Provider credentials',
+        label: tokenDrafts.join(', ') || tr('admin.providerCredentials'),
         dirty: tokenDrafts.length > 0,
         saving: [tavilyStatus, adoStatus].includes('saving'),
         save: async () => {
@@ -102,13 +104,11 @@ export function ProviderTokensSection({ onError, onSuccess }: ProviderTokensSect
     return (
         <div data-testid="provider-tokens-section-inner">
             <div data-testid="ado-subsection">
-                <p className={subHeadClass}>Azure DevOps</p>
-                <p className="text-xs text-[#616161] dark:text-[#999] mb-2">
-                    Authentication uses <span className="font-mono">az account get-access-token</span> automatically.
-                </p>
+                <p className={subHeadClass}>{tr('admin.azureDevOps')}</p>
+                <p className="text-xs text-[#616161] dark:text-[#999] mb-2"><Tr k="admin.authenticationUsesAzAccountGetAccess" tags={{ span: <span className="font-mono" /> }} /></p>
                 <div className="flex flex-col gap-2">
                     <div className="flex items-center gap-2">
-                        <label className={labelClass} htmlFor="ado-org-url-input">Organization URL</label>
+                        <label className={labelClass} htmlFor="ado-org-url-input">{tr('admin.organizationUrl')}</label>
                         <input
                             id="ado-org-url-input"
                             type="text"
@@ -125,36 +125,34 @@ export function ProviderTokensSection({ onError, onSuccess }: ProviderTokensSect
                             disabled={adoOrgUrl.trim() === '' || adoStatus === 'saving'}
                             data-testid="ado-save-button"
                         >
-                            {adoStatus === 'saving' ? 'Saving…' : 'Save'}
+                            {adoStatus === 'saving' ? tr('common.saving') : tr('common.save')}
                         </button>
                     </div>
                 </div>
                 {adoStatus === 'success' && (
                     <p className="mt-2 text-xs text-green-600 dark:text-green-400" data-testid="ado-save-success">
-                        ✅ ADO settings saved.
+                        {tr('admin.adoSettingsSaved2')}
                     </p>
                 )}
                 {adoStatus === 'error' && (
                     <p className="mt-2 text-xs text-red-600 dark:text-red-400" data-testid="ado-save-error">
-                        ❌ Error: {adoError}
+                        {tr('admin.errorAdoError', { adoError })}
                     </p>
                 )}
             </div>
             <div className="mt-5" data-testid="tavily-subsection">
-                <p className={subHeadClass}>Tavily Web Search</p>
+                <p className={subHeadClass}>{tr('admin.tavilyWebSearch')}</p>
                 {hasTavilyApiKey && (
-                    <p className="text-xs text-[#616161] dark:text-[#999] mb-2" data-testid="tavily-api-key-saved">
-                        An API key is already saved (<span className="font-mono">****</span>). Enter a new value to replace it.
-                    </p>
+                    <p className="text-xs text-[#616161] dark:text-[#999] mb-2" data-testid="tavily-api-key-saved"><Tr k="admin.anApiKeyIsAlreadySaved" tags={{ span: <span className="font-mono" /> }} /></p>
                 )}
                 <div className="flex items-center gap-2">
-                    <label className={labelClass} htmlFor="tavily-api-key-input">Tavily API Key</label>
+                    <label className={labelClass} htmlFor="tavily-api-key-input">{tr('admin.tavilyApiKey2')}</label>
                     <div className="flex flex-1 gap-1">
                         <input
                             id="tavily-api-key-input"
                             type={showTavilyApiKey ? 'text' : 'password'}
                             className={inputClass}
-                            placeholder={hasTavilyApiKey ? '****' : 'tvly-...'}
+                            placeholder={hasTavilyApiKey ? '****' : tr('admin.tvly')}
                             value={tavilyApiKey}
                             onChange={e => setTavilyApiKey(e.target.value)}
                             data-testid="tavily-api-key-input"
@@ -163,7 +161,7 @@ export function ProviderTokensSection({ onError, onSuccess }: ProviderTokensSect
                             type="button"
                             className="px-2 text-[#616161] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]"
                             onClick={() => setShowTavilyApiKey(v => !v)}
-                            aria-label={showTavilyApiKey ? 'Hide Tavily API key' : 'Show Tavily API key'}
+                            aria-label={showTavilyApiKey ? tr('admin.hideTavilyApiKey') : tr('admin.showTavilyApiKey')}
                             data-testid="tavily-toggle-visibility"
                         >
                             👁
@@ -175,25 +173,23 @@ export function ProviderTokensSection({ onError, onSuccess }: ProviderTokensSect
                             disabled={tavilyApiKey.trim() === '' || tavilyStatus === 'saving'}
                             data-testid="tavily-save-button"
                         >
-                            {tavilyStatus === 'saving' ? 'Saving…' : 'Save'}
+                            {tavilyStatus === 'saving' ? tr('common.saving') : tr('common.save')}
                         </button>
                     </div>
                 </div>
                 {tavilyStatus === 'success' && (
                     <p className="mt-2 text-xs text-green-600 dark:text-green-400" data-testid="tavily-save-success">
-                        ✅ Tavily API key saved.
+                        {tr('admin.tavilyApiKeySaved2')}
                     </p>
                 )}
                 {tavilyStatus === 'error' && (
                     <p className="mt-2 text-xs text-red-600 dark:text-red-400" data-testid="tavily-save-error">
-                        ❌ Error: {tavilyError}
+                        {tr('admin.errorTavilyError', { tavilyError })}
                     </p>
                 )}
             </div>
 
-            <p className="text-[10px] text-[#616161] dark:text-[#999] mt-3">
-                Tokens are stored locally in <span className="font-mono">~/.coc/providers.json</span>.
-            </p>
+            <p className="text-[10px] text-[#616161] dark:text-[#999] mt-3"><Tr k="admin.tokensAreStoredLocallyInCoc" tags={{ span: <span className="font-mono" /> }} /></p>
         </div>
     );
 }

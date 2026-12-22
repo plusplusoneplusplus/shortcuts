@@ -3,6 +3,7 @@ import { getCocClientFor, getSpaCocClientErrorMessage } from '../api/cocClient';
 import type { RepoGroupChatRow } from './repoGroupChatFeed';
 import { chatRpc } from '../api/chatRpc';
 import { cancelQueuedTask, setQueuePaused, setQueueTaskDelay } from '../queue/queueControls';
+import { tr } from '../../i18n';
 
 export type RepoGroupChatAction = 'pin' | 'unpin' | 'archive' | 'unarchive' | 'delete' | 'cancel';
 export interface RepoGroupChatActionResult {
@@ -27,7 +28,7 @@ export async function applyRepoGroupQueueControl(
     source: RepoGroupChatSource, action: 'pause' | 'resume' | 'delay',
     serverKey: string, baseUrl?: string, minutes = 0,
 ): Promise<void> {
-    if (!source.available || source.stale || serverKey !== 'local' && !baseUrl) throw new Error('The owning queue is unavailable.');
+    if (!source.available || source.stale || serverKey !== 'local' && !baseUrl) throw new Error(tr('repos.theOwningQueueIsUnavailable'));
     const client = getCocClientFor(baseUrl);
     const rpc = chatRpc(client);
     if (action === 'delay') await setQueueTaskDelay(rpc, source.workspaceId, 'all', minutes);
@@ -45,8 +46,8 @@ export async function applyRepoGroupChatAction(
     const result: RepoGroupChatActionResult = { succeeded: [], failed: [], succeededByOwner };
     for (const row of rows) {
         try {
-            if (row.serverKey !== 'local' && !baseUrl) throw new Error('The owning server is unavailable.');
-            if (!groupChatActionAllowed(row, action, sources)) throw new Error('This action is unavailable for the selected chat.');
+            if (row.serverKey !== 'local' && !baseUrl) throw new Error(tr('repos.theOwningServerIsUnavailable'));
+            if (!groupChatActionAllowed(row, action, sources)) throw new Error(tr('repos.thisActionIsUnavailableForThe'));
             const client = getCocClientFor(baseUrl);
             const owner = { workspace: row.ownerWorkspaceId };
             if (action === 'cancel') {
@@ -61,7 +62,7 @@ export async function applyRepoGroupChatAction(
             succeededByOwner[row.ownerWorkspaceId] = (succeededByOwner[row.ownerWorkspaceId] ?? 0) + 1;
         } catch (error) {
             result.failed.push({ key: row.key, ownerWorkspaceId: row.ownerWorkspaceId,
-                error: getSpaCocClientErrorMessage(error, 'The owning server refused the action.') });
+                error: getSpaCocClientErrorMessage(error, tr('repos.theOwningServerRefusedTheAction')) });
         }
     }
     return result;

@@ -12,6 +12,7 @@
  */
 
 import type { ExplorerContentMatch, ExplorerContentReplaceFile, ExplorerContentReplaceResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import { tr } from '../../../../i18n';
 
 /**
  * Group matches into per-file target lists, preserving the order the search returned them in. A multi-line query's
@@ -43,16 +44,11 @@ export function countReplaceTargets(files: readonly ExplorerContentReplaceFile[]
     return files.reduce((total, file) => total + file.targets.length, 0);
 }
 
-/** `1 match` / `2 matches` — the plural is given, not guessed with an `s`. */
-function plural(count: number, one: string, many: string): string {
-    return `${count} ${count === 1 ? one : many}`;
-}
-
 /** The confirmation shown before anything is written. */
 export function replaceConfirmMessage(files: readonly ExplorerContentReplaceFile[]): string {
     const matches = countReplaceTargets(files);
-    const where = files.length === 1 ? files[0].path : plural(files.length, 'file', 'files');
-    return `Replace ${plural(matches, 'match', 'matches')} in ${where}? This writes to disk and cannot be undone.`;
+    const where = files.length === 1 ? files[0].path : tr('repoDetail.countFiles', { count: files.length });
+    return tr('repoDetail.replaceCountMatchesInWhereThis', { count: matches, where });
 }
 
 /**
@@ -60,10 +56,10 @@ export function replaceConfirmMessage(files: readonly ExplorerContentReplaceFile
  * search is a silent no-op otherwise, and §2.2 requires it be reported rather than hidden.
  */
 export function describeReplaceResult(response: ExplorerContentReplaceResponse): string {
-    const head = `Replaced ${plural(response.replacedMatches, 'match', 'matches')} in ${plural(response.replacedFiles, 'file', 'files')}.`;
+    const head = tr('repoDetail.replacedCountMatchesInReplacedFiles', { count: response.replacedMatches, replacedFiles: tr('repoDetail.countFiles', { count: response.replacedFiles }) });
     if (response.skipped.length === 0) return head;
     const detail = response.skipped
         .map(skip => `${skip.path} (${skip.message})`)
         .join(', ');
-    return `${head} Skipped ${plural(response.skipped.length, 'file', 'files')}: ${detail}`;
+    return tr('repoDetail.headSkippedCountFilesDetail', { count: response.skipped.length, head, detail });
 }

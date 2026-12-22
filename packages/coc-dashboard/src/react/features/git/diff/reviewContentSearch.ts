@@ -1,4 +1,5 @@
 import type { ContentSearchModes } from '../../repo-detail/explorer/types';
+import { tr } from '../../../../i18n';
 
 export type ReviewSearchSide = 'old' | 'new';
 export type ReviewSearchSideFilter = 'both' | ReviewSearchSide;
@@ -38,7 +39,7 @@ export function compileReviewContentQuery(query: string, modes: ContentSearchMod
         if (modes.wholeWord) source = `(?<!${WORD})(?:${source})(?!${WORD})`;
         pattern = new RegExp(source, modes.caseSensitive ? 'gu' : 'giu');
     } catch (error) {
-        return { error: error instanceof Error ? error.message : 'Invalid regular expression', search: null };
+        return { error: error instanceof Error ? error.message : tr('git.invalidRegularExpression'), search: null };
     }
 
     return {

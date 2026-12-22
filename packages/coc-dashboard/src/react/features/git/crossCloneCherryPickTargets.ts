@@ -5,11 +5,12 @@ import {
     resolveRepoIdentity,
 } from '@plusplusoneplusplus/coc-shared/git/repo-identity';
 import { normalizeRemoteUrl, remoteUrlLabel } from '../../repos/repoGrouping';
+import { tr } from '../../../i18n';
 
 export type CrossCloneRemoteStatus = 'same-remote' | 'unknown';
 
 export const LOCAL_COC_SERVER_ID = 'local';
-export const LOCAL_COC_SERVER_LABEL = 'Current CoC';
+export const LOCAL_COC_SERVER_LABEL = tr('git.currentCoC');
 
 /** Identity of the workspace the commits are being cherry-picked *from*. */
 export interface CrossCloneCherryPickSource {
@@ -119,7 +120,7 @@ export function buildCrossCloneCherryPickTargetGroupsFromSources(
 
             const normalizedRemoteUrl = targetIdentity.normalizedOrigin;
             const remoteStatus = getRemoteStatus(normalizedSourceRemoteUrl, normalizedRemoteUrl);
-            const remoteLabel = normalizedRemoteUrl ? remoteUrlLabel(normalizedRemoteUrl) : 'No remote detected';
+            const remoteLabel = normalizedRemoteUrl ? remoteUrlLabel(normalizedRemoteUrl) : tr('git.noRemoteDetected');
             const target: CrossCloneCherryPickTarget = {
                 key: getCrossCloneCherryPickTargetKey(workspaceSource.server.id, workspace.id),
                 server: workspaceSource.server,
@@ -129,7 +130,7 @@ export function buildCrossCloneCherryPickTargetGroupsFromSources(
                 remoteStatus,
                 remoteLabel,
                 recommended: remoteStatus === 'same-remote',
-                disabledReason: gitInfo && gitInfo.isGitRepo === false ? 'Not a Git repository' : undefined,
+                disabledReason: gitInfo && gitInfo.isGitRepo === false ? tr('git.notAGitRepository') : undefined,
             };
             // Group on the lowercased origin so clones that differ only by case land together.
             const groupKey = normalizedRemoteUrl?.toLowerCase() ?? `${workspaceSource.server.id}:workspace:${workspace.id}`;

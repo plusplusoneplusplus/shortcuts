@@ -12,6 +12,7 @@ import { useMinimizedDialog } from '../contexts/MinimizedDialogsContext';
 import { TaskDefs } from '@plusplusoneplusplus/coc-shared/coc';
 import { useOnboardingPreferences } from '../hooks/useOnboardingPreferences';
 import { enqueueTask, readQueue } from '../queue/queueRpc';
+import { tr } from '../../i18n';
 
 export function RunScriptDialog() {
     const { state: queueState, dispatch: queueDispatch } = useQueue();
@@ -72,7 +73,7 @@ export function RunScriptDialog() {
         return {
             id: TaskDefs.runScript.kind,
             icon: '🛠️',
-            label: 'Prompt & Script',
+            label: tr('tasks.promptScript'),
             preview: pillPreview,
             onRestore: handleRestore,
             onClose: handleClose,
@@ -163,24 +164,24 @@ export function RunScriptDialog() {
                     className={`text-xs pb-1 px-2 ${activeTab === 'form' ? 'border-b-2 border-[#5b4bdb] font-medium' : 'text-[#848484]'}`}
                     onClick={() => setActiveTab('form')}
                 >
-                    Prompt / Script
+                    {tr('tasks.promptScript2')}
                 </button>
                 <button
                     className={`text-xs pb-1 px-2 ${activeTab === 'templates' ? 'border-b-2 border-[#5b4bdb] font-medium' : 'text-[#848484]'}`}
                     onClick={() => setActiveTab('templates')}
                 >
-                    Templates ({templates.length})
+                    {tr('tasks.templatesCount', { count: templates.length })}
                 </button>
             </div>
 
             {activeTab === 'form' && (
                 <div className="flex flex-col gap-3">
                     <label className="text-xs">
-                        <span className="font-medium">Script / Command</span>
+                        <span className="font-medium">{tr('tasks.scriptCommand')}</span>
                         <input
                             type="text"
                             className="mt-1 w-full rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] px-2 py-1 text-xs"
-                            placeholder="./scripts/lint.sh or npm test"
+                            placeholder={tr('tasks.scriptsLintShOrNpmTest')}
                             value={script}
                             onChange={e => setScript(e.target.value)}
                             data-testid="script-input"
@@ -189,7 +190,7 @@ export function RunScriptDialog() {
                     </label>
 
                     <label className="text-xs">
-                        <span className="font-medium">Args (optional)</span>
+                        <span className="font-medium">{tr('tasks.argsOptional')}</span>
                         <input
                             type="text"
                             className="mt-1 w-full rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] px-2 py-1 text-xs"
@@ -201,11 +202,11 @@ export function RunScriptDialog() {
                     </label>
 
                     <label className="text-xs">
-                        <span className="font-medium">Working Directory (optional)</span>
+                        <span className="font-medium">{tr('tasks.workingDirectoryOptional')}</span>
                         <input
                             type="text"
                             className="mt-1 w-full rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] px-2 py-1 text-xs"
-                            placeholder="Defaults to repo root"
+                            placeholder={tr('tasks.defaultsToRepoRoot')}
                             value={workingDir}
                             onChange={e => setWorkingDir(e.target.value)}
                             data-testid="working-dir-input"
@@ -213,17 +214,17 @@ export function RunScriptDialog() {
                     </label>
 
                     <label className="text-xs">
-                        <span className="font-medium">Model</span>
+                        <span className="font-medium">{tr('common.model')}</span>
                         <select
                             className="mt-1 w-full rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] px-2 py-1 text-xs"
                             value={model}
                             onChange={e => setModel(e.target.value)}
                             data-testid="model-select"
                         >
-                            <option value="">Default</option>
+                            <option value="">{tr('common.default')}</option>
                             {models.map(m => <option key={m} value={m}>{m}</option>)}
                         </select>
-                        <span className="mt-1 block text-[#848484]">Not used for script execution. Saved with templates for future use.</span>
+                        <span className="mt-1 block text-[#848484]">{tr('tasks.notUsedForScriptExecutionSaved')}</span>
                     </label>
 
                     {/* Pause on Failure toggle */}
@@ -234,7 +235,7 @@ export function RunScriptDialog() {
                             onChange={e => setPauseOnFailure(e.target.checked)}
                             data-testid="pause-on-failure-toggle"
                         />
-                        <span>⚠ Pause queue on failure</span>
+                        <span>{tr('tasks.pauseQueueOnFailure')}</span>
                     </label>
 
                     {/* Save as template */}
@@ -243,19 +244,19 @@ export function RunScriptDialog() {
                             <input
                                 type="text"
                                 className="flex-1 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] px-2 py-1 text-xs"
-                                placeholder="Template name"
+                                placeholder={tr('tasks.templateName')}
                                 value={saveName}
                                 onChange={e => setSaveName(e.target.value)}
                                 onKeyDown={e => { if (e.key === 'Enter') handleSaveTemplate(); }}
                                 data-testid="template-name-input"
                                 autoFocus
                             />
-                            <Button variant="ghost" size="sm" onClick={handleSaveTemplate}>Save</Button>
-                            <Button variant="ghost" size="sm" onClick={() => setShowSaveInput(false)}>Cancel</Button>
+                            <Button variant="ghost" size="sm" onClick={handleSaveTemplate}>{tr('common.save')}</Button>
+                            <Button variant="ghost" size="sm" onClick={() => setShowSaveInput(false)}>{tr('common.cancel')}</Button>
                         </div>
                     ) : (
                         <Button variant="ghost" size="sm" onClick={() => setShowSaveInput(true)} data-testid="save-template-btn">
-                            💾 Save as template…
+                            {tr('tasks.saveAsTemplate')}
                         </Button>
                     )}
                 </div>
@@ -263,9 +264,9 @@ export function RunScriptDialog() {
 
             {activeTab === 'templates' && (
                 <div className="flex flex-col gap-1 max-h-[40vh] overflow-y-auto">
-                    {!templatesLoaded && <div className="text-xs text-[#848484] p-2">Loading...</div>}
+                    {!templatesLoaded && <div className="text-xs text-[#848484] p-2">{tr('common.loadingDots')}</div>}
                     {templatesLoaded && templates.length === 0 && (
-                        <div className="text-xs text-[#848484] p-2">No saved templates.</div>
+                        <div className="text-xs text-[#848484] p-2">{tr('tasks.noSavedTemplates')}</div>
                     )}
                     {templates.map(t => (
                         <div
@@ -280,7 +281,7 @@ export function RunScriptDialog() {
                             <button
                                 className="text-[#848484] hover:text-[#f14c4c]"
                                 onClick={() => deleteTemplate(t.id)}
-                                title="Delete template"
+                                title={tr('tasks.deleteTemplate')}
                             >
                                 ✕
                             </button>
@@ -293,16 +294,16 @@ export function RunScriptDialog() {
 
     const footer = (
         <>
-            <Button variant="ghost" size="sm" onClick={close}>Cancel</Button>
+            <Button variant="ghost" size="sm" onClick={close}>{tr('common.cancel')}</Button>
             <Button
                 variant="primary"
                 size="sm"
                 disabled={!script.trim() || submitting}
                 onClick={handleSubmit}
                 data-testid="enqueue-script-btn"
-                title="Ctrl+Enter"
+                title={tr('tasks.ctrlEnter')}
             >
-                {submitting ? 'Enqueuing…' : '▶ Enqueue'}
+                {submitting ? tr('tasks.enqueuing') : tr('tasks.enqueue2')}
             </Button>
         </>
     );
@@ -313,7 +314,7 @@ export function RunScriptDialog() {
                 open={true}
                 onClose={close}
                 onMinimize={handleMinimize}
-                title="🛠️ Prompt & Script"
+                title={tr('tasks.promptScript3')}
                 footer={footer}
                 resizable
                 minWidth={520}
@@ -326,7 +327,7 @@ export function RunScriptDialog() {
     }
 
     return (
-        <Dialog open={true} onClose={close} onMinimize={handleMinimize} title="🛠️ Prompt & Script" footer={footer} hidden={minimized}>
+        <Dialog open={true} onClose={close} onMinimize={handleMinimize} title={tr('tasks.promptScript3')} footer={footer} hidden={minimized}>
             {dialogContent}
         </Dialog>
     );

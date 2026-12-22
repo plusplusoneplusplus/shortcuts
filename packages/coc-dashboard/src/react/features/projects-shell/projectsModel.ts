@@ -6,6 +6,7 @@ import { getRemoteCloneKey, getWorkspaceSelectionId } from '../../repos/cloneIde
 import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { decodeSegment, encodeSegment, hashSegments } from '../../layout/routePath';
 import { parseProcessLink } from '../../shared/dashboard-discovery/process-link';
+import { tr } from '../../../i18n';
 
 export type ProjectKind = 'repo' | 'group';
 
@@ -90,7 +91,7 @@ function toProject(ws: any): ShellProject | null {
         ...(group && typeof ws.projectSortOrder === 'number' ? { sortOrder: ws.projectSortOrder } : {}),
         ...(remote ? {
             baseUrl: typeof ws.baseUrl === 'string' ? ws.baseUrl : undefined,
-            serverLabel: String(remoteInfo?.serverLabel ?? remoteInfo?.serverId ?? 'Remote'),
+            serverLabel: String(remoteInfo?.serverLabel ?? remoteInfo?.serverId ?? tr('projects.remote')),
             ...(remoteInfo?.serverId ? { serverId: remoteInfo.serverId } : {}),
             ...(remoteInfo?.connection ? { connection: remoteInfo.connection as RemoteServerRuntimeStatus } : {}),
             offline: remoteInfo?.connection === 'offline' || remoteInfo?.connection === 'failed',
@@ -127,7 +128,7 @@ export function buildProjectSections(
         failureByLabel.set(failure.serverLabel, failure);
         if (!remote.has(failure.serverLabel)) {remote.set(failure.serverLabel, []);}
     }
-    const sections: ProjectSection[] = [{ label: 'Local', remote: false, projects: local.sort(compareProjects) }];
+    const sections: ProjectSection[] = [{ label: tr('projects.local'), remote: false, projects: local.sort(compareProjects) }];
     for (const label of [...remote.keys()].sort((a, b) => a.localeCompare(b))) {
         const projects = remote.get(label)!.sort(compareProjects);
         const first = projects[0];
@@ -188,14 +189,14 @@ export function findProject(sections: readonly ProjectSection[], selectionId: st
 export type ThreadState = 'needs-you' | 'working' | 'residual' | 'queued' | 'done' | 'failed' | 'cancelled' | 'limited';
 
 export const THREAD_STATE_LABELS: Record<ThreadState, string> = {
-    'needs-you': 'Needs you',
-    working: 'Working',
-    queued: 'Queued',
-    residual: 'Still running',
-    done: 'Done',
-    failed: 'Failed',
-    cancelled: 'Stopped',
-    limited: 'Waiting',
+    'needs-you': tr('projects.needsYou'),
+    working: tr('projects.working'),
+    queued: tr('projects.queued2'),
+    residual: tr('projects.stillRunning'),
+    done: tr('common.done'),
+    failed: tr('projects.failed'),
+    cancelled: tr('projects.stopped'),
+    limited: tr('projects.waiting'),
 };
 
 /** Minimal fields read from a `processes.summaries` entry. */
@@ -239,15 +240,15 @@ export interface ThreadResolution {
 export type ThreadStage = 'review' | 'waiting' | 'failed' | 'working' | 'residual' | 'idle' | 'stopped' | 'resolved' | 'limited';
 
 export const THREAD_STAGE_LABELS: Record<ThreadStage, string> = {
-    review: 'Ready for review',
-    waiting: 'Waiting on you',
-    failed: 'Failed',
-    working: 'Working',
-    residual: 'Finished · still running',
-    idle: 'Idle',
-    stopped: 'Stopped',
-    resolved: 'Resolved',
-    limited: 'Waiting',
+    review: tr('projects.readyForReview'),
+    waiting: tr('projects.waitingOnYou'),
+    failed: tr('projects.failed'),
+    working: tr('projects.working'),
+    residual: tr('projects.finishedStillRunning'),
+    idle: tr('projects.idle'),
+    stopped: tr('projects.stopped'),
+    resolved: tr('projects.resolved'),
+    limited: tr('projects.waiting'),
 };
 
 export interface StageInput {
@@ -331,11 +332,11 @@ export function usageLimitWaiting(retryAt: string | undefined): boolean {
 
 /** Retry time, with the day for limits that do not end today. */
 export function usageLimitRetryLine(retryAt: string, now = Date.now()): string {
-    return `Retries at ${formatUsageLimitRetryTime(Date.parse(retryAt), now)}`;
+    return tr('projects.retriesAtRetryAt', { retryAt: formatUsageLimitRetryTime(Date.parse(retryAt), now) });
 }
 
 export function chatTitle(summary: ProcessSummaryLike): string {
-    return chatDisplayTitle(summary) || 'Untitled chat';
+    return chatDisplayTitle(summary) || tr('projects.untitledChat');
 }
 
 export interface ShellThread {

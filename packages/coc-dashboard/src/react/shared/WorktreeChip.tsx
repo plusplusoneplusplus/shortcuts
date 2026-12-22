@@ -9,6 +9,8 @@
  */
 import { useState } from 'react';
 import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
+import { tr } from '../../i18n';
+import { Tr } from '../../i18n/Tr';
 
 export interface WorktreeChipProps {
     worktree: WorktreeMetadata;
@@ -65,9 +67,7 @@ export function WorktreeChip({
         if (cleanupDisabled) return;
         // Confirm before removing the checkout — the branch is preserved.
         const ok = window.confirm(
-            `Remove the worktree checkout for branch "${worktree.branch}"?\n\n` +
-                'This runs "git worktree remove" on the checkout only — the branch and ' +
-                'its commits are kept, and nothing is force-removed or discarded.',
+            tr('shared.removeTheWorktreeCheckoutForBranch', { branch: worktree.branch }),
         );
         if (ok) onCleanup?.();
     }
@@ -77,27 +77,26 @@ export function WorktreeChip({
         <div
             data-testid={testId}
             className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md border border-[#d0d7de] bg-[#f6f8fa] px-2 py-1 text-[11px] text-[#57606a] dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#999]"
-            title={`Isolated Git worktree at ${worktree.path}`}
+            title={tr('shared.isolatedGitWorktreeAtPath', { path: worktree.path })}
         >
             <span className="inline-flex items-center gap-1 font-medium text-[#1f2328] dark:text-[#cccccc]">
                 <span aria-hidden="true">🌳</span>
-                <span>Worktree</span>
+                <span>{tr('shared.worktree')}</span>
             </span>
             <span className="font-mono text-[#5b4bdb] dark:text-[#8577f5]" data-testid={`${testId}-branch`}>
                 {worktree.branch}
             </span>
-            <span data-testid={`${testId}-base`}>
-                base <span className="font-mono">{base}</span>
+            <span data-testid={`${testId}-base`}><Tr k="shared.baseBase" vars={{ base }} tags={{ span: <span className="font-mono" /> }} />
             </span>
             <span
                 data-testid={`${testId}-status`}
                 className={cleaned ? 'text-[#848484]' : 'text-[#1a7f37] dark:text-[#3fb950]'}
             >
-                {cleaned ? 'cleaned' : 'active'}
+                {cleaned ? tr('shared.cleaned') : tr('shared.active')}
             </span>
             {worktree.sourceDirty && (
                 <span className="text-amber-600 dark:text-amber-400" data-testid={`${testId}-dirty`}>
-                    source had uncommitted changes
+                    {tr('shared.sourceHadUncommittedChanges')}
                 </span>
             )}
             <button
@@ -105,9 +104,9 @@ export function WorktreeChip({
                 onClick={copyPath}
                 data-testid={`${testId}-copy-path`}
                 className="max-w-[16rem] truncate font-mono text-[#57606a] hover:text-[#5b4bdb] hover:underline dark:text-[#999] dark:hover:text-[#8577f5]"
-                title="Copy worktree path"
+                title={tr('shared.copyWorktreePath')}
             >
-                {copied ? 'Copied!' : worktree.path}
+                {copied ? tr('common.copiedExclaim') : worktree.path}
             </button>
             {showCleanup && (
                 <button
@@ -115,10 +114,10 @@ export function WorktreeChip({
                     onClick={handleCleanup}
                     disabled={cleanupDisabled}
                     data-testid={`${testId}-cleanup`}
-                    title={cleanupDisabled ? (cleanupDisabledReason || 'Cleanup unavailable') : 'Remove the worktree checkout (keeps the branch)'}
+                    title={cleanupDisabled ? (cleanupDisabledReason || tr('shared.cleanupUnavailable')) : tr('shared.removeTheWorktreeCheckoutKeepsThe')}
                     className="rounded border border-[#d0d7de] px-1.5 py-px text-[#57606a] hover:border-[#cf222e] hover:text-[#cf222e] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-[#d0d7de] disabled:hover:text-[#57606a] dark:border-[#3c3c3c] dark:text-[#999] dark:hover:border-[#f85149] dark:hover:text-[#f85149]"
                 >
-                    {cleaningUp ? 'Cleaning…' : 'Clean up'}
+                    {cleaningUp ? tr('shared.cleaning') : tr('shared.cleanUp')}
                 </button>
             )}
         </div>

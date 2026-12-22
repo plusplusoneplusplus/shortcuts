@@ -1,4 +1,5 @@
 import { formatTimestamp } from './pr-utils';
+import { tr } from '../../../i18n';
 
 export interface PrCommitRow {
     sha: string;
@@ -28,10 +29,10 @@ export function PrCommitTable({ rows, loading = false, error = null }: PrCommitT
         >
             <header className="flex min-h-[30px] items-center justify-between gap-1.5 border-b border-gray-200 bg-gray-50 px-2 py-1 dark:border-gray-700 dark:bg-gray-800/60">
                 <h2 className="m-0 text-[13px] font-semibold leading-tight text-gray-900 dark:text-gray-100">
-                    Commits
+                    {tr('pullRequests.commits')}
                 </h2>
                 <span className="text-[11px] text-gray-500 dark:text-gray-400">
-                    {loading ? 'Loading...' : `${rows.length} total`}
+                    {loading ? tr('common.loadingDots') : tr('pullRequests.countTotal', { count: rows.length })}
                 </span>
             </header>
             {error && (
@@ -39,7 +40,7 @@ export function PrCommitTable({ rows, loading = false, error = null }: PrCommitT
                     className="border-b border-red-200 bg-red-50 px-2 py-1.5 text-[11px] text-red-700 dark:border-red-700 dark:bg-red-900/30 dark:text-red-200"
                     data-testid="pr-commits-error"
                 >
-                    Failed to load commits: {error}
+                    {tr('pullRequests.failedToLoadCommitsError', { error })}
                 </div>
             )}
             <div className="overflow-x-auto">
@@ -47,16 +48,16 @@ export function PrCommitTable({ rows, loading = false, error = null }: PrCommitT
                     <thead>
                         <tr className="bg-gray-50 dark:bg-gray-800/60">
                             <th className="border-b border-gray-200 px-[7px] py-[5px] text-left text-[11px] font-semibold uppercase tracking-normal text-gray-500 dark:border-gray-700 dark:text-gray-400">
-                                Commit
+                                {tr('pullRequests.commit')}
                             </th>
                             <th className="border-b border-gray-200 px-[7px] py-[5px] text-left text-[11px] font-semibold uppercase tracking-normal text-gray-500 dark:border-gray-700 dark:text-gray-400">
-                                Author
+                                {tr('pullRequests.author')}
                             </th>
                             <th className="border-b border-gray-200 px-[7px] py-[5px] text-left text-[11px] font-semibold uppercase tracking-normal text-gray-500 dark:border-gray-700 dark:text-gray-400">
-                                Date
+                                {tr('pullRequests.date')}
                             </th>
                             <th className="border-b border-gray-200 px-[7px] py-[5px] text-left text-[11px] font-semibold uppercase tracking-normal text-gray-500 dark:border-gray-700 dark:text-gray-400">
-                                Hash
+                                {tr('pullRequests.hash')}
                             </th>
                         </tr>
                     </thead>
@@ -68,7 +69,7 @@ export function PrCommitTable({ rows, loading = false, error = null }: PrCommitT
                                     className="px-[7px] py-4 text-center text-[12px] text-gray-500 dark:text-gray-400"
                                     data-testid="pr-commits-empty"
                                 >
-                                    No commits found
+                                    {tr('pullRequests.noCommitsFound')}
                                 </td>
                             </tr>
                         )}
@@ -97,7 +98,7 @@ export function PrCommitTable({ rows, loading = false, error = null }: PrCommitT
                                         )}
                                     </td>
                                     <td className="px-[7px] py-[5px] align-top text-[11px] text-gray-600 dark:text-gray-300">
-                                        {row.author?.displayName || row.author?.email || 'Unknown'}
+                                        {row.author?.displayName || row.author?.email || tr('common.unknown')}
                                     </td>
                                     <td className="px-[7px] py-[5px] align-top text-[11px] text-gray-500 dark:text-gray-400">
                                         {formatCommitDate(row.committedAt ?? row.authoredAt)}

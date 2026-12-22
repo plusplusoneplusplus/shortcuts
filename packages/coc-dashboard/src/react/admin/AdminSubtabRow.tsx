@@ -6,6 +6,7 @@
  * sideways and there is no bar to drag.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { tr } from '../../i18n';
 
 export interface AdminSubtabRowProps {
     ariaLabel: string;
@@ -86,8 +87,8 @@ export function AdminSubtabRow({ ariaLabel, testId, activeKey, children }: Admin
                 <button
                     type="button"
                     className="ar-subtab-scroll ar-subtab-scroll--left"
-                    aria-label="Scroll tabs left"
-                    title="Scroll tabs left"
+                    aria-label={tr('admin.scrollTabsLeft')}
+                    title={tr('admin.scrollTabsLeft')}
                     tabIndex={-1}
                     onClick={() => scrollByPage(-1)}
                     data-testid={testId ? `${testId}-scroll-left` : undefined}
@@ -108,8 +109,8 @@ export function AdminSubtabRow({ ariaLabel, testId, activeKey, children }: Admin
                 <button
                     type="button"
                     className="ar-subtab-scroll ar-subtab-scroll--right"
-                    aria-label="Scroll tabs right"
-                    title="Scroll tabs right"
+                    aria-label={tr('admin.scrollTabsRight')}
+                    title={tr('admin.scrollTabsRight')}
                     tabIndex={-1}
                     onClick={() => scrollByPage(1)}
                     data-testid={testId ? `${testId}-scroll-right` : undefined}

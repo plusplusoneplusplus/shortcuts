@@ -14,6 +14,7 @@
 
 import { useSyncExternalStore } from 'react';
 import type { RemoteServerKind, RemoteServerRuntimeStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import { tr } from '../../../i18n';
 
 export type RemoteConnectionDot = 'connected' | 'connecting' | 'reconnecting' | 'offline';
 
@@ -57,10 +58,10 @@ export function deriveConnectionDot(
 
 export function connectionDotLabel(dot: RemoteConnectionDot): string {
     switch (dot) {
-        case 'connected': return 'Connected';
-        case 'connecting': return 'Connecting…';
-        case 'reconnecting': return 'Reconnecting…';
-        case 'offline': return 'Offline';
+        case 'connected': return tr('common.connected');
+        case 'connecting': return tr('layout.connecting');
+        case 'reconnecting': return tr('layout.reconnecting');
+        case 'offline': return tr('layout.offline2');
     }
 }
 

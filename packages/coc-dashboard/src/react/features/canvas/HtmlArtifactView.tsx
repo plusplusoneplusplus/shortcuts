@@ -7,6 +7,7 @@
 
 import { useState } from 'react';
 import { MarkdownView } from '../../shared/MarkdownView';
+import { tr } from '../../../i18n';
 
 /** The server's ACTIVE_ARTIFACT_CSP, minus `sandbox` (the iframe attribute does that). */
 export const HTML_ARTIFACT_CSP = [
@@ -56,10 +57,10 @@ export function HtmlArtifactView({ source, sourceHtml, title }: HtmlArtifactView
     return (
         <div className="flex h-full min-h-[200px] flex-col" data-testid="html-artifact-view">
             <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#e0e0e0] px-3 py-1.5 dark:border-[#474749]">
-                <span className="text-[10px] text-[#848484]">Sandboxed: scripts run without network or CoC access</span>
+                <span className="text-[10px] text-[#848484]">{tr('canvas.sandboxedScriptsRunWithoutNetworkOr')}</span>
                 <div className="flex overflow-hidden rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c]">
-                    {tab('source', 'Source')}
-                    {tab('rendered', 'Rendered')}
+                    {tab('source', tr('canvas.source'))}
+                    {tab('rendered', tr('canvas.rendered'))}
                 </div>
             </div>
             {surface === 'rendered' ? (

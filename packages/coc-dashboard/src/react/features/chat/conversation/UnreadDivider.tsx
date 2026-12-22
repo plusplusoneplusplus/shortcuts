@@ -8,6 +8,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { WavyDivider } from './DateDivider';
+import { tr } from '../../../../i18n';
 
 const STORAGE_PREFIX = 'coc-chat-last-read:';
 
@@ -91,5 +92,5 @@ export function useUnreadDivider(
 }
 
 export function UnreadDivider() {
-    return <WavyDivider label="New" tone="new" testId="unread-divider" />;
+    return <WavyDivider label={tr('chat.new2')} tone="new" testId="unread-divider" />;
 }

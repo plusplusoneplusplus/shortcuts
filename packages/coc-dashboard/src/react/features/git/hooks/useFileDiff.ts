@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { loadSourceFileDiff, peekDiffCache } from '../diff/diffSource';
 import type { DiffFetchResult, DiffSource } from '../diff/diffSource';
+import { tr } from '../../../../i18n';
 
 export interface FileDiffState {
     diff: string | null;
@@ -87,7 +88,7 @@ export function useFileDiff(
             })
             .catch((err: Error) => {
                 if (generationRef.current !== generation || controller.signal.aborted) return;
-                setError(err.message || 'Failed to load diff');
+                setError(err.message || tr('git.failedToLoadDiff'));
             })
             .finally(() => {
                 if (generationRef.current !== generation || controller.signal.aborted) return;

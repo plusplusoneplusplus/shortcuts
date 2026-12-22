@@ -10,6 +10,10 @@ const NON_BLOCKING_REQUEST_IO_FILES = [
     'packages/coc/src/server/git/github-remote.ts',
 ];
 
+// The dashboard shows its text through src/i18n/locales.
+const DASHBOARD_FILES = ['packages/coc-dashboard/src/**/*.{ts,tsx}'];
+const UI_TEXT_MESSAGE = "Text people read belongs in src/i18n/locales/<language>/<area>.json. Use tr('area.key') or <Tr>.";
+
 export default [
     {
         ignores: ['**/out/**', '**/dist/**', '**/*.d.ts'],
@@ -52,6 +56,19 @@ export default [
                         'CallExpression[callee.name=/^(readFile|writeFile|appendFile|exists|stat|lstat|readdir|mkdir|rm|rmdir|unlink|readlink|realpath|copyFile|access|open|truncate|chmod|chown|rename|symlink|link)Sync$/]',
                     message:
                         'Synchronous fs is banned in this converted RPC request-path file (non-blocking-request-io guard). Use fs.promises.* instead.',
+                },
+            ],
+        },
+    },
+    {
+        files: DASHBOARD_FILES,
+        rules: {
+            'no-restricted-syntax': [
+                'error',
+                { selector: 'JSXText[value=/[A-Za-z]{2}/]', message: UI_TEXT_MESSAGE },
+                {
+                    selector: 'JSXAttribute[name.name=/^(title|placeholder|aria-label|alt|label|hint|description|name)$/] > Literal[value=/[A-Z][a-z]/]',
+                    message: UI_TEXT_MESSAGE,
                 },
             ],
         },

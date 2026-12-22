@@ -1,19 +1,20 @@
 import React, { useState } from 'react';
 import { useTurnPerformanceStats } from './hooks/useTurnPerformanceStats';
 import type { TurnPerformanceGroup, TurnPerformanceGroupBy } from '@plusplusoneplusplus/coc-shared/coc';
+import { tr } from '../../../i18n';
 
 const DAY_OPTIONS = [
-    { label: 'Last 7 days', value: 7 },
-    { label: 'Last 30 days', value: 30 },
-    { label: 'Last 90 days', value: 90 },
-    { label: 'All time', value: undefined },
+    { label: tr('models.last7Days'), value: 7 },
+    { label: tr('models.last30Days'), value: 30 },
+    { label: tr('models.last90Days'), value: 90 },
+    { label: tr('models.allTime'), value: undefined },
 ] as const;
 
 const DIMENSION_OPTIONS: Array<{ label: string; value: TurnPerformanceGroupBy }> = [
-    { label: 'By provider', value: 'provider' },
-    { label: 'By model', value: 'model' },
-    { label: 'By workspace', value: 'workspace' },
-    { label: 'By kind', value: 'kind' },
+    { label: tr('models.byProvider'), value: 'provider' },
+    { label: tr('models.byModel'), value: 'model' },
+    { label: tr('models.byWorkspace'), value: 'workspace' },
+    { label: tr('models.byKind'), value: 'kind' },
 ];
 
 function fmtMs(v: number | null | undefined): string {
@@ -35,9 +36,9 @@ function groupLabel(group: TurnPerformanceGroup): string {
 function excludedSummary(excluded: { nonCompleted: number; noFirstToken: number; noTokenUsage: number } | undefined): string | null {
     if (!excluded) return null;
     const parts = [
-        excluded.nonCompleted > 0 ? `${excluded.nonCompleted} not completed` : null,
-        excluded.noFirstToken > 0 ? `${excluded.noFirstToken} without first token` : null,
-        excluded.noTokenUsage > 0 ? `${excluded.noTokenUsage} without token usage` : null,
+        excluded.nonCompleted > 0 ? tr('models.nonCompletedNotCompleted', { nonCompleted: excluded.nonCompleted }) : null,
+        excluded.noFirstToken > 0 ? tr('models.noFirstTokenWithoutFirstToken', { noFirstToken: excluded.noFirstToken }) : null,
+        excluded.noTokenUsage > 0 ? tr('models.noTokenUsageWithoutTokenUsage', { noTokenUsage: excluded.noTokenUsage }) : null,
     ].filter((p): p is string => p !== null);
     if (parts.length === 0) return null;
     return `Excluded: ${parts.join(', ')}`;
@@ -63,11 +64,11 @@ export function TurnPerformanceView() {
             {/* Controls bar */}
             <div className="flex items-center gap-3 px-4 py-2 border-b border-[var(--vscode-panel-border)] flex-wrap">
                 <span className="text-xs font-semibold uppercase text-[var(--vscode-descriptionForeground)]">
-                    Performance
+                    {tr('models.performance')}
                 </span>
 
                 <select
-                    aria-label="Performance dimension"
+                    aria-label={tr('models.performanceDimension')}
                     value={groupBy}
                     onChange={e => setGroupBy(e.target.value as TurnPerformanceGroupBy)}
                     className="text-xs bg-[var(--vscode-dropdown-background)] text-[var(--vscode-dropdown-foreground)] border border-[var(--vscode-dropdown-border)] rounded px-2 py-1 cursor-pointer"
@@ -80,7 +81,7 @@ export function TurnPerformanceView() {
                 </select>
 
                 <select
-                    aria-label="Performance day range"
+                    aria-label={tr('models.performanceDayRange')}
                     value={days ?? ''}
                     onChange={e => setDays(e.target.value === '' ? undefined : Number(e.target.value))}
                     className="text-xs bg-[var(--vscode-dropdown-background)] text-[var(--vscode-dropdown-foreground)] border border-[var(--vscode-dropdown-border)] rounded px-2 py-1 cursor-pointer"
@@ -98,7 +99,7 @@ export function TurnPerformanceView() {
                         checked={firstTurnOnly}
                         onChange={e => setFirstTurnOnly(e.target.checked)}
                     />
-                    First turn only
+                    {tr('models.firstTurnOnly')}
                 </label>
 
                 <button
@@ -106,20 +107,19 @@ export function TurnPerformanceView() {
                     disabled={loading}
                     className="text-xs px-2 py-1 rounded border border-[var(--vscode-button-border)] bg-[var(--vscode-button-secondaryBackground)] text-[var(--vscode-button-secondaryForeground)] hover:bg-[var(--vscode-button-secondaryHoverBackground)] disabled:opacity-50"
                 >
-                    ↻ Refresh performance
+                    {tr('models.refreshPerformance')}
                 </button>
 
                 {data && (
                     <span className="text-xs text-[var(--vscode-descriptionForeground)] ml-auto">
-                        {data.totalEvents} turns
-                        {excludedSummary(data.excludedEvents) ? ` · ${excludedSummary(data.excludedEvents)}` : ''}
+                        {tr('models.totalEventsTurnsValue', { totalEvents: data.totalEvents, value: excludedSummary(data.excludedEvents) ? ` · ${excludedSummary(data.excludedEvents)}` : '' })}
                     </span>
                 )}
             </div>
 
             {loading && (
                 <div className="flex items-center justify-center py-8 text-[var(--vscode-descriptionForeground)] text-sm">
-                    Loading performance…
+                    {tr('models.loadingPerformance')}
                 </div>
             )}
 
@@ -127,14 +127,14 @@ export function TurnPerformanceView() {
                 <div className="flex flex-col items-center justify-center gap-3 py-8">
                     <p className="text-[var(--vscode-errorForeground)] text-sm">{error}</p>
                     <button onClick={reload} className="text-xs underline text-[var(--vscode-textLink-foreground)]">
-                        Retry
+                        {tr('common.retry')}
                     </button>
                 </div>
             )}
 
             {!loading && !error && groups && groups.length === 0 && (
                 <p className="p-6 text-sm text-[var(--vscode-descriptionForeground)]">
-                    No turn metrics recorded yet — metrics start accruing after the next turn.
+                    {tr('models.noTurnMetricsRecordedYetMetrics')}
                 </p>
             )}
 
@@ -142,14 +142,14 @@ export function TurnPerformanceView() {
                 <table className="w-full text-xs border-collapse">
                     <thead>
                         <tr>
-                            <th className={thClass}>Group</th>
-                            <th className={thClass}>Turns</th>
-                            <th className={thClass}>TTFT p50</th>
-                            <th className={thClass}>TTFT p90</th>
-                            <th className={thClass}>TTFT p99</th>
-                            <th className={thClass}>TPS p50</th>
-                            <th className={thClass}>TPS p90</th>
-                            <th className={thClass}>TPS p99</th>
+                            <th className={thClass}>{tr('models.group')}</th>
+                            <th className={thClass}>{tr('models.turns')}</th>
+                            <th className={thClass}>{tr('models.ttftP50')}</th>
+                            <th className={thClass}>{tr('models.ttftP90')}</th>
+                            <th className={thClass}>{tr('models.ttftP99')}</th>
+                            <th className={thClass}>{tr('models.tpsP50')}</th>
+                            <th className={thClass}>{tr('models.tpsP90')}</th>
+                            <th className={thClass}>{tr('models.tpsP99')}</th>
                         </tr>
                     </thead>
                     <tbody>

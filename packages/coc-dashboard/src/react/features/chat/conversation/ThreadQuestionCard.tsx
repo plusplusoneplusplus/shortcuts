@@ -12,6 +12,7 @@ import { AskUserInline } from '../AskUserInline';
 import { hydrateAskUserBatch } from '../hooks/hydrateAskUserBatch';
 import type { AskUserBatch, AskUserQuestion } from '../hooks/useChatSSE';
 import { useRelayThreadHost, type RelayThreadQuestions, type RelayThreadRef } from './relayThreadContext';
+import { tr } from '../../../../i18n';
 
 /** The card for one waiting thread; nothing outside a view that lists the thread. */
 export function ThreadQuestionCard({ thread, batchId }: { thread: RelayThreadRef; batchId?: string }) {
@@ -56,7 +57,7 @@ function ThreadQuestions({ source, batchId }: { source: RelayThreadQuestions; ba
         );
     }
     if (state.kind === 'answered') {
-        return <div className="mt-0.5 text-[12.5px] text-[#8a8a8a] dark:text-[#7d7d7d]" data-testid="thread-question-answered">{state.dismissed ? 'Dismissed' : 'Answered'}</div>;
+        return <div className="mt-0.5 text-[12.5px] text-[#8a8a8a] dark:text-[#7d7d7d]" data-testid="thread-question-answered">{state.dismissed ? tr('chat.dismissed') : tr('chat.answered')}</div>;
     }
     return null;
 }

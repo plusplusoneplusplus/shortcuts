@@ -3,6 +3,7 @@ import type { ChatAttachment, AttachmentPayload } from '../../../types/attachmen
 import { MAX_FILE_SIZE, MAX_ATTACHMENTS, MAX_FILE_SIZE_LABEL, getAttachmentCategory } from '../../../types/attachments';
 import { canCompressChatImageForLlm, compressChatImageForLlm } from '../utils/chatImageCompression';
 import { buildScreenshotAttachment } from '../utils/screenshotAttachment';
+import { tr } from '../../../../i18n';
 
 export interface UseFileAttachmentsResult {
     /** Current list of attachments */
@@ -53,18 +54,18 @@ export function useFileAttachments(maxAttachments: number = MAX_ATTACHMENTS): Us
 
         const remaining = maxAttachments - countRef.current;
         if (remaining <= 0) {
-            setError(`Maximum ${maxAttachments} attachments allowed.`);
+            setError(tr('chat.maximumMaxAttachmentsAttachmentsAllowed', { maxAttachments }));
             return;
         }
 
         const toAdd = files.slice(0, remaining);
         if (files.length > remaining) {
-            setError(`Only ${remaining} more attachment${remaining === 1 ? '' : 's'} allowed. ${files.length - remaining} file${files.length - remaining === 1 ? '' : 's'} skipped.`);
+            setError(tr('chat.onlyCountMoreAttachmentsAllowedN', { count: remaining, skipped: tr('chat.filesSkipped', { count: files.length - remaining }) }));
         }
 
         const oversized = toAdd.filter(f => f.size > MAX_FILE_SIZE);
         if (oversized.length > 0) {
-            setError(`${oversized.map(f => f.name).join(', ')} exceed${oversized.length === 1 ? 's' : ''} the ${MAX_FILE_SIZE_LABEL} limit.`);
+            setError(tr('chat.valueExceedTheMaxFileSize', { count: oversized.length, value: oversized.map(f => f.name).join(', '), MAX_FILE_SIZE_LABEL }));
         }
 
         const valid = toAdd.filter(f => f.size <= MAX_FILE_SIZE);

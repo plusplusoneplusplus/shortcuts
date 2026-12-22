@@ -16,6 +16,7 @@ import { FileService, RootKind, SettingScopeKind, SettingService, type File } fr
 import type { CocClient } from '../api/coc-client';
 import type { ArchiveTaskRequest, ArchiveTaskResponse, CreateTaskRequest, CreateTaskResponse, DeleteTaskRequest, MoveTaskRequest, MoveTaskResponse, TaskContentResponse, TaskFolder, TaskSettings, TaskSettingsUpdate, TaskTreeOptions, UndoArchiveResponse, UndoArchiveStatusResponse, UpdateTaskRequest, UpdateTaskResponse, WriteTaskContentRequest, WriteTaskContentResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient } from '../api/rpc';
+import { tr } from '../../i18n';
 
 export interface TasksDocument {
     baseName: string;
@@ -230,7 +231,7 @@ function createTasksFilesFacade(files: Client<typeof FileService>, settings: Cli
 
         async undoArchive(ws: string) {
             const last = lastArchive.get(ws);
-            if (!last) {throw new ConnectError('Nothing to undo', Code.NotFound);}
+            if (!last) {throw new ConnectError(tr('tasks.nothingToUndo'), Code.NotFound);}
             const done = await update(ws, last.archivedPath, ['task.archived'], { task: { archived: false } }, last.root);
             lastArchive.delete(ws);
             return { success: true, restoredPath: done?.path ?? last.originalPath };

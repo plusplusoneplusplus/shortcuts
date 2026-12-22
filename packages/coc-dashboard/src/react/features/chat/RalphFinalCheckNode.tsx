@@ -10,6 +10,7 @@ import type React from 'react';
 import { cn } from '../../ui/cn';
 import { formatDuration } from '../../utils/format';
 import type { RalphFinalCheckRecord, RalphFinalCheckStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import { tr } from '../../../i18n';
 
 export interface RalphFinalCheckNodeProps {
     check: RalphFinalCheckRecord;
@@ -25,10 +26,10 @@ const STATUS_DOT: Record<RalphFinalCheckStatus, string> = {
 };
 
 const STATUS_LABEL: Record<RalphFinalCheckStatus, string> = {
-    queued: 'Queued',
-    running: 'Running',
-    completed: 'Completed',
-    failed: 'Failed',
+    queued: tr('chat.queued2'),
+    running: tr('chat.running2'),
+    completed: tr('chat.completed'),
+    failed: tr('chat.failed2'),
 };
 
 /**
@@ -37,17 +38,17 @@ const STATUS_LABEL: Record<RalphFinalCheckStatus, string> = {
  */
 export function describeGapOutcome(check: RalphFinalCheckRecord): string {
     if (check.status === 'completed') {
-        if (check.hasGaps === false) return 'No gaps';
+        if (check.hasGaps === false) return tr('chat.noGaps');
         if (typeof check.gapCount === 'number') {
-            if (check.gapCount <= 0) return 'No gaps';
-            return check.gapCount === 1 ? '1 gap' : `${check.gapCount} gaps`;
+            if (check.gapCount <= 0) return tr('chat.noGaps');
+            return check.gapCount === 1 ? tr('chat.n1Gap') : tr('chat.gapCountGaps', { gapCount: check.gapCount });
         }
-        if (check.hasGaps === true) return 'Gaps found';
-        return 'Outcome unknown';
+        if (check.hasGaps === true) return tr('chat.gapsFound');
+        return tr('chat.outcomeUnknown');
     }
-    if (check.status === 'failed') return 'Check did not complete';
-    if (check.status === 'running') return 'Checking for gaps…';
-    return 'Queued for validation';
+    if (check.status === 'failed') return tr('chat.checkDidNotComplete');
+    if (check.status === 'running') return tr('chat.checkingForGaps');
+    return tr('chat.queuedForValidation');
 }
 
 function durationLabel(check: RalphFinalCheckRecord): string | null {
@@ -70,7 +71,7 @@ export function RalphFinalCheckNode({ check, onSelect }: RalphFinalCheckNodeProp
             disabled={!clickable}
             onClick={clickable ? () => onSelect?.(check.processId as string) : undefined}
             data-testid={`ralph-final-check-node-${check.checkIndex}`}
-            aria-label={`Final check #${check.checkIndex}`}
+            aria-label={tr('chat.finalCheckCheckIndex', { checkIndex: check.checkIndex })}
             className={cn(
                 'group flex w-full gap-3 rounded-md border border-l-2 px-3 py-2 text-left',
                 'border-violet-200 border-l-violet-400 bg-violet-50/60 shadow-sm',
@@ -87,7 +88,7 @@ export function RalphFinalCheckNode({ check, onSelect }: RalphFinalCheckNodeProp
             />
             <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 text-xs font-medium text-violet-800 dark:text-violet-200">
-                    <span>Final check #{check.checkIndex}</span>
+                    <span>{tr('chat.finalCheckCheckIndex', { checkIndex: check.checkIndex })}</span>
                     <span
                         className="rounded bg-violet-100 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-violet-700 dark:bg-violet-900/60 dark:text-violet-200"
                         data-testid={`ralph-final-check-status-${check.checkIndex}`}

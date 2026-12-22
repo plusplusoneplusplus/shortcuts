@@ -13,6 +13,7 @@ import { useCallback, useMemo } from 'react';
 import { isMacPlatform } from '../../../utils/composerKeyboardShortcuts';
 import { copyToClipboard } from '../../../utils/format';
 import type { ContextMenuItem } from '../../../tasks/comments/ContextMenu';
+import { tr } from '../../../../i18n';
 
 /** The parts of xterm's `Terminal` this module touches. */
 export interface ClipboardTerminal {
@@ -218,11 +219,11 @@ export function buildTerminalContextMenuItems(
     opts: { hasSelection: boolean },
 ): ContextMenuItem[] {
     return [
-        { label: 'Copy', disabled: !opts.hasSelection, onClick: () => { void actions.copySelection(); } },
-        { label: 'Paste', onClick: () => { void actions.paste(); } },
-        { label: 'Copy all output', onClick: () => { void actions.copyAll(); } },
-        { label: 'Select all', onClick: () => actions.selectAll() },
+        { label: tr('common.copy'), disabled: !opts.hasSelection, onClick: () => { void actions.copySelection(); } },
+        { label: tr('terminal.paste'), onClick: () => { void actions.paste(); } },
+        { label: tr('terminal.copyAllOutput'), onClick: () => { void actions.copyAll(); } },
+        { label: tr('terminal.selectAll'), onClick: () => actions.selectAll() },
         { label: '', separator: true, onClick: () => {} },
-        { label: 'Clear terminal', onClick: () => actions.clearTerminal() },
+        { label: tr('terminal.clearTerminal'), onClick: () => actions.clearTerminal() },
     ];
 }

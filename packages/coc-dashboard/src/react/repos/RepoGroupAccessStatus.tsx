@@ -3,6 +3,7 @@ import { buildRemoteCloneKey } from './cloneIdentity';
 import { useAppOptional } from '../contexts/AppContext';
 import { useQueueOptional } from '../contexts/QueueContext';
 import { openPanelWorkspaceResource, panelOwnerForSelection } from '../features/repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
+import { tr } from '../../i18n';
 
 export function RepoGroupAccessStatus({ access, readOnly, conflicts = [], serverId }: {
     access?: RepoAccess;
@@ -25,22 +26,22 @@ export function RepoGroupAccessStatus({ access, readOnly, conflicts = [], server
         <div className="text-[11px] flex flex-col gap-1 break-words min-w-0" role={conflicting ? 'alert' : undefined}>
             {access && (
                 <span>
-                    {readOnly !== undefined && <strong>{readOnly ? 'Read-only' : 'Writer'} · </strong>}
-                    {access.shared ? 'Shared repository' : 'Not shared'}
-                    {access.unresolved && ' · Membership identity unresolved; write grants require server confirmation.'}
+                    {readOnly !== undefined && <strong>{readOnly ? tr('repos.readOnly') : tr('repos.writer')} · </strong>}
+                    {access.shared ? tr('repos.sharedRepository') : tr('repos.notShared')}
+                    {access.unresolved && ` ${tr('repos.membershipIdentityUnresolvedWriteGrantsRequire')}`}
                 </span>
             )}
-            {conflicting && <strong>Writer conflict. Revoke the other writer before granting access here.</strong>}
+            {conflicting && <strong>{tr('repos.writerConflictRevokeTheOtherWriter')}</strong>}
             {writers.map((writer, index) => {
                 const selectionId = serverId && serverId !== 'local'
                     ? buildRemoteCloneKey(serverId, writer.projectId) : writer.projectId;
                 return (
                     <span key={`${writer.projectId}:${writer.repoId}:${index}`}>
-                        {writer.reason === 'unresolved-membership' ? 'Possible writer (unresolved)' : 'Writer'}: {writer.projectName}
+                        {writer.reason === 'unresolved-membership' ? tr('repos.possibleWriterUnresolved') : tr('repos.writer')}: {writer.projectName}
                         {' · '}
                         <a className="underline text-[#5b4bdb]" href={`#repos/${encodeURIComponent(selectionId)}`}
                             onClick={() => openWriterSettings(selectionId)}>
-                            Open writer project
+                            {tr('repos.openWriterProject')}
                         </a>
                     </span>
                 );

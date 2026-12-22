@@ -2,6 +2,7 @@ import type { DashboardVisibleWorkspace, WorkspaceInfo } from '@plusplusoneplusp
 import { getWorkspaceSelectionId, parseRemoteCloneKey } from '../../repos/cloneIdentity';
 import { isRemoteWorkspace, type RemoteWorkspaceInfo, type RemoteWorkspaceSource } from '../../repos/remoteWorkspaceAggregation';
 import { isRepoGroupWorkspaceId } from '../../repos/virtualWorkspaceIds';
+import { tr } from '../../../i18n';
 
 interface VisibleRoute {
     selectionId: string;
@@ -52,7 +53,7 @@ export function publishDashboardTopology(
             ...(remote ? { baseUrl: remote.baseUrl } : {}),
             row: {
                 ...(serverIdentity ? { serverIdentity } : {}),
-                serverLabel: remote?.serverLabel ?? 'Local server',
+                serverLabel: remote?.serverLabel ?? tr('shared.localServer'),
                 serverKind: remote?.serverKind ?? (remote ? 'url' : 'local'),
                 workspaceId: workspace.id,
                 workspaceLabel: workspace.name || workspace.id,
@@ -64,7 +65,7 @@ export function publishDashboardTopology(
     routes.sort((a, b) => a.selectionId.localeCompare(b.selectionId));
     localWorkspaceIds.sort();
     const serverMap = new Map<string, DashboardTargetServer>();
-    if (pageOriginIdentity) serverMap.set(pageOriginIdentity, { serverIdentity: pageOriginIdentity, serverLabel: 'Local', serverKind: 'local', online: true });
+    if (pageOriginIdentity) serverMap.set(pageOriginIdentity, { serverIdentity: pageOriginIdentity, serverLabel: tr('shared.local'), serverKind: 'local', online: true });
     for (const source of sources) {
         if (!source.serverIdentity) continue;
         const existing = serverMap.get(source.serverIdentity);

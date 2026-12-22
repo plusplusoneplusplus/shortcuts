@@ -13,6 +13,7 @@ import type {
 } from '@plusplusoneplusplus/coc-shared/coc';
 import type { CocClient } from '../../api/coc-client';
 import { createRpcClient, rpcTargetOf } from '../../api/rpc';
+import { tr } from '../../../i18n';
 
 type Target = Pick<CocClient, 'options'>;
 
@@ -139,7 +140,7 @@ export async function listSkillConflicts(client: Target, repoId: string): Promis
 /** One skill with its prompt body. */
 export async function getSkill(client: Target, repoId: string, name: string): Promise<SkillInfo> {
     const { extension } = await skillExtensions(client).getExtension({ id: skillId(name), repoId });
-    if (!extension) {throw new Error(`Skill not found: ${name}`);}
+    if (!extension) {throw new Error(tr('skills.skillNotFoundName', { name }));}
     return skillInfo(extension, true);
 }
 
