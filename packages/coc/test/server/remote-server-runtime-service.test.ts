@@ -315,6 +315,7 @@ describe('RemoteServerRuntimeService', () => {
     it('disconnects stale SSH runtime before reconnecting when host settings change', async () => {
         const children: FakeChild[] = [];
         const sshConnector = new SshConnector({
+            requireForwardConfirmation: false,
             processStarter: () => {
                 const child = new FakeChild();
                 children.push(child);

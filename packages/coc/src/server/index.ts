@@ -900,7 +900,12 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const notesGitTimerManager = new NotesGitTimerManager();
     const remoteServerStore = new RemoteServerStore(store.getDatabase());
     const remoteServerConnector = new DevTunnelConnector();
-    const remoteServerSshConnector = new SshConnector();
+    const remoteServerSshConnector = new SshConnector({
+        onIdentityObserved: (server, identity) => remoteServerStore.rememberSshIdentity(server, identity),
+        onStateChanged: serverId => wsServer?.broadcastProcessEvent({
+            type: 'server-topology-changed', serverId, action: 'connection', timestamp: Date.now(),
+        }),
+    });
 
     // Sync engines — one per virtual workspace, only active when gitRemote is configured.
     const syncEngines = new Map<string, SyncEngine>();

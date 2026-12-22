@@ -263,13 +263,14 @@ export function hasPullRequestsToReview(pullRequests: StageInput['pullRequests']
 }
 
 /**
- * Whether a chat counts as resolved: finished (done, failed or stopped) with no activity since its cutoff. Stopping a
- * chat does not resolve it: Stop interrupts work, it does not finish it. A view rule only: continuing a resolved chat
- * reopens it by itself.
+ * Whether a chat counts as resolved: finished with no activity since its cutoff, including a marked thread with an
+ * outstanding question. Stopping a chat does not resolve it. Continuing a resolved chat reopens it by itself.
  */
 export function isThreadResolved(item: StageInput, adoptedAt?: string): boolean {
-    if (item.state !== 'done' && item.state !== 'failed' && item.state !== 'cancelled') {return false;}
     const mark = item.resolution;
+    // An open question can outlive a resolved turn. Adoption alone must not hide it.
+    if (item.state !== 'done' && item.state !== 'failed' && item.state !== 'cancelled'
+        && !(item.state === 'needs-you' && mark?.resolved)) {return false;}
     const cutoff = mark ? (mark.resolved ? mark.at : undefined) : adoptedAt;
     if (!cutoff) {return false;}
     const activity = Date.parse(item.activityAt ?? '');

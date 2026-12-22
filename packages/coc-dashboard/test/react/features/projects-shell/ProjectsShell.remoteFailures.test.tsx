@@ -25,7 +25,8 @@ vi.mock('../../../../src/react/hooks/ui/useBreakpoint', () => ({
 vi.mock('../../../../src/react/features/projects-shell/useProjectChats', () => ({
     useProjectChats: () => ({ chats: [], truncated: false, loaded: true, loading: false, error: null, refresh: vi.fn() }),
 }));
-vi.mock('../../../../src/react/features/projects-shell/InboxView', () => ({
+vi.mock('../../../../src/react/features/projects-shell/InboxView', async importOriginal => ({
+    ...(await importOriginal<object>()),
     InboxView: () => null,
     useInbox: () => [],
 }));

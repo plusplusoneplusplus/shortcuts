@@ -99,6 +99,36 @@ describe('remote runtime destination identity', () => {
         expect(service.runtimeById(server.id)?.serverIdentity).toBeUndefined();
     });
 
+    it('does not publish a changed identity from an adopted SSH endpoint', async () => {
+        const { service, server, state, connector } = setup('ssh');
+        const token = {};
+        const observe = vi.fn(() => { state.status = 'connecting'; return false; });
+        Object.assign(connector, { adoptedHealthToken: () => token, observeAdoptedHealth: observe });
+        vi.mocked(checkRemoteServerHealth).mockResolvedValueOnce({
+            serverId: server.id, kind: 'ssh', status: 'online', effectiveUrl: state.effectiveUrl,
+            serverIdentity: 'different', lastChecked: 2,
+        });
+        const health = await service.healthById(server.id);
+        expect(observe).toHaveBeenCalledWith(server.id, 'different');
+        expect(health).toMatchObject({ status: 'offline', error: expect.stringContaining('saved server identity') });
+        expect(service.runtimeById(server.id)?.serverIdentity).toBeUndefined();
+    });
+
+    it('does not apply an old health result to a replacement adopted tunnel', async () => {
+        const { service, server, connector } = setup('ssh');
+        let token = {};
+        const observe = vi.fn();
+        Object.assign(connector, { adoptedHealthToken: () => token, observeAdoptedHealth: observe });
+        let finish!: (value: any) => void;
+        vi.mocked(checkRemoteServerHealth).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+        const pending = service.healthById(server.id);
+        await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+        token = {};
+        finish({ serverId: server.id, kind: 'ssh', status: 'online', serverIdentity: 'stale', lastChecked: 2 });
+        expect(await pending).toMatchObject({ status: 'offline' });
+        expect(observe).not.toHaveBeenCalled();
+    });
+
     // Regression: `list()` answers before its probe finishes, so a dashboard that
     // loaded on a cold cache saw no identity and never refetched; identity-qualified
     // chat links to that server then stayed "unavailable".

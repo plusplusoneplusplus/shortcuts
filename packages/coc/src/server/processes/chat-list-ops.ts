@@ -7,7 +7,8 @@
  */
 
 import { randomUUID } from 'crypto';
-import { CHAT_FOLDER_GROUP_TYPE, type ProcessStore, type TaskGroupRecord } from '@plusplusoneplusplus/forge';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { CHAT_FOLDER_GROUP_TYPE, type TaskGroupRecord } from '@plusplusoneplusplus/coc-native';
 import {
     DEFAULT_CHAT_FOLDER_COLOR,
     listChatFolders,

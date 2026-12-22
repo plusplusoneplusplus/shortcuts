@@ -2,19 +2,18 @@
 //! `queue_repo_state`.
 //!
 //! Synchronous on the shared database's writer connection, like the process
-//! store, so calls join an enclosing `NativeDatabase.transaction`. forge
-//! serializes tasks to rows and back.
+//! store, so calls join an enclosing `NativeDatabase.transaction`. Tasks,
+//! pause markers and repo states cross as JSON and are mapped to and from
+//! rows in Rust (`store::queue_domain`).
 
 use coc_native_core::sqlite::{Database, Value};
 use coc_native_core::store::queue::{self, QueueControlState};
+use coc_native_core::store::queue_domain;
 use napi::bindgen_prelude::Either4;
 use napi::Result;
 use napi_derive::napi;
 
-use crate::process_store::core_row;
-use crate::sqlite::{
-    to_core_value, to_js_row, to_js_rows, to_napi_error, JsSqliteRow, NativeDatabaseHandle,
-};
+use crate::sqlite::{to_core_value, to_napi_error, NativeDatabaseHandle};
 
 #[napi(object)]
 pub struct NativeQueueControlState {
@@ -43,10 +42,28 @@ impl NativeQueueStoreHandle {
         Self { database: database.database.clone() }
     }
 
-    /// Insert or replace a task or pause-marker row.
-    #[napi(ts_args_type = "row: Record<string, number | string | Buffer | null>")]
-    pub fn upsert_queue_task(&self, row: JsSqliteRow) -> Result<()> {
-        queue::upsert_queue_task(&self.database, &core_row(row)).map_err(to_napi_error)
+    /// Insert or replace a task, from `JSON.stringify` of a `QueuedTask`.
+    #[napi]
+    pub fn upsert_queue_task_json(
+        &self,
+        task_json: String,
+        queue_position: Option<f64>,
+    ) -> Result<()> {
+        queue_domain::upsert_queue_task_json(&self.database, &task_json, queue_position)
+            .map_err(to_napi_error)
+    }
+
+    /// Insert or replace a task or pause marker, from `JSON.stringify` of a
+    /// `QueueItem`; `repoId` stands in for a marker without one.
+    #[napi]
+    pub fn upsert_queue_item_json(
+        &self,
+        item_json: String,
+        repo_id: String,
+        queue_position: Option<f64>,
+    ) -> Result<()> {
+        queue_domain::upsert_queue_item_json(&self.database, &item_json, &repo_id, queue_position)
+            .map_err(to_napi_error)
     }
 
     #[napi]
@@ -56,21 +73,33 @@ impl NativeQueueStoreHandle {
             .map_err(to_napi_error)
     }
 
-    /// Rows in queue order; `tasksOnly` leaves out pause markers.
-    #[napi(ts_return_type = "Array<Record<string, number | string | Buffer | null>>")]
-    pub fn get_queue_task_rows(
+    /// `QueuedTask[]` as JSON, in queue order (no pause markers).
+    #[napi]
+    pub fn get_queue_tasks_json(
         &self,
         repo_id: Option<String>,
         statuses: Option<Vec<String>>,
-        tasks_only: bool,
-    ) -> Result<Vec<JsSqliteRow>> {
-        queue::get_queue_task_rows(
+    ) -> Result<String> {
+        queue_domain::get_queue_tasks_json(
             &self.database,
             repo_id.as_deref(),
             &statuses.unwrap_or_default(),
-            tasks_only,
         )
-        .map(to_js_rows)
+        .map_err(to_napi_error)
+    }
+
+    /// `QueueItem[]` (tasks and pause markers) as JSON, in queue order.
+    #[napi]
+    pub fn get_queue_items_json(
+        &self,
+        repo_id: Option<String>,
+        statuses: Option<Vec<String>>,
+    ) -> Result<String> {
+        queue_domain::get_queue_items_json(
+            &self.database,
+            repo_id.as_deref(),
+            &statuses.unwrap_or_default(),
+        )
         .map_err(to_napi_error)
     }
 
@@ -81,16 +110,16 @@ impl NativeQueueStoreHandle {
             .map_err(to_napi_error)
     }
 
-    #[napi(ts_return_type = "Record<string, number | string | Buffer | null> | null")]
-    pub fn get_queue_repo_state_row(&self, repo_id: String) -> Result<Option<JsSqliteRow>> {
-        queue::get_queue_repo_state_row(&self.database, &repo_id)
-            .map(|row| row.map(to_js_row))
-            .map_err(to_napi_error)
+    /// A repo's `QueueRepoState` as JSON, or `null` when it has none.
+    #[napi]
+    pub fn get_queue_repo_state_json(&self, repo_id: String) -> Result<Option<String>> {
+        queue_domain::get_queue_repo_state_json(&self.database, &repo_id).map_err(to_napi_error)
     }
 
-    #[napi(ts_return_type = "Array<Record<string, number | string | Buffer | null>>")]
-    pub fn get_all_queue_repo_state_rows(&self) -> Result<Vec<JsSqliteRow>> {
-        queue::get_all_queue_repo_state_rows(&self.database).map(to_js_rows).map_err(to_napi_error)
+    /// Every repo's state as JSON `[repoId, QueueRepoState]` pairs.
+    #[napi]
+    pub fn get_all_queue_repo_states_json(&self) -> Result<String> {
+        queue_domain::get_all_queue_repo_states_json(&self.database).map_err(to_napi_error)
     }
 
     /// `pauseReason` is JSON.
