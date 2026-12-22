@@ -156,6 +156,12 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - Synchronous like its callers. Records cross as JSON text in the TypeScript's key order; `now` comes from the caller so fake timers still apply. coc keeps the mutation service, notifications, routes and the extension host.
 - `rust/core/tests/fixtures/canvas_store/golden.json` pins the TypeScript it replaced (`tests/canvas_store.rs`, `test/canvas-store-boundary.test.ts`).
 
+### Canvas extensions
+
+- `canvas_extensions` owns the storage side of coc's canvas extensions (`src/canvas-extensions.ts`): session-state and generated-package paths (`<dataDir>/repos/<ws>/canvas-ext/{session-state,generated}/p-<hex(processId)>`, POSIX and Windows flavours), the session-owner scan, the extension folder scan and content hash, saved instance record checks, generated package staging (read roots with realpath containment, asset rules, size limits, `create_new` writes), `publication.json` reads and writes, and the `session.mcp.list` status mapping. The managed-path guard is the canvas store's (`canvas::fsx`).
+- coc keeps the extension host and its Node child processes, `node --check`, the owner operation queue (a promise chain), the publication journal and orchestration, repo-group root resolution and the MCP resolver. Ill-formed UTF-16 owner ids are rejected in the wrapper; a `publication.json` `JSON.parse` rejects is rethrown with V8's message.
+- `rust/core/tests/fixtures/canvas_extensions/golden.json` pins the TypeScript it replaced (`tests/canvas_extensions.rs`, `test/canvas-extensions-boundary.test.ts`).
+
 ### Rust front
 
 ### Terminal sessions

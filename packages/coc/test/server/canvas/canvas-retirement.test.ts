@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import { registerCanvasRoutes } from '../../../src/server/canvas/canvas-routes';
-import { removeManagedPath } from '../../../src/server/canvas-extensions/generated-packages';
+import { removeManagedPath } from '@plusplusoneplusplus/coc-native';
 import type { Route } from '../../../src/server/types';
 
 vi.mock('node:fs', async importOriginal => {

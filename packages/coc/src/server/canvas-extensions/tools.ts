@@ -1,7 +1,6 @@
 import type { OwnerScriptRunner, OwnerToolOperation } from '../executors/owner-script-runner';
 import { runOwnerToolScript } from '../canvas/owner-tool-script-service';
-import type { CanvasMcpServerList } from './mcp-server-list';
-import type { CanvasToolMetadata, CanvasToolMetadataResult } from './tool-metadata';
+import type { CanvasMcpServerList, CanvasToolMetadata, CanvasToolMetadataResult } from '@plusplusoneplusplus/coc-native';
 
 export interface CanvasToolRequest {
     name: string;

@@ -19,6 +19,7 @@ mod ado;
 mod agent_turn;
 mod api_core;
 mod base;
+mod canvas_extensions;
 mod canvas_store;
 mod claude_cli;
 mod claude_options;

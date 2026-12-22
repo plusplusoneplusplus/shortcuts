@@ -12,6 +12,7 @@ pub mod ado;
 pub mod agent_contract;
 pub mod agent_turn;
 pub mod canvas;
+pub mod canvas_extensions;
 pub mod child_process;
 pub mod claude;
 pub mod codex;
