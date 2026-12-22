@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { create } from '@bufbuild/protobuf';
 import { GetSandboxCapacityResponseSchema, SandboxCapacityState } from '@plusplusoneplusplus/coc-api';
-import { render, screen, fireEvent, cleanup, waitFor, act, within } from '@testing-library/react';
+import { render, renderHook, screen, fireEvent, cleanup, waitFor, act, within } from '@testing-library/react';
 import { ServersView } from '../../../../src/react/features/servers/ServersView';
+import { useServerTaskCounts } from '../../../../src/react/features/servers/useServerTaskCounts';
 import type { RemoteServer } from '../../../../src/react/utils/serverRegistry';
 import { useRemoteServerHealth } from '../../../../src/react/hooks/useRemoteServerHealth';
 
@@ -202,25 +203,46 @@ describe('ServersView', () => {
         expect(screen.getByText('Tasks running').parentElement?.textContent).toContain('0');
     });
 
-    it('sums running and queued work across online servers', async () => {
-        registryMocks.listRemoteServers.mockResolvedValue([URL_REMOTE]);
+    it('sums online counts and excludes offline servers', async () => {
+        registryMocks.listRemoteServers.mockResolvedValue([URL_REMOTE, TUNNEL_REMOTE]);
+        vi.mocked(useRemoteServerHealth).mockImplementation((servers: RemoteServer[]) => ({
+            healthStates: servers.map(server => ({
+                server, kind: server.kind, status: server.id === 'b' ? 'offline' as const : 'online' as const,
+            })),
+            refetch: healthMocks.refetch,
+        }));
         queueMocks.byApiBase.set('/api', { running: 1, queued: 0 });
         queueMocks.byApiBase.set('https://a.example.com/api', { running: 0, queued: 1 });
         render(<ServersView />);
         await waitFor(() => expect(screen.getByTestId('summary-active-tasks').textContent).toBe('Active tasks2'));
         expect(screen.getByText('Tasks running').parentElement?.textContent).toContain('1');
         expect(queueMocks.requests).toContainEqual({ statsOnly: true });
+        expect(queueMocks.asked).not.toContain('http://127.0.0.1:4000/api');
     });
 
-    it('shows a dash when an older server cannot provide queue counts', async () => {
+    it('shows a plus when an online server cannot provide queue counts', async () => {
         registryMocks.listRemoteServers.mockResolvedValue([URL_REMOTE]);
-        queueMocks.byApiBase.set('/api', { running: 0, queued: 0 });
+        queueMocks.byApiBase.set('/api', { running: 1, queued: 2 });
         queueMocks.byApiBase.set('https://a.example.com/api', null);
         render(<ServersView />);
-        await waitFor(() => expect(queueMocks.asked).toContain('https://a.example.com/api'));
-        expect(screen.getByTestId('summary-active-tasks').textContent).toBe('Active tasks—');
+        await waitFor(() => expect(screen.getByTestId('summary-active-tasks').textContent).toBe('Active tasks3+'));
         fireEvent.click(screen.getByText('Box A'));
         expect(screen.getByText('Tasks running').parentElement?.textContent).toContain('—');
+    });
+
+    it('shows a dash when no online server supplies a count', async () => {
+        render(<ServersView />);
+        await waitFor(() => expect(queueMocks.asked).toContain('/api'));
+        expect(screen.getByTestId('summary-active-tasks').textContent).toBe('Active tasks—');
+    });
+
+    it('keeps task counts stable across renders with the same sources', async () => {
+        queueMocks.byApiBase.set('/api', { running: 1, queued: 0 });
+        const { result, rerender } = renderHook(() => useServerTaskCounts([{ id: 'local', apiBase: '/api', fetch }]));
+        await waitFor(() => expect(result.current.local?.running).toBe(1));
+        const counts = result.current;
+        rerender();
+        expect(result.current).toBe(counts);
     });
 
     it('labels offline checks accurately and does not ask an offline server for its queue', async () => {

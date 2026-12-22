@@ -64,8 +64,8 @@ export function useServerTaskCounts(sources: SandboxUsageSource[]): Record<strin
         };
     }, [stable]);
 
-    return Object.fromEntries(sources.flatMap(source => {
+    return useMemo(() => Object.fromEntries(stable.flatMap(source => {
         const value = counts[sourceKey(source)];
         return value ? [[source.id, value]] : [];
-    }));
+    })), [stable, counts]);
 }

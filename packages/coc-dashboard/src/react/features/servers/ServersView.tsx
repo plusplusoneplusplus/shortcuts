@@ -924,16 +924,19 @@ export function ServersView() {
         taskCounts: h.status === 'online' ? taskCounts[h.server.id] : undefined,
     })), [allHealthStates, taskCounts]);
 
-    const counts = useMemo(() => ({
-        total:      healthWithCounts.length,
-        online:     healthWithCounts.filter(h => h.status === 'online').length,
-        offline:    healthWithCounts.filter(h => h.status === 'offline').length,
-        procs:      healthWithCounts.every(h => h.taskCounts)
-            ? healthWithCounts.reduce((a, h) => a + (h.taskCounts?.running ?? 0) + (h.taskCounts?.queued ?? 0), 0)
-            : '—',
-        tunnels:    healthWithCounts.filter(h => h.kind === 'devtunnel').length,
-        sshTunnels: healthWithCounts.filter(h => h.kind === 'ssh').length,
-    }), [healthWithCounts]);
+    const counts = useMemo(() => {
+        const online = healthWithCounts.filter(h => h.status === 'online');
+        const known = online.filter(h => h.taskCounts !== undefined);
+        const total = known.reduce((a, h) => a + h.taskCounts!.running + h.taskCounts!.queued, 0);
+        return {
+            total:      healthWithCounts.length,
+            online:     online.length,
+            offline:    healthWithCounts.filter(h => h.status === 'offline').length,
+            procs:      known.length === 0 ? '—' : known.length < online.length ? `${total}+` : total,
+            tunnels:    healthWithCounts.filter(h => h.kind === 'devtunnel').length,
+            sshTunnels: healthWithCounts.filter(h => h.kind === 'ssh').length,
+        };
+    }, [healthWithCounts]);
 
     const filtered = useMemo(() => healthWithCounts.filter(h => {
         if (filter === 'online'    && h.status !== 'online')  { return false; }
