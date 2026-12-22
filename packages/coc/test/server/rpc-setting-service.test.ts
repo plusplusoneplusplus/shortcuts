@@ -11,6 +11,7 @@ import { SettingScopeKind, SettingService, SettingSource, createCocClient, creat
 import { CopilotSDKService } from '../../src/agents';
 import { ADMIN_SETTING_DEFINITIONS } from '@plusplusoneplusplus/coc-shared/coc';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
+import { loadConfigFile } from '../../src/config';
 import { createExecutionServer } from '../../src/server';
 import { readPreferences, readRepoPreferences, writePreferences, writeRepoPreferences } from '../../src/server/preferences/repository';
 import type { SyncEngine } from '../../src/server/sync/sync-engine';
@@ -22,6 +23,34 @@ const json = (values: Record<string, Value>) => Object.fromEntries(Object.entrie
 const SERVER = { kind: SettingScopeKind.SERVER };
 const USER = { kind: SettingScopeKind.USER };
 const workspace = (id: string) => ({ kind: SettingScopeKind.WORKSPACE, id });
+
+it('reports file, default and runtime sources through the server with a preloaded config file', async () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-settings-sources-'));
+    const configPath = path.join(dataDir, 'config.yaml');
+    fs.writeFileSync(configPath, 'browserControl:\n  enabled: true\nclaude:\n  enabled: false\n');
+    const aiService = new CopilotSDKService();
+    vi.spyOn(aiService, 'listModels').mockResolvedValue([]);
+    vi.spyOn(aiService, 'isAvailable').mockResolvedValue({ available: false });
+    let server: Awaited<ReturnType<typeof createExecutionServer>> | undefined;
+    try {
+        server = await createExecutionServer({
+            port: 0, host: '127.0.0.1', dataDir, configPath, fileConfig: loadConfigFile(configPath), aiService,
+        });
+        const settings = createCocClient(SettingService, createCocTransport({ baseUrl: server.url }));
+        const result = await settings.getSettings({ scope: SERVER, keys: ['browserControl.enabled', 'claude.enabled', 'serve.port', 'parallel'] });
+        expect(json(result.values)).toMatchObject({ 'browserControl.enabled': true, 'claude.enabled': false });
+        expect(toJson(ValueSchema, result.defaults['browserControl.enabled']!)).toBe(false);
+        expect(result.sources['browserControl.enabled']).toBe(SettingSource.FILE);
+        expect(result.sources['claude.enabled']).toBe(SettingSource.FILE);
+        expect(result.sources['parallel']).toBe(SettingSource.DEFAULT);
+        expect(result.sources['serve.host']).toBe(SettingSource.RUNTIME);
+        expect(result.sources['serve.port']).toBe(SettingSource.RUNTIME);
+    } finally {
+        await server?.close();
+        aiService.dispose();
+        fs.rmSync(dataDir, { recursive: true, force: true });
+    }
+});
 
 it('starts with retired OpenCode routing and lets the Settings client read and save it', async () => {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-settings-retired-provider-'));
