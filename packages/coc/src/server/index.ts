@@ -117,7 +117,6 @@ import { onRepoPreferencesChanged } from './preferences/repository';
 import { createDecisionService } from './decisions/decision-service';
 import { createKustoClientRuntime } from './kusto/kusto-client-runtime';
 import { getDefaultSkillsToInstall } from './skills/default-skill-selection';
-import { CronStore } from './cron/cron-store';
 import { BrowserNavigationApprovals } from './llm-tools/browser-navigation-approval';
 import { ChatPadStore } from './pad/pad-store';
 import { PageCommentStore } from './comments/page-comments';
@@ -1377,12 +1376,12 @@ export type { AdminRouteOptions, BuiltInPrompt } from './admin/admin-handler';
 
 // Scheduling
 export { ScheduleYamlPersistence } from './schedule/schedule-yaml-persistence';
-export { SqliteScheduleRunPersistence } from './schedule/sqlite-schedule-run-persistence';
 export { ScheduleManager, validateCronExpression, nextCronTime, describeCron } from './schedule/schedule-manager';
 export type { ScheduleEntry, ScheduleRunRecord, ScheduleStatus, ScheduleOnFailure, ScheduleChangeEvent } from './schedule/schedule-manager';
 
 // Crons
-export { CronStore, CronExecutor } from './cron';
+export { CronExecutor } from './cron';
+export type { CronStore } from './cron';
 export type { CronEntry, CronStatus, CronChangeEvent, CronEventEmit, CronExecutorDeps, CronOpsContext } from './cron';
 export { createCronInfrastructure } from './infrastructure/cron-infrastructure';
 export type { CronInfrastructure, CronInfrastructureOptions } from './infrastructure/cron-infrastructure';

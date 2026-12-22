@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import { initializeDatabase } from '@plusplusoneplusplus/forge';
-import { CronStore } from '../../src/server/cron/cron-store';
+import { NativeCronStore as CronStore } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Helpers

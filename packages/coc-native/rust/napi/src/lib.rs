@@ -70,6 +70,7 @@ mod sandbox_names;
 mod sandbox_plan;
 mod sandbox_quota;
 mod sandbox_repo_url;
+mod schedules;
 mod shared_chat;
 mod shared_editor;
 mod shared_git;

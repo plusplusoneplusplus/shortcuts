@@ -58,6 +58,10 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - `store::tool_output` stores each tool call's args and result once per turn. Every turn insert packs `tool_calls` and `timeline`, and every read that returns turn rows (sync rows, pooled JSON reads, history pages, truncation) resolves them. A new turn read must do the same. Values are compared and copied as raw JSON text, never re-encoded. `rust/core/tests/fixtures/tool_output/golden.json` pins the TypeScript it replaced.
 - `store::domain` maps process, turn and workspace rows to and from forge's domain JSON (camelCase, forge's key order, absent values omitted, metadata envelope keys split out). `store::process_ops` builds on it for reads, inserts, updates, fork, reset and prompt-preview repair. Date fields carry the stored string; `NativeProcessStore` in `src/process-store.ts` turns them into `Date` objects with the old JavaScript rules. Keep the key order: callers and the dashboard compare JSON text. `rust/core/tests/fixtures/process_mapping/golden.json` pins the TypeScript it replaced; `scenarios.cjs` is shared with forge's `sqlite-process-store-golden.test.ts`.
 
+### Crons and schedules
+
+- `store::cron` and `store::schedule_run` own the `crons`, `wakeups` and `schedule_runs` rows; `schedules` owns the cron tick and lifecycle rules, repo schedule files (`on:` blocks, defaults, ids) and the machine-local `repo-schedule-overrides.json`. coc keeps the timers, the queue enqueue, events and the js-yaml parse: repo schedule documents cross as JSON text so key order survives. `src/schedules.ts` parses dates with `Date` rules before they cross. `rust/core/tests/fixtures/schedules/golden.json` pins the TypeScript it replaced.
+
 ### Rust front
 
 `coc-server` owns the public port and proxies to the Node server on loopback. Node learns a client's real address only through `clientAddress(req)` in `packages/coc/src/server/front.ts`; use it for every locality check, never `req.socket.remoteAddress`. The desktop app uses the front; `coc serve` and Docker do not.

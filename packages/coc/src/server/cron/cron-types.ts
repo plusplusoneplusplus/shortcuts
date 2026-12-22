@@ -8,6 +8,8 @@
  * (identified by `processId`).
  */
 
+import type { NativeCronStore } from '@plusplusoneplusplus/coc-native';
+
 // ============================================================================
 // Status
 // ============================================================================
@@ -99,11 +101,9 @@ export const MIN_WAKEUP_DELAY_MS = 1_000;
 /** Default TTL for crons (3 days). */
 export const DEFAULT_CRON_TTL_MS = 3 * 24 * 60 * 60 * 1000;
 
-/** Max consecutive failures before auto-pause. */
-export const MAX_CONSECUTIVE_FAILURES = 3;
+// The tick guards (3 failures in a row, 100 ticks in a row per process) and
+// the server-wide limit of 50 active crons live in coc-native's schedules
+// capability.
 
-/** Max consecutive wakeups per process (resets on manual user message). */
-export const MAX_CONSECUTIVE_WAKEUPS_PER_PROCESS = 100;
-
-/** Max active crons per server. */
-export const MAX_ACTIVE_CRONS = 50;
+/** Crons in the shared `processes.db` (coc-native's store). */
+export type CronStore = NativeCronStore<CronEntry>;

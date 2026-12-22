@@ -15,11 +15,11 @@ import {
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerAutomationService, type AutomationServiceDeps } from '../../src/server/rpc/automation-service';
 import { createChatAutomations, prRepairGaveUp } from '../../src/server/rpc/chat-automations';
-import { CronStore } from '../../src/server/cron/cron-store';
+import { NativeCronStore as CronStore } from '@plusplusoneplusplus/coc-native';
 import type { CronEntry } from '../../src/server/cron/cron-types';
 import { TriggerStore } from '../../src/server/triggers/trigger-store';
 import type { Trigger } from '../../src/server/triggers/trigger-types';
-import { WakeupStore } from '../../src/server/cron/wakeup-store';
+import { NativeWakeupStore as WakeupStore } from '@plusplusoneplusplus/coc-native';
 import { WakeupExecutor } from '../../src/server/cron/wakeup-executor';
 import type { WakeupEntry } from '../../src/server/cron/wakeup-types';
 

@@ -21,11 +21,12 @@ import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { ProcessLifecycleRunner } from '../../../src/server/executors/process-lifecycle-runner';
 import type { LifecycleRunnerOptions } from '../../../src/server/executors/process-lifecycle-runner';
-import { CronStore } from '../../../src/server/cron/cron-store';
+import { NativeCronStore as CronStore } from '@plusplusoneplusplus/coc-native';
 import { CronExecutor } from '../../../src/server/cron/cron-executor';
 import type { CronExecutorDeps } from '../../../src/server/cron/cron-executor';
 import type { CronEntry, CronChangeEvent } from '../../../src/server/cron/cron-types';
-import { MAX_CONSECUTIVE_FAILURES } from '../../../src/server/cron/cron-types';
+/** coc-native pauses a cron after 3 failed ticks in a row. */
+const MAX_CONSECUTIVE_FAILURES = 3;
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { createSchedulerStub } from '../../helpers/background-scheduler-stub';
 

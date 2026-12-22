@@ -1,7 +1,7 @@
 /**
  * Owns the per-tick lifecycle of cron entries:
  * - Schedules timer ticks as `cron:<id>` jobs on the shared `BackgroundScheduler`
- * - On tick: checks process status, skips if process is running, checks TTL/circuit breakers
+ * - On tick: asks coc-native's cron rules whether to fire, skip, pause or expire
  * - Enqueues follow-up tasks via `TaskQueueManager` (chat with processId)
  * - Tracks execution results, updates store
  * - Reschedules next tick after execution
@@ -16,12 +16,8 @@ import { toTaskId, toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { PeriodicEntryScheduler } from '../schedule/periodic-entry-scheduler';
-import type { CronStore } from './cron-store';
-import type { CronEntry, CronChangeEvent } from './cron-types';
-import {
-    MAX_CONSECUTIVE_FAILURES,
-    MAX_CONSECUTIVE_WAKEUPS_PER_PROCESS,
-} from './cron-types';
+import { completeCronTick, cronTickAction, expireCron, pauseCron } from '@plusplusoneplusplus/coc-native';
+import type { CronEntry, CronChangeEvent, CronStore } from './cron-types';
 import { resolveFollowUpMode } from '../executors/follow-up-mode';
 
 // ============================================================================
@@ -148,20 +144,11 @@ export class CronExecutor {
 
         this.inflight.delete(cron.processId);
 
-        if (cron.status !== 'active') return;
-
-        if (success) {
-            cron.consecutiveFailures = 0;
-            cron.tickCount += 1;
-            cron.lastTickAt = new Date().toISOString();
-        } else {
-            cron.consecutiveFailures += 1;
-
-            // Circuit breaker: auto-pause after MAX_CONSECUTIVE_FAILURES
-            if (cron.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-                this.pauseCron(cron, `auto-paused: ${MAX_CONSECUTIVE_FAILURES} consecutive failures`);
-                return;
-            }
+        const outcome = completeCronTick(cron, success);
+        if (outcome === 'ignored') return;
+        if (outcome === 'paused') {
+            this.persistPause(cron);
+            return;
         }
 
         // Schedule next tick (advance nextTickAt, persist, re-arm).
@@ -186,48 +173,33 @@ export class CronExecutor {
             return;
         }
 
-        // Guard: only fire active crons
-        if (cron.status !== 'active') {
-            logger.debug(LogCategory.AI, `[CronExecutor] Skipping tick for non-active cron ${cronId} (status: ${cron.status})`);
-            return;
-        }
-
         const proc = await this.deps.processStore.getProcess(cron.processId);
-
-        // TTL check
-        if (this.isExpired(cron)) {
-            this.expireCron(cron);
-            return;
-        }
-
-        // Per-process wakeup limit
         const wakeupCount = this.wakeupCounts.get(cron.processId) ?? 0;
-        if (wakeupCount >= MAX_CONSECUTIVE_WAKEUPS_PER_PROCESS) {
-            this.pauseCron(cron, `auto-paused: ${MAX_CONSECUTIVE_WAKEUPS_PER_PROCESS} consecutive wakeups on process`);
-            return;
-        }
-
-        // Concurrency guard: skip if process already has an in-flight tick
-        if (this.inflight.has(cron.processId)) {
-            logger.debug(LogCategory.AI, `[CronExecutor] Skipping tick for cron ${cronId}: process ${cron.processId} already has in-flight tick`);
-            this.rescheduleAfterSkip(cron);
-            return;
-        }
-
-        // Check process status — auto-pause if cancelled or failed
-        if (proc) {
-            const status = proc.status;
-            if (status === 'cancelled' || status === 'failed') {
-                this.pauseCron(cron, `auto-paused: process ${status}`);
+        const tick = cronTickAction(cron, {
+            wakeupCount,
+            inflight: this.inflight.has(cron.processId),
+            processStatus: proc?.status,
+        });
+        switch (tick.action) {
+            case 'skip-inactive':
+                logger.debug(LogCategory.AI, `[CronExecutor] Skipping tick for non-active cron ${cronId} (status: ${cron.status})`);
                 return;
-            }
-
-            // Skip if process is currently running — don't queue overlapping work
-            if (status === 'running') {
+            case 'expire':
+                this.expireCron(cron);
+                return;
+            case 'pause':
+                this.pauseCron(cron, tick.reason);
+                return;
+            case 'skip-inflight':
+                logger.debug(LogCategory.AI, `[CronExecutor] Skipping tick for cron ${cronId}: process ${cron.processId} already has in-flight tick`);
+                this.rescheduleAfterSkip(cron);
+                return;
+            case 'skip-running':
                 logger.debug(LogCategory.AI, `[CronExecutor] Skipping tick for cron ${cronId}: process is running`);
                 this.rescheduleAfterSkip(cron);
                 return;
-            }
+            case 'enqueue':
+                break;
         }
 
         // Enqueue follow-up
@@ -324,15 +296,15 @@ export class CronExecutor {
     // ========================================================================
 
     private pauseCron(cron: CronEntry, reason: string): void {
-        const logger = getLogger();
-        logger.info(LogCategory.AI, `[CronExecutor] Pausing cron ${cron.id}: ${reason}`);
+        pauseCron(cron, reason);
+        this.persistPause(cron);
+    }
 
+    /** Log, disarm, persist and announce a cron the rules just paused. */
+    private persistPause(cron: CronEntry): void {
+        getLogger().info(LogCategory.AI, `[CronExecutor] Pausing cron ${cron.id}: ${cron.pausedReason}`);
         this.disarmTimer(cron.id);
-        cron.status = 'paused';
-        cron.pausedReason = reason;
-        cron.nextTickAt = null;
         this.deps.store.update(cron);
-
         this.deps.emit({ type: 'cron-paused', cron });
     }
 
@@ -341,15 +313,10 @@ export class CronExecutor {
         logger.info(LogCategory.AI, `[CronExecutor] Expiring cron ${cron.id} (TTL exceeded)`);
 
         this.disarmTimer(cron.id);
-        cron.status = 'expired';
-        cron.nextTickAt = null;
+        expireCron(cron);
         this.deps.store.update(cron);
 
         this.deps.emit({ type: 'cron-expired', cron });
-    }
-
-    private isExpired(cron: CronEntry): boolean {
-        return Date.now() >= new Date(cron.expiresAt).getTime();
     }
 
     /**
