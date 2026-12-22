@@ -89,6 +89,9 @@ bytes = "1"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
+# `isRustupProxy` compares the PATH hit with rustup as one file (dev and
+# inode, or volume and file index on Windows); already in the tree under ignore.
+same-file = "1"
 coc-base = { path = "../base" }
 
 [dev-dependencies]

@@ -9,7 +9,7 @@ import {
     findExecutableOnPath,
     resolveRustRuntime,
     resolveRustServerRoot,
-} from '../../../src/server/language-servers/rust-adapter';
+} from '@plusplusoneplusplus/coc-native';
 
 const rootPath = path.resolve(path.sep, 'repos', 'rust-app');
 const rustupAnalyzer = path.resolve(

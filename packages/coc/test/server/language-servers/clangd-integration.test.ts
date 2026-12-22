@@ -5,7 +5,7 @@ import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
-import { resolveClangdRuntime } from '../../../src/server/language-servers/clangd-adapter';
+import { resolveClangdRuntime } from '@plusplusoneplusplus/coc-native';
 import { LanguageServerSession } from '../../../src/server/language-servers/session';
 import { safeRm } from '../../helpers/safe-rm';
 

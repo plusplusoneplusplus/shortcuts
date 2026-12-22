@@ -21,6 +21,7 @@
  * attachment or the socket goes away.
  */
 
+import type { ExternalSourceFailure } from '@plusplusoneplusplus/coc-native';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -48,15 +49,6 @@ export interface ExternalSourceGrant {
     expiresAt: number;
 }
 
-export type ExternalSourceFailure =
-    | 'unknown-resource'
-    | 'expired'
-    | 'moved'
-    | 'not-a-file'
-    | 'too-large'
-    | 'binary'
-    | 'read-failed'
-    | 'cancelled';
 
 /** Why semantic tokens for an external source could not be produced. */
 export type ExternalSemanticTokensFailure =
@@ -240,69 +232,4 @@ export async function readExternalSource(
         displayName: grant.displayName,
         languageHint: path.extname(canonical).replace(/^\./, '').toLowerCase(),
     };
-}
-
-/**
- * The semantic-tokens request a session can answer for a whole external file:
- * `full` when advertised, otherwise `range` spanning every line. Read from the
- * `initialize` capabilities, then from a later dynamic registration. Undefined
- * when the server offers neither, so no request is made at all.
- */
-export function externalSemanticTokensRequest(
-    state: { capabilities?: Record<string, unknown>; dynamicRegistrations?: { method: string; registerOptions?: unknown }[] },
-    content: string,
-): { method: string; params: Record<string, unknown> } | undefined {
-    const options = [
-        state.capabilities?.semanticTokensProvider,
-        ...(state.dynamicRegistrations ?? [])
-            .filter((registration) => registration.method === 'textDocument/semanticTokens')
-            .map((registration) => registration.registerOptions),
-    ];
-    const offered = (value: unknown) => value === true || (typeof value === 'object' && value !== null);
-    let range = false;
-    for (const option of options) {
-        if (!option || typeof option !== 'object') {
-            continue;
-        }
-        const { full, range: ranged } = option as { full?: unknown; range?: unknown };
-        if (offered(full)) {
-            return { method: 'textDocument/semanticTokens/full', params: {} };
-        }
-        range ||= offered(ranged);
-    }
-    if (!range) {
-        return undefined;
-    }
-    const lines = content.split('\n');
-    return {
-        method: 'textDocument/semanticTokens/range',
-        params: {
-            range: {
-                start: { line: 0, character: 0 },
-                end: { line: lines.length - 1, character: lines[lines.length - 1].length },
-            },
-        },
-    };
-}
-
-/** Why an external read failed, in words the editor can show. */
-export function describeExternalSourceFailure(reason: ExternalSourceFailure): string {
-    switch (reason) {
-        case 'unknown-resource':
-            return 'That definition source is no longer available.';
-        case 'expired':
-            return 'That definition source expired. Run Go to Definition again.';
-        case 'moved':
-            return 'That definition source moved or was replaced.';
-        case 'not-a-file':
-            return 'That definition source is missing.';
-        case 'too-large':
-            return 'That definition source is too large to display.';
-        case 'binary':
-            return 'That definition source is not a text file.';
-        case 'cancelled':
-            return 'Reading the definition source was cancelled.';
-        default:
-            return 'Failed to read the definition source.';
-    }
 }
