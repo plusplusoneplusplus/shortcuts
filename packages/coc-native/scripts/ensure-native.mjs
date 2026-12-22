@@ -331,6 +331,9 @@ export function ensureNative(options = {}) {
     const autoInstallRust =
         options.autoInstallRust ??
         !/^(0|false|no|off)$/i.test(process.env.COC_NATIVE_AUTO_INSTALL_RUST ?? '');
+    // Strict (the serve loop's live prebuild): a failed refresh must fail the
+    // step, not fall back to the stale addon, so the old server is left alone.
+    const strict = options.strict ?? /^(1|true|yes|on)$/i.test(process.env.COC_ENSURE_NATIVE_STRICT ?? '');
     const staleness =
         options.checkStale ?? ((b, r) => checkStaleness(b, r, { exists }));
 
@@ -368,7 +371,7 @@ export function ensureNative(options = {}) {
             const installHint = autoInstallRust
                 ? 'Automatic Rust installation did not produce cargo.'
                 : 'Automatic Rust installation is disabled by COC_NATIVE_AUTO_INSTALL_RUST=0.';
-            if (haveBinary) {
+            if (haveBinary && !strict) {
                 logger.warn(
                     `[ensure-native] ${installHint} Keeping the existing addon, which is out of date ` +
                         `(${reason}). Install Rust from https://rustup.rs to refresh it.`,
@@ -389,7 +392,7 @@ export function ensureNative(options = {}) {
         return 0;
     }
 
-    if (haveBinary) {
+    if (haveBinary && !strict) {
         logger.warn(
             `[ensure-native] WARNING: the Rust addon failed to build (exit ${status}). ` +
                 `Continuing with the existing, out-of-date ${binaryNames} — ` +

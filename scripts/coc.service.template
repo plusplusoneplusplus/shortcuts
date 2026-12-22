@@ -28,8 +28,11 @@
 #   - CoC binds to 127.0.0.1:4000 by default. Do NOT open port 4000 in your
 #     firewall; use SSH local port forwarding to access it remotely:
 #       ssh -N -L 4000:localhost:4000 <USER>@<SERVER>
-#   - The serve loop handles POST /api/admin/restart internally (exit code 75).
+#   - The serve loop handles POST /api/admin/restart internally: it builds the
+#     Rust part while the old server keeps serving, then stops and restarts it.
 #     systemd Restart=on-failure only kicks in for unexpected crashes.
+#   - `systemctl reload coc` does the same (ExecReload below); `systemctl
+#     restart` stops the server first and builds with it down.
 #   - To skip the npm build on every restart, add --skip-initial-build to
 #     ExecStart (safe if you manage builds separately).
 
@@ -49,6 +52,7 @@ WorkingDirectory=<REPO_PATH>
 
 # The serve loop rebuilds and restarts coc on POST /api/admin/restart.
 ExecStart=<REPO_PATH>/scripts/coc-serve-loop.sh
+ExecReload=/bin/kill -USR1 $MAINPID
 
 # Restart the service if it exits with a non-zero code (crash).
 # The serve loop exits 0 on clean shutdown, so that won't trigger a restart.

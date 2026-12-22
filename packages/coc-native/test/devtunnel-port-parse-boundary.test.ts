@@ -1,27 +1,43 @@
 import { describe, it, expect } from 'vitest';
 /**
- * `devtunnel port list` / `devtunnel connect` output parsing that forge's
- * DevTunnel connector relies on, through the TypeScript wrapper.
+ * `devtunnel port list` / `devtunnel connect` output parsing inside the Rust
+ * DevTunnel connector core, through the TypeScript wrapper.
  */
-import { forgeConnectorsParseForwardedPort, forgeConnectorsParseHttpPortInfo } from '../src/forge-connectors';
+import { createDevTunnelConnectorCore } from '../src/remote-connectors';
 
-class DevTunnelPortParseError extends Error {
-    constructor(public readonly code: string, message: string) {
-        super(message);
-    }
-}
+class DevTunnelPortParseError extends Error {}
+
+const MESSAGES: Record<string, string> = {
+    'zero-http-ports': 'No HTTP ports are configured for this DevTunnel',
+    'multiple-http-ports': 'Multiple HTTP ports are configured for this DevTunnel',
+    'unparsable-output': 'Unable to parse devtunnel port list output',
+};
 
 function parseDevTunnelHttpPortInfo(output: string): { port: number; publicUrl?: string } {
-    const info = forgeConnectorsParseHttpPortInfo(output);
-    if ('error' in info) throw new DevTunnelPortParseError(info.error, info.message);
-    return info;
+    const core = createDevTunnelConnectorCore();
+    const { generation } = core.connect('t', false);
+    const list = core.portList('t', generation, output, '');
+    if (list.error) throw new DevTunnelPortParseError(list.error);
+    return { port: list.port!, publicUrl: list.publicUrl ?? undefined };
 }
 
 function parseDevTunnelHttpPort(output: string): number {
     return parseDevTunnelHttpPortInfo(output).port;
 }
 
-const parseDevTunnelForwardedPort = forgeConnectorsParseForwardedPort;
+/** Feed `output` to a spawned child the way `devtunnel connect` prints it. */
+function parseDevTunnelForwardedPort(output: string, hostPort: number): number | undefined {
+    const core = createDevTunnelConnectorCore();
+    const { generation } = core.connect('t', false);
+    const { child } = core.portList('t', generation, `${hostPort} http coc`, '');
+    core.childOutput('t', child!, output, hostPort);
+    return core.forward('t', child!).port ?? undefined;
+}
+
+function expectParseError(output: string, code: string): void {
+    expect(() => parseDevTunnelHttpPort(output)).toThrow(DevTunnelPortParseError);
+    expect(() => parseDevTunnelHttpPort(output)).toThrow(MESSAGES[code]);
+}
 
 describe('parseDevTunnelHttpPort', () => {
     it('returns the single HTTP port from table output', () => {
@@ -44,28 +60,15 @@ Port  Protocol  Description
     });
 
     it('reports zero HTTP ports explicitly', () => {
-        expect(() => parseDevTunnelHttpPort('22 tcp ssh')).toThrow(DevTunnelPortParseError);
-        try {
-            parseDevTunnelHttpPort('22 tcp ssh');
-        } catch (error) {
-            expect((error as DevTunnelPortParseError).code).toBe('zero-http-ports');
-        }
+        expectParseError('22 tcp ssh', 'zero-http-ports');
     });
 
     it('reports multiple HTTP ports explicitly', () => {
-        try {
-            parseDevTunnelHttpPort('4000 http coc\n5000 http other');
-        } catch (error) {
-            expect((error as DevTunnelPortParseError).code).toBe('multiple-http-ports');
-        }
+        expectParseError('4000 http coc\n5000 http other', 'multiple-http-ports');
     });
 
     it('reports malformed output explicitly', () => {
-        try {
-            parseDevTunnelHttpPort('not a table');
-        } catch (error) {
-            expect((error as DevTunnelPortParseError).code).toBe('unparsable-output');
-        }
+        expectParseError('not a table', 'unparsable-output');
     });
 });
 

@@ -337,3 +337,13 @@ describe('DevTunnelConnector', () => {
         expect(connector.getStates()).toEqual([]);
     });
 });
+
+describe('DevTunnelConnector before first use', () => {
+    it('stays disposed when dispose runs before the native core was needed', async () => {
+        const connector = new DevTunnelConnector({ commandRunner: vi.fn(), processStarter: vi.fn(), healthChecker: async () => true });
+        expect(connector.getStates()).toEqual([]);
+        connector.dispose();
+        await expect(connector.connect('t1')).rejects.toThrow('DevTunnel connector is disposed');
+        expect(() => connector.getState('t1')).toThrow('DevTunnel connector is disposed');
+    });
+});

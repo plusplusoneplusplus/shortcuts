@@ -96,7 +96,7 @@ describe('RuntimeConfigService', () => {
 
         it('should use fileConfig when provided instead of reading from disk', () => {
             // Write a config file with ralph enabled
-            writeConfig({ ralph: { enabled: true }, parallel: 99 });
+            writeConfig({ ralph: { enabled: true }, dreams: { enabled: true }, parallel: 99 });
             // But pass fileConfig that disables ralph and sets different parallel
             const svc = new RuntimeConfigService({
                 configPath,
@@ -104,7 +104,11 @@ describe('RuntimeConfigService', () => {
             });
             // fileConfig should win over file on disk
             expect(svc.config.ralph.enabled).toBe(false);
+            expect(svc.config.dreams.enabled).toBe(DEFAULT_CONFIG.dreams.enabled);
             expect(svc.config.parallel).toBe(5);
+            expect(svc.sources['ralph.enabled']).toBe('file');
+            expect(svc.sources['parallel']).toBe('file');
+            expect(svc.sources['dreams.enabled']).toBe('default');
         });
 
         it('should merge fileConfig with defaults', () => {
