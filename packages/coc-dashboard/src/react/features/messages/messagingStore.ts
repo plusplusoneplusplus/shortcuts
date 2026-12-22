@@ -114,7 +114,35 @@ function errorText(error: unknown): string {
     return message || 'Teams request failed';
 }
 
+/** What a chat message can carry besides its text. */
+export interface SendExtras {
+    /** People picked with @; only those still named as `@displayName` in the text are linked. */
+    mentions?: { userId: string; displayName: string }[];
+    /** The message being replied to: it is quoted above the reply. */
+    replyTo?: ChatMessage;
+    /** PNG, JPEG, GIF or WebP files, shown inline. */
+    images?: File[];
+}
+
+/** A file's bytes; FileReader where `Blob.arrayBuffer` is missing (older WebViews). */
+function fileBytes(file: File): Promise<Uint8Array> {
+    if (typeof file.arrayBuffer === 'function') {return file.arrayBuffer().then(buffer => new Uint8Array(buffer));}
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
+        reader.onerror = () => reject(reader.error ?? new Error('Could not read the image'));
+        reader.readAsArrayBuffer(file);
+    });
+}
+
+/** Images one message may carry, and the largest one, as Teams allows. */
+export const MAX_IMAGES = 10;
+export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+
 export class MessagingStore {
+    /** Object URLs of inline images read for the open chat. */
+    private readonly images = new Map<string, Promise<string>>();
     private snapshot: MessagingSnapshot = {
         state: MessagingState.UNSPECIFIED, error: '', myName: '', totalUnread: 0, conversations: [], conversationsLoaded: false,
         openChatId: null, messages: [], messagesLoading: false, typing: {}, actionError: '',
@@ -184,6 +212,7 @@ export class MessagingStore {
     }
 
     async open(chatId: string | null): Promise<void> {
+        if (chatId !== this.snapshot.openChatId) {this.dropImages();}
         const generation = ++this.openGeneration;
         const channel = parseChannelRouteId(chatId);
         if (channel) {
@@ -264,11 +293,25 @@ export class MessagingStore {
         }
     }
 
-    async send(text: string): Promise<boolean> {
+    /** Sends to the open chat: text, people to @mention, a message to quote and images to show inline. */
+    async send(text: string, extras: SendExtras = {}): Promise<boolean> {
         const chatId = this.snapshot.openChatId;
-        if (!chatId || !text.trim()) {return false;}
+        const files = extras.images ?? [];
+        if (!chatId || (!text.trim() && files.length === 0)) {return false;}
         try {
-            await this.client.sendChatMessage({ conversationId: chatId, text });
+            const images = await Promise.all(files.map(async file => ({
+                data: await fileBytes(file), filename: file.name || 'image', mimeType: file.type,
+            })));
+            const quoted = extras.replyTo;
+            await this.client.sendChatMessage({
+                conversationId: chatId, text,
+                mentions: (extras.mentions ?? []).filter(m => text.includes(`@${m.displayName}`)),
+                quote: quoted ? {
+                    messageId: quoted.id, senderId: quoted.senderId, senderName: quoted.fromMe ? this.snapshot.myName : quoted.senderName,
+                    preview: quoted.text.slice(0, 200),
+                } : undefined,
+                images,
+            });
             this.set({ actionError: '' });
             if (chatId === this.snapshot.openChatId) {void this.reloadMessages(chatId, this.openGeneration);}
             return true;
@@ -276,6 +319,29 @@ export class MessagingStore {
             this.set({ actionError: errorText(error) });
             return false;
         }
+    }
+
+    /**
+     * An object URL for one inline image of the open chat, read once and kept
+     * until the chat changes. Rejects when the server can't read it.
+     */
+    image(attachmentId: string): Promise<string> {
+        const chatId = this.snapshot.openChatId;
+        if (!chatId) {return Promise.reject(new Error('No chat open'));}
+        const key = `${chatId}\n${attachmentId}`;
+        let url = this.images.get(key);
+        if (!url) {
+            url = this.client.getChatImage({ conversationId: chatId, attachmentId }).then(({ data, mimeType }) =>
+                URL.createObjectURL(new Blob([data as BlobPart], { type: mimeType || 'application/octet-stream' })));
+            url.catch(() => this.images.delete(key));
+            this.images.set(key, url);
+        }
+        return url;
+    }
+
+    private dropImages(): void {
+        for (const url of this.images.values()) {void url.then(u => URL.revokeObjectURL(u), () => undefined);}
+        this.images.clear();
     }
 
     async edit(messageId: string, text: string): Promise<void> {
