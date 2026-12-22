@@ -11,9 +11,7 @@
  * The `documents` snapshot domain clears the whole table on wipe.
  */
 
-import * as fs from 'fs';
 import type { NativeDatabase, NativeStatement } from '@plusplusoneplusplus/coc-native';
-import { getServerLogger } from '../logging/server-logger';
 
 export const DOCUMENTS_TABLE = 'documents';
 
@@ -51,7 +49,6 @@ export class DocumentCollection<T> {
     private readonly stmtListIds: NativeStatement;
     private readonly stmtPut: NativeStatement;
     private readonly stmtDelete: NativeStatement;
-    private readonly stmtCount: NativeStatement;
     /** Raw JSON rows per workspace, valid while no write happened since. */
     private readonly cache = new Map<string, { generation: number; rows: Map<string, string> }>();
 
@@ -69,7 +66,6 @@ export class DocumentCollection<T> {
             ON CONFLICT (collection, workspace_id, id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at
         `);
         this.stmtDelete = db.prepare(`DELETE FROM ${DOCUMENTS_TABLE} WHERE collection = ? AND workspace_id = ? AND id = ?`);
-        this.stmtCount = db.prepare(`SELECT COUNT(*) AS n FROM ${DOCUMENTS_TABLE} WHERE collection = ? AND workspace_id = ?`);
     }
 
     get(workspaceId: string, id: string): T | undefined {
@@ -150,29 +146,5 @@ export class DocumentCollection<T> {
     /** Run several writes atomically. */
     transaction<R>(fn: () => R): R {
         return this.db.transaction(fn)();
-    }
-
-    /**
-     * One-time import of a legacy JSON file for a workspace. When the file
-     * exists, `read` parses it into records, they are written in one
-     * transaction (only if the workspace has none yet), and the file is
-     * deleted. A file that fails to parse is left in place and logged, so no
-     * data is lost.
-     */
-    importLegacyFile(workspaceId: string, filePath: string, read: (raw: unknown) => Array<[string, T]>): void {
-        if (!fs.existsSync(filePath)) return;
-        let records: Array<[string, T]>;
-        try {
-            records = read(JSON.parse(fs.readFileSync(filePath, 'utf-8')));
-        } catch (error) {
-            getServerLogger().warn({ err: error, collection: this.collection, workspaceId },
-                '[DocumentCollection] Could not import legacy JSON; leaving the file in place');
-            return;
-        }
-        this.transaction(() => {
-            const empty = (this.stmtCount.get<{ n: number }>(this.collection, workspaceId)?.n ?? 0) === 0;
-            if (empty) for (const [id, value] of records) this.put(workspaceId, id, value);
-        });
-        fs.rmSync(filePath, { force: true });
     }
 }

@@ -9,12 +9,11 @@ describe('RemoteServerStore', () => {
     let dataDir: string;
     let db: SqliteProcessStore;
     let store: RemoteServerStore;
-    const legacyFile = () => path.join(dataDir, 'remote-servers.json');
 
     beforeEach(() => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'remote-server-store-'));
         db = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
-        store = new RemoteServerStore(db.getDatabase(), dataDir);
+        store = new RemoteServerStore(db.getDatabase());
     });
 
     afterEach(() => {
@@ -80,11 +79,10 @@ describe('RemoteServerStore', () => {
     });    it('persists entries in the database across store instances', () => {
         const created = store.create({ kind: 'url', label: 'A', url: 'http://a.example.com' });
         const ssh = store.create({ kind: 'ssh', label: 'Arm Box', host: 'ubuntu-arm', localPort: 4000 });
-        const reloaded = new RemoteServerStore(db.getDatabase(), dataDir);
+        const reloaded = new RemoteServerStore(db.getDatabase());
         expect(reloaded.list()).toHaveLength(2);
         expect(reloaded.list()).toEqual(expect.arrayContaining([created, ssh]));
         expect(reloaded.get(ssh.id)).toEqual(ssh);
-        expect(fs.existsSync(legacyFile())).toBe(false);
     });
 
     it('lists entries oldest first', () => {
@@ -100,28 +98,5 @@ describe('RemoteServerStore', () => {
     it('throws when updating an unknown entry and returns undefined when removing one', () => {
         expect(() => store.update('missing', { label: 'X' })).toThrow(/not found/);
         expect(store.remove('missing')).toBeUndefined();
-    });
-
-    it('imports a legacy remote-servers.json once, drops invalid entries, and deletes the file', () => {
-        fs.writeFileSync(legacyFile(), JSON.stringify([
-            { id: 'a', kind: 'url', label: 'A', url: 'http://a.example.com/', addedAt: 1, updatedAt: 2 },
-            { id: 'b', kind: 'ssh', label: 'B', host: 'box', localPort: 4000, addedAt: 3, updatedAt: 3 },
-            { id: 'bad-url', kind: 'url', label: 'Bad', url: 'ftp://nope' },
-            { id: 'unknown-kind', kind: 'carrier-pigeon', label: 'C' },
-            'not an object',
-        ]));
-        const fresh = new RemoteServerStore(db.getDatabase(), dataDir);
-        expect(fresh.list()).toEqual([
-            { id: 'a', kind: 'url', label: 'A', url: 'http://a.example.com', addedAt: 1, updatedAt: 2 },
-            { id: 'b', kind: 'ssh', label: 'B', host: 'box', localPort: 4000, addedAt: 3, updatedAt: 3 },
-        ]);
-        expect(fs.existsSync(legacyFile())).toBe(false);
-    });
-
-    it('leaves an unreadable legacy file in place', () => {
-        fs.writeFileSync(legacyFile(), '{ not json');
-        const fresh = new RemoteServerStore(db.getDatabase(), dataDir);
-        expect(fresh.list()).toEqual([]);
-        expect(fs.existsSync(legacyFile())).toBe(true);
     });
 });

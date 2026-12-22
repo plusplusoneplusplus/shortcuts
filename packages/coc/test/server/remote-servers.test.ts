@@ -85,7 +85,7 @@ describe('ServerService remote servers', () => {
 
     function startApi(connector: DevTunnelConnector, sshConnector?: SshConnector) {
         const remoteServers = createRemoteServers({
-            store: new RemoteServerStore(new SqliteProcessStore({ dbPath: ':memory:' }).getDatabase(), dataDir),
+            store: new RemoteServerStore(new SqliteProcessStore({ dbPath: ':memory:' }).getDatabase()),
             connector,
             sshConnector,
             getLocalBaseUrl: () => undefined,

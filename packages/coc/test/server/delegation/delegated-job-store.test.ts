@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-    DELEGATED_JOBS_COLLECTION, DELEGATED_JOBS_FILE, MAX_RESULT_SUMMARY, DelegatedJobStore,
+    DELEGATED_JOBS_COLLECTION, MAX_RESULT_SUMMARY, DelegatedJobStore,
     type DelegatedJobRegistration, type DelegatedJobResult,
 } from '../../../src/server/delegation/delegated-job-store';
 import { getRepoDataPath } from '../../../src/server/paths';
@@ -29,11 +29,7 @@ describe('DelegatedJobStore', () => {
     let store: DelegatedJobStore;
     const restart = () => new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir);
     const rows = () => restart().list('parent-repo');
-    const legacyFile = () => getRepoDataPath(dataDir, 'parent-repo', DELEGATED_JOBS_FILE);
-    const writeLegacy = (raw: string) => {
-        fs.mkdirSync(path.dirname(legacyFile()), { recursive: true });
-        fs.writeFileSync(legacyFile(), raw);
-    };
+    const legacyFile = () => getRepoDataPath(dataDir, 'parent-repo', 'delegated-jobs.json');
     const ledgerSql = `collection = '${DELEGATED_JOBS_COLLECTION}' AND workspace_id = 'parent-repo' AND id = 'ledger'`;
     const storedJson = () => sharedTestDatabase(dataDir)
         .prepare(`SELECT json FROM documents WHERE ${ledgerSql}`).get<{ json: string }>()?.json;
@@ -53,7 +49,6 @@ describe('DelegatedJobStore', () => {
         store.register(registration);
         expect(rows()[0]).toMatchObject(registration);
         expect(JSON.parse(storedJson()!)).toHaveLength(1);
-        expect(fs.existsSync(legacyFile())).toBe(false);
         expect(store.list('child-repo')).toEqual([]);
         const snapshot = store.list('parent-repo');
         snapshot[0].parent.processId = 'other-chat';
@@ -214,39 +209,13 @@ describe('DelegatedJobStore', () => {
         }
     });
 
-    it('imports a valid legacy JSON ledger once and deletes the file', () => {
-        const job = restart().register(registration);
-        sharedTestDatabase(dataDir).prepare(`DELETE FROM documents WHERE ${ledgerSql}`).run();
-        writeLegacy(JSON.stringify([job]));
-        expect(rows()).toEqual([job]);
-        expect(fs.existsSync(legacyFile())).toBe(false);
-        expect(JSON.parse(storedJson()!)).toEqual([job]);
-    });
-
-    it('keeps the stored ledger over a leftover legacy file', () => {
-        const job = store.register(registration);
-        writeLegacy(JSON.stringify([{ ...job, title: 'Stale copy' }]));
-        expect(rows()).toEqual([job]);
-        expect(fs.existsSync(legacyFile())).toBe(false);
-    });
-
-    it('fails closed on an unreadable legacy ledger and leaves it in place', () => {
-        const job = restart().register(registration);
-        sharedTestDatabase(dataDir).prepare(`DELETE FROM documents WHERE ${ledgerSql}`).run();
-        for (const raw of ['invalid JSON', JSON.stringify([job, job]), JSON.stringify([{ ...job, parent: { ...job.parent, workspaceId: 'wrong' } }])]) {
-            writeLegacy(raw);
-            expect(() => restart().register(registration)).toThrow();
-            expect(fs.readFileSync(legacyFile(), 'utf8')).toBe(raw);
-            expect(storedJson()).toBeUndefined();
-        }
-    });
-
-    it('keeps operational receipts machine-local and clears them with the documents table', async () => {
+    it('keeps operational receipts machine-local and clears them, leftover JSON ledger included, with the documents table', async () => {
         store.register(registration);
         const domain = createDelegatedJobsDomain();
         const context = { dataDir, store: { getDatabase: () => sharedTestDatabase(dataDir) } } as unknown as StorageSnapshotContext;
         expect(await domain.collect(context)).toEqual({ data: {}, metadata: {}, warnings: [] });
-        writeLegacy('[]');
+        fs.mkdirSync(path.dirname(legacyFile()), { recursive: true });
+        fs.writeFileSync(legacyFile(), '[]');
         const wipe = await domain.planWipe({ ...context });
         expect(wipe.plan).toEqual([legacyFile()]);
         const errors = { errors: [] as string[] };

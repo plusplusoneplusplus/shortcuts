@@ -137,7 +137,7 @@ function createRunner(options: {
     listWorkspaceTasks?: (workspaceId: string) => readonly QueuedTask[] | Promise<readonly QueuedTask[]>;
     now?: () => Date;
 }): { runner: DreamRunExecutor; store: DreamStore } {
-    const store = new DreamStore({ dataDir: options.dataDir, db: sharedTestDatabase(options.dataDir) });
+    const store = new DreamStore({ db: sharedTestDatabase(options.dataDir) });
     return {
         store,
         runner: new DreamRunExecutor({

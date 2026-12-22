@@ -2,20 +2,12 @@
  * BaseCommentsManager — shared CRUD layer for task and diff comments.
  *
  * Comments are kept in the SQLite `documents` table, one record per storage
- * key (`{ comments: [...] }`), in a collection each subclass names. The first
- * time a workspace is touched, its legacy JSON folder
- * (`<dataDir>/repos/<wsId>/<dir>/<key>.json`) is imported in one transaction
- * and renamed to `<dir>.imported`, so the old files stay as a backup and are
- * never imported twice.
+ * key (`{ comments: [...] }`), in a collection each subclass names.
  */
 
 import * as crypto from 'crypto';
-import * as fs from 'fs';
-import * as path from 'path';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { getRepoDataPath } from '../../paths';
 import { DocumentCollection } from '../../storage/document-collection';
-import { getServerLogger } from '../../logging/server-logger';
 
 // ============================================================================
 // Minimal base-type constraints
@@ -75,14 +67,12 @@ export abstract class BaseCommentsManager<
     TReply extends BaseReply = BaseReply,
 > {
     private readonly records: DocumentCollection<CommentsRecord<TComment>>;
-    private readonly importedWorkspaces = new Set<string>();
 
     /**
      * @param db         - Shared SQLite database (`ProcessStore.getDatabase()`).
-     * @param dataDir    - Root data directory (e.g. ~/.coc), for the legacy import.
-     * @param collection - Documents collection, also the legacy folder name.
+     * @param collection - Documents collection.
      */
-    protected constructor(db: NativeDatabase, private readonly dataDir: string, collection: string) {
+    protected constructor(db: NativeDatabase, collection: string) {
         this.records = new DocumentCollection(db, collection);
     }
 
@@ -90,56 +80,18 @@ export abstract class BaseCommentsManager<
     // Storage
     // ------------------------------------------------------------------
 
-    /** Import the workspace's legacy JSON folder once, then keep it as `<dir>.imported`. */
-    private importLegacy(wsId: string): void {
-        if (this.importedWorkspaces.has(wsId)) return;
-        this.importedWorkspaces.add(wsId);
-        const dir = getRepoDataPath(this.dataDir, wsId, this.records.collection);
-        let entries: string[];
-        try {
-            entries = fs.readdirSync(dir).filter(name => name.endsWith('.json'));
-        } catch {
-            return;
-        }
-        const imported: Array<[string, TComment[]]> = [];
-        for (const entry of entries) {
-            try {
-                const storage = JSON.parse(fs.readFileSync(path.join(dir, entry), 'utf8'));
-                const comments = Array.isArray(storage?.comments) ? storage.comments as TComment[] : [];
-                if (comments.length > 0) imported.push([entry.slice(0, -'.json'.length), comments]);
-            } catch (error) {
-                getServerLogger().warn({ err: error, collection: this.records.collection, wsId, entry },
-                    '[comments] Skipping unreadable legacy comments file');
-            }
-        }
-        this.records.transaction(() => {
-            for (const [key, comments] of imported) {
-                if (!this.records.get(wsId, key)) this.records.put(wsId, key, { comments });
-            }
-        });
-        try {
-            fs.renameSync(dir, `${dir}.imported`);
-        } catch (error) {
-            getServerLogger().warn({ err: error, collection: this.records.collection, wsId },
-                '[comments] Could not rename the imported legacy comments folder');
-        }
-    }
-
     /** Comments stored under `key`, or undefined when there is no record. */
     protected readRecord(wsId: string, key: string): TComment[] | undefined {
-        this.importLegacy(wsId);
         return this.records.get(wsId, key)?.comments;
     }
 
     /** Every `[key, comments]` record in the workspace. */
     protected listRecords(wsId: string): Array<[string, TComment[]]> {
-        this.importLegacy(wsId);
         return this.records.listIds(wsId).map(key => [key, this.records.get(wsId, key)?.comments ?? []]);
     }
 
     /** Remove the record for `key`. */
     protected deleteRecord(wsId: string, key: string): void {
-        this.importLegacy(wsId);
         this.records.delete(wsId, key);
     }
 
@@ -164,7 +116,6 @@ export abstract class BaseCommentsManager<
 
     /** Replace every comment stored under `key`. An empty list removes the record. */
     async writeComments(wsId: string, key: string, comments: TComment[]): Promise<void> {
-        this.importLegacy(wsId);
         if (comments.length === 0) this.records.delete(wsId, key);
         else this.records.put(wsId, key, { comments });
     }

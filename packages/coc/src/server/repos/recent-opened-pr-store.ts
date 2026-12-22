@@ -4,20 +4,12 @@
  * One record per PR in the `recent-opened-prs` collection of the SQLite
  * `documents` table. The workspace id is the PR storage id (the origin id when
  * origin-scoped); each scope keeps its newest MAX_RECENT_OPENED_PULL_REQUESTS.
- *
- * Legacy JSON files (`~/.coc/repos/<storageId>/recent-opened-pull-requests/*.json`,
- * including pre-origin workspace/repo files) are merged in on first access to
- * a scope, newest `openedAt` winning per PR, and then deleted.
  */
 
-import * as fs from 'fs';
-import * as path from 'path';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { getRepoDataPath } from '../paths';
 import { DocumentCollection } from '../storage/document-collection';
 import {
     isPullRequestOriginScoped,
-    resolvePullRequestLegacyScopes,
     resolvePullRequestStorageId,
     type PullRequestStorageScopeInput,
 } from './pr-origin-scope';
@@ -35,12 +27,6 @@ export interface RecentOpenedPullRequestEntry {
     openedAt: string;
 }
 
-export interface RecentOpenedPullRequestsPaths {
-    /** Absolute path to the legacy JSON file. */
-    filePath: string;
-    dir: string;
-}
-
 export type RecentOpenedPullRequestValidation =
     | {
         ok: true;
@@ -51,26 +37,6 @@ export type RecentOpenedPullRequestValidation =
         };
     }
     | { ok: false; error: string };
-
-function sanitizeKeyPart(part: string): string {
-    return part.replace(/[^A-Za-z0-9._-]/g, '_');
-}
-
-/** Where the pre-SQLite JSON file for a scope lived. */
-export function legacyRecentOpenedPullRequestsPaths(
-    dataDir: string,
-    workspaceId: string,
-    repoId: string,
-    scope?: PullRequestStorageScopeInput,
-): RecentOpenedPullRequestsPaths {
-    const storageId = resolvePullRequestStorageId(workspaceId, scope);
-    const dir = getRepoDataPath(dataDir, storageId, 'recent-opened-pull-requests');
-    const fileName = isPullRequestOriginScoped(workspaceId, scope)
-        ? 'index.json'
-        : `${sanitizeKeyPart(repoId)}.json`;
-    const filePath = path.join(dir, fileName);
-    return { filePath, dir };
-}
 
 function sanitizeWebUrl(value: unknown): { ok: true; webUrl?: string } | { ok: false; error: string } {
     if (value === undefined || value === null) return { ok: true };
@@ -134,37 +100,6 @@ export function validateRecentOpenedPullRequestInput(input: unknown): RecentOpen
     };
 }
 
-function isRecentEntry(value: unknown): value is RecentOpenedPullRequestEntry {
-    if (!value || typeof value !== 'object') return false;
-    const entry = value as Partial<RecentOpenedPullRequestEntry>;
-    return (
-        typeof entry.workspaceId === 'string' &&
-        typeof entry.repoId === 'string' &&
-        Number.isSafeInteger(entry.number) &&
-        typeof entry.title === 'string' &&
-        typeof entry.openedAt === 'string' &&
-        (entry.webUrl === undefined || typeof entry.webUrl === 'string')
-    );
-}
-
-/** Entries of a legacy file, or `undefined` when it is missing or unreadable. */
-function readLegacyFile(filePath: string): RecentOpenedPullRequestEntry[] | undefined {
-    let parsed: unknown;
-    try {
-        parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-    } catch {
-        return undefined;
-    }
-    const entries = (
-        parsed &&
-        typeof parsed === 'object' &&
-        Array.isArray((parsed as { entries?: unknown }).entries)
-    )
-        ? (parsed as { entries: unknown[] }).entries
-        : [];
-    return entries.filter(isRecentEntry);
-}
-
 const COLLECTION = 'recent-opened-prs';
 
 function newestFirst(a: RecentOpenedPullRequestEntry, b: RecentOpenedPullRequestEntry): number {
@@ -173,9 +108,8 @@ function newestFirst(a: RecentOpenedPullRequestEntry, b: RecentOpenedPullRequest
 
 export class RecentOpenedPullRequestStore {
     private readonly docs: DocumentCollection<RecentOpenedPullRequestEntry>;
-    private readonly imported = new Set<string>();
 
-    constructor(db: NativeDatabase, private readonly dataDir: string) {
+    constructor(db: NativeDatabase) {
         this.docs = new DocumentCollection<RecentOpenedPullRequestEntry>(db, COLLECTION);
     }
 
@@ -237,46 +171,11 @@ export class RecentOpenedPullRequestStore {
     private scope(workspaceId: string, repoId: string, scope?: PullRequestStorageScopeInput): Scope {
         const storageId = resolvePullRequestStorageId(workspaceId, scope);
         const originScoped = isPullRequestOriginScoped(workspaceId, scope);
-        const s: Scope = {
+        return {
             storageId,
             id: number => (originScoped ? String(number) : JSON.stringify([repoId, number])),
             includes: entry => originScoped || (entry.workspaceId === workspaceId && entry.repoId === repoId),
         };
-        const importKey = JSON.stringify([storageId, originScoped ? '' : repoId]);
-        if (!this.imported.has(importKey)) {
-            this.imported.add(importKey);
-            const files = [legacyRecentOpenedPullRequestsPaths(this.dataDir, workspaceId, repoId, scope).filePath];
-            if (originScoped) {
-                for (const legacy of resolvePullRequestLegacyScopes(workspaceId, repoId, scope)) {
-                    files.push(legacyRecentOpenedPullRequestsPaths(this.dataDir, legacy.workspaceId, legacy.repoId).filePath);
-                }
-            }
-            this.importLegacyFiles(s, [...new Set(files)]);
-        }
-        return s;
-    }
-
-    /**
-     * Merge readable legacy files into the scope (newest `openedAt` per PR
-     * wins), trim to the cap, then delete those files. Unreadable files stay.
-     */
-    private importLegacyFiles(s: Scope, files: string[]): void {
-        const legacy = files.flatMap(file => {
-            const entries = fs.existsSync(file) ? readLegacyFile(file) : undefined;
-            return entries ? [{ file, entries }] : [];
-        });
-        if (legacy.length === 0) return;
-        this.docs.transaction(() => {
-            for (const { entries } of legacy) {
-                for (const entry of entries) {
-                    const id = s.id(entry.number);
-                    const current = this.docs.get(s.storageId, id);
-                    if (!current || entry.openedAt > current.openedAt) this.docs.put(s.storageId, id, entry);
-                }
-            }
-            this.trim(s);
-        });
-        for (const { file } of legacy) fs.rmSync(file, { force: true });
     }
 }
 

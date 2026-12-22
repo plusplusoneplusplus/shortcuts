@@ -98,7 +98,7 @@ describe('group folder keys', () => {
 describe('GroupFolderStore', () => {
     let tmpDir: string;
     let db: SqliteProcessStore;
-    const open = () => new GroupFolderStore(db.getDatabase(), tmpDir);
+    const open = () => new GroupFolderStore(db.getDatabase());
 
     beforeEach(() => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-group-folder-store-'));
@@ -142,26 +142,6 @@ describe('GroupFolderStore', () => {
 
         // Nothing left pointing at folder-a — a second delete is a no-op.
         expect(store.clearFolderEverywhere('ws-1', 'folder-a')).toEqual([]);
-    });
-
-    it('imports a legacy group-folders.json once, dropping entries that no longer parse', () => {
-        const legacy = path.join(tmpDir, 'repos', 'ws-1', 'group-folders.json');
-        fs.mkdirSync(path.dirname(legacy), { recursive: true });
-        fs.writeFileSync(legacy, JSON.stringify({
-            version: 1, workspaceId: 'ws-1', updatedAt: '2026-01-01T00:00:00.000Z',
-            groups: {
-                'ralph-session:sess-1': 'folder-a',
-                'retired-group-type:x': 'folder-a',
-                'ralph-session:ok-but-blank': '',
-            },
-        }));
-
-        const store = open();
-        expect(store.getFolderMap('ws-1')).toEqual({ 'ralph-session:sess-1': 'folder-a' });
-        expect(store.listAssignments('ws-1')).toEqual([{
-            type: 'ralph-session', groupId: 'sess-1', folderId: 'folder-a', updatedAt: '2026-01-01T00:00:00.000Z',
-        }]);
-        expect(fs.existsSync(legacy)).toBe(false);
     });
 
     it('keeps assignments across a restart', () => {

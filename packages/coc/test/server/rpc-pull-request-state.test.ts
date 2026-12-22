@@ -21,7 +21,6 @@ import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerPullRequestService } from '../../src/server/rpc/pull-request-service';
 import { createPullRequestActions } from '../../src/server/repos/pr-routes';
-import { legacyRecentOpenedPullRequestsPaths } from '../../src/server/repos/recent-opened-pr-store';
 
 vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>()),
@@ -126,16 +125,6 @@ describe('recently opened pull requests', () => {
 
     it('answers NotFound for an unknown repo', async () => {
         expect(await codeOf(() => client().listRecentPullRequests({ repoId: 'nope' }))).toBe(Code.NotFound);
-    });
-
-    it('imports a legacy per-repo file on first read', async () => {
-        const legacy = legacyRecentOpenedPullRequestsPaths(tmpDir, 'a', 'a');
-        fs.mkdirSync(legacy.dir, { recursive: true });
-        fs.writeFileSync(legacy.filePath, JSON.stringify({
-            entries: [{ workspaceId: 'a', repoId: 'a', number: 99, title: 'Legacy', openedAt: '2026-06-05T00:00:00.000Z' }],
-        }));
-        expect((await client().listRecentPullRequests({ repoId: 'a' })).pullRequests.map(p => p.number)).toEqual([99]);
-        expect(fs.existsSync(legacy.filePath)).toBe(false);
     });
 });
 

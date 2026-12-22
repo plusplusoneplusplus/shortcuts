@@ -3,68 +3,24 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import {
-    legacyReviewProgressPaths,
     ReviewProgressStore,
     validateReviewProgressInput,
     MAX_FILES_PER_SET,
     emptyReviewProgress,
 } from '../../src/server/repos/review-progress-store';
 
-function makeTempDir(): string {
-    return fs.mkdtempSync(path.join(os.tmpdir(), 'review-progress-store-test-'));
-}
-
-describe('legacyReviewProgressPaths', () => {
-    it('places files under <dataDir>/repos/<workspaceId>/review-progress', () => {
-        const paths = legacyReviewProgressPaths('/data', 'ws1', 'repo', '42');
-        expect(paths.dir).toBe(path.join('/data', 'repos', 'ws1', 'review-progress'));
-        expect(paths.filePath.endsWith('repo_42.json')).toBe(true);
-    });
-
-    it('sanitizes filesystem-unsafe characters in repo and pr keys', () => {
-        const paths = legacyReviewProgressPaths('/data', 'ws1', 'org/repo', 'pr:99');
-        const filename = path.basename(paths.filePath);
-        expect(filename).not.toContain('/');
-        expect(filename).not.toContain(':');
-        expect(filename).toBe('org_repo_pr_99.json');
-    });
-
-    it('keys by (workspaceId, repoId, prId) — multi-repo isolation', () => {
-        const a = legacyReviewProgressPaths('/data', 'ws-a', 'repo', '1');
-        const b = legacyReviewProgressPaths('/data', 'ws-b', 'repo', '1');
-        const c = legacyReviewProgressPaths('/data', 'ws-a', 'other-repo', '1');
-        expect(a.filePath).not.toBe(b.filePath);
-        expect(a.filePath).not.toBe(c.filePath);
-        // Same repo+pr in a different workspace must land in a different dir.
-        expect(path.dirname(a.filePath)).not.toBe(path.dirname(b.filePath));
-    });
-});
-
 describe('ReviewProgressStore', () => {
-    let dataDir: string;
     let db: SqliteProcessStore;
     let store: ReviewProgressStore;
     beforeEach(() => {
-        dataDir = makeTempDir();
         db = new SqliteProcessStore({ dbPath: ':memory:' });
-        store = new ReviewProgressStore(db.getDatabase(), dataDir);
+        store = new ReviewProgressStore(db.getDatabase());
     });
     afterEach(() => {
         db.close();
-        fs.rmSync(dataDir, { recursive: true, force: true });
     });
-
-    function writeLegacy(workspaceId: string, record: Record<string, unknown>, scope?: string): string {
-        const { dir, filePath } = legacyReviewProgressPaths(dataDir, workspaceId, 'repo', '1', scope);
-        fs.mkdirSync(dir, { recursive: true });
-        fs.writeFileSync(filePath, JSON.stringify(record), 'utf-8');
-        return filePath;
-    }
 
     it('persists and re-reads a record', () => {
         store.write('ws', 'repo', '1', {
@@ -104,40 +60,6 @@ describe('ReviewProgressStore', () => {
         expect(read.visitedFiles).toEqual([]);
         expect(read.lastSelectedFile).toBeNull();
         expect(read.headSha).toBe('sha-new');
-    });
-
-    it('leaves a corrupt legacy file in place and returns an empty record', () => {
-        const { dir, filePath } = legacyReviewProgressPaths(dataDir, 'ws', 'repo', '1');
-        fs.mkdirSync(dir, { recursive: true });
-        fs.writeFileSync(filePath, '{ not json', 'utf-8');
-        const read = store.read('ws', 'repo', '1', 'sha');
-        expect(read.reviewedFiles).toEqual([]);
-        expect(fs.existsSync(filePath)).toBe(true);
-    });
-
-    it('imports a legacy file once, deletes it, and keeps the record across restarts', () => {
-        const file = writeLegacy('ws', {
-            headSha: 'sha', reviewedFiles: ['a.ts', 'a.ts'], visitedFiles: ['a.ts'],
-            lastSelectedFile: 'a.ts', updatedAt: '2026-06-05T00:00:00.000Z',
-        });
-        expect(store.read('ws', 'repo', '1', 'sha')).toMatchObject({
-            repoId: 'repo', prId: '1', reviewedFiles: ['a.ts'], lastSelectedFile: 'a.ts',
-        });
-        expect(fs.existsSync(file)).toBe(false);
-        const restarted = new ReviewProgressStore(db.getDatabase(), dataDir);
-        expect(restarted.read('ws', 'repo', '1', 'sha').reviewedFiles).toEqual(['a.ts']);
-    });
-
-    it('keeps the stored record when a leftover legacy file is older', () => {
-        store.write('ws', 'repo', '1', {
-            headSha: 'sha', reviewedFiles: ['new.ts'], visitedFiles: [], lastSelectedFile: null,
-        }, { updatedAt: '2026-06-06T00:00:00.000Z' });
-        const file = writeLegacy('ws', {
-            headSha: 'sha', reviewedFiles: ['old.ts'], visitedFiles: [], updatedAt: '2026-06-05T00:00:00.000Z',
-        });
-        const restarted = new ReviewProgressStore(db.getDatabase(), dataDir);
-        expect(restarted.read('ws', 'repo', '1', 'sha').reviewedFiles).toEqual(['new.ts']);
-        expect(fs.existsSync(file)).toBe(false);
     });
 
     it('multi-repo separation: writing one workspace does not affect another', () => {

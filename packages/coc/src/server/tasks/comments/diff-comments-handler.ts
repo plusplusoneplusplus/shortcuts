@@ -29,8 +29,8 @@ function listParam(query: URLSearchParams, name: string): string[] | undefined {
  * autopilot over every file of the selection (a commit range, one file, or
  * one comment).
  */
-export function createDiffCommentKind(dataDir: string, bridge: MultiRepoQueueRouter, store: ProcessStore, getWsServer?: () => ProcessWebSocketServer | undefined): CommentKindHandler<DiffComment> {
-    const manager = new DiffCommentsManager(store.getDatabase(), dataDir);
+export function createDiffCommentKind(bridge: MultiRepoQueueRouter, store: ProcessStore, getWsServer?: () => ProcessWebSocketServer | undefined): CommentKindHandler<DiffComment> {
+    const manager = new DiffCommentsManager(store.getDatabase());
 
     async function resolveWorkspaceRootPath(wsId: string): Promise<string | undefined> {
         try {

@@ -3,21 +3,12 @@ import {
 } from '@plusplusoneplusplus/forge';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-native';
 import {
-    isCanonicalOriginId,
-    mapWorkspaceOriginIds,
     resolveWorkspaceRemoteUrl,
 } from './origin-scope';
-
-export interface PullRequestLegacyStorageScope {
-    workspaceId: string;
-    repoId: string;
-}
 
 export interface PullRequestStorageScope {
     /** Directory key under <dataDir>/repos/ used for persistent PR state. */
     storageOriginId: string;
-    /** Legacy workspace/repo tuples to migrate into the origin directory. */
-    legacyScopes?: readonly PullRequestLegacyStorageScope[];
 }
 
 export type PullRequestStorageScopeInput = PullRequestStorageScope | string | undefined;
@@ -32,29 +23,9 @@ export interface ResolvePullRequestStorageScopeOptions {
     processStore?: PullRequestScopeProcessStore;
 }
 
-export interface ResolvePullRequestOriginStorageScopeOptions {
-    originId: string;
-    processStore?: PullRequestScopeProcessStore;
-}
-
 function trimNonEmpty(value: string | null | undefined): string | undefined {
     const trimmed = value?.trim();
     return trimmed || undefined;
-}
-
-function dedupeLegacyScopes(scopes: readonly PullRequestLegacyStorageScope[]): PullRequestLegacyStorageScope[] {
-    const seen = new Set<string>();
-    const out: PullRequestLegacyStorageScope[] = [];
-    for (const scope of scopes) {
-        const workspaceId = trimNonEmpty(scope.workspaceId);
-        const repoId = trimNonEmpty(scope.repoId);
-        if (!workspaceId || !repoId) continue;
-        const key = `${workspaceId}\u0000${repoId}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        out.push({ workspaceId, repoId });
-    }
-    return out;
 }
 
 export function resolvePullRequestStorageId(
@@ -63,23 +34,6 @@ export function resolvePullRequestStorageId(
 ): string {
     if (typeof scope === 'string') return scope.trim() || workspaceId;
     return scope?.storageOriginId?.trim() || workspaceId;
-}
-
-export function resolvePullRequestLegacyScopes(
-    workspaceId: string,
-    repoId: string,
-    scope?: PullRequestStorageScopeInput,
-): PullRequestLegacyStorageScope[] {
-    const currentScopes: PullRequestLegacyStorageScope[] = [
-        { workspaceId, repoId },
-    ];
-    if (workspaceId !== repoId) {
-        currentScopes.push({ workspaceId, repoId: workspaceId });
-        currentScopes.push({ workspaceId: repoId, repoId });
-        currentScopes.push({ workspaceId: repoId, repoId: workspaceId });
-    }
-    const configuredScopes = typeof scope === 'object' ? scope.legacyScopes ?? [] : [];
-    return dedupeLegacyScopes([...currentScopes, ...configuredScopes]);
 }
 
 export function isPullRequestOriginScoped(
@@ -104,56 +58,5 @@ export async function resolvePullRequestStorageScope(
         { id: workspaceId, remoteUrl: options.remoteUrl, rootPath: options.rootPath },
         options.processStore,
     );
-    const storageOriginId = resolveCanonicalOriginId({ remoteUrl, workspaceId });
-    const legacyScopes: PullRequestLegacyStorageScope[] = [
-        { workspaceId, repoId },
-    ];
-
-    const processStore = options.processStore;
-    if (
-        processStore &&
-        typeof processStore.getWorkspaces === 'function' &&
-        typeof processStore.updateWorkspace === 'function' &&
-        !isCanonicalOriginId(repoId)
-    ) {
-        const originIds = await mapWorkspaceOriginIds(processStore);
-        for (const [scopeWorkspaceId, originId] of originIds) {
-            if (originId !== storageOriginId) continue;
-            legacyScopes.push({ workspaceId: scopeWorkspaceId, repoId: scopeWorkspaceId });
-            legacyScopes.push({ workspaceId: scopeWorkspaceId, repoId });
-        }
-    }
-
-    return {
-        storageOriginId,
-        legacyScopes: dedupeLegacyScopes(legacyScopes),
-    };
-}
-
-export async function resolvePullRequestOriginStorageScope(
-    options: ResolvePullRequestOriginStorageScopeOptions,
-): Promise<PullRequestStorageScope> {
-    const storageOriginId = trimNonEmpty(options.originId);
-    if (!storageOriginId) {
-        throw new Error('originId is required to resolve pull-request storage scope');
-    }
-
-    const legacyScopes: PullRequestLegacyStorageScope[] = [];
-    const processStore = options.processStore;
-    if (
-        processStore &&
-        typeof processStore.getWorkspaces === 'function' &&
-        typeof processStore.updateWorkspace === 'function'
-    ) {
-        const originIds = await mapWorkspaceOriginIds(processStore);
-        for (const [scopeWorkspaceId, originId] of originIds) {
-            if (originId !== storageOriginId) continue;
-            legacyScopes.push({ workspaceId: scopeWorkspaceId, repoId: scopeWorkspaceId });
-        }
-    }
-
-    return {
-        storageOriginId,
-        legacyScopes: dedupeLegacyScopes(legacyScopes),
-    };
+    return { storageOriginId: resolveCanonicalOriginId({ remoteUrl, workspaceId }) };
 }

@@ -90,24 +90,4 @@ describe('DocumentCollection', () => {
         })).toThrow('boom');
         expect(docs.list('ws1')).toEqual([]);
     });
-
-    it('imports a legacy file once, only into an empty workspace, then deletes it', () => {
-        const file = path.join(tmpDir, 'legacy.json');
-        fs.writeFileSync(file, JSON.stringify([{ name: 'x', n: 1 }]));
-        docs.importLegacyFile('ws1', file, raw => (raw as Doc[]).map(d => [d.name, d]));
-        expect(docs.list('ws1')).toEqual([{ name: 'x', n: 1 }]);
-        expect(fs.existsSync(file)).toBe(false);
-
-        fs.writeFileSync(file, JSON.stringify([{ name: 'y', n: 2 }]));
-        docs.importLegacyFile('ws1', file, raw => (raw as Doc[]).map(d => [d.name, d]));
-        expect(docs.list('ws1').map(d => d.name)).toEqual(['x']);
-    });
-
-    it('leaves an unparseable legacy file in place', () => {
-        const file = path.join(tmpDir, 'legacy.json');
-        fs.writeFileSync(file, '{not json');
-        docs.importLegacyFile('ws1', file, () => []);
-        expect(fs.existsSync(file)).toBe(true);
-        expect(docs.list('ws1')).toEqual([]);
-    });
 });

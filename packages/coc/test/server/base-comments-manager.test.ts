@@ -2,7 +2,6 @@
  * Verifies the shared CRUD methods in BaseCommentsManager:
  *   - getComments / getComment
  *   - writeComments (documents table record per key)
- *   - the one-time legacy JSON folder import
  *   - addCommentCore (UUID + timestamp generation)
  *   - updateComment
  *   - deleteComment
@@ -37,8 +36,8 @@ interface TestReply extends BaseReply {
 }
 
 class TestManager extends BaseCommentsManager<TestComment, TestReply> {
-    constructor(db: NativeDatabase, dataDir: string) {
-        super(db, dataDir, 'test-comments');
+    constructor(db: NativeDatabase) {
+        super(db, 'test-comments');
     }
 
     /** Every stored key in the workspace (exposes the protected listing). */
@@ -107,7 +106,7 @@ describe('BaseCommentsManager', () => {
 
     beforeEach(() => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-base-manager-'));
-        manager = new TestManager(sharedTestDatabase(tmpDir), tmpDir);
+        manager = new TestManager(sharedTestDatabase(tmpDir));
     });
 
     afterEach(() => {
@@ -134,7 +133,7 @@ describe('BaseCommentsManager', () => {
 
         it('stores the comments under the key, visible to a new manager', async () => {
             await manager.writeComments('ws1', 'key1', [comment]);
-            const fresh = new TestManager(sharedTestDatabase(tmpDir), tmpDir);
+            const fresh = new TestManager(sharedTestDatabase(tmpDir));
             expect((await fresh.getComments('ws1', 'key1')).map(c => c.text)).toEqual(['hello']);
             expect(fresh.keys('ws1')).toEqual(['key1']);
         });
@@ -148,38 +147,6 @@ describe('BaseCommentsManager', () => {
         it('keeps workspaces apart', async () => {
             await manager.writeComments('ws1', 'key1', [comment]);
             expect(await manager.getComments('ws2', 'key1')).toEqual([]);
-        });
-    });
-
-    // ------------------------------------------------------------------
-    // Legacy JSON import
-    // ------------------------------------------------------------------
-
-    describe('legacy JSON import', () => {
-        const legacyDir = () => path.join(tmpDir, 'repos', 'ws1', 'test-comments');
-
-        function writeLegacy(name: string, content: string): void {
-            fs.mkdirSync(legacyDir(), { recursive: true });
-            fs.writeFileSync(path.join(legacyDir(), name), content, 'utf8');
-        }
-
-        it('imports every readable file, skips corrupted ones and keeps the folder as a backup', async () => {
-            writeLegacy('k1.json', JSON.stringify({ comments: [{ id: 'a', text: 'one', createdAt: 't', updatedAt: 't' }], settings: {} }));
-            writeLegacy('bad.json', 'NOT JSON');
-            writeLegacy('empty.json', JSON.stringify({ comments: [] }));
-
-            expect((await manager.getComments('ws1', 'k1')).map(c => c.text)).toEqual(['one']);
-            expect(manager.keys('ws1')).toEqual(['k1']);
-            expect(fs.existsSync(legacyDir())).toBe(false);
-            expect(fs.existsSync(path.join(`${legacyDir()}.imported`, 'k1.json'))).toBe(true);
-        });
-
-        it('does not overwrite a record that already exists', async () => {
-            await manager.writeComments('ws1', 'k1', [{ id: 'db', text: 'from db', createdAt: 't', updatedAt: 't' }]);
-            writeLegacy('k1.json', JSON.stringify({ comments: [{ id: 'file', text: 'from file', createdAt: 't', updatedAt: 't' }] }));
-
-            const fresh = new TestManager(sharedTestDatabase(tmpDir), tmpDir);
-            expect((await fresh.getComments('ws1', 'k1')).map(c => c.text)).toEqual(['from db']);
         });
     });
 

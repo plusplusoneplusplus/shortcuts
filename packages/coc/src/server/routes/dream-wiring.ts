@@ -38,7 +38,6 @@ export interface DreamAreaDeps {
 
 export function registerDreamArea({ config, store, bridge, queueFacade, dataDir, aiService, defaultProvider, resolveAiServiceForProvider, taskGroupService, prepareEnqueueTask, backgroundScheduler }: DreamAreaDeps): { dreamIdleScheduler: DreamIdleScheduler; dreamOps: DreamOps } {
     const dreamStore = new DreamStore({
-        dataDir,
         db: store.getDatabase(),
         onRunChanged: run => syncDreamRunToTaskGroup(taskGroupService, run),
     });

@@ -166,7 +166,7 @@ async function writeCommentsFile(
     taskPath: string,
     comments: TaskComment[]
 ): Promise<void> {
-    await new TaskCommentsManager(sharedTestDatabase(dataDir), dataDir).writeComments(wsId, taskPath, comments);
+    await new TaskCommentsManager(sharedTestDatabase(dataDir)).writeComments(wsId, taskPath, comments);
 }
 
 /** Read stored comments directly, bypassing the REST routes. */
@@ -175,7 +175,7 @@ function readCommentsFile(
     wsId: string,
     taskPath: string
 ): Promise<TaskComment[]> {
-    return new TaskCommentsManager(sharedTestDatabase(dataDir), dataDir).getComments(wsId, taskPath);
+    return new TaskCommentsManager(sharedTestDatabase(dataDir)).getComments(wsId, taskPath);
 }
 
 // ============================================================================
@@ -406,7 +406,7 @@ describe('TaskCommentsManager.writeComments accessibility', () => {
 
     beforeEach(() => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-reloc-mgr-'));
-        manager = new TaskCommentsManager(sharedTestDatabase(tmpDir), tmpDir);
+        manager = new TaskCommentsManager(sharedTestDatabase(tmpDir));
     });
 
     afterEach(() => {

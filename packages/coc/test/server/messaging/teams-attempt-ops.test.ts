@@ -23,7 +23,7 @@ describe('normal Teams bridge history ops', () => {
         const db = new SqliteProcessStore({ dbPath: ':memory:' });
         databases.push(db);
         if (count) {
-            const history = new TeamsAttemptStore(db.getDatabase(), dataDir);
+            const history = new TeamsAttemptStore(db.getDatabase());
             for (let i = 0; i < count; i++) {
                 const id = history.start();
                 history.phase(id, 'authenticating');
@@ -39,7 +39,6 @@ describe('normal Teams bridge history ops', () => {
         return {
             base: '/api/messaging/teams',
             fetch: messagingOpsFetch({ teams: ops }),
-            legacyFile: path.join(dataDir, 'teams-attempts.json'),
             /** Stored attempt records, newest first. */
             rows: (): any[] => {
                 ensureDocumentsTable(db.getDatabase());
@@ -108,7 +107,7 @@ describe('normal Teams bridge history ops', () => {
         } finally { await api.close(); }
     });
 
-    it('strips unexpected stored fields and never returns provider data or raw parse errors', async () => {
+    it('strips unexpected stored fields and never returns provider data', async () => {
         const api = await setup(true, 1);
         try {
             const records = api.rows();
@@ -120,16 +119,5 @@ describe('normal Teams bridge history ops', () => {
             const detail = await (await api.fetch(`${api.base}/attempts/${page.attempts[0].id}`)).json();
             expect(JSON.stringify({ page, detail })).not.toMatch(/secret|private inbound/);
         } finally { await api.close(); }
-
-        const corrupt = await setup(true, 0);
-        try {
-            fs.writeFileSync(corrupt.legacyFile, '{');
-            const response = await corrupt.fetch(corrupt.base + '/attempts');
-            expect(response.status).toBe(200);
-            const body = await response.json();
-            expect(body).toMatchObject({ total: 0, attempts: [] });
-            expect(JSON.stringify(body)).not.toMatch(/JSON|Unexpected|position/);
-            expect(fs.existsSync(corrupt.legacyFile)).toBe(true);
-        } finally { await corrupt.close(); }
     });
 });
