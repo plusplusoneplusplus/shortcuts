@@ -42,6 +42,7 @@ import { BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { createSendMessageCapability } from '../processes/send-message-capability';
 import type { PeerChannel } from '../peers/peer-channel';
 import { registerThreadMessages } from '../peers/thread-messages';
+import { registerSandboxChanges } from '../peers/sandbox-changes';
 import { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { RemoteDelegationRequestStore } from '../delegation/remote-delegation-request-store';
 import { createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING } from '../sandboxes/thread-run-reports';
@@ -1462,8 +1463,13 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 return { status: found.status, ...(typeof relayRequestId === 'string' ? { relayRequestId } : {}) };
             },
         });
+        const peerChannel = opts.peerChannel;
         const remoteProjectChats = new RemoteProjectChats({
             dataDir,
+            pushesChanges: peerChannel ? serverId => {
+                const identity = remoteServerRuntime.list().find(server => server.id === serverId)?.serverIdentity;
+                return !!identity && peerChannel.status().some(link => link.peer === identity && link.connected && link.supported);
+            } : undefined,
             store,
             remoteServers: remoteServerRuntime,
             directory: workspaceDirectory,
@@ -1524,6 +1530,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 },
                 post: ({ processId, content, relayFrom }) => postRelayed({ processId, content, deliveryMode: 'steer', relayFrom }),
             });
+            // Hosts push their sandbox changes: thread results and lists update at once.
+            if (opts.changeFeed) {
+                registerSandboxChanges({ channel: opts.peerChannel, feed: opts.changeFeed, report: () => remoteProjectChats.report() });
+            }
         }
     }
 

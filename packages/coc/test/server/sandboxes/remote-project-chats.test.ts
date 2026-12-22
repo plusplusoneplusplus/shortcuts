@@ -934,6 +934,30 @@ describe('remote project chats', () => {
         });
     });
 
+    it('pulls threads every minute only while all their hosts push changes', async () => {
+        let now = Date.now();
+        let pushing = true;
+        const reporting = new RemoteProjectChats({
+            dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity',
+            reportRun: vi.fn(async () => ({ state: 'reported' as const })), now: () => new Date(now), pushesChanges: () => pushing,
+            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, addedAt: 0, updatedAt: 0, effectiveUrl: remote.url } as any] },
+        });
+        const created = await reporting.start(groupId, { content: 'Go', parentProcessId: 'queue_orchestrator' });
+        await host.waitForPrepared(created.sandboxId);
+        await reporting.advance();
+        await reporting.advance();
+        expect(reporting.reportDue()).toBe(true); // Never pulled.
+        await reporting.report();
+        expect(reporting.reportDue()).toBe(false);
+        now += 59_000;
+        expect(reporting.reportDue()).toBe(false);
+        pushing = false; // Disconnected or an older host: back to the 10 s pull.
+        expect(reporting.reportDue()).toBe(true);
+        pushing = true;
+        now += 1_000;
+        expect(reporting.reportDue()).toBe(true);
+    });
+
     it('reports nothing pending once the database is closed instead of throwing', async () => {
         localStore.getDatabase().close();
         expect(() => chats.hasPending()).not.toThrow();

@@ -1,0 +1,85 @@
+/** `sandboxes.changed`: a host's chat changes reach the server its sandboxes were made for. */
+
+import * as http from 'http';
+import { ServerChangeFeed } from '@plusplusoneplusplus/coc-api';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
+import { registerPeerService } from '../../../src/server/rpc/peer-service';
+import { PeerChannel } from '../../../src/server/peers/peer-channel';
+import { registerSandboxChanges, SANDBOXES_CHANGED, startSandboxChangeSignals } from '../../../src/server/peers/sandbox-changes';
+import type { PeerHandler } from '../../../src/server/peers/peer-channel';
+
+const cleanups: Array<() => Promise<void> | void> = [];
+afterEach(async () => {
+    vi.useRealTimers();
+    while (cleanups.length) {await cleanups.pop()!();}
+});
+
+async function until(check: () => boolean, ms = 10_000): Promise<void> {
+    const start = Date.now();
+    while (!check()) {
+        if (Date.now() - start > ms) {throw new Error('timed out');}
+        await new Promise(r => setTimeout(r, 20));
+    }
+}
+
+describe('sandboxes.changed', () => {
+    it('signals each origin server once per batch of chat changes in sandboxes hosted for it', () => {
+        vi.useFakeTimers();
+        const feed = new ServerChangeFeed();
+        const send = vi.fn(() => 'id');
+        const hostedFor = (ws: string) => ({ 'sandbox-a': 'home-id', 'sandbox-b': 'home-id', 'sandbox-c': 'other-id' } as Record<string, string>)[ws];
+        const stop = startSandboxChangeSignals({ feed, channel: { send }, hostedFor });
+
+        feed.notifyItems('chats', 'sandbox-a', ['c1']);
+        feed.notifyItems('chats', 'sandbox-b', ['c2']);
+        feed.notifyItems('chats', 'sandbox-c', ['c3']);
+        // Not chats, not a sandbox for another server, or no workspace: nothing.
+        feed.notifyIn('sandbox-a', 'git');
+        feed.notifyItems('chats', 'ws-mine', ['c4']);
+        feed.notify('chats');
+        expect(send).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1_000);
+        expect(send.mock.calls).toEqual([
+            ['home-id', SANDBOXES_CHANGED, {}, { coalesceKey: SANDBOXES_CHANGED }],
+            ['other-id', SANDBOXES_CHANGED, {}, { coalesceKey: SANDBOXES_CHANGED }],
+        ]);
+
+        // Stopped: no more signals.
+        stop();
+        feed.notifyItems('chats', 'sandbox-a', ['c1']);
+        vi.advanceTimersByTime(1_000);
+        expect(send).toHaveBeenCalledTimes(2);
+    });
+
+    it('re-reads the threads and refreshes thread lists on a signal', async () => {
+        let handler: PeerHandler | undefined;
+        const notify = vi.fn();
+        const report = vi.fn(async () => undefined);
+        registerSandboxChanges({ channel: { on: (_type: string, h: PeerHandler) => { handler = h; } } as never, feed: { notify }, report });
+        await handler!({ id: 'e', type: SANDBOXES_CHANGED, payload: {}, from: 'arm-id', createdAt: '' });
+        expect(notify).toHaveBeenCalledWith('sandboxes');
+        expect(report).toHaveBeenCalledOnce();
+    });
+
+    it('keeps one signal waiting while home is away, and a new one once the last was handed over', async () => {
+        const remote = new PeerChannel('arm-id', null);
+        const home = new PeerChannel('home-id', null);
+        cleanups.push(() => remote.close(), () => home.close());
+        let reports = 0;
+        registerSandboxChanges({ channel: home, feed: { notify: () => undefined }, report: async () => { reports++; } });
+        const handler = createRpcHandler(router => registerPeerService(router, remote));
+        const server = http.createServer((req, res) => { if (!handler(req, res)) { res.writeHead(404); res.end(); } });
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        cleanups.push(() => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }));
+
+        const signal = () => remote.send('home-id', SANDBOXES_CHANGED, {}, { coalesceKey: SANDBOXES_CHANGED });
+        expect(signal()).toBe(signal());
+        home.setPeers([{ identity: 'arm-id', url: `http://127.0.0.1:${(server.address() as { port: number }).port}` }]);
+        await until(() => reports === 1);
+        signal();
+        await until(() => reports === 2);
+        await new Promise(r => setTimeout(r, 200));
+        expect(reports).toBe(2);
+    });
+});
