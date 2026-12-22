@@ -1,6 +1,6 @@
 import { EventEmitter } from 'events';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { SshConnector } from '../../src/server/servers/ssh-connector';
+import { SshConnector, killLiveSshChildren } from '../../src/server/servers/ssh-connector';
 import type { SshRemoteServer, ManagedChildProcess } from '../../src/server/servers/remote-server-types';
 import * as loggerModule from '@plusplusoneplusplus/coc-core';
 
@@ -42,12 +42,34 @@ describe('SshConnector', () => {
         const server = makeServer();
         const state = await connector.connect(server);
 
-        expect(processStarter).toHaveBeenCalledWith('ssh', ['-N', 'ubuntu-arm']);
+        expect(processStarter).toHaveBeenCalledWith('ssh', ['-N', '-o', 'ExitOnForwardFailure=yes', 'ubuntu-arm']);
         expect(state.status).toBe('online');
         expect(state.effectiveUrl).toBe('http://127.0.0.1:4000');
         expect(state.serverId).toBe('srv-1');
         expect(state.host).toBe('ubuntu-arm');
         expect(state.localPort).toBe(4000);
+    });
+
+    it('kills ssh children still running when the server process exits, not ones already gone', async () => {
+        const live = new FakeChild();
+        const gone = new FakeChild();
+        const children = [gone, live];
+        const connector = new SshConnector({
+            processStarter: vi.fn(() => children.shift()!),
+            healthChecker: async () => true,
+            readinessPollMs: 1,
+        });
+
+        await connector.connect(makeServer({ id: 'gone', host: 'a', localPort: 4001 }));
+        await connector.connect(makeServer({ id: 'live', host: 'b', localPort: 4002 }));
+        gone.emit('exit', 0, null);
+
+        // What the process 'exit' hook runs, without ending the test worker.
+        killLiveSshChildren();
+
+        expect(live.killed).toBe(true);
+        expect(gone.killed).toBe(false);
+        connector.dispose();
     });
 
     it('deduplicates concurrent connect attempts for the same server', async () => {
