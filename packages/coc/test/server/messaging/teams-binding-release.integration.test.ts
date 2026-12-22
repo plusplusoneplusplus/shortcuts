@@ -12,13 +12,8 @@ import { SqliteQueuePersistence } from '../../../src/server/queue/sqlite-queue-p
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { getRepoDataPath } from '../../../src/server/paths';
 import { TeamsMessagingManager } from '../../../src/server/messaging/teams-messaging-manager';
-import { TeamsUserStateStore } from '@plusplusoneplusplus/coc-native';
+import { TeamsReceiptStore, TeamsUserStateStore } from '@plusplusoneplusplus/coc-native';
 import { createTeamsMessaging } from '../../../src/server/messaging/teams-messaging-handler';
-
-vi.mock('node:fs', async importOriginal => {
-    const actual = await importOriginal<typeof import('node:fs')>();
-    return { ...actual, writeFileSync: vi.fn(actual.writeFileSync), unlinkSync: vi.fn(actual.unlinkSync) };
-});
 
 describe('Teams authoritative binding release', () => {
     let dir: string;
@@ -97,12 +92,10 @@ describe('Teams authoritative binding release', () => {
     const remove = (messageId = 'root', workspaceId = 'ws-a') =>
         relay.removeBinding(workspaceId, teamId, channelId, messageId);
     const rejectWrites = (state: string) => {
-        const original = vi.mocked(fs.writeFileSync).getMockImplementation()!;
-        return vi.mocked(fs.writeFileSync).mockImplementation((file, data, options) => {
-            if (String(file).includes('teams-answer-relay') && String(data).includes(`"releaseState":"${state}"`)) {
-                throw new Error('binding write rejected');
-            }
-            return original(file, data, options);
+        const original = TeamsReceiptStore.prototype.setRelease;
+        return vi.spyOn(TeamsReceiptStore.prototype, 'setRelease').mockImplementation(function (this: TeamsReceiptStore, file, next) {
+            if (next === state) throw new Error('binding write rejected');
+            original.call(this, file, next);
         });
     };
     const rejectQueueRelease = () => store.getDatabase().exec(`CREATE TRIGGER reject_release BEFORE INSERT ON queue_tasks
@@ -155,8 +148,6 @@ describe('Teams authoritative binding release', () => {
         queue.dispose();
         store.close();
         vi.restoreAllMocks();
-        vi.mocked(fs.writeFileSync).mockReset();
-        vi.mocked(fs.unlinkSync).mockReset();
         fs.rmSync(dir, { recursive: true, force: true });
     });
 
@@ -223,11 +214,11 @@ describe('Teams authoritative binding release', () => {
             expect((await store.getProcess(fork.id))?.metadata?.botControl?.source).toBe('teams');
             await restart();
             if (stage === 'receipt-failure') {
-                rejectWrites('released');
+                const rejected = rejectWrites('released');
                 await expect(remove('fork-last')).rejects.toThrow('binding write rejected');
                 expect(receipt('fork-last').releaseState).toBe('releasing');
                 expect((await store.getProcess(fork.id))?.metadata?.botControl).toEqual(createBotControlMetadata('teams'));
-                vi.mocked(fs.writeFileSync).mockReset();
+                rejected.mockRestore();
             } else if (stage === 'process-crash') {
                 writeReceipt({ releaseState: 'releasing' }, 'fork-last');
                 const metadata = { ...(await store.getProcess(fork.id))!.metadata };
@@ -264,13 +255,13 @@ describe('Teams authoritative binding release', () => {
     it.each(['releasing', 'released'])('compensates a rejected %s receipt write with exact control/link', async state => {
         await admitOrigin();
         await register();
-        rejectWrites(state);
+        const rejected = rejectWrites(state);
         await expect(remove()).rejects.toThrow('binding write rejected');
         expect(receipt().releaseState).toBe(state === 'released' ? 'releasing' : undefined);
         expect(control()?.source).toBe('teams');
         expect((await store.getProcess(processId))?.metadata?.botControl?.externalThreadUrl)
             .toBe('https://teams.microsoft.com/thread');
-        vi.mocked(fs.writeFileSync).mockReset();
+        rejected.mockRestore();
         await restart();
         expect(receipt().releaseState).toBe(state === 'released' ? 'released' : undefined);
         expect(control()?.source).toBe(state === 'released' ? undefined : 'teams');
@@ -435,7 +426,7 @@ describe('Teams authoritative binding release', () => {
     it('retains rejected admission receipts and reports both failures if unlink compensation fails', async () => {
         await admitOrigin();
         await register();
-        vi.mocked(fs.unlinkSync).mockImplementationOnce(() => { throw new Error('receipt unlink rejected'); });
+        vi.spyOn(TeamsReceiptStore.prototype, 'discard').mockImplementationOnce(() => { throw new Error('receipt unlink rejected'); });
         await expect(followUp('rejected', false)).rejects.toMatchObject({
             message: 'Teams admission receipt rollback failed',
             errors: [expect.objectContaining({ message: 'admission rejected' }),

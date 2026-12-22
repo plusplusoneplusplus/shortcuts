@@ -10,6 +10,7 @@
 pub mod acp;
 pub mod ado;
 pub mod agent_contract;
+pub mod agent_rules;
 pub mod agent_turn;
 pub mod canvas;
 pub mod canvas_extensions;
@@ -55,6 +56,7 @@ pub mod peer_channel;
 pub mod plugins;
 pub mod preferences;
 pub mod process_tree;
+pub mod project_activity;
 pub mod providers;
 pub mod pty;
 pub mod queue_scheduler;
