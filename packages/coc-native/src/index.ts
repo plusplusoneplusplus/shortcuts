@@ -572,6 +572,18 @@ export {
     toNotesFsError,
 } from './notes-fs';
 
+export { loadNativeNotesGit, nativeNotesGitStatus, NotesGitError, notesGitRepo } from './notes-git';
+export type {
+    NativeNotesGitAddon,
+    NativeNotesGitCommitResult,
+    NativeNotesGitDiffFile,
+    NativeNotesGitFileVersion,
+    NativeNotesGitLogEntry,
+    NativeNotesGitRepo,
+    NativeNotesGitStatus,
+    NativeNotesGitSyncResult,
+} from './notes-git';
+
 export {
     applySyncMergePlan,
     buildSyncConflictBlob,
