@@ -34,7 +34,7 @@ let listeners: Set<(event: BrowserAnnotationNotification) => void>;
 let bridge: DesktopBrowserAnnotation;
 const props = (): BrowserAnnotationButtonProps => ({ bridge, sessionKey: 'clone:w', viewId: 'view', tabId: 'tab', workspaceId: 'w',
     active: true, ready: true, excluded: false, documentKey: 'doc1', chatOwner: { workspaceId: 'w', routingRef: 'clone:w', processId: 'p' } });
-const button = () => screen.getByRole('button', { name: 'Annotate' });
+const button = () => screen.getByRole('button', { name: 'Comment on page' });
 const owner = { workspaceId: 'w', processId: 'p', turnId: 'turn', routingRef: 'clone:w', viewIds: ['view'] };
 beforeEach(() => {
     mock.enabled = true; mock.takeover = false; mock.route = 'local'; mock.baseUrl = undefined;
@@ -51,6 +51,33 @@ function emit(event: Partial<BrowserAnnotationNotification>) {
 }
 
 describe('annotation toolbar mode', () => {
+    it.each([false, true])('saves a comment to the chat and drops the editor pin; a failed save waits in the composer (failure=%s)', async failure => {
+        resetBrowserAnnotationChipsForTest();
+        const onComment = vi.fn(async () => { if (failure) throw new Error('Offline'); });
+        render(<BrowserAnnotationButton {...props()} onComment={onComment} />); await start();
+        const selection = {
+            type: 'selection' as const, kind: 'element' as const, immediate: true, captureId: '1',
+            rect: { x: 0, y: 0, width: 30, height: 40 },
+            page: { url: 'https://example.com', title: 'Example', viewport: { width: 800, height: 600, devicePixelRatio: 1 } },
+            element: { selector: '#target', shadowHosts: [], tag: 'button', id: 'target', classes: [], text: 'Target', outerHTML: '<button id="target">Target</button>' },
+        };
+        const image = { dataUrl: 'data:image/png;base64,aGVsbG8=', width: 30, height: 40 };
+        emit({ type: 'events', events: [
+            { ...selection, image }, { type: 'comment', id: '1', number: 1, comment: 'Keep this', selection, scroll: { x: 0, y: 7 } },
+        ] });
+        await waitFor(() => expect(onComment).toHaveBeenCalledWith({ comment: 'Keep this', selection, scroll: { x: 0, y: 7 }, image: image.dataUrl, sendNow: true }));
+        if (failure) {
+            await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Offline'));
+            expect(getBrowserAnnotationChips(props().chatOwner)).toMatchObject([{ comment: 'Keep this', image }]);
+            expect(bridge.remove).not.toHaveBeenCalled();
+        } else {
+            await waitFor(() => expect(bridge.remove).toHaveBeenCalledWith(expect.anything(), '1'));
+            expect(getBrowserAnnotationChips(props().chatOwner)).toEqual([]);
+        }
+        expect(mock.sendMessage).not.toHaveBeenCalled();
+        resetBrowserAnnotationChipsForTest();
+    });
+
     it.each([false, true])('sends modifier comments to an unmounted linked chat (failure=%s)', async failure => {
         resetBrowserAnnotationChipsForTest();
         mock.get.mockResolvedValue({ process: { id: 'p', type: 'chat', status: 'completed', metadata: { workspaceId: 'w' } } });
@@ -135,7 +162,7 @@ describe('annotation toolbar mode', () => {
         render(<BrowserAnnotationButton {...props()} />);
         expect(bridge.setEnabled).toHaveBeenCalledWith('clone:w', true);
         expect(button()).toHaveAttribute('aria-pressed', 'false');
-        expect(button().title).toBe('Annotate this page');
+        expect(button().title).toBe('Comment on this page');
         await start();
         expect(listeners.size).toBe(1);
         expect(button().title).toContain('Esc');
@@ -148,7 +175,7 @@ describe('annotation toolbar mode', () => {
         render(<BrowserAnnotationButton {...props()} />); await start();
         vi.mocked(bridge.stop).mockRejectedValueOnce(new Error('cleanup'));
         fireEvent.click(button());
-        await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Could not exit'));
+        await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Could not stop'));
         expect(button()).toHaveAttribute('aria-pressed', 'false');
         await start();
         expect(bridge.start).toHaveBeenCalledTimes(2);
@@ -160,13 +187,13 @@ describe('annotation toolbar mode', () => {
     it('hides excluded previews and live-disabled policy, removing the overlay', async () => {
         const view = render(<BrowserAnnotationButton {...props()} />); await start();
         act(() => { mock.enabled = false; window.dispatchEvent(new Event('config')); });
-        expect(screen.queryByRole('button', { name: 'Annotate' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Comment on page' })).toBeNull();
         await waitFor(() => expect(bridge.stop).toHaveBeenCalledTimes(1));
         expect(bridge.setEnabled).toHaveBeenCalledWith('clone:w', false);
         act(() => { mock.enabled = true; window.dispatchEvent(new Event('config')); });
         await waitFor(() => expect(button()).toHaveAttribute('aria-pressed', 'false'));
         view.rerender(<BrowserAnnotationButton {...props()} excluded />);
-        expect(screen.queryByRole('button', { name: 'Annotate' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Comment on page' })).toBeNull();
     });
     it.each([{ active: false }, { documentKey: 'doc2' }, { ready: false }])('tears down on scope/document departure: %j', async patch => {
         const view = render(<BrowserAnnotationButton {...props()} />); await start();
@@ -267,7 +294,7 @@ describe('annotation toolbar mode', () => {
         act(() => emitServerChange('config', [], [], 'https://other.test'));
         expect(mock.request).toHaveBeenCalledTimes(1);
         act(() => emitServerChange('config', [], [], ''));
-        await waitFor(() => expect(screen.queryByRole('button', { name: 'Annotate' })).toBeNull());
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Comment on page' })).toBeNull());
         await waitFor(() => expect(bridge.stop).toHaveBeenCalledTimes(1));
         expect(bridge.setEnabled).toHaveBeenCalledWith('clone:w', false);
     });
@@ -337,7 +364,7 @@ describe('annotation comments reach the target chat composer', () => {
     it('is disabled without a target chat', () => {
         render(<BrowserAnnotationButton {...props()} chatOwner={null} />);
         expect(button()).toBeDisabled();
-        expect(button().title).toBe('Open a chat to receive annotation comments.');
+        expect(button().title).toBe('Open a chat to receive comments.');
         fireEvent.click(button());
         expect(bridge.start).not.toHaveBeenCalled();
     });

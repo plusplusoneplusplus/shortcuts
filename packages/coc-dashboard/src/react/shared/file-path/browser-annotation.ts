@@ -26,7 +26,7 @@ export type BrowserAnnotationDeliveryEvent = Exclude<BrowserAnnotationEvent, Bro
     | (BrowserAnnotationSelection & { image?: BrowserAnnotationImage });
 export type BrowserAnnotationExitReason = 'escape' | 'navigation' | 'removed' | 'overflow' | 'stop';
 export type BrowserAnnotationEvent = BrowserAnnotationSelection
-    | { type: 'comment'; id: string; number: number; comment: string; selection: BrowserAnnotationSelection }
+    | { type: 'comment'; id: string; number: number; comment: string; selection: BrowserAnnotationSelection; scroll?: { x: number; y: number } }
     | { type: 'delete'; id: string }
     | { type: 'exit'; reason: BrowserAnnotationExitReason };
 export type BrowserAnnotationNotification = BrowserAnnotationIdentity & (
@@ -39,7 +39,31 @@ export interface DesktopBrowserAnnotation {
     stop(identity: BrowserAnnotationIdentity): Promise<void>;
     remove(identity: BrowserAnnotationIdentity, id: string): Promise<void>;
     setEnabled(sessionKey: string, enabled: boolean): Promise<void>;
+    /** Replaces the saved comments' pins on the page; older desktops have none. */
+    showPins?(viewId: string, sessionKey: string, command: BrowserPinsCommand): Promise<BrowserPinsReport>;
     onEvent(callback: (event: BrowserAnnotationNotification) => void): () => void;
+}
+
+/** Mirrors `browser-control-pins.ts`. */
+export interface BrowserPin {
+    id: string;
+    number: number;
+    state: 'open' | 'sent' | 'fixed';
+    active?: boolean;
+    target: { selector: string | null; shadowHosts: (string | null)[]; tag: string; text: string }
+        | { x: number; y: number; width: number; height: number };
+}
+export interface BrowserPinsCommand { pins: BrowserPin[]; reveal?: string }
+export interface BrowserPinsReport { gone: string[]; clicked: string[] }
+
+/** A comment written on the page, before it is stored anywhere. */
+export interface BrowserCommentDraft {
+    comment: string;
+    selection: BrowserAnnotationSelection;
+    scroll?: { x: number; y: number };
+    image?: string;
+    /** The user chose to send it at once. */
+    sendNow: boolean;
 }
 
 /** One mode entry only. Create a new instance after exit, navigation or retry. */

@@ -331,6 +331,9 @@ const browser = {
             ipcRenderer.invoke(BROWSER_ANNOTATION_COMMAND_CHANNEL, { ...identity, action: 'remove', id }),
         setEnabled: (sessionKey: string, enabled: boolean): Promise<void> =>
             ipcRenderer.invoke(BROWSER_ANNOTATION_COMMAND_CHANNEL, { action: 'policy', sessionKey, enabled }),
+        showPins: (viewId: string, sessionKey: string, command: import('@plusplusoneplusplus/coc/browser-control').BrowserPinsCommand):
+            Promise<import('@plusplusoneplusplus/coc/browser-control').BrowserPinsReport> =>
+            ipcRenderer.invoke(BROWSER_ANNOTATION_COMMAND_CHANNEL, { action: 'pins', viewId, sessionKey, command }),
         onEvent: (callback: (event: import('./browser-annotation-bridge').BrowserAnnotationNotification) => void) =>
             subscribe(BROWSER_ANNOTATION_EVENT_CHANNEL, callback),
     },

@@ -10,7 +10,7 @@ CoC gives chats its own tools, in `packages/coc/src/server/llm-tools/`. `llm-too
 | Conversations | `search_conversations`, `get_conversation`, `send_message`, `cancel_thread` |
 | Projects | `list_projects`, `list_workspaces`, `add_project_repo`, `update_project_instructions`, thread reminder and resolve tools |
 | Servers and sandboxes | `list_remote_servers`, `update_remote_server`, `manage_sandbox`, `add_sandbox_repo` |
-| Artifacts and canvas | `write_artifact`, `save_artifact_file`, `read_artifact`, `reply_artifact_comment`, `read_canvas`, `extension_canvas` and the canvas action tools |
+| Artifacts and canvas | `write_artifact`, `save_artifact_file`, `read_artifact`, `reply_artifact_comment`, `reply_page_comment` (comments pinned to web pages), `read_canvas`, `extension_canvas` and the canvas action tools |
 | Code review | `create_pull_request`, `query_pull_request`, `add_diff_comment`, `resolve_comment` |
 | Data and web | `kusto_query`, `execute_kusto_query`, `execute_kusto_command`, `tavily_web_search`, `browser` |
 | Helpers | `scheduleWakeup`, `cron`, `system_one` (quick judgments), `run_tool_script` (JavaScript that calls other tools) |

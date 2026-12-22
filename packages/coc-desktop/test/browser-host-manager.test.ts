@@ -1580,6 +1580,24 @@ describe('owner-bound annotation admission and lifecycle', () => {
         } finally { await h.manager.dispose(); }
     });
 
+    it('draws saved pins on the owner\'s loaded page, and nothing elsewhere', async () => {
+        const h = await setup();
+        try {
+            const command = { pins: [{ id: 'a', number: 1, state: 'open' as const, target: { x: 1, y: 2, width: 3, height: 4 } }] };
+            const engine = h.cdp.getMockImplementation()!;
+            h.cdp.mockImplementation(async (method, params) => String(params?.expression).includes('__cocPagePins')
+                ? { result: { value: { gone: ['a'], clicked: [] } } } : engine(method, params));
+            expect(await h.manager.showPins(1, 'annotated', 'clone:w', command)).toEqual({ gone: ['a'], clicked: [] });
+            await expect(h.manager.showPins(2, 'annotated', 'clone:w', command)).rejects.toMatchObject({ reason: 'not-found' });
+            await expect(h.manager.showPins(1, 'annotated', 'w', command)).rejects.toMatchObject({ reason: 'bad-session' });
+            h.cdp.mockClear();
+            const loading = { ...h.view.snapshot(), loading: true };
+            h.view.snapshot = () => loading;
+            expect(await h.manager.showPins(1, 'annotated', 'clone:w', command)).toEqual({ gone: [], clicked: [] });
+            expect(h.cdp).not.toHaveBeenCalled();
+        } finally { await h.manager.dispose(); }
+    });
+
     it('rejects wrong owners and concrete workspace aliases before any injection', async () => {
         const h = await setup();
         try {

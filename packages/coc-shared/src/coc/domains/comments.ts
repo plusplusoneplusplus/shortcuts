@@ -4,15 +4,19 @@ import type {
   CanvasComment,
   CreateCanvasCommentRequest,
   CreateNoteCommentRequest,
+  CreatePageCommentRequest,
   CreateTaskCommentRequest,
   GitDiffComment,
   NoteComment,
+  PageComment,
   ResolveNoteCommentsRequest,
   ResolveTaskCommentsRequest,
+  SendPageCommentsRequest,
   TaskComment,
   TaskCommentReply,
   UpdateCanvasCommentRequest,
   UpdateNoteCommentRequest,
+  UpdatePageCommentRequest,
   UpdateTaskCommentRequest,
 } from '../contracts';
 import type {
@@ -29,7 +33,8 @@ import type {
  * `(kind, key)`: `file` comments are keyed by task file path, `diff` comments
  * by their diff storage key, `note` comments by note path (plus an optional
  * notes `root`, see {@link CommentKey}), `artifact` comments by artifact or
- * canvas record id.
+ * canvas record id, `page` comments (web pages in CoC's browser) by the
+ * process id of the chat they belong to.
  */
 export interface CommentKinds {
   file: {
@@ -59,6 +64,14 @@ export interface CommentKinds {
     create: CreateCanvasCommentRequest;
     update: UpdateCanvasCommentRequest;
     resolve: never;
+    counts: never;
+  };
+  /** Web pages in CoC's browser, keyed by chat. Resolve sends the open comments to that chat. */
+  page: {
+    comment: PageComment;
+    create: CreatePageCommentRequest;
+    update: UpdatePageCommentRequest;
+    resolve: SendPageCommentsRequest;
     counts: never;
   };
 }
