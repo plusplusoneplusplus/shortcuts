@@ -39,10 +39,9 @@ import * as path from 'path';
 import type { ConversationTurn, ProcessCompactionState, ProcessStore } from '@plusplusoneplusplus/forge';
 import { tagBlock } from '../executors/prompt-tags';
 import { hasProviderCompaction } from '../executors/conversation-context-invalidation';
-import { isRepoGroupWorkspaceId, projectFilesRoot, readRepoGroup, resolveRepoGroupMembers, type RepoGroupFile } from './repo-group-workspace';
+import { buildRepoGroupAccessPolicy, isRepoGroupWorkspaceId, projectFilesRoot, readRepoGroup, resolveRepoGroupMembers, type RepoGroupFile } from './repo-group-workspace';
 import { projectFilesContextSection } from './project-files';
 import { getProjectRepoClones, listProjectContext, repoPinsContextSection } from './project-context';
-import { buildRepoGroupAccessPolicy } from './repo-group-access-policy';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
 
 /** Tag wrapping the appended member listing in the outgoing prompt. */

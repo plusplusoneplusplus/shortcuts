@@ -22,7 +22,6 @@ import { fileURLToPath, pathToFileURL } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { getServerLogger } from '../logging/server-logger';
 import type { LanguageServerManager, LanguageServerHandle, LanguageServerUnavailableReason } from './manager';
-import type { LanguageServerSessionState } from './session';
 import {
     LanguageServerRequestError,
     browserDocumentUri,
@@ -34,6 +33,7 @@ import {
     translateUrisToBrowser,
     translateUrisToServer,
     type UriMappingFailure,
+    type LanguageServerSessionState,
 } from '@plusplusoneplusplus/coc-native';
 import { describeExternalSourceFailure, externalSemanticTokensRequest } from '@plusplusoneplusplus/coc-native';
 import { ExternalSourceRegistry, canonicalizeExternalFile, readExternalSource } from './external-sources';

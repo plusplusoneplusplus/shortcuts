@@ -1,5 +1,4 @@
-import * as fs from 'fs';
-import * as path from 'path';
+import { pluginSkillDirectories as nativePluginSkillDirectories } from '@plusplusoneplusplus/coc-native';
 import { getAccountsService } from '../accounts/accounts-service';
 import type { RepoTokenResolver } from './github-source';
 import { GLOBAL_SKILLS_PLUGIN_ID, PluginService } from './plugin-service';
@@ -89,19 +88,7 @@ export async function pluginSkillDirectories(
 }
 
 export async function skillDirectoriesForPlugins(plugins: ReadonlyArray<{ dir: string; hasSkills: boolean }>): Promise<string[]> {
-    const dirs: string[] = [];
-    for (const plugin of plugins) {
-        if (!plugin.hasSkills) continue;
-        const skillsDir = path.join(plugin.dir, 'skills');
-        if (await fs.promises.access(skillsDir).then(() => true).catch(() => false)) {
-            dirs.push(skillsDir);
-            continue;
-        }
-        if (await fs.promises.access(path.join(plugin.dir, 'SKILL.md')).then(() => true).catch(() => false)) {
-            dirs.push(plugin.dir);
-        }
-    }
-    return dirs;
+    return nativePluginSkillDirectories(plugins);
 }
 
 export const PLUGIN_UPDATE_JOB_ID = 'plugins:update-check';

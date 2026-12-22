@@ -1,0 +1,75 @@
+/** The LLM tools over the built addon: the golden cases, and errors across the boundary. */
+
+import fs from 'fs';
+import path from 'path';
+import { describe, expect, it } from 'vitest';
+import { llmToolDefinition, runLlmTool, runLlmToolSync, type LlmToolHost } from '../src';
+
+interface GoldenCase {
+    tool: string;
+    args: unknown;
+    host: Record<string, unknown>;
+    calls: Array<{ op: string; args: unknown[] }>;
+    result?: unknown;
+    error?: string;
+}
+
+const golden = JSON.parse(fs.readFileSync(path.join(__dirname, '../rust/core/tests/fixtures/llm_tools/golden.json'), 'utf8')) as {
+    now: number; processId: string; maxCommentLength: number; cases: GoldenCase[];
+};
+const context = { nowMs: golden.now, processId: golden.processId, maxLength: golden.maxCommentLength };
+
+/** Random ids written as the golden does. */
+const plain = (value: unknown): unknown => value === undefined ? undefined : JSON.parse(JSON.stringify(value)
+    .replace(/\b(dec_|cron_|wakeup_)[0-9a-f]{12,16}\b/g, '$1<id>')
+    .replace(/\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g, '<id>'));
+
+function goldenHost({ host }: GoldenCase) {
+    const calls: GoldenCase['calls'] = [];
+    const operations = new Proxy<LlmToolHost>({}, {
+        get: (_, op: string) => (...args: unknown[]) => {
+            calls.push({ op, args });
+            const answer = host[op] as { $throw?: string; name?: string } | undefined;
+            if (answer?.$throw) throw Object.assign(new Error(answer.$throw), answer.name ? { name: answer.name } : {});
+            return answer;
+        },
+    });
+    return { calls, operations };
+}
+
+describe('native LLM tools', () => {
+    it.each([['async', runLlmTool], ['sync', runLlmToolSync]] as const)('answers as the TypeScript tools did (%s)', async (_, run) => {
+        for (const entry of golden.cases) {
+            const { calls, operations } = goldenHost(entry);
+            const at = `${entry.tool} ${JSON.stringify(entry.args).slice(0, 200)}`;
+            let result: unknown;
+            let error: string | undefined;
+            try {
+                result = await run(entry.tool, entry.args, context, operations);
+            } catch (err) {
+                error = (err as Error).message;
+            }
+            expect(plain(result), at).toEqual(entry.result);
+            expect(error, at).toBe(entry.error);
+            expect(plain(calls), at).toEqual(entry.calls);
+        }
+    });
+
+    it('rethrows the very error a host operation raised', async () => {
+        const failure = Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+        const host = { 'pad.set': () => { throw failure; } };
+        await expect(runLlmTool('pad_set', { key: 'k' }, {}, host)).rejects.toBe(failure);
+        expect(() => runLlmToolSync('pad_set', { key: 'k' }, {}, host)).toThrow(failure);
+    });
+
+    it('waits for asynchronous host operations', async () => {
+        const host = { 'servers.list': async () => { await new Promise(resolve => setTimeout(resolve, 5)); return [{ id: 'local' }]; }, 'servers.projectDefault': () => undefined };
+        expect(await runLlmTool('list_remote_servers', {}, {}, host)).toEqual({ servers: [{ id: 'local' }] });
+    });
+
+    it('names an unknown tool or host operation', async () => {
+        expect(() => llmToolDefinition('nope')).toThrow('no native definition for LLM tool nope');
+        await expect(runLlmTool('nope', {})).rejects.toThrow('unknown LLM tool: nope');
+        await expect(runLlmTool('pad_set', {})).rejects.toThrow('LLM tool host has no operation pad.set');
+    });
+});

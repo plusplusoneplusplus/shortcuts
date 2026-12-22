@@ -1,0 +1,381 @@
+{
+  "document": [
+    {
+      "input": {
+        "displayPath": "docs/plan.md",
+        "items": []
+      },
+      "prompt": "# Document Revision Request\n\nPlease review and address the following comments in the document.\nFor each comment, make the necessary changes to the document.\n\n---\n\n## File: docs/plan.md\n\nRead it using your tools before making changes.\n\n---\n\n# Instructions\n\n- For each comment above, modify the corresponding section in the document.\n- Preserve the overall document structure and formatting.\n- Output the COMPLETE revised document content, with no markdown fencing or explanation.\n- Call `resolve_comment` with the comment's ID and a brief summary of the change for each comment you address.\n- Do NOT call `resolve_comment` for comments you cannot address (ambiguous, need clarification, out of scope).\n"
+    },
+    {
+      "input": {
+        "displayPath": "docs/plan.md",
+        "absolutePath": "/repo/docs/plan.md",
+        "items": [
+          {
+            "id": "rich",
+            "comment": "  Please *rename* `x`  ",
+            "replies": [
+              {
+                "author": "Bob",
+                "text": "Agreed"
+              },
+              {
+                "text": "anonymous"
+              },
+              {
+                "author": "",
+                "text": "empty author"
+              },
+              {
+                "author": "Eve",
+                "text": "   "
+              },
+              {
+                "author": "Z"
+              }
+            ],
+            "order": 12,
+            "location": "Line 12",
+            "selectedText": "const x = 1;\nconst y = 2;",
+            "contextBefore": "before ",
+            "contextAfter": " after",
+            "author": "  Ada  ",
+            "category": " bug ",
+            "tags": [
+              " a ",
+              "",
+              "  ",
+              "b"
+            ],
+            "previousAiResponse": "Earlier answer\nwith lines"
+          }
+        ]
+      },
+      "prompt": "# Document Revision Request\n\nPlease review and address the following comments in the document.\nFor each comment, make the necessary changes to the document.\n\n---\n\n## File: docs/plan.md\n\nThe document is located at: /repo/docs/plan.md\nRead it using your tools before making changes.\n\n### Comment 1 (Line 12)\n\n**ID:** `rich`\n\n**Selected Text:**\n```\nconst x = 1;\nconst y = 2;\n```\n\n**Context before:** …before \n\n**Context after:**  after…\n\n**Comment:**   Please *rename* `x`  \n\n**Author:** Ada\n\n**Category:** bug\n\n**Tags:** a, b\n\n**Previous AI Response:**\nEarlier answer\nwith lines\n\n**Replies:**\n> Bob: Agreed\n> anonymous\n> empty author\n\n**Requested Action:** Revise this section to address the comment.\n\n---\n\n# Instructions\n\n- For each comment above, modify the corresponding section in the document.\n- Preserve the overall document structure and formatting.\n- Output the COMPLETE revised document content, with no markdown fencing or explanation.\n- Call `resolve_comment` with the comment's ID and a brief summary of the change for each comment you address.\n- Do NOT call `resolve_comment` for comments you cannot address (ambiguous, need clarification, out of scope).\n"
+    },
+    {
+      "input": {
+        "displayPath": "n.md",
+        "documentContent": "# Title\n\nBody",
+        "items": [
+          {
+            "id": "rich",
+            "comment": "  Please *rename* `x`  ",
+            "replies": [
+              {
+                "author": "Bob",
+                "text": "Agreed"
+              },
+              {
+                "text": "anonymous"
+              },
+              {
+                "author": "",
+                "text": "empty author"
+              },
+              {
+                "author": "Eve",
+                "text": "   "
+              },
+              {
+                "author": "Z"
+              }
+            ],
+            "order": 12,
+            "location": "Line 12",
+            "selectedText": "const x = 1;\nconst y = 2;",
+            "contextBefore": "before ",
+            "contextAfter": " after",
+            "author": "  Ada  ",
+            "category": " bug ",
+            "tags": [
+              " a ",
+              "",
+              "  ",
+              "b"
+            ],
+            "previousAiResponse": "Earlier answer\nwith lines"
+          },
+          {
+            "id": "blank",
+            "comment": "   ",
+            "replies": [],
+            "order": 0,
+            "location": "",
+            "selectedText": "",
+            "contextBefore": "",
+            "contextAfter": "",
+            "author": "   ",
+            "category": "",
+            "tags": [],
+            "previousAiResponse": " \n "
+          },
+          {
+            "id": "ü-ñ",
+            "comment": "😀 émoji line",
+            "replies": [
+              {
+                "author": "A",
+                "text": ""
+              }
+            ],
+            "order": -1,
+            "author": " Ann﻿",
+            "tags": [
+              "　t　"
+            ]
+          }
+        ],
+        "userContext": "  focus on naming  "
+      },
+      "prompt": "# Document Revision Request\n\nPlease review and address the following comments in the document.\nFor each comment, make the necessary changes to the document.\n\n---\n\n## File: n.md\n\n\n### Current Document Content\n\n```markdown\n# Title\n\nBody\n```\n\n### Comment 1\n\n**ID:** `ü-ñ`\n\n**Comment:** 😀 émoji line\n\n**Author:** Ann\n\n**Tags:** t\n\n**Replies:**\n> A: \n\n**Requested Action:** Revise this section to address the comment.\n\n### Comment 2\n\n**ID:** `blank`\n\n**Requested Action:** Revise this section to address the comment.\n\n### Comment 3 (Line 12)\n\n**ID:** `rich`\n\n**Selected Text:**\n```\nconst x = 1;\nconst y = 2;\n```\n\n**Context before:** …before \n\n**Context after:**  after…\n\n**Comment:**   Please *rename* `x`  \n\n**Author:** Ada\n\n**Category:** bug\n\n**Tags:** a, b\n\n**Previous AI Response:**\nEarlier answer\nwith lines\n\n**Replies:**\n> Bob: Agreed\n> anonymous\n> empty author\n\n**Requested Action:** Revise this section to address the comment.\n\n---\n\n# Instructions\n\n- For each comment above, modify the corresponding section in the document.\n- Preserve the overall document structure and formatting.\n- Output the COMPLETE revised document content, with no markdown fencing or explanation.\n- Call `resolve_comment` with the comment's ID and a brief summary of the change for each comment you address.\n- Do NOT call `resolve_comment` for comments you cannot address (ambiguous, need clarification, out of scope).\n\n## Additional Context from User\n\nfocus on naming\n"
+    },
+    {
+      "input": {
+        "displayPath": "n.md",
+        "documentContent": "",
+        "absolutePath": "",
+        "items": [
+          {
+            "id": "late",
+            "comment": "Fix this",
+            "replies": [],
+            "order": 9
+          },
+          {
+            "id": "early",
+            "comment": "Fix this",
+            "replies": [],
+            "order": 2
+          },
+          {
+            "id": "tie-a",
+            "comment": "Fix this",
+            "replies": [],
+            "order": 5
+          },
+          {
+            "id": "tie-b",
+            "comment": "Fix this",
+            "replies": [],
+            "order": 5
+          },
+          {
+            "id": "neg",
+            "comment": "Fix this",
+            "replies": [],
+            "order": -3.5
+          },
+          {
+            "id": "inf",
+            "comment": "Fix this",
+            "replies": [],
+            "order": "Infinity"
+          },
+          {
+            "id": "ninf",
+            "comment": "Fix this",
+            "replies": [],
+            "order": "-Infinity"
+          }
+        ],
+        "userContext": "   "
+      },
+      "prompt": "# Document Revision Request\n\nPlease review and address the following comments in the document.\nFor each comment, make the necessary changes to the document.\n\n---\n\n## File: n.md\n\nRead it using your tools before making changes.\n\n### Comment 1\n\n**ID:** `ninf`\n\n**Comment:** Fix this\n\n**Requested Action:** Revise this section to address the comment.\n\n### Comment 2\n\n**ID:** `neg`\n\n**Comment:** Fix this\n\n**Requested Action:** Revise this section to address the comment.\n\n### Comment 3\n\n**ID:** `early`\n\n**Comment:** Fix this\n\n**Requested Action:** Revise this section to address the comment.\n\n### Comment 4\n\n**ID:** `tie-a`\n\n**Comment:** Fix this\n\n**Requested Action:** Revise this section to address the comment.\n\n### Comment 5\n\n**ID:** `tie-b`\n\n**Comment:** Fix this\n\n**Requested Action:** Revise this section to address the comment.\n\n### Comment 6\n\n**ID:** `late`\n\n**Comment:** Fix this\n\n**Requested Action:** Revise this section to address the comment.\n\n### Comment 7\n\n**ID:** `inf`\n\n**Comment:** Fix this\n\n**Requested Action:** Revise this section to address the comment.\n\n---\n\n# Instructions\n\n- For each comment above, modify the corresponding section in the document.\n- Preserve the overall document structure and formatting.\n- Output the COMPLETE revised document content, with no markdown fencing or explanation.\n- Call `resolve_comment` with the comment's ID and a brief summary of the change for each comment you address.\n- Do NOT call `resolve_comment` for comments you cannot address (ambiguous, need clarification, out of scope).\n"
+    },
+    {
+      "input": {
+        "displayPath": "n.md",
+        "items": [
+          {
+            "id": "blank",
+            "comment": "   ",
+            "replies": [],
+            "order": 0,
+            "location": "",
+            "selectedText": "",
+            "contextBefore": "",
+            "contextAfter": "",
+            "author": "   ",
+            "category": "",
+            "tags": [],
+            "previousAiResponse": " \n "
+          }
+        ],
+        "userContext": " ctx\n"
+      },
+      "prompt": "# Document Revision Request\n\nPlease review and address the following comments in the document.\nFor each comment, make the necessary changes to the document.\n\n---\n\n## File: n.md\n\nRead it using your tools before making changes.\n\n### Comment 1\n\n**ID:** `blank`\n\n**Requested Action:** Revise this section to address the comment.\n\n---\n\n# Instructions\n\n- For each comment above, modify the corresponding section in the document.\n- Preserve the overall document structure and formatting.\n- Output the COMPLETE revised document content, with no markdown fencing or explanation.\n- Call `resolve_comment` with the comment's ID and a brief summary of the change for each comment you address.\n- Do NOT call `resolve_comment` for comments you cannot address (ambiguous, need clarification, out of scope).\n\n## Additional Context from User\n\nctx\n"
+    }
+  ],
+  "diff": [
+    {
+      "input": {
+        "files": [],
+        "oldRef": "a",
+        "newRef": "b"
+      },
+      "prompt": ""
+    },
+    {
+      "input": {
+        "files": [
+          {
+            "filePath": "x.ts",
+            "items": []
+          }
+        ],
+        "oldRef": "a",
+        "newRef": "b"
+      },
+      "prompt": ""
+    },
+    {
+      "input": {
+        "files": [
+          {
+            "filePath": "x.ts",
+            "items": []
+          },
+          {
+            "filePath": "src/y.ts",
+            "items": [
+              {
+                "id": "rich",
+                "comment": "  Please *rename* `x`  ",
+                "replies": [
+                  {
+                    "author": "Bob",
+                    "text": "Agreed"
+                  },
+                  {
+                    "text": "anonymous"
+                  },
+                  {
+                    "author": "",
+                    "text": "empty author"
+                  },
+                  {
+                    "author": "Eve",
+                    "text": "   "
+                  },
+                  {
+                    "author": "Z"
+                  }
+                ],
+                "order": 12,
+                "location": "Line 12",
+                "selectedText": "const x = 1;\nconst y = 2;",
+                "contextBefore": "before ",
+                "contextAfter": " after",
+                "author": "  Ada  ",
+                "category": " bug ",
+                "tags": [
+                  " a ",
+                  "",
+                  "  ",
+                  "b"
+                ],
+                "previousAiResponse": "Earlier answer\nwith lines"
+              },
+              {
+                "id": "ü-ñ",
+                "comment": "😀 émoji line",
+                "replies": [
+                  {
+                    "author": "A",
+                    "text": ""
+                  }
+                ],
+                "order": -1,
+                "author": " Ann﻿",
+                "tags": [
+                  "　t　"
+                ]
+              }
+            ]
+          },
+          {
+            "filePath": "z.ts",
+            "items": [
+              {
+                "id": "late",
+                "comment": "Fix this",
+                "replies": [],
+                "order": 9
+              },
+              {
+                "id": "early",
+                "comment": "Fix this",
+                "replies": [],
+                "order": 2
+              },
+              {
+                "id": "tie-a",
+                "comment": "Fix this",
+                "replies": [],
+                "order": 5
+              },
+              {
+                "id": "tie-b",
+                "comment": "Fix this",
+                "replies": [],
+                "order": 5
+              },
+              {
+                "id": "neg",
+                "comment": "Fix this",
+                "replies": [],
+                "order": -3.5
+              },
+              {
+                "id": "inf",
+                "comment": "Fix this",
+                "replies": [],
+                "order": "Infinity"
+              },
+              {
+                "id": "ninf",
+                "comment": "Fix this",
+                "replies": [],
+                "order": "-Infinity"
+              }
+            ]
+          }
+        ],
+        "oldRef": "main",
+        "newRef": "HEAD",
+        "userContext": "ctx"
+      },
+      "prompt": "# Code Review Comment Resolution\n\nYou are addressing review comments on code changes from `main` to `HEAD`.\nUse your tools to examine the actual code changes for each file listed below.\n\n## Files with Open Comments\n\n### File 1: `src/y.ts`\n\n#### Comment 1\n\n**ID:** `ü-ñ`\n\n**Comment:** 😀 émoji line\n\n**Author:** Ann\n\n**Tags:** t\n\n**Replies:**\n> A: \n\n#### Comment 2 (Line 12)\n\n**ID:** `rich`\n\n**Selected Text:**\n```\nconst x = 1;\nconst y = 2;\n```\n\n**Context before:** …before \n\n**Context after:**  after…\n\n**Comment:**   Please *rename* `x`  \n\n**Author:** Ada\n\n**Category:** bug\n\n**Tags:** a, b\n\n**Previous AI Response:**\nEarlier answer\nwith lines\n\n**Replies:**\n> Bob: Agreed\n> anonymous\n> empty author\n\n### File 2: `z.ts`\n\n#### Comment 1\n\n**ID:** `ninf`\n\n**Comment:** Fix this\n\n#### Comment 2\n\n**ID:** `neg`\n\n**Comment:** Fix this\n\n#### Comment 3\n\n**ID:** `early`\n\n**Comment:** Fix this\n\n#### Comment 4\n\n**ID:** `tie-a`\n\n**Comment:** Fix this\n\n#### Comment 5\n\n**ID:** `tie-b`\n\n**Comment:** Fix this\n\n#### Comment 6\n\n**ID:** `late`\n\n**Comment:** Fix this\n\n#### Comment 7\n\n**ID:** `inf`\n\n**Comment:** Fix this\n\n## Instructions\n\n- For each file, examine the diff between `main` and `HEAD` with your tools.\n- Address each comment in the context of the actual code changes; comments can span files.\n- Call `resolve_comment` with the comment's ID and a brief summary of the change for each comment you address.\n- Do NOT call `resolve_comment` for comments you cannot address (ambiguous, need clarification, out of scope).\n\n## Additional Context from User\n\nctx\n"
+    },
+    {
+      "input": {
+        "files": [
+          {
+            "filePath": "only.ts",
+            "items": [
+              {
+                "id": "blank",
+                "comment": "   ",
+                "replies": [],
+                "order": 0,
+                "location": "",
+                "selectedText": "",
+                "contextBefore": "",
+                "contextAfter": "",
+                "author": "   ",
+                "category": "",
+                "tags": [],
+                "previousAiResponse": " \n "
+              }
+            ]
+          }
+        ],
+        "oldRef": "",
+        "newRef": "abc123"
+      },
+      "prompt": "# Code Review Comment Resolution\n\nYou are addressing review comments on code changes from `` to `abc123`.\nUse your tools to examine the actual code changes for each file listed below.\n\n## Files with Open Comments\n\n### File 1: `only.ts`\n\n#### Comment 1\n\n**ID:** `blank`\n\n## Instructions\n\n- For each file, examine the diff between `` and `abc123` with your tools.\n- Address each comment in the context of the actual code changes; comments can span files.\n- Call `resolve_comment` with the comment's ID and a brief summary of the change for each comment you address.\n- Do NOT call `resolve_comment` for comments you cannot address (ambiguous, need clarification, out of scope).\n"
+    }
+  ]
+}

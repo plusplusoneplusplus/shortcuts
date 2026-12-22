@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
-import { readVersionMeta } from '../../../src/server/canvas/canvas-record-repository';
+import { readVersionMeta } from '../../../src/server/canvas/canvas-store';
 
 const WS = 'test-workspace';
 

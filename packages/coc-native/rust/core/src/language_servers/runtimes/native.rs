@@ -115,7 +115,7 @@ pub(crate) fn native_realpath(candidate: &str) -> Option<String> {
     Some(strip_verbatim(&resolved.to_string_lossy()))
 }
 
-fn strip_verbatim(path: &str) -> String {
+pub(crate) fn strip_verbatim(path: &str) -> String {
     if let Some(rest) = path.strip_prefix("\\\\?\\UNC\\") {
         format!("\\\\{rest}")
     } else if let Some(rest) = path.strip_prefix("\\\\?\\") {

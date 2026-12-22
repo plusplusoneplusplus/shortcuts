@@ -64,8 +64,11 @@ describe('AccountsService', () => {
         });
     }
 
+    // Polls by elapsed time, not by tick count: Windows timers fire every
+    // ~15 ms, and a busy runner can take over a second to finish the sign-in.
     async function waitFor(svc: AccountsService, id: string) {
-        for (let i = 0; i < 100; i++) {
+        const deadline = Date.now() + 10_000;
+        while (Date.now() < deadline) {
             const s = svc.getSignIn(id)!;
             if (s.status.state === 'done' || s.status.state === 'failed') return s;
             await new Promise(r => setTimeout(r, 5));

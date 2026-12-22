@@ -16,7 +16,7 @@ mod adapters;
 mod clangd;
 mod find_executable;
 mod installer;
-mod native;
+pub(crate) mod native;
 pub mod npath;
 mod python;
 mod rust_analyzer;
