@@ -9,7 +9,7 @@ import { describe, it, expect, vi } from 'vitest';
 import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import { parseThreadResultPayload, THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 import { createSendMessageTools } from '../../../src/server/llm-tools/send-message-tool';
-import { createListProjectsTool, crossProjectRefusal, type ProjectMessagesCapability } from '../../../src/server/llm-tools/project-messages';
+import { createListProjectsTool, type ProjectMessagesCapability } from '../../../src/server/llm-tools/project-messages';
 import { createProjectThreadsTool } from '../../../src/server/llm-tools/project-threads-tool';
 import { projectReplyPrompt } from '../../../src/server/delegation/delegated-job-reviews';
 import type { WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
@@ -181,8 +181,14 @@ describe('cross-project scoping', () => {
     });
 
     it('allows a chat to answer its own parent in another project', async () => {
-        const store = { getProcess: vi.fn(async () => ({ id: 'me', parentProcessId: 'queue_beta-orch' })) };
-        expect(await crossProjectRefusal(store as never, ME, 'me', { workspaceId: 'group-beta', process: { id: 'queue_beta-orch' } })).toBeUndefined();
+        processes[ORCH] = { ...processes[ORCH], parentProcessId: 'queue_beta-orch' };
+        try {
+            const { sendMessage, deliver } = makeTools();
+            expect(await sendMessage.handler!({ thread: 'queue_beta-orch', content: 'Done' }, invocation)).toMatchObject({ thread: 'queue_beta-orch' });
+            expect(deliver).toHaveBeenCalledOnce();
+        } finally {
+            delete (processes[ORCH] as { parentProcessId?: string }).parentProcessId;
+        }
     });
 });
 

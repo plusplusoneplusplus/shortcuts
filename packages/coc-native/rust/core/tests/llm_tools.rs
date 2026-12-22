@@ -1,7 +1,7 @@
 //! Replays `fixtures/llm_tools/golden.json` (what coc's TypeScript LLM tools
 //! answered, and which host operations they called) against `llm_tools`.
 
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 
 use coc_native_core::llm_tools::{definitions, run, run_ready, Host, HostFuture, ToolError};
 use coc_native_core::ralph::json::Js;
@@ -10,16 +10,22 @@ use regex::{Captures, Regex};
 /// Answers operations from a golden case and records the calls.
 struct GoldenHost<'a> {
     answers: &'a Js,
+    /// Lookups that may repeat, which are not recorded.
+    reads: &'a [Js],
     calls: Mutex<Vec<Js>>,
 }
 
 impl Host for GoldenHost<'_> {
     fn call<'a>(&'a self, op: &'a str, args: Vec<Js>) -> HostFuture<'a> {
-        self.calls
-            .lock()
-            .unwrap()
-            .push(Js::obj(vec![("op", Js::str(op)), ("args", Js::Arr(args))]));
-        let answer = self.answers.prop(op);
+        let mut answer = self.answers.prop(op);
+        if let Some(by) = answer.get("$by") {
+            answer =
+                args.iter().find_map(|arg| by.get(&arg.js_string())).cloned().unwrap_or(Js::Undef);
+        }
+        if !self.reads.contains(&Js::str(op)) {
+            let call = Js::obj(vec![("op", Js::str(op)), ("args", Js::Arr(args))]);
+            self.calls.lock().unwrap().push(call);
+        }
         let result = match answer.get("$throw") {
             Some(message) => Err(ToolError {
                 message: message.js_string(),
@@ -48,11 +54,13 @@ fn items(value: Js) -> Vec<Js> {
 
 /// JSON text with sorted keys and random ids written as the golden does.
 fn canonical(value: &Js) -> String {
-    let ids = Regex::new(r"\b(dec_|cron_|wakeup_)[0-9a-f]{12,16}\b").unwrap();
-    let uuids = Regex::new(r"\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b").unwrap();
+    static IDS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\b(dec_|cron_|wakeup_)[0-9a-f]{12,16}\b").unwrap());
+    static UUIDS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b").unwrap());
     let text = value.stringify().unwrap_or_default();
-    let text = ids.replace_all(&text, "$1<id>");
-    let text = uuids.replace_all(&text, "<id>");
+    let text = IDS.replace_all(&text, "$1<id>");
+    let text = UUIDS.replace_all(&text, "<id>");
     serde_json::from_str::<serde_json::Value>(&text).map(|v| v.to_string()).unwrap_or_default()
 }
 
@@ -64,13 +72,15 @@ fn calls_match_the_typescript_tools() {
         ("processId", golden.prop("processId")),
         ("maxLength", golden.prop("maxCommentLength")),
     ]);
+    let reads = items(golden.prop("reads"));
     let cases = items(golden.prop("cases"));
     assert!(cases.len() > 100);
+    let mut wrong = Vec::new();
     for (index, case) in cases.iter().enumerate() {
         let tool = case.prop("tool").js_string();
         let at = format!("case {index}: {tool} {}", canonical(&case.prop("args")));
         let answers = case.prop("host");
-        let host = GoldenHost { answers: &answers, calls: Mutex::default() };
+        let host = GoldenHost { answers: &answers, reads: &reads, calls: Mutex::default() };
         let mut ctx = ctx.clone();
         for (key, value) in case.prop("context").spread_entries() {
             ctx.set(&key, value);
@@ -81,11 +91,19 @@ fn calls_match_the_typescript_tools() {
             Ok(value) => (value, Js::Undef),
             Err(err) => (Js::Undef, Js::Str(err.message)),
         };
-        assert_eq!(canonical(&value), canonical(&case.prop("result")), "result of {at}");
-        assert_eq!(error, case.prop("error"), "error of {at}");
         let calls = Js::Arr(host.calls.into_inner().unwrap());
-        assert_eq!(canonical(&calls), canonical(&case.prop("calls")), "calls of {at}");
+        for (what, got, expected) in [
+            ("result", canonical(&value), canonical(&case.prop("result"))),
+            ("error", canonical(&error), canonical(&case.prop("error"))),
+            ("calls", canonical(&calls), canonical(&case.prop("calls"))),
+        ] {
+            if got != expected {
+                wrong.push(format!("{what} of {at}\n  got {got}\n  was {expected}"));
+            }
+        }
     }
+    let first = wrong.iter().take(10).cloned().collect::<Vec<_>>().join("\n");
+    assert!(wrong.is_empty(), "{} differ:\n{first}", wrong.len());
 }
 
 /// A chat whose reads and writes take a turn of the event loop each.
@@ -155,14 +173,16 @@ fn definitions_offer_secrets_only_where_they_are_on() {
 
 #[test]
 fn every_defined_tool_runs() {
-    let host = GoldenHost { answers: &Js::Null, calls: Mutex::default() };
+    let host = GoldenHost { answers: &Js::Null, reads: &[], calls: Mutex::default() };
     let Js::Obj(tools) = Js::parse(include_str!("../src/llm_tools/definitions.json")).unwrap()
     else {
         panic!("definitions.json is an object");
     };
     for (tool, definition) in tools {
         assert!(matches!(definition.prop("parameters"), Js::Obj(_)), "{tool} has parameters");
-        if let Some(Err(err)) = run_ready(&tool, &Js::obj(vec![]), &Js::obj(vec![]), &host) {
+        // `send_message.projectThread` is another definition of `send_message`.
+        let tool = tool.split('.').next().unwrap();
+        if let Some(Err(err)) = run_ready(tool, &Js::obj(vec![]), &Js::obj(vec![]), &host) {
             assert!(!err.message.starts_with("unknown LLM tool"), "{tool} is not handled");
         }
     }

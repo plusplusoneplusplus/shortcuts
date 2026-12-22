@@ -15,7 +15,7 @@
 //!   `dashboard.workspaces(workspace)`: what the dashboard can see; nothing
 //!   when no dashboard is connected.
 
-use super::{error_result, trimmed, Host, ToolError, ToolResult};
+use super::{can, error_result, first_set, is, items, or, trimmed, Host, ToolError, ToolResult};
 use crate::devtunnel::js::{is_integer, utf16_len, utf16_prefix};
 use crate::language_servers::uri_mapping::{decode_uri_component, encode_uri_component};
 use crate::ralph::json::Js;
@@ -29,22 +29,7 @@ const MAX_TRANSCRIPT_LENGTH: usize = 100_000;
 const TITLE_PAGE_SIZE: f64 = 200.0;
 const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 const DASHBOARD_UNAVAILABLE: &str = "Dashboard title lookup is unavailable.";
-const REMOTE_KEY_PREFIX: &str = "remote:";
-
-fn items(value: &Js) -> &[Js] {
-    match value {
-        Js::Arr(items) => items,
-        _ => &[],
-    }
-}
-
-fn is(value: &Js, text: &str) -> bool {
-    matches!(value, Js::Str(s) if s == text)
-}
-
-fn can(ctx: &Js, what: &str) -> bool {
-    ctx.prop("can").prop(what).truthy()
-}
+pub(super) const REMOTE_KEY_PREFIX: &str = "remote:";
 
 fn coded_error(message: &str, code: &str) -> Js {
     Js::obj(vec![("error", Js::str(message)), ("code", Js::str(code))])
@@ -52,20 +37,6 @@ fn coded_error(message: &str, code: &str) -> Js {
 
 fn count(value: usize) -> Js {
     Js::Num(value as f64)
-}
-
-/// The first of `values` that is neither undefined nor null.
-fn first_set(values: Vec<Js>) -> Js {
-    values.into_iter().find(|v| !v.is_nullish()).unwrap_or(Js::Undef)
-}
-
-/// `a || b`.
-fn or(a: Js, b: Js) -> Js {
-    if a.truthy() {
-        a
-    } else {
-        b
-    }
 }
 
 /// `text`, cut to `max` UTF-16 units plus an ellipsis.
@@ -78,7 +49,7 @@ fn clipped(text: &str, max: usize) -> String {
 }
 
 /// `{ serverId, workspaceId }` of a `remote:<server>:<workspace>` key.
-fn parse_remote_key(key: &str) -> Option<(String, String)> {
+pub(super) fn parse_remote_key(key: &str) -> Option<(String, String)> {
     let (server, workspace) = key.strip_prefix(REMOTE_KEY_PREFIX)?.split_once(':')?;
     let part = |text| decode_uri_component(text).filter(|text| !text.is_empty());
     Some((part(server)?, part(workspace)?))

@@ -674,5 +674,322 @@
         }
       }
     }
+  },
+  "send_to_conversation": {
+    "description": "With `processId`, post to an existing chat; without it, create a separate fire-and-forget chat. Non-project remote post needs workspaceId. Returns `{ processId, openLink, turnIndex? }`; reuse openLink unchanged. Supply a short, task-specific `title` for new chats. `mode: \"ralph\"` starts execution by default; `entryPoint: \"grill\"` interviews, then awaits user Start approval. Returns sessionId, phase and owner. `plan` is not supported. Prefer `provider: \"auto\"` unless a provider/model was requested. `resultDelivery.status`: \"tracked\" reports back later; remote \"unavailable\" needs `openLink`. Do not promise an automatic return or start a duplicate job. Use `{ action: \"cancel\", processId }` to stop work, retaining history. Omit send-only fields; optional `workspaceId` asserts ownership. Returns `cancelled` and `status`; `cancelled: false` means already terminal. Failures return errors.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "send",
+            "cancel"
+          ],
+          "description": "Default `send`; `cancel` stops a process without sending content."
+        },
+        "content": {
+          "type": "string",
+          "description": "Message or Ralph goal. Required for send; omit for cancel. When forwarding a clear user request, copy the original message verbatim; do not add a spec, constraints or report format. Keep essential factual context separate and labeled as not user instructions."
+        },
+        "processId": {
+          "type": "string",
+          "description": "Exact chat process ID (queue_<taskId> included) or a project threadId; project threads need nothing else, other remote chats also need workspaceId. Omit to create."
+        },
+        "workspaceId": {
+          "type": "string",
+          "description": "Create: ID from list_workspaces, remote:<serverId>:<workspaceId>, repo name, or name@server; default current repo. Remote post: clone key; omit for project threads. Cancel: optional owner."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "autopilot",
+            "ask",
+            "ralph"
+          ],
+          "description": "Ask: read-only; Autopilot: edit/run; Ralph: new goal loop only. New-chat default: ask; project/sandbox threads: autopilot. Post default: unchanged."
+        },
+        "entryPoint": {
+          "type": "string",
+          "enum": [
+            "grill",
+            "execute"
+          ],
+          "description": "Create-only Ralph: grill interviews and awaits user Start approval; omitted/execute starts execution."
+        },
+        "deliveryMode": {
+          "type": "string",
+          "enum": [
+            "immediate",
+            "enqueue",
+            "steer"
+          ],
+          "description": "Post mode: how the follow-up is delivered."
+        },
+        "title": {
+          "type": "string",
+          "description": "New-chat persistent title; trimmed, non-empty, max 80 characters. Omit for auto-title; ignored in post mode."
+        },
+        "model": {
+          "type": "string",
+          "description": "Overrides the AI model (both modes)."
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "copilot",
+            "codex",
+            "claude",
+            "freehand"
+          ],
+          "description": "New-chat provider. Auto uses destination routing without parent settings; unavailable Auto or omission uses the parent provider. Ignored in post mode."
+        },
+        "effortTier": {
+          "type": "string",
+          "enum": [
+            "very-low",
+            "low",
+            "medium",
+            "high"
+          ],
+          "description": "Provider-specific tier. New-chat default: medium. No post default. Explicit model wins."
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "high",
+            "normal",
+            "low"
+          ],
+          "description": "Create mode: queue priority. Default `normal`."
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Images to send, by the img_… ids listed with the user's messages (max 5)."
+        }
+      },
+      "anyOf": [
+        {
+          "properties": {
+            "action": {
+              "const": "cancel"
+            }
+          },
+          "required": [
+            "action",
+            "processId"
+          ]
+        },
+        {
+          "properties": {
+            "action": {
+              "enum": [
+                "send"
+              ]
+            }
+          },
+          "required": [
+            "content"
+          ]
+        }
+      ]
+    }
+  },
+  "send_message": {
+    "description": "Start a thread or continue one. Without `thread`, project orchestrators start a fresh project-owned sandbox; other chats start in place (your checkout or a registered `workspaceId`), or in a fresh sandbox from a project chat when you pass `repos` (GitHub or Azure DevOps URLs) and/or `server` (`local` or an id from `list_remote_servers`). Sandbox threads default to the project's \"Run chats on\", or local if unset for an orchestrator. With `thread`, posts a follow-up: a mode other than the thread's current one queues a new turn; otherwise it steers when possible. Returns `{ thread, openLink, turnIndex?, delivery? }` (`delivery`: steered or queued), or `{ threadId, state }` for a sandbox thread still preparing (`project_threads` reports its chat). Supply a short, task-specific `title` for new threads. `mode: \"ralph\"` starts a Ralph goal loop in place; `entryPoint: \"grill\"` interviews first. Prefer `provider: \"auto\"` unless a provider/model was requested. `resultDelivery.status: \"tracked\"` reports back later. Do not promise an automatic return or start a duplicate job. Stop a thread with `cancel_thread` (a message to a running thread may wait for its current turn and never stops it). With `project` (an id from `list_projects`), sends `content` to another project's project chat instead; a project on this server answers back here as a \"Result from\" message, a remote one keeps its answer (read it via openLink). Chats of other projects are reachable only this way. Failures return errors.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Another project to message (its project chat): id from list_projects, name, or name@server. Takes only content."
+        },
+        "thread": {
+          "type": "string",
+          "description": "Thread to continue: exact chat id (queue_<taskId> included), or a returned sandbox threadId. For this project's threads (from project_threads or an earlier send) the id alone is enough: omit workspaceId. Other remote chats also need the remote workspaceId. Omit to start a new thread."
+        },
+        "content": {
+          "type": "string",
+          "description": "The message, or the Ralph goal. When forwarding a clear user request, copy the original message verbatim; do not add a spec, constraints or report format. Keep essential factual context separate and labeled as not user instructions."
+        },
+        "repos": {
+          "type": "array",
+          "description": "New thread in a fresh sandbox: repos to check out, GitHub or Azure DevOps URLs (never local paths). Project chats only.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string"
+              },
+              "baseRef": {
+                "type": "string",
+                "description": "Branch, tag or commit to start from. Default: the default branch."
+              },
+              "readOnly": {
+                "type": "boolean",
+                "description": "Check out for reading only."
+              }
+            },
+            "required": [
+              "url"
+            ]
+          }
+        },
+        "server": {
+          "type": "string",
+          "description": "New sandbox thread: `local` or a server id from list_remote_servers. Default: the project's \"Run chats on\". Without repos, uses the project's repos."
+        },
+        "workspaceId": {
+          "type": "string",
+          "description": "New in-place thread (not project orchestrators): id from list_workspaces, remote:<serverId>:<workspaceId>, repo name or name@server; default your own workspace. Follow-up to a remote chat that is not one of this project's threads: its clone key."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "autopilot",
+            "ask",
+            "ralph"
+          ],
+          "description": "ask: read-only; autopilot: edit and run; ralph: new in-place goal loop only. A follow-up mode that differs from the current one runs in a new turn; omitted or unchanged steers and keeps the current mode. New-thread default: ask (autopilot for sandbox threads)."
+        },
+        "entryPoint": {
+          "type": "string",
+          "enum": [
+            "grill",
+            "execute"
+          ],
+          "description": "Ralph only: grill interviews and waits for Start; execute (default) starts."
+        },
+        "title": {
+          "type": "string",
+          "description": "New thread title, max 80 characters."
+        },
+        "model": {
+          "type": "string",
+          "description": "Overrides the AI model."
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "copilot",
+            "codex",
+            "claude",
+            "freehand"
+          ],
+          "description": "New-thread provider. Auto routes on the destination. Ignored for follow-ups."
+        },
+        "effortTier": {
+          "type": "string",
+          "enum": [
+            "very-low",
+            "low",
+            "medium",
+            "high"
+          ],
+          "description": "Provider-specific tier. Explicit model wins."
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "high",
+            "normal",
+            "low"
+          ],
+          "description": "New in-place thread: queue priority. Default normal."
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Images to send with the message, by the img_… ids listed with the user's messages (max 5). The thread sees them as attached images. Never paste image paths instead."
+        }
+      },
+      "required": [
+        "content"
+      ]
+    }
+  },
+  "send_message.projectThread": {
+    "description": "Message your project chat or another thread of this project. You are a project thread: you cannot start threads. Your first message is your own task, even when it says to start or port something: do it yourself and never send it back to the project chat. When the user asks for separate or unrelated work, send it to the project chat with `thread: \"project\"`, copying the user's message verbatim (add labeled context only if the request needs it), then tell the user in one line; the project chat decides whether to start a thread. Message another thread (its chat id or thread id, on any server) only when your work depends on its work, or its work depends on yours. A message steers a running thread when possible, else queues. Returns `{ thread, openLink, turnIndex?, delivery? }`. Failures return errors.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "thread": {
+          "type": "string",
+          "description": "`project` for your project chat, or another thread's exact chat id or thread id, wherever it runs. Required: threads cannot start threads."
+        },
+        "content": {
+          "type": "string",
+          "description": "The message, or the Ralph goal. When forwarding a clear user request, copy the original message verbatim; do not add a spec, constraints or report format. Keep essential factual context separate and labeled as not user instructions."
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Images to send with the message, by the img_… ids listed with the user's messages (max 5). The thread sees them as attached images. Never paste image paths instead."
+        }
+      },
+      "required": [
+        "thread",
+        "content"
+      ]
+    }
+  },
+  "cancel_thread": {
+    "description": "Stop a thread's queued or running work, keeping its history. Works for local chats and, from a project chat, for threads of its own project on any server (the same call as the Stop button). Returns `{ thread, cancelled, status, outcome? }`: `cancelled: true` stopped; `cancelled: false` already finished; an error with `outcome: \"unreachable\"` means the thread's server could not be reached and nothing was stopped. Threads of other projects are refused.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "thread": {
+          "type": "string",
+          "description": "Exact chat id (a project thread's chat id works wherever it runs)."
+        },
+        "workspaceId": {
+          "type": "string",
+          "description": "Optional workspace id the thread must belong to: local id, or remote:<serverId>:<workspaceId> for a thread on another server."
+        }
+      },
+      "required": [
+        "thread"
+      ]
+    }
+  },
+  "list_projects": {
+    "description": "List the projects on this CoC server and on registered remote servers. Each row has `id` (pass it as `send_message` `project`), `name`, `server`, `online`, `orchestrator` (its project chat, when it has one), `repos`, and `current: true` for your own project. Read-only.",
+    "parameters": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  "project_threads": {
+    "description": "List this project's threads, the same list as its Threads tab: every chat in the project (whoever started it) and its sandbox threads, with state, resolved flag, processId, who started it, pull requests and, for sandbox threads, `server` and `sandbox` (for manage_sandbox). Open threads are listed in full; resolved ones are counted, and listed newest first when include_resolved is true (paged with offset/limit). Archived threads are only counted (archivedCount); find them with search_conversations include_archived and read them with get_conversation. `project` lists another project on this server instead. Read-only.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Another project on this server to list (an id from list_projects). Default: this project."
+        },
+        "include_resolved": {
+          "type": "boolean",
+          "description": "Also list resolved threads (paged)."
+        },
+        "offset": {
+          "type": "number",
+          "description": "Resolved threads to skip (default 0)."
+        },
+        "limit": {
+          "type": "number",
+          "description": "Resolved threads to return (default 50, max 200)."
+        }
+      }
+    }
   }
 }
