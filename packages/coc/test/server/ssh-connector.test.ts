@@ -171,6 +171,56 @@ describe('SshConnector', () => {
     });
 
     it.each([
+        {
+            scenario: 'a shared connection',
+            chunks: ['debug1: auto-mux: Trying existing master\n'],
+            expected: 'SSH tunnel did not become healthy within 25ms: fetch failed',
+        },
+        {
+            scenario: 'a jump host before its remote protocol version',
+            chunks: ['debug1: Executing proxy command: ssh jump.example nc remote.example 22\n'],
+            expected: 'SSH tunnel did not become healthy within 25ms: fetch failed',
+        },
+        {
+            scenario: 'a jump host after its remote protocol version',
+            chunks: [
+                'debug1: Executing proxy command: ssh jump.example nc remote.example 22\n',
+                'debug1: Remote protocol version 2.0, remote software version OpenSSH_9.9\n',
+            ],
+            expected: "Connected to My SSH Server, but SSH sign-in didn't finish.",
+        },
+        {
+            scenario: 'SSH authentication starting',
+            chunks: ["debug1: Authenticating to remote.example:22 as 'someone'\n"],
+            expected: "Connected to My SSH Server, but SSH sign-in didn't finish.",
+        },
+        {
+            scenario: 'two direct address attempts',
+            chunks: [
+                'debug1: Connecting to remote.example [192.0.2.1] port 22.\n',
+                'debug1: Connecting to remote.example [192.0.2.2] port 22.\n',
+            ],
+            expected: "My SSH Server doesn't answer over SSH. It may be off, asleep or not on the network.",
+        },
+    ])('uses positive connection evidence for $scenario', async ({ chunks, expected }) => {
+        const child = new FakeChild();
+        const connector = new SshConnector({
+            processStarter: vi.fn(() => {
+                setTimeout(() => chunks.forEach(chunk => child.stderr.emit('data', chunk)), 0);
+                return child;
+            }),
+            healthChecker: async () => { throw new Error('fetch failed'); },
+            readinessTimeoutMs: 25,
+            readinessPollMs: 2,
+        });
+
+        await expect(connector.connect(makeServer())).rejects.toThrow(expected);
+        expect(connector.getState('srv-1')?.lastError).toBe(expected);
+        expect(expected).not.toMatch(/remote\.example|jump\.example|someone|192\.0\.2/);
+        connector.dispose();
+    });
+
+    it.each([
         'Host key verification failed.',
         'Permission denied (publickey).',
         'ssh: Could not resolve hostname ubuntu-arm: Name or service not known',

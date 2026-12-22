@@ -386,14 +386,16 @@ export class SshConnector {
         let stderr = '';
         let listening = false;
         let session = false;
-        let debugLineSeen = false;
+        let connectingDirectly = false;
         let connected = false;
         let failed = false;
         const listenLine = new RegExp(`Local forwarding listening on (?:127\\.0\\.0\\.1|0\\.0\\.0\\.0|::) port ${server.localPort}\\.`);
         const processLine = (line: string) => {
             if (/^debug[123]:/.test(line)) {
-                debugLineSeen = true;
-                if (line.includes('Connection established.')) connected = true;
+                if (/^debug[123]: Connecting to\b/.test(line)) connectingDirectly = true;
+                if (/Connection established\.|Remote protocol version\b|Authenticating to\b/.test(line)) {
+                    connected = true;
+                }
             }
             if (listenLine.test(line)) listening = true;
             if (line.includes('Entering interactive session.')) session = true;
@@ -422,16 +424,16 @@ export class SshConnector {
             confirmed,
             failed: () => failed,
             timeoutMessage: () => {
-                if (!debugLineSeen) {
-                    return undefined;
+                if (connected) {
+                    if (!confirmed()) {
+                        return `Connected to ${server.label}, but SSH sign-in didn't finish.`;
+                    }
+                    return `Connected to ${server.label}, but CoC isn't answering there.`;
                 }
-                if (!connected) {
+                if (connectingDirectly) {
                     return `${server.label} doesn't answer over SSH. It may be off, asleep or not on the network.`;
                 }
-                if (!confirmed()) {
-                    return `Connected to ${server.label}, but SSH sign-in didn't finish.`;
-                }
-                return `Connected to ${server.label}, but CoC isn't answering there.`;
+                return undefined;
             },
         };
     }
