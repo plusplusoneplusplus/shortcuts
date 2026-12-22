@@ -59,6 +59,9 @@ describe('Rust shared helper boundary', () => {
             -1, 1.5, NaN, Infinity, [], {}, new Date(0), { human: '  Custom\ud800  ', direct: null }, { default: 'Bad' },
             { human: { $utf16: [65] } }, { human: { '\0coc-wire': { kind: 'utf16', value: [65] } } },
             { z: 'First', a: 'Second' },
+            'https://proxy.example', 'https://proxy.example:8443/claude', 'https://user:pw@proxy.example', 'https://proxy.example?a=1',
+            'http://127.0.0.1:8080', 'http://localhost:8080/', 'http://[::1]:8080', 'http://localhost.example', 'http://192.168.1.2:8080',
+            'https://proxy.example\n', 'ftp://proxy.example',
             { rules: [{ provider: 'copilot', weeklyGuard: { minimumRemainingPercent: 101 } }] }];
         for (const def of browserConfig.ADMIN_SETTING_DEFINITIONS) {
             const nativeDef = config.getAdminSettingDefinition(def.key)!;

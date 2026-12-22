@@ -1222,6 +1222,7 @@ timeout: 300
                 '  enabled: true',
                 '  backgroundCompaction: true',
                 'claude:',
+                '  baseUrl: http://127.0.0.1:8080',
                 '  enabled: true',
                 'freehand:',
                 '  enabled: true',
@@ -1581,6 +1582,7 @@ timeout: 300
                     "usageLimitAutoRetry": false,
                   },
                   "claude": {
+                    "baseUrl": "",
                     "enabled": false,
                   },
                   "codex": {
@@ -1837,6 +1839,7 @@ timeout: 300
                   "chat.threadResultBatching.maxWaitSeconds": "file",
                   "chat.threadResultBatching.windowSeconds": "file",
                   "chat.usageLimitAutoRetry": "file",
+                  "claude.baseUrl": "default",
                   "claude.enabled": "default",
                   "codex.backgroundCompaction": "default",
                   "codex.enabled": "default",

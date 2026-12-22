@@ -48,7 +48,7 @@ import { warmWslDistroCache } from '@plusplusoneplusplus/coc-native';
 import { registerGitNetworkCredentials } from './accounts/git-credentials';
 import { startAgentGitCredentials } from './accounts/git-credential-helper';
 import { disposeAdoTokenResolver, ProviderFactory, ProviderType, warmAdoAccessToken } from '@plusplusoneplusplus/coc-native';
-import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, registerFreehandSDKService } from '../agents';
+import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, setClaudeBaseUrl, registerFreehandSDKService } from '../agents';
 import { cleanupAllStalePasteFiles, SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createProcessWorkspaceResolver } from './processes/process-workspace-resolver';
 import { MultiRepoQueueRouter } from './queue/multi-repo-queue-router';
@@ -414,6 +414,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // endpoint and per-chat routing can check availability regardless of whether
     // claude.enabled was set at startup. Live config gates actual usage.
     registerClaudeSDKService({ cocHome: dataDir });
+    setClaudeBaseUrl(resolvedConfig.claude.baseUrl);
+    runtimeConfigService.onChange(({ config }) => setClaudeBaseUrl(config.claude.baseUrl));
 
     // Register the Freehand ACP provider unconditionally; spawning `freehand acp`
     // happens per turn, and live config gates actual usage.

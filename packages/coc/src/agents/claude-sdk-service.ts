@@ -66,6 +66,7 @@ import {
     type ClaudePermissionMode,
     type ClaudeQueryOptions,
 } from './claude-cli/query';
+import { claudeProcessEnv, getClaudeBaseUrl } from './claude-cli/base-url';
 import { ClaudeCodeNotInstalledError, loadClaudeRuntime } from './claude-cli/runtime';
 
 export type { ClaudeAccountInfo } from './claude-cli/query';
@@ -741,6 +742,7 @@ export class ClaudeSDKService implements ISDKService {
                 '--tools',
                 '',
             ], {
+                env: claudeProcessEnv(),
                 stdio: ['pipe', 'pipe', 'ignore'],
                 windowsHide: true,
             });
@@ -1119,7 +1121,7 @@ export class ClaudeSDKService implements ISDKService {
                 options.workingDirectory ?? null, options.additionalDirectories ?? null,
                 options.readOnlyDirectories ?? null, options.pluginDirectories ?? null,
                 findEffectiveSkillsFolder(options.skillDirectories)?.claudePlugin ?? null,
-                options.environmentVariables ?? null,
+                options.environmentVariables ?? null, getClaudeBaseUrl(),
                 options.dangerousCommandGuard?.enabled === true, claudeExecutable ?? null,
             ]) : '';
             if (liveKey) {
@@ -1239,7 +1241,7 @@ export class ClaudeSDKService implements ISDKService {
                     ...(liveCanUseTool ? { canUseTool: liveCanUseTool } : {}),
                     ...buildClaudePluginOptions(options),
                     ...(options.environmentVariables && Object.keys(options.environmentVariables).length > 0
-                        ? { env: { ...process.env, ...options.environmentVariables } }
+                        ? { env: claudeProcessEnv(options.environmentVariables) }
                         : {}),
                     // Stream reply text token by token (`stream_event` frames).
                     includePartialMessages: true,

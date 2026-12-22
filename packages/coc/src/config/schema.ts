@@ -10,7 +10,7 @@ import { z } from 'zod';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AdminSettingValueSpec } from '@plusplusoneplusplus/coc-shared/coc';
 import { CONFIG_SPEC } from '@plusplusoneplusplus/coc-native';
-import { flattenSpec } from '@plusplusoneplusplus/coc-native';
+import { flattenSpec, validateCustomSetting } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Hand-written sub-schemas (non-admin-editable structures)
@@ -78,6 +78,7 @@ const CUSTOM_FILE_SCHEMAS: Record<string, z.ZodTypeAny> = {
     'skills.defaultSkills': stringArraySchema,
     'skills.globalExtraFolders': stringArraySchema,
     'agentProviderRouting.auto': autoProviderRoutingSchema,
+    'claude.baseUrl': z.string().refine(value => !validateCustomSetting('claude.baseUrl', value), 'Expected an https:// URL, or http:// for this computer'),
     'features.chatStylePrompts': chatStylePromptsSchema,
     'teamsIc3OwnCommands.workspaceId': z.string().max(256).regex(/^[a-zA-Z0-9_-]*$/, 'Expected a local workspace ID'),
     'teamsRouting.workspaceId': z.string().max(256).regex(/^[a-zA-Z0-9_-]*$/, 'Expected a local workspace ID'),

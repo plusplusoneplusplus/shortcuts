@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     ABORTED_MESSAGE,
     buildClaudeCliArgs,
@@ -15,6 +15,7 @@ import {
     type ClaudeQuery,
     type ClaudeStreamingUserMessage,
 } from '../../../src/agents/claude-cli/query';
+import { claudeProcessEnv, setClaudeBaseUrl } from '../../../src/agents/claude-cli/base-url';
 
 const FAKE = path.join(__dirname, 'fixtures/fake-claude.cjs');
 const STREAM_JSON_ARGS = ['--output-format', 'stream-json', '--verbose', '--input-format', 'stream-json'];
@@ -98,6 +99,42 @@ describe('buildClaudeCliArgs', () => {
             '{"sandbox":{"enabled":true,"failIfUnavailable":false}}',
         ]);
         expect(() => buildClaudeCliArgs({ plugins: [{ type: 'remote' as 'local', path: 'x' }] })).toThrow('Unsupported plugin type: remote');
+    });
+});
+
+describe('claude.baseUrl', () => {
+    const NAMES = ['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY'] as const;
+    const picked = (env: Record<string, string | undefined>) =>
+        Object.fromEntries(NAMES.filter(name => env[name] !== undefined).map(name => [name, env[name]]));
+
+    beforeEach(() => { for (const name of NAMES) vi.stubEnv(name, undefined); });
+    afterEach(() => { setClaudeBaseUrl(''); vi.unstubAllEnvs(); });
+
+    it('leaves the environment as it was when empty', () => {
+        expect(claudeProcessEnv()).toEqual(process.env);
+        vi.stubEnv('ANTHROPIC_BASE_URL', 'https://ambient.example');
+        expect(picked(buildClaudeCliEnv(undefined))).toEqual({ ANTHROPIC_BASE_URL: 'https://ambient.example' });
+    });
+
+    it('keeps the normal sign-in for a proxy on this machine', () => {
+        vi.stubEnv('ANTHROPIC_BASE_URL', 'https://ambient.example');
+        for (const url of ['http://127.0.0.1:8080', 'http://localhost:8080', 'http://[::1]:8080']) {
+            setClaudeBaseUrl(url);
+            expect(picked(buildClaudeCliEnv(undefined))).toEqual({ ANTHROPIC_BASE_URL: url });
+        }
+    });
+
+    it('never lets the claude.ai sign-in reach another machine', () => {
+        setClaudeBaseUrl('https://proxy.example');
+        expect(picked(claudeProcessEnv())).toEqual({ ANTHROPIC_BASE_URL: 'https://proxy.example', ANTHROPIC_AUTH_TOKEN: 'coc' });
+        expect(picked(claudeProcessEnv({ ANTHROPIC_AUTH_TOKEN: 'mine' }))).toEqual({
+            ANTHROPIC_BASE_URL: 'https://proxy.example', ANTHROPIC_AUTH_TOKEN: 'mine',
+        });
+    });
+
+    it('lets a chat name its own address', () => {
+        setClaudeBaseUrl('https://proxy.example');
+        expect(picked(claudeProcessEnv({ ANTHROPIC_BASE_URL: 'https://chat.example' }))).toEqual({ ANTHROPIC_BASE_URL: 'https://chat.example' });
     });
 });
 
