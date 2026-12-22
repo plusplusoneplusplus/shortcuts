@@ -59,6 +59,8 @@ const ADVANCE_JOB_ID = 'remote-project-chats:advance';
 const ADVANCE_EVERY_MS = 3_000;
 const REPORT_JOB_ID = 'remote-project-chats:report';
 const REPORT_EVERY_MS = 10_000;
+/** With every watched thread's host pushing its changes, the pull is only a backstop. */
+const REPORT_BACKSTOP_MS = 60_000;
 /** Transient delivery failures for a run or PR event are retried this many times (about five minutes), then abandoned. */
 const MAX_REPORT_ATTEMPTS = 30;
 /** Fall back to the listed run after repeated failures to read its exact result. */
@@ -176,6 +178,12 @@ export type ThreadRunReportOutcome = { state: 'reported' } | { state: 'wait' | '
 
 export interface RemoteProjectChatsOptions {
     dataDir: string;
+    /**
+     * Whether remote `serverId` pushes its sandbox changes over the event
+     * channel now (connected, and new enough). Threads on such hosts are
+     * reported on each push, and pulled only every minute as a backstop.
+     */
+    pushesChanges?: (serverId: string) => boolean;
     store: ProcessStore;
     remoteServers: RemoteServerSource;
     directory: Pick<WorkspaceDirectory, 'startRemoteChat'>;
@@ -209,6 +217,14 @@ export interface RemoteProjectChatsOptions {
     fetchImpl?: typeof fetch;
     /** Calls a tool on a remote's `/mcp` (tests replace it). */
     callMcpTool?: (baseUrl: string, name: string, args: Record<string, unknown>) => Promise<unknown>;
+    /**
+     * Starts a sandbox thread on a remote over the event channel
+     * (`thread.start`). Undefined when the remote did not take it (an older
+     * remote without the channel or the handler).
+     */
+    peerThreads?: {
+        start(serverIdentity: string, body: CreateSandboxRequest): Promise<SandboxInfo | undefined>;
+    };
     /**
      * Reads a PR's state by URL. A removed sandbox no longer tracks its PRs, so
      * a thread's remembered open PRs are re-read with this (merged or closed ones never are).
@@ -285,6 +301,8 @@ export class RemoteProjectChats {
     private readonly now: () => Date;
     private advancing?: Promise<void>;
     private reporting?: Promise<void>;
+    private lastReportAt = 0;
+    private reportAgain = false;
     /** Per host and origin: the read in flight and the last good listing (see liveSandboxes). */
     /** Links whose chat the host confirmed missing; in memory, so a restart asks again. */
     private readonly lostChats = new Set<string>();
@@ -306,7 +324,7 @@ export class RemoteProjectChats {
             id: REPORT_JOB_ID,
             when: { every: REPORT_EVERY_MS },
             enabled: () => this.hasWatched(),
-            run: () => this.report(),
+            run: () => this.reportDue() ? this.report() : undefined,
         });
     }
 
@@ -776,8 +794,36 @@ export class RemoteProjectChats {
      * sandboxes. Safe to call concurrently.
      */
     report(): Promise<void> {
-        this.reporting ??= this.reportOnce().finally(() => { this.reporting = undefined; });
+        if (this.reporting) {
+            // A change pushed mid-pass may come after its host was read: read again after.
+            this.reportAgain = true;
+            return this.reporting;
+        }
+        this.reporting = this.reportOnce().finally(() => {
+            this.reporting = undefined;
+            if (this.reportAgain) {
+                this.reportAgain = false;
+                void this.report();
+            }
+        });
         return this.reporting;
+    }
+
+    /**
+     * Whether the timed pull should run now: always while some watched thread's
+     * host does not push its changes (local sandboxes, older or disconnected
+     * remotes), else once a minute.
+     */
+    reportDue(): boolean {
+        if (this.now().getTime() - this.lastReportAt >= REPORT_BACKSTOP_MS) return true;
+        const pushes = this.options.pushesChanges;
+        if (!pushes) return true;
+        try {
+            return this.links.listWorkspaceIds().some(projectId => this.links.list(projectId).some(link =>
+                (isWatched(link) || !!link.reportPendingRuns?.length) && (link.serverId === LOCAL_SANDBOX_SERVER_ID || !pushes(link.serverId))));
+        } catch {
+            return true;
+        }
     }
 
     /** Whether any thread's results still go back to a chat. False when the store can't be read. */
@@ -793,6 +839,7 @@ export class RemoteProjectChats {
 
     private async reportOnce(): Promise<void> {
         if (!this.options.reportRun) return;
+        this.lastReportAt = this.now().getTime();
         // One listing per host and pass, shared by its threads.
         const listings = new Map<string, Promise<Map<string, SandboxInfo> | undefined>>();
         // Parent chats with a thread still starting or running (or not readable this pass).
@@ -1404,12 +1451,22 @@ export class RemoteProjectChats {
             },
             ...(server.serverIdentity ? { serverIdentity: server.serverIdentity } : {}),
             // Remotes reached through a tunnel arrive on loopback, so their `/mcp` takes the thread.
-            ...(server.kind !== 'url' ? { startThread: (body: CreateSandboxRequest) => this.startRemoteThread(baseUrl!, body) } : {}),
+            ...(server.kind !== 'url' ? { startThread: (body: CreateSandboxRequest) => this.startRemoteThread(baseUrl!, server.serverIdentity, body) } : {}),
         };
     }
 
-    /** `send_message` on the remote's `/mcp`; one retry with the same requestId is safe (the manager dedupes it). */
-    private async startRemoteThread(baseUrl: string, body: CreateSandboxRequest): Promise<SandboxInfo | undefined> {
+    /**
+     * `thread.start` over the event channel, else `send_message` on the
+     * remote's `/mcp` (remotes from before the channel). Retries are safe:
+     * every try carries the same requestId, which the sandbox manager dedupes.
+     */
+    private async startRemoteThread(baseUrl: string, serverIdentity: string | undefined, body: CreateSandboxRequest): Promise<SandboxInfo | undefined> {
+        const peers = this.options.peerThreads;
+        if (peers && serverIdentity) {
+            // Any failure falls back to `/mcp`: the same requestId makes a second start the first one.
+            const sandbox = await peers.start(serverIdentity, body).catch(() => undefined);
+            if (sandbox) return sandbox;
+        }
         const call = this.options.callMcpTool ?? callRemoteMcpTool;
         const { firstChat, ...sandbox } = body;
         const args: Record<string, unknown> = { ...sandbox, ...firstChat };

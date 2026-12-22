@@ -42,6 +42,8 @@ import { BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { createSendMessageCapability } from '../processes/send-message-capability';
 import type { PeerChannel } from '../peers/peer-channel';
 import { registerThreadMessages } from '../peers/thread-messages';
+import { registerSandboxChanges } from '../peers/sandbox-changes';
+import { registerThreadStart, THREAD_START, THREAD_START_TIMEOUT_MS, type ThreadStartResult } from '../peers/thread-start';
 import { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { RemoteDelegationRequestStore } from '../delegation/remote-delegation-request-store';
 import { createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING } from '../sandboxes/thread-run-reports';
@@ -1397,6 +1399,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         chatWorkspacePreparer.prepare = workspaceId => sandboxService.ensureReadyForWorkspace(workspaceId);
         bridge.setChatWorkspacePreparer(workspaceId => sandboxService.ensureReadyForWorkspace(workspaceId));
         sendToConversationRuntime.startSandboxThread = request => sandboxService.create(request);
+        // Other servers start their project threads here over the event channel.
+        if (opts.peerChannel) registerThreadStart(opts.peerChannel, request => sandboxService.create(request));
         sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };
         sendToConversationRuntime.updateServer = createServerActions({ remoteServers: remoteServerRuntime });
         const localSandboxClient = createLocalSandboxClient(sandboxRpc);
@@ -1462,8 +1466,16 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 return { status: found.status, ...(typeof relayRequestId === 'string' ? { relayRequestId } : {}) };
             },
         });
+        const peerChannel = opts.peerChannel;
         const remoteProjectChats = new RemoteProjectChats({
             dataDir,
+            peerThreads: peerChannel ? {
+                start: async (identity, body) => (await peerChannel.request<ThreadStartResult>(identity, THREAD_START, body, THREAD_START_TIMEOUT_MS))?.sandbox,
+            } : undefined,
+            pushesChanges: peerChannel ? serverId => {
+                const identity = remoteServerRuntime.list().find(server => server.id === serverId)?.serverIdentity;
+                return !!identity && peerChannel.status().some(link => link.peer === identity && link.connected && link.supported);
+            } : undefined,
             store,
             remoteServers: remoteServerRuntime,
             directory: workspaceDirectory,
@@ -1524,6 +1536,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 },
                 post: ({ processId, content, relayFrom }) => postRelayed({ processId, content, deliveryMode: 'steer', relayFrom }),
             });
+            // Hosts push their sandbox changes: thread results and lists update at once.
+            if (opts.changeFeed) {
+                registerSandboxChanges({ channel: opts.peerChannel, feed: opts.changeFeed, report: () => remoteProjectChats.report() });
+            }
         }
     }
 
