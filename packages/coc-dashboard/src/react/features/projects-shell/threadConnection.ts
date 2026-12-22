@@ -7,6 +7,7 @@
  */
 
 import { getRemoteConnection, useRemoteConnectionVersion, type RemoteConnectionDot } from '../remote-shell/remoteConnectionStatus';
+import { tr } from '../../../i18n';
 
 /** The remote server a thread runs on; absent for threads on this computer. */
 export interface ThreadHost {
@@ -50,7 +51,7 @@ export function isStalledByOfflineHost(item: { state: string; hostState?: Thread
 }
 
 export const HOST_STATE_LABELS: Record<ThreadHostState, string> = {
-    offline: 'Machine offline',
-    connecting: 'Connecting to machine…',
-    reconnecting: 'Reconnecting to machine…',
+    offline: tr('projects.machineOffline'),
+    connecting: tr('projects.connectingToMachine'),
+    reconnecting: tr('projects.reconnectingToMachine'),
 };

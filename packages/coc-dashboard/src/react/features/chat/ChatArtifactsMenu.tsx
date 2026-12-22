@@ -19,6 +19,7 @@ import { cn } from '../../ui/cn';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { CanvasPanel } from '../canvas/CanvasPanel';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { tr } from '../../../i18n';
 
 const PANEL_WIDTH = 400;
 
@@ -96,7 +97,7 @@ function ArtifactsMenu({ artifacts, referenceCount, workspaceId, chatId, planPat
         <div className="flex flex-col py-1" {...(workspaceId ? { 'data-ws-id': workspaceId } : {})}>
             {artifacts.length > 0 && (
                 <section data-testid="chat-artifacts-section">
-                    <SectionTitle label="Artifacts" count={artifacts.length} />
+                    <SectionTitle label={tr('chat.artifacts')} count={artifacts.length} />
                     <div className="flex flex-col gap-1.5 px-2 pb-1">
                         {artifacts.map(ref => (
                             <ArtifactCard key={ref.artifactId} artifact={ref} onOpen={workspaceId ? onPick : null} workspaceId={workspaceId} />
@@ -109,7 +110,7 @@ function ArtifactsMenu({ artifacts, referenceCount, workspaceId, chatId, planPat
                     data-testid="chat-references-section"
                     className={cn(artifacts.length > 0 && 'mt-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c]')}
                 >
-                    <SectionTitle label="References" count={referenceCount} />
+                    <SectionTitle label={tr('chat.references')} count={referenceCount} />
                     <div className="flex flex-col px-1">
                         <ReferenceList planPath={planPath} files={files} />
                     </div>
@@ -130,18 +131,18 @@ function ArtifactsMenu({ artifacts, referenceCount, workspaceId, chatId, planPat
                 )}
                 aria-haspopup="dialog"
                 aria-expanded={open}
-                aria-label={`Artifacts and references (${total})`}
+                aria-label={tr('chat.artifactsAndReferencesTotal', { total })}
                 onClick={() => setOpen(value => !value)}
                 data-testid="chat-artifacts-button"
             >
-                <span>Artifacts</span>
+                <span>{tr('chat.artifacts')}</span>
                 <span className="inline-flex h-[17px] min-w-[17px] items-center justify-center rounded-full border border-[#cdc7f8] bg-white px-1.5 font-mono text-[10.5px] dark:border-[rgba(133,119,245,0.4)] dark:bg-[#252526]">
                     {total}
                 </span>
                 <span className="text-[9px] opacity-70" aria-hidden="true">▾</span>
             </button>
             {open && isMobile && (
-                <BottomSheet isOpen onClose={() => setOpen(false)} title={`Artifacts (${total})`}>
+                <BottomSheet isOpen onClose={() => setOpen(false)} title={tr('chat.artifactsTotal', { total })}>
                     <div data-testid="chat-artifacts-menu">{list}</div>
                 </BottomSheet>
             )}
@@ -149,7 +150,7 @@ function ArtifactsMenu({ artifacts, referenceCount, workspaceId, chatId, planPat
                 <div
                     ref={panelRef}
                     role="dialog"
-                    aria-label="Artifacts and references"
+                    aria-label={tr('chat.artifactsAndReferences')}
                     className="fixed z-50 max-h-[70vh] w-[calc(100vw-24px)] overflow-y-auto rounded-md border border-[#e0e0e0] bg-white text-xs text-[#1e1e1e] shadow-[0_8px_24px_rgba(31,35,40,0.14)] sm:w-[400px] dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc] dark:shadow-[0_8px_24px_rgba(0,0,0,0.4)]"
                     style={{ top: placement?.top ?? 0, left: placement?.left ?? 12, visibility: placement ? 'visible' : 'hidden' }}
                     data-testid="chat-artifacts-menu"
@@ -159,7 +160,7 @@ function ArtifactsMenu({ artifacts, referenceCount, workspaceId, chatId, planPat
                 document.body,
             )}
             {viewing && workspaceId && (
-                <Dialog open onClose={() => setViewing(null)} title={viewing.title || 'Artifact'} dense className="max-w-[1100px]">
+                <Dialog open onClose={() => setViewing(null)} title={viewing.title || tr('chat.artifact')} dense className="max-w-[1100px]">
                     <div className="h-[75vh] min-h-0 flex-1" data-testid="chat-artifact-viewer">
                         <CanvasPanel key={viewing.artifactId} workspaceId={workspaceId} canvasId={viewing.artifactId} liveEvent={null} />
                     </div>

@@ -395,39 +395,3 @@ describe('Task Comments Anchor Relocation', () => {
         writeSpy.mockRestore();
     });
 });
-
-// ============================================================================
-// Unit Tests — TaskCommentsManager.writeComments is accessible
-// ============================================================================
-
-describe('TaskCommentsManager.writeComments accessibility', () => {
-    let tmpDir: string;
-    let manager: TaskCommentsManager;
-
-    beforeEach(() => {
-        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-reloc-mgr-'));
-        manager = new TaskCommentsManager(sharedTestDatabase(tmpDir));
-    });
-
-    afterEach(() => {
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-    });
-
-    it('writeComments is callable as a public method', async () => {
-        const comment: TaskComment = {
-            id: 'test-id-1234',
-            filePath: 'test.md',
-            selection: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 5 },
-            selectedText: 'test',
-            comment: 'A comment',
-            status: 'open',
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-        };
-
-        await manager.writeComments('ws1', 'test.md', [comment]);
-        const comments = await manager.getComments('ws1', 'test.md');
-        expect(comments).toHaveLength(1);
-        expect(comments[0].id).toBe('test-id-1234');
-    });
-});

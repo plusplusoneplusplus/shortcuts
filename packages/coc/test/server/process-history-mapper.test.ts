@@ -147,12 +147,6 @@ describe('processToHistorySummary', () => {
         expect(summary.provider).toBe('copilot');
     });
 
-    it('returns "copilot" when metadata.provider is "copilot"', () => {
-        const proc = { ...baseProcess, metadata: { ...baseProcess.metadata, provider: 'copilot' } };
-        const summary = processToHistorySummary(proc as AIProcess);
-        expect(summary.provider).toBe('copilot');
-    });
-
     it('returns "codex" when metadata.provider is "codex"', () => {
         const proc = { ...baseProcess, metadata: { ...baseProcess.metadata, provider: 'codex' } };
         const summary = processToHistorySummary(proc as AIProcess);

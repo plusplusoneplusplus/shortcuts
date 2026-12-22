@@ -8,12 +8,13 @@ import { isRalphTask } from '@plusplusoneplusplus/coc-shared/coc';
 export { isRalphTask };
 import { normalizeChatMode } from '../../repos/modeConfig';
 import { isChatTask } from './task-type-filter';
+import { tr } from '../../../i18n';
 
 /** Primary task types surfaced as individual filter options. */
 export const TASK_TYPE_LABELS: Record<string, string> = {
-    'chat': 'Chat',
-    'run-workflow': 'Run Workflow',
-    'run-script': 'Prompt & Script',
+    'chat': tr('common.chat'),
+    'run-workflow': tr('chat.runWorkflow'),
+    'run-script': tr('chat.promptScript'),
 };
 
 /** Mode-based labels for chat tasks. */
@@ -38,9 +39,9 @@ export function formatFrozenRemaining(frozenUntil: unknown): string | undefined 
 
 /** Session category labels for display and filtering. */
 export const SESSION_CATEGORY_LABELS: Record<string, { label: string; icon: string; color: string }> = {
-    'generating-code': { label: 'Generating Code', icon: '⚙️', color: 'text-blue-600 dark:text-blue-400' },
-    'resolve-plan-comments': { label: 'Resolve Plan', icon: '📥', color: 'text-purple-600 dark:text-purple-400' },
-    'resolve-commit-comments': { label: 'Resolve Commit', icon: '🔺', color: 'text-amber-600 dark:text-amber-400' },
+    'generating-code': { label: tr('chat.generatingCode'), icon: '⚙️', color: 'text-blue-600 dark:text-blue-400' },
+    'resolve-plan-comments': { label: tr('chat.resolvePlan'), icon: '📥', color: 'text-purple-600 dark:text-purple-400' },
+    'resolve-commit-comments': { label: tr('chat.resolveCommit'), icon: '🔺', color: 'text-amber-600 dark:text-amber-400' },
 };
 
 export const isChat = isChatTask;
@@ -87,7 +88,7 @@ export function getChatTitle(task: any): string {
     if (text && !/^Use the \S+ skill\.$/.test(text)) {
         return text.length > 50 ? text.substring(0, 47) + '…' : text;
     }
-    return 'Chat';
+    return tr('common.chat');
 }
 
 export function taskMatchesSearch(task: any, query: string): boolean {

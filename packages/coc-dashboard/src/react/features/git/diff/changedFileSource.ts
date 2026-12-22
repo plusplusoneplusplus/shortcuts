@@ -12,6 +12,7 @@ import type { UnifiedPanelHost } from '../../repo-detail/unified-right-panel/uni
 import { openUnifiedPanelTab } from '../../repo-detail/unified-right-panel/unifiedPanelOpen';
 import { explorerFileTabInput } from '../../repo-detail/unified-right-panel/unifiedExplorerFiles';
 import { reviewFileStatus } from './gitReviewFiles';
+import { tr } from '../../../../i18n';
 
 export interface OpenChangedFileSourceInput {
     /** Repo-relative path of the working copy. */
@@ -45,11 +46,11 @@ export function openChangedFileSource({ path, workspaceId, ownerRoutingRef, pane
 export function openFileMenuItem(file: { path: string; status: string }, open: () => void): ContextMenuItem {
     const deleted = reviewFileStatus(file.status) === 'D';
     return {
-        label: 'Open file',
+        label: tr('git.openFile'),
         icon: '📄',
         disabled: deleted,
-        title: deleted ? `${file.path} is deleted in this change; there is no file to open`
-            : `Open the current working copy of ${file.path}`,
+        title: deleted ? tr('git.pathIsDeletedInThisChange', { path: file.path })
+            : tr('git.openTheCurrentWorkingCopyOf', { path: file.path }),
         onClick: open,
     };
 }

@@ -1,4 +1,5 @@
 import type { ChatProvider } from '../ProviderBadge';
+import { tr } from '../../../../i18n';
 
 /**
  * How the "Rewind to here" action should be presented for a given turn.
@@ -12,8 +13,8 @@ import type { ChatProvider } from '../ProviderBadge';
 export type RewindCapability = 'hidden' | 'disabled' | 'earlier-segment' | 'enabled';
 
 /** Tooltip shown on the disabled menu item so the state is self-explaining. */
-export const REWIND_NO_ANCHOR_TOOLTIP = 'This turn predates rewind support';
-export const REWIND_EARLIER_SEGMENT_TOOLTIP = 'This turn belongs to an earlier provider session. Cross-provider rewind is not available yet.';
+export const REWIND_NO_ANCHOR_TOOLTIP = tr('chat.thisTurnPredatesRewindSupport');
+export const REWIND_EARLIER_SEGMENT_TOOLTIP = tr('chat.thisTurnBelongsToAnEarlier');
 
 /**
  * Providers whose SDK exposes a native rewind primitive. Codex has none (neither its SDK nor the app-server
@@ -62,4 +63,4 @@ export function resolveRewindCapability(
  * rewind route rejects a busy conversation with 409 `CONVERSATION_NOT_IDLE`, so the button is disabled up-front
  * rather than failing on click.
  */
-export const EDIT_BUSY_TOOLTIP = 'The conversation is busy';
+export const EDIT_BUSY_TOOLTIP = tr('chat.theConversationIsBusy');

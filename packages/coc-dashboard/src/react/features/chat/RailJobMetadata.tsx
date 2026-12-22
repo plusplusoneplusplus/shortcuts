@@ -4,6 +4,7 @@ import { normalizeChatMode, WORKFLOW_REGISTRY } from '../../repos/modeConfig';
 import { ChatStatusPill } from './ChatStatusPill';
 import { getChatRowModeBadgeClasses } from './chat-row-style';
 import { getRalphSessionId } from './ralph-session-grouping';
+import { tr } from '../../../i18n';
 
 interface JobMetadata {
     type?: string;
@@ -28,7 +29,7 @@ export function RailJobMetadata({ job, status = job.status }: { job: JobMetadata
     const typeLabel = getTaskDef(job.type ?? '')?.label || job.type;
     return <>
         {status && <ChatStatusPill status={status} type={job.type} showDuration={false} className="!h-[18px] !text-[10px]" />}
-        {entry && <span title={`${entry.label} mode`} data-testid="rail-job-mode"
+        {entry && <span title={tr('chat.labelMode', { label: entry.label })} data-testid="rail-job-mode"
             className={`${badgeKey ? getChatRowModeBadgeClasses(badgeKey) : `inline-flex items-center border ${entry.border} ${entry.text}`}
                 !w-auto !rounded-full !py-0.5 px-1.5 shrink-0 whitespace-nowrap !font-sans !font-medium !normal-case !tracking-normal !text-[10px]`}>
             {entry.label}

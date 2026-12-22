@@ -40,6 +40,8 @@ import { chatRpc } from '../../api/chatRpc';
 import type { JsonObject } from '@bufbuild/protobuf';
 import { launchRalph, ralphCapabilities, recordRalphStartAdmitted, reserveRalphStart, startRalphFromInterview, type RalphLaunchBody } from '../../api/ralphStart';
 import { serverFilesAt } from '../repo-detail/explorer/repoFiles';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 /**
  * Pointer persisted onto the **source** chat's process metadata (`metadata.ralphLaunchedSession`) after a direct
@@ -83,11 +85,11 @@ export interface RalphStartPanelProps {
 /** Map a launched session's record to the slim banner status. */
 function deriveLaunchedStatus(record: RalphSessionRecord): { label: string; iteration?: string } {
     if (record.phase !== 'complete') {
-        return { label: 'Ralph executing', iteration: `${record.currentIteration}/${record.maxIterations}` };
+        return { label: tr('chat.ralphExecuting'), iteration: `${record.currentIteration}/${record.maxIterations}` };
     }
-    if (record.terminalReason === 'RALPH_COMPLETE') return { label: 'Ralph complete' };
-    if (record.terminalReason === 'CANCELLED') return { label: 'Ralph cancelled' };
-    return { label: 'Ralph failed' };
+    if (record.terminalReason === 'RALPH_COMPLETE') return { label: tr('chat.ralphComplete') };
+    if (record.terminalReason === 'CANCELLED') return { label: tr('chat.ralphCancelled') };
+    return { label: tr('chat.ralphFailed') };
 }
 
 /** Extract goal spec from last assistant turn: find block starting with ## Goal, or use full content. */
@@ -204,19 +206,19 @@ export function RalphStartPanel({
                 if (!sourceApiBase) {
                     throw new Error(
                         repoSelection.sourceWarning
-                        ?? 'The source workspace is unavailable. Reconnect it before reading the goal file.',
+                        ?? tr('chat.theSourceWorkspaceIsUnavailableReconnect'),
                     );
                 }
                 const data = await serverFilesAt({ apiBase: sourceApiBase })
                     .readFile(goalFilePath)
                     .catch((err: unknown) => {
                         const status = (err as { status?: number } | null)?.status;
-                        throw new Error(`Failed to read goal file (${status ? `HTTP ${status}` : err instanceof Error ? err.message : String(err)})`);
+                        throw new Error(tr('chat.failedToReadGoalFileValue', { value: status ? tr('chat.httpStatus', { status }) : err instanceof Error ? err.message : String(err) }));
                     });
                 if (ownerRef.current === ownerKey) setGoalSpec(data.content);
             } catch (err) {
                 if (ownerRef.current === ownerKey) {
-                    setError(err instanceof Error ? err.message : 'Failed to read goal file');
+                    setError(err instanceof Error ? err.message : tr('chat.failedToReadGoalFile'));
                     setGoalSpec('');
                 }
             } finally {
@@ -231,9 +233,9 @@ export function RalphStartPanel({
     async function handleConfirm() {
         if (admissionInFlight.current) return;
         const trimmed = goalSpec.trim();
-        if (!trimmed) { setError('Goal spec cannot be empty.'); return; }
+        if (!trimmed) { setError(tr('chat.goalSpecCannotBeEmpty')); return; }
         const selectedTarget = repoSelection.selectedTarget;
-        if (!selectedTarget) { setError('Choose a repository before starting Ralph.'); return; }
+        if (!selectedTarget) { setError(tr('chat.chooseARepositoryBeforeStartingRalph')); return; }
         admissionInFlight.current = true;
         setStarting(true);
         setError(null);
@@ -259,14 +261,14 @@ export function RalphStartPanel({
             const sourceApiBase = crossOwnerApproval
                 ? getRalphExecutionRepoSourceApiBase(source, repoSelection.sourceTarget) : undefined;
             if (crossOwnerApproval) {
-                if (!sourceApiBase) throw new Error('The grilling owner is unavailable; reconnect before Start');
+                if (!sourceApiBase) throw new Error(tr('chat.theGrillingOwnerIsUnavailableReconnect'));
                 const support = await ralphCapabilities(targetApiBase).catch(() => undefined);
                 if (support?.version !== 1 || support.approvedStart !== true) {
-                    throw new Error('The execution server does not support native Ralph Start admission; no launch was attempted');
+                    throw new Error(tr('chat.theExecutionServerDoesNotSupport'));
                 }
                 if (ownerRef.current !== ownerKey) return;
                 const receipt = await reserveRalphStart(sourceApiBase, processId, { targetKey: selectedTarget.key, goalSpec: trimmed, goalRevision })
-                    .catch((err: unknown) => { throw new Error(err instanceof Error && err.message ? err.message : 'Start approval rejected'); });
+                    .catch((err: unknown) => { throw new Error(err instanceof Error && err.message ? err.message : tr('chat.startApprovalRejected')); });
                 if (receipt.execution) {
                     if (ownerRef.current === ownerKey) {
                         onStarted(receipt.execution.processId, receipt.execution.workspaceId);
@@ -288,7 +290,7 @@ export function RalphStartPanel({
                         processId: result.processId, remote: selectedTarget.serverId !== repoSelection.sourceTarget?.serverId,
                     });
                 } catch {
-                    throw new Error('Execution was admitted, but source tracking could not be saved. Reopen this review to recover the same admission; do not launch another job.');
+                    throw new Error(tr('chat.executionWasAdmittedButSourceTracking'));
                 }
             }
 
@@ -321,7 +323,7 @@ export function RalphStartPanel({
                 setOpen(false);
             }
         } catch (err) {
-            if (ownerRef.current === ownerKey) setError(err instanceof Error ? err.message : 'Failed to start Ralph');
+            if (ownerRef.current === ownerKey) setError(err instanceof Error ? err.message : tr('chat.failedToStartRalph'));
         } finally {
             admissionInFlight.current = false;
             setStarting(false);
@@ -334,13 +336,13 @@ export function RalphStartPanel({
 
     if (!open) {
         const bannerText = goalFileName
-            ? `Goal spec: ${goalFileName}`
-            : 'Goal spec ready for execution';
+            ? tr('chat.goalSpecGoalFileName', { goalFileName })
+            : tr('chat.goalSpecReadyForExecution');
 
         // Native admissions retain their identity even when the target is
         // unreachable. Legacy goal launches can still open another review.
         if (effectiveLaunched && (launchedView?.record || approvedGoalSpec)) {
-            const status = launchedView?.record ? deriveLaunchedStatus(launchedView.record) : { label: 'Ralph admitted', iteration: undefined };
+            const status = launchedView?.record ? deriveLaunchedStatus(launchedView.record) : { label: tr('chat.ralphAdmitted'), iteration: undefined };
             return (
                 <div className="border-t border-[#e0e0e0] dark:border-[#3c3c3c] px-4 py-2" data-testid="ralph-start-banner">
                     <div className="flex items-center gap-2 text-xs text-[#1f2328] dark:text-[#c9d1d9]">
@@ -350,11 +352,11 @@ export function RalphStartPanel({
                             data-testid="ralph-launched-link"
                             onClick={() => onStarted(effectiveLaunched.executionProcessId, effectiveLaunched.workspaceId)}
                             className="min-w-0 flex-1 truncate text-left font-medium text-purple-700 hover:underline dark:text-purple-300"
-                            title="Open the running Ralph execution"
+                            title={tr('chat.openTheRunningRalphExecution')}
                         >
                             <span data-testid="ralph-launched-status">
                                 {status.label}
-                                {status.iteration ? ` — iteration ${status.iteration}` : ''}
+                                {status.iteration ? ` ${tr('chat.iterationIteration', { iteration: status.iteration })}` : ''}
                             </span>
                         </button>
                         {!approvedGoalSpec && <button
@@ -363,7 +365,7 @@ export function RalphStartPanel({
                             onClick={handleOpen}
                             className="shrink-0 inline-flex h-[22px] items-center rounded-md bg-purple-600 px-2 text-[11px] font-medium text-white hover:bg-purple-700 dark:bg-purple-500 dark:hover:bg-purple-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500/40"
                         >
-                            Start Ralph
+                            {tr('chat.startRalph2')}
                         </button>}
                     </div>
                 </div>
@@ -384,7 +386,7 @@ export function RalphStartPanel({
                     )}
                 >
                     {renderRalphGlyph()}
-                    <span className="shrink-0 font-semibold">Ralph ready</span>
+                    <span className="shrink-0 font-semibold">{tr('chat.ralphReady')}</span>
                     <span
                         className="min-w-0 flex-1 truncate text-[#57606a] dark:text-[#8b949e]"
                         data-testid="ralph-start-description"
@@ -393,7 +395,7 @@ export function RalphStartPanel({
                         {bannerText}
                     </span>
                     <span className="shrink-0 inline-flex h-[22px] items-center rounded-md bg-purple-600 px-2 text-[11px] font-medium text-white group-hover:bg-purple-700 dark:bg-purple-500 dark:group-hover:bg-purple-400">
-                        Start Ralph
+                        {tr('chat.startRalph2')}
                     </span>
                 </button>
             </div>
@@ -404,20 +406,18 @@ export function RalphStartPanel({
         <div className="border-t border-[#e0e0e0] dark:border-[#3c3c3c] px-4 py-3 space-y-2" data-testid="ralph-start-panel">
             <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
-                    🔄 Review Goal Spec
+                    {tr('chat.reviewGoalSpec')}
                 </h3>
                 <button
                     type="button"
                     onClick={() => setOpen(false)}
                     className="text-xs text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]"
-                    aria-label="Cancel"
+                    aria-label={tr('common.cancel')}
                 >
                     ✕
                 </button>
             </div>
-            <p className="text-xs text-[#848484]">
-                Edit the goal spec below, then click <strong>Confirm &amp; Start</strong> to begin the Ralph execution loop.
-            </p>
+            <p className="text-xs text-[#848484]"><Tr k="chat.editTheGoalSpecBelowThen" tags={{ b: <strong /> }} /></p>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-4">
                 <div className="flex-1 min-w-0">
                     <RalphExecutionRepoSelector
@@ -434,7 +434,7 @@ export function RalphStartPanel({
                 </div>
                 <div className="flex-1 min-w-0">
                     <div className="block text-xs text-[#848484] mb-1">
-                        Agent:
+                        {tr('chat.agent')}
                     </div>
                     <ModalJobAiControls
                         selection={aiSelection}
@@ -461,7 +461,7 @@ export function RalphStartPanel({
                 disabled={starting || loadingFile}
                 rows={10}
                 className="w-full rounded-md border border-[#d0d0d0] dark:border-[#4a4a4a] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 font-mono resize-y focus:outline-none focus:ring-2 focus:ring-purple-500/30"
-                placeholder={loadingFile ? 'Loading goal file…' : '## Goal\n...'}
+                placeholder={loadingFile ? tr('chat.loadingGoalFile') : '## Goal\n...'}
             />
             {error && <p className="text-xs text-[#f14c4c]" data-testid="ralph-start-error">{error}</p>}
             <div className="flex items-center gap-2">
@@ -477,7 +477,7 @@ export function RalphStartPanel({
                             : 'bg-purple-600 hover:bg-purple-700',
                     )}
                 >
-                    {starting ? '⏳ Starting…' : '✓ Confirm & Start'}
+                    {starting ? tr('chat.starting') : tr('chat.confirmStart')}
                 </button>
                 <button
                     type="button"
@@ -485,7 +485,7 @@ export function RalphStartPanel({
                     disabled={starting}
                     className="text-sm text-[#5a5a5a] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#ccc]"
                 >
-                    Cancel
+                    {tr('common.cancel')}
                 </button>
             </div>
         </div>

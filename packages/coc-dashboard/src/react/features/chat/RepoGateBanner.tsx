@@ -2,6 +2,7 @@
 
 import { Button } from '../../ui';
 import type { QueueRepoGate } from '@plusplusoneplusplus/coc-shared/coc';
+import { tr } from '../../../i18n';
 
 export function RepoGateBanner({
     gate,
@@ -13,10 +14,10 @@ export function RepoGateBanner({
     releasing?: boolean;
 }) {
     const label = gate.prNumber !== undefined
-        ? `Holding for PR #${gate.prNumber} to merge`
+        ? tr('chat.holdingForPrPrNumberToMerge', { prNumber: gate.prNumber })
         : gate.reason
-            ? `Holding this repo's queue: ${gate.reason}`
-            : 'Holding this repo queue for the implementation PR';
+            ? tr('chat.holdingThisReposQueueReason', { reason: gate.reason })
+            : tr('chat.holdingThisRepoQueueForThe');
     return (
         <div
             className="rounded bg-blue-500/10 text-blue-700 dark:text-blue-300 px-3 py-1.5 text-xs flex items-center gap-2"
@@ -37,7 +38,7 @@ export function RepoGateBanner({
                     onClick={onRelease}
                     data-testid="repo-pr-gate-release-btn"
                 >
-                    Release
+                    {tr('chat.release')}
                 </Button>
             )}
         </div>

@@ -1,6 +1,7 @@
 /** Pure helpers for the Accounts settings card and the project account pickers. */
 
 import type { AccountBindingView, AccountsState, ConnectedAccountView } from './accountsApi';
+import { tr } from '../../../i18n';
 
 export interface HostGroup {
     provider: 'github' | 'ado';
@@ -28,10 +29,10 @@ export function groupAccountsByHost(accounts: ConnectedAccountView[]): HostGroup
 
 export function sourceLabel(account: ConnectedAccountView): string {
     switch (account.source) {
-        case 'oauth': return 'Signed in with GitHub';
-        case 'pat': return 'Personal access token';
-        case 'gh-cli': return 'Imported from GitHub CLI';
-        case 'azure-cli': return 'Azure CLI';
+        case 'oauth': return tr('admin.signedInWithGitHub');
+        case 'pat': return tr('admin.personalAccessToken');
+        case 'gh-cli': return tr('admin.importedFromGitHubCli');
+        case 'azure-cli': return tr('admin.azureCli');
     }
 }
 

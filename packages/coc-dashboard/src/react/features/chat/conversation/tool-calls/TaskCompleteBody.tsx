@@ -10,6 +10,7 @@ import React, { useMemo, useState } from 'react';
 import { MarkdownView } from '../../../../shared/MarkdownView';
 import { chatMarkdownToHtml } from '../markdownHtml';
 import { useChatRenderContext } from '../ChatRenderContext';
+import { tr } from '../../../../../i18n';
 
 export function TaskCompleteBody({ summary }: { summary: string }) {
     const { wsId, htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled } = useChatRenderContext();
@@ -119,13 +120,13 @@ export function TaskCompleteMessage({ summary, visibleHtml = EMPTY_VISIBLE_HTML,
                 <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} data-testid="task-complete-divider"
                     className={`${dividerClass} w-full cursor-pointer border-0 bg-transparent p-0 text-left`}>
                     <span aria-hidden="true">✓</span>
-                    <span>Task complete</span>
+                    <span>{tr('chat.taskComplete')}</span>
                     <span aria-hidden="true" className="font-normal text-[#8a8a8a]">{open ? '▾' : '▸'}</span>
                 </button>
             ) : (
                 <div className={dividerClass} data-testid="task-complete-divider">
                     <span aria-hidden="true">✓</span>
-                    <span>Task complete</span>
+                    <span>{tr('chat.taskComplete')}</span>
                 </div>
             )}
             {html && (!folded || open) && <div data-testid="task-complete-markdown">

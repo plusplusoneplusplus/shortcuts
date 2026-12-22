@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { WorkItem } from '@plusplusoneplusplus/coc-api';
 import { addedDay, isDone } from './myWorkItems';
 import { ageInDays, formatAge, formatDue, snoozeOptions } from './taskBuckets';
+import { tr } from '../../../i18n';
 
 /**
  * Age badge for a synced item. Renders nothing for undated or recent items, so
@@ -22,7 +23,7 @@ export function AgeBadge({ task }: { task: WorkItem }) {
     return (
         <span
             className="shrink-0 text-[10px] leading-4 px-1 rounded text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-700/60"
-            title={`Synced ${addedDay(task)}`}
+            title={tr('myWork.syncedTask', { task: addedDay(task) })}
             data-testid={`my-work-today-age-${task.id}`}
         >
             {label}
@@ -45,7 +46,7 @@ export function DueChip({ task }: { task: WorkItem }) {
     return (
         <span
             className={`shrink-0 text-[10px] leading-4 px-1 rounded font-medium ${DUE_TONE_CLASS[label.tone]}`}
-            title={`Due ${task.due}`}
+            title={tr('myWork.dueDue', { due: task.due })}
             data-tone={label.tone}
             data-testid={`my-work-today-due-${task.id}`}
         >
@@ -86,7 +87,7 @@ export function SourceLink({ task }: { task: WorkItem }) {
             rel="noopener noreferrer"
             className="shrink-0 touch-target inline-flex items-center justify-center px-2 py-0.5 -my-0.5 rounded text-sm leading-5 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30"
             title={task.externalUrl}
-            aria-label="Open source"
+            aria-label={tr('myWork.openSource')}
             data-testid={`my-work-today-source-${task.id}`}
         >
             ↗
@@ -161,8 +162,8 @@ function SnoozeMenu({ task, onSnooze, busy, open, setOpen }: {
                 onClick={() => setOpen(!open)}
                 disabled={busy}
                 aria-expanded={open}
-                aria-label="Snooze"
-                title="Snooze"
+                aria-label={tr('myWork.snooze')}
+                title={tr('myWork.snooze')}
                 data-testid={`my-work-today-snooze-${task.id}`}
             >
                 ⏰
@@ -190,7 +191,7 @@ function SnoozeMenu({ task, onSnooze, busy, open, setOpen }: {
                     <input
                         type="date"
                         className="text-xs px-2 py-1 rounded border border-gray-300 dark:border-gray-600 bg-transparent"
-                        aria-label="Snooze until"
+                        aria-label={tr('myWork.snoozeUntil')}
                         onChange={e => { if (e.target.value) pick(e.target.value); }}
                         data-testid={`my-work-today-snooze-${task.id}-date`}
                     />
@@ -233,7 +234,7 @@ function TaskTextEditor({ task, onEdit, onCancel }: {
                 if (e.key === 'Escape') { e.preventDefault(); finish(false); }
             }}
             onBlur={() => finish(true)}
-            aria-label="Edit item"
+            aria-label={tr('myWork.editItem')}
             data-testid={`my-work-today-edit-input-${task.id}`}
         />
     );
@@ -311,8 +312,8 @@ export function TaskRow({ task, testIdPrefix, actions }: TaskRowProps) {
                 className={ACTION_BTN_CLASS}
                 onClick={() => setEditingId(task.id)}
                 disabled={busy}
-                aria-label="Edit item"
-                title="Edit"
+                aria-label={tr('myWork.editItem')}
+                title={tr('common.edit')}
                 data-testid={`my-work-today-edit-${task.id}`}
             >
                 ✎

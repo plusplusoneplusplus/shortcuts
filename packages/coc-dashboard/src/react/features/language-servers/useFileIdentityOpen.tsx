@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FileOpenQueue, resolveOwnedFile, type FileOwner } from './fileIdentity';
+import { tr } from '../../../i18n';
 
 export function useFileIdentityOpen(context: string) {
     const current = useRef(context);
@@ -26,7 +27,7 @@ export function useFileIdentityOpen(context: string) {
                 setFailure(null);
             }).catch(error => {
                 if (current.current === context && error?.name !== 'AbortError') {
-                    setFailure({ message: error instanceof Error ? error.message : 'Cannot confirm file identity.', retry: attempt });
+                    setFailure({ message: error instanceof Error ? error.message : tr('languageServers.cannotConfirmFileIdentity'), retry: attempt });
                 }
             });
         };
@@ -35,7 +36,7 @@ export function useFileIdentityOpen(context: string) {
     return {
         open,
         error: failure && <div role="alert" className="p-2 text-sm text-[#d32f2f]">
-            {failure.message} <button type="button" onClick={failure.retry}>Retry</button>
+            {failure.message} <button type="button" onClick={failure.retry}>{tr('common.retry')}</button>
         </div>,
     };
 }

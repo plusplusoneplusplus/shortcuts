@@ -10,7 +10,7 @@ import * as crypto from 'crypto';
 
 describe('getBundleETag', () => {
     // Import fresh module for each test to reset cached state
-    let getBundleETag: () => string;
+    let getBundleETag: (pageRevision?: number | string) => string;
 
     beforeEach(async () => {
         // Clear module cache to get a fresh import with reset static state
@@ -30,12 +30,9 @@ describe('getBundleETag', () => {
         expect(etag1).toBe(etag2);
     });
 
-    it('is a 16-char hex SHA-256 prefix', () => {
-        const etag = getBundleETag();
-        // Strip quotes
-        const hex = etag.slice(1, -1);
-        expect(hex).toHaveLength(16);
-        expect(hex).toMatch(/^[0-9a-f]+$/);
+    it('changes with the page revision, so a new language is not served from cache', () => {
+        expect(getBundleETag('1:en')).not.toBe(getBundleETag('1:zh-Hans'));
+        expect(getBundleETag('1:en')).toBe(getBundleETag('1:en'));
     });
 });
 

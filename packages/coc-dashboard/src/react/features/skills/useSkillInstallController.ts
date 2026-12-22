@@ -3,6 +3,7 @@ import type { DiscoveredSkill, InstallSkillsRequest, ScanSkillsResponse } from '
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import type { SkillsNotification, WorkspaceSkillsClientResolver } from './useWorkspaceSkillsController';
 import { installSkills, listBundledSkills, scanSkills } from './skillExtensions';
+import { tr } from '../../../i18n';
 
 export type InstallSource = 'bundled' | 'github';
 
@@ -78,7 +79,7 @@ export function useSkillInstallController({
             })
             .catch(error => {
                 if (requestGeneration !== bundledGeneration.current || requestScope !== scopeGeneration.current) {return;}
-                setBundledError(getSpaCocClientErrorMessage(error, 'Failed to load bundled skills'));
+                setBundledError(getSpaCocClientErrorMessage(error, tr('skills.failedToLoadBundledSkills')));
             })
             .finally(() => {
                 if (requestGeneration === bundledGeneration.current && requestScope === scopeGeneration.current) {
@@ -126,14 +127,14 @@ export function useSkillInstallController({
             const result = await scanSkills(resolveClientRef.current(workspaceId), workspaceId, githubUrl);
             if (requestGeneration !== scanGeneration.current || requestScope !== scopeGeneration.current) {return;}
             if (!result.success) {
-                setScanError(result.error || 'Scan failed');
+                setScanError(result.error || tr('skills.scanFailed'));
                 return;
             }
             setScanResult(result);
             setSelectedGithub(new Set(result.skills.map(skill => skill.name)));
         } catch (error) {
             if (requestGeneration === scanGeneration.current && requestScope === scopeGeneration.current) {
-                setScanError(getSpaCocClientErrorMessage(error, 'Scan failed'));
+                setScanError(getSpaCocClientErrorMessage(error, tr('skills.scanFailed')));
             }
         } finally {
             if (requestGeneration === scanGeneration.current && requestScope === scopeGeneration.current) {
@@ -157,14 +158,14 @@ export function useSkillInstallController({
             const result = await installSkills(resolveClientRef.current(workspaceId), workspaceId, request);
             if (requestGeneration !== installGeneration.current || requestScope !== scopeGeneration.current) {return;}
             if (result.failed > 0) {
-                notifyRef.current?.(`${result.installed} skill(s) installed, ${result.failed} failed`, 'error');
+                notifyRef.current?.(tr('skills.installedSkillSInstalledFailedFailed', { installed: result.installed, failed: result.failed }), 'error');
             } else {
-                notifyRef.current?.(`${result.installed} skill(s) installed successfully`, 'success');
+                notifyRef.current?.(tr('skills.installedSkillSInstalledSuccessfully', { installed: result.installed }), 'success');
             }
             onInstalledRef.current();
         } catch (error) {
             if (requestGeneration === installGeneration.current && requestScope === scopeGeneration.current) {
-                notifyRef.current?.(getSpaCocClientErrorMessage(error, 'Installation failed'), 'error');
+                notifyRef.current?.(getSpaCocClientErrorMessage(error, tr('skills.installationFailed')), 'error');
             }
         } finally {
             if (requestGeneration === installGeneration.current && requestScope === scopeGeneration.current) {

@@ -27,6 +27,7 @@ import {
     isRepoGroupChatFeedChange,
     type RepoGroupChatFeedModel,
 } from './repoGroupChatFeed';
+import { tr } from '../../i18n';
 
 export const REPO_GROUP_CHAT_FEED_PAGE_SIZE = 50;
 /** Server-side cap on one page; a refresh never asks for more. */
@@ -116,7 +117,7 @@ export function useRepoGroupChatFeed(options: UseRepoGroupChatFeedOptions): Repo
         const limit = Math.min(REPO_GROUP_CHAT_FEED_MAX_PAGE, Math.max(pageSize, loaded));
         if (!keepDepth || !modelRef.current) setStatus('loading');
         try {
-            if (!ownerAvailable || serverKey !== 'local' && !baseUrl) throw new Error('The owning server is unavailable.');
+            if (!ownerAvailable || serverKey !== 'local' && !baseUrl) throw new Error(tr('repos.theOwningServerIsUnavailable'));
             const response = await getRepoGroupChats(groupId, { ...filters, limit }, baseUrl, controller.signal);
             if (generation !== generationRef.current) return;
             let next = buildRepoGroupChatFeedModel(response, serverKey);
@@ -280,7 +281,7 @@ export function useRepoGroupChatFeed(options: UseRepoGroupChatFeedOptions): Repo
     }, [enabled, queueSignature, scheduleRefresh]);
 
     return {
-        model: model && !ownerAvailable ? unavailableModel(model, 'The owning server is unavailable.') : model,
+        model: model && !ownerAvailable ? unavailableModel(model, tr('repos.theOwningServerIsUnavailable')) : model,
         status, error, loadingMore, loadMore, refresh,
     };
 }

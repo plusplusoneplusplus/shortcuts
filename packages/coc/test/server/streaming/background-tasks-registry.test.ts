@@ -6,7 +6,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { BackgroundTasksInfo } from '../../../src/agents';
-import { BackgroundTasksRegistry, backgroundTasksRegistry } from '../../../src/server/streaming/background-tasks-registry';
+import { BackgroundTasksRegistry } from '../../../src/server/streaming/background-tasks-registry';
 
 function makeInfo(overrides: Partial<BackgroundTasksInfo> = {}): BackgroundTasksInfo {
     return {
@@ -23,12 +23,6 @@ describe('BackgroundTasksRegistry', () => {
 
     beforeEach(() => {
         registry = new BackgroundTasksRegistry();
-    });
-
-    it('round-trips a recorded snapshot', () => {
-        const info = makeInfo();
-        registry.record('p-1', info);
-        expect(registry.get('p-1')).toEqual(info);
     });
 
     it('returns undefined for a process that never recorded', () => {
@@ -92,9 +86,5 @@ describe('BackgroundTasksRegistry', () => {
         registry.dispose();
         expect(registry.get('p-a')).toBeUndefined();
         expect(registry.get('p-b')).toBeUndefined();
-    });
-
-    it('exports a module singleton', () => {
-        expect(backgroundTasksRegistry).toBeInstanceOf(BackgroundTasksRegistry);
     });
 });

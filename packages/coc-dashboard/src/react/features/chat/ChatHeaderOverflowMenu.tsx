@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState, useCallback, type KeyboardEvent 
 import ReactDOM from 'react-dom';
 import { cn } from '../../ui/cn';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { tr } from '../../../i18n';
 
 export interface OverflowMenuItem {
     key: string;
@@ -54,7 +55,7 @@ function focusMenuItem(menu: HTMLElement | null, which: 'first' | 'last' | 'next
     items[index].focus();
 }
 
-export function ChatHeaderOverflowMenu({ items, wsId, contextTargetRef, ariaLabel = 'Conversation actions' }: ChatHeaderOverflowMenuProps) {
+export function ChatHeaderOverflowMenu({ items, wsId, contextTargetRef, ariaLabel = tr('chat.conversationActions') }: ChatHeaderOverflowMenuProps) {
     const [open, setOpen] = useState(false);
     const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
     const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -186,10 +187,10 @@ export function ChatHeaderOverflowMenu({ items, wsId, contextTargetRef, ariaLabe
             <button
                 ref={triggerRef}
                 type="button"
-                aria-label={open ? 'Close overflow menu' : 'More actions'}
+                aria-label={open ? tr('chat.closeOverflowMenu') : tr('chat.moreActions')}
                 aria-haspopup="menu"
                 aria-expanded={open}
-                title="More actions"
+                title={tr('chat.moreActions')}
                 data-testid="chat-header-overflow-btn"
                 onClick={handleToggle}
                 onKeyDown={handleTriggerKeyDown}

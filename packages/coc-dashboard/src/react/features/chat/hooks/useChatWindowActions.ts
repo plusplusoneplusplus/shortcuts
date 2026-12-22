@@ -6,6 +6,7 @@ import { lookupCloneBaseUrl } from '../../../repos/cloneRegistry';
 import type { ToastItem } from '../../../ui/Toast';
 import { popOutOpened } from '../../../utils/popOutWindow';
 import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
+import { tr } from '../../../../i18n';
 
 export interface UseChatWindowActionsOptions {
     task: any;
@@ -49,7 +50,7 @@ export function openChatPopOut({ taskId, workspaceId, sourceSelectionId, sourceB
     if (stateKey) url.searchParams.set('ownerKey', stateKey);
     const popup = window.open(url.toString(), `coc-popout-${stateKey ?? taskId}`, 'width=800,height=900');
     if (!popOutOpened(popup)) {
-        addToast?.('Pop-out blocked. Allow popups for this site and try again.', 'error');
+        addToast?.(tr('chat.popOutBlockedAllowPopupsFor'), 'error');
     } else {
         markPoppedOut(stateKey ?? taskId);
     }
@@ -71,8 +72,8 @@ export function useChatWindowActions({ task, taskId, workspaceId, sourceSelectio
     }, [taskId, workspaceId, sourceSelectionId, sourceBaseUrl, markPoppedOut, toastCtx, owner, stateKey]);
 
     const handleFloat = useCallback(() => {
-        const title = task?.payload?.prompt || task?.payload?.promptContent || task?.prompt || 'Chat';
-        const shortTitle = typeof title === 'string' ? title.slice(0, 60) : 'Chat';
+        const title = task?.payload?.prompt || task?.payload?.promptContent || task?.prompt || tr('common.chat');
+        const shortTitle = typeof title === 'string' ? title.slice(0, 60) : tr('common.chat');
         floatChat({
             taskId,
             workspaceId,

@@ -3,6 +3,7 @@ import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { useAdminServer } from './adminTarget';
 import { isRepoGroupWorkspaceId } from '../repos/virtualWorkspaceIds';
 import { repoClient } from '../repos/projectRepos';
+import { tr } from '../../i18n';
 
 export function AdminWorkspaceSelect({ value, onChange, label, includeRepoGroups = false, 'data-testid': testId }: {
     value: string;
@@ -24,7 +25,7 @@ export function AdminWorkspaceSelect({ value, onChange, label, includeRepoGroups
                 (!workspace.virtual || (includeRepoGroups && isRepoGroupWorkspaceId(workspace.id)))
                 && !!workspace.rootPath?.trim()));
         }).catch(() => {
-            if (current) setError('Unable to load workspaces from the configured machine. Retry before selecting a target.');
+            if (current) setError(tr('admin.unableToLoadWorkspacesFromThe'));
         });
         return () => { current = false; };
     }, [adminServer, retry, includeRepoGroups]);
@@ -34,23 +35,23 @@ export function AdminWorkspaceSelect({ value, onChange, label, includeRepoGroups
             <select className="ar-select ar-med" aria-label={label} data-testid={testId}
                 value={value} disabled={workspaces === null}
                 onChange={event => onChange(event.target.value)}>
-                <option value="">{workspaces === null ? 'Loading workspaces...'
-                    : includeRepoGroups ? 'Select a local workspace or project' : 'Select a local workspace'}</option>
+                <option value="">{workspaces === null ? tr('admin.loadingWorkspaces')
+                    : includeRepoGroups ? tr('admin.selectALocalWorkspaceOrProject') : tr('admin.selectALocalWorkspace')}</option>
                 {value && !workspaces?.some(workspace => workspace.id === value) && (
-                    <option value={value}>{value} (unavailable)</option>
+                    <option value={value}>{tr('admin.valueUnavailable', { value })}</option>
                 )}
                 {workspaces?.map(workspace => (
                     <option key={workspace.id} value={workspace.id}>
-                        {workspace.name}{workspace.virtual ? ' [Project]' : ''} ({workspace.id})
+                        {workspace.name}{workspace.virtual ? ` ${tr('admin.project')}` : ''} ({workspace.id})
                     </option>
                 ))}
             </select>
-            {unavailable && <p className="ar-teams-error" role="alert">The saved workspace is not available on this machine. Select a registered local workspace{includeRepoGroups ? ' or project' : ''}.</p>}
-            {workspaces?.length === 0 && <p className="ar-hint">Register a local workspace{includeRepoGroups ? ' or project' : ''} on this machine first.</p>}
+            {unavailable && <p className="ar-teams-error" role="alert">{includeRepoGroups ? tr('admin.theSavedWorkspaceIsNotAvailable') : tr('admin.theSavedWorkspaceIsNotAvailable2')}</p>}
+            {workspaces?.length === 0 && <p className="ar-hint">{includeRepoGroups ? tr('admin.registerALocalWorkspaceOrProject') : tr('admin.registerALocalWorkspaceOnThis')}</p>}
             {error && <p className="ar-teams-error" role="alert">{error}</p>}
             <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm"
-                onClick={() => setRetry(current => current + 1)} aria-label={`Refresh ${label.toLowerCase()} list`}>
-                Refresh workspaces
+                onClick={() => setRetry(current => current + 1)} aria-label={tr('admin.refreshLabelList', { label: label.toLowerCase() })}>
+                {tr('admin.refreshWorkspaces')}
             </button>
         </div>
     );

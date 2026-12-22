@@ -1,8 +1,9 @@
 import type { BrowserDemoOwner } from './browser-bridge';
 import { removeBrowserAnnotationChip, useBrowserAnnotationChips } from './browser-annotation-chips';
+import { tr } from '../../../i18n';
 
 function selectionLabel(chip: { selection: { kind: 'element' | 'area'; tag?: string; page: { title: string; url: string } } }): string {
-    const target = chip.selection.kind === 'area' ? 'Area' : `<${chip.selection.tag ?? 'element'}>`;
+    const target = chip.selection.kind === 'area' ? tr('shared.area') : `<${chip.selection.tag ?? 'element'}>`;
     return `${target} · ${chip.selection.page.title || chip.selection.page.url}`;
 }
 
@@ -20,7 +21,7 @@ export function BrowserAnnotationChips({ owner }: { owner: BrowserDemoOwner | nu
                         <span className="font-medium">{chip.comment}</span>
                         <span className="ml-1 text-[#848484]">{selectionLabel(chip)}</span>
                     </span>
-                    <button type="button" aria-label={`Remove browser comment ${chip.number}`}
+                    <button type="button" aria-label={tr('shared.removeBrowserCommentNumber', { number: chip.number })}
                         className="shrink-0 text-[#848484] hover:text-[#1e1e1e] dark:hover:text-white"
                         // Failures end the mode natively; its toolbar reports them.
                         onClick={() => { void removeBrowserAnnotationChip(chip.key).catch(() => undefined); }}>×</button>

@@ -33,6 +33,7 @@ import {
     type BrowserEngine,
     type BrowserViewState,
 } from '../../../shared/file-path/browser-bridge';
+import { tr } from '../../../../i18n';
 
 export interface UnifiedBrowserTabProps {
     workspaceId?: string;
@@ -267,8 +268,8 @@ export function UnifiedBrowserTab({
         const offDownload = bridge.onDownload(event => {
             if (event.viewId !== viewId || disposed) return;
             setNotice(event.ok
-                ? 'Download opened in your system browser. Manage it there.'
-                : `Download unavailable: ${bridge.downloads ? event.error ?? 'Check Downloads for its state.' : 'Use Open in system browser to download from the source page.'}`);
+                ? tr('repoDetail.downloadOpenedInYourSystemBrowser')
+                : tr('repoDetail.downloadUnavailableError', { error: bridge.downloads ? event.error ?? tr('repoDetail.checkDownloadsForItsState') : tr('repoDetail.useOpenInSystemBrowserTo') }));
         });
         // Reopening a live view with the same session keeps its history and page.
         setStartupError(null);
@@ -281,12 +282,12 @@ export function UnifiedBrowserTab({
                 setEmbed(result.embed);
                 setOpened(true);
             } else {
-                setStartupError({ reason: result.reason, message: result.message ?? `Could not open page: ${result.reason}` });
+                setStartupError({ reason: result.reason, message: result.message ?? tr('repoDetail.couldNotOpenPageReason', { reason: result.reason }) });
             }
         }).catch(err => {
             if (disposed) return;
             console.error('Could not open browser view:', err);
-            setStartupError({ reason: 'startup-failed', message: 'Could not open this page. Retry or open Desktop Preferences.' });
+            setStartupError({ reason: 'startup-failed', message: tr('repoDetail.couldNotOpenThisPageRetry') });
         });
         return () => {
             disposed = true;
@@ -391,8 +392,8 @@ export function UnifiedBrowserTab({
         onNavigate(tabId, result.url);
         if (bridge && opened) {
             void bridge.navigate(viewId, result.url).then(reply => {
-                if (!reply.ok) setError(reply.message ?? `Could not open page: ${reply.reason}`);
-            }).catch(err => { console.error('Browser navigation failed:', err); setError('Browser navigation failed. Retry explicitly.'); });
+                if (!reply.ok) setError(reply.message ?? tr('repoDetail.couldNotOpenPageReason', { reason: reply.reason }));
+            }).catch(err => { console.error('Browser navigation failed:', err); setError(tr('repoDetail.browserNavigationFailedRetryExplicitly')); });
         } else if (bridge && hasUrl) {
             setRetry(value => value + 1);
         }
@@ -403,7 +404,7 @@ export function UnifiedBrowserTab({
     const openExternal = () => {
         if (!currentUrl) return;
         void openUrlInSystemBrowser(currentUrl).then(ok => {
-            if (!ok) setNotice('Could not open your system browser.');
+            if (!ok) setNotice(tr('repoDetail.couldNotOpenYourSystemBrowser'));
         });
     };
     const nav = (action: 'back' | 'forward' | 'reload' | 'stop') => {
@@ -415,10 +416,10 @@ export function UnifiedBrowserTab({
     };
     // The live document, never the address draft: a new commit, load or failure closes site information.
     const siteScope = JSON.stringify([pageOwner, url ?? '', page?.url ?? '', page?.committedPage?.revision ?? null, page?.loading ?? null, page?.error ?? null]);
-    const siteSource: BrowserSiteInfoSource = cocPage ? { kind: 'unavailable', message: 'This is a CoC page.' }
-        : !bridge ? { kind: 'unavailable', message: 'Site information is available for pages open in the CoC desktop app.' }
-        : !bridge.siteInfo ? { kind: 'unavailable', message: 'This desktop version cannot report site information.' }
-        : !url || !opened ? { kind: 'unavailable', message: 'Open a page to see its site information.' }
+    const siteSource: BrowserSiteInfoSource = cocPage ? { kind: 'unavailable', message: tr('repoDetail.thisIsACoCPage') }
+        : !bridge ? { kind: 'unavailable', message: tr('repoDetail.siteInformationIsAvailableForPages') }
+        : !bridge.siteInfo ? { kind: 'unavailable', message: tr('repoDetail.thisDesktopVersionCannotReportSite') }
+        : !url || !opened ? { kind: 'unavailable', message: tr('repoDetail.openAPageToSeeIts') }
         : { kind: 'web', load: () => bridge.siteInfo!(viewId, sessionKey) };
 
     const committedPage = !cocPage && bridge && page?.sourceKind === 'url' && !page.loading && !page.error
@@ -484,9 +485,9 @@ export function UnifiedBrowserTab({
                 invalid={error !== null}
                 onEdit={() => setError(null)}
                 onOpen={navigateAddress}
-                onCopyError={() => setNotice('Rich link copy unavailable. Using standard selection copy.')}
+                onCopyError={() => setNotice(tr('repoDetail.richLinkCopyUnavailableUsingStandard'))}
                 showAddressMenu={bridge?.showAddressMenu}
-                onMenuError={() => setNotice('Address menu unavailable. Use the keyboard to copy or edit.')}
+                onMenuError={() => setNotice(tr('repoDetail.addressMenuUnavailableUseTheKeyboard'))}
                 leading={<BrowserSiteInfoButton source={siteSource} scopeKey={siteScope} enabled={active && visible} />}
             />
             {bridge?.favorites && <BrowserFavoritesMenu
@@ -550,7 +551,7 @@ export function UnifiedBrowserTab({
             {cookieDialogOpen && bridge && <BrowserCookieImportDialog bridge={bridge} viewId={opened ? viewId : null} relatedEngine={engine ?? relatedEngine}
                 initialDomain={(() => { try { return new URL(currentUrl ?? '').hostname; } catch { return ''; } })()}
                 onClose={() => { setCookieDialogOpen(false); addressRef.current?.focus(); }}
-                onImported={domain => { setCookieDialogOpen(false); setNotice(`Cookies imported for ${domain}. Open the original URL to continue.`); addressRef.current?.focus(); }} />}
+                onImported={domain => { setCookieDialogOpen(false); setNotice(tr('repoDetail.cookiesImportedForDomainOpenThe', { domain })); addressRef.current?.focus(); }} />}
             {downloadsScope === historyKey && active && visible && <BrowserDownloadsPanel
                 key={historyKey} downloads={bridge?.downloads} engine={engine ?? relatedEngine}
                 desktop={!!bridge} onClose={() => setDownloadsScope(null)} />}
@@ -595,20 +596,20 @@ export function UnifiedBrowserTab({
                 <>
                     {failed && (
                         <div role="alert" className="flex flex-col items-center gap-2 p-4 text-center text-xs" data-testid="browser-load-error">
-                            <p>{attachError ?? startupError?.message ?? `Could not load ${page?.url || url}: ${page?.error}`}</p>
-                            {!attachError && <button className={toolbarButton} type="button" onClick={() => startupError ? setRetry(value => value + 1) : nav('reload')}>Retry</button>}
-                            {attachError && <p>Close this tab and open it again to retry.</p>}
-                            <a className={toolbarButton} href={DESKTOP_BROWSER_PREFERENCES_HASH}>Desktop Preferences</a>
+                            <p>{attachError ?? startupError?.message ?? tr('repoDetail.couldNotLoadUrlError', { url: page?.url || url, error: page?.error })}</p>
+                            {!attachError && <button className={toolbarButton} type="button" onClick={() => startupError ? setRetry(value => value + 1) : nav('reload')}>{tr('common.retry')}</button>}
+                            {attachError && <p>{tr('repoDetail.closeThisTabAndOpenIt')}</p>}
+                            <a className={toolbarButton} href={DESKTOP_BROWSER_PREFERENCES_HASH}>{tr('repoDetail.desktopPreferences')}</a>
                             {(startupError?.reason === 'missing-runtime' || page?.errorCode === 'missing-runtime') && (
                                 <button className={toolbarButton} type="button" onClick={() => {
-                                    void openUrlInSystemBrowser(WEBVIEW2_INSTALL_URL).then(ok => { if (!ok) setNotice('Could not open the official WebView2 download page.'); });
-                                }}>Get WebView2 Runtime</button>
+                                    void openUrlInSystemBrowser(WEBVIEW2_INSTALL_URL).then(ok => { if (!ok) setNotice(tr('repoDetail.couldNotOpenTheOfficialWebView2')); });
+                                }}>{tr('repoDetail.getWebView2Runtime')}</button>
                             )}
                         </div>
                     )}
                     {!webUrl && (
                         <div className="flex min-h-0 flex-1 items-center justify-center p-4 text-xs text-[#616161] dark:text-[#9d9d9d]">
-                            <p>Enter a web address above.</p>
+                            <p>{tr('repoDetail.enterAWebAddressAbove')}</p>
                         </div>
                     )}
                 </>
@@ -616,13 +617,13 @@ export function UnifiedBrowserTab({
                 <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-4 text-center text-xs text-[#616161] dark:text-[#9d9d9d]" data-testid="browser-web-fallback">
                     {webUrl ? (
                         <>
-                            <p>Embedded browsing is available in the CoC desktop app.</p>
+                            <p>{tr('repoDetail.embeddedBrowsingIsAvailableInThe')}</p>
                             <button className={toolbarButton} type="button" onClick={openExternal}>
-                                Open {webUrl} in system browser
+                                {tr('repoDetail.openWebUrlInSystemBrowser', { webUrl })}
                             </button>
                         </>
                     ) : (
-                        <p>Enter a web address above.</p>
+                        <p>{tr('repoDetail.enterAWebAddressAbove')}</p>
                     )}
                 </div>
             )}

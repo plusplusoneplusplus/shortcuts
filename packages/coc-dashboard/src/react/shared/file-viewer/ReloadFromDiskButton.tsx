@@ -6,6 +6,7 @@
  */
 
 import { cn } from '../../ui/cn';
+import { tr } from '../../../i18n';
 
 export interface ReloadFromDiskButtonProps {
     onReload: () => void;
@@ -14,7 +15,7 @@ export interface ReloadFromDiskButtonProps {
     className?: string;
 }
 
-export const RELOAD_FROM_DISK_LABEL = 'Reload from disk';
+export const RELOAD_FROM_DISK_LABEL = tr('shared.reloadFromDisk');
 
 export function ReloadFromDiskButton({ onReload, busy = false, className }: ReloadFromDiskButtonProps) {
     return (

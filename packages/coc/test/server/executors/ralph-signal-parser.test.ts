@@ -1,9 +1,9 @@
 /**
- * Unit tests for parseRalphSignal() and appendProgress().
+ * Unit tests for Ralph signal and progress parsing (through the native decision).
  */
 
 import { describe, it, expect } from 'vitest';
-import { parseRalphSignal, appendProgress } from '../../../src/server/ralph/portable';
+import { parseRalphSignal } from '../ralph/helpers/native-ralph-probes';
 
 // ============================================================================
 // parseRalphSignal — signal detection
@@ -102,39 +102,5 @@ describe('parseRalphSignal — progress extraction', () => {
         const result = parseRalphSignal('Just a plain response');
         expect(result.signal).toBe('NONE');
         expect(result.progress).toBe('');
-    });
-});
-
-// ============================================================================
-// appendProgress
-// ============================================================================
-
-describe('appendProgress', () => {
-    it('returns new progress when existing is undefined', () => {
-        expect(appendProgress(undefined, 'New progress')).toBe('New progress');
-    });
-
-    it('returns new progress when existing is empty string', () => {
-        expect(appendProgress('', 'New progress')).toBe('New progress');
-    });
-
-    it('appends with double newline separator', () => {
-        const result = appendProgress('Prior work', 'New progress');
-        expect(result).toBe('Prior work\n\nNew progress');
-    });
-
-    it('returns existing unchanged when new progress is empty', () => {
-        expect(appendProgress('Prior work', '')).toBe('Prior work');
-    });
-
-    it('returns empty string when both are empty/undefined', () => {
-        expect(appendProgress(undefined, '')).toBe('');
-    });
-
-    it('accumulates multiple iterations correctly', () => {
-        const iter1 = appendProgress(undefined, 'Auth done');
-        const iter2 = appendProgress(iter1, 'Routes done');
-        const iter3 = appendProgress(iter2, 'Tests done');
-        expect(iter3).toBe('Auth done\n\nRoutes done\n\nTests done');
     });
 });

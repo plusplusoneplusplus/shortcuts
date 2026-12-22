@@ -12,11 +12,11 @@ import * as path from 'path';
 import {
     buildInstallCommand,
     installableDefinitionIds,
-    installLanguageServer,
     managedServerDirs,
     managedServerRoot,
-} from '../../../src/server/language-servers/installer';
-import { resolveToolchainRuntime } from '../../../src/server/language-servers/toolchain-adapter';
+} from '@plusplusoneplusplus/coc-native';
+import { installLanguageServer } from '../../../src/server/language-servers/installer';
+import { resolveToolchainRuntime } from '@plusplusoneplusplus/coc-native';
 
 const onPath = (tools: Record<string, string>) => (command: string) => tools[command];
 

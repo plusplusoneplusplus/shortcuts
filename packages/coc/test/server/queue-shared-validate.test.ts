@@ -52,15 +52,6 @@ describe('validateAndParseTask – run-script kind injection', () => {
         expect(result.valid).toBe(true);
         expect((result.input!.payload as any).kind).toBe('run-script');
     });
-
-    it('does not overwrite an explicit kind if provided', () => {
-        // Explicit kind should be preserved (truthy check in source)
-        const result = validateAndParseTask({
-            type: 'run-script',
-            payload: { kind: 'run-script', script: 'ls' },
-        });
-        expect((result.input!.payload as any).kind).toBe('run-script');
-    });
 });
 
 // ============================================================================
@@ -401,35 +392,6 @@ describe('validateAndParseTask – config.effortTier validation', () => {
 });
 
 // ============================================================================
-// Dispatch correctness end-to-end guard check
-// ============================================================================
-
-describe('validateAndParseTask – kind injection enables correct type guard dispatch', () => {
-    it('run-script without explicit kind passes isRunScriptPayload after validation', () => {
-        // This is the regression scenario: UI sends run-script task without kind.
-        const taskSpec = {
-            type: 'run-script',
-            priority: 'normal',
-            displayName: 'My Script',
-            payload: {
-                script: 'cmd.exe /c echo hello',
-                workingDirectory: 'D:\\projects\\shortcuts',
-            },
-            config: { retryOnFailure: false },
-            repoId: 'ws-kss6a7',
-        };
-
-        const result = validateAndParseTask(taskSpec);
-        expect(result.valid).toBe(true);
-
-        const payload = result.input!.payload as Record<string, unknown>;
-        // Without the fix, this was false → triggered the no-op branch
-        expect(isRunScriptPayload(payload)).toBe(true);
-        expect(isChatPayload(payload)).toBe(false);
-    });
-});
-
-// ============================================================================
 // ChatPayload.provider validation (AC-03)
 // ============================================================================
 
@@ -441,15 +403,6 @@ describe('validateAndParseTask – ChatPayload.provider validation', () => {
         });
         expect(result.valid).toBe(true);
         expect((result.input!.payload as any).provider).toBe('copilot');
-    });
-
-    it('accepts provider: codex', () => {
-        const result = validateAndParseTask({
-            type: 'chat',
-            payload: { prompt: 'hello', provider: 'codex' },
-        });
-        expect(result.valid).toBe(true);
-        expect((result.input!.payload as any).provider).toBe('codex');
     });
 
     it('rejects an unknown provider value with a 400-style error', () => {

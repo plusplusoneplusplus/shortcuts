@@ -7,6 +7,7 @@
  */
 import React, { useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
+import { tr } from '../../../i18n';
 
 /** How long the undo stays on screen. Longer than the plain toast — it is an action. */
 export const CHAT_FOLDER_UNDO_TIMEOUT_MS = 8000;
@@ -44,7 +45,7 @@ export function ChatFolderUndoToast({
 
     const suffix = memberCount === 0
         ? ''
-        : memberCount === 1 ? ' · 1 chat unfiled' : ` · ${memberCount} chats unfiled`;
+        : ` · ${tr('chat.chatsUnfiled', { count: memberCount })}`;
 
     return ReactDOM.createPortal(
         <div
@@ -53,7 +54,7 @@ export function ChatFolderUndoToast({
             data-testid={`${testIdPrefix}-toast`}
         >
             <span className="max-w-[280px] truncate">
-                {message ?? <>Deleted “{folderName}”{suffix}</>}
+                {message ?? <>{tr('chat.deletedFolderNameSuffix', { folderName, suffix })}</>}
             </span>
             <button
                 type="button"
@@ -61,13 +62,13 @@ export function ChatFolderUndoToast({
                 onClick={onUndo}
                 data-testid={`${testIdPrefix}-btn`}
             >
-                Undo
+                {tr('chat.undo')}
             </button>
             <button
                 type="button"
                 className="shrink-0 text-[#a0a0a0] hover:text-white leading-none"
                 onClick={onDismiss}
-                aria-label="Dismiss"
+                aria-label={tr('common.dismiss')}
                 data-testid={`${testIdPrefix}-dismiss`}
             >✕</button>
         </div>,

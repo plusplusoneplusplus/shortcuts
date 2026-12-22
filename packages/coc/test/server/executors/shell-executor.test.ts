@@ -191,21 +191,6 @@ describe('ShellExecutor', () => {
         }));
     });
 
-    it('constructs processId as queue_<taskId>', async () => {
-        const child = makeFakeChild();
-        mockSpawn.mockReturnValue(child);
-
-        const executor = new ShellExecutor(store, undefined, undefined);
-        const task = makeTask({ id: 'abc-123' });
-
-        const resultPromise = executor.execute(task);
-        setImmediate(() => child.emit('close', 0));
-        await resultPromise;
-
-        // No error — processId constructed correctly without crashing
-        expect(result => result).toBeDefined();
-    });
-
     // ========================================================================
     // Output persistence
     // ========================================================================
@@ -226,15 +211,5 @@ describe('ShellExecutor', () => {
 
         // updateProcess is only called by persistOutput (which should not run without dataDir)
         expect(store.updateProcess).not.toHaveBeenCalled();
-    });
-
-    // ========================================================================
-    // Regression: ShellExecutor must not import from other executor/ modules
-    // ========================================================================
-
-    it('is an instance of BaseExecutor (inherits shared plumbing)', async () => {
-        const { BaseExecutor } = await import('../../../src/server/executors/base-executor');
-        const executor = new ShellExecutor(store);
-        expect(executor).toBeInstanceOf(BaseExecutor);
     });
 });

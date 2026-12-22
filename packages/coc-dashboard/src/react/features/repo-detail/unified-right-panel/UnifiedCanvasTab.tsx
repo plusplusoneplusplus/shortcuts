@@ -24,6 +24,7 @@ import { useUnifiedCanvasEvent } from './unifiedCanvasEvents';
 import { useUnifiedChatCanvasActions } from './unifiedChatCanvasActions';
 import { canvasOpenInput } from './unifiedPanelOpenMenuModel';
 import { openUnifiedPanelTab } from './unifiedPanelOpen';
+import { tr } from '../../../../i18n';
 
 export interface UnifiedCanvasTabProps {
     /** The clone that owns the canvas — routes content and matches its events. */
@@ -65,7 +66,7 @@ export function UnifiedCanvasTab({
     // up in the "+" menu's linked list on its next read). This tab keeps its draft — nothing about it is touched.
     const handleCanvasCreated = useCallback((createdId: string) => {
         openUnifiedPanelTab(scopeWorkspaceId, canvasOpenInput(
-            { id: createdId, title: 'Kusto Query' },
+            { id: createdId, title: tr('repoDetail.kustoQuery') },
             {
                 ownerWorkspaceId: workspaceId,
                 scopeWorkspaceId,

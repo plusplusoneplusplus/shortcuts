@@ -16,7 +16,7 @@ const PARENT = 'queue_parent';
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
 const PNG_ID = chatImageId(PNG);
 
-function makeTools(opts: { workspaceId?: string; orchestrator?: boolean; runtime?: SendToConversationRuntimeOptions; projectThread?: { projectChat(): string | undefined; projectId?: string }; firstMessage?: string } = {}) {
+function makeTools(opts: { workspaceId?: string; orchestrator?: boolean; runtime?: SendToConversationRuntimeOptions; projectThread?: { projectChat(): string | undefined; projectId?: string; toOrigin?(target: string, content: string): Promise<void> }; firstMessage?: string } = {}) {
     const workspaceId = opts.workspaceId ?? 'ws-1';
     const store = {
         getWorkspaces: vi.fn().mockResolvedValue([{ id: workspaceId, name: workspaceId, rootPath: `/repo/${workspaceId}` }]),
@@ -485,6 +485,34 @@ describe('send_message from a project thread (threads never start threads)', () 
             error: expect.stringContaining('another machine'), dispatchState: 'not-started',
         });
         expect(deliver).not.toHaveBeenCalled();
+    });
+
+    describe('a thread hosted here for another server\'s project', () => {
+        it('queues a project chat message for that server', async () => {
+            const toOrigin = vi.fn(async () => undefined);
+            const { sendMessage, deliver } = makeTools({ workspaceId: 'sandbox-sb', projectThread: { projectChat: () => undefined, toOrigin } });
+            const result = await sendMessage.handler!({ thread: 'project', content: 'Hi', attachments: [PNG_ID] }, invocation);
+            expect(toOrigin).toHaveBeenCalledExactlyOnceWith('project', 'Hi');
+            expect(result).toMatchObject({ thread: 'project', delivery: 'pending', note: expect.stringContaining('Images are not sent') });
+            expect(deliver).not.toHaveBeenCalled();
+        });
+
+        it('sends to a thread on another server through it, and to a chat here directly', async () => {
+            const toOrigin = vi.fn(async () => undefined);
+            const { sendMessage, deliver, store } = makeTools({ workspaceId: 'sandbox-sb', projectThread: { projectChat: () => undefined, toOrigin } });
+            const known = (store.getProcess as ReturnType<typeof vi.fn>).getMockImplementation()!;
+            (store.getProcess as ReturnType<typeof vi.fn>).mockImplementation(async (id: string) => id.endsWith('far') ? undefined : known(id));
+            expect(await sendMessage.handler!({ thread: 'queue_far', content: 'My API changed.' }, invocation)).toMatchObject({ thread: 'queue_far', delivery: 'pending' });
+            expect(toOrigin).toHaveBeenCalledExactlyOnceWith('queue_far', 'My API changed.');
+            await sendMessage.handler!({ thread: 'queue_near', content: 'Hello' }, invocation);
+            expect(deliver).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ processId: 'queue_near' }));
+        });
+
+        it('reports a message it could not queue', async () => {
+            const toOrigin = vi.fn(async () => { throw new Error('disk full'); });
+            const { sendMessage } = makeTools({ workspaceId: 'sandbox-sb', projectThread: { projectChat: () => undefined, toOrigin } });
+            expect(await sendMessage.handler!({ thread: 'project', content: 'Hi' }, invocation)).toMatchObject({ error: 'Not sent: disk full', dispatchState: 'not-started' });
+        });
     });
 
     it('still messages another thread by chat id', async () => {

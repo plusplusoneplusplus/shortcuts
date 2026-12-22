@@ -10,6 +10,8 @@
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
+import { tr } from '../../i18n';
+
 export interface LinkHandler {
     /** Unique, stable handler name used as the config key. */
     name: string;
@@ -92,23 +94,23 @@ export const BUILTIN_LINK_HANDLERS: LinkHandler[] = [
 export const LINK_HANDLER_META: LinkHandlerMeta[] = [
     {
         name: 'teams',
-        label: 'Microsoft Teams',
-        description: 'Open teams.microsoft.com links in the Teams desktop app.',
+        label: tr('ui.microsoftTeams'),
+        description: tr('ui.openTeamsMicrosoftComLinksIn'),
     },
     {
         name: 'vscode',
-        label: 'Code Editor',
-        description: 'Open vscode:// and vscode-insiders:// links with the registered desktop handler.',
+        label: tr('ui.codeEditor'),
+        description: tr('ui.openVscodeAndVscodeInsidersLinks'),
     },
     {
         name: 'file',
-        label: 'Local Files',
-        description: 'Open file:// links in the native file manager or OS handler.',
+        label: tr('ui.localFiles'),
+        description: tr('ui.openFileLinksInTheNative'),
     },
     {
         name: 'onenote',
-        label: 'OneNote',
-        description: 'Open OneNote and OneDrive/OneNote redirect links in the OneNote desktop app.',
+        label: tr('ui.oneNote'),
+        description: tr('ui.openOneNoteAndOneDriveOneNoteRedirect'),
     },
 ];
 

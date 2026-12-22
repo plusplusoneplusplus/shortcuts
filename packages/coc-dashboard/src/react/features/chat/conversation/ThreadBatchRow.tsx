@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { useDismissableMenu } from '../../repo-detail/unified-right-panel/useDismissableMenu';
 import { RelayRow, WaitingQuestions } from './RelayRow';
 import { relayTargetText, WAITING_LABEL, type RelayItem } from './relayMessages';
+import { tr } from '../../../../i18n';
 
 function StatusDot({ item, stacked }: { item: RelayItem; stacked?: boolean }) {
     const mark = item.waiting ? 'waiting' : item.error ? 'failed' : 'done';
@@ -38,7 +39,7 @@ export function ThreadsChip({ items }: { items: RelayItem[] }) {
                 className="inline-flex items-center gap-1 rounded-md border border-[#d6d1f5] bg-[#f2f1fb] px-1.5 font-medium text-[#5b4bdb] hover:bg-[#e9e6fa] dark:border-[#44407a] dark:bg-[#2a2840] dark:text-[#a59bf8]"
                 aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}
                 data-testid="threads-chip">
-                {items.length} threads
+                {tr('chat.countThreads', { count: items.length })}
                 <svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true">
                     <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
@@ -87,9 +88,9 @@ export function ThreadBatchRow({ items, chipItems = items, wsId }: {
                 <span className="inline-flex flex-shrink-0 items-center" aria-hidden="true">
                     {chipItems.slice(0, 5).map(item => <StatusDot key={item.key} item={item} stacked />)}
                 </span>
-                <span className="flex-shrink-0">Results from</span>
+                <span className="flex-shrink-0">{tr('chat.resultsFrom')}</span>
                 <ThreadsChip items={chipItems} />
-                <button type="button" aria-expanded={open} aria-label={open ? 'Hide results' : 'Show results'}
+                <button type="button" aria-expanded={open} aria-label={open ? tr('chat.hideResults') : tr('chat.showResults')}
                     className="inline-flex bg-transparent p-0.5 text-inherit hover:text-[#1e1e1e] dark:hover:text-[#e0e0e0]"
                     onClick={() => setOpen(value => !value)} data-testid="thread-batch-toggle">
                     <Chevron open={open} />

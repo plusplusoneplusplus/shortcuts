@@ -7,7 +7,7 @@ import {
     resolvePythonInterpreter,
     resolvePythonRuntime,
     resolvePythonServerRoot,
-} from '../../../src/server/language-servers/python-adapter';
+} from '@plusplusoneplusplus/coc-native';
 
 function preset(overrides: Partial<LanguageServerDefinition> = {}): LanguageServerDefinition {
     return { ...languageServerPreset('python'), ...overrides };

@@ -5,6 +5,7 @@ import type { BrowserCommentDraft, BrowserPinsCommand, BrowserPinsReport } from 
 import type { BrowserDemoOwner } from './browser-bridge';
 import { pageCommentAddress, pageCommentPage, pageCommentPins, usePageComments } from './page-comments';
 import { PageCommentsRail } from './PageCommentsRail';
+import { tr } from '../../../i18n';
 
 /** How often pins report clicks and missing elements. */
 export const PIN_POLL_MS = 700;
@@ -87,7 +88,7 @@ export function useBrowserPageComments({ client, owner, url, documentKey, shown,
         toggle: comments.length > 0 ? (
             <button type="button" aria-pressed={open} onClick={() => setOpen(value => !value)} data-testid="page-comments-toggle"
                 className="shrink-0 rounded-lg border border-black/10 px-2 py-1 text-xs hover:bg-black/5 aria-pressed:bg-black/5 dark:border-white/15 dark:hover:bg-white/10 dark:aria-pressed:bg-white/10">
-                Comments {waiting > 0 && <span className="font-semibold">{waiting}</span>}
+                {tr('shared.comments')}{' '}{waiting > 0 && <span className="font-semibold">{waiting}</span>}
             </button>
         ) : null,
         rail: open && comments.length > 0 ? (

@@ -10,6 +10,7 @@ import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { invalidateDisplaySettings } from '../hooks/preferences/useDisplaySettings';
 import { useAdminServer } from './adminTarget';
 import { updateServerConfig } from '../api/settings';
+import { tr } from '../../i18n';
 
 interface AiExecSnapshot {
     parallel: string;
@@ -71,13 +72,13 @@ export function useAdminConfigForm({ addToast }: UseAdminConfigFormOptions) {
     const handleSaveAiExec = useCallback(async () => {
         const errors: string[] = [];
         const parallel = Number(configForm.parallel);
-        if (isNaN(parallel) || parallel < 1) errors.push('Parallelism must be at least 1');
+        if (isNaN(parallel) || parallel < 1) errors.push(tr('admin.parallelismMustBeAtLeast1'));
         const timeoutStr = configForm.timeout.trim();
         let timeoutValue: number | null = null;
         if (timeoutStr !== '') {
             const timeout = Number(timeoutStr);
             if (isNaN(timeout) || !Number.isInteger(timeout) || timeout < 1) {
-                errors.push('Timeout must be a positive integer');
+                errors.push(tr('admin.timeoutMustBeAPositiveInteger'));
             } else {
                 timeoutValue = timeout;
             }
@@ -87,7 +88,7 @@ export function useAdminConfigForm({ addToast }: UseAdminConfigFormOptions) {
         if (idleTimeoutStr !== '') {
             const idleTimeout = Number(idleTimeoutStr);
             if (isNaN(idleTimeout) || !Number.isInteger(idleTimeout) || idleTimeout < 1) {
-                errors.push('Idle timeout must be a positive integer');
+                errors.push(tr('admin.idleTimeoutMustBeAPositive'));
             } else {
                 idleTimeoutValue = idleTimeout;
             }
@@ -97,10 +98,10 @@ export function useAdminConfigForm({ addToast }: UseAdminConfigFormOptions) {
         try {
             const payload: Record<string, unknown> = { parallel, timeout: timeoutValue, idleTimeout: idleTimeoutValue };
             await updateServerConfig(payload, adminServer.client);
-            addToast('Settings saved', 'success');
+            addToast(tr('admin.settingsSaved'), 'success');
             setAiExecSnapshot({ parallel: configForm.parallel, timeout: configForm.timeout, idleTimeout: configForm.idleTimeout });
         } catch (err: unknown) {
-            addToast(getSpaCocClientErrorMessage(err, 'Save failed'), 'error');
+            addToast(getSpaCocClientErrorMessage(err, tr('common.saveFailed')), 'error');
         } finally {
             setAiExecSaving(false);
         }
@@ -114,7 +115,7 @@ export function useAdminConfigForm({ addToast }: UseAdminConfigFormOptions) {
         const errors: string[] = [];
         const count = Number(chatFollowUpCount);
         if (isNaN(count) || !Number.isInteger(count) || count < 1 || count > 5) {
-            errors.push('Follow-up count must be an integer between 1 and 5');
+            errors.push(tr('admin.followUpCountMustBeAn'));
         }
         if (errors.length) { addToast(errors.join('; '), 'error'); return; }
         setChatSaving(true);
@@ -125,11 +126,11 @@ export function useAdminConfigForm({ addToast }: UseAdminConfigFormOptions) {
                 'chat.askUser.enabled': chatAskUserEnabled,
             };
             await updateServerConfig(payload, adminServer.client);
-            addToast('Settings saved', 'success');
+            addToast(tr('admin.settingsSaved'), 'success');
             if (!adminServer.isRemote) invalidateDisplaySettings();
             setChatSnapshot({ followUpEnabled: chatFollowUpEnabled, followUpCount: chatFollowUpCount, askUserEnabled: chatAskUserEnabled });
         } catch (err: unknown) {
-            addToast(getSpaCocClientErrorMessage(err, 'Save failed'), 'error');
+            addToast(getSpaCocClientErrorMessage(err, tr('common.saveFailed')), 'error');
         } finally {
             setChatSaving(false);
         }

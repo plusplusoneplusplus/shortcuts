@@ -593,11 +593,3 @@ describe('processMessageAttachments', () => {
         expect(result.textContext).toBe('');
     });
 });
-
-// ── TEXT_EXTERNALIZE_THRESHOLD ───────────────────────────────────────────
-
-describe('TEXT_EXTERNALIZE_THRESHOLD', () => {
-    it('is 200', () => {
-        expect(TEXT_EXTERNALIZE_THRESHOLD).toBe(200);
-    });
-});

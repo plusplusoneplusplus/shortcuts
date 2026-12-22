@@ -3,7 +3,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { parseFinalCheckResult, type FinalCheckResult } from '../../../src/server/ralph/portable';
+import type { FinalCheckResult } from '@plusplusoneplusplus/coc-native';
+import { parseFinalCheckResult } from './helpers/native-ralph-probes';
 
 const MARKER = 'RALPH_FINAL_CHECK_RESULT';
 

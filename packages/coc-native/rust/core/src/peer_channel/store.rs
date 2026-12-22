@@ -115,6 +115,14 @@ impl Store {
         Ok(Self { conn: Mutex::new(conn) })
     }
 
+    /// Close the database file now (Windows can't delete an open file).
+    /// Later calls fail: the store is left with an empty in-memory database.
+    pub fn close(&self) {
+        if let Ok(empty) = Connection::open_in_memory() {
+            drop(std::mem::replace(&mut *self.conn.lock(), empty));
+        }
+    }
+
     /// Queue an event for `peer`. With a `coalesce_key`, an event with the
     /// same key still waiting for that peer stands for this one: its id is
     /// returned and nothing is added. Returns the event's id.
@@ -149,6 +157,20 @@ impl Store {
         )
         .map_err(err)?;
         Ok(id.to_owned())
+    }
+
+    /// Count events up to `up_to_seq` as sent to `peer` (handed to its
+    /// stream): a later event with the same coalesce key is then queued on its
+    /// own, since the peer may have handled the sent one before that change.
+    pub fn mark_sent(&self, peer: &str, up_to_seq: i64) -> Result<(), String> {
+        self.conn
+            .lock()
+            .execute(
+                "UPDATE outbox SET attempts = 1 WHERE peer = ?1 AND seq <= ?2 AND attempts = 0",
+                params![peer, up_to_seq],
+            )
+            .map(|_| ())
+            .map_err(err)
     }
 
     /// Events for `peer` after `after_seq`, oldest first.
@@ -391,6 +413,17 @@ mod tests {
     }
 
     #[test]
+    fn close_lets_go_of_the_file() {
+        let dir = std::env::temp_dir().join(format!("peer-store-close-{}", std::process::id()));
+        let path = dir.join("peer-channel.db");
+        let store = Store::open(&path).unwrap();
+        put(&store, "p", "1", 0);
+        store.close();
+        assert!(store.pending("p", 0, 10).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn coalesce_key_keeps_one_waiting_event() {
         let store = Store::open_in_memory().unwrap();
         let a = store.enqueue("p", "1", "t", "{}", "x", 0, Some("k")).unwrap();
@@ -402,6 +435,12 @@ mod tests {
         store.record_failure("1", "down").unwrap();
         let c = store.enqueue("p", "3", "t", "{}", "x", 0, Some("k")).unwrap();
         assert_eq!(c, "3");
+        // So may one handed to the peer's stream.
+        let seq = store.pending("p", 0, 10).unwrap()[1].seq;
+        store.mark_sent("p", seq).unwrap();
+        let d = store.enqueue("p", "4", "t", "{}", "x", 0, Some("k")).unwrap();
+        assert_eq!(d, "4");
+        assert_eq!(store.enqueue("p", "5", "t", "{}", "x", 0, Some("k")).unwrap(), "4");
     }
 
     #[test]

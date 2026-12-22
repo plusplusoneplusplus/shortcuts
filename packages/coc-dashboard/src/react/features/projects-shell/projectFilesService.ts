@@ -7,6 +7,7 @@ import { FileService, RootKind, type File as ProjectFile, type FileStorage } fro
 import { rawFilePath } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
 import { getApiBase } from '../../utils/config';
+import { tr } from '../../../i18n';
 
 export type { ProjectFile };
 
@@ -80,7 +81,7 @@ function readBase64(file: Blob): Promise<string> {
             const result = String(reader.result ?? '');
             resolve(result.slice(result.indexOf(',') + 1));
         };
-        reader.onerror = () => reject(reader.error ?? new Error('Could not read the file'));
+        reader.onerror = () => reject(reader.error ?? new Error(tr('projects.couldNotReadTheFile')));
         reader.readAsDataURL(file);
     });
 }

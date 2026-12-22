@@ -7,6 +7,7 @@
 
 import { parseRepoGroupChatDeepLink } from '../dashboardRoutes';
 import { repoHashBase } from '../routePath';
+import { tr } from '../../../i18n';
 
 export const QUICK_SWITCHER_RECENTS_KEY = 'coc.quickSwitcher.recent.v1';
 /** Entries kept in storage. */
@@ -97,13 +98,13 @@ export function resolveLastUsed(
 /** Short relative time: "just now", "5m ago", "3h ago", "yesterday", "4d ago", "3w ago". */
 export function formatLastUsed(at: number, now = Date.now()): string {
     const s = Math.max(0, Math.round((now - at) / 1000));
-    if (s < 60) return 'just now';
+    if (s < 60) return tr('layout.justNow');
     const m = Math.floor(s / 60);
-    if (m < 60) return `${m}m ago`;
+    if (m < 60) return tr('layout.mMAgo', { m });
     const h = Math.floor(m / 60);
-    if (h < 24) return `${h}h ago`;
+    if (h < 24) return tr('layout.hHAgo', { h });
     const d = Math.floor(h / 24);
     if (d === 1) return 'yesterday';
-    if (d < 14) return `${d}d ago`;
-    return `${Math.floor(d / 7)}w ago`;
+    if (d < 14) return tr('layout.dDAgo', { d });
+    return tr('layout.dWAgo', { d: Math.floor(d / 7) });
 }

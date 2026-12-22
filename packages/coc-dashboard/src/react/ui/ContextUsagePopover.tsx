@@ -7,6 +7,7 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { cn } from './cn';
 import { useDismiss } from '../hooks/ui/useDismiss';
+import { tr } from '../../i18n';
 
 export function formatTokenCount(n: number): string {
     if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
@@ -118,9 +119,9 @@ export function ContextUsageBreakdown({ used, limit, pct, rows, modelName, model
                 {hasBreakdown && (
                     <thead>
                         <tr className="text-[#848484] dark:text-[#999999]">
-                            <th className={cn('text-left font-medium pb-1.5', categoryPadding)}>Category</th>
-                            <th className={cn('text-right font-medium pb-1.5', tokenPadding)}>Tokens</th>
-                            <th className="text-right font-medium pb-1.5">% of limit</th>
+                            <th className={cn('text-left font-medium pb-1.5', categoryPadding)}>{tr('ui.category')}</th>
+                            <th className={cn('text-right font-medium pb-1.5', tokenPadding)}>{tr('ui.tokens')}</th>
+                            <th className="text-right font-medium pb-1.5">{tr('ui.ofLimit')}</th>
                         </tr>
                     </thead>
                 )}
@@ -146,9 +147,9 @@ export function ContextUsageBreakdown({ used, limit, pct, rows, modelName, model
                 )}
                 <tfoot>
                     <tr className={cn('font-medium', hasBreakdown && 'border-t border-[#e0e0e0] dark:border-[#3c3c3c]')}>
-                        <td className="pt-1.5 text-[#1e1e1e] dark:text-[#cccccc]">Total</td>
+                        <td className="pt-1.5 text-[#1e1e1e] dark:text-[#cccccc]">{tr('ui.total')}</td>
                         <td className={cn('text-right tabular-nums text-[#1e1e1e] dark:text-[#cccccc] pt-1.5', tokenPadding)}>
-                            {formatTokenCount(used)}&nbsp;/&nbsp;{limit ? formatTokenCount(limit) : 'unknown'}
+                            {formatTokenCount(used)}&nbsp;/&nbsp;{limit ? formatTokenCount(limit) : tr('ui.unknown')}
                         </td>
                         <td className="text-right tabular-nums text-[#848484] dark:text-[#999999] pt-1.5">
                             {pct !== undefined ? `${pct.toFixed(1)}%` : '—'}

@@ -9,6 +9,7 @@ import { formatRunDuration } from './format';
 import { AcIcons, roleIcon } from './icons';
 import type { AgentRunNode, AgentRunStatus } from './types';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
+import { tr } from '../../../../i18n';
 
 export interface AgentTreeMenuProps {
     root: AgentRunNode;
@@ -208,8 +209,8 @@ export function AgentTreeMenu({ root, selectedAgentId, mapOpen, onSelectAgent, o
         }
     };
 
-    const triggerLabel = selectedNode?.name ?? 'Agents';
-    const footerText = `${subAgentCount} ${subAgentCount === 1 ? 'sub-agent' : 'sub-agents'} - nesting shown by indent`;
+    const triggerLabel = selectedNode?.name ?? tr('chat.agents');
+    const footerText = tr('chat.countSubAgentsNestingShownBy', { count: subAgentCount });
 
     return (
         <div ref={wrapRef} className="relative inline-flex" data-testid="agent-tree">
@@ -219,7 +220,7 @@ export function AgentTreeMenu({ root, selectedAgentId, mapOpen, onSelectAgent, o
                 aria-haspopup="tree"
                 aria-expanded={open}
                 onClick={() => setOpen((o) => !o)}
-                title="Browse sub-agents"
+                title={tr('chat.browseSubAgents')}
                 className={cn(
                     'mr-1 inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition-colors',
                     'border-[#e0e0e0] bg-[#f3f3f3] text-[#444] hover:text-[#1e1e1e]',
@@ -245,7 +246,7 @@ export function AgentTreeMenu({ root, selectedAgentId, mapOpen, onSelectAgent, o
                     data-testid="agent-tree-popover"
                     className="absolute right-0 top-[calc(100%+6px)] z-30 flex min-w-[360px] flex-col overflow-hidden rounded-lg border border-[#e0e0e0] bg-white shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526]"
                 >
-                    <div role="tree" aria-label="Agent runs" className="max-h-[340px] overflow-y-auto py-1">
+                    <div role="tree" aria-label={tr('chat.agentRuns')} className="max-h-[340px] overflow-y-auto py-1">
                         {rows.map((row, index) => {
                             const node = row.node;
                             const isRoot = !!node.isRoot;
@@ -286,9 +287,9 @@ export function AgentTreeMenu({ root, selectedAgentId, mapOpen, onSelectAgent, o
                                     </span>
                                     <span className="shrink-0 text-[#6b6b6b] dark:text-[#9d9d9d]"><Icon size={14} /></span>
                                     <span className="min-w-0 flex-1">
-                                        <span className="block truncate font-medium">{isRoot ? 'Main thread' : node.name}</span>
+                                        <span className="block truncate font-medium">{isRoot ? tr('chat.mainThread') : node.name}</span>
                                         <span className="block truncate text-[10px] text-[#8a8a8a] dark:text-[#9d9d9d]">
-                                            {isRoot ? 'orchestrator' : node.role}
+                                            {isRoot ? tr('chat.orchestrator') : node.role}
                                         </span>
                                     </span>
                                     <span className="hidden max-w-[64px] shrink-0 truncate text-[10px] tabular-nums text-[#8a8a8a] dark:text-[#9d9d9d] sm:inline">
@@ -317,7 +318,7 @@ export function AgentTreeMenu({ root, selectedAgentId, mapOpen, onSelectAgent, o
                                         : 'border-[#e0e0e0] text-[#555] hover:bg-[#f5f5f5] dark:border-[#3c3c3c] dark:text-[#cccccc] dark:hover:bg-[#2a2a2a]',
                                 )}
                             >
-                                <AcIcons.Expand size={11} />Open map
+                                <AcIcons.Expand size={11} />{tr('chat.openMap')}
                             </button>
                         )}
                     </div>

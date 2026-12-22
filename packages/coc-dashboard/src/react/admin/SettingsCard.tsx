@@ -7,6 +7,7 @@
 
 import type { ReactNode } from 'react';
 import { Spinner } from '../ui';
+import { tr } from '../../i18n';
 
 export interface SettingsCardProps {
     title?: string;
@@ -63,7 +64,7 @@ export function SettingsCard({
                     {dirty && (
                         <span className="ar-dirty-note">
                             <span className="ar-dirty-pulse" aria-hidden="true" />
-                            Unsaved changes
+                            {tr('admin.unsavedChanges')}
                         </span>
                     )}
                     {onCancel && (
@@ -74,7 +75,7 @@ export function SettingsCard({
                             disabled={saving || !dirty}
                             data-testid={dataTestId ? `${dataTestId}-cancel` : undefined}
                         >
-                            Cancel
+                            {tr('common.cancel')}
                         </button>
                     )}
                     <button
@@ -85,7 +86,7 @@ export function SettingsCard({
                         data-testid={dataTestId ? `${dataTestId}-save` : undefined}
                     >
                         {saving && <Spinner size="sm" />}
-                        Save
+                        {tr('common.save')}
                     </button>
                 </footer>
             )}

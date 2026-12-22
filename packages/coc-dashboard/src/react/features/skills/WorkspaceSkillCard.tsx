@@ -3,6 +3,8 @@ import { getSkillFileEntries, SkillVersionBadge } from '../../shared/SkillMetada
 import { AgentSkillsIcons as I } from './agent-skills-icons';
 import { SkillFilePreview } from './SkillFilePreview';
 import type { Skill, SourceKind } from './skills-ui-model';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 export interface WorkspaceSkillCardProps {
     workspaceId: string;
@@ -82,20 +84,19 @@ export function WorkspaceSkillCard({
                             <span className="ask-dot" />
                             {sourcePillLabel}
                         </span>
-                        {!isEnabled && <span className="ask-src-pill ask-pill-warn">Disabled</span>}
+                        {!isEnabled && <span className="ask-src-pill ask-pill-warn">{tr('common.disabled')}</span>}
                     </div>
                     {skill.description && <div className="ask-skill-desc">{skill.description}</div>}
                     {(fileEntries.length > 0 || triggers.length > 0) && (
                         <div className="ask-skill-meta">
                             {fileEntries.length > 0 && (
-                                <span><I.file className="ask-icon" />{fileEntries.length} file{fileEntries.length === 1 ? '' : 's'}</span>
+                                <span><I.file className="ask-icon" />{tr('skills.countFiles', { count: fileEntries.length })}</span>
                             )}
                             {updatedRelative && (
-                                <span><I.clock className="ask-icon" />Updated {updatedRelative}</span>
+                                <span><I.clock className="ask-icon" />{tr('skills.updatedUpdatedRelative', { updatedRelative })}</span>
                             )}
                             {triggers.length > 0 && (
-                                <span className="ask-trigger">
-                                    Triggers: <code>{triggers[0]}</code>
+                                <span className="ask-trigger"><Tr k="skills.triggersTriggers" vars={{ triggers: triggers[0] }} tags={{ code: <code /> }} />
                                     {triggers.length > 1 && <span style={{ color: 'var(--ask-text-3)' }}>{` +${triggers.length - 1}`}</span>}
                                 </span>
                             )}
@@ -107,33 +108,33 @@ export function WorkspaceSkillCard({
                         type="button"
                         className={`ask-toggle ${isEnabled ? 'on' : ''}`}
                         aria-pressed={isEnabled}
-                        title={isEnabled ? 'Disable' : 'Enable'}
+                        title={isEnabled ? tr('skills.disable') : tr('skills.enable')}
                         disabled={toggleDisabled}
                         onClick={() => onToggleEnabled(!isEnabled)}
                         data-testid={`skill-toggle-${skill.name}`}
                     />
-                    <button type="button" className="ask-icon-btn" title="Open SKILL.md" aria-label="Open SKILL.md" onClick={() => { if (!isOpen) {onToggleOpen();} }}>
+                    <button type="button" className="ask-icon-btn" title={tr('skills.openSkillMd')} aria-label={tr('skills.openSkillMd')} onClick={() => { if (!isOpen) {onToggleOpen();} }}>
                         <I.file className="ask-icon" />
                     </button>
                     {!hideDelete && (deleteConfirming ? (
                         <span className="ask-delete-confirm">
-                            <span>Delete?</span>
-                            <button type="button" className="ask-confirm-yes" onClick={onDelete} data-testid={`skill-delete-confirm-${skill.name}`}>Yes</button>
-                            <button type="button" className="ask-confirm-no" onClick={() => onSetDeleteConfirm(false)}>No</button>
+                            <span>{tr('skills.delete')}</span>
+                            <button type="button" className="ask-confirm-yes" onClick={onDelete} data-testid={`skill-delete-confirm-${skill.name}`}>{tr('common.yes')}</button>
+                            <button type="button" className="ask-confirm-no" onClick={() => onSetDeleteConfirm(false)}>{tr('common.no')}</button>
                         </span>
                     ) : (
                         <button
                             type="button"
                             className="ask-icon-btn ask-skill-delete"
-                            title={`Delete ${skill.name}`}
-                            aria-label={`Delete ${skill.name}`}
+                            title={tr('skills.deleteName', { name: skill.name })}
+                            aria-label={tr('skills.deleteName', { name: skill.name })}
                             onClick={() => onSetDeleteConfirm(true)}
                             data-testid={`skill-delete-btn-${skill.name}`}
                         >
                             <I.trash className="ask-icon" />
                         </button>
                     ))}
-                    <button type="button" className="ask-icon-btn" title="More" aria-label="More options">
+                    <button type="button" className="ask-icon-btn" title={tr('common.more')} aria-label={tr('skills.moreOptions')}>
                         <I.more className="ask-icon" />
                     </button>
                 </div>

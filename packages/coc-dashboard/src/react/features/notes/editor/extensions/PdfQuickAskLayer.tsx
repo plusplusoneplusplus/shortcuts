@@ -22,6 +22,7 @@ import {
     quickAskHistory as historyBefore, useDocumentQuickAskSelection, useDocumentQuickAskThread,
     type QuickAskHistoryTurn as HistoryTurn,
 } from './useDocumentQuickAsk';
+import { tr } from '../../../../../i18n';
 
 export interface PdfQuickAskLayerProps {
     /** The container whose text layer selections should raise the Ask pill. */
@@ -75,7 +76,7 @@ export function PdfQuickAskLayer({ containerRef, workspaceId, pdfUrl }: PdfQuick
             .then((data: { answer?: string; model?: string }) => {
                 if (!request.isCurrent()) return;
                 const answer = typeof data?.answer === 'string' ? data.answer : '';
-                if (!answer) {throw new Error('Malformed response');}
+                if (!answer) {throw new Error(tr('notes.malformedResponse'));}
                 setOpen(prev => {
                     const next = patchTurn(prev, noteId, turnIndex, { status: 'ready', answer, error: undefined });
                     return next ? { ...next, note: { ...next.note, model: data.model } } : next;
@@ -83,7 +84,7 @@ export function PdfQuickAskLayer({ containerRef, workspaceId, pdfUrl }: PdfQuick
             })
             .catch(() => {
                 if (!request.isCurrent()) return;
-                setOpen(prev => patchTurn(prev, noteId, turnIndex, { status: 'error', error: 'Lookup failed' }));
+                setOpen(prev => patchTurn(prev, noteId, turnIndex, { status: 'error', error: tr('notes.lookupFailed') }));
             })
             .finally(request.finish);
     }, [workspaceId, beginRequest, setOpen]);

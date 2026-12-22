@@ -19,6 +19,7 @@ import { useState } from 'react';
 import { formatRelativeTime } from '../../utils/format';
 import { cn } from '../../ui/cn';
 import { ImplementPlanLaunchDialog } from './ImplementPlanLaunchDialog';
+import { tr } from '../../../i18n';
 
 // ── Types ──────────────────────────────────────────────────────────────
 
@@ -128,12 +129,12 @@ export interface ImplementPlanCardProps {
 // ── Helpers ────────────────────────────────────────────────────────────
 
 const STATUS_CONFIG: Record<RunLiveStatus, { emoji: string; label: string }> = {
-    running: { emoji: '🟢', label: 'Running' },
-    queued: { emoji: '🟡', label: 'Queued' },
-    completed: { emoji: '✅', label: 'Completed' },
-    failed: { emoji: '⚠️', label: 'Failed' },
-    cancelled: { emoji: '⏸', label: 'Cancelled' },
-    unknown: { emoji: '❓', label: 'Unknown' },
+    running: { emoji: '🟢', label: tr('chat.running2') },
+    queued: { emoji: '🟡', label: tr('chat.queued2') },
+    completed: { emoji: '✅', label: tr('chat.completed') },
+    failed: { emoji: '⚠️', label: tr('chat.failed2') },
+    cancelled: { emoji: '⏸', label: tr('chat.cancelled') },
+    unknown: { emoji: '❓', label: tr('common.unknown') },
 };
 
 function isActiveStatus(status: RunLiveStatus): boolean {
@@ -205,7 +206,7 @@ export function ImplementPlanCard({
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-1.5">
                     <span className="shrink-0" aria-hidden="true">🚀</span>
                     <span className="shrink-0 text-xs font-semibold text-[#1f2328] dark:text-[#c9d1d9]">
-                        Implement this plan
+                        {tr('chat.implementThisPlan')}
                     </span>
                     {canOpenPlanFile ? (
                         <button
@@ -213,15 +214,15 @@ export function ImplementPlanCard({
                             className="min-w-0 flex-1 truncate text-left text-[11px] font-mono text-[#5b4bdb] dark:text-[#8577f5] underline decoration-dotted underline-offset-2 hover:text-[#4a3bcc] dark:hover:text-[#79c0ff] focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50"
                             data-testid="implement-plan-card-path"
                             onClick={() => onOpenPlanFile?.(activePlanFilePath)}
-                            title={`Open this plan in the side panel\n${activePlanFilePath}`}
-                            aria-label={`Open this plan in the side panel: ${planFileBasename(activePlanFilePath)}`}
+                            title={tr('chat.openThisPlanInTheSide', { activePlanFilePath })}
+                            aria-label={tr('chat.openThisPlanInTheSide2', { activePlanFilePath: planFileBasename(activePlanFilePath) })}
                         >
                             {activePlanFilePath}
                         </button>
                     ) : (
                         <span
                             className="min-w-0 flex-1 truncate text-[11px] font-mono text-[#848484]"
-                            title={`Start a new autopilot session to execute the plan.\n${activePlanFilePath}`}
+                            title={tr('chat.startANewAutopilotSessionTo', { activePlanFilePath })}
                         >
                             {activePlanFilePath}
                         </span>
@@ -230,7 +231,7 @@ export function ImplementPlanCard({
                     {showFileSelector && (
                         <div className="flex shrink-0 items-center gap-1" data-testid="implement-plan-card-file">
                             <label htmlFor="implement-plan-card-file-select" className="text-[11px] text-[#57606a] dark:text-[#8b949e]">
-                                Plan
+                                {tr('chat.plan')}
                             </label>
                             <select
                                 id="implement-plan-card-file-select"
@@ -251,7 +252,7 @@ export function ImplementPlanCard({
                             type="button"
                             data-testid="implement-plan-card-status-pill"
                             onClick={() => onViewRun?.(latestRun.processId, latestRun.targetWorkspaceId)}
-                            title={`started ${formatRelativeTime(latestRun.enqueuedAt)}${filteredRuns.length > 1 ? ` · ${filteredRuns.length} runs total` : ''}${describeRunTarget(latestRun) ? ` · ${describeRunTarget(latestRun)}` : ''}`}
+                            title={tr('chat.startedEnqueuedAtValueValue2', { enqueuedAt: formatRelativeTime(latestRun.enqueuedAt), value: filteredRuns.length > 1 ? ` ${tr('chat.countRunsTotal', { count: filteredRuns.length })}` : '', value2: describeRunTarget(latestRun) ? ` · ${describeRunTarget(latestRun)}` : '' })}
                             className="inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium bg-black/[0.04] dark:bg-white/[0.06] text-[#57606a] dark:text-[#8b949e] hover:bg-black/[0.08] dark:hover:bg-white/[0.1]"
                         >
                             <span data-testid="implement-plan-card-view-btn" className="contents">
@@ -270,7 +271,7 @@ export function ImplementPlanCard({
                             data-testid="implement-plan-card-pr-link"
                             className="shrink-0 text-[11px] font-medium text-[#5b4bdb] dark:text-[#8577f5] hover:underline"
                         >
-                            {latestRun.prNumber !== undefined ? `PR #${latestRun.prNumber}` : 'PR'}
+                            {latestRun.prNumber !== undefined ? tr('chat.prPrNumber', { prNumber: latestRun.prNumber }) : tr('chat.pr')}
                         </a>
                     )}
 
@@ -278,7 +279,7 @@ export function ImplementPlanCard({
                         type="button"
                         data-testid="implement-plan-card-btn"
                         onClick={() => setDialogOpen(true)}
-                        title={latestIsActive ? 'An implementation is already running. Click to start another.' : undefined}
+                        title={latestIsActive ? tr('chat.anImplementationIsAlreadyRunningClick') : undefined}
                         className={cn(
                             'inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
                             latestIsActive
@@ -286,7 +287,7 @@ export function ImplementPlanCard({
                                 : 'bg-blue-600 hover:bg-blue-700 text-white',
                         )}
                     >
-                        {hasRuns ? 'Implement again' : 'Implement →'}
+                        {hasRuns ? tr('chat.implementAgain') : tr('chat.implement')}
                     </button>
                 </div>
 
@@ -298,7 +299,7 @@ export function ImplementPlanCard({
                             onClick={() => setExpanded(!expanded)}
                             className="text-[11px] text-[#57606a] dark:text-[#8b949e] hover:text-[#1f2328] dark:hover:text-[#c9d1d9]"
                         >
-                            {expanded ? '▾ Hide runs' : `▸ Show all ${filteredRuns.length} runs`}
+                            {expanded ? tr('chat.hideRuns') : tr('chat.showAllCountRuns', { count: filteredRuns.length })}
                         </button>
                         {expanded && (
                             <div className="mt-1 space-y-1" data-testid="implement-plan-card-run-list">
@@ -314,10 +315,10 @@ export function ImplementPlanCard({
                                                 rel="noopener noreferrer"
                                                 className="text-blue-600 dark:text-blue-400 hover:underline"
                                             >
-                                                {run.prNumber !== undefined ? `PR #${run.prNumber}` : 'PR'}
+                                                {run.prNumber !== undefined ? tr('chat.prPrNumber', { prNumber: run.prNumber }) : tr('chat.pr')}
                                             </a>
                                         )}
-                                        <button type="button" onClick={() => onViewRun?.(run.processId, run.targetWorkspaceId)} className="ml-auto text-blue-600 dark:text-blue-400 hover:underline">View</button>
+                                        <button type="button" onClick={() => onViewRun?.(run.processId, run.targetWorkspaceId)} className="ml-auto text-blue-600 dark:text-blue-400 hover:underline">{tr('chat.view')}</button>
                                     </div>
                                 ))}
                             </div>

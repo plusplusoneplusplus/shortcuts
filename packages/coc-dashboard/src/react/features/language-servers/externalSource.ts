@@ -8,10 +8,12 @@
  */
 
 /** Scheme for an external, read-only definition source. */
+import { tr } from '../../../i18n';
+
 export const EXTERNAL_URI_SCHEME = 'coc-lsp-external';
 
 /** Shown in the tab strip and the Peek header next to the file name. */
-export const EXTERNAL_SOURCE_LABEL = 'External · Read only';
+export const EXTERNAL_SOURCE_LABEL = tr('languageServers.externalReadOnly');
 
 /** What the owning host returns for an authorized external read. */
 export interface ExternalSourceContent {

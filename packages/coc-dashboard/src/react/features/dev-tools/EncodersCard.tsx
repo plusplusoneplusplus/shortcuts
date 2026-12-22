@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { CopyButton } from './CopyButton';
 import { ENCODER_MODES, runEncoder, type EncoderMode } from './logic/encoders';
 import { cardBodyClass, errorClass, readoutClass, textareaClass } from './styles';
+import { tr } from '../../../i18n';
 
 export function EncodersCard() {
     const [mode, setMode] = useState<EncoderMode>('base64-encode');
@@ -39,8 +40,8 @@ export function EncodersCard() {
                 value={text}
                 onChange={e => setText(e.target.value)}
                 spellCheck={false}
-                placeholder="Text to transform…"
-                aria-label="Encoder input"
+                placeholder={tr('devTools.textToTransform')}
+                aria-label={tr('devTools.encoderInput')}
                 data-testid="encoder-input"
                 className={textareaClass}
             />
@@ -57,7 +58,7 @@ export function EncodersCard() {
                 </code>
                 <CopyButton
                     text={result.ok ? result.value : ''}
-                    label="Copy encoder output"
+                    label={tr('devTools.copyEncoderOutput')}
                     testId="encoder-copy"
                 />
             </div>

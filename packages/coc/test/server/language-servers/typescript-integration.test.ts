@@ -24,7 +24,7 @@ import * as path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { LanguageServerSession } from '../../../src/server/language-servers/session';
 import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
-import { resolveTypeScriptRuntime } from '../../../src/server/language-servers/typescript-adapter';
+import { resolveTypeScriptRuntime } from '@plusplusoneplusplus/coc-native';
 import { safeRm } from '../../helpers/safe-rm';
 
 interface Position {

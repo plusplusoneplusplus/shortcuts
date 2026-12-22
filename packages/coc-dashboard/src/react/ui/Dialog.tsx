@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom';
 import { cn } from './cn';
 import { useBreakpoint } from '../hooks/ui/useBreakpoint';
 import { usePortalContainer } from './usePortalContainer';
+import { tr } from '../../i18n';
 
 export interface DialogProps {
     open: boolean;
@@ -170,8 +171,8 @@ export function Dialog({ open, onClose, onMinimize, title, children, footer, cla
                                 data-testid="dialog-minimize-btn"
                                 className="ml-auto text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] text-lg leading-none px-1"
                                 onClick={onMinimize}
-                                aria-label="Minimize"
-                                title="Minimize"
+                                aria-label={tr('ui.minimize')}
+                                title={tr('ui.minimize')}
                             >
                                 −
                             </button>
@@ -185,8 +186,8 @@ export function Dialog({ open, onClose, onMinimize, title, children, footer, cla
                                 closeDisabled && 'pointer-events-none opacity-40'
                             )}
                             onClick={closeDisabled ? undefined : onClose}
-                            aria-label="Close"
-                            title="Close"
+                            aria-label={tr('common.close')}
+                            title={tr('common.close')}
                             disabled={closeDisabled}
                         >
                             ×

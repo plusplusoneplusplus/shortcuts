@@ -3,7 +3,6 @@
  * - saveImages: writes file to correct path, atomic write, handles empty/null
  * - loadImages: reads saved file, returns [] for missing/corrupt/non-array
  * - deleteImages: removes file, no-op for missing file
- * - getBlobsDir: returns correct path
  *
  * Uses OS temp directories for cross-platform compatibility.
  */
@@ -157,16 +156,6 @@ describe('ImageBlobStore', () => {
             await expect(
                 ImageBlobStore.deleteImages(path.join(tmpDir, 'no-such-file.json'))
             ).resolves.toBeUndefined();
-        });
-    });
-
-    // ========================================================================
-    // getBlobsDir
-    // ========================================================================
-
-    describe('getBlobsDir', () => {
-        it('should return correct path', () => {
-            expect(ImageBlobStore.getBlobsDir('/data')).toBe(path.join('/data', 'blobs'));
         });
     });
 });

@@ -11,7 +11,7 @@ import { createCache, type CacheHandle } from '../cache';
 
 /** The slice of {@link Ic3ChatClient} the runtime uses; tests inject a fake. */
 export type TeamsChatClient = Pick<Ic3ChatClient,
-    'account' | 'listChats' | 'readMessages' | 'send' | 'edit' | 'delete' | 'react' | 'typing'
+    'account' | 'listChats' | 'readMessages' | 'send' | 'edit' | 'delete' | 'react' | 'typing' | 'downloadImage'
     | 'markRead' | 'watch' | 'unwatch' | 'isWatching' | 'setNotifyPolicy' | 'setChatMuted' | 'chatViewed' | 'dispose'
     | 'attachStore' | 'syncStore' | 'backfill'>;
 
@@ -33,7 +33,7 @@ export interface TeamsChatsSettings {
 }
 
 export interface TeamsChatsRuntimeOptions {
-    teams: Pick<TeamsMessagingManager, 'getIc3Region' | 'onIc3RegionChange'>;
+    teams: Pick<TeamsMessagingManager, 'getIc3Region' | 'onIc3RegionChange'> & Partial<Pick<TeamsMessagingManager, 'adoptIc3Region'>>;
     dataDir: string;
     createClient?: (options: Ic3DirectMessageOptions) => TeamsChatClient;
     /** First retry delay after a live watch stops on its own; doubles up to a minute. */
@@ -47,6 +47,12 @@ export interface TeamsChatsRuntimeOptions {
 }
 
 const MAX_RETRY_MS = 60_000;
+/** Regions tried, in order, when none is set. */
+const REGIONS = ['amer', 'emea', 'apac'] as const;
+/** A failed region search runs again on a status read after this long. */
+const DETECT_RETRY_MS = 60_000;
+/** Each region gets this long to list chats. */
+const DETECT_TIMEOUT_MS = 20_000;
 /** A sync asked for by a read runs at most this often; live changes and reconciles don't wait. */
 const READ_SYNC_INTERVAL_MS = 60_000;
 /** While someone watches, the store also syncs this often. */
@@ -78,6 +84,8 @@ export class TeamsChatsRuntime {
     private syncing?: Promise<void>;
     private syncAgain = false;
     private lastSyncAt = 0;
+    private detecting?: Promise<void>;
+    private detectedAt = 0;
 
     constructor(private readonly options: TeamsChatsRuntimeOptions) {
         this.retryDelay = options.retryDelayMs ?? 5_000;
@@ -93,7 +101,11 @@ export class TeamsChatsRuntime {
 
     /** Signs in when needed, so `status` reports the account or the failure. */
     async refreshStatus(signal?: AbortSignal): Promise<void> {
-        if (!this.client) {return;}
+        if (!this.client) {
+            if (this.enabled && !this.detecting && Date.now() - this.detectedAt >= DETECT_RETRY_MS) {this.detectRegion();}
+            await this.detecting;
+            return;
+        }
         await this.call(async client => {
             const account = await client.account(signal);
             this.account = { userId: account.userId, displayName: account.displayName };
@@ -294,7 +306,44 @@ export class TeamsChatsRuntime {
             this.lastError = 'Set the Teams IC3 region in Admin > Teams to see your chats.';
         }
         this.setState(region ? 'ready' : 'not-configured', true);
+        if (this.enabled && !region) {this.detectRegion();}
         if (this.client && this.subscribers.size > 0) {this.startWatch();}
+    }
+
+    /**
+     * With no region set, finds the user's: the first region whose chat list
+     * loads with the existing Teams sign-in is saved, so nothing needs
+     * filling in. Stops at a missing sign-in; a status read tries again later.
+     */
+    private detectRegion(): void {
+        const adopt = this.options.teams.adoptIc3Region?.bind(this.options.teams);
+        if (!adopt || this.detecting || this.disposed) {return;}
+        const generation = this.generation;
+        this.detecting = (async () => {
+            this.lastError = 'Finding your Teams region…';
+            this.emit({ kind: 'status', state: this.state });
+            let signedOut = false;
+            for (const region of REGIONS) {
+                if (generation !== this.generation || this.disposed) {return;}
+                const client = (this.options.createClient ?? (options => new Ic3ChatClient(options)))({ region });
+                try {
+                    await client.listChats(undefined, AbortSignal.timeout(DETECT_TIMEOUT_MS));
+                    if (generation !== this.generation || this.disposed) {return;}
+                    getLogger().info(LogCategory.AI, `[Teams chats] found the Teams region: ${region}`);
+                    adopt(region);
+                    return;
+                } catch (error) {
+                    if (error instanceof TeamsOperationError && error.code === 'authentication') { signedOut = true; break; }
+                } finally {
+                    client.dispose();
+                }
+            }
+            if (generation !== this.generation || this.disposed) {return;}
+            this.lastError = signedOut
+                ? 'Sign in to Teams with the Azure CLI (az login) on the server, then reopen Messages.'
+                : 'Could not find your Teams region. Set the Teams IC3 region in Admin > Teams to see your chats.';
+            this.emit({ kind: 'status', state: this.state });
+        })().finally(() => { this.detecting = undefined; this.detectedAt = Date.now(); });
     }
 
     private startWatch(): void {

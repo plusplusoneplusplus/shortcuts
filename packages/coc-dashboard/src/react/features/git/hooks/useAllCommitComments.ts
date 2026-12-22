@@ -11,6 +11,7 @@ import type { UpdateDiffCommentRequest } from './useDiffComments';
 import { useReviewComments } from './useReviewComments';
 import { commentsApi } from '../../../api/comments';
 import { readQueueTask } from '../../../queue/queueRpc';
+import { tr } from '../../../../i18n';
 
 // ── Return type ──
 
@@ -44,11 +45,11 @@ async function pollTaskResult<T>(client: CocClient, taskId: string, timeoutMs = 
         const { task } = await readQueueTask(client, taskId);
         if (task.status === 'completed') return task.result as T;
         if (task.status === 'failed' || task.status === 'cancelled') {
-            throw new Error(task.error ? String(task.error) : `Task ${task.status}`);
+            throw new Error(task.error ? String(task.error) : tr('git.taskStatus', { status: task.status }));
         }
         delay = Math.min(delay * 1.5, 5000);
     }
-    throw new Error('Task timed out');
+    throw new Error(tr('git.taskTimedOut'));
 }
 
 export function useAllCommitComments(wsId: string, hash: string, routingTarget?: string | null): UseAllCommitCommentsReturn {

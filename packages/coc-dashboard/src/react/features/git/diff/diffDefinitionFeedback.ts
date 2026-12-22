@@ -6,13 +6,14 @@
  */
 import type { editor as monacoEditor } from 'monaco-editor';
 import { isMacPlatform } from '../../../utils/composerKeyboardShortcuts';
+import { tr } from '../../../../i18n';
 
 const CONTENT_TEXT_MOUSE_TARGET = 6;
 
 export type DiffNoDefinition = (word: string) => void;
 
 export function noDefinitionMessage(word: string): string {
-    return `No definition found for '${word}'`;
+    return tr('git.noDefinitionFoundForWord', { word });
 }
 
 export interface InstallNoDefinitionFeedbackOptions {

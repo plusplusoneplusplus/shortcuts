@@ -18,6 +18,7 @@ import { writeDiffSelectionDragStart, type DiffSelectionDragSource } from './dif
 import { parseFileBanners, buildBannerIndex, buildPreambleIndex, type FileBanner } from './fileBannerModel';
 import { useDockedFileBanner } from './useDockedFileBanner';
 import { observeOffsetUntilCleanup } from './observeOffsetUntilCleanup';
+import { tr } from '../../../../i18n';
 
 export interface UnifiedDiffViewerProps {
     diff: string;
@@ -553,7 +554,7 @@ export function HunkNavButtons({ onPrev, onNext }: { onPrev: () => void; onNext:
         <span className="inline-flex items-center gap-0.5 flex-shrink-0">
             <button
                 onClick={onPrev}
-                title="Previous change"
+                title={tr('git.previousChange')}
                 className="w-6 h-6 flex items-center justify-center rounded text-xs text-[#616161] dark:text-[#999] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
                 data-testid="prev-hunk-btn"
             >
@@ -561,7 +562,7 @@ export function HunkNavButtons({ onPrev, onNext }: { onPrev: () => void; onNext:
             </button>
             <button
                 onClick={onNext}
-                title="Next change"
+                title={tr('git.nextChange')}
                 className="w-6 h-6 flex items-center justify-center rounded text-xs text-[#616161] dark:text-[#999] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
                 data-testid="next-hunk-btn"
             >
@@ -1106,7 +1107,7 @@ export const UnifiedDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedDiff
                                             <button
                                                 className={`w-4 h-4 rounded-full text-[10px] flex items-center justify-center ${getBadgeClass(lc)} leading-none`}
                                                 onClick={e => { e.stopPropagation(); onCommentClick?.(lc[0], e); }}
-                                                title={`${lc.length} comment${lc.length > 1 ? 's' : ''}`}
+                                                title={tr('git.countComments', { count: lc.length })}
                                                 data-testid="comment-badge"
                                             >
                                                 {lc.length}
@@ -1167,7 +1168,7 @@ export const UnifiedDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedDiff
                                         <button
                                             className={`w-4 h-4 rounded-full text-[10px] flex items-center justify-center ${getBadgeClass(lc)} leading-none`}
                                             onClick={e => { e.stopPropagation(); onCommentClick?.(lc[0], e); }}
-                                            title={`${lc.length} comment${lc.length > 1 ? 's' : ''}`}
+                                            title={tr('git.countComments', { count: lc.length })}
                                             data-testid="comment-badge"
                                         >
                                             {lc.length}

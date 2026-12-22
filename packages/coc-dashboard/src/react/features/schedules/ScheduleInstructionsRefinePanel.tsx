@@ -10,6 +10,7 @@ import { useState, useRef } from 'react';
 import { Button, Spinner } from '../../ui';
 import { UnifiedDiffViewer } from '../git/diff/UnifiedDiffViewer';
 import { generateUnifiedDiff } from '../git/diff/unifiedDiffUtils';
+import { tr } from '../../../i18n';
 
 export interface ScheduleInstructionsRefinePanelProps {
     /** The current instructions being refined (the "before" side of the diff). */
@@ -62,7 +63,7 @@ export function ScheduleInstructionsRefinePanel({
             if (isAbort(err)) {
                 setPhase('input');
             } else {
-                setError((err as Error)?.message || 'Refinement failed. Please try again.');
+                setError((err as Error)?.message || tr('schedules.refinementFailedPleaseTryAgain'));
                 setPhase('input');
             }
         }
@@ -83,16 +84,16 @@ export function ScheduleInstructionsRefinePanel({
         try {
             await Promise.resolve(onApply(refined));
         } catch (err) {
-            setError((err as Error)?.message || 'Failed to apply changes');
+            setError((err as Error)?.message || tr('schedules.failedToApplyChanges'));
         } finally {
             setApplying(false);
         }
     }
 
     const panelTitle =
-        phase === 'preview' ? 'Review Changes' :
+        phase === 'preview' ? tr('schedules.reviewChanges') :
         phase === 'refining' ? 'Refining...' :
-        'Refine Instructions with AI';
+        tr('schedules.refineInstructionsWithAi');
 
     return (
         <div
@@ -106,7 +107,7 @@ export function ScheduleInstructionsRefinePanel({
                     <textarea
                         value={hint}
                         onChange={e => { setHint(e.target.value.slice(0, 500)); setError(null); }}
-                        placeholder="Optional: tell AI how to improve it (e.g. 'make it more specific')"
+                        placeholder={tr('schedules.optionalTellAiHowToImprove')}
                         rows={2}
                         className="w-full px-2 py-1.5 text-xs border border-[#d0d0d0] dark:border-[#555] bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc] rounded resize-y"
                         data-testid="schedule-refine-hint"
@@ -119,9 +120,9 @@ export function ScheduleInstructionsRefinePanel({
                     )}
 
                     <div className="flex justify-end gap-2">
-                        <Button variant="secondary" size="sm" onClick={handleCancel}>Cancel</Button>
+                        <Button variant="secondary" size="sm" onClick={handleCancel}>{tr('common.cancel')}</Button>
                         <Button size="sm" onClick={handleRefine} data-testid="schedule-refine-submit">
-                            Refine with AI ✨
+                            {tr('schedules.refineWithAi')}
                         </Button>
                     </div>
                 </div>
@@ -131,11 +132,11 @@ export function ScheduleInstructionsRefinePanel({
                 <div className="flex flex-col gap-2">
                     <div className="flex flex-col items-center gap-2 py-3">
                         <Spinner size="md" />
-                        <div className="text-xs text-[#1e1e1e] dark:text-[#cccccc]">Refining instructions...</div>
-                        <div className="text-[10px] text-[#848484]">⏱ This usually takes 10–30 seconds.</div>
+                        <div className="text-xs text-[#1e1e1e] dark:text-[#cccccc]">{tr('schedules.refiningInstructions')}</div>
+                        <div className="text-[10px] text-[#848484]">{tr('schedules.thisUsuallyTakes1030Seconds')}</div>
                     </div>
                     <div className="flex justify-end">
-                        <Button variant="secondary" size="sm" onClick={handleCancel}>Cancel</Button>
+                        <Button variant="secondary" size="sm" onClick={handleCancel}>{tr('common.cancel')}</Button>
                     </div>
                 </div>
             )}
@@ -151,10 +152,10 @@ export function ScheduleInstructionsRefinePanel({
                     )}
 
                     <div className="flex justify-end gap-2">
-                        <Button variant="secondary" size="sm" onClick={() => setPhase('input')}>← Back</Button>
-                        <Button variant="secondary" size="sm" onClick={handleRefine}>Re-refine 🔄</Button>
+                        <Button variant="secondary" size="sm" onClick={() => setPhase('input')}>{tr('schedules.back')}</Button>
+                        <Button variant="secondary" size="sm" onClick={handleRefine}>{tr('schedules.reRefine')}</Button>
                         <Button size="sm" loading={applying} onClick={handleApply} data-testid="schedule-refine-apply">
-                            Apply ✓
+                            {tr('schedules.apply')}
                         </Button>
                     </div>
                 </div>

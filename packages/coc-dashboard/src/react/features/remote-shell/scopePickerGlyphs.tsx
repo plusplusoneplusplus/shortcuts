@@ -9,6 +9,8 @@
  */
 
 /** Filled when pinned, outline when not — the row's pin toggle. */
+import { tr } from '../../../i18n';
+
 export function PinGlyph({ filled }: { filled: boolean }) {
     return (
         <svg width="13" height="13" viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -87,7 +89,7 @@ export function CloneCountBadge({ count, className = '' }: { count: number; clas
 export function UnseenBadge({ count, partial, testId = 'remote-unseen-badge' }: { count: number; partial?: boolean; testId?: string }) {
     return (
         <span className={unreadBadgeClass} data-testid={testId} data-partial={partial || undefined}
-            aria-label={`${count} needing attention${partial ? ', partial' : ''}`}>
+            aria-label={partial ? tr('layout.countNeedingAttentionPartial', { count }) : tr('layout.countNeedingAttention', { count })}>
             {formatUnreadCount(count)}{partial && count <= 99 ? '+' : ''}
         </span>
     );

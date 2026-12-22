@@ -16,6 +16,7 @@
 import { useQueueOptional } from '../../contexts/QueueContext';
 import { buildNudgeDraft, formatPersonSummary, type PersonGroup } from './taskBuckets';
 import { SectionHeading, TaskRow, type TaskRowActions } from './TaskRow';
+import { tr } from '../../../i18n';
 
 export interface WaitingOnSectionProps {
     groups: PersonGroup[];
@@ -49,7 +50,7 @@ export function WaitingOnSection({ groups, actions, expanded, onToggleExpanded, 
     return (
         <section data-testid="my-work-today-followups">
             <div className="mb-2">
-                <SectionHeading>Waiting on others</SectionHeading>
+                <SectionHeading>{tr('myWork.waitingOnOthers')}</SectionHeading>
             </div>
             {groups.map(group => {
                 const key = group.person || '__none__';
@@ -75,10 +76,10 @@ export function WaitingOnSection({ groups, actions, expanded, onToggleExpanded, 
                                 type="button"
                                 className="shrink-0 px-1.5 py-0.5 rounded text-xs text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30"
                                 onClick={() => nudge(group)}
-                                title={`Draft a follow-up to ${group.person || 'them'}`}
+                                title={tr('myWork.draftAFollowUpToPerson', { person: group.person || tr('myWork.them') })}
                                 data-testid={`my-work-today-nudge-${group.person || 'unassigned'}`}
                             >
-                                Nudge
+                                {tr('myWork.nudge')}
                             </button>
                         </div>
                         {isOpen && (

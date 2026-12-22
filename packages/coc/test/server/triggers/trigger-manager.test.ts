@@ -8,9 +8,9 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
+import { BASE_MOVED_RECHECK_MS, NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import { TriggerStore } from '../../../src/server/triggers/trigger-store';
-import { BASE_MOVED_RECHECK_MS, TriggerManager } from '../../../src/server/triggers/trigger-manager';
+import { TriggerManager } from '../../../src/server/triggers/trigger-manager';
 import type {
     EvaluationOutcome,
     EventEvaluator,

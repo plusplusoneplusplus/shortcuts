@@ -1,6 +1,7 @@
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { describeCron, CRON_EXAMPLES } from '../../utils/cron';
 import { describeClockNote, describeScheduleClock } from './scheduleClock';
+import { tr } from '../../../i18n';
 
 export interface ScheduleTriggerPanelProps {
     mode: 'interval' | 'cron';
@@ -16,8 +17,8 @@ export interface ScheduleTriggerPanelProps {
 }
 
 const SCHEDULE_MODE_OPTIONS = [
-    { value: 'interval' as const, label: 'Interval', testId: 'schedule-trigger-mode-interval' },
-    { value: 'cron' as const, label: 'Cron', testId: 'schedule-trigger-mode-cron' },
+    { value: 'interval' as const, label: tr('schedules.interval'), testId: 'schedule-trigger-mode-interval' },
+    { value: 'cron' as const, label: tr('schedules.cron'), testId: 'schedule-trigger-mode-cron' },
 ] as const;
 
 /**
@@ -49,7 +50,7 @@ export function ScheduleTriggerPanel({
 
             {mode === 'interval' ? (
                 <div className="flex items-center gap-1.5 text-xs">
-                    <span className="text-[#616161] dark:text-[#999]">Run every</span>
+                    <span className="text-[#616161] dark:text-[#999]">{tr('schedules.runEvery')}</span>
                     <input
                         type="number"
                         min="1"
@@ -62,9 +63,9 @@ export function ScheduleTriggerPanel({
                         value={intervalUnit}
                         onChange={e => onIntervalUnitChange(e.target.value)}
                     >
-                        <option value="minutes">minutes</option>
-                        <option value="hours">hours</option>
-                        <option value="days">days</option>
+                        <option value="minutes">{tr('schedules.minutes')}</option>
+                        <option value="hours">{tr('schedules.hours')}</option>
+                        <option value="days">{tr('schedules.days')}</option>
                     </select>
                 </div>
             ) : (
@@ -77,7 +78,7 @@ export function ScheduleTriggerPanel({
                     />
                     {/* Simplified field legend — single faded hint line instead of five badge chips */}
                     <span className="text-[9px] text-[#848484] font-mono" data-testid="cron-field-legend">
-                        min · hr · dom · mon · dow
+                        {tr('schedules.minHrDomMonDow')}
                     </span>
                     <span className="text-[10px] text-[#616161] dark:text-[#999]" data-testid="cron-clock-note">{describeClockNote({ serverZone })}</span>
                     {cronDescription && (

@@ -30,6 +30,7 @@ import { usePopOutReviewLifecycle } from './popoutGitReview/usePopOutReviewLifec
 import { CommitReviewContent } from './popoutGitReview/CommitReviewContent';
 import { PrReviewContent } from './popoutGitReview/PrReviewContent';
 import { BranchRangeReviewContent } from './popoutGitReview/BranchRangeReviewContent';
+import { tr } from '../../i18n';
 
 export { parsePopOutGitReviewRoute };
 export type { PopOutGitReviewParams };
@@ -65,7 +66,7 @@ function PopOutGitReviewContent({ params }: { params: PopOutGitReviewParams }) {
                                 type="button"
                                 onClick={() => setTitleExpanded(prev => !prev)}
                                 className="ml-2 shrink-0 text-[#848484] hover:text-[#1e1e1e] dark:text-[#666] dark:hover:text-[#ccc] transition-colors"
-                                aria-label={titleExpanded ? 'Collapse PR title' : 'Expand PR title'}
+                                aria-label={titleExpanded ? tr('layout.collapsePrTitle') : tr('layout.expandPrTitle')}
                                 data-testid="popout-pr-title-toggle"
                             >
                                 <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
@@ -116,7 +117,7 @@ export function PopOutGitReviewShell() {
     if (!params) {
         return (
             <div className="flex items-center justify-center h-screen text-sm text-[#848484]">
-                Invalid pop-out URL.
+                {tr('layout.invalidPopOutUrl')}
             </div>
         );
     }

@@ -5,6 +5,7 @@ import { ChatHeaderOverflowMenu, type OverflowMenuItem } from '../../chat/ChatHe
 import { ChatMetadataButton, type ChatHeaderMetadata } from '../../chat/conversation/ChatMetadataButton';
 import type { ChatScope } from '../hooks/useNotesChat';
 import { BotManagementBadge } from '../../chat/BotManagementBadge';
+import { tr } from '../../../../i18n';
 
 /** Where the Notes Chat surface is currently presented. Drives which window actions are available. */
 export type NotesChatWindowMode = 'lens' | 'side-panel' | 'embedded';
@@ -97,7 +98,7 @@ export function NotesChatHeader({
         if (!onNewChat) return [];
         return [{
             key: 'new-chat',
-            label: 'New chat',
+            label: tr('notes.newChat'),
             icon: <span aria-hidden="true">🔄</span>,
             onClick: onNewChat,
         }];
@@ -106,9 +107,9 @@ export function NotesChatHeader({
     const pathRefTooltip = useMemo(() => {
         if (!chatNotePath) return '';
         if (isSwitched) {
-            return `Attached to ${deriveNoteTitle(chatNotePath, chatNoteTitle)} — Start New Chat to switch.`;
+            return tr('notes.attachedToChatNotePathStartNewChat', { chatNotePath: deriveNoteTitle(chatNotePath, chatNoteTitle) });
         }
-        return `Path reference: ${chatNotePath}`;
+        return tr('notes.pathReferenceChatNotePath', { chatNotePath });
     }, [chatNotePath, chatNoteTitle, isSwitched]);
 
     return (
@@ -147,10 +148,10 @@ export function NotesChatHeader({
                     <button
                         type="button"
                         onClick={onPin}
-                        aria-label="Pin to side panel"
+                        aria-label={tr('notes.pinToSidePanel')}
                         className="inline-flex h-6 w-6 items-center justify-center rounded text-[#5b4bdb] hover:bg-black/[0.06] dark:text-[#8577f5] dark:hover:bg-white/[0.08]"
                         data-testid="notes-chat-pin-btn"
-                        title="Pin to side panel"
+                        title={tr('notes.pinToSidePanel')}
                     >
                         <PinIcon />
                     </button>
@@ -159,10 +160,10 @@ export function NotesChatHeader({
                     <button
                         type="button"
                         onClick={onMinimize}
-                        aria-label="Minimize chat lens"
+                        aria-label={tr('notes.minimizeChatLens')}
                         className="inline-flex h-6 w-6 items-center justify-center rounded text-[#5b4bdb] hover:bg-black/[0.06] dark:text-[#8577f5] dark:hover:bg-white/[0.08]"
                         data-testid="notes-chat-minimize-btn"
-                        title="Minimize chat lens"
+                        title={tr('notes.minimizeChatLens')}
                     >
                         <MinimizeIcon />
                     </button>
@@ -173,9 +174,9 @@ export function NotesChatHeader({
                         onClick={onUnpin}
                         className="rounded px-1.5 py-0.5 text-[11px] font-medium text-[#5b4bdb] hover:bg-black/[0.06] dark:text-[#8577f5] dark:hover:bg-white/[0.08]"
                         data-testid="notes-chat-unpin-btn"
-                        title="Unpin from side panel"
+                        title={tr('notes.unpinFromSidePanel')}
                     >
-                        Unpin
+                        {tr('notes.unpin')}
                     </button>
                 )}
                 {chatNotePath && (
@@ -201,10 +202,10 @@ export function NotesChatHeader({
                 <button
                     type="button"
                     onClick={onClose}
-                    aria-label="Close Notes Chat"
+                    aria-label={tr('notes.closeNotesChat')}
                     className="rounded px-1 py-0.5 text-xs text-[#848484] hover:bg-black/[0.06] hover:text-[#1e1e1e] dark:hover:bg-white/[0.08] dark:hover:text-white"
                     data-testid="note-chat-close-btn"
-                    title="Close"
+                    title={tr('common.close')}
                 >
                     ✕
                 </button>
@@ -245,9 +246,9 @@ export function NotesChatScopeToggle({ scope, onScopeChange, sectionAvailable = 
                 onClick={() => onScopeChange('per-note')}
                 aria-pressed={scope === 'per-note'}
                 data-testid="chat-scope-per-note"
-                title="One chat per note"
+                title={tr('notes.oneChatPerNote')}
             >
-                This note
+                {tr('notes.thisNote')}
             </button>
             <button
                 type="button"
@@ -256,9 +257,9 @@ export function NotesChatScopeToggle({ scope, onScopeChange, sectionAvailable = 
                 disabled={!sectionAvailable}
                 aria-pressed={scope === 'per-section'}
                 data-testid="chat-scope-per-section"
-                title={sectionAvailable ? 'One chat for every note in this folder' : "This note isn't in a folder"}
+                title={sectionAvailable ? tr('notes.oneChatForEveryNoteIn') : tr('notes.thisNoteIsntInAFolder')}
             >
-                Section
+                {tr('notes.section')}
             </button>
             <button
                 type="button"
@@ -266,9 +267,9 @@ export function NotesChatScopeToggle({ scope, onScopeChange, sectionAvailable = 
                 onClick={() => onScopeChange('per-workspace')}
                 aria-pressed={scope === 'per-workspace'}
                 data-testid="chat-scope-per-workspace"
-                title="One chat for the whole workspace"
+                title={tr('notes.oneChatForTheWholeWorkspace')}
             >
-                Workspace
+                {tr('notes.workspace')}
             </button>
         </div>
     );

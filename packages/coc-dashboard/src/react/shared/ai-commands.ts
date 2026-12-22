@@ -4,6 +4,8 @@
  * Keep this in the dashboard client instead of importing from forge/ai,
  * because that barrel also exports Node-only SDK modules.
  */
+import { tr } from '../../i18n';
+
 export interface DashboardAICommand {
     id: string;
     label: string;
@@ -14,17 +16,17 @@ export interface DashboardAICommand {
 export const DASHBOARD_AI_COMMANDS: readonly DashboardAICommand[] = [
     {
         id: 'clarify',
-        label: 'Clarify',
+        label: tr('shared.clarify'),
         icon: '💡',
     },
     {
         id: 'go-deeper',
-        label: 'Go Deeper',
+        label: tr('shared.goDeeper'),
         icon: '🔍',
     },
     {
         id: 'custom',
-        label: 'Custom...',
+        label: tr('shared.custom2'),
         icon: '💬',
         isCustomInput: true,
     },

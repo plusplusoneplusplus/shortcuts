@@ -236,7 +236,8 @@ impl PeerChannel {
         let _ = self.commands.send(Command::SetPeers(peers));
     }
 
-    /// Server side of `Stream`: events queued for `peer` after `after_seq`.
+    /// Server side of `Stream`: events queued for `peer` after `after_seq`,
+    /// counted as sent (see [`Store::mark_sent`]).
     pub fn pending(
         &self,
         peer: &str,
@@ -244,13 +245,11 @@ impl PeerChannel {
         limit: u32,
     ) -> Result<Vec<PeerEvent>, String> {
         let from = &self.shared.options.identity;
-        Ok(self
-            .shared
-            .store
-            .pending(peer, after_seq, limit)?
-            .iter()
-            .map(|e| to_proto(e, from))
-            .collect())
+        let events = self.shared.store.pending(peer, after_seq, limit)?;
+        if let Some(last) = events.last() {
+            self.shared.store.mark_sent(peer, last.seq)?;
+        }
+        Ok(events.iter().map(|e| to_proto(e, from)).collect())
     }
 
     /// Server side of `Ack`.
@@ -288,6 +287,9 @@ impl PeerChannel {
         if let Some(thread) = self.thread.lock().take() {
             let _ = thread.join();
         }
+        // The links are stopped: let go of the database file now, not when
+        // JS collects the handle (Windows can't delete an open file).
+        self.shared.store.close();
     }
 }
 

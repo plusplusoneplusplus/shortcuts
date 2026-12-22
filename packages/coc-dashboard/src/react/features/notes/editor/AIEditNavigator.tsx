@@ -16,6 +16,7 @@
  */
 
 import type React from 'react';
+import { tr } from '../../../../i18n';
 
 export interface AIEditNavigatorProps {
     /** Number of pending AI edit regions currently decorated in the editor. */
@@ -42,13 +43,13 @@ export function AIEditNavigator({ editCount, onNext, onDismiss, onDiscard, narro
             className={`absolute ${anchor} z-10 flex items-center gap-1 bg-white dark:bg-[#252526] border border-[#c8e6c9] dark:border-[#2d4a2d] rounded-full shadow-md px-2.5 py-1 text-xs select-none`}
             data-testid="ai-edit-navigator"
             aria-live="polite"
-            aria-label={`${editCount} AI edit${editCount !== 1 ? 's' : ''} applied`}
+            aria-label={tr('notes.countAiEditsApplied', { count: editCount })}
         >
             <span className="text-green-600 dark:text-green-400 font-semibold">✦</span>
 
             {!narrow && (
                 <span className="text-[#333] dark:text-[#ccc] font-medium mx-0.5">
-                    {editCount} AI edit{editCount !== 1 ? 's' : ''}
+                    {tr('notes.countAiEdits', { count: editCount })}
                 </span>
             )}
 
@@ -59,8 +60,8 @@ export function AIEditNavigator({ editCount, onNext, onDismiss, onDiscard, narro
             <button
                 onClick={onNext}
                 className="text-[#5b4bdb] hover:text-[#4a3bcc] dark:text-[#4fc3f7] dark:hover:text-[#81d4fa] font-bold leading-none px-1 py-0.5 rounded"
-                title="Jump to next AI edit"
-                aria-label="Jump to next AI edit"
+                title={tr('notes.jumpToNextAiEdit')}
+                aria-label={tr('notes.jumpToNextAiEdit')}
                 data-testid="ai-edit-navigator-next"
             >
                 ↓
@@ -78,22 +79,22 @@ export function AIEditNavigator({ editCount, onNext, onDismiss, onDiscard, narro
                 <button
                     onClick={onDiscard}
                     className="text-[#666] hover:text-[#222] dark:text-[#aaa] dark:hover:text-white leading-none px-1.5 py-0.5 rounded text-xs font-medium"
-                    title="Discard the AI edits and restore the previous text"
-                    aria-label="Discard AI edits and restore the previous text"
+                    title={tr('notes.discardTheAiEditsAndRestore')}
+                    aria-label={tr('notes.discardAiEditsAndRestoreThe')}
                     data-testid="ai-edit-navigator-discard"
                 >
-                    Discard
+                    {tr('notes.discard')}
                 </button>
             )}
 
             <button
                 onClick={onDismiss}
                 className="text-[#666] hover:text-[#222] dark:text-[#aaa] dark:hover:text-white leading-none px-1.5 py-0.5 rounded text-xs font-medium"
-                title="Dismiss AI edit highlights"
-                aria-label="Dismiss AI edit highlights"
+                title={tr('notes.dismissAiEditHighlights')}
+                aria-label={tr('notes.dismissAiEditHighlights')}
                 data-testid="ai-edit-navigator-dismiss"
             >
-                Keep
+                {tr('notes.keep')}
             </button>
         </div>
     );

@@ -7,6 +7,7 @@
  */
 import type { ExplorerContentSearchOptions } from '@plusplusoneplusplus/coc-shared/coc';
 import { parseGlobList, type ContentSearchModes } from '../explorer/types';
+import { tr } from '../../../../i18n';
 
 /** Everything the user can set before pressing Enter. */
 export interface ContentSearchControls {
@@ -59,6 +60,6 @@ export function validateQuery(controls: ContentSearchControls): string | null {
         new RegExp(controls.query);
         return null;
     } catch (error) {
-        return error instanceof Error ? error.message : 'Invalid regular expression';
+        return error instanceof Error ? error.message : tr('repoDetail.invalidRegularExpression');
     }
 }

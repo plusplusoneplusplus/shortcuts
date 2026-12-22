@@ -14,6 +14,7 @@ import { clone } from '@bufbuild/protobuf';
 import { WorkItemSchema, WorkItemStatus, type WorkItem } from '@plusplusoneplusplus/coc-api';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { archiveDoneMyWorkItems, createMyWorkItem, isDone, listMyWorkItems, updateMyWorkItem } from './myWorkItems';
+import { tr } from '../../../i18n';
 
 type MyWorkTasks = { actionItems: WorkItem[]; followUps: WorkItem[] };
 type MyWorkPatch = { done?: boolean; title?: string; due?: string | null };
@@ -65,7 +66,7 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
             const result = await listMyWorkItems();
             if (mounted.current) setTasks(result);
         } catch (err) {
-            if (mounted.current) setError(getSpaCocClientErrorMessage(err, 'Failed to load tasks'));
+            if (mounted.current) setError(getSpaCocClientErrorMessage(err, tr('myWork.failedToLoadTasks')));
         } finally {
             if (mounted.current) setLoading(false);
         }
@@ -114,7 +115,7 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
         } catch (err) {
             // Roll the optimistic flip back and surface the failure inline.
             applyLocal(task.id, { status: task.status });
-            if (mounted.current) setError(getSpaCocClientErrorMessage(err, 'Failed to update task'));
+            if (mounted.current) setError(getSpaCocClientErrorMessage(err, tr('myWork.failedToUpdateTask')));
         }
     }, [applyLocal, load]);
 
@@ -153,11 +154,11 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
     const editText = useCallback(async (task: WorkItem, text: string): Promise<boolean> => {
         const next = text.trim();
         if (!next || next === task.title) return false; // nothing to write
-        return patchLine(task, { title: next }, { title: next }, { title: task.title }, 'Failed to update task');
+        return patchLine(task, { title: next }, { title: next }, { title: task.title }, tr('myWork.failedToUpdateTask'));
     }, [patchLine]);
 
     const snooze = useCallback(async (task: WorkItem, due: string | null): Promise<boolean> =>
-        patchLine(task, { due }, { due: due ?? '' }, { due: task.due }, 'Failed to snooze task'),
+        patchLine(task, { due }, { due: due ?? '' }, { due: task.due }, tr('myWork.failedToSnoozeTask')),
     [patchLine]);
 
     const addActionItem = useCallback(async (text: string): Promise<boolean> => {
@@ -169,7 +170,7 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
             await load();
             return true;
         } catch (err) {
-            if (mounted.current) setError(getSpaCocClientErrorMessage(err, 'Failed to add task'));
+            if (mounted.current) setError(getSpaCocClientErrorMessage(err, tr('myWork.failedToAddTask')));
             return false;
         } finally {
             if (mounted.current) setBusy(false);
@@ -191,7 +192,7 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
             await archiveDoneMyWorkItems();
             await load();
         } catch (err) {
-            if (mounted.current) setError(getSpaCocClientErrorMessage(err, 'Failed to archive completed items'));
+            if (mounted.current) setError(getSpaCocClientErrorMessage(err, tr('myWork.failedToArchiveCompletedItems')));
         } finally {
             if (mounted.current) setBusy(false);
         }

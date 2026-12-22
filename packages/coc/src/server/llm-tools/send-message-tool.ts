@@ -39,7 +39,9 @@ export interface CancelThreadArgs {
 }
 
 /** Engine results name the chat `processId`; these tools call it `thread`. */
-type ThreadResult = Exclude<SendToConversationResult, { processId: string }> | (Omit<Extract<SendToConversationResult, { processId: string }>, 'processId'> & { thread: string });
+type ThreadResult = Exclude<SendToConversationResult, { processId: string }> | (Omit<Extract<SendToConversationResult, { processId: string }>, 'processId'> & { thread: string })
+    /** Queued for the project's server (a thread hosted here for another server's project). */
+    | { thread: string; delivery: 'pending'; note: string };
 
 function toThreadResult(result: SendToConversationResult): ThreadResult {
     if (!('processId' in result) || typeof result.processId !== 'string') return result as ThreadResult;
@@ -83,6 +85,35 @@ export async function isOwnTaskCopy(store: ProcessStore, threadProcessId: string
     } catch {
         return false;
     }
+}
+
+async function isLocalChat(store: ProcessStore, processId: string): Promise<boolean> {
+    try {
+        return !!(await store.getProcess(processId) ?? (isQueueProcessId(processId) ? await store.getProcess(toTaskId(processId)) : undefined));
+    } catch {
+        return false;
+    }
+}
+
+/** A hosted sandbox thread's message, queued for its project's server. */
+async function sendToOrigin(
+    toOrigin: (target: string, content: string) => Promise<void>,
+    target: string,
+    args: { content?: string; attachments?: unknown },
+): Promise<ThreadResult> {
+    if (typeof args.content !== 'string' || !args.content.trim()) return { error: 'send_message requires non-empty content.', dispatchState: 'not-started' as const };
+    try {
+        await toOrigin(target, args.content);
+    } catch (error) {
+        return { error: `Not sent: ${error instanceof Error ? error.message : String(error)}`, dispatchState: 'not-started' as const };
+    }
+    const images = Array.isArray(args.attachments) && args.attachments.length > 0;
+    return {
+        thread: target,
+        delivery: 'pending',
+        note: 'Your project chat is on another server. The message is queued and is delivered when that server next connects (usually within seconds); its answer comes back here as a message.'
+            + (images ? ' Images are not sent between servers: describe them in the text if they matter.' : ''),
+    };
 }
 
 /** A project thread's `send_message`: the Claude app rule (threads ask the project chat; they never start threads). */
@@ -169,10 +200,16 @@ export function createSendMessageTools(options: SendToConversationToolOptions) {
                 if (thread === undefined) return { error: THREADS_DO_NOT_START_THREADS, dispatchState: 'not-started' as const };
                 // Only the thread schema's fields: a thread never sets up or redirects another chat's turn.
                 const message = { content: rest.content, ...(rest.attachments !== undefined ? { attachments: rest.attachments } : {}), deliveryMode: 'steer' as const };
-                if (thread !== PROJECT_CHAT_THREAD) return run({ ...message, processId: thread }, invocation);
+                const toOrigin = projectThread.toOrigin;
+                if (thread !== PROJECT_CHAT_THREAD) {
+                    // A sibling thread on another server: through the project's server.
+                    if (toOrigin && !(await isLocalChat(options.store, thread))) return sendToOrigin(toOrigin, thread, rest);
+                    return run({ ...message, processId: thread }, invocation);
+                }
                 if (await isOwnTaskCopy(options.store, options.parentProcessId, rest.content)) {
                     return { error: OWN_TASK_TO_PROJECT_CHAT, dispatchState: 'not-started' as const };
                 }
+                if (toOrigin) return sendToOrigin(toOrigin, PROJECT_CHAT_THREAD, rest);
                 const projectChat = projectThread.projectChat();
                 if (!projectChat) return { error: NO_PROJECT_CHAT_HERE, dispatchState: 'not-started' as const };
                 return run({ ...message, processId: projectChat }, invocation);

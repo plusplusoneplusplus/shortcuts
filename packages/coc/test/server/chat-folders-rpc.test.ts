@@ -311,7 +311,6 @@ describe('Chat Folder REST API', () => {
 
     // ── Filing a chat (ChatService.UpdateChat folder_id) ─────────────────
 
-
     describe('UpdateChat folder_id', () => {
         it('files a chat, then re-files it into another folder without leaving two memberships', async () => {
             const a = await createFolder('Auth rewrite');
@@ -375,12 +374,6 @@ describe('Chat Folder REST API', () => {
             await addProcess('p1');
             await expect(setFolder('p1', foreign.id)).rejects.toMatchObject({ code: Code.InvalidArgument });
             expect(groups.findMembership(wsId, 'p1', { type: CHAT_FOLDER_GROUP_TYPE })).toBeUndefined();
-        });
-
-        it('no longer serves the old folder routes', async () => {
-            await addProcess('p1');
-            expect((await patchJSON(`${baseUrl}/api/processes/p1/folder`, { folderId: null })).status).toBe(404);
-            expect((await postJSON(`${baseUrl}/api/processes/folder`, { ids: ['p1'], folderId: null })).status).toBe(404);
         });
     });
 

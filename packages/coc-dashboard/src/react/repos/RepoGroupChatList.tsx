@@ -36,6 +36,7 @@ import {
     partitionPinnedRows,
     type RepoGroupOwnerLabel,
 } from './repoGroupChatRowLabels';
+import { tr } from '../../i18n';
 
 export interface RepoGroupChatListProps {
     feed: Pick<RepoGroupChatFeedState, 'model' | 'status' | 'error' | 'loadingMore' | 'loadMore'>;
@@ -53,11 +54,11 @@ export interface RepoGroupChatListProps {
 type SectionKey = 'running' | 'queued' | 'pinned' | 'history' | 'search';
 
 const SECTION_LABELS: Record<SectionKey, string> = {
-    running: 'Running',
-    queued: 'Queued',
-    pinned: 'Pinned',
-    history: 'History',
-    search: 'Search results',
+    running: tr('repos.running'),
+    queued: tr('repos.queued'),
+    pinned: tr('repos.pinned'),
+    history: tr('repos.history'),
+    search: tr('repos.searchResults'),
 };
 
 function rowTime(row: RepoGroupChatRow): string {
@@ -147,7 +148,7 @@ function GroupChatRow({ row, owner, serverLabel, selected, onSelect, snippet, un
                     )}
                 >
                     {title}
-                    {unavailable && <span className="ml-1 text-amber-700 text-[10px]">unavailable</span>}
+                    {unavailable && <span className="ml-1 text-amber-700 text-[10px]">{tr('repos.unavailable')}</span>}
                     {snippet && <span className="ml-2 font-normal text-[#848484]" data-testid="repo-group-search-snippet">{snippet}</span>}
                 </span>
                 {groupSelectionId && task.parentProcessId && task.parentOwnerWorkspaceId
@@ -157,7 +158,7 @@ function GroupChatRow({ row, owner, serverLabel, selected, onSelect, snippet, un
                         href={task.parentOwnerWorkspaceId === task.groupWorkspaceId
                             ? repoHashBase(groupSelectionId) + '/chats/' + encodeURIComponent(task.parentProcessId)
                             : buildRepoGroupChatHash(groupSelectionId, task.parentOwnerWorkspaceId, task.parentProcessId)}>
-                        {task.parentOwnerWorkspaceId !== row.ownerWorkspaceId ? 'Delegated from' : 'Parent chat'}
+                        {task.parentOwnerWorkspaceId !== row.ownerWorkspaceId ? tr('repos.delegatedFrom') : tr('repos.parentChat')}
                     </a>}
             </span>
             <span className="chat-row-when text-[10.5px] font-mono tabular-nums whitespace-nowrap text-[#848484] dark:text-[#999]">
@@ -189,7 +190,7 @@ export function RepoGroupChatList({ feed, serverLabel, selectedKey, onSelect, fi
             setSelection(new Set(result.failed.map(failure => failure.key)));
             try { await refresh?.(); } catch (error) {
                 setActionResult({ ...result, failed: [...result.failed, {
-                    key: '', ownerWorkspaceId: '', error: error instanceof Error ? error.message : 'Could not refresh project chats.',
+                    key: '', ownerWorkspaceId: '', error: error instanceof Error ? error.message : tr('repos.couldNotRefreshProjectChats'),
                 }] });
             }
         } finally { setBusy(false); setPendingAction(null); }
@@ -248,7 +249,7 @@ export function RepoGroupChatList({ feed, serverLabel, selectedKey, onSelect, fi
                 className="flex items-center gap-1.5 px-3 py-1 text-[10px] text-[#848484] dark:text-[#a0a0a0] border-b border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80"
                 data-testid="repo-group-chat-list-header"
             >
-                <span className="truncate" title={`Project owned by ${serverLabel}`} data-testid="repo-group-chat-server">
+                <span className="truncate" title={tr('repos.projectOwnedByServerLabel', { serverLabel })} data-testid="repo-group-chat-server">
                     {serverLabel}
                 </span>
                 {model && (
@@ -256,13 +257,13 @@ export function RepoGroupChatList({ feed, serverLabel, selectedKey, onSelect, fi
                         {model.counts.total}{model.counts.partial || unavailable.length > 0 ? '+' : ''}
                     </span>
                 )}
-                {model?.counts.unread !== undefined && <span aria-label={`${model.counts.unread} unread chats${model.counts.partial ? ', partial' : ''}`}
-                    data-testid="repo-group-chat-unread">{model.counts.unread} unread{model.counts.partial ? '+' : ''}</span>}
+                {model?.counts.unread !== undefined && <span aria-label={model.counts.partial ? tr('repos.unreadUnreadChatsPartial', { unread: model.counts.unread }) : tr('repos.unreadUnreadChats', { unread: model.counts.unread })}
+                    data-testid="repo-group-chat-unread">{model.counts.partial ? tr('repos.unreadUnread', { unread: model.counts.unread }) : tr('repos.unreadUnread2', { unread: model.counts.unread })}</span>}
                 <button type="button" onClick={() => { setSelecting(!selecting); setSelection(new Set()); }}
-                    aria-pressed={selecting}>Select chats</button>
+                    aria-pressed={selecting}>{tr('repos.selectChats')}</button>
             </div>
-            {selecting && <div className="flex flex-wrap gap-2 px-2 py-1 text-xs" aria-label="Selected chat actions">
-                <span>{selectedRows.length} selected</span>
+            {selecting && <div className="flex flex-wrap gap-2 px-2 py-1 text-xs" aria-label={tr('repos.selectedChatActions')}>
+                <span>{tr('repos.countSelected', { count: selectedRows.length })}</span>
                 {(['pin', 'unpin', 'archive', 'unarchive', 'delete', 'cancel'] as const).map(action =>
                     <button key={action} disabled={busy || !selectedRows.length || !selectedRows.some(row =>
                         groupChatActionAllowed(row, action, model?.sources ?? []))}
@@ -271,17 +272,17 @@ export function RepoGroupChatList({ feed, serverLabel, selectedKey, onSelect, fi
                     </button>)}
             </div>}
             {actionResult && <div role="status" className="px-2 text-xs">
-                {actionResult.succeeded.length} succeeded. {Object.entries(actionResult.succeededByOwner ?? {}).map(([owner, count]) =>
-                    `${owners.get(owner)?.full ?? owner}: ${count} succeeded. `)}
+                {tr('repos.countSucceeded', { count: actionResult.succeeded.length })}{' '}{Object.entries(actionResult.succeededByOwner ?? {}).map(([owner, count]) =>
+                    `${tr('repos.fullCountSucceeded', { full: owners.get(owner)?.full ?? owner, count })} `)}
                 {actionResult.failed.map(failure =>
                     `${owners.get(failure.ownerWorkspaceId)?.full ?? failure.ownerWorkspaceId}: ${failure.error}`).join('; ')}
             </div>}
             {hierarchy.error && <div role="status" className="px-2 text-xs">{hierarchy.error}</div>}
             {groupSelectionId && <details className="px-2 text-xs">
-                <summary>Owner queues</summary>
-                <div>Queue controls affect one owner only. Reorder in that repo.</div>
+                <summary>{tr('repos.ownerQueues')}</summary>
+                <div>{tr('repos.queueControlsAffectOneOwnerOnly')}</div>
                 {model?.sources.map(source => <div key={source.workspaceId} className="flex flex-wrap gap-2">
-                    <span>{source.role === 'group' ? 'Group' : source.name ?? source.workspaceId}</span>
+                    <span>{source.role === 'group' ? tr('repos.group') : source.name ?? source.workspaceId}</span>
                     {(['pause', 'resume', 'delay'] as const).map(action => <button key={action}
                         disabled={busy || !source.available || source.stale}
                         onClick={() => {
@@ -289,37 +290,37 @@ export function RepoGroupChatList({ feed, serverLabel, selectedKey, onSelect, fi
                             void applyRepoGroupQueueControl(source, action, model.serverKey, baseUrl, action === 'delay' ? 1 : 0)
                                 .then(() => refresh?.())
                                 .catch(error => setActionResult({ succeeded: [], failed: [{
-                                    key: '', ownerWorkspaceId: source.workspaceId, error: error instanceof Error ? error.message : 'Queue action failed.',
+                                    key: '', ownerWorkspaceId: source.workspaceId, error: error instanceof Error ? error.message : tr('repos.queueActionFailed'),
                                 }] }))
                                 .finally(() => setBusy(false));
-                        }}>{action === 'delay' ? 'Delay 1 minute' : action}</button>)}
+                        }}>{action === 'delay' ? tr('repos.delay1Minute') : action}</button>)}
                     <a href={repoHashBase(parseRemoteCloneKey(groupSelectionId)
                         ? buildRemoteCloneKey(parseRemoteCloneKey(groupSelectionId)!.serverId, source.workspaceId)
-                        : source.workspaceId) + '/chats'}>Open queue in repo</a>
+                        : source.workspaceId) + '/chats'}>{tr('repos.openQueueInRepo')}</a>
                 </div>)}
             </details>}
-            <Dialog open={!!pendingAction} title={`${pendingAction === 'delete' ? 'Delete' : 'Cancel'} ${selectedRows.length} chats?`}
+            <Dialog open={!!pendingAction} title={pendingAction === 'delete' ? tr('repos.deleteCountChats', { count: selectedRows.length }) : tr('repos.cancelCountChats', { count: selectedRows.length })}
                 onClose={() => { if (!busy) setPendingAction(null); }} disableClose={busy}
-                footer={<button disabled={busy} onClick={() => pendingAction && void perform(pendingAction)}>Confirm</button>}>
-                Requests go to each selected chat's owner. {pendingAction === 'delete' ? 'Deletion cannot be undone.' : 'Running work will stop.'}
+                footer={<button disabled={busy} onClick={() => pendingAction && void perform(pendingAction)}>{tr('repos.confirm')}</button>}>
+                {pendingAction === 'delete' ? tr('repos.requestsGoToEachSelectedChats') : tr('repos.requestsGoToEachSelectedChats2')}
             </Dialog>
             {unavailable.length > 0 && (
                 <div className="px-3 py-1 text-[10px] text-amber-700 dark:text-amber-400" role="status" data-testid="repo-group-chat-partial">
-                    Partial: {unavailable.map(source => owners.get(source.workspaceId)?.full ?? source.workspaceId).join(', ')} unavailable
+                    {tr('repos.partialValueUnavailable', { value: unavailable.map(source => owners.get(source.workspaceId)?.full ?? source.workspaceId).join(', ') })}
                 </div>
             )}
-            <div className="flex-1 min-h-0 overflow-y-auto" role="listbox" aria-label="Project chats">
+            <div className="flex-1 min-h-0 overflow-y-auto" role="listbox" aria-label={tr('repos.projectChats')}>
                 {status === 'loading' && !model && (
-                    <div className="p-4 text-sm text-[#848484]" data-testid="repo-group-chat-loading">Loading chats…</div>
+                    <div className="p-4 text-sm text-[#848484]" data-testid="repo-group-chat-loading">{tr('repos.loadingChats')}</div>
                 )}
                 {status === 'error' && !model && (
                     <div className="p-4 text-sm text-red-600 dark:text-red-400" role="alert" data-testid="repo-group-chat-error">
-                        Could not load project chats{error ? `: ${error}` : ''}
+                        {tr('repos.couldNotLoadProjectChatsValue', { value: error ? `: ${error}` : '' })}
                     </div>
                 )}
                 {model && sections.length === 0 && (
                     <div className="p-4 text-sm text-[#848484]" data-testid="repo-group-chat-empty">
-                        {unavailable.length > 0 ? 'No chats from the available repos.' : 'No chats yet.'}
+                        {unavailable.length > 0 ? tr('repos.noChatsFromTheAvailableRepos') : tr('repos.noChatsYet')}
                     </div>
                 )}
                 {sections.map(section => {
@@ -371,7 +372,7 @@ export function RepoGroupChatList({ feed, serverLabel, selectedKey, onSelect, fi
                                         void hierarchy.togglePin(ownerId, pinType, container.groupId!, !container.groupPinnedAt)
                                             .catch(error => setActionResult({ succeeded: [], failed: [{
                                                 key: container.key, ownerWorkspaceId: ownerId,
-                                                error: error instanceof Error ? error.message : 'Project pin failed.',
+                                                error: error instanceof Error ? error.message : tr('repos.projectPinFailed'),
                                             }] })).finally(() => setBusy(false));
                                     } : undefined}
                                     onOpenOwner={runRoute ? () => {
@@ -404,7 +405,7 @@ export function RepoGroupChatList({ feed, serverLabel, selectedKey, onSelect, fi
                             className="w-full text-xs text-[#848484] dark:text-[#858585] hover:text-[#3c3c3c] dark:hover:text-[#cccccc] disabled:opacity-50 disabled:cursor-not-allowed py-1"
                             data-testid="repo-group-chat-load-more"
                         >
-                            {loadingMore ? 'Loading…' : 'Load more'}
+                            {loadingMore ? tr('common.loading') : tr('repos.loadMore')}
                         </button>
                     </div>
                 )}

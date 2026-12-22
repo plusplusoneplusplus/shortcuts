@@ -22,14 +22,15 @@ import { cn } from '../../ui/cn';
 import { HoverTip, useHoverTip } from '../../ui/HoverTip';
 import { CHAT_STYLES, CHAT_STYLE_LABELS, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { tr } from '../../../i18n';
 
 /** One-line behavior description shown on each dropdown row. */
 export const CHAT_STYLE_DESCRIPTIONS: Record<ChatStyle, string> = {
-    default: 'No style instruction is added to your message.',
-    human: 'Natural, conversational, like a helpful coworker.',
-    direct: 'Answer first, fewest words that keep the important facts.',
-    terse: 'Fewest words that fully answer, usually 1–3 short sentences.',
-    structured: 'Easy to scan: key points, decisions, risks, next steps.',
+    default: tr('chat.noStyleInstructionIsAddedTo'),
+    human: tr('chat.naturalConversationalLikeAHelpfulCoworker'),
+    direct: tr('chat.answerFirstFewestWordsThatKeep'),
+    terse: tr('chat.fewestWordsThatFullyAnswerUsually'),
+    structured: tr('chat.easyToScanKeyPointsDecisions'),
 };
 
 /** In-app hash of the admin Chat tab, whose Chat Style card edits style prompts. */
@@ -94,14 +95,14 @@ export function ChatStyleSelector({
                 data-testid="chat-style-trigger-btn"
                 aria-haspopup="listbox"
                 aria-expanded={open}
-                aria-label={`Style: ${selectedLabel}`}
+                aria-label={tr('chat.styleSelectedLabel', { selectedLabel })}
                 aria-describedby={hover.describedBy}
             >
                 <span
                     className="font-mono text-[10.5px] font-medium text-[#848484] dark:text-[#999] truncate"
                     data-testid="chat-style-label"
                 >
-                    {!compact && <span className={mobileTapTarget ? 'hidden sm:inline' : undefined}>Style: </span>}{selectedLabel}
+                    {!compact && <span className={mobileTapTarget ? 'hidden sm:inline' : undefined}>{tr('chat.style')}{' '}</span>}{selectedLabel}
                 </span>
                 <svg
                     width="7" height="7"
@@ -122,7 +123,7 @@ export function ChatStyleSelector({
                         'bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c]',
                     )}
                     role="listbox"
-                    aria-label="Select response style"
+                    aria-label={tr('chat.selectResponseStyle')}
                     data-testid="chat-style-menu"
                 >
                     {CHAT_STYLES.map(style => {
@@ -172,7 +173,7 @@ export function ChatStyleSelector({
                             setOpen(false);
                             openConfiguration(CHAT_STYLE_SETTINGS_HASH);
                         }}
-                        title="Edit the prompt text behind each style."
+                        title={tr('chat.editThePromptTextBehindEach')}
                         className={cn(
                             'w-full flex items-center gap-1.5 px-2 py-1.5 text-left text-[12px] transition-colors cursor-pointer',
                             'text-[#5a5a5a] dark:text-[#999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e]',
@@ -189,13 +190,13 @@ export function ChatStyleSelector({
                                 strokeLinecap="round"
                             />
                         </svg>
-                        <span className="leading-tight">Configure styles…</span>
+                        <span className="leading-tight">{tr('chat.configureStyles')}</span>
                     </button>
                 </div>
             )}
             <HoverTip
                 hover={hover}
-                heading={`Style: ${selectedLabel}`}
+                heading={tr('chat.styleSelectedLabel', { selectedLabel })}
                 lines={[CHAT_STYLE_DESCRIPTIONS[selectedStyle] ?? CHAT_STYLE_DESCRIPTIONS.default]}
                 data-testid="chat-style-hover-tip"
             />

@@ -11,13 +11,15 @@ import { FEATURE_CARD_GROUPS, getFeatureCardSettings } from '@plusplusoneplusplu
 import type { AdminSettingDefinition, FeatureGroupSpec, FeatureSettingTab } from '@plusplusoneplusplus/coc-shared/coc';
 import { highlightSettingsTerms, useAdminSettingsSearch } from './adminSettingsSearch';
 import type { FeatureValues } from './useAdminFeatureSettings';
+import { settingGroupHeading, translateSetting } from './settingText';
 import { AdminWorkspaceSelect } from './AdminWorkspaceSelect';
 import { AdminSkillSelect } from './AdminSkillSelect';
+import { tr } from '../../i18n';
 
 const FEATURE_BADGES: Record<string, { className: string; label: string }> = {
-    restart: { className: 'ar-badge ar-badge-warning', label: 'Restart' },
-    experimental: { className: 'ar-badge ar-badge-accent', label: 'Experimental' },
-    preview: { className: 'ar-badge ar-badge-accent', label: 'Preview' },
+    restart: { className: 'ar-badge ar-badge-warning', label: tr('admin.restart') },
+    experimental: { className: 'ar-badge ar-badge-accent', label: tr('admin.experimental') },
+    preview: { className: 'ar-badge ar-badge-accent', label: tr('admin.preview') },
 };
 
 /**
@@ -39,7 +41,7 @@ export function resolveFeatureBadge(def: AdminSettingDefinition) {
  * option's label), or undefined when it has no compact form.
  */
 export function describeFeatureDefault(def: AdminSettingDefinition): string | undefined {
-    if (def.value.kind === 'boolean') return def.default === true ? 'on' : 'off';
+    if (def.value.kind === 'boolean') return def.default === true ? tr('admin.defaultOn') : tr('admin.defaultOff');
     const control = def.ui?.control;
     if (control?.type === 'select') {
         return control.options.find(option => option.value === (def.default ?? ''))?.label;
@@ -89,7 +91,7 @@ function FeatureSettingRow({ def, groupHeading, featureValues, setFeatureValues,
             keywords={`${ui.label} ${ui.hint} ${groupHeading} ${def.key}`}
         >
             {defaultLabel !== undefined && (featureValues[def.key] ?? '') !== (def.default ?? '') && (
-                <span className="ar-default-chip" title="Built-in default">default: {defaultLabel}</span>
+                <span className="ar-default-chip" title={tr('admin.builtInDefault')}>{tr('admin.defaultDefaultLabel', { defaultLabel })}</span>
             )}
             <SourceBadge source={sources[def.key]} isDefault={isDefaultValue(def.key)} />
             {ui.control?.type === 'select' ? (
@@ -119,7 +121,7 @@ function FeatureSettingRow({ def, groupHeading, featureValues, setFeatureValues,
                     />
                     {promptInvalid && (
                         <p id={errorId} className="ar-teams-error" role="alert">
-                            A nonblank decision prompt is required when outbound compliance check is enabled.
+                            {tr('admin.aNonblankDecisionPromptIsRequired')}
                         </p>
                     )}
                 </div>
@@ -211,15 +213,15 @@ export function TabFeatureSettingsCard({
     onCancel,
     sources,
     isDefaultValue,
-    title = 'Features',
-    description = 'Optional features for this area.',
+    title = tr('admin.features'),
+    description = tr('admin.optionalFeaturesForThisArea'),
     'data-testid': dataTestId = `settings-tab-features-${tab}`,
     placeholders,
 }: TabFeatureSettingsCardProps) {
     const groups = FEATURE_CARD_GROUPS
         .map(group => ({
             group,
-            defs: getFeatureCardSettings(group.id, tab).filter(def => {
+            defs: getFeatureCardSettings(group.id, tab).map(translateSetting).filter(def => {
                 const dependsOn = def.ui!.dependsOn;
                 return !(def.key === 'teamsIc3OwnCommands.workspaceId' || def.key === 'teamsReactionDelegation.workspaceId')
                     && (!dependsOn || featureValues[dependsOn] === true);
@@ -235,7 +237,7 @@ export function TabFeatureSettingsCard({
         <FeatureSettingRow
             key={def.key}
             def={def}
-            groupHeading={group.heading}
+            groupHeading={settingGroupHeading(group)}
             featureValues={featureValues}
             setFeatureValues={setFeatureValues}
             sources={sources}
@@ -256,7 +258,7 @@ export function TabFeatureSettingsCard({
         >
             {everyday.map(({ group, defs }) => (
                 <div className="ar-feature-group" key={group.id} id={`${tab}-group-${group.id}`} data-testid={`${tab}-group-${group.id}`}>
-                    {everyday.length > 1 && <div className="ar-feature-group-head">{group.heading}</div>}
+                    {everyday.length > 1 && <div className="ar-feature-group-head">{settingGroupHeading(group)}</div>}
                     {defs.map(def => renderRow(group, def))}
                 </div>
             ))}

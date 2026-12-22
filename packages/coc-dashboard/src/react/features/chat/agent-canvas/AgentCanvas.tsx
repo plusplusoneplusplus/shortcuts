@@ -11,6 +11,8 @@ import { AcIcons, roleIcon } from './icons';
 import { formatRunDuration } from './format';
 import './agent-canvas.css';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
+import { tr } from '../../../../i18n';
+import { Tr } from '../../../../i18n/Tr';
 
 export interface AgentCanvasProps {
     /** The orchestrator root whose subtree is the agent run tree. */
@@ -78,13 +80,13 @@ function CanvasNode({ entry, onSelect, now }: {
             <span className="cn-body">
                 <span className="cn-name">{node.name}</span>
                 <span className="cn-sub">
-                    <span className="cn-role">{isRoot ? 'orchestrator' : node.role}</span>
+                    <span className="cn-role">{isRoot ? tr('chat.orchestrator') : node.role}</span>
                     <span className="cn-dot">·</span>
                     <span className="cn-t">{nodeTimeText(node, now)}</span>
                 </span>
             </span>
             {kids.length > 0 && (
-                <span className="cn-spawn" title={`${kids.length} spawned`}>
+                <span className="cn-spawn" title={tr('chat.countSpawned', { count: kids.length })}>
                     <AcIcons.Spawn size={11} />{kids.length}
                 </span>
             )}
@@ -176,7 +178,7 @@ export function AgentCanvas({ root, onOpenAgentDetail }: AgentCanvasProps) {
                                 width: Math.max(NODEW, layout.worldW - COLW - PAD * 2),
                             }}
                         >
-                            <span className="turn-divider-label">turn <strong>{g.turn}</strong></span>
+                            <span className="turn-divider-label"><Tr k="chat.turnTurn" vars={{ turn: g.turn }} tags={{ b: <strong /> }} /></span>
                             {g.hasLine && <span className="turn-divider-rule" />}
                         </div>
                     )
@@ -215,13 +217,13 @@ export function AgentCanvas({ root, onOpenAgentDetail }: AgentCanvasProps) {
 
             {root.children.length === 0 && (
                 <div className="canvas-empty">
-                    <span className="ce-title">No sub-agent runs</span>
-                    <span>Agents this chat spawns will appear here as a tree.</span>
+                    <span className="ce-title">{tr('chat.noSubAgentRuns')}</span>
+                    <span>{tr('chat.agentsThisChatSpawnsWillAppear')}</span>
                 </div>
             )}
 
             <div className="canvas-toolbar" data-no-drag>
-                <button type="button" onClick={zoomOut} title="Zoom out"><AcIcons.Collapse size={14} /></button>
+                <button type="button" onClick={zoomOut} title={tr('chat.zoomOut')}><AcIcons.Collapse size={14} /></button>
                 <span ref={zoomRef} className="cz-wrap">
                     <button
                         type="button"
@@ -229,7 +231,7 @@ export function AgentCanvas({ root, onOpenAgentDetail }: AgentCanvasProps) {
                         aria-haspopup="menu"
                         aria-expanded={zoomMenuOpen}
                         onClick={() => setZoomMenuOpen((o) => !o)}
-                        title="Set zoom level"
+                        title={tr('chat.setZoomLevel')}
                         data-testid="agent-canvas-zoom-label"
                     >
                         {zoomLabel}
@@ -254,27 +256,27 @@ export function AgentCanvas({ root, onOpenAgentDetail }: AgentCanvasProps) {
                                 role="menuitem"
                                 onClick={() => { interactedRef.current = true; fitToView(); setZoomMenuOpen(false); }}
                             >
-                                Fit to screen
+                                {tr('chat.fitToScreen')}
                             </button>
                         </div>
                     )}
                 </span>
-                <button type="button" onClick={zoomIn} title="Zoom in"><AcIcons.Expand size={14} /></button>
+                <button type="button" onClick={zoomIn} title={tr('chat.zoomIn')}><AcIcons.Expand size={14} /></button>
                 <span className="cz-sep" />
                 <button
                     type="button"
                     onClick={() => { interactedRef.current = true; fitToView(); }}
-                    title="Fit to screen"
+                    title={tr('chat.fitToScreen')}
                 >
-                    <AcIcons.Replay size={14} />Fit
+                    <AcIcons.Replay size={14} />{tr('chat.fit')}
                 </button>
             </div>
 
             <div className="canvas-legend" data-no-drag>
-                <span className="cl-item"><span className="cl-dot" data-status="running" />running</span>
-                <span className="cl-item"><span className="cl-dot" data-status="done" />done</span>
-                <span className="cl-item"><span className="cl-dot" data-status="queued" />queued</span>
-                <span className="cl-hint">drag to pan · scroll to zoom</span>
+                <span className="cl-item"><span className="cl-dot" data-status="running" />{tr('chat.running')}</span>
+                <span className="cl-item"><span className="cl-dot" data-status="done" />{tr('chat.done')}</span>
+                <span className="cl-item"><span className="cl-dot" data-status="queued" />{tr('chat.queued')}</span>
+                <span className="cl-hint">{tr('chat.dragToPanScrollToZoom')}</span>
             </div>
         </div>
     );

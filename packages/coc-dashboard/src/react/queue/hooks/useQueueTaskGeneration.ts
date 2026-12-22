@@ -10,6 +10,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { ConnectError } from '@connectrpc/connect';
 import { ChatService, taskGenerationTask } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient } from '../../api/rpc';
+import { tr } from '../../../i18n';
 
 const QUEUE_PREFIX = 'queue_';
 
@@ -79,7 +80,7 @@ export function useQueueTaskGeneration(wsId: string): UseQueueTaskGenerationRetu
         } catch (err: unknown) {
             if (mountedRef.current) {
                 setStatus('error');
-                setError(err instanceof ConnectError ? err.rawMessage : err instanceof Error ? err.message || 'Network error' : 'Network error');
+                setError(err instanceof ConnectError ? err.rawMessage : err instanceof Error ? err.message || tr('tasks.networkError') : tr('tasks.networkError'));
             }
             return;
         }

@@ -23,6 +23,7 @@ import { getHostname } from '../../utils/config';
 import type { RepoData } from '../../repos/repoGrouping';
 import type { RepoSubTab } from '../../types/dashboard';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { tr } from '../../../i18n';
 
 export interface WorkspaceTabsClusterProps {
     repo: RepoData;
@@ -172,12 +173,12 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
         const close = () => setCtxMenu(null);
         return [
             {
-                label: 'Repo info',
+                label: tr('layout.repoInfo'),
                 icon: 'i',
                 onClick: () => { close(); setInfoRepo(menuRepo); },
             },
             {
-                label: 'Copy path',
+                label: tr('layout.copyPath'),
                 icon: 'Copy',
                 onClick: () => {
                     close();
@@ -186,7 +187,7 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
             },
             { label: '', separator: true, onClick: () => {} },
             {
-                label: 'Remove from CoC',
+                label: tr('layout.removeFromCoC'),
                 icon: 'X',
                 disabled: !!removeBlock,
                 title: removeBlock ?? undefined,
@@ -259,7 +260,7 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
             <div
                 ref={stripRef}
                 role="group"
-                aria-label={`${remoteLabel} clones`}
+                aria-label={tr('layout.remoteLabelClones', { remoteLabel })}
                 data-testid="clone-strip"
                 onScroll={() => setHoverPill(null)}
                 className="flex flex-1 items-center gap-1 min-w-0 overflow-x-auto overflow-y-hidden py-0.5 [scrollbar-width:thin]"
@@ -274,7 +275,7 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                     const label = getWorkspaceCloneLabel(c);
                     const cloneUnreadCount = unseenCounts[selectionId] ?? 0;
                     const prefetch = prefetchHandlersFor(c, isSel || isOffline);
-                    const activity = [running > 0 && `${running} running`, queued > 0 && `${queued} queued`, cloneUnreadCount > 0 && `${cloneUnreadCount} needing attention`]
+                    const activity = [running > 0 && tr('layout.runningRunning', { running }), queued > 0 && tr('layout.queuedQueued', { queued }), cloneUnreadCount > 0 && tr('layout.cloneUnreadCountNeedingAttention', { cloneUnreadCount })]
                         .filter(Boolean).join(', ');
                     return (
                         <button
@@ -332,12 +333,12 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                                     aria-hidden
                                     className="inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-[0.04em] px-1.5 py-px rounded bg-[#8c959f]/15 text-[#6e7781] dark:text-[#8c959f]"
                                 >
-                                    offline
+                                    {tr('layout.offline')}
                                 </span>
                             )}
                             {!isOffline && running > 0 && <span data-testid="clone-pill-running" aria-hidden className="text-[10px] font-mono font-semibold text-[#16a34a]">▶{running}</span>}
                             {!isOffline && queued > 0 && <span data-testid="clone-pill-queued" aria-hidden className="text-[10px] font-mono font-semibold text-[#c98410]">⏸{queued}</span>}
-                            {!isOffline && isRemote && st === 'running' && <span data-testid="clone-pill-running" aria-hidden className="text-[9px] font-bold uppercase px-1 py-px rounded bg-[#16a34a]/15 text-[#16a34a]">running</span>}
+                            {!isOffline && isRemote && st === 'running' && <span data-testid="clone-pill-running" aria-hidden className="text-[9px] font-bold uppercase px-1 py-px rounded bg-[#16a34a]/15 text-[#16a34a]">{tr('layout.running')}</span>}
                             {cloneUnreadCount > 0 && (
                                 <span className={`${unreadBadgeClass} flex-shrink-0`} data-testid="clone-pill-unseen-badge" aria-hidden>
                                     {formatUnreadCount(cloneUnreadCount)}
@@ -355,7 +356,7 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                     style={{ left: hoverPill.left }}
                     className="absolute z-50 top-full mt-1 pointer-events-none w-max max-w-[min(28rem,80vw)] whitespace-normal break-all rounded border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] px-2 py-1 text-xs text-[#1f2328] dark:text-[#cccccc] shadow-lg"
                 >
-                    <span className="block font-semibold">{getWorkspaceCloneLabel(hoverRepo)}{isRepoOffline(hoverRepo) ? ' · offline (server unreachable)' : ''}</span>
+                    <span className="block font-semibold">{getWorkspaceCloneLabel(hoverRepo)}{isRepoOffline(hoverRepo) ? ` ${tr('layout.offlineServerUnreachable')}` : ''}</span>
                     <span className="block font-mono text-[11px] text-[#656d76] dark:text-[#999]">{hoverRepo.workspace.rootPath || '-'}</span>
                 </span>
             )}
@@ -371,10 +372,10 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                     <button
                         data-testid="subbar-overflow-toggle"
                         data-active={overflowActive ? 'true' : 'false'}
-                        aria-label="More clone tabs"
+                        aria-label={tr('layout.moreCloneTabs')}
                         aria-expanded={ovOpen}
                         aria-haspopup="menu"
-                        title="More"
+                        title={tr('common.more')}
                         onClick={() => setOvOpen(o => !o)}
                         className={
                             'inline-flex items-center justify-center h-[26px] px-2 rounded-md text-[15px] leading-none transition-colors ' +
@@ -391,7 +392,7 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                             role="menu"
                             data-testid="subbar-overflow-menu"
                         >
-                            <div className="px-2 pt-1 pb-2 text-[10px] font-bold uppercase tracking-[0.07em] text-[#848484] dark:text-[#777]">More · this clone</div>
+                            <div className="px-2 pt-1 pb-2 text-[10px] font-bold uppercase tracking-[0.07em] text-[#848484] dark:text-[#777]">{tr('layout.moreThisClone')}</div>
                             {hiddenCloneTabs.map(t => {
                                 const isActive = activeTab === t.key;
                                 return (
@@ -429,55 +430,55 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                 <Dialog
                     open={true}
                     onClose={() => setInfoRepo(null)}
-                    title="Repo info"
+                    title={tr('layout.repoInfo')}
                     data-testid="clone-info-dialog"
                     footer={
                         <button
                             onClick={() => setInfoRepo(null)}
                             className="px-3 py-1.5 rounded-md text-[12px] font-semibold bg-[#f6f8fa] dark:bg-[#2a2a2a] border border-[#d0d7de] dark:border-[#3c3c3c] text-[#1f2328] dark:text-[#cccccc] hover:bg-[#eaeef2] dark:hover:bg-[#3c3c3c] transition-colors"
                         >
-                            Close
+                            {tr('common.close')}
                         </button>
                     }
                 >
                     <div className="flex flex-col gap-2 text-[13px]" data-testid="clone-info-content">
                         <div className="flex flex-col gap-0.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wide text-[#848484] dark:text-[#777]">Name</span>
+                            <span className="text-[10px] font-bold uppercase tracking-wide text-[#848484] dark:text-[#777]">{tr('common.name')}</span>
                             <span className="font-semibold">{infoRepo.workspace.name}</span>
                         </div>
                         <div className="flex flex-col gap-0.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wide text-[#848484] dark:text-[#777]">Path</span>
+                            <span className="text-[10px] font-bold uppercase tracking-wide text-[#848484] dark:text-[#777]">{tr('layout.path')}</span>
                             <span className="font-mono text-[12px] break-all" data-testid="clone-info-path">{infoRepo.workspace.rootPath ?? '-'}</span>
                         </div>
                         <div className="flex flex-col gap-0.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wide text-[#848484] dark:text-[#777]">Branch</span>
+                            <span className="text-[10px] font-bold uppercase tracking-wide text-[#848484] dark:text-[#777]">{tr('layout.branch')}</span>
                             <span className="font-mono text-[12px]" data-testid="clone-info-branch">{infoRepo.gitInfo?.branch || '-'}</span>
                         </div>
                         {(infoRepo.workspace.remoteUrl || infoRepo.gitInfo?.remoteUrl) && (
                             <div className="flex flex-col gap-0.5">
-                                <span className="text-[10px] font-bold uppercase tracking-wide text-[#848484] dark:text-[#777]">Remote URL</span>
+                                <span className="text-[10px] font-bold uppercase tracking-wide text-[#848484] dark:text-[#777]">{tr('layout.remoteUrl')}</span>
                                 <span className="font-mono text-[12px] break-all">{infoRepo.workspace.remoteUrl ?? infoRepo.gitInfo?.remoteUrl ?? '-'}</span>
                             </div>
                         )}
                         {(infoRepo.gitInfo?.ahead != null || infoRepo.gitInfo?.behind != null || infoRepo.gitInfo?.dirty != null) && (
                             <div className="flex flex-col gap-0.5">
-                                <span className="text-[10px] font-bold uppercase tracking-wide text-[#848484] dark:text-[#777]">Git status</span>
+                                <span className="text-[10px] font-bold uppercase tracking-wide text-[#848484] dark:text-[#777]">{tr('layout.gitStatus')}</span>
                                 <span className="font-mono text-[12px]">
-                                    {infoRepo.gitInfo?.dirty ? 'dirty · ' : 'clean · '}
+                                    {infoRepo.gitInfo?.dirty ? `${tr('layout.dirty')} ` : `${tr('layout.clean')} `}
                                     {infoRepo.gitInfo?.ahead != null && <>↑{infoRepo.gitInfo.ahead} </>}
                                     {infoRepo.gitInfo?.behind != null && <>↓{infoRepo.gitInfo.behind}</>}
                                 </span>
                             </div>
                         )}
                         <div className="flex flex-col gap-0.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wide text-[#848484] dark:text-[#777]">Workspace ID</span>
+                            <span className="text-[10px] font-bold uppercase tracking-wide text-[#848484] dark:text-[#777]">{tr('layout.workspaceId')}</span>
                             <span className="font-mono text-[12px] text-[#848484] dark:text-[#777]">{infoRepo.workspace.id}</span>
                         </div>
                         <div className="flex items-center gap-2 pt-1">
                             {isRemoteRepo(infoRepo) ? (
-                                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-[#8250df]/12 text-[#8250df] dark:bg-[#a371f7]/15 dark:text-[#a371f7]">Remote</span>
+                                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-[#8250df]/12 text-[#8250df] dark:bg-[#a371f7]/15 dark:text-[#a371f7]">{tr('layout.remote')}</span>
                             ) : (
-                                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-[#eeecfc] dark:bg-[#8577f5]/20 text-[#5b4bdb] dark:text-[#79c0ff]">Local</span>
+                                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-[#eeecfc] dark:bg-[#8577f5]/20 text-[#5b4bdb] dark:text-[#79c0ff]">{tr('layout.local')}</span>
                             )}
                         </div>
                     </div>

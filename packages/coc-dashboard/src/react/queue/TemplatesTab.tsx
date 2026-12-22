@@ -4,6 +4,8 @@ import React from 'react';
 import type { SkillTemplate } from '../features/templates/hooks/useSkillTemplates';
 import type { PostAction } from '@plusplusoneplusplus/coc-shared/coc';
 import { TaskDefs } from '@plusplusoneplusplus/coc-shared/coc';
+import { tr } from '../../i18n';
+import { Tr } from '../../i18n/Tr';
 
 interface TemplatesTabProps {
     templates: SkillTemplate[];
@@ -36,7 +38,7 @@ export function TemplatesTab({
     if (!loaded) {
         return (
             <div className="flex items-center justify-center py-8 text-[#848484] text-sm">
-                <span className="animate-spin mr-2">⟳</span> Loading…
+                <span className="animate-spin mr-2">⟳</span>{' '}{tr('common.loading')}
             </div>
         );
     }
@@ -45,22 +47,22 @@ export function TemplatesTab({
         <div className="flex flex-col gap-2">
             {/* Header */}
             <div className="flex items-center justify-between">
-                <span className="text-xs text-[#848484]">Saved templates</span>
+                <span className="text-xs text-[#848484]">{tr('tasks.savedTemplates')}</span>
                 <button
                     type="button"
                     onClick={onSave}
                     disabled={!canSave}
                     className="text-xs px-2 py-1 rounded border border-[#5b4bdb] text-[#5b4bdb] hover:bg-[#f2f1fd] dark:hover:bg-[#2b2752] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                    title={canSave ? 'Save current model/mode/skills as a template' : 'Select a model or skill first'}
+                    title={canSave ? tr('tasks.saveCurrentModelModeSkillsAs') : tr('tasks.selectAModelOrSkillFirst')}
                     data-testid="save-template-btn"
                 >
-                    + Save current
+                    {tr('tasks.saveCurrent')}
                 </button>
             </div>
 
             {filteredTemplates.length === 0 ? (
                 <div className="flex items-center justify-center py-8 text-[#848484] text-sm text-center px-4" data-testid="templates-empty-state">
-                    <>No <strong className="mx-0.5">{currentMode}</strong> templates yet. Configure model/skills in Advanced, then click <strong className="mx-1">+ Save current</strong>.</>
+                    <><Tr k="tasks.noCurrentModeTemplatesYetConfigureModel" vars={{ currentMode }} tags={{ b: <strong className="mx-0.5" />, b2: <strong className="mx-1" /> }} /></>
                 </div>
             ) : (
                 <div className="flex flex-col gap-2 overflow-y-auto max-h-[360px]">
@@ -95,7 +97,7 @@ export function TemplatesTab({
                                 onClick={e => { e.stopPropagation(); onDelete(t.id); }}
                                 onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onDelete(t.id); } }}
                                 className={`absolute top-1 text-[#848484] hover:text-[#cc3333] opacity-0 group-hover:opacity-100 transition-opacity px-1 text-xs leading-none ${isSelected ? 'right-5' : 'right-1'}`}
-                                title="Delete template"
+                                title={tr('tasks.deleteTemplate')}
                                 data-testid={`template-delete-${t.id}`}
                             >
                                 ×
@@ -147,7 +149,7 @@ export function TemplatesTab({
                                         >
                                             <span>{action.type === 'skill' ? '⚡' : '🔧'}</span>
                                             <span>{action.type === 'skill' ? action.skillName : action.script}</span>
-                                            <span className="text-[#848484]">→ post</span>
+                                            <span className="text-[#848484]">{tr('tasks.post')}</span>
                                         </span>
                                     ))}
                                 </div>

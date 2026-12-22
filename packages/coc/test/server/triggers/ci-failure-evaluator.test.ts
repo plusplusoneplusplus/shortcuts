@@ -22,7 +22,7 @@ import type {
     ConditionMonitorEvent,
     Trigger,
 } from '../../../src/server/triggers/trigger-types';
-import { CI_FAILURE_SETTLE_MAX_WAIT_MS, MAX_CI_FIX_ATTEMPTS, MAX_CONFLICT_FIX_ATTEMPTS, MAX_INFRA_RERUNS_PER_HEAD } from '../../../src/server/triggers/trigger-types';
+import { CI_FAILURE_SETTLE_MAX_WAIT_MS, MAX_CI_FIX_ATTEMPTS, MAX_CONFLICT_FIX_ATTEMPTS, MAX_INFRA_RERUNS_PER_HEAD } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Helpers

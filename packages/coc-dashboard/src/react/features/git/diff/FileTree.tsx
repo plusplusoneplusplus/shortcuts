@@ -6,6 +6,7 @@ import { ContextMenu } from '../../../tasks/comments/ContextMenu';
 import type { ContextMenuItem } from '../../../tasks/comments/ContextMenu';
 import { copyToClipboard } from '../../../utils/format';
 import { writePointerContextDragData, type GitFileContextDragPayload } from '../../chat/sessionContextDrag';
+import { tr } from '../../../../i18n';
 
 // ----- Types -----
 
@@ -129,14 +130,14 @@ export const STATUS_COLORS: Record<string, string> = {
 };
 
 export const STATUS_LABELS: Record<string, string> = {
-    A: 'Added',
-    M: 'Modified',
-    D: 'Deleted',
-    R: 'Renamed',
-    C: 'Copied',
-    T: 'Type changed',
-    U: 'Conflict',
-    '?': 'Untracked',
+    A: tr('git.added'),
+    M: tr('git.modified'),
+    D: tr('git.deleted'),
+    R: tr('git.renamed'),
+    C: tr('common.copied'),
+    T: tr('git.typeChanged'),
+    U: tr('git.conflict'),
+    '?': tr('git.untracked'),
 };
 
 // ----- FilesViewToggle -----
@@ -151,14 +152,14 @@ export interface FilesViewToggleProps {
 
 export function FilesViewToggle({ mode, onChange, testIdPrefix = 'files-view-toggle' }: FilesViewToggleProps) {
     const BUTTONS: { value: FilesViewMode; label: string }[] = [
-        { value: 'flat', label: '☰ Flat' },
-        { value: 'tree', label: '🌲 Tree' },
+        { value: 'flat', label: tr('git.flat') },
+        { value: 'tree', label: tr('git.tree') },
     ];
     return (
         <div
             className="inline-flex rounded border border-[#d0d7de] dark:border-[#30363d] overflow-hidden text-xs"
             role="group"
-            aria-label="File list view mode"
+            aria-label={tr('git.fileListViewMode')}
             data-testid={testIdPrefix}
         >
             {BUTTONS.map(({ value, label }, i) => (
@@ -196,11 +197,11 @@ export function buildAbsolutePath(repoRoot: string, relativePath: string): strin
 function buildCopyPathMenuItems(filePath: string, repoRoot?: string): ContextMenuItem[] {
     return [
         {
-            label: 'Copy Relative Path',
+            label: tr('git.copyRelativePath'),
             onClick: () => { copyToClipboard(filePath); },
         },
         {
-            label: 'Copy Absolute Path',
+            label: tr('git.copyAbsolutePath'),
             disabled: !repoRoot,
             onClick: () => {
                 if (repoRoot) copyToClipboard(buildAbsolutePath(repoRoot, filePath));
@@ -247,7 +248,7 @@ function ReviewStateIndicator({
         return (
             <span
                 className="text-emerald-600 dark:text-emerald-400 text-[11px] flex-shrink-0"
-                title="Marked reviewed"
+                title={tr('git.markedReviewed')}
                 data-testid={testIdReviewed}
             >
                 ✓
@@ -258,7 +259,7 @@ function ReviewStateIndicator({
         return (
             <span
                 className="text-[#848484] text-[11px] flex-shrink-0"
-                title="Visited (not reviewed)"
+                title={tr('git.visitedNotReviewed')}
                 data-testid={testIdVisited}
             >
                 •
@@ -319,7 +320,7 @@ export function FlatFileList({
                             {count > 0 && (
                                 <span
                                     className="text-xs text-[#848484] mr-0.5 flex-shrink-0"
-                                    title={`${count} active comment${count > 1 ? 's' : ''}`}
+                                    title={tr('git.countActiveComments', { count })}
                                     data-testid={`${commentBadgeTestIdPrefix}-${file.path}`}
                                 >
                                     💬{count}
@@ -618,7 +619,7 @@ function FileEntry({
                 {count > 0 && (
                     <span
                         className="text-xs text-[#848484] flex-shrink-0"
-                        title={`${count} active comment${count > 1 ? 's' : ''}`}
+                        title={tr('git.countActiveComments', { count })}
                         data-testid={`${commentBadgeTestIdPrefix}-${node.path}`}
                     >
                         💬{count}

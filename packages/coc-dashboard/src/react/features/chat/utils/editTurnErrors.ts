@@ -1,5 +1,6 @@
 import { errorCodeOf } from '@plusplusoneplusplus/coc-api';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
+import { tr } from '../../../../i18n';
 
 /**
  * Pull the typed `code` out of an API error, when the error carries one.
@@ -36,7 +37,7 @@ function extractErrorCode(err: unknown): string | null {
  */
 export function getEditTurnRewindErrorMessage(err: unknown): string {
     if (extractErrorCode(err) === 'CONVERSATION_NOT_IDLE') {
-        return 'Could not edit — the conversation is busy. Wait for it to finish, then try again.';
+        return tr('chat.couldNotEditTheConversationIs');
     }
-    return getSpaCocClientErrorMessage(err, 'Failed to edit the message.');
+    return getSpaCocClientErrorMessage(err, tr('chat.failedToEditTheMessage'));
 }

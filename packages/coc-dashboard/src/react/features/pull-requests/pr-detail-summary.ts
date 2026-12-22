@@ -8,6 +8,7 @@ import type {
     QueueRiskBadge,
     Reviewer,
 } from './pr-utils';
+import { tr } from '../../../i18n';
 
 export type PrReviewFindingTag = 'good' | 'risk' | 'note';
 export type PrReviewRiskLevel = 'Low' | 'Medium' | 'High' | 'Unknown';
@@ -78,12 +79,12 @@ export function buildPrReviewSummary(params: {
     const findings: PrReviewFinding[] = [
         ...failingChecks.map(check => ({
             tag: 'risk' as const,
-            label: 'Risk',
+            label: tr('pullRequests.risk'),
             body: checkFindingText(check),
         })),
         ...unresolvedThreads.map(thread => ({
             tag: 'risk' as const,
-            label: 'Thread',
+            label: tr('pullRequests.thread'),
             body: threadFindingText(thread),
         })),
     ];
@@ -91,14 +92,14 @@ export function buildPrReviewSummary(params: {
     if (findings.length === 0) {
         findings.push({
             tag: 'good',
-            label: 'Good',
-            body: 'No failing checks or blocking threads.',
+            label: tr('pullRequests.good'),
+            body: tr('pullRequests.noFailingChecksOrBlockingThreads'),
         });
     }
 
     return {
         risk,
-        summary: getPullRequestReviewSummaryText(pr) || 'No PR description provided.',
+        summary: getPullRequestReviewSummaryText(pr) || tr('pullRequests.noPrDescriptionProvided'),
         findings,
         blockingThreadCount: unresolvedThreads.length,
         unresolvedCount: unresolvedThreads.length,
@@ -117,21 +118,21 @@ function riskLevelFromQueueRisk(risk: QueueRiskBadge): PrReviewRiskLevel {
 function checkFindingText(check: PullRequestCheck): string {
     const name = check.group ? `${check.group} / ${check.name}` : check.name;
     const description = check.description?.trim();
-    return description ? `${name}: ${description}` : `${name} failed.`;
+    return description ? `${name}: ${description}` : tr('pullRequests.nameFailed', { name });
 }
 
 function threadFindingText(thread: CommentThread): string {
     const location = threadLocation(thread);
     const excerpt = firstThreadComment(thread);
     return excerpt
-        ? `Unresolved blocking thread at ${location}: ${excerpt}`
-        : `Unresolved blocking thread at ${location}.`;
+        ? tr('pullRequests.unresolvedBlockingThreadAtLocationExcerpt', { location, excerpt })
+        : tr('pullRequests.unresolvedBlockingThreadAtLocation', { location });
 }
 
 function threadLocation(thread: CommentThread): string {
     const context = thread.threadContext;
     const filePath = context?.filePath?.trim();
-    if (!context || !filePath) return `thread ${thread.id}`;
+    if (!context || !filePath) return tr('pullRequests.threadId', { id: thread.id });
     const line = context.line ?? context.startLine;
     return line == null ? filePath : `${filePath}:${line}`;
 }

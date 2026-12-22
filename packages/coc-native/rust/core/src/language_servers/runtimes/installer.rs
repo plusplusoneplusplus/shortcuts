@@ -1,0 +1,262 @@
+//! One-click installs of toolchain servers into `<dataDir>/language-servers/<id>/`:
+//! each package manager's fixed argument vector, the folders discovery
+//! searches afterwards, and the texts an install reports. Running the
+//! process stays with the caller.
+
+use serde::Serialize;
+
+use super::find_executable::find_executable_on_path;
+use super::native::native_is_executable;
+use super::{truthy, Probe, RuntimeContext, RuntimeHost};
+
+/// Folder under the CoC data dir that holds installed servers.
+pub const MANAGED_SERVERS_DIR: &str = "language-servers";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Npm,
+    Go,
+    Dotnet,
+    Gem,
+}
+
+impl Kind {
+    fn tool(self) -> &'static str {
+        match self {
+            Kind::Npm => "npm",
+            Kind::Go => "go",
+            Kind::Dotnet => "dotnet",
+            Kind::Gem => "gem",
+        }
+    }
+}
+
+/// Definitions CoC can install, in the TypeScript table's order.
+const INSTALLERS: [(&str, Kind, &str); 6] = [
+    ("go", Kind::Go, "golang.org/x/tools/gopls@latest"),
+    ("csharp", Kind::Dotnet, "csharp-ls"),
+    ("ruby", Kind::Gem, "ruby-lsp"),
+    ("php", Kind::Npm, "intelephense"),
+    ("shell", Kind::Npm, "bash-language-server"),
+    ("yaml", Kind::Npm, "yaml-language-server"),
+];
+
+fn spec(definition_id: &str) -> Option<(Kind, &'static str)> {
+    INSTALLERS
+        .iter()
+        .find(|(id, _, _)| *id == definition_id)
+        .map(|(_, kind, target)| (*kind, *target))
+}
+
+/// The process that installs a server: `env_add` is layered over the
+/// caller's environment (`{ ...env, ...envAdd }`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallCommand {
+    pub command: String,
+    pub args: Vec<String>,
+    pub env_add: Vec<(String, String)>,
+}
+
+/// What installing a definition takes.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum InstallPlan {
+    Unsupported {
+        message: String,
+    },
+    MissingTool {
+        message: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    Run {
+        root: String,
+        bin_dir: String,
+        command: InstallCommand,
+    },
+}
+
+/// The folder a definition's managed install lives in.
+pub fn managed_server_root(ctx: &RuntimeContext, data_dir: &str, definition_id: &str) -> String {
+    ctx.host_path().join(&[data_dir, MANAGED_SERVERS_DIR, definition_id])
+}
+
+/// Folders holding a managed install's executables; empty when CoC cannot
+/// install the definition.
+pub fn managed_server_dirs(
+    ctx: &RuntimeContext,
+    data_dir: &str,
+    definition_id: &str,
+) -> Vec<String> {
+    let Some((kind, _)) = spec(definition_id) else {
+        return Vec::new();
+    };
+    let path_api = ctx.host_path();
+    let root = managed_server_root(ctx, data_dir, definition_id);
+    if kind == Kind::Npm {
+        vec![path_api.join(&[&root, "node_modules", ".bin"]), root]
+    } else {
+        vec![path_api.join(&[&root, "bin"])]
+    }
+}
+
+/// The npm package installed for a definition, when it is npm-distributed.
+pub fn managed_npm_package(definition_id: &str) -> Option<&'static str> {
+    spec(definition_id).filter(|(kind, _)| *kind == Kind::Npm).map(|(_, target)| target)
+}
+
+/// Ids CoC can install on this host right now.
+pub fn installable_definition_ids(
+    ctx: &RuntimeContext,
+    host: &dyn RuntimeHost,
+) -> Probe<Vec<String>> {
+    let mut ids = Vec::new();
+    for (id, _, _) in INSTALLERS {
+        if build_install_command(id, "/", ctx, host)?.is_some() {
+            ids.push(id.to_owned());
+        }
+    }
+    Ok(ids)
+}
+
+/// The process that installs `definition_id` into `root`, or `None` when
+/// there is no installer or its package manager is missing.
+pub fn build_install_command(
+    definition_id: &str,
+    root: &str,
+    ctx: &RuntimeContext,
+    host: &dyn RuntimeHost,
+) -> Probe<Option<InstallCommand>> {
+    let Some((kind, target)) = spec(definition_id) else {
+        return Ok(None);
+    };
+    let tool = match host.resolve_on_path(kind.tool()) {
+        Some(answer) => answer?,
+        None => find_executable_on_path(
+            kind.tool(),
+            ctx.env.path.as_deref(),
+            ctx.env.pathext.as_deref(),
+            ctx.win32(),
+            &ctx.cwd,
+            &mut |candidate| Ok(native_is_executable(candidate)),
+        )?,
+    };
+    let Some(tool) = truthy(tool) else {
+        return Ok(None);
+    };
+    let path_api = ctx.platform_path();
+    let bin = path_api.join(&[root, "bin"]);
+    let owned = |items: &[&str]| items.iter().map(|item| (*item).to_owned()).collect::<Vec<_>>();
+    let shim = ctx.win32() && is_cmd_shim(&tool);
+    Ok(match kind {
+        Kind::Npm => {
+            let args = owned(&[
+                "install",
+                "--prefix",
+                root,
+                "--no-save",
+                "--no-audit",
+                "--no-fund",
+                target,
+            ]);
+            if shim {
+                // npm.cmd cannot run without a shell; its own CLI script can.
+                let cli = path_api.join(&[
+                    &path_api.dirname(&tool),
+                    "node_modules",
+                    "npm",
+                    "bin",
+                    "npm-cli.js",
+                ]);
+                if !host.exists(&cli)? {
+                    return Ok(None);
+                }
+                Some(InstallCommand {
+                    command: ctx.node_path.clone(),
+                    args: std::iter::once(cli).chain(args).collect(),
+                    env_add: Vec::new(),
+                })
+            } else {
+                Some(InstallCommand { command: tool, args, env_add: Vec::new() })
+            }
+        }
+        Kind::Go => Some(InstallCommand {
+            command: tool,
+            args: owned(&["install", target]),
+            env_add: vec![("GOBIN".to_owned(), bin)],
+        }),
+        Kind::Dotnet => Some(InstallCommand {
+            command: tool,
+            args: owned(&["tool", "install", "--tool-path", &bin, target]),
+            env_add: Vec::new(),
+        }),
+        Kind::Gem if shim => None,
+        Kind::Gem => Some(InstallCommand {
+            command: tool,
+            args: owned(&[
+                "install",
+                "--install-dir",
+                root,
+                "--bindir",
+                &bin,
+                "--no-document",
+                target,
+            ]),
+            env_add: vec![("GEM_HOME".to_owned(), root.to_owned())],
+        }),
+    })
+}
+
+/// What `installLanguageServer` does before it runs anything.
+pub fn plan_install(
+    data_dir: &str,
+    definition_id: &str,
+    ctx: &RuntimeContext,
+    host: &dyn RuntimeHost,
+) -> Probe<InstallPlan> {
+    let Some((kind, _)) = spec(definition_id) else {
+        return Ok(InstallPlan::Unsupported {
+            message: "CoC cannot install this language server.".to_owned(),
+        });
+    };
+    let root = managed_server_root(ctx, data_dir, definition_id);
+    let Some(command) = build_install_command(definition_id, &root, ctx, host)? else {
+        return Ok(InstallPlan::MissingTool {
+            message: format!(
+                "Installing needs {}, which was not found on this machine.",
+                kind.tool()
+            ),
+        });
+    };
+    let bin_dir = ctx.host_path().join(&[&root, "bin"]);
+    Ok(InstallPlan::Run { root, bin_dir, command })
+}
+
+/// The message for an install that did not exit 0: the head, then the last
+/// five lines of its output. `code` is `None` when it timed out or was
+/// stopped.
+pub fn install_failure_message(code: Option<f64>, output: &str) -> String {
+    let trimmed = crate::transcripts::js_trim(output);
+    let lines: Vec<&str> =
+        trimmed.split('\n').map(|line| line.strip_suffix('\r').unwrap_or(line)).collect();
+    let tail = lines[lines.len().saturating_sub(5)..].join("\n");
+    let head = match code {
+        None => "Install timed out or was stopped".to_owned(),
+        Some(code) => {
+            let mut text = String::new();
+            crate::transcripts::json::write_js_number(&mut text, code);
+            format!("Install exited with code {text}")
+        }
+    };
+    if tail.is_empty() {
+        head
+    } else {
+        format!("{head}:\n{tail}")
+    }
+}
+
+/// `/\.(cmd|bat)$/i`.
+pub(crate) fn is_cmd_shim(file: &str) -> bool {
+    let lower = file.to_ascii_lowercase();
+    lower.ends_with(".cmd") || lower.ends_with(".bat")
+}

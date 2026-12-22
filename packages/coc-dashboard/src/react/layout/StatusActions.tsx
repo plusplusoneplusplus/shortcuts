@@ -30,6 +30,7 @@ import { agentProviderQuotaIndicator as AgentProviderQuotaIndicator } from '../s
 import { getBackendEndpointInfo } from '../utils/config';
 import type { WsStatus } from '../hooks/useWebSocket';
 import { useRailStatusSlot } from './railStatusSlot';
+import { tr } from '../../i18n';
 
 const themeEmoji: Record<string, string> = {
     auto: '🌗',
@@ -38,11 +39,11 @@ const themeEmoji: Record<string, string> = {
 };
 
 export const wsStatusConfig: Record<WsStatus, { color: string; label: string; pulse: boolean }> = {
-    open: { color: 'bg-[#16825d] dark:bg-[#89d185]', label: 'Connected', pulse: false },
-    connecting: { color: 'bg-[#cca700] dark:bg-[#cca700]', label: 'Connecting…', pulse: true },
-    reconnecting: { color: 'bg-[#cca700] dark:bg-[#cca700]', label: 'Reconnecting…', pulse: true },
-    closing: { color: 'bg-[#cca700] dark:bg-[#cca700]', label: 'Disconnecting…', pulse: true },
-    closed: { color: 'bg-[#f14c4c] dark:bg-[#f48771]', label: 'Disconnected', pulse: false },
+    open: { color: 'bg-[#16825d] dark:bg-[#89d185]', label: tr('common.connected'), pulse: false },
+    connecting: { color: 'bg-[#cca700] dark:bg-[#cca700]', label: tr('layout.connecting'), pulse: true },
+    reconnecting: { color: 'bg-[#cca700] dark:bg-[#cca700]', label: tr('layout.reconnecting'), pulse: true },
+    closing: { color: 'bg-[#cca700] dark:bg-[#cca700]', label: tr('layout.disconnecting'), pulse: true },
+    closed: { color: 'bg-[#f14c4c] dark:bg-[#f48771]', label: tr('layout.disconnected'), pulse: false },
 };
 
 /**
@@ -99,8 +100,8 @@ export function StatusActions({ variant = 'topbar', onAdminOpen }: StatusActions
                             `h-7 w-7 inline-flex items-center justify-center rounded touch-target text-base leading-none ` +
                             (inAdminShell ? 'bg-[#5b4bdb] text-white' : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]')
                         }
-                        aria-label="Admin"
-                        title="Admin"
+                        aria-label={tr('layout.admin')}
+                        title={tr('layout.admin')}
                         data-testid="sidebar-admin-toggle"
                         onClick={handleAdmin}
                     >
@@ -108,8 +109,8 @@ export function StatusActions({ variant = 'topbar', onAdminOpen }: StatusActions
                     </button>
                     <button
                         className="h-7 w-7 inline-flex items-center justify-center rounded hover:bg-black/[0.05] dark:hover:bg-white/[0.08] touch-target text-base leading-none"
-                        aria-label="Plugins"
-                        title="Plugins"
+                        aria-label={tr('layout.plugins')}
+                        title={tr('layout.plugins')}
                         data-testid="sidebar-plugins-toggle"
                         onClick={() => { location.hash = '#admin/plugins'; }}
                     >
@@ -124,8 +125,8 @@ export function StatusActions({ variant = 'topbar', onAdminOpen }: StatusActions
                                 `w-7 h-7 flex items-center justify-center rounded text-base leading-none ` +
                                 (inAdminShell ? 'bg-[#5b4bdb] text-white' : 'hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]')
                             }
-                            aria-label="Admin"
-                            title="Admin"
+                            aria-label={tr('layout.admin')}
+                            title={tr('layout.admin')}
                             data-testid="rail-admin-toggle"
                             onClick={handleAdmin}
                         >
@@ -135,8 +136,8 @@ export function StatusActions({ variant = 'topbar', onAdminOpen }: StatusActions
                     )}
                     <button
                         className="h-7 w-7 inline-flex items-center justify-center rounded hover:bg-black/[0.05] dark:hover:bg-white/[0.08] touch-target text-base leading-none"
-                        aria-label="Dev tools"
-                        title="Dev tools"
+                        aria-label={tr('layout.devTools2')}
+                        title={tr('layout.devTools2')}
                         data-testid="sidebar-dev-tools-toggle"
                         onClick={() => setDevToolsOpen(true)}
                     >
@@ -145,7 +146,7 @@ export function StatusActions({ variant = 'topbar', onAdminOpen }: StatusActions
                     <button
                         id="theme-toggle"
                         className="h-7 w-7 inline-flex items-center justify-center rounded hover:bg-black/[0.05] dark:hover:bg-white/[0.08] touch-target text-base leading-none"
-                        aria-label="Toggle theme"
+                        aria-label={tr('layout.toggleTheme')}
                         data-testid="sidebar-theme-toggle"
                         onClick={toggleTheme}
                     >
@@ -156,7 +157,7 @@ export function StatusActions({ variant = 'topbar', onAdminOpen }: StatusActions
                 <span
                     className="inline-flex items-center gap-1.5 h-6 px-2 rounded-full border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[11px] font-medium text-[#656d76] dark:text-[#999] min-w-0"
                     title={wsTooltip}
-                    aria-label={`Connection: ${wsConfig.label}`}
+                    aria-label={tr('layout.connectionLabel', { label: wsConfig.label })}
                     data-testid="sidebar-ws-status-indicator"
                     data-ws-status={wsStatus}
                 >
@@ -177,7 +178,7 @@ export function StatusActions({ variant = 'topbar', onAdminOpen }: StatusActions
             <span
                 className="hidden md:inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-xs font-medium text-[#656d76] dark:text-[#999]"
                 title={wsTooltip}
-                aria-label={`Connection: ${wsConfig.label}`}
+                aria-label={tr('layout.connectionLabel', { label: wsConfig.label })}
                 data-testid="ws-status-indicator"
                 data-ws-status={wsStatus}
             >
@@ -190,7 +191,7 @@ export function StatusActions({ variant = 'topbar', onAdminOpen }: StatusActions
             <span
                 className="md:hidden inline-flex items-center justify-center h-7 w-7"
                 title={wsTooltip}
-                aria-label={`Connection: ${wsConfig.label}`}
+                aria-label={tr('layout.connectionLabel', { label: wsConfig.label })}
                 data-testid="ws-status-indicator-mobile"
                 data-ws-status={wsStatus}
             >
@@ -207,8 +208,8 @@ export function StatusActions({ variant = 'topbar', onAdminOpen }: StatusActions
                     `h-7 w-7 inline-flex items-center justify-center rounded touch-target text-base leading-none ` +
                     (inAdminShell ? 'bg-[#5b4bdb] text-white' : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]')
                 }
-                aria-label="Admin"
-                title="Admin"
+                aria-label={tr('layout.admin')}
+                title={tr('layout.admin')}
                 onClick={handleAdmin}
             >
                 &#9881;
@@ -216,7 +217,7 @@ export function StatusActions({ variant = 'topbar', onAdminOpen }: StatusActions
             <button
                 id="theme-toggle"
                 className="h-7 w-7 inline-flex items-center justify-center rounded hover:bg-black/[0.05] dark:hover:bg-white/[0.08] touch-target text-base leading-none"
-                aria-label="Toggle theme"
+                aria-label={tr('layout.toggleTheme')}
                 onClick={toggleTheme}
             >
                 {themeEmoji[theme] || '🌗'}

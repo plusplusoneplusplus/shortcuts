@@ -14,6 +14,7 @@ import { getCanvas, recordErrorMessage } from '../canvas/canvasRecords';
 import { getSpaCocClient } from '../../api/cocClient';
 import { SHOW_EXCALIDRAW_DIAGRAMS } from '../../featureFlags';
 import { parseSceneContent, buildViewerInitialData, type ExcalidrawScene } from './diagram-scene';
+import { tr } from '../../../i18n';
 
 // Minimal subset of Excalidraw's imperative API that we actually consume. Avoids pulling the real (extremely heavy)
 // type into the module signature, which is also what the test-time stub of `@excalidraw/excalidraw` exposes.
@@ -105,7 +106,7 @@ function DiagramViewerContent({ params }: { params: DiagramViewerParams }) {
             })
             .catch((err) => {
                 if (cancelled) return;
-                setErrorMsg(err instanceof ConnectError && err.code === Code.NotFound ? 'Diagram not found' : recordErrorMessage(err, 'Failed to load diagram'));
+                setErrorMsg(err instanceof ConnectError && err.code === Code.NotFound ? tr('canvas.diagramNotFound') : recordErrorMessage(err, tr('canvas.failedToLoadDiagram')));
                 setState('error');
             });
 
@@ -130,7 +131,7 @@ function DiagramViewerContent({ params }: { params: DiagramViewerParams }) {
                     className="text-sm px-2 py-1 rounded hover:bg-[#e0e0e0] dark:hover:bg-[#3a3a3a] text-[#1e1e1e] dark:text-[#cccccc]"
                     data-testid="diagram-viewer-back"
                 >
-                    ← Back
+                    {tr('canvas.back')}
                 </button>
                 <span
                     className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] truncate"
@@ -145,20 +146,20 @@ function DiagramViewerContent({ params }: { params: DiagramViewerParams }) {
             <div className="flex-1 relative" data-testid="diagram-viewer-canvas">
                 {state === 'loading' && (
                     <div className="flex items-center justify-center h-full text-sm text-[#848484]">
-                        Loading diagram…
+                        {tr('canvas.loadingDiagram')}
                     </div>
                 )}
                 {state === 'error' && (
                     <div className="flex flex-col items-center justify-center h-full gap-3">
                         <span className="text-sm text-[#848484]">
-                            ⚠️ {errorMsg || 'Failed to load diagram'}
+                            ⚠️ {errorMsg || tr('canvas.failedToLoadDiagram')}
                         </span>
                         <button
                             type="button"
                             onClick={handleBack}
                             className="text-sm px-3 py-1 rounded bg-[#e0e0e0] dark:bg-[#3a3a3a] hover:bg-[#d0d0d0] dark:hover:bg-[#4a4a4a] text-[#1e1e1e] dark:text-[#cccccc]"
                         >
-                            ← Go Back
+                            {tr('canvas.goBack')}
                         </button>
                     </div>
                 )}
@@ -199,7 +200,7 @@ export function DiagramViewerShell() {
         return (
             <ThemeProvider>
                 <div className="flex items-center justify-center h-screen text-sm text-[#848484]">
-                    Page not found.
+                    {tr('canvas.pageNotFound')}
                 </div>
             </ThemeProvider>
         );
@@ -209,7 +210,7 @@ export function DiagramViewerShell() {
         return (
             <ThemeProvider>
                 <div className="flex items-center justify-center h-screen text-sm text-[#848484]">
-                    Invalid diagram URL.
+                    {tr('canvas.invalidDiagramUrl')}
                 </div>
             </ThemeProvider>
         );

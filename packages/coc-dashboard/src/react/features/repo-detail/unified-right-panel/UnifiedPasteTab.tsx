@@ -6,6 +6,7 @@ import { copyToClipboard } from '../../../utils/format';
 import { MarkdownView } from '../../../shared/MarkdownView';
 import { chatMarkdownToHtml } from '../../chat/conversation/markdownHtml';
 import { isMermaidPasteResource, readPasteSnapshot } from './unifiedPasteTabs';
+import { tr } from '../../../../i18n';
 
 export interface UnifiedPasteTabProps {
     scopeWorkspaceId: string;
@@ -30,7 +31,7 @@ export function UnifiedPasteTab({ scopeWorkspaceId, resourceId }: UnifiedPasteTa
     }, [content]);
 
     if (content === undefined) {
-        return <div className="p-4 text-sm">{isMermaid ? 'This diagram' : 'This pasted text'} is no longer available.</div>;
+        return <div className="p-4 text-sm">{isMermaid ? tr('repoDetail.thisDiagramIsNoLongerAvailable') : tr('repoDetail.thisPastedTextIsNoLonger')}</div>;
     }
     if (isMermaid) return <MermaidDiagramTab source={content} />;
 
@@ -48,9 +49,9 @@ export function UnifiedPasteTab({ scopeWorkspaceId, resourceId }: UnifiedPasteTa
             <div className="flex shrink-0 items-center gap-2 border-b border-[#e5e5e5] px-2 py-1 text-xs dark:border-[#333]">
                 <button type="button" onClick={() => void copy()}
                     className="rounded px-2 py-1 hover:bg-black/5 dark:hover:bg-white/10">
-                    Copy full content
+                    {tr('repoDetail.copyFullContent')}
                 </button>
-                <span role="status">{copyState === 'copied' ? 'Copied' : copyState === 'error' ? 'Could not copy' : ''}</span>
+                <span role="status">{copyState === 'copied' ? tr('common.copied') : copyState === 'error' ? tr('repoDetail.couldNotCopy') : ''}</span>
             </div>
             <div className="min-h-0 flex-1 overflow-auto p-4">
                 <RichEditorCore readOnly placeholder="" onEditorReady={hydrate} />
