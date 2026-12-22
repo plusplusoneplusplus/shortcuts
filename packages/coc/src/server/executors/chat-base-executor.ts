@@ -88,8 +88,8 @@ import { enabledSandboxPlugins } from '../sandboxes/sandbox-plugins';
 import { resolveChatEnvironmentVariables } from '../environments/chat-environment';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
 import { resolveRepoGroupChatContext, appendRepoGroupContext, persistRepoGroupContextOnUserTurn } from '../workspaces/repo-group-chat-context';
-import { resolveRemoteRepoRefsBlock, appendRemoteRepoRefs } from '../workspaces/remote-repo-refs';
-import type { RepoGroupChatContext } from '../workspaces/repo-group-chat-context';
+import { resolveRemoteRepoRefsBlock, appendRemoteRepoRefs } from '@plusplusoneplusplus/coc-native';
+import type { RepoGroupChatContext } from '@plusplusoneplusplus/coc-native';
 import { createToolCallLedger } from './tool-call-ledger';
 import type { SystemOneAddonDeps } from './prompt-builder';
 import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
@@ -644,7 +644,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     /**
      * Apply the prompt decorations both chat turn paths share: the
      * selected-skills directive, the repo-group member listing, and the
-     * remote repo references (`#repo@server`, see `remote-repo-refs.ts`).
+     * remote repo references (`#repo@server`, see coc-native `remote-repo-refs.ts`).
      *
      * The skills directive always rides the prompt (it names the skills the
      * user picked for *this* message). The repo-group listing is conditional,

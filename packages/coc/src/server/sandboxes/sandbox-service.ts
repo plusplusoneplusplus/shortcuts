@@ -48,7 +48,7 @@ import { getServerLogger } from '../logging/server-logger';
 import { sandboxExecutionPath } from './sandbox-execution-path';
 import { cleanupSandboxSimulators } from './sandbox-simulators';
 import { openAskUserBatchId, openAskUserCount } from '../llm-tools/ask-user-resume';
-import { saveSandboxProjectExtensions } from '../workspaces/project-extensions';
+import { saveSandboxProjectExtensions } from '@plusplusoneplusplus/coc-native';
 import { parseSandboxPluginSnapshot, saveSandboxPluginSnapshot } from './sandbox-plugins';
 
 export { SandboxError } from './sandbox-manager';

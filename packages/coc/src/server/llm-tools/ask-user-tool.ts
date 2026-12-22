@@ -19,8 +19,8 @@ import { randomUUID } from 'crypto';
 import type { SensitiveInputReceipt, SensitiveInputReceiptInput, SensitiveInputSink } from './ask-user-answer-validation';
 import { parseSensitiveInputReceipt, validateAskUserAnswers } from './ask-user-answer-validation';
 import { callNativeToolSync, nativeTool } from './native-tool';
-import type { ProjectAccessApproval } from '../workspaces/project-access';
-import { PROJECT_ACCESS_OPTIONS, projectAccessQuestion } from '../workspaces/project-access';
+import type { ProjectAccessApproval } from '@plusplusoneplusplus/coc-native';
+import { PROJECT_ACCESS_OPTIONS, projectAccessQuestion } from '@plusplusoneplusplus/coc-native';
 import type { AskUserCloseRequest, AskUserCloseResult } from './ask-user-close';
 export { parseSensitiveInputReceipt, type SensitiveInputReceipt, type SensitiveInputReceiptInput, type SensitiveInputSink };
 

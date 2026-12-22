@@ -14,7 +14,7 @@
  */
 
 import { callNativeToolSync } from './native-tool';
-import { PROJECT_ACCESS_OPTIONS, projectAccessOf, projectAccessQuestion, type ProjectAccessApproval } from '../workspaces/project-access';
+import { PROJECT_ACCESS_OPTIONS, projectAccessOf, projectAccessQuestion, type ProjectAccessApproval } from '@plusplusoneplusplus/coc-native';
 import { getProcessInfo, type ConversationTurn, type PendingAskUserAnswerEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
 
 /** Metadata key the notes are kept under. */
