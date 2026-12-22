@@ -26,7 +26,9 @@ mod diffs;
 mod keyed_locks;
 mod kusto;
 mod project;
+mod project_repos;
 mod projects;
+mod pull_requests;
 mod send;
 mod system_one;
 pub(crate) mod threads;
@@ -120,7 +122,6 @@ pub async fn run(tool: &str, args: &Js, ctx: &Js, host: &impl Host) -> ToolResul
         "send_to_conversation" => send::send_to_conversation(args, ctx, host).await,
         "cancel_thread" => send::cancel_thread(args, ctx, host).await,
         "chats.taskSpec" => Ok(send::task_spec(args)),
-        "workspaces.resolve" => send::resolve_workspace(args, ctx, host).await,
         "write_artifact" => artifacts::write(args, host).await,
         "read_artifact" => artifacts::read(args, host).await,
         "reply_artifact_comment" => artifacts::reply_comment(args, ctx, host).await,
@@ -144,6 +145,12 @@ pub async fn run(tool: &str, args: &Js, ctx: &Js, host: &impl Host) -> ToolResul
         "browserSites.replace" => browser_sites::replace(args),
         "browserSites.add" => browser_sites::add(args),
         "system_one" => system_one::system_one(args, ctx, host).await,
+        "create_pull_request" => pull_requests::create(args, ctx, host).await,
+        "pullRequests.watchNote" => Ok(Js::Str(pull_requests::watch_note(
+            &args.prop("scope"),
+            args.prop("autoMerge").truthy(),
+        ))),
+        "add_project_repo" => Ok(project_repos::add(args, ctx, host).await),
         "systemOne.resolve" => Ok(system_one::resolve(args, ctx, host).await),
         _ => ask_user::run(tool, args, ctx),
     }

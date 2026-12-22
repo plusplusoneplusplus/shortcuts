@@ -59,6 +59,34 @@ const STUBS = {
         export const getProcessInfo = async (store, id) => store.getProcess(id);
         export const toQueueProcessId = id => 'queue_' + id;
         export const isQueueProcessId = () => false, toTaskId = id => id;`,
+    '../git/create-pull-request-service': `
+        export const createPullRequest = undefined;
+        export class CreatePullRequestError extends Error {}
+        globalThis.pullRequestFailure = ({ message, provider, step, ...more }) =>
+            Object.assign(new CreatePullRequestError(message), more, provider && { refusal: { provider, step } });`,
+    '../processes/record-pull-request-binding': `
+        export const bareTaskIdForProcess = id => id.startsWith('queue_') ? id.slice(6) : id;
+        export const recordPullRequestBinding = async (store, ws, chat, id, keep) => h('pullRequests.bind', ws, undefined, id, keep);
+        export const recordPullRequestBindingForOrigin = (store, origin, chat, id, keep) => h('pullRequests.bind', 'sandbox-1', origin, id, keep);`,
+    '../sandboxes/sandbox-service': `
+        export const isSandboxWorkspaceId = id => id.startsWith('sandbox-');
+        export const readSandboxRecordByWorkspace = () => ({ workspaceId: 'sandbox-1', get repos() { return h('sandboxes.record').repos; } });`,
+    '../sandboxes/sandbox-pr-repo': `
+        import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-native';
+        export const selectSandboxPullRequestRepo = (record, name) => h('sandboxes.selectRepo', name);
+        export const sandboxRepoOriginId = (record, repo) => resolveCanonicalOriginId({ remoteUrl: repo.url, workspaceId: record.workspaceId });`,
+    '../sandboxes/sandbox-pr-record': `export const recordSandboxRepoPullRequest = (store, ws, repo, pr) => h('sandboxes.recordPullRequest', repo, pr);`,
+    '../triggers/pr-auto-repair': `
+        export const isProjectThreadWorkspace = id => /^(group|sandbox)-/.test(id);
+        export const autoArmPrRepair = async (deps, ws, chat, { originId, prId }) => {
+            const trigger = h('triggers.autoArm', originId, prId);
+            return { armed: !!trigger, trigger };
+        };`,
+    access: `
+        export const resolveProjectAccess = async (dir, store, project, request) => h('projects.resolveAccess', request);
+        export const isRegisteredAccess = async (store, approval) => h('projects.isRegistered', approval);
+        export const applyProjectAccess = async (membership, approval) => h('projects.applyAccess', approval);
+        export const projectAccessOf = ({ approval }) => approval?.kind === 'project-access' ? approval : undefined;`,
     '../comments/page-comments': `
         export const MAX_PAGE_COMMENT_LENGTH = 40;
         export const notifyPageCommentsChanged = () => {};
@@ -95,6 +123,12 @@ const STUBS = {
         export const NativeAddonLoadError = globalThis.NativeAddonLoadError ??= class extends Error {};
         export const execGitAsync = async args => h('git.exec', args);`,
     '../workspaces/repo-group-workspace': `
+        export const REPO_GROUP_DESCRIPTION_MAX_LENGTH = 280;
+        export const resolveRepoGroupMembers = async () => {
+            const { ids, live } = h('projects.members');
+            return Object.assign(ids.map(workspaceId => ({ workspaceId })), { live });
+        };
+        export const buildRepoGroupAccessPolicy = members => ({ liveMembers: members.live });
         export const isRepoGroupWorkspaceId = id => /^group-[a-z0-9][a-z0-9-]*$/.test(id);
         export const readRepoGroup = () => ({ threadMarks: new Proxy({}, { get: (_, id) => h('threads.mark', id) }) });
         export const updateRepoGroupThreads = async (dir, id, { mark }) => h('threads.setMark', mark);`,
@@ -148,7 +182,8 @@ async function load(file) {
             name: 'stubs',
             setup(b) {
                 b.onResolve({ filter: /^@plusplusoneplusplus\/coc-native$/ }, ({ path: id, importer }) =>
-                    importer.endsWith('diff-line-mapper.ts') ? { path: 'git', namespace: 'stub' } : { path: require.resolve(id), external: true });
+                    importer.endsWith('diff-line-mapper.ts') ? { path: 'git', namespace: 'stub' }
+                        : importer.endsWith('add-project-repo-tool.ts') ? { path: 'access', namespace: 'stub' } : { path: require.resolve(id), external: true });
                 b.onResolve({ filter: /.*/ }, ({ path: id }) => id in STUBS ? { path: id, namespace: 'stub' } : undefined);
                 b.onLoad({ filter: /.*/, namespace: 'stub' }, ({ path: id }) => ({ contents: STUBS[id], resolveDir: root }));
             },
@@ -157,7 +192,7 @@ async function load(file) {
     return createRequire(import.meta.url)(out);
 }
 
-const [react, followUps, checklist, resolveComment, pageComment, pad, decisions, cron, serverList, serverUpdate, sandbox, addRepo, instructions, threads, ask, askValidation, askClose, askResume, askAnswers, searchChats, getChat, workspaceList, sending, messaging, projects, threadList, canvas, kusto, tavily, diffComment, diffLines, browser, systemOne] =
+const [react, followUps, checklist, resolveComment, pageComment, pad, decisions, cron, serverList, serverUpdate, sandbox, addRepo, instructions, threads, ask, askValidation, askClose, askResume, askAnswers, searchChats, getChat, workspaceList, sending, messaging, projects, threadList, canvas, kusto, tavily, diffComment, diffLines, browser, systemOne, pullRequest, projectRepo] =
     await Promise.all([
         'react-tool', 'suggest-follow-ups-tool', 'checklist-tool', 'resolve-comment-tool', 'page-comment-tools', 'pad-tools', 'decision-tools',
         'cron-tools', 'list-remote-servers-tool', 'update-remote-server-tool', 'manage-sandbox-tool', 'add-sandbox-repo-tool',
@@ -166,7 +201,7 @@ const [react, followUps, checklist, resolveComment, pageComment, pad, decisions,
         'search-conversations-tool', 'get-conversation-tool', 'list-workspaces-tool',
         'send-to-conversation-tool', 'send-message-tool', 'project-messages', 'project-threads-tool',
         'canvas-tools', 'kusto-tools', 'tavily-web-search-tool', 'add-diff-comment-tool', 'diff-line-mapper',
-        'browser-tools', 'system-one-tool',
+        'browser-tools', 'system-one-tool', 'create-pull-request-tool', 'add-project-repo-tool',
     ].map(name => load(`${name}.ts`)));
 
 const processId = 'chat-1';
@@ -486,16 +521,39 @@ const listDeps = ({ projectId, orchestratorProcessId, can = {} }) => {
         otherProject: async id => { const other = h('projects.other', id); return other && { ...other, readMarks }; },
     };
 };
+/** What `create_pull_request` leaves to its last step. */
+let afterwards;
 Object.assign(ADAPTERS, {
     send_to_conversation: sent(options => sending.createSendToConversationTool(options).tool),
     send_message: sent(options => messaging.createSendMessageTools(options).sendMessage),
     cancel_thread: sent(options => messaging.createSendMessageTools(options).cancelThread),
     'threads.isOwnTask': ({ processId, content }) => messaging.isOwnTaskCopy(sendOptions({}).store, processId, content),
     'chats.taskSpec': args => sending.buildChatTaskSpec(args),
-    'workspaces.resolve': async ({ workspaceId }, context) => {
+    create_pull_request: (args, { workspaceId, workingDirectory, processId }) => run(pullRequest.createCreatePullRequestTool({
+        workspaceId, workingDirectory, processId,
+        // With `updateProcess` the tool marks refusals, through the `decisions.*` operations of its own.
+        store: { getWorkspaces: async () => h('workspaces.list') ?? [] },
+        createPullRequest: async input => {
+            const created = h('pullRequests.create', input);
+            if (created?.refused) {
+                const { code, provider = 'github', step = 'push' } = created.refused;
+                if (code === 'not-authorized') afterwards = () => h('authRefusal.post', provider, step);
+                throw globalThis.pullRequestFailure(created.refused);
+            }
+            h('authRefusal.clear');
+            return created;
+        },
+        git: { remoteUrl: async root => h('git.remoteUrl', root) },
+        getCreateTrigger: () => when(args.autoFix && h('triggers.available'), async (ws, { event }) => h('triggers.create', event)),
+    }).tool)(args).then(result => { afterwards?.(); afterwards = undefined; return result; }),
+    'pullRequests.watchNote': ({ scope, autoMerge }) => pullRequest.autoFixWatchNote(scope, autoMerge),
+    add_project_repo: (args, context) => {
         const { store, runtime } = sendOptions(context);
-        const { cloneKey, ...target } = await sending.resolveCreateTarget({ store, directory: runtime.workspaceDirectory, requested: workspaceId?.trim(), callerWorkspaceId: context.workspaceId });
-        return target;
+        return run(projectRepo.createAddProjectRepoTool({
+            projectId: context.projectId, processId, dataDir: '', membership: {}, directory: runtime.workspaceDirectory,
+            store: { ...store, getProcess: async () => ({ pendingAskUser: h('questions.open') }) },
+            askUser: when(context.can?.ask, { computeTurnIndex: () => 0, emitQuestions: async ([{ approval }]) => h('projects.askAccess', approval) }),
+        }))(args);
     },
     list_projects: (args, context) => {
         const { workspaceDirectory: directory, projectMessages } = sendOptions(context).runtime;
@@ -897,7 +955,6 @@ const SEND_CASES = [
     ...[{ failed: { message: 'Refused.', dispatchState: 'rejected' } }, { failed: { message: 'x' } }, { processId: 'r1' }, { processId: 'r1', serverIdentity: 'there', turnIndex: 1, resultDelivery: { status: 'tracked', jobId: 'j' } }, { processId: 'r1', serverIdentity: 'there', resultDelivery: { status: 'unavailable', reason: 'Old server.' } }].map(answer => toProject('remote@home', { 'directory.postChat': answer })),
     ['list_projects', {}, orchestrators, inProject()], ['list_projects', {}, orchestrators, caller({}, ['projects'])], ['list_projects', {}, { 'directory.list': fail('offline') }, caller()], ['list_projects', {}, { 'directory.list': { entries: groups.slice(0, 1), servers: [] }, 'projects.orchestrator': fail('db') }, caller()],
     // Shared with other server code.
-    ...['ws', ' docs ', 'nope', 'remote:srv:w', undefined].map(workspaceId => ['workspaces.resolve', { workspaceId }, replies, {}]),
     ['chats.taskSpec', { workspaceId: 'ws', mode: 'ask', content: 'c', priority: 'normal' }], ['chats.taskSpec', { workspaceId: 'ws', mode: 'ask', content: 'c', priority: 'normal', title: 'T', provider: 'codex', autoProviderRouting: true, model: 'm', reasoningEffort: 'low', effortTier: 'high', spawnedFromProcessId: 'p', autoCompact: { enabled: true }, messagingOrigin: { a: 1 } }],
     // The project's threads.
     ...[{}, { include_resolved: true }, { include_resolved: true, offset: 1, limit: 2 }, { include_resolved: true, limit: 0.5 }, { include_resolved: true, offset: 99, limit: 999 }, { project: PROJECT }, { project: 'group-q' }, { project: 5 }, { project: '' }].map(args => threadsOf(args)),
@@ -1206,6 +1263,96 @@ const CASES = [
     ['set_thread_resolved', { thread_id: 't1' }],
     ['set_thread_resolved', {}],
 ];
+
+const pr = { url: 'https://github.com/o/r/pull/7', id: 7, provider: 'github', branch: 'b', base: 'main', existing: false, autoMerge: { requested: false, enabled: false } };
+const repoWorkspace = { id: 'ws', rootPath: '/repos/r' };
+const mine = { originId: 'gh_o_r', prId: '7', taskId: 'chat-1' };
+const watching = (repairScope, more) => ({ id: 'trg_1', status: 'active', event: { monitor: 'ci-failure', repairScope }, ...more });
+const opened = { 'triggers.available': true, 'workspaces.list': [repoWorkspace], 'pullRequests.create': pr, 'pullRequests.bind': mine };
+const inRepo = { workspaceId: 'ws', processId: 'queue_chat-1' };
+const inGroup = { ...inRepo, workspaceId: 'group-a', workingDirectory: '/data/group-a' };
+const inSandbox = { ...inRepo, workspaceId: 'sandbox-1', workingDirectory: '/sandboxes/1' };
+const member = (workspaceId, more) => ({ workspaceId, rootPath: `/repos/${workspaceId}`, readOnly: false, ...more });
+const project = (ids, live = ids.map(id => member(id)), registered = ids.map(id => ({ id, rootPath: `/repos/${id}` }))) =>
+    ({ ...opened, 'workspaces.list': [{ id: 'group-a', virtual: true }, ...registered], 'projects.members': { ids, live } });
+const sandboxRepo = { name: 'r', url: 'https://github.com/o/r.git', path: '/sandboxes/1/r' };
+const sandboxed = more => ({ ...opened, 'sandboxes.selectRepo': { ok: true, repo: sandboxRepo, root: '/sandboxes/1/r' }, 'git.remoteUrl': ' git@github.com:o/r.git\n', ...more });
+CASES.push(
+    ...[
+        {}, { title: ' ' }, { title: 5 }, null,
+        { title: 'T', autoFix: 'yes' }, { title: 'T', autoFix: null }, { title: 'T', mergeMethod: 'fast' }, { title: 'T', mergeMethod: '' },
+        { title: 'T', repositoryWorkspaceId: ' ' }, { title: 'T', repositoryWorkspaceId: 5 }, { title: 'T', repository: '' }, { title: 'T', repository: 'r' },
+        { title: 'T', repositoryWorkspaceId: 'other' }, { title: 'T', repositoryWorkspaceId: 'ws' },
+        { title: ' T ', body: '', base: ' dev ', draft: true, autoMerge: false, mergeMethod: 'squash', commits: ['a', 'b'] },
+        { title: 'T', body: 5, base: ' ', draft: 'yes', autoMerge: 1, commits: [] }, { title: 'T', commits: ' ' }, { title: 'T', commits: 'A..B' },
+        { title: 'T', autoFix: false },
+    ].map(args => ['create_pull_request', args, opened, inRepo]),
+    ['create_pull_request', { title: 'T' }, { ...opened, 'workspaces.list': [] }, inRepo],
+    ['create_pull_request', { title: 'T' }, { ...opened, 'workspaces.list': [] }, { ...inRepo, workingDirectory: '/work' }],
+    ['create_pull_request', { title: 'T' }, { ...opened, 'workspaces.list': fail('store closed') }, inRepo],
+    ...[
+        { code: 'not-authorized', message: 'No.', provider: 'ado', step: 'pull-request' }, { code: 'not-authorized', message: 'No.' },
+        { code: 'conflict', message: 'Conflict.', commit: 'abc' }, { code: 'no-commits', message: 'Nothing to submit.' },
+    ].map(refused => ['create_pull_request', { title: 'T' }, { ...opened, 'pullRequests.create': { refused } }, inRepo]),
+    ['create_pull_request', { title: 'T' }, { ...opened, 'pullRequests.create': fail('spawn failed') }, inRepo],
+    // Auto-fix.
+    ...[watching('ci-and-conflicts'), watching('ci'), watching(undefined), watching('ci', { status: 'stopped' }), { id: 't', status: 'active', event: { monitor: 'pr-review' } }, fail('limit reached')]
+        .flatMap(trigger => [
+            ['create_pull_request', { title: 'T', autoFix: true }, { ...opened, 'triggers.create': trigger }, inRepo],
+            ...(trigger.$throw ? [] : [['create_pull_request', { title: 'T' }, { ...project(['ws']), 'triggers.autoArm': trigger }, inGroup]]),
+        ]),
+    ['create_pull_request', { title: 'T', autoFix: true }, { ...opened, 'pullRequests.create': { ...pr, existing: true, autoMerge: { requested: true, enabled: true } }, 'triggers.create': watching('ci-and-conflicts') }, inRepo],
+    ['create_pull_request', { title: 'T' }, { ...opened, 'pullRequests.create': { ...pr, existing: true } }, inRepo],
+    ['create_pull_request', { title: 'T', autoFix: true }, { ...opened, 'triggers.available': false }, inRepo],
+    ['create_pull_request', { title: 'T', autoFix: true }, { ...opened, 'triggers.available': false, 'pullRequests.bind': undefined }, inRepo],
+    ['create_pull_request', { title: 'T', autoFix: true }, { ...opened, 'pullRequests.bind': undefined }, inRepo],
+    ['create_pull_request', { title: 'T', autoFix: true }, { ...opened, 'pullRequests.bind': fail('disk full') }, inRepo],
+    ...[true, undefined].map(autoFix => ['create_pull_request', { title: 'T', autoFix }, { ...project(['ws']), 'pullRequests.bind': { ...mine, taskId: 'chat-2' } }, inGroup]),
+    ['create_pull_request', { title: 'T', autoFix: false }, project(['ws']), inGroup],
+    ['create_pull_request', { title: 'T' }, project(['ws']), inGroup],
+    // The projects' members.
+    ['create_pull_request', { title: 'T' }, project(['ws', 'web']), inGroup],
+    ['create_pull_request', { title: 'T' }, project([]), inGroup],
+    ...['web', 'nope', 'group-a'].map(repositoryWorkspaceId => ['create_pull_request', { title: 'T', repositoryWorkspaceId }, project(['ws', 'web']), inGroup]),
+    ['create_pull_request', { title: 'T' }, project(['ws'], [member('ws', { readOnly: true })]), inGroup],
+    ['create_pull_request', { title: 'T' }, project(['ws'], []), inGroup],
+    ['create_pull_request', { title: 'T' }, project(['ws'], undefined, []), inGroup],
+    ['create_pull_request', { title: 'T' }, project(['ws'], undefined, [{ id: 'ws', virtual: true }]), inGroup],
+    ['create_pull_request', { title: 'T' }, project(['group-b']), inGroup],
+    ['create_pull_request', { title: 'T' }, project(['ws'], [member('ws', { rootPath: '' })]), inGroup],
+    ['create_pull_request', { title: 'T' }, { ...project(['ws']), 'projects.members': fail('group.json is unreadable') }, inGroup],
+    ['create_pull_request', { title: 'T' }, opened, inGroup],
+    // A sandbox's repos.
+    ...[{}, { draft: true, repository: ' r ' }, { repositoryWorkspaceId: 'sandbox-1' }, { autoFix: true }]
+        .map(args => ['create_pull_request', { title: 'T', ...args }, sandboxed({ 'triggers.autoArm': watching('ci-and-conflicts'), 'triggers.create': watching('ci-and-conflicts') }), inSandbox]),
+    ['create_pull_request', { title: 'T', repositoryWorkspaceId: 'ws' }, sandboxed({ 'sandboxes.record': { repos: [{ name: 'r' }, { name: 'docs', readOnly: true }, { name: 'web', readOnly: false }] } }), inSandbox],
+    ['create_pull_request', { title: 'T' }, sandboxed({ 'sandboxes.selectRepo': { ok: false, code: 'repository-selection-required', error: 'Name one.', repositories: ['r', 'web'] } }), inSandbox],
+    ...['', ' \n', fail('not a repo'), 'https://github.com/o/fork.git', 'https://github.com/O/R'].map(url => ['create_pull_request', { title: 'T' }, sandboxed({ 'git.remoteUrl': url }), inSandbox]),
+    ...['ci', 'ci-and-conflicts', undefined].flatMap(scope => [true, false].map(autoMerge => ['pullRequests.watchNote', { scope, autoMerge }])),
+);
+const approval = { kind: 'project-access', projectId: 'group-a', projectName: 'A', item: 'repo', name: 'o/r', location: 'https://github.com/o/r', readOnly: false };
+const knownRepos = { 'workspaces.registered': { $by: { ws: true } }, 'directory.list': { entries: [
+    { name: 'Docs', workspaceId: 'ws-docs', location: 'local' }, { name: 'web', workspaceId: 'w', serverId: 'srv', server: 'srv', location: 'remote' },
+] } };
+const access = { ...knownRepos, 'projects.resolveAccess': approval, 'questions.open': [], 'projects.askAccess': { batchId: '<id>', questionIds: ['<id>'] } };
+const inOrchestrator = { projectId: 'group-a', can: { ask: true } };
+CASES.push(
+    ...[
+        {}, null, { workspaceId: 5 }, { url: null }, { path: [] }, { branch: 1 }, { description: 1 }, { url: 'u', readOnly: 'yes' }, { url: 'u', path: 'p' },
+        { url: ' ', path: '' }, { url: ' https://github.com/o/r ', path: ' ', branch: ' dev ', readOnly: true, description: ' note ' }, { path: ' ~/x ' },
+        { workspaceId: ' ws ' }, { workspaceId: 'docs' }, { workspaceId: 'web@srv' }, { workspaceId: 'nope' }, { workspaceId: 'remote:srv:w' },
+    ].map(args => ['add_project_repo', args, access, inOrchestrator]),
+    ['add_project_repo', { url: 'u' }, access, { ...inOrchestrator, projectId: 'ws' }],
+    ['add_project_repo', { url: 'u' }, access, { ...inOrchestrator, can: {} }],
+    ['add_project_repo', { url: 'u' }, { ...access, 'projects.isRegistered': true }, { ...inOrchestrator, can: {} }],
+    ['add_project_repo', { url: 'u' }, { ...access, 'projects.isRegistered': true, 'projects.applyAccess': fail('already a member') }, inOrchestrator],
+    ['add_project_repo', { url: 'u' }, { ...access, 'projects.resolveAccess': fail('not a git URL') }, inOrchestrator],
+    ['add_project_repo', { workspaceId: 'docs' }, { ...access, 'directory.list': fail('offline') }, inOrchestrator],
+    ['add_project_repo', { url: 'u' }, { ...access, 'projects.askAccess': fail('socket closed') }, inOrchestrator],
+    ['add_project_repo', { url: 'u' }, { ...access, 'questions.open': undefined }, inOrchestrator],
+    ...[{ approval }, { approval: { ...approval, location: 'elsewhere' } }, { approval: { ...approval, kind: 'other' } }, {}]
+        .map(question => ['add_project_repo', { url: 'u' }, { ...access, 'questions.open': [question] }, inOrchestrator]),
+);
 
 const plain = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 /** Errors the old tools told apart by class. */

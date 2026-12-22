@@ -480,23 +480,3 @@ export function buildChatTaskSpec(params: {
 }): Record<string, unknown> {
     return callNativeToolSync('chats.taskSpec', params);
 }
-
-export type CreateTarget =
-    | { kind: 'local'; workspaceId: string }
-    | { kind: 'remote'; serverId: string; workspaceId: string };
-
-/** A workspace by id, remote clone key, repo name or `name@server`. */
-export function resolveCreateTarget({ store, directory, requested, callerWorkspaceId }: {
-    store: ProcessStore;
-    directory: WorkspaceDirectory;
-    requested?: string;
-    callerWorkspaceId?: string;
-}): Promise<CreateTarget | SendToConversationError> {
-    return callNativeTool('workspaces.resolve', { workspaceId: requested }, {
-        context: () => ({ workspaceId: callerWorkspaceId }),
-        host: {
-            'workspaces.registered': async id => (await store.getWorkspaces()).some(ws => ws.id === id),
-            'directory.list': () => directory.list(),
-        },
-    });
-}
