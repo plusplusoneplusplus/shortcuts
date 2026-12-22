@@ -45,6 +45,7 @@ import {
     MediaAccessStatus,
     ScreenCaptureAccess,
 } from './screenshot-capture';
+import { tr } from './i18n';
 
 /** macOS deep link to the Screen Recording pane of System Settings. */
 const MAC_SCREEN_RECORDING_SETTINGS_URL =
@@ -155,10 +156,10 @@ function showPermissionMessage(access: ScreenCaptureAccess): void {
     void dialog
         .showMessageBox({
             type: 'warning',
-            title: 'Screen Recording permission required',
-            message: access.message ?? 'Screen capture is unavailable.',
+            title: tr('screenshot.permissionRequired'),
+            message: access.message ?? tr('screenshot.unavailable'),
             detail: access.detail,
-            buttons: access.openSettings ? ['Open System Settings', 'Cancel'] : ['OK'],
+            buttons: access.openSettings ? [tr('screenshot.openSettings'), tr('app.cancel')] : [tr('app.ok')],
             defaultId: 0,
             cancelId: access.openSettings ? 1 : 0,
             noLink: true,
@@ -330,7 +331,7 @@ function openAnnotationEditor(image: Electron.NativeImage, scaleFactor: number):
         minWidth: 320,
         minHeight: 240,
         resizable: true,
-        title: 'Annotate Screenshot',
+        title: tr('screenshot.annotate'),
         // AC-01: no OS chrome — the editor's own floating toolbar pill is the
         // title bar (it carries `-webkit-app-region: drag`). `frame: false` also
         // removes the macOS traffic lights, so Cancel/ESC is the only close path.
@@ -411,7 +412,7 @@ function dispatchAnnotationResult(pngDataUrl: string): void {
  */
 async function saveAnnotatedPng(pngDataUrl: string): Promise<void> {
     const result = await dialog.showSaveDialog({
-        title: 'Save Screenshot',
+        title: tr('screenshot.save'),
         defaultPath: buildScreenshotFileName(new Date()),
         filters: [{ name: 'PNG Image', extensions: ['png'] }],
     });

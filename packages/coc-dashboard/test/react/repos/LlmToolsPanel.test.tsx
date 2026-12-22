@@ -42,6 +42,7 @@ vi.mock('../../../src/react/contexts/ToastContext', () => ({
 }));
 
 import { DEFAULT_APPROVAL_REQUIRED_LLM_TOOLS, LLM_TOOL_REGISTRY } from '../../../../coc/src/server/llm-tools/llm-tool-registry';
+import serverText from '../../../src/i18n/locales/zh-Hans/serverText.json';
 import { LlmToolsPanel } from '../../../src/react/features/repo-settings/LlmToolsPanel';
 import { getSpaCocClient } from '../../../src/react/api/cocClient';
 import { getRepoPreferences, peekRepoPreferences } from '../../../src/react/api/repoPreferences';
@@ -372,5 +373,11 @@ describe('LlmToolsPanel', () => {
             expect(toggle.checked).toBe(false);
             expect(mocks.addToast).toHaveBeenCalledWith('nope', 'error');
         });
+    });
+
+    it('has a Chinese text for every tool the server lists', () => {
+        const texts: Record<string, string> = serverText;
+        const listed = LLM_TOOL_REGISTRY.flatMap(tool => [tool.label, tool.description]);
+        expect(listed.filter(text => !texts[text]), 'add these to zh-Hans/serverText.json').toEqual([]);
     });
 });

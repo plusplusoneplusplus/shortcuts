@@ -9,7 +9,7 @@
  *    a check for a given sourceIteration already exists in the persisted record.
  */
 
-import { buildFinalCheckPrompt } from './portable';
+import { buildFinalCheckPrompt } from '@plusplusoneplusplus/coc-native';
 import type { RalphFinalCheckRecord, RalphSessionRecord } from './types';
 import type { RalphTaskExecutionConfig } from './enqueue-iteration';
 

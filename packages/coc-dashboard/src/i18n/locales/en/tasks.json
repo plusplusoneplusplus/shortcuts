@@ -325,5 +325,6 @@
     "mTLSScopedPerRepoNoInbound": "mTLS, scoped per repo, no inbound ports needed.",
     "tasksKeepRunningWhenYouClose": "tasks keep running when you close the lid.",
     "readOnly": "read-only",
-    "readWrite": "read-write"
+    "readWrite": "read-write",
+    "nameOffline": "{{name}} (offline)"
 }

@@ -24,7 +24,7 @@ import { ScheduleDetail } from '../schedules/ScheduleDetail';
 import { describeScheduleNextRun, describeScheduleTimer } from '../schedules/scheduleTypes';
 import { timeUntil } from '../schedules/scheduleClock';
 import { startLiveRead } from '../../api/liveRead';
-import { locale, tr } from '../../../i18n';
+import { locale, tr, type MessageKey } from '../../../i18n';
 
 export interface ListedSchedule { schedule: Schedule; source: ArtifactSource }
 
@@ -163,6 +163,13 @@ export function NewSchedulePanel({ targets, onCreated, onCancel }: {
     );
 }
 
+const STATUS_TEXT: Record<string, string> = {
+    active: tr('projects.scheduleActive'), paused: tr('projects.schedulePaused'), stopped: tr('projects.scheduleStopped'), failed: tr('projects.scheduleFailed'),
+};
+const LAST_RUN_TEXT: Record<string, MessageKey> = {
+    failed: 'projects.runFailedTime', missed: 'projects.runMissedTime', running: 'projects.runRunningTime',
+};
+const capitalizeFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const STATUS_STYLE: Record<string, string> = {
     active: 'bg-[#e6f4ea] text-[#137333] dark:bg-[#1e3a26] dark:text-[#81c995]',
     paused: 'bg-[#fef7e0] text-[#b06000] dark:bg-[#3a2f12] dark:text-[#fdd663]',
@@ -459,13 +466,13 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
                                         {[
                                             active ? timeUntil(schedule.nextRun) : '',
                                             schedule.isRunning
-                                                ? 'running'
+                                                ? tr('projects.scheduleRunning')
                                                 : schedule.lastRun
-                                                ? `${schedule.lastRun.status === 'failed' ? 'failed' : schedule.lastRun.status === 'missed' ? 'missed' : schedule.lastRun.status === 'running' ? 'running' : 'ran'} ${formatRelativeTime(schedule.lastRun.startedAt)}`
+                                                ? tr(LAST_RUN_TEXT[schedule.lastRun.status] ?? 'projects.runRanTime', { time: formatRelativeTime(schedule.lastRun.startedAt) })
                                                 : '',
                                         ].filter(Boolean).join(' · ')}
                                     </span>
-                                    <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', STATUS_STYLE[schedule.status] ?? 'bg-[#f0f0f0] text-[#616161] dark:bg-[#2a2a2a]')}>{schedule.status}</span>
+                                    <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', STATUS_STYLE[schedule.status] ?? 'bg-[#f0f0f0] text-[#616161] dark:bg-[#2a2a2a]')}>{STATUS_TEXT[schedule.status] ?? schedule.status}</span>
                                     <button type="button" className={button} disabled={busy === key || schedule.isRunning} onClick={() => act(entry, 'run')} data-testid="projects-scheduled-run">{tr('projects.runNow')}</button>
                                     <button type="button" className={button} disabled={busy === key} onClick={() => act(entry, active ? 'pause' : 'resume')} data-testid="projects-scheduled-toggle">
                                         {active ? tr('projects.pause') : tr('projects.resume')}
@@ -486,7 +493,7 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
                                 const key = isWakeup ? `wakeup:${ws}/${item.wakeup.id}` : `loop:${ws}/${item.cron.id}`;
                                 const name = isWakeup ? item.wakeup.name : item.cron.description;
                                 const processId = isWakeup ? item.wakeup.processId : item.cron.processId;
-                                const when = isWakeup ? wakeupWhen(item.wakeup.firesAt) : formatCronInterval(item.cron.intervalMs).replace(/^every/, 'Every');
+                                const when = isWakeup ? wakeupWhen(item.wakeup.firesAt) : capitalizeFirst(formatCronInterval(item.cron.intervalMs));
                                 const paused = !isWakeup && item.cron.status === 'paused';
                                 return (
                                     <div key={key} data-testid="projects-scheduled-chat-row" className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">

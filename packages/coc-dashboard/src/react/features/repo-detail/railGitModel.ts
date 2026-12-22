@@ -81,8 +81,6 @@ export function summarizeWorkingTree(response: GitWorkingTreeChangesResponse): R
 }
 
 const capped = (n: number) => (n > 99 ? '99+' : String(n));
-const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
-
 export function repoChangesTile({ tree }: RepoRailGitInput): RailGitTile {
     const data = tree.data;
     if (!data) {

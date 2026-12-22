@@ -2,7 +2,7 @@
 
 import { listProviderModels, providerTargetFor } from '../../api/providerModels';
 import { useState, useEffect, useRef } from 'react';
-import { describeRepoEventTrigger, type RepoEventTrigger, type ScheduleChatPolicy } from '@plusplusoneplusplus/coc-shared/coc';
+import { type RepoEventTrigger, type ScheduleChatPolicy } from '@plusplusoneplusplus/coc-shared/coc';
 import { AUTOMATION_TEMPLATES, type AutomationTemplate } from './automationTemplates';
 import { Button, cn } from '../../ui';
 import { SegmentedControl } from '../../ui/SegmentedControl';
@@ -22,7 +22,7 @@ import {
     describePromptSchedule,
 } from './schedulePresets';
 import type { PromptSchedulePreset } from './schedulePresets';
-import { normalizePromptScheduleMode } from './scheduleTypes';
+import { describeEventTrigger, normalizePromptScheduleMode } from './scheduleTypes';
 import type { PromptScheduleMode, Schedule } from './scheduleTypes';
 import { schedulesApi } from '../../api/automations';
 import { tr } from '../../../i18n';
@@ -399,7 +399,7 @@ export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: 
                             <span>{tr('schedules.runsOn')}</span>
                             {events.map((e, i) => (
                                 <span key={i} className="px-[7px] py-px rounded-full bg-[#eeecfc] dark:bg-[#2b2752] text-[#5b4bdb] dark:text-[#4fc3f7]">
-                                    {describeRepoEventTrigger(e)}
+                                    {describeEventTrigger(e)}
                                 </span>
                             ))}
                             {chatPolicy === 'one-per-item' && <span data-testid="template-chat-policy">{tr('schedules.oneChatPerPrOrIssue')}</span>}

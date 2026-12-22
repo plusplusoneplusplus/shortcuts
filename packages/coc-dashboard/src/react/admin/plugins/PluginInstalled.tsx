@@ -59,8 +59,8 @@ export function PluginInstalled({ api, state, plugins, run, onOpen, onRemove, on
             <ul className={cn('m-0 list-none divide-y divide-[#e0e0e0] rounded-lg border p-0 dark:divide-[#3c3c3c]', LINE)} data-testid="plugins-installed-card">
                 {shown.map(p => (
                     <InstalledRow key={p.id} plugin={p} on={isGloballyOn(state.enablement, p.id)} onOpen={() => onOpen(p.id)}
-                        onToggle={on => { void run(() => api.setEnabled(p.id, 'global', on ? null : false), `${pluginTitle(p)} turned ${on ? 'on' : 'off'}`); }}
-                        onUpdate={() => { if (p.update?.needsConfirm) onOpen(p.id); else void run(() => api.update(p.id), `Updated ${pluginTitle(p)}`); }}
+                        onToggle={on => { void run(() => api.setEnabled(p.id, 'global', on ? null : false), tr(on ? 'admin.nameTurnedOn' : 'admin.nameTurnedOff', { name: pluginTitle(p) })); }}
+                        onUpdate={() => { if (p.update?.needsConfirm) onOpen(p.id); else void run(() => api.update(p.id), tr('admin.updatedName', { name: pluginTitle(p) })); }}
                         onRemove={() => onRemove(p)} />
                 ))}
                 {shown.length === 0 && <li className={cn('px-3 py-4 text-[13px]', MUTED)}>{tr('admin.noPluginsMatch')}</li>}

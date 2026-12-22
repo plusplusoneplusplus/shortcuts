@@ -24,13 +24,9 @@ import {
     getLogger,
     LogCategory,
 } from '@plusplusoneplusplus/coc-core';
-import { getRalphContext } from '@plusplusoneplusplus/coc-native';
+import { buildRalphSynthesisPrompt, getRalphContext, RALPH_SYNTHESIS_HINT_MAX_LENGTH } from '@plusplusoneplusplus/coc-native';
 import { RalphGrillingStore } from '../ralph/grilling-state';
 import { RalphSessionStore } from '../ralph/ralph-session-store';
-import {
-    buildRalphSynthesisPrompt,
-    RALPH_SYNTHESIS_HINT_MAX_LENGTH,
-} from '../ralph/synthesis-prompt';
 import { RALPH_DEFAULT_MAX_ITERATIONS, readRepoPreferences } from '../preferences-handler';
 import { captureRalphBaselineSha } from '../ralph/capture-baseline-sha';
 

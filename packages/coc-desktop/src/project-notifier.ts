@@ -9,6 +9,7 @@
  */
 
 import { EventService, createCocClient, createCocTransport, type ProjectNotification } from '@plusplusoneplusplus/coc-api';
+import { notificationBody } from './i18n';
 
 export interface ProjectNotifierDeps {
     /** Local server origin, e.g. `http://127.0.0.1:4000`. */
@@ -47,7 +48,7 @@ export function startProjectNotifier(deps: ProjectNotifierDeps): { stop(): void 
         if (deps.isFocused()) return;
         const title = n.projectName ? `${n.title} · ${n.projectName}` : n.title;
         const notification = deps.show({
-            title, body: n.body,
+            title, body: notificationBody(n.body),
             onClick: () => { shown.get(n.chatId)?.close(); shown.delete(n.chatId); deps.openHash(projectNotificationHash(n)); },
         });
         shown.set(n.chatId, notification);
