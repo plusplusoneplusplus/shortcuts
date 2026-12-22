@@ -52,10 +52,14 @@ async function attemptAsync(fn: () => Promise<unknown>) {
 const unixOnly = (scenario: any) => scenario.unixOnly && process.platform === 'win32';
 
 let root = '';
+/** Windows spells `<root>/...` paths with (possibly JSON-escaped) backslashes; only those runs are normalised. */
+const slashRootPaths = (text: string) =>
+    text.replace(/<root>[^"\s',)}\]]*/g, (p) => p.replace(/\\\\/g, '/').replace(/\\/g, '/'));
+
 function norm(value: any): any {
     if (typeof value === 'string') {
-        let text = value.split(root).join('<root>');
-        if (process.platform === 'win32' && text.includes('<root>')) text = text.replace(/\\/g, '/');
+        let text = value.split(JSON.stringify(root).slice(1, -1)).join('<root>').split(root).join('<root>');
+        if (process.platform === 'win32') text = slashRootPaths(text);
         return text.replace(/(revisions[\\/]|"revision":")[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/g, '$1<rev>');
     }
     if (Array.isArray(value)) return value.map(norm);

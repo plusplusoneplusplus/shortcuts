@@ -151,12 +151,7 @@ impl Root {
             Json::Str(text) => {
                 let replaced =
                     text.replace(&json_escape(&self.path), "<root>").replace(&self.path, "<root>");
-                let replaced = if cfg!(windows) && replaced.contains("<root>") {
-                    // Escaped (JSON file text) and plain Windows separators.
-                    replaced.replace("\\\\", "/").replace('\\', "/")
-                } else {
-                    replaced
-                };
+                let replaced = if cfg!(windows) { slash_root_paths(&replaced) } else { replaced };
                 Json::Str(rev.replace_all(&replaced, "${1}<rev>").into_owned())
             }
             Json::Arr(items) => Json::Arr(items.iter().map(|i| self.norm(i)).collect()),
@@ -431,6 +426,14 @@ fn run_step(root: &Root, step: &Json, staged: &mut Vec<Json>) -> Json {
         }
         other => panic!("unknown op {other}"),
     }
+}
+
+/// Windows spells `<root>/...` paths with (possibly JSON-escaped) backslashes;
+/// only those runs are normalised, so `\\n` escapes elsewhere survive.
+fn slash_root_paths(text: &str) -> String {
+    let run = regex::Regex::new(r#"<root>[^"\s',)}\]]*"#).unwrap();
+    run.replace_all(text, |m: &regex::Captures| m[0].replace("\\\\", "/").replace('\\', "/"))
+        .into_owned()
 }
 
 fn json_escape(text: &str) -> String {

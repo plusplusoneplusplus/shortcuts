@@ -40,6 +40,14 @@ fn subst(text: &str, root: &str, json: bool) -> String {
     text.replace(GOAL, &e(&goal_file(root))).replace("<root>", &e(root))
 }
 
+/// Windows spells `<root>/...` paths with (possibly JSON-escaped) backslashes;
+/// only those runs are normalised, so `\\n` escapes elsewhere survive.
+fn slash_root_paths(text: &str) -> String {
+    let run = regex::Regex::new(r#"<root>[^"\s',)}\]]*"#).unwrap();
+    run.replace_all(text, |m: &regex::Captures| m[0].replace("\\\\", "/").replace('\\', "/"))
+        .into_owned()
+}
+
 /// The generator's `scrub`, plus temp-file UUIDs masked.
 fn scrub(text: &str, root: &str) -> String {
     let goal = goal_file(root);
@@ -51,7 +59,7 @@ fn scrub(text: &str, root: &str) -> String {
     // The golden was recorded on POSIX: Windows spells the same paths with
     // backslashes, and prompts spell the root with forward slashes.
     let out = if cfg!(windows) {
-        out.replace(&root.replace('\\', "/"), "<root>").replace("\\\\", "/").replace('\\', "/")
+        slash_root_paths(&out.replace(&root.replace('\\', "/"), "<root>"))
     } else {
         out
     };
