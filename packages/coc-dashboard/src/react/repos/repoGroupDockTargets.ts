@@ -4,14 +4,15 @@
  */
 import type { DockTarget } from '../features/repo-detail/WorkspaceDockToggle';
 import type { Repo } from '@plusplusoneplusplus/coc-api';
+import { tr } from '../../i18n';
 
 /** Label suffix explaining why a member cannot be targeted; mirrors RepoGroupDialog. */
 function staleSuffix(reason: Repo['missingReason']): string {
-    return reason === 'workspace-removed' ? ' (removed)' : ' (path missing)';
+    return reason === 'workspace-removed' ? ` ${tr('repos.removed')}` : ` ${tr('repos.pathMissing2')}`;
 }
 
 /** Picker label for the group's own root — the chat's cwd, terminal-only. */
-export const REPO_GROUP_ROOT_TARGET_LABEL = 'Project root';
+export const REPO_GROUP_ROOT_TARGET_LABEL = tr('repos.projectRoot');
 
 /**
  * Turn a group's resolved membership into dock target options: the group's own root first (so a terminal can match

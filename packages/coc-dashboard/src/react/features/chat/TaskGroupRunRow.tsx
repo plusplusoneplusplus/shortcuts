@@ -2,6 +2,7 @@ import type React from 'react';
 import { useState } from 'react';
 import { cn } from '../../ui/cn';
 import { formatRelativeTime } from '../../utils/format';
+import { tr } from '../../../i18n';
 
 /**
  * TaskGroupRunRow — shared parent-row chrome for hierarchical task groups in the chat list (Ralph sessions, future
@@ -183,7 +184,7 @@ export function TaskGroupRunRow({
             >
                 <span
                     className={cn('w-2 h-2 rounded-full justify-self-center transition-shadow', display.statusDotClassName)}
-                    aria-label={display.statusAriaLabel ?? `status: ${display.statusLabel}`}
+                    aria-label={display.statusAriaLabel ?? tr('chat.statusStatusLabel', { statusLabel: display.statusLabel })}
                 />
                 <span
                     className={cn(
@@ -207,8 +208,8 @@ export function TaskGroupRunRow({
                         onClick={e => { e.stopPropagation(); toggle(); }}
                         data-testid={`${display.testIdPrefix}-chevron`}
                         aria-label={isExpanded
-                            ? display.collapseAriaLabel ?? `Collapse ${display.groupNoun}`
-                            : display.expandAriaLabel ?? `Expand ${display.groupNoun}`}
+                            ? display.collapseAriaLabel ?? tr('chat.collapseGroupNoun', { groupNoun: display.groupNoun })
+                            : display.expandAriaLabel ?? tr('chat.expandGroupNoun', { groupNoun: display.groupNoun })}
                         aria-expanded={isExpanded}
                     >
                         <span className="text-[12px] leading-none" aria-hidden="true">›</span>
@@ -217,7 +218,7 @@ export function TaskGroupRunRow({
                         <span
                             className="shrink-0 w-1.5 h-1.5 rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]"
                             data-testid={`${display.testIdPrefix}-unseen-dot`}
-                            aria-label="Unseen activity"
+                            aria-label={tr('chat.unseenActivity')}
                         />
                     )}
                     <span
@@ -259,8 +260,8 @@ export function TaskGroupRunRow({
                                 <button
                                     type="button"
                                     className="h-5 w-5 grid place-items-center rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#ececec] dark:hover:bg-[#2f2f30]"
-                                    title={isPinned ? 'Unpin' : 'Pin'}
-                                    aria-label={isPinned ? `Unpin ${display.groupNoun} group` : `Pin ${display.groupNoun} group`}
+                                    title={isPinned ? tr('chat.unpin') : tr('chat.pin')}
+                                    aria-label={isPinned ? tr('chat.unpinGroupNounGroup', { groupNoun: display.groupNoun }) : tr('chat.pinGroupNounGroup', { groupNoun: display.groupNoun })}
                                     data-testid={`${display.testIdPrefix}-pin`}
                                     onClick={e => { e.stopPropagation(); onTogglePin(); }}
                                 >
@@ -273,8 +274,8 @@ export function TaskGroupRunRow({
                                 <button
                                     type="button"
                                     className="h-5 w-5 grid place-items-center rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#ececec] dark:hover:bg-[#2f2f30]"
-                                    title="More"
-                                    aria-label={`More ${display.groupNoun} group actions`}
+                                    title={tr('common.more')}
+                                    aria-label={tr('chat.moreGroupNounGroupActions', { groupNoun: display.groupNoun })}
                                     data-testid={`${display.testIdPrefix}-more`}
                                     onClick={e => { e.stopPropagation(); onMoreActions(e); }}
                                 >

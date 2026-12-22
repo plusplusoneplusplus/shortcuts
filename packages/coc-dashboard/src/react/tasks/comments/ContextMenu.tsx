@@ -5,6 +5,7 @@ import ReactDOM from 'react-dom';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { tr } from '../../../i18n';
 
 const VIEWPORT_MARGIN = 8;
 
@@ -250,7 +251,7 @@ function SubmenuItem({
                     {item.filterable && (
                         <input
                             className="w-full mb-1 px-2 py-1 text-xs bg-transparent border-b border-[#e0e0e0] dark:border-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] outline-none"
-                            placeholder={item.filterPlaceholder ?? 'Filter…'}
+                            placeholder={item.filterPlaceholder ?? tr('tasks.filter')}
                             value={query}
                             onChange={(e) => setQuery(e.target.value)}
                             onClick={(e) => e.stopPropagation()}

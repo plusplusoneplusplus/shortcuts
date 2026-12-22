@@ -9,6 +9,8 @@
  * Read-only.
  */
 
+import { tr } from '../../../i18n';
+
 interface DangerousCommandApproval {
     kind: 'dangerous-command';
     command: string;
@@ -39,7 +41,7 @@ export function DangerousCommandApprovalCard({ approval }: DangerousCommandAppro
             <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs">⚠️</span>
                 <span className="text-[12px] font-semibold text-amber-900 dark:text-amber-100">
-                    Blocked by the dangerous-command guard
+                    {tr('chat.blockedByTheDangerousCommandGuard')}
                 </span>
                 <span
                     className="rounded-full bg-amber-200/70 px-2 py-0.5 font-mono text-[11px] font-medium text-amber-900 dark:bg-amber-500/20 dark:text-amber-100"
@@ -55,14 +57,14 @@ export function DangerousCommandApprovalCard({ approval }: DangerousCommandAppro
                 {approval.description}
             </p>
             <div className="mt-2">
-                <span className={LABEL_CLASS}>Command</span>
+                <span className={LABEL_CLASS}>{tr('chat.command')}</span>
                 <code className={COMMAND_CLASS} data-testid="dangerous-command-full-command">
                     {approval.command}
                 </code>
             </div>
             {showSegment && (
                 <div className="mt-2">
-                    <span className={LABEL_CLASS}>Matched segment</span>
+                    <span className={LABEL_CLASS}>{tr('chat.matchedSegment')}</span>
                     <code className={COMMAND_CLASS} data-testid="dangerous-command-matched-segment">
                         {approval.matchedSegment}
                     </code>

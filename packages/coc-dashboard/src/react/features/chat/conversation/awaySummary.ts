@@ -8,15 +8,16 @@
 import { parseThreadResultPayload, THREAD_RESULT_PREFIX, threadResultEntries } from '@plusplusoneplusplus/coc-shared/coc';
 import { relayItemsFromTurn, relayPreview } from './relayMessages';
 import type { RelayThreadRef } from './relayThreadContext';
+import { locale, tr } from '../../../../i18n';
 
 export type AwayGroup = 'needsYou' | 'done' | 'working';
 
 export const AWAY_GROUPS: readonly AwayGroup[] = ['needsYou', 'done', 'working'];
 
 export const AWAY_GROUP_TITLES: Record<AwayGroup, string> = {
-    needsYou: 'Needs you',
-    done: 'Done',
-    working: 'Still working',
+    needsYou: tr('chat.needsYou'),
+    done: tr('common.done'),
+    working: tr('chat.stillWorking'),
 };
 
 export interface AwayPullRequest {
@@ -119,12 +120,12 @@ export function awayLead(rows: readonly Pick<AwayRow, 'group'>[]): string {
     const count = (group: AwayGroup) => rows.filter(row => row.group === group).length;
     const done = count('done'), needs = count('needsYou'), working = count('working');
     const parts: string[] = [];
-    if (done) parts.push(`${done} finished`);
-    if (needs) parts.push(`${needs} ${needs === 1 ? 'needs' : 'need'} you`);
-    if (working) parts.push(`${working} ${working === 1 ? 'is' : 'are'} still working`);
+    if (done) parts.push(tr('chat.countFinished', { count: done }));
+    if (needs) parts.push(tr('chat.countNeedYou', { count: needs }));
+    if (working) parts.push(tr('chat.countAreStillWorking', { count: working }));
     if (!parts.length) return '';
-    const list = parts.length < 3 ? parts.join(' and ') : `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}`;
-    return `${list.charAt(0).toUpperCase()}${list.slice(1)}.`;
+    const list = new Intl.ListFormat(locale).format(parts);
+    return tr('chat.sentence', { text: `${list.charAt(0).toUpperCase()}${list.slice(1)}` });
 }
 
 /** Use the thread listing's current state when available, retaining the reports as history. */
@@ -191,7 +192,7 @@ export function buildAwaySummary(
             const update: AwayUpdate = { key: `${turn.turnIndex}-${i}`, turnIndex: turn.turnIndex, time, outcome, ...(text ? { text } : {}) };
             let row = byKey.get(key) ?? (threadId ? rows.find(r => r.threadId === threadId) : undefined) ?? (chatId ? rows.find(r => r.chatId === chatId) : undefined);
             if (!row) {
-                row = { key, title: title ?? 'A thread', group: 'done', updates: [], pullRequests: [], waiting: false };
+                row = { key, title: title ?? tr('chat.aThread'), group: 'done', updates: [], pullRequests: [], waiting: false };
                 rows.push(row);
             }
             byKey.set(key, row);

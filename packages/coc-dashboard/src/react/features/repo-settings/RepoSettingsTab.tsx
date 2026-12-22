@@ -34,6 +34,8 @@ import {
 import { tasksFiles } from '../../tasks/tasksRpc';
 import { getRepoGit } from '../../repos/repoGitRead';
 import { repoInstructionsApi } from '../../api/integrations';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 interface RepoSettingsTabProps {
     workspaceId: string;
@@ -49,23 +51,23 @@ type ActiveSection = SettingsSection;
 const NAV_GROUPS: SettingsNavGroup<ActiveSection>[] = [
     {
         id: 'repository',
-        label: 'Repository',
+        label: tr('repoSettings.repository'),
         items: [
-            { id: 'info',        label: 'Info',         title: 'Info',         description: 'Workspace metadata, description, and recent activity' },
-            { id: 'preferences', label: 'Preferences',  title: 'Preferences',  description: 'Default models, execution settings, and skills' },
-            { id: 'tasks',       label: 'Plans Folder', title: 'Plans Folder', description: 'Configure where AI-generated plans are stored' },
-            { id: 'notes',       label: 'Notes',        title: 'Notes',        description: 'Notebook auto-commit and git settings' },
-            { id: 'language-servers', label: 'Language Servers', title: 'Language Servers', description: 'Language support for the explorer editor' },
+            { id: 'info',        label: tr('repoSettings.info'),         title: tr('repoSettings.info'),         description: tr('repoSettings.workspaceMetadataDescriptionAndRecentActivity') },
+            { id: 'preferences', label: tr('repoSettings.preferences'),  title: tr('repoSettings.preferences'),  description: tr('repoSettings.defaultModelsExecutionSettingsAndSkills') },
+            { id: 'tasks',       label: tr('repoSettings.plansFolder'), title: tr('repoSettings.plansFolder'), description: tr('repoSettings.configureWhereAiGeneratedPlansAre') },
+            { id: 'notes',       label: tr('repoSettings.notes'),        title: tr('repoSettings.notes'),        description: tr('repoSettings.notebookAutoCommitAndGitSettings') },
+            { id: 'language-servers', label: tr('repoSettings.languageServers'), title: tr('repoSettings.languageServers'), description: tr('repoSettings.languageSupportForTheExplorerEditor') },
         ],
     },
     {
         id: 'agent',
-        label: 'Agent',
+        label: tr('repoSettings.agent'),
         items: [
-            { id: 'mcp',          label: 'MCP Servers',  title: 'MCP Servers',          description: 'Enable or disable Model Context Protocol servers' },
-            { id: 'skills',       label: 'Agent Skills', title: 'Agent Skills',         description: 'Install, configure, and inspect agent skills' },
-            { id: 'llm-tools',    label: 'LLM Tools',    title: 'LLM Tools',            description: 'Toggle individual tools available to the agent' },
-            { id: 'instructions', label: 'Instructions', title: 'Custom Instructions',  description: 'Per-mode system prompts appended to every chat' },
+            { id: 'mcp',          label: tr('repoSettings.mcpServers'),  title: tr('repoSettings.mcpServers'),          description: tr('repoSettings.enableOrDisableModelContextProtocol') },
+            { id: 'skills',       label: tr('repoSettings.agentSkills'), title: tr('repoSettings.agentSkills'),         description: tr('repoSettings.installConfigureAndInspectAgentSkills') },
+            { id: 'llm-tools',    label: tr('repoSettings.llmTools'),    title: tr('repoSettings.llmTools'),            description: tr('repoSettings.toggleIndividualToolsAvailableToThe') },
+            { id: 'instructions', label: tr('repoSettings.instructions'), title: tr('repoSettings.customInstructions'),  description: tr('repoSettings.perModeSystemPromptsAppendedTo') },
         ],
     },
 ];
@@ -213,9 +215,9 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
             const content = instrDraft[mode];
             await repoInstructionsApi(client).save(workspaceId, mode, content);
             setInstrContents(prev => ({ ...prev, [mode]: content || null }));
-            addToast('Instructions saved', 'success');
+            addToast(tr('repoSettings.instructionsSaved'), 'success');
         } catch (e: any) {
-            addToast(getSpaCocClientErrorMessage(e, 'Failed to save instructions'), 'error');
+            addToast(getSpaCocClientErrorMessage(e, tr('repoSettings.failedToSaveInstructions')), 'error');
         } finally {
             setInstrSaving(false);
         }
@@ -227,9 +229,9 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
             await repoInstructionsApi(client).remove(workspaceId, mode);
             setInstrContents(prev => ({ ...prev, [mode]: null }));
             setInstrDraft(prev => ({ ...prev, [mode]: '' }));
-            addToast('Instructions deleted', 'success');
+            addToast(tr('repoSettings.instructionsDeleted'), 'success');
         } catch (e: any) {
-            addToast(getSpaCocClientErrorMessage(e, 'Failed to delete instructions'), 'error');
+            addToast(getSpaCocClientErrorMessage(e, tr('repoSettings.failedToDeleteInstructions')), 'error');
         } finally {
             setInstrSaving(false);
         }
@@ -290,9 +292,9 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
         // Re-evaluated whenever savedTick changes.
         void savedTick;
         const diffSec = Math.max(0, Math.floor((Date.now() - descSavedAt) / 1000));
-        if (diffSec < 60) return `${diffSec}s ago`;
+        if (diffSec < 60) return tr('repoSettings.diffSecSAgo', { diffSec });
         const mins = Math.floor(diffSec / 60);
-        if (mins < 60) return `${mins}m ago`;
+        if (mins < 60) return tr('repoSettings.minsMAgo', { mins });
         return formatRelativeTime(new Date(descSavedAt).toISOString());
     }, [descSavedAt, savedTick]);
 
@@ -313,9 +315,9 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
     const handleCopyPath = useCallback(async () => {
         try {
             await copyToClipboard(ws.rootPath || '');
-            addToast('Path copied to clipboard', 'success');
+            addToast(tr('repoSettings.pathCopiedToClipboard'), 'success');
         } catch {
-            addToast('Could not copy path', 'error');
+            addToast(tr('repoSettings.couldNotCopyPath'), 'error');
         }
     }, [ws.rootPath, addToast]);
 
@@ -336,8 +338,8 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
     function renderBadge(id: ActiveSection): React.ReactNode {
         if (id === 'mcp' && !mcp.loading) return <SettingsNavCountBadge count={enabledMcpCount} />;
         if (id === 'skills' && !skillsController.skillsLoading) return <SettingsNavCountBadge count={installedSkillsCount} />;
-        if (id === 'instructions' && hasInstructions) return <SettingsNavDotBadge label="Configured" />;
-        if (id === 'preferences' && preferencesHint) return <SettingsNavDotBadge label="Configured" />;
+        if (id === 'instructions' && hasInstructions) return <SettingsNavDotBadge label={tr('repoSettings.configured')} />;
+        if (id === 'preferences' && preferencesHint) return <SettingsNavDotBadge label={tr('repoSettings.configured')} />;
         return null;
     }
 
@@ -360,10 +362,10 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
                         >
                             <span className={`inline-block w-1.5 h-1.5 rounded-full ${savingDesc ? 'bg-[#bf8700] dark:bg-[#d29922] animate-pulse' : 'bg-[#1f883d] dark:bg-[#3fb950]'}`} />
                             {savingDesc ? (
-                               <>Saving<span className="text-[#6e7781] dark:text-[#8b949e]">…</span></>
+                               <><Tr k="repoSettings.saving" tags={{ span: <span className="text-[#6e7781] dark:text-[#8b949e]" /> }} /></>
                             ) : (
                                <>
-                                   <span className="font-semibold">Saved</span>
+                                   <span className="font-semibold">{tr('repoSettings.saved')}</span>
                                    <span className="text-[#6e7781] dark:text-[#8b949e]">{savedAgoLabel}</span>
                                </>
                             )}
@@ -372,8 +374,8 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
                     <button
                         type="button"
                         onClick={handleCopyPath}
-                        title="Copy workspace path"
-                        aria-label="Copy workspace path"
+                        title={tr('repoSettings.copyWorkspacePath')}
+                        aria-label={tr('repoSettings.copyWorkspacePath')}
                         className="inline-flex items-center justify-center h-7 w-7 rounded-md border border-transparent text-[#6e7781] dark:text-[#8b949e] hover:bg-[#eaeef2] dark:hover:bg-[#252526] hover:text-[#1f2328] dark:hover:text-[#e6edf3]"
                         data-testid="settings-header-copy"
                     >
@@ -382,8 +384,8 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
                     <button
                         type="button"
                         onClick={() => void fetchProcesses()}
-                        title="Refresh recent runs"
-                        aria-label="Refresh recent runs"
+                        title={tr('repoSettings.refreshRecentRuns')}
+                        aria-label={tr('repoSettings.refreshRecentRuns')}
                         className="inline-flex items-center justify-center h-7 w-7 rounded-md border border-transparent text-[#6e7781] dark:text-[#8b949e] hover:bg-[#eaeef2] dark:hover:bg-[#252526] hover:text-[#1f2328] dark:hover:text-[#e6edf3]"
                         data-testid="settings-header-refresh"
                     >
@@ -394,26 +396,26 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
         >
             {activeSection === 'info' && (
                         <>
-                            <SectionCard label="Workspace" testId="info-workspace-card">
+                            <SectionCard label={tr('repoSettings.workspace')} testId="info-workspace-card">
                                 <div className="flex flex-col">
-                                    <MetaRow label="Path">{ws.rootPath || '—'}</MetaRow>
-                                    {tasksFolder && <MetaRow label="Plans folder">{tasksFolder}</MetaRow>}
-                                    <MetaRow label="Branch">
+                                    <MetaRow label={tr('repoSettings.path')}>{ws.rootPath || '—'}</MetaRow>
+                                    {tasksFolder && <MetaRow label={tr('repoSettings.plansFolder2')}>{tasksFolder}</MetaRow>}
+                                    <MetaRow label={tr('repoSettings.branch')}>
                                         <span className="inline-flex items-center gap-2">
                                             <span>{branch + dirty}</span>
                                             {(ahead > 0 || behind > 0) && (
                                                 <span className="inline-flex items-center gap-1 text-[11.5px] text-[#bf8700] dark:text-[#d29922]">
-                                                    {ahead > 0 && <span>↑ {ahead} ahead</span>}
-                                                    {behind > 0 && <span>↓ {behind} behind</span>}
+                                                    {ahead > 0 && <span>{tr('repoSettings.aheadAhead', { ahead })}</span>}
+                                                    {behind > 0 && <span>{tr('repoSettings.behindBehind', { behind })}</span>}
                                                 </span>
                                             )}
                                             {ahead === 0 && behind === 0 && (
-                                                <span className="text-[11.5px] text-[#6e7781] dark:text-[#8b949e]">· synced</span>
+                                                <span className="text-[11.5px] text-[#6e7781] dark:text-[#8b949e]">{tr('repoSettings.synced')}</span>
                                             )}
                                         </span>
                                     </MetaRow>
-                                    {remoteUrl && <MetaRow label="Remote">{remoteUrl}</MetaRow>}
-                                    <MetaRow label="Color" last>
+                                    {remoteUrl && <MetaRow label={tr('repoSettings.remote')}>{remoteUrl}</MetaRow>}
+                                    <MetaRow label={tr('repoSettings.color')} last>
                                         <span className="inline-flex items-center gap-2">
                                             <span className="repo-color-dot inline-block w-3 h-3 rounded-full" style={{ background: color }} />
                                             <span className="text-[#1f2328] dark:text-[#e6edf3]">{color}</span>
@@ -422,12 +424,12 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
                                 </div>
                             </SectionCard>
 
-                            <SectionCard label="Description" testId="info-description-card">
+                            <SectionCard label={tr('repoSettings.description')} testId="info-description-card">
                                 <textarea
                                     id="repo-description-textarea"
                                     className="w-full text-[12.5px] text-[#1f2328] dark:text-[#e6edf3] bg-transparent border border-[#d8dee4] dark:border-[#3c3c3c] rounded-md px-3 py-2 resize-none focus:outline-none focus:border-[#5b4bdb] dark:focus:border-[#8577f5]"
                                     rows={3}
-                                    placeholder="Add a description for this repo…"
+                                    placeholder={tr('repoSettings.addADescriptionForThisRepo')}
                                     value={desc}
                                     onChange={e => setDesc(e.target.value)}
                                     onBlur={() => { void persistDescription(); }}
@@ -436,11 +438,11 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
                             </SectionCard>
 
                             <SectionCard
-                                label="Activity"
+                                label={tr('repoSettings.activity')}
                                 testId="info-activity-card"
                                 right={
                                     <span className="inline-flex items-center gap-1 text-[11px] text-[#6e7781] dark:text-[#8b949e]" data-testid="info-activity-range">
-                                        last 30 days
+                                        {tr('repoSettings.last30Days')}
                                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3" aria-hidden>
                                             <path d="m6 9 6 6 6-6" />
                                         </svg>
@@ -450,25 +452,25 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
                                 {/* Four tiles share ~343px on a phone, which cuts the "Completed" label in half; a
                                     2-up grid below `md` gives each label room. */}
                                 <div className="grid grid-cols-2 gap-2.5 md:flex">
-                                    <StatCard value={repo.taskCount || 0} label="Plans" testId="info-stat-plans" />
-                                    <StatCard value={stats.running} label="Running" dotClass="bg-[#5b4bdb] dark:bg-[#8577f5]" testId="info-stat-running" />
-                                    <StatCard value={stats.success} label="Completed" dotClass="bg-[#1f883d] dark:bg-[#3fb950]" testId="info-stat-completed" />
-                                    <StatCard value={stats.failed} label="Failed" dotClass="bg-[#cf222e] dark:bg-[#f85149]" testId="info-stat-failed" />
+                                    <StatCard value={repo.taskCount || 0} label={tr('repoSettings.plans')} testId="info-stat-plans" />
+                                    <StatCard value={stats.running} label={tr('repoSettings.running')} dotClass="bg-[#5b4bdb] dark:bg-[#8577f5]" testId="info-stat-running" />
+                                    <StatCard value={stats.success} label={tr('repoSettings.completed')} dotClass="bg-[#1f883d] dark:bg-[#3fb950]" testId="info-stat-completed" />
+                                    <StatCard value={stats.failed} label={tr('repoSettings.failed')} dotClass="bg-[#cf222e] dark:bg-[#f85149]" testId="info-stat-failed" />
                                 </div>
 
                                 <div className="mt-5">
                                     <div className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#6e7781] dark:text-[#8b949e] mb-1.5">
-                                        Recent runs
+                                        {tr('repoSettings.recentRuns')}
                                     </div>
                                     {loadingProcesses ? (
-                                        <div id="repo-processes-list" className="text-[12px] text-[#6e7781] dark:text-[#8b949e] py-2">Loading…</div>
+                                        <div id="repo-processes-list" className="text-[12px] text-[#6e7781] dark:text-[#8b949e] py-2">{tr('common.loading')}</div>
                                     ) : processes.length === 0 ? (
-                                        <div id="repo-processes-list" className="text-[12px] text-[#6e7781] dark:text-[#8b949e] py-2">No processes yet</div>
+                                        <div id="repo-processes-list" className="text-[12px] text-[#6e7781] dark:text-[#8b949e] py-2">{tr('repoSettings.noProcessesYet')}</div>
                                     ) : (
                                         <ul id="repo-processes-list" className="flex flex-col">
                                             {processes.map((p, idx) => {
                                                 const dot = STATUS_DOT[p.status] || 'bg-[#848484]';
-                                                const title = p.promptPreview || p.id || 'Untitled';
+                                                const title = p.promptPreview || p.id || tr('repoSettings.untitled');
                                                 const display = title.length > 60 ? title.substring(0, 60) + '…' : title;
                                                 const time = p.startTime ? formatRelativeTime(p.startTime) : '';
                                                 return (

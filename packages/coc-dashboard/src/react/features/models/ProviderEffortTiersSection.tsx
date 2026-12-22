@@ -7,12 +7,13 @@ import { Spinner } from '../../ui';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { useAdminSaveShortcut } from '../../admin/useAdminSaveShortcut';
 import { useAdminDirtyGuard, useAdminServer } from '../../admin/adminTarget';
+import { tr } from '../../../i18n';
 
 const TIER_LABELS: Record<EffortTierKey, string> = {
-    'very-low': 'Very Low',
-    low: 'Low',
-    medium: 'Medium',
-    high: 'High',
+    'very-low': tr('models.veryLow'),
+    low: tr('models.low'),
+    medium: tr('models.medium'),
+    high: tr('models.high'),
 };
 
 interface ProviderEffortTiersSectionProps {
@@ -39,7 +40,7 @@ export function ProviderEffortTiersSection({ provider }: ProviderEffortTiersSect
             sectionRef.current?.focus({ preventScroll: true });
         }
     }, [loading, modelsLoading, error]);
-    useAdminDirtyGuard(`effort-tiers:${provider}`, { label: `${provider} effort tiers`, dirty, saving, save });
+    useAdminDirtyGuard(`effort-tiers:${provider}`, { label: tr('models.providerEffortTiers', { provider }), dirty, saving, save });
     useAdminSaveShortcut(true, [{ dirty, saving: saving || loading || modelsLoading || error !== null, onSave: save }]);
 
     const modelMap = useMemo(() => {
@@ -61,11 +62,11 @@ export function ProviderEffortTiersSection({ provider }: ProviderEffortTiersSect
             <section className="ar-card" data-testid="provider-effort-tiers-loading">
                 <header className="aip-panel-head">
                     <div>
-                        <h3 className="aip-panel-title">Effort Tiers</h3>
-                        <p className="aip-panel-desc">Loading {providerLabel} effort tiers…</p>
+                        <h3 className="aip-panel-title">{tr('models.effortTiers')}</h3>
+                        <p className="aip-panel-desc">{tr('models.loadingProviderLabelEffortTiers', { providerLabel })}</p>
                     </div>
                 </header>
-                <div className="aip-empty"><Spinner size="sm" /> Loading…</div>
+                <div className="aip-empty"><Spinner size="sm" />{' '}{tr('common.loading')}</div>
             </section>
         );
     }
@@ -75,8 +76,8 @@ export function ProviderEffortTiersSection({ provider }: ProviderEffortTiersSect
             <section className="ar-card" data-testid="provider-effort-tiers-error">
                 <header className="aip-panel-head">
                     <div>
-                        <h3 className="aip-panel-title">Effort Tiers</h3>
-                        <p className="aip-panel-desc">Failed to load effort tiers: {error}</p>
+                        <h3 className="aip-panel-title">{tr('models.effortTiers')}</h3>
+                        <p className="aip-panel-desc">{tr('models.failedToLoadEffortTiersError', { error })}</p>
                     </div>
                 </header>
                 <div className="aip-empty">
@@ -86,7 +87,7 @@ export function ProviderEffortTiersSection({ provider }: ProviderEffortTiersSect
                         onClick={reload}
                         data-testid="provider-effort-tiers-retry"
                     >
-                        Retry
+                        {tr('common.retry')}
                     </button>
                 </div>
             </section>
@@ -97,10 +98,9 @@ export function ProviderEffortTiersSection({ provider }: ProviderEffortTiersSect
         <section ref={sectionRef} tabIndex={-1} className="ar-card" data-testid="provider-effort-tiers-section" aria-labelledby="effort-tiers-title">
             <header className="aip-panel-head">
                 <div>
-                    <h3 className="aip-panel-title" id="effort-tiers-title">Effort Tiers</h3>
+                    <h3 className="aip-panel-title" id="effort-tiers-title">{tr('models.effortTiers')}</h3>
                     <p className="aip-panel-desc">
-                        Map each effort level (Very Low / Low / Medium / High) to a model and optional reasoning effort.
-                        These mappings apply to all workspaces on this server. Changes are saved only with Save changes.
+                        {tr('models.mapEachEffortLevelVeryLow')}
                     </p>
                 </div>
             </header>
@@ -112,13 +112,13 @@ export function ProviderEffortTiersSection({ provider }: ProviderEffortTiersSect
             )}
 
             <div className="aip-tier-table" data-testid="effort-tiers-table">
-                <table aria-label="Effort tiers">
+                <table aria-label={tr('models.effortTiers2')}>
                     <thead>
                         <tr>
-                            <th>Tier</th>
-                            <th>Model</th>
-                            <th>Reasoning Effort</th>
-                            <th>Actions</th>
+                            <th>{tr('models.tier')}</th>
+                            <th>{tr('common.model')}</th>
+                            <th>{tr('models.reasoningEffort')}</th>
+                            <th>{tr('models.actions')}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -141,16 +141,16 @@ export function ProviderEffortTiersSection({ provider }: ProviderEffortTiersSect
                                             <span
                                                 className="aip-tier-default-badge"
                                                 data-testid={`effort-tier-default-badge-${tier}`}
-                                                title="Hardcoded provider default. Editing this row creates an explicit override."
+                                                title={tr('models.hardcodedProviderDefaultEditingThisRow')}
                                             >
-                                                Default
+                                                {tr('common.default')}
                                             </span>
                                         )}
                                     </td>
                                     <td>
                                         <select
                                             className="aip-select"
-                                            aria-label={`${TIER_LABELS[tier]} tier model`}
+                                            aria-label={tr('models.tierLabelsTierModel', { TIER_LABELS: TIER_LABELS[tier] })}
                                             value={selectedModel}
                                             onChange={e => {
                                                 const model = e.target.value;
@@ -162,7 +162,7 @@ export function ProviderEffortTiersSection({ provider }: ProviderEffortTiersSect
                                             }}
                                             data-testid={`effort-tier-model-select-${tier}`}
                                         >
-                                            <option value="">— Not set —</option>
+                                            <option value="">{tr('models.notSet')}</option>
                                             {selectedModel && !modelInfo && (
                                                 // Keep a configured/default model visible even when the
                                                 // provider catalog does not list it, so the row never
@@ -171,7 +171,7 @@ export function ProviderEffortTiersSection({ provider }: ProviderEffortTiersSect
                                             )}
                                             {sortedModels.map(m => (
                                                 <option key={m.id} value={m.id}>
-                                                    {m.name || m.id}{!m.enabled ? ' (disabled)' : ''}
+                                                    {m.name || m.id}{!m.enabled ? ` ${tr('models.disabled')}` : ''}
                                                 </option>
                                             ))}
                                         </select>
@@ -179,7 +179,7 @@ export function ProviderEffortTiersSection({ provider }: ProviderEffortTiersSect
                                     <td>
                                         <select
                                             className="aip-select"
-                                            aria-label={`${TIER_LABELS[tier]} tier reasoning effort`}
+                                            aria-label={tr('models.tierLabelsTierReasoningEffort', { TIER_LABELS: TIER_LABELS[tier] })}
                                             value={selectedEffort}
                                             disabled={!selectedModel || !supportsReasoning}
                                             onChange={e => {
@@ -187,16 +187,14 @@ export function ProviderEffortTiersSection({ provider }: ProviderEffortTiersSect
                                                     setTier(tier, selectedModel, e.target.value);
                                                 }
                                             }}
-                                            title={
-                                                !selectedModel
-                                                    ? 'Select a model first'
+                                            title={!selectedModel
+                                                    ? tr('models.selectAModelFirst')
                                                     : !supportsReasoning
-                                                    ? 'This model does not support reasoning effort'
-                                                    : undefined
-                                            }
+                                                    ? tr('models.thisModelDoesNotSupportReasoning')
+                                                    : undefined}
                                             data-testid={`effort-tier-effort-select-${tier}`}
                                         >
-                                            <option value="">Auto</option>
+                                            <option value="">{tr('models.auto')}</option>
                                             {selectedEffort && !effortOptions.includes(selectedEffort) && (
                                                 // Keep a stored effort visible when the catalog does not
                                                 // advertise it for this model (legacy config or unknown model).
@@ -213,11 +211,11 @@ export function ProviderEffortTiersSection({ provider }: ProviderEffortTiersSect
                                                 type="button"
                                                 className="ar-btn ar-btn-ghost ar-btn-sm"
                                                 onClick={() => clearTier(tier)}
-                                                aria-label={`Revert ${TIER_LABELS[tier]} tier to default`}
-                                                title="Revert to provider default"
+                                                aria-label={tr('models.revertTierLabelsTierToDefault', { TIER_LABELS: TIER_LABELS[tier] })}
+                                                title={tr('models.revertToProviderDefault')}
                                                 data-testid={`effort-tier-clear-${tier}`}
                                             >
-                                                Clear
+                                                {tr('common.clear')}
                                             </button>
                                         )}
                                     </td>
@@ -232,7 +230,7 @@ export function ProviderEffortTiersSection({ provider }: ProviderEffortTiersSect
                 {dirty && (
                     <span className="ar-dirty-note">
                         <span className="ar-dirty-pulse" aria-hidden="true" />
-                        Unsaved changes
+                        {tr('models.unsavedChanges')}
                     </span>
                 )}
                 <button
@@ -242,7 +240,7 @@ export function ProviderEffortTiersSection({ provider }: ProviderEffortTiersSect
                     disabled={saving || !dirty}
                     data-testid="effort-tiers-cancel"
                 >
-                    Cancel
+                    {tr('common.cancel')}
                 </button>
                 <button
                     type="button"
@@ -252,7 +250,7 @@ export function ProviderEffortTiersSection({ provider }: ProviderEffortTiersSect
                     data-testid="effort-tiers-save"
                 >
                     {saving && <Spinner size="sm" />}
-                    Save changes
+                    {tr('models.saveChanges')}
                 </button>
             </footer>
         </section>

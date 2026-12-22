@@ -11,6 +11,7 @@ import type { CocClient } from '../../../api/coc-client';
 import { type ChatPad, type ChatPadRowInput, type ChatPadUpdatedEvent } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { chatRpc } from '../../../api/chatRpc';
+import { tr } from '../../../../i18n';
 
 export const EMPTY_CHAT_PAD: ChatPad = { rows: [], note: '', revision: 0 };
 
@@ -105,7 +106,7 @@ export function useChatPad({ processId, workspaceId, enabled, client: ownerClien
     }, [adopt]);
 
     const save = useCallback(async (rows: ChatPadRowInput[], note: string): Promise<ChatPadSaveResult> => {
-        if (!processId) return { ok: false, conflict: false, error: 'No chat selected.' };
+        if (!processId) return { ok: false, conflict: false, error: tr('chat.noChatSelected') };
         try {
             const { chat } = await chatRpc(client).updateChat({
                 chat: { id: processId, pad: { rows: rows.map(r => ({ id: r.id ?? '', key: r.key, value: r.value })), note } },
@@ -126,7 +127,7 @@ export function useChatPad({ processId, workspaceId, enabled, client: ownerClien
                 } catch { /* fall through to the error */ }
             }
             const message = error instanceof ConnectError ? error.rawMessage : error instanceof Error ? error.message : '';
-            return { ok: false, conflict: false, error: message || 'Could not save the pad.' };
+            return { ok: false, conflict: false, error: message || tr('chat.couldNotSaveThePad') };
         }
     }, [client, processId, workspaceId, adopt]);
 

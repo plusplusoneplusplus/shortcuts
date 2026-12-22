@@ -84,8 +84,9 @@ export {
 } from './markdownHtml';
 import { readQueueImages } from '../../../queue/queueRpc';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
+import { locale, tr } from '../../../../i18n';
 
-const NO_TEXT_RESPONSE = '(No text response)';
+const NO_TEXT_RESPONSE = tr('chat.noTextResponse');
 const MAX_LARGE_PASTE_PROMPT_PREFIX_LENGTH = 500;
 
 function escapeAttr(value: string): string {
@@ -261,7 +262,7 @@ function AttachedSessionContextBlockCard({ context }: { context: ParsedSessionCo
         >
             <summary className="cursor-pointer select-none list-none px-3 py-2 flex items-center gap-2">
                 <span aria-hidden="true">🧵</span>
-                <span className="font-medium text-[#1e1e1e] dark:text-[#cccccc]">Attached session context</span>
+                <span className="font-medium text-[#1e1e1e] dark:text-[#cccccc]">{tr('chat.attachedSessionContext')}</span>
                 <span className="min-w-0 flex-1 truncate text-[#616161] dark:text-[#a6a6a6]" data-testid="attached-session-context-summary">
                     {context.title}
                 </span>
@@ -277,27 +278,27 @@ function AttachedSessionContextBlockCard({ context }: { context: ParsedSessionCo
             </summary>
             <div className="border-t border-[#d0d0d0] dark:border-[#3c3c3c] px-3 py-2 space-y-2 text-[#3c3c3c] dark:text-[#c8c8c8]">
                 <dl className="grid grid-cols-[auto,1fr] gap-x-2 gap-y-1">
-                    <dt className="text-[#848484]">Title</dt>
+                    <dt className="text-[#848484]">{tr('chat.title')}</dt>
                     <dd className="min-w-0 break-words">{context.title}</dd>
-                    <dt className="text-[#848484]">Status</dt>
+                    <dt className="text-[#848484]">{tr('chat.status')}</dt>
                     <dd className="font-mono">{context.status}</dd>
-                    <dt className="text-[#848484]">Last activity</dt>
+                    <dt className="text-[#848484]">{tr('chat.lastActivity')}</dt>
                     <dd className="font-mono break-all">{context.lastActivityAt}</dd>
-                    <dt className="text-[#848484]">Process ID</dt>
+                    <dt className="text-[#848484]">{tr('chat.processId')}</dt>
                     <dd className="font-mono break-all" data-testid="attached-session-context-process-id">{context.sourceProcessId}</dd>
-                    <dt className="text-[#848484]">Workspace ID</dt>
+                    <dt className="text-[#848484]">{tr('chat.workspaceId')}</dt>
                     <dd className="font-mono break-all">{context.sourceWorkspaceId}</dd>
                 </dl>
                 <div>
                     <div className="mb-1 flex items-center justify-between gap-2">
-                        <span className="text-[#848484]">Raw context block</span>
+                        <span className="text-[#848484]">{tr('chat.rawContextBlock')}</span>
                         <button
                             type="button"
                             className="rounded border border-[#d0d0d0] dark:border-[#3c3c3c] px-2 py-0.5 text-[11px] text-[#616161] dark:text-[#c8c8c8] hover:bg-[#eeeeee] dark:hover:bg-[#333333]"
                             onClick={handleCopyRawBlock}
                             data-testid="attached-session-context-copy-raw"
                         >
-                            {copiedRawBlock ? 'Copied' : 'Copy raw block'}
+                            {copiedRawBlock ? tr('common.copied') : tr('chat.copyRawBlock')}
                         </button>
                     </div>
                     <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] p-2 font-mono text-[11px]" data-testid="attached-session-context-raw-block">{context.rawBlock}</pre>
@@ -312,54 +313,54 @@ function formatContextCount(count: number, singular: string, plural: string): st
 }
 
 function getPointerContextKindLabel(kind: ParsedPointerContextBlock['kind']): string {
-    if (kind === 'git-file') return 'File';
+    if (kind === 'git-file') return tr('chat.file2');
     if (kind === 'sentinel-todo') return 'To-do';
-    if (kind === 'work-item') return 'Work Item';
-    if (kind === 'commit') return 'Commit';
-    if (kind === 'range') return 'Range';
+    if (kind === 'work-item') return tr('chat.workItem');
+    if (kind === 'commit') return tr('chat.commit');
+    if (kind === 'range') return tr('chat.range');
     return 'PR';
 }
 
 function getPointerContextDetailRows(context: ParsedPointerContextBlock): Array<[string, string]> {
     const rows: Array<[string, string | undefined]> = [
-        ['Title', context.title],
-        ['Label', context.label],
-        ['Workspace ID', context.sourceWorkspaceId],
+        [tr('chat.title'), context.title],
+        [tr('chat.label'), context.label],
+        [tr('chat.workspaceId'), context.sourceWorkspaceId],
     ];
     if (context.kind === 'git-file') {
-        rows.push(['Source owner', context.sourceRoutingRef ?? 'Page-origin server'],
-            ['File', context.filePath], ['Revision', context.revision], ['Side', context.side]);
+        rows.push([tr('chat.sourceOwner'), context.sourceRoutingRef ?? tr('chat.pageOriginServer')],
+            [tr('chat.file2'), context.filePath], [tr('chat.revision'), context.revision], [tr('chat.side'), context.side]);
     } else if (context.kind === 'sentinel-todo') {
-        rows.push(['To-do ID', context.todoItemId], ['Sentinel ID', context.sourceProcessId],
-            ['Status', context.status], ['Type', context.type]);
+        rows.push([tr('chat.toDoId'), context.todoItemId], [tr('chat.sentinelId'), context.sourceProcessId],
+            [tr('chat.status'), context.status], [tr('chat.type'), context.type]);
     } else if (context.kind === 'work-item') {
         rows.push(
-            ['Work item ID', context.workItemId],
-            ['Work item number', context.workItemNumber === undefined ? undefined : String(context.workItemNumber)],
-            ['Status', context.status],
-            ['Type', context.type],
+            [tr('chat.workItemId'), context.workItemId],
+            [tr('chat.workItemNumber'), context.workItemNumber === undefined ? undefined : String(context.workItemNumber)],
+            [tr('chat.status'), context.status],
+            [tr('chat.type'), context.type],
         );
     } else if (context.kind === 'commit') {
         rows.push(
-            ['Source owner', context.sourceRoutingRef ?? 'Page-origin server'],
-            ['Source repository', context.sourceWorkspaceName],
-            ['Commit hash', context.commitHash],
-            ['Short hash', context.shortHash],
+            [tr('chat.sourceOwner'), context.sourceRoutingRef ?? tr('chat.pageOriginServer')],
+            [tr('chat.sourceRepository'), context.sourceWorkspaceName],
+            [tr('chat.commitHash'), context.commitHash],
+            [tr('chat.shortHash'), context.shortHash],
         );
     } else if (context.kind === 'range') {
         rows.push(
-            ['Base ref', context.baseRef],
-            ['Head ref', context.headRef],
-            ['Branch', context.branchName],
-            ['Merge base', context.mergeBase],
-            ['Commits', context.commitCount === undefined ? undefined : String(context.commitCount)],
-            ['Files', context.fileCount === undefined ? undefined : String(context.fileCount)],
+            [tr('chat.baseRef'), context.baseRef],
+            [tr('chat.headRef'), context.headRef],
+            [tr('chat.branch'), context.branchName],
+            [tr('chat.mergeBase'), context.mergeBase],
+            [tr('chat.commits'), context.commitCount === undefined ? undefined : String(context.commitCount)],
+            [tr('chat.files3'), context.fileCount === undefined ? undefined : String(context.fileCount)],
         );
     } else {
         rows.push(
-            ['Pull request ID', context.pullRequestId],
-            ['Number', context.number === undefined ? undefined : String(context.number)],
-            ['Status', context.status],
+            [tr('chat.pullRequestId'), context.pullRequestId],
+            [tr('chat.number'), context.number === undefined ? undefined : String(context.number)],
+            [tr('chat.status'), context.status],
         );
     }
     return rows.filter((row): row is [string, string] => Boolean(row[1]));
@@ -403,7 +404,7 @@ function AttachedPointerContextBlockCard({ context }: { context: ParsedPointerCo
         >
             <summary className="cursor-pointer select-none list-none px-3 py-2 flex items-center gap-2">
                 <span aria-hidden="true" className="shrink-0">▣</span>
-                <span className="shrink-0 whitespace-nowrap font-medium text-sky-800 dark:text-sky-200">Attached {kindLabel} context</span>
+                <span className="shrink-0 whitespace-nowrap font-medium text-sky-800 dark:text-sky-200">{tr('chat.attachedKindLabelContext', { kindLabel })}</span>
                 <span className="min-w-0 flex-1 truncate text-sky-800/80 dark:text-sky-200/80" data-testid="attached-pointer-context-summary">
                     {context.label}
                 </span>
@@ -424,14 +425,14 @@ function AttachedPointerContextBlockCard({ context }: { context: ParsedPointerCo
                 </dl>
                 <div>
                     <div className="mb-1 flex items-center justify-between gap-2">
-                        <span className="text-sky-700 dark:text-sky-300">Raw context block</span>
+                        <span className="text-sky-700 dark:text-sky-300">{tr('chat.rawContextBlock')}</span>
                         <button
                             type="button"
                             className="rounded border border-sky-300 dark:border-sky-700 px-2 py-0.5 text-[11px] text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-900/40"
                             onClick={handleCopyRawBlock}
                             data-testid="attached-pointer-context-copy-raw"
                         >
-                            {copiedRawBlock ? 'Copied' : 'Copy raw block'}
+                            {copiedRawBlock ? tr('common.copied') : tr('chat.copyRawBlock')}
                         </button>
                     </div>
                     <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded border border-sky-200 dark:border-sky-800 bg-white dark:bg-[#1e1e1e] p-2 font-mono text-[11px]" data-testid="attached-pointer-context-raw-block">{context.rawBlock}</pre>
@@ -460,7 +461,7 @@ function AttachedRalphSessionContextBlockCard({ context }: { context: ParsedRalp
         >
             <summary className="cursor-pointer select-none list-none px-3 py-2 flex items-center gap-2">
                 <span aria-hidden="true">🔄</span>
-                <span className="font-medium text-purple-800 dark:text-purple-200">Attached Ralph context</span>
+                <span className="font-medium text-purple-800 dark:text-purple-200">{tr('chat.attachedRalphContext')}</span>
                 <span className="min-w-0 flex-1 truncate text-purple-800/80 dark:text-purple-200/80" data-testid="attached-ralph-context-summary">
                     {context.displayLabel}
                 </span>
@@ -479,39 +480,39 @@ function AttachedRalphSessionContextBlockCard({ context }: { context: ParsedRalp
             </summary>
             <div className="border-t border-purple-300 dark:border-purple-700 px-3 py-2 space-y-2 text-[#3c3c3c] dark:text-[#c8c8c8]">
                 <dl className="grid grid-cols-[auto,1fr] gap-x-2 gap-y-1">
-                    <dt className="text-purple-700 dark:text-purple-300">Title</dt>
+                    <dt className="text-purple-700 dark:text-purple-300">{tr('chat.title')}</dt>
                     <dd className="min-w-0 break-words">{context.title}</dd>
-                    <dt className="text-purple-700 dark:text-purple-300">Display label</dt>
+                    <dt className="text-purple-700 dark:text-purple-300">{tr('chat.displayLabel')}</dt>
                     <dd className="min-w-0 break-words">{context.displayLabel}</dd>
-                    <dt className="text-purple-700 dark:text-purple-300">Phase</dt>
+                    <dt className="text-purple-700 dark:text-purple-300">{tr('chat.phase')}</dt>
                     <dd className="font-mono">{context.phase}</dd>
-                    <dt className="text-purple-700 dark:text-purple-300">Status</dt>
+                    <dt className="text-purple-700 dark:text-purple-300">{tr('chat.status')}</dt>
                     <dd className="font-mono">{context.status}</dd>
-                    <dt className="text-purple-700 dark:text-purple-300">Last activity</dt>
+                    <dt className="text-purple-700 dark:text-purple-300">{tr('chat.lastActivity')}</dt>
                     <dd className="font-mono break-all">{context.lastActivityAt}</dd>
-                    <dt className="text-purple-700 dark:text-purple-300">Ralph session ID</dt>
+                    <dt className="text-purple-700 dark:text-purple-300">{tr('chat.ralphSessionId2')}</dt>
                     <dd className="font-mono break-all" data-testid="attached-ralph-context-session-id">{context.sourceRalphSessionId}</dd>
-                    <dt className="text-purple-700 dark:text-purple-300">Workspace ID</dt>
+                    <dt className="text-purple-700 dark:text-purple-300">{tr('chat.workspaceId')}</dt>
                     <dd className="font-mono break-all">{context.sourceWorkspaceId}</dd>
-                    <dt className="text-purple-700 dark:text-purple-300">Processes</dt>
+                    <dt className="text-purple-700 dark:text-purple-300">{tr('chat.processes')}</dt>
                     <dd className="font-mono break-all">{context.processCount}</dd>
-                    <dt className="text-purple-700 dark:text-purple-300">Iterations</dt>
+                    <dt className="text-purple-700 dark:text-purple-300">{tr('chat.iterations')}</dt>
                     <dd className="font-mono break-all">{context.iterationCount}</dd>
-                    <dt className="text-purple-700 dark:text-purple-300">Child process IDs</dt>
+                    <dt className="text-purple-700 dark:text-purple-300">{tr('chat.childProcessIDs')}</dt>
                     <dd className="font-mono break-all" data-testid="attached-ralph-context-child-process-ids">
                         {context.childProcessIds.join(', ')}
                     </dd>
                 </dl>
                 <div>
                     <div className="mb-1 flex items-center justify-between gap-2">
-                        <span className="text-purple-700 dark:text-purple-300">Raw context block</span>
+                        <span className="text-purple-700 dark:text-purple-300">{tr('chat.rawContextBlock')}</span>
                         <button
                             type="button"
                             className="rounded border border-purple-300 dark:border-purple-700 px-2 py-0.5 text-[11px] text-purple-700 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900/40"
                             onClick={handleCopyRawBlock}
                             data-testid="attached-ralph-context-copy-raw"
                         >
-                            {copiedRawBlock ? 'Copied' : 'Copy raw block'}
+                            {copiedRawBlock ? tr('common.copied') : tr('chat.copyRawBlock')}
                         </button>
                     </div>
                     <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded border border-purple-200 dark:border-purple-800 bg-white dark:bg-[#1e1e1e] p-2 font-mono text-[11px]" data-testid="attached-ralph-context-raw-block">{context.rawBlock}</pre>
@@ -529,11 +530,11 @@ function getDiffSelectionDetailRows(context: ParsedDiffSelectionContextBlock): A
             ? `${context.ref.baseRef}..${context.ref.headRef}`
             : context.ref.type;
     const rows: Array<[string, string]> = [
-        ['File', context.filePath],
-        ['Old lines', range(context.oldRange)],
-        ['New lines', range(context.newRange)],
-        ['Ref', ref],
-        ['Workspace ID', context.sourceWorkspaceId],
+        [tr('chat.file2'), context.filePath],
+        [tr('chat.oldLines'), range(context.oldRange)],
+        [tr('chat.newLines'), range(context.newRange)],
+        [tr('chat.ref'), ref],
+        [tr('chat.workspaceId'), context.sourceWorkspaceId],
     ];
     return rows.filter(row => Boolean(row[1]));
 }
@@ -546,13 +547,13 @@ function AttachedDiffSelectionContextBlockCard({ context }: { context: ParsedDif
         >
             <summary className="cursor-pointer select-none list-none px-3 py-2 flex items-center gap-2">
                 <span aria-hidden="true" className="shrink-0">±</span>
-                <span className="shrink-0 whitespace-nowrap font-medium text-emerald-800 dark:text-emerald-200">Attached diff selection</span>
+                <span className="shrink-0 whitespace-nowrap font-medium text-emerald-800 dark:text-emerald-200">{tr('chat.attachedDiffSelection')}</span>
                 <span className="min-w-0 flex-1 truncate font-mono text-emerald-800/80 dark:text-emerald-200/80" data-testid="attached-diff-selection-context-summary">
                     {context.label}
                 </span>
                 {context.truncated && (
                     <span className="shrink-0 rounded-full border border-emerald-300 dark:border-emerald-700 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300" data-testid="attached-diff-selection-context-truncated">
-                        truncated
+                        {tr('chat.truncated')}
                     </span>
                 )}
             </summary>
@@ -573,9 +574,9 @@ function AttachedDiffSelectionContextBlockCard({ context }: { context: ParsedDif
 
 function AttachedFileSelectionContextBlockCard({ context }: { context: ParsedFileSelectionContextBlock }) {
     const rows: Array<[string, string]> = [
-        ['File', context.filePath],
-        ['Lines', `${context.range.start}-${context.range.end}`],
-        ['Workspace ID', context.sourceWorkspaceId],
+        [tr('chat.file2'), context.filePath],
+        [tr('chat.lines'), `${context.range.start}-${context.range.end}`],
+        [tr('chat.workspaceId'), context.sourceWorkspaceId],
     ];
     return (
         <details
@@ -584,13 +585,13 @@ function AttachedFileSelectionContextBlockCard({ context }: { context: ParsedFil
         >
             <summary className="cursor-pointer select-none list-none px-3 py-2 flex items-center gap-2">
                 <span aria-hidden="true" className="shrink-0">▤</span>
-                <span className="shrink-0 whitespace-nowrap font-medium text-indigo-800 dark:text-indigo-200">Attached file selection</span>
+                <span className="shrink-0 whitespace-nowrap font-medium text-indigo-800 dark:text-indigo-200">{tr('chat.attachedFileSelection')}</span>
                 <span className="min-w-0 flex-1 truncate font-mono text-indigo-800/80 dark:text-indigo-200/80" data-testid="attached-file-selection-context-summary">
                     {context.label}
                 </span>
                 {context.truncated && (
                     <span className="shrink-0 rounded-full border border-indigo-300 dark:border-indigo-700 px-1.5 py-0.5 text-[10px] text-indigo-700 dark:text-indigo-300" data-testid="attached-file-selection-context-truncated">
-                        truncated
+                        {tr('chat.truncated')}
                     </span>
                 )}
             </summary>
@@ -614,7 +615,7 @@ function TurnReferenceCard({ reference, onGoTo }: { reference: TurnReference; on
     const mounted = useRef(true);
     useEffect(() => () => { mounted.current = false; }, []);
     const excerpt = useMemo(() => turnReferenceExcerpt(reference.snippet), [reference.snippet]);
-    const source = reference.role === 'assistant' ? 'Assistant message' : 'Your message';
+    const source = reference.role === 'assistant' ? tr('chat.assistantMessage') : tr('chat.yourMessage');
     const goTo = async () => {
         if (!onGoTo || status === 'pending') return;
         setStatus('pending');
@@ -626,14 +627,14 @@ function TurnReferenceCard({ reference, onGoTo }: { reference: TurnReference; on
     return (
         <div
             role="group"
-            aria-label={`Quoted ${source.toLowerCase()}`}
+            aria-label={tr('chat.quotedSource', { source: source.toLowerCase() })}
             className="group/ref max-w-full rounded-xl border border-[#dcdcdc] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] px-3 py-1.5 text-[12.5px] leading-[1.45]"
             data-testid="turn-reference-card"
             data-turn-reference-index={reference.turnIndex}
         >
             <div className="flex items-center gap-2 min-w-0 text-[11px] text-[#8a8a8a] dark:text-[#9a9a9a]">
                 <span className="flex-1 min-w-0 truncate" data-testid="turn-reference-source">
-                    <span aria-hidden="true">↩ </span>Replying to {source.toLowerCase()}
+                    <span aria-hidden="true">↩ </span>{tr('chat.replyingToSource', { source: source.toLowerCase() })}
                     <span className="sr-only"> ({source})</span>
                 </span>
                 {onGoTo && (
@@ -642,10 +643,10 @@ function TurnReferenceCard({ reference, onGoTo }: { reference: TurnReference; on
                         className="shrink-0 rounded px-1 text-[11px] text-[#5b4bdb] dark:text-[#8577f5] opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] disabled:opacity-60"
                         onClick={() => void goTo()}
                         disabled={status === 'pending'}
-                        aria-label={`Go to quoted ${source.toLowerCase()}`}
+                        aria-label={tr('chat.goToQuotedSource', { source: source.toLowerCase() })}
                         data-testid="turn-reference-go"
                     >
-                        {status === 'pending' ? 'Locating…' : 'Go to message ↑'}
+                        {status === 'pending' ? tr('chat.locating') : tr('chat.goToMessage')}
                     </button>
                 )}
             </div>
@@ -656,7 +657,7 @@ function TurnReferenceCard({ reference, onGoTo }: { reference: TurnReference; on
             )}
             {status === 'unavailable' && (
                 <div role="status" className="mt-1 text-[11px] text-[#b45309] dark:text-[#f0b429]" data-testid="turn-reference-unavailable">
-                    Original message isn't available in this conversation (it may have been edited, rewound, archived or deleted).
+                    {tr('chat.originalMessageIsntAvailableInThis')}
                 </div>
             )}
         </div>
@@ -720,7 +721,7 @@ function LargePasteCard({ content, onOpenInPanel }: { content: string; onOpenInP
                     aria-expanded={expanded}
                     data-testid="large-paste-card-toggle"
                 >
-                    Large pasted content ({content.length} chars)
+                    {tr('chat.largePastedContentCountChars', { count: content.length })}
                     <span className="ml-1 text-[10px] text-[#848484]">{expanded ? '▾' : '▸'}</span>
                 </button>
                 <button
@@ -729,7 +730,7 @@ function LargePasteCard({ content, onOpenInPanel }: { content: string; onOpenInP
                     onClick={handleCopy}
                     data-testid="large-paste-card-copy"
                 >
-                    {copiedFullContent ? 'Copied' : 'Copy full content'}
+                    {copiedFullContent ? tr('common.copied') : tr('chat.copyFullContent')}
                 </button>
                 {onOpenInPanel && (
                     <button
@@ -738,7 +739,7 @@ function LargePasteCard({ content, onOpenInPanel }: { content: string; onOpenInP
                         onClick={onOpenInPanel}
                         data-testid="large-paste-card-open"
                     >
-                        Open in panel
+                        {tr('chat.openInPanel')}
                     </button>
                 )}
             </div>
@@ -1226,14 +1227,14 @@ export function formatShortTimestamp(date: Date): string {
 const BAR_BUTTON = 'inline-flex h-7 w-7 items-center justify-center rounded-md text-[#616161] hover:bg-[#f0f0f0] hover:text-[#1e1e1e] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] dark:text-[#a6a6a6] dark:hover:bg-[#333] dark:hover:text-[#e0e0e0]';
 const MENU_ITEM = 'block w-full px-3 py-1 text-left hover:bg-[#f0f0f0] disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-[#333]';
 /** Context-menu actions the ⋯ menu repeats; Copy lives on the bar itself. */
-const BAR_OWNED_MENU_LABELS = new Set(['Open link', 'Copy URL', 'Copy', 'Copy as HTML']);
+const BAR_OWNED_MENU_LABELS = new Set([tr('chat.openLink'), tr('chat.copyUrl'), tr('common.copy'), tr('chat.copyAsHtml')]);
 
 function AssistantStatsBadge({ tokenUsage, costTimeMs }: { tokenUsage?: ClientTokenUsage; costTimeMs?: number }) {
     const [expanded, setExpanded] = useState(false);
 
     // Token usage can arrive partially populated (e.g. an SSE token-usage event that only carries context-window
     // fields, or an SDK result without a full per-turn breakdown). Coerce each numeric field so a missing value never
-    // throws on .toLocaleString()/formatTokenCount and crashes the whole dashboard.
+    // throws on .toLocaleString(locale)/formatTokenCount and crashes the whole dashboard.
     const inputTokens = tokenUsage?.inputTokens ?? 0;
     const outputTokens = tokenUsage?.outputTokens ?? 0;
     const cacheReadTokens = tokenUsage?.cacheReadTokens ?? 0;
@@ -1242,13 +1243,13 @@ function AssistantStatsBadge({ tokenUsage, costTimeMs }: { tokenUsage?: ClientTo
 
     const detailParts: string[] = [];
     if (tokenUsage) {
-        detailParts.push(`Input: ${inputTokens.toLocaleString()}`);
-        detailParts.push(`Output: ${outputTokens.toLocaleString()}`);
-        if (cacheReadTokens > 0) detailParts.push(`Cache read: ${cacheReadTokens.toLocaleString()}`);
-        if (cacheWriteTokens > 0) detailParts.push(`Cache write: ${cacheWriteTokens.toLocaleString()}`);
-        detailParts.push(`Total: ${totalTokens.toLocaleString()}`);
+        detailParts.push(`Input: ${inputTokens.toLocaleString(locale)}`);
+        detailParts.push(`Output: ${outputTokens.toLocaleString(locale)}`);
+        if (cacheReadTokens > 0) detailParts.push(tr('chat.cacheReadCacheReadTokens', { cacheReadTokens: cacheReadTokens.toLocaleString(locale) }));
+        if (cacheWriteTokens > 0) detailParts.push(tr('chat.cacheWriteCacheWriteTokens', { cacheWriteTokens: cacheWriteTokens.toLocaleString(locale) }));
+        detailParts.push(`Total: ${totalTokens.toLocaleString(locale)}`);
     }
-    if (costTimeMs != null) detailParts.push(`Time: ${costTimeMs.toLocaleString()}ms`);
+    if (costTimeMs != null) detailParts.push(tr('chat.timeCostTimeMsMs', { costTimeMs: costTimeMs.toLocaleString(locale) }));
     const detail = detailParts.join(' · ');
 
     if (!detail) return null;
@@ -1257,8 +1258,8 @@ function AssistantStatsBadge({ tokenUsage, costTimeMs }: { tokenUsage?: ClientTo
         <button
             type="button"
             className={cn(CONTEXT_TRIGGER_CLASS, 'assistant-stats-badge min-w-[1.5rem] shrink text-[11px] leading-4 tabular-nums hover:text-[#1e1e1e] dark:hover:text-[#cccccc]')}
-            title={expanded ? 'Click to collapse' : detail}
-            aria-label={`Token usage and elapsed time: ${detail}. ${expanded ? 'Hide' : 'Show'} details`}
+            title={expanded ? tr('chat.clickToCollapse') : detail}
+            aria-label={expanded ? tr('chat.tokenUsageAndElapsedTimeDetail', { detail }) : tr('chat.tokenUsageAndElapsedTimeDetail2', { detail })}
             aria-expanded={expanded}
             onClick={() => setExpanded(v => !v)}
             onKeyDown={event => {
@@ -1271,10 +1272,10 @@ function AssistantStatsBadge({ tokenUsage, costTimeMs }: { tokenUsage?: ClientTo
             <span className="min-w-0 truncate">
                 {tokenUsage && (
                     <span className="whitespace-nowrap">
-                        <span title={`Input tokens: ${inputTokens.toLocaleString()}`}>
+                        <span title={tr('chat.inputTokensInputTokens', { inputTokens: inputTokens.toLocaleString(locale) })}>
                             <span aria-hidden="true">↓</span>{formatTokenCount(inputTokens)}
                         </span>
-                        <span className="ml-1.5" title={`Output tokens: ${outputTokens.toLocaleString()}`}>
+                        <span className="ml-1.5" title={tr('chat.outputTokensOutputTokens', { outputTokens: outputTokens.toLocaleString(locale) })}>
                             <span aria-hidden="true">↑</span>{formatTokenCount(outputTokens)}
                         </span>
                     </span>
@@ -1282,7 +1283,7 @@ function AssistantStatsBadge({ tokenUsage, costTimeMs }: { tokenUsage?: ClientTo
                 {costTimeMs != null && (
                     <span
                         className={cn('whitespace-nowrap', tokenUsage && 'border-l border-[#d0d7de] dark:border-[#505050] pl-1.5')}
-                        title={`Elapsed time: ${costTimeMs.toLocaleString()}ms`}
+                        title={tr('chat.elapsedTimeCostTimeMsMs', { costTimeMs: costTimeMs.toLocaleString(locale) })}
                     >
                         {formatCostTime(costTimeMs)}
                     </span>
@@ -1318,24 +1319,24 @@ export function interruptionKind(reason: string | undefined): InterruptionKind {
 
 const INTERRUPTION_TEXT: Record<InterruptionKind, { title: string; body: string }> = {
     stopped: {
-        title: 'Stopped',
-        body: 'You stopped this turn before it finished. Anything it wrote is kept; send a follow-up to continue.',
+        title: tr('chat.stopped'),
+        body: tr('chat.youStoppedThisTurnBeforeIt'),
     },
     'not-delivered': {
-        title: 'Message not delivered',
-        body: 'The agent ended the turn without taking your message, also after one automatic retry. Retry sends the same message again.',
+        title: tr('chat.messageNotDelivered'),
+        body: tr('chat.theAgentEndedTheTurnWithout'),
     },
     restart: {
-        title: 'Server restarted',
-        body: 'The CoC server restarted while this turn was running, so it stopped partway. Anything it wrote is kept above; send a follow-up to continue.',
+        title: tr('chat.serverRestarted'),
+        body: tr('chat.theCoCServerRestartedWhileThis'),
     },
     timeout: {
-        title: 'Timed out',
-        body: 'This turn timed out before completion. The transcript and tool history above are preserved for display and audit; send a new follow-up to continue or retry.',
+        title: tr('chat.timedOut'),
+        body: tr('chat.thisTurnTimedOutBeforeCompletion'),
     },
     other: {
-        title: 'Partial response preserved',
-        body: 'This turn ended before it finished. The transcript and tool history above are preserved for display and audit; send a new follow-up to continue or retry.',
+        title: tr('chat.partialResponsePreserved'),
+        body: tr('chat.thisTurnEndedBeforeItFinished'),
     },
 };
 
@@ -1387,10 +1388,10 @@ function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string
                                 )}
                                 onClick={onContinue}
                                 data-testid="interrupted-turn-continue-btn"
-                                title={notDelivered ? 'Send the same message again' : 'Focus the reply box to continue or retry'}
+                                title={notDelivered ? tr('chat.sendTheSameMessageAgain') : tr('chat.focusTheReplyBoxToContinue')}
                             >
                                 <span aria-hidden="true">↪</span>
-                                <span>{notDelivered ? 'Retry' : 'Continue / retry'}</span>
+                                <span>{notDelivered ? tr('common.retry') : tr('chat.continueRetry')}</span>
                             </button>
                         )}
                         {action && <div data-testid="interrupted-turn-restart">{action}</div>}
@@ -1551,12 +1552,12 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         // Link actions come first when the right-click landed on an anchor.
         if (linkHref) {
             items.push({
-                label: 'Open link',
+                label: tr('chat.openLink'),
                 icon: '🔗',
                 onClick: () => { openLink(linkHref, getLinkHandlersConfig()); },
             });
             items.push({
-                label: 'Copy URL',
+                label: tr('chat.copyUrl'),
                 icon: '📋',
                 onClick: async () => {
                     try { await copyToClipboard(linkHref); } catch {}
@@ -1566,7 +1567,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         }
         if (onAttachContext && turnIndex != null) {
             items.push({
-                label: 'Attach as context',
+                label: tr('chat.attachAsContext'),
                 icon: '📎',
                 onClick: () => {
                     const selection = window.getSelection();
@@ -1580,7 +1581,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
             items.push({ label: '', separator: true, onClick: () => {} });
         }
         items.push({
-            label: 'Copy',
+            label: tr('common.copy'),
             icon: '📋',
             onClick: async () => {
                 const text = showRaw ? buildRawContent(logicalTurn) : (logicalTurn.content || '');
@@ -1588,7 +1589,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
             },
         });
         items.push({
-            label: 'Copy as HTML',
+            label: tr('chat.copyAsHtml'),
             icon: '📄',
             onClick: async () => {
                 try {
@@ -1601,17 +1602,17 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         const availableImages = (turn.images && turn.images.length > 0) ? turn.images : fetchedImages;
         if (availableImages.length === 1) {
             items.push({
-                label: 'Copy image',
+                label: tr('chat.copyImage'),
                 icon: '🖼️',
                 onClick: async () => { try { await copyImageToClipboard(availableImages[0]); } catch {} },
             });
         } else if (availableImages.length > 1) {
             items.push({
-                label: 'Copy image',
+                label: tr('chat.copyImage'),
                 icon: '🖼️',
                 onClick: () => {},
                 children: availableImages.map((img, i) => ({
-                    label: `Image ${i + 1}`,
+                    label: tr('chat.imageI', { i: i + 1 }),
                     onClick: async () => { try { await copyImageToClipboard(img); } catch {} },
                 })),
             });
@@ -1621,14 +1622,14 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
             items.push({ label: '', separator: true, onClick: () => {} });
             if (onPinTurn) {
                 items.push({
-                    label: turn.pinnedAt ? 'Unpin' : 'Pin',
+                    label: turn.pinnedAt ? tr('chat.unpin') : tr('chat.pin'),
                     icon: turn.pinnedAt ? '📌' : '📌',
                     onClick: () => onPinTurn(turnIndex, !turn.pinnedAt),
                 });
             }
             if (onArchiveTurn) {
                 items.push({
-                    label: turn.archived ? 'Unarchive' : 'Archive',
+                    label: turn.archived ? tr('chat.unarchive') : tr('common.archive'),
                     icon: turn.archived ? '📂' : '🗄️',
                     onClick: () => onArchiveTurn(turnIndex, !turn.archived),
                 });
@@ -1639,7 +1640,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
             if (onRewindTurn && isUser && rewindCapability !== 'hidden') {
                 const rewindDisabled = rewindCapability !== 'enabled';
                 items.push({
-                    label: 'Rewind to here',
+                    label: tr('chat.rewindToHere'),
                     icon: '⏪',
                     disabled: rewindDisabled,
                     title: rewindCapability === 'earlier-segment'
@@ -1679,7 +1680,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
     const turnTimestamp = turn.timestamp ? (() => {
         const d = new Date(turn.timestamp);
         return (
-            <span className="timestamp shrink-0 whitespace-nowrap font-mono tabular-nums" title={d.toLocaleString()} aria-label={d.toLocaleString()}>
+            <span className="timestamp shrink-0 whitespace-nowrap font-mono tabular-nums" title={d.toLocaleString(locale)} aria-label={d.toLocaleString(locale)}>
                 {formatShortTimestamp(d)}
             </span>
         );
@@ -1774,7 +1775,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                     title="report_intent"
                 >
                     <span>🏷</span>
-                    <span className="truncate">{intentText || 'Intent logged'}</span>
+                    <span className="truncate">{intentText || tr('chat.intentLogged')}</span>
                 </div>
             );
         }
@@ -1941,7 +1942,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                     data-testid="turn-action-bar"
                 >
                     <span className="role-label sr-only">
-                        {isUser ? 'You' : isScript ? 'Script Output' : 'Assistant'}
+                        {isUser ? tr('chat.you') : isScript ? tr('chat.scriptOutput') : tr('chat.assistant')}
                     </span>
                     {isScript && turnTimestamp}
                     {isScript && scriptExitLabel && (
@@ -1957,7 +1958,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                                             : 'text-[#848484]'
                                 )}
                                 data-testid="script-exit-label"
-                                title={parsedScript?.durationMs != null ? `${parsedScript.durationMs}ms` : undefined}
+                                title={parsedScript?.durationMs != null ? tr('chat.durationMsMs', { durationMs: parsedScript.durationMs }) : undefined}
                             >
                                 {scriptExitLabel}
                             </span>
@@ -1968,20 +1969,20 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                         <button
                             type="button"
                             className={cn(BAR_BUTTON, 'bubble-json-toggle-btn w-auto px-1.5 text-[11px] font-medium')}
-                            title={viewMode === 'json' ? 'Switch to rendered markdown' : 'Switch to JSON tree view'}
+                            title={viewMode === 'json' ? tr('chat.switchToRenderedMarkdown') : tr('chat.switchToJsonTreeView')}
                             onClick={() => setViewMode(v => v === 'json' ? 'rendered' : 'json')}
                             style={viewMode === 'json' ? { color: '#5b4bdb' } : undefined}
                             data-testid="json-toggle-btn"
                         >
-                            {viewMode === 'json' ? 'JSON' : 'Rendered'}
+                            {viewMode === 'json' ? 'JSON' : tr('chat.rendered')}
                         </button>
                     )}
                     {onAttachContext && turnIndex != null && (
                         <button
                             type="button"
                             className={cn(BAR_BUTTON, 'bubble-reply-btn')}
-                            title="Reply"
-                            aria-label="Reply"
+                            title={tr('chat.reply')}
+                            aria-label={tr('chat.reply')}
                             data-testid="bubble-reply-btn"
                             onClick={() => {
                                 const snippet = logicalTurn.content || '';
@@ -1994,8 +1995,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                     <button
                         type="button"
                         className={cn(BAR_BUTTON, 'bubble-copy-btn')}
-                        title="Copy to clipboard"
-                        aria-label="Copy"
+                        title={tr('chat.copyToClipboard')}
+                        aria-label={tr('common.copy')}
                         data-copied={copied || undefined}
                         onClick={async () => {
                             const text = showRaw ? buildRawContent(logicalTurn) : (logicalTurn.content || '');
@@ -2013,8 +2014,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                         <button
                             type="button"
                             className={cn(BAR_BUTTON, 'bubble-edit-btn disabled:cursor-not-allowed disabled:opacity-40')}
-                            title={editDisabledTooltip ?? 'Edit message'}
-                            aria-label="Edit message"
+                            title={editDisabledTooltip ?? tr('chat.editMessage')}
+                            aria-label={tr('chat.editMessage')}
                             data-testid="bubble-edit-btn"
                             disabled={editDisabledTooltip !== null}
                             onClick={() => { if (editDisabledTooltip === null) onEditTurn!(turnIndex!); }}
@@ -2025,8 +2026,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                     <button
                         type="button"
                         className={cn(BAR_BUTTON, 'bubble-more-btn', moreOpen && 'bg-[#f0f0f0] dark:bg-[#333]')}
-                        title="More actions"
-                        aria-label="More actions"
+                        title={tr('chat.moreActions')}
+                        aria-label={tr('chat.moreActions')}
                         aria-haspopup="menu"
                         aria-expanded={moreOpen}
                         data-testid="bubble-more-btn"
@@ -2044,7 +2045,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                         state; the context-menu actions mount only while open. */}
                     <div
                         role="menu"
-                        aria-label="Message actions"
+                        aria-label={tr('chat.messageActions')}
                         className={cn(
                             'turn-more-menu absolute z-30',
                             isUser ? 'right-0' : 'left-0',
@@ -2079,17 +2080,17 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                             type="button"
                             role="menuitem"
                             className={cn(MENU_ITEM, 'bubble-raw-btn')}
-                            title={showRaw ? 'View rendered content' : 'View raw content'}
+                            title={showRaw ? tr('chat.viewRenderedContent') : tr('chat.viewRawContent')}
                             onClick={() => { setShowRaw(v => !v); setMoreOpen(false); }}
                         >
-                            {showRaw ? 'View rendered' : 'View raw'}
+                            {showRaw ? tr('chat.viewRendered') : tr('chat.viewRaw')}
                         </button>
                         {!showRaw && (
                             <button
                                 type="button"
                                 role="menuitem"
                                 className={cn(MENU_ITEM, 'bubble-copy-html-btn')}
-                                title="Copy as HTML"
+                                title={tr('chat.copyAsHtml')}
                                 data-copied={copiedHtml || undefined}
                                 onClick={async () => {
                                     try {
@@ -2101,7 +2102,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                                     }
                                 }}
                             >
-                                {copiedHtml ? 'Copied as HTML' : 'Copy as HTML'}
+                                {copiedHtml ? tr('chat.copiedAsHtml') : tr('chat.copyAsHtml')}
                             </button>
                         )}
                         {moreOpen && moreMenuItems.map(item => (
@@ -2123,7 +2124,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                 {turn.pinnedAt && (
                     <span
                         className="absolute -left-5 top-2 text-amber-500 dark:text-amber-400 text-[11px] select-none"
-                        title="Pinned"
+                        title={tr('chat.pinned')}
                         aria-hidden="true"
                     >
                         📌
@@ -2154,7 +2155,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                                     className="err-title text-[12.5px] font-semibold text-[#cf222e] dark:text-[#f87171] mb-0.5"
                                     data-testid="error-strip-title"
                                 >
-                                    Stream interrupted
+                                    {tr('chat.streamInterrupted')}
                                 </div>
                                 {turn.content && (
                                     <div
@@ -2176,12 +2177,12 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                                             'dark:hover:bg-[#cf222e] dark:hover:text-white',
                                             'transition-colors disabled:opacity-70 disabled:cursor-wait',
                                         )}
-                                        title="Retry this turn"
+                                        title={tr('chat.retryThisTurn')}
                                         onClick={onRetry}
                                         data-testid="retry-turn-btn"
                                     >
                                         <span aria-hidden="true">↺</span>
-                                        <span>Retry this turn</span>
+                                        <span>{tr('chat.retryThisTurn')}</span>
                                     </button>
                                 )}
                             </div>
@@ -2193,7 +2194,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                                 <span
                                     key={skill}
                                     className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono bg-[#e5e2fb] dark:bg-[#0d2a42] text-[#4a3bcc] dark:text-[#8577f5] border border-[#cdc7f8] dark:border-[#2a4a66]"
-                                    title={`Skill invoked: ${skill}`}
+                                    title={tr('chat.skillInvokedSkill', { skill })}
                                 >
                                     /{skill}
                                 </span>
@@ -2205,7 +2206,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                             className="text-[11px] leading-4 text-[#57606a] dark:text-[#a0a0a0]"
                             data-testid="steered-label"
                         >
-                            Follow-up sent during reply
+                            {tr('chat.followUpSentDuringReply')}
                         </div>
                     )}
                     {isUser && turn.turnSource && turn.turnSource.source !== 'chat' && (
@@ -2217,13 +2218,12 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                                     : 'bg-[#fff8e1] dark:bg-[#3a2f1a] text-[#b08800] dark:text-[#fbbf24] border-[#ffe082] dark:border-[#5a4a2a]',
                             )}
                             title={turn.turnSource.source === 'cron'
-                                ? `Cron tick${turn.turnSource.cronId ? ` (${turn.turnSource.cronId})` : ''}`
+                                ? tr('chat.cronTickValue', { value: turn.turnSource.cronId ? ` (${turn.turnSource.cronId})` : '' })
                                 : turn.turnSource.source === 'wakeup'
                                     ? turn.turnSource.wakeupId?.startsWith(USAGE_LIMIT_RETRY_WAKEUP_PREFIX)
-                                        ? 'Automatic retry after the usage limit reset'
-                                        : `Scheduled wakeup${turn.turnSource.wakeupId ? ` (${turn.turnSource.wakeupId})` : ''}`
-                                    : `Trigger${turn.turnSource.triggerId ? ` (${turn.turnSource.triggerId})` : ''}`
-                            }
+                                        ? tr('chat.automaticRetryAfterTheUsageLimit')
+                                        : tr('chat.scheduledWakeupValue', { value: turn.turnSource.wakeupId ? ` (${turn.turnSource.wakeupId})` : '' })
+                                    : tr('chat.triggerValue', { value: turn.turnSource.triggerId ? ` (${turn.turnSource.triggerId})` : '' })}
                             data-testid="turn-source-badge"
                         >
                             {turn.turnSource.source === 'cron' && <span aria-hidden="true"><CronIcon className="w-3 h-3 inline-block" /></span>}
@@ -2271,7 +2271,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                             data-testid="load-images-btn"
                             onClick={handleLoadImages}
                         >
-                            📷 Load {turn.imagesCount} image{(turn.imagesCount ?? 0) > 1 ? 's' : ''}
+                            {tr('chat.loadImagesCountImages', { count: (turn.imagesCount ?? 0), imagesCount: turn.imagesCount })}
                         </button>
                     )}
                     {isUser && needsLazyImages && imageLoadState === 'loading' && (
@@ -2286,7 +2286,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                             data-testid="retry-images-btn"
                             onClick={handleLoadImages}
                         >
-                            ⚠ Failed to load images · Retry
+                            {tr('chat.failedToLoadImagesRetry')}
                         </button>
                     )}
                     {isUser && !showRaw && (
@@ -2478,7 +2478,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                                     {latestProgressNote.text}
                                 </span>
                             ) : (
-                                <span>Responding…</span>
+                                <span>{tr('chat.responding')}</span>
                             )}
                         </div>
                     )}
@@ -2488,8 +2488,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                     <span
                         className="turn-reaction absolute top-full right-2 mt-1.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-sm leading-5 select-none bg-[#f3f4f6] text-[#57606a] dark:bg-[#2a2a2c] dark:text-[#9aa0a6] border border-[#e5e7eb] dark:border-[#3c3c3c]"
                         data-testid="turn-reaction"
-                        title={`AI reacted with ${reaction}`}
-                        aria-label={`AI reacted with ${reaction}`}
+                        title={tr('chat.aiReactedWithReaction', { reaction })}
+                        aria-label={tr('chat.aiReactedWithReaction', { reaction })}
                     >
                         <span aria-hidden="true">{reaction}</span>
                         <span className="text-xs tabular-nums" aria-hidden="true">1</span>

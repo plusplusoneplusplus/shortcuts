@@ -58,6 +58,7 @@ import { chatRpc } from '../../api/chatRpc';
 import { repoClient } from '../../repos/projectRepos';
 import { setQueuePaused } from '../../queue/queueControls';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { tr } from '../../../i18n';
 
 interface RepoDetailProps {
     repo: RepoData;
@@ -311,8 +312,8 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
             setHeaderDropFeedback(
                 'success',
                 mode === 'ask'
-                    ? 'Context attached to an Ask draft.'
-                    : 'Context attached to a Queue Task draft.',
+                    ? tr('repoDetail.contextAttachedToAnAskDraft')
+                    : tr('repoDetail.contextAttachedToAQueueTask'),
             );
         };
     }
@@ -355,7 +356,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
     }, []);
 
     const handleRemove = async () => {
-        if (!confirm('Remove this repo from the dashboard? Processes will be preserved.')) return;
+        if (!confirm(tr('repoDetail.removeThisRepoFromTheDashboard'))) return;
         await repoClient(getSpaCocClient()).deleteRepo({ id: ws.id });
         dispatch({ type: 'SET_SELECTED_REPO', id: null });
         location.hash = '';
@@ -366,7 +367,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
         <button
             className="flex items-center gap-1 min-w-0 w-full text-left group touch-target"
             onClick={() => { dispatch({ type: 'SET_SELECTED_REPO', id: null }); location.hash = ''; }}
-            aria-label="Back to repos"
+            aria-label={tr('repoDetail.backToRepos')}
             data-testid="repo-name-back"
         >
             <span
@@ -454,16 +455,16 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                                             </span>
                                         )}
                                         {t.key === 'chats' && queueRunningCount > 0 && (
-                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#16825d] text-white px-1 py-px rounded-full" data-testid="activity-running-badge" title="Running">{queueRunningCount}</span>
+                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#16825d] text-white px-1 py-px rounded-full" data-testid="activity-running-badge" title={tr('repoDetail.running')}>{queueRunningCount}</span>
                                         )}
                                         {t.key === 'chats' && queueQueuedCount > 0 && (
-                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#5b4bdb] text-white px-1 py-px rounded-full" data-testid="activity-queued-badge" title="Queued">{queueQueuedCount}</span>
+                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#5b4bdb] text-white px-1 py-px rounded-full" data-testid="activity-queued-badge" title={tr('repoDetail.queued')}>{queueQueuedCount}</span>
                                         )}
                                         {t.key === 'activity' && queueRunningCount > 0 && (
-                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#16825d] text-white px-1 py-px rounded-full" data-testid="activity-running-badge" title="Running">{queueRunningCount}</span>
+                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#16825d] text-white px-1 py-px rounded-full" data-testid="activity-running-badge" title={tr('repoDetail.running')}>{queueRunningCount}</span>
                                         )}
                                         {t.key === 'activity' && queueQueuedCount > 0 && (
-                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#5b4bdb] text-white px-1 py-px rounded-full" data-testid="activity-queued-badge" title="Queued">{queueQueuedCount}</span>
+                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#5b4bdb] text-white px-1 py-px rounded-full" data-testid="activity-queued-badge" title={tr('repoDetail.queued')}>{queueQueuedCount}</span>
                                         )}
                                         {isActive && (
                                             <span className="absolute left-1.5 right-1.5 -bottom-[2px] h-[3px] rounded-sm bg-[#5b4bdb] dark:bg-[#8577f5]" />
@@ -496,11 +497,11 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                                             variant="success"
                                             size="sm"
                                             onClick={() => queueDispatch({ type: 'OPEN_DIALOG', workspaceId: ws.id })}
-                                            title="Queue a new AI task (Alt+Q). Drop CoC context here to attach it first."
+                                            title={tr('repoDetail.queueANewAiTaskAlt')}
                                             data-testid="repo-queue-task-btn"
                                             className="!h-[26px] !rounded-md !px-2.5 !text-[13px] !font-semibold !min-h-0 !shadow-[0_1px_0_rgba(31,35,40,0.1)]"
                                         >
-                                            Queue Task
+                                            {tr('repoDetail.queueTask')}
                                         </Button>
                                     </div>
                                     <div
@@ -515,11 +516,11 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                                             variant="secondary"
                                             size="sm"
                                             onClick={() => queueDispatch({ type: 'OPEN_DIALOG', workspaceId: ws.id, mode: 'ask' })}
-                                            title="Ask AI a question (read-only). Drop CoC context here to attach it first."
+                                            title={tr('repoDetail.askAiAQuestionReadOnly')}
                                             data-testid="repo-ask-btn"
                                             className="!h-[26px] !rounded-md !px-2.5 !text-[13px] !font-semibold !min-h-0 !bg-yellow-500 hover:!bg-yellow-600 dark:!bg-yellow-400 dark:hover:!bg-yellow-300 !text-[#1e1e1e] !border-transparent !shadow-[0_1px_0_rgba(31,35,40,0.1)]"
                                         >
-                                            Ask
+                                            {tr('projects.ask')}
                                         </Button>
                                     </div>
                                 </>
@@ -551,23 +552,23 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                                     <Button
                                         className={secondaryItemCls}
                                         size="sm"
-                                        title="Open CLI in terminal"
+                                        title={tr('repoDetail.openCliInTerminal')}
                                         onClick={() => { setOverflowOpen(false); void handleLaunchCli(); }}
                                         disabled={isLaunchingCli}
                                         variant="secondary"
                                         data-testid="repo-launch-cli-btn"
                                     >
-                                        Launch CLI
+                                        {tr('repoDetail.launchCli')}
                                     </Button>
                                     <Button
                                         className={secondaryItemCls}
                                         size="sm"
-                                        title="Run a prompt or script in this repo"
+                                        title={tr('repoDetail.runAPromptOrScriptIn')}
                                         onClick={() => { setOverflowOpen(false); queueDispatch({ type: 'OPEN_SCRIPT_DIALOG', workspaceId: ws.id }); }}
                                         variant="primary"
                                         data-testid="repo-run-script-btn"
                                     >
-                                        Run Prompt / Script
+                                        {tr('repoDetail.runPromptScript')}
                                     </Button>
                                     {activeSubTab === 'chats' && isRepoPaused && (
                                         <Button
@@ -578,7 +579,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                                             variant="secondary"
                                             data-testid="repo-header-resume-btn"
                                         >
-                                            Resume Queue
+                                            {tr('repoDetail.resumeQueue')}
                                         </Button>
                                     )}
                                 </div>
@@ -588,10 +589,10 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                             <button
                                     type="button"
                                     onClick={() => setOverflowOpen(o => !o)}
-                                    aria-label="More repository actions"
+                                    aria-label={tr('repoDetail.moreRepositoryActions')}
                                     aria-expanded={overflowOpen}
                                     aria-haspopup="menu"
-                                    title="More actions"
+                                    title={tr('repoDetail.moreActions')}
                                     data-testid="repo-overflow-toggle-btn"
                                     className="inline-flex items-center justify-center h-[26px] w-[31px] rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-[#f6f8fa] dark:bg-[#2a2a2a] text-[#656d76] dark:text-[#999] hover:bg-[#eaeef2] dark:hover:bg-[#333] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb]"
                                 >
@@ -611,12 +612,12 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                     activityCount={queueRunningCount + queueQueuedCount}
                     leadingSlot={mobileLeadingSlot}
                     actions={[
-                        ...([{ label: 'Queue Task', icon: '🤖', onClick: () => queueDispatch({ type: 'OPEN_DIALOG', workspaceId: ws.id }) }]),
+                        ...([{ label: tr('repoDetail.queueTask'), icon: '🤖', onClick: () => queueDispatch({ type: 'OPEN_DIALOG', workspaceId: ws.id }) }]),
                         ...([{ label: 'Ask', icon: '💡', onClick: () => queueDispatch({ type: 'OPEN_DIALOG', workspaceId: ws.id, mode: 'ask' }) }]),
-                        { label: 'Run Script', icon: '🛠️', onClick: () => queueDispatch({ type: 'OPEN_SCRIPT_DIALOG', workspaceId: ws.id }) },
-                        ...([{ label: 'Generate Plan', icon: '📋', onClick: () => handleOpenGenerateDialog() }]),
+                        { label: tr('repoDetail.runScript'), icon: '🛠️', onClick: () => queueDispatch({ type: 'OPEN_SCRIPT_DIALOG', workspaceId: ws.id }) },
+                        ...([{ label: tr('repoDetail.generatePlan'), icon: '📋', onClick: () => handleOpenGenerateDialog() }]),
                         ...(activeSubTab === 'chats' && isRepoPaused
-                            ? [{ label: 'Resume Queue', icon: '▶', onClick: handleResumeQueue }]
+                            ? [{ label: tr('repoDetail.resumeQueue'), icon: '▶', onClick: handleResumeQueue }]
                             : []),
                     ]}
                 />
@@ -693,13 +694,11 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                                         data-testid="split-workspace-git-header-toolbar"
                                     />
                                 ) : undefined}
-                                detail={
-                                    <div
+                                detail={<div
                                         ref={setSplitDetailNode}
                                         className="flex flex-col flex-1 min-h-0 min-w-0 h-full w-full overflow-hidden"
                                         data-testid="split-workspace-detail-host"
-                                    />
-                                }
+                                    />}
                             />
                         </div>
                     <div style={{ display: contentSubTab === 'explorer' ? undefined : 'none' }} className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">

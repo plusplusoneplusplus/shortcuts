@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { editor as monacoEditor, Selection } from 'monaco-editor';
 import { createEditorFileSelectionPayload, COMPACT_EDITOR_OPTIONS, type EditorModelMountContext } from '../../../shared/file-viewer/MonacoFileEditor';
 import { MonacoSelectionAttachPill } from '../../../shared/monaco/MonacoSelectionAttachPill';
+import { tr } from '../../../../i18n';
 
 export interface UnifiedSourceMirrorProps {
     /** The model published by the file tab's editor, or null until it exists. */
@@ -45,7 +46,7 @@ export function UnifiedSourceMirror({ shared, onSave }: UnifiedSourceMirrorProps
         });
         const save = editor.addAction({
             id: 'file-save',
-            label: 'Save File',
+            label: tr('repoDetail.saveFile'),
             keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
             run: () => { void saveRef.current?.(); },
         });
@@ -82,7 +83,7 @@ export function UnifiedSourceMirror({ shared, onSave }: UnifiedSourceMirrorProps
             )}
             {!shared && (
                 <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-xs text-[#616161] dark:text-[#9d9d9d]">
-                    This file is shown in the other pane.
+                    {tr('repoDetail.thisFileIsShownInThe')}
                 </div>
             )}
         </div>

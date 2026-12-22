@@ -48,6 +48,7 @@ import type { DiffEditorSide } from './diffCoords';
 import { MonacoDiffSelectionAttachPill } from './MonacoDiffSelectionAttachPill';
 import type { DiffSelectionDragSource } from './diffSelectionContext';
 import { registerSelectionEditor } from '@plusplusoneplusplus/monaco-kit';
+import { tr } from '../../../../i18n';
 
 export type MonacoFileDiffViewerHandle = Pick<
     UnifiedDiffViewerHandle,
@@ -364,7 +365,7 @@ export const MonacoFileDiffViewer = forwardRef<MonacoFileDiffViewerHandle, Monac
         if (identical) {
             return (
                 <div className="text-xs text-[#848484] px-4 py-2" data-testid={`${testId}-empty`}>
-                    (no changes)
+                    {tr('git.noChanges')}
                 </div>
             );
         }
@@ -400,7 +401,7 @@ export const MonacoFileDiffViewer = forwardRef<MonacoFileDiffViewerHandle, Monac
                     )}
                     {!attached && !failed && (
                         <div className="absolute inset-0 flex items-center gap-2 px-4 py-2 text-xs text-[#848484]" data-testid={`${testId}-loading`}>
-                            <Spinner size="sm" /> Loading editor...
+                            <Spinner size="sm" />{' '}{tr('git.loadingEditor')}
                         </div>
                     )}
                 </div>

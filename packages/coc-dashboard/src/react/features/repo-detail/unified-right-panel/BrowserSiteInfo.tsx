@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { browserEngineName, DESKTOP_BROWSER_PREFERENCES_HASH, type BrowserSiteInfo, type BrowserSiteInfoResult } from '../../../shared/file-path/browser-bridge';
 import { NativeViewIcon, nativeViewIconButton } from './NativeViewTab';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
+import { locale, tr } from '../../../../i18n';
 
 /** Where site information comes from: an owned desktop view, a local preview, or nowhere. */
 export type BrowserSiteInfoSource =
@@ -31,64 +32,64 @@ const toneClass = { neutral: 'text-[#424242] dark:text-[#c5c5c5]', warning: 'tex
 
 interface Row { id: string; icon: ReactNode; tone?: keyof typeof toneClass; title: string; details: ReactNode[] }
 
-const localFileRow: Row = { id: 'connection', icon: icons.file, title: 'Local file', details: ['Read from disk. Not a network connection.'] };
+const localFileRow: Row = { id: 'connection', icon: icons.file, title: tr('repoDetail.localFile'), details: [tr('repoDetail.readFromDiskNotANetwork')] };
 
 const engineName = browserEngineName;
-const formatDate = (seconds: number) => new Date(seconds * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+const formatDate = (seconds: number) => new Date(seconds * 1000).toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' });
 
 function connectionRow(info: BrowserSiteInfo): Row {
     const row = (icon: ReactNode, tone: Row['tone'], title: string, ...details: ReactNode[]): Row => ({ id: 'connection', icon, tone, title, details });
     switch (info.connection) {
-        case 'secure': return row(icons.lock, 'neutral', 'Connection is secure',
-            `${engineName(info.engine)} verified this site's certificate when the page loaded.`,
-            ...(info.certificate ? [`Issued to ${info.certificate.subject} by ${info.certificate.issuer}, valid until ${formatDate(info.certificate.validExpiry)}.`] : []),
-            'Mixed content is not checked.');
-        case 'https-unverified': return row(icons.info, 'neutral', 'Connection uses HTTPS',
-            `${engineName(info.engine)} does not share certificate details with CoC, so the certificate is not confirmed here.`);
-        case 'insecure': return row(icons.warning, 'warning', 'Connection is not secure',
-            'This site uses HTTP. Information sent or received can be read or changed in transit.');
-        case 'certificate-error': return row(icons.warning, 'danger', 'Certificate error',
-            'The page did not load because its certificate could not be verified.');
-        case 'failed': return row(icons.warning, 'neutral', 'Page did not load', 'No connection details are available.');
-        case 'loading': return row(icons.info, 'neutral', 'Page is loading', 'Connection details appear after the page loads.');
+        case 'secure': return row(icons.lock, 'neutral', tr('repoDetail.connectionIsSecure'),
+            tr('repoDetail.engineVerifiedThisSitesCertificateWhen', { engine: engineName(info.engine) }),
+            ...(info.certificate ? [tr('repoDetail.issuedToSubjectByIssuerValid', { subject: info.certificate.subject, issuer: info.certificate.issuer, validExpiry: formatDate(info.certificate.validExpiry) })] : []),
+            tr('repoDetail.mixedContentIsNotChecked'));
+        case 'https-unverified': return row(icons.info, 'neutral', tr('repoDetail.connectionUsesHttps'),
+            tr('repoDetail.engineDoesNotShareCertificateDetails', { engine: engineName(info.engine) }));
+        case 'insecure': return row(icons.warning, 'warning', tr('repoDetail.connectionIsNotSecure'),
+            tr('repoDetail.thisSiteUsesHttpInformationSent'));
+        case 'certificate-error': return row(icons.warning, 'danger', tr('repoDetail.certificateError'),
+            tr('repoDetail.thePageDidNotLoadBecause'));
+        case 'failed': return row(icons.warning, 'neutral', tr('repoDetail.pageDidNotLoad'), tr('repoDetail.noConnectionDetailsAreAvailable'));
+        case 'loading': return row(icons.info, 'neutral', tr('repoDetail.pageIsLoading'), tr('repoDetail.connectionDetailsAppearAfterThePage'));
         case 'local-file': return localFileRow;
-        default: return row(icons.info, 'neutral', 'Connection details unavailable', 'No loaded page to describe.');
+        default: return row(icons.info, 'neutral', tr('repoDetail.connectionDetailsUnavailable'), tr('repoDetail.noLoadedPageToDescribe'));
     }
 }
 
 function cookieDetails(cookies: BrowserSiteInfo['cookies']): string[] {
     if (!cookies.available) {
-        if (cookies.reason === 'unsupported') return ['This desktop version cannot read cookies.'];
-        if (cookies.reason === 'failed') return ['Cookies could not be read.'];
-        return ['Available after a page loads.'];
+        if (cookies.reason === 'unsupported') return [tr('repoDetail.thisDesktopVersionCannotReadCookies')];
+        if (cookies.reason === 'failed') return [tr('repoDetail.cookiesCouldNotBeRead')];
+        return [tr('repoDetail.availableAfterAPageLoads')];
     }
     const { count } = cookies;
-    return [count === 0 ? 'No cookies are sent to this page.' : `${count} ${count === 1 ? 'cookie is' : 'cookies are'} sent to this page.`,
-        'Values are not shown. Other site storage is not inspected.'];
+    return [count === 0 ? tr('repoDetail.noCookiesAreSentToThis') : tr('repoDetail.countCookiesAreSentToThis', { count }),
+        tr('repoDetail.valuesAreNotShownOtherSite')];
 }
 
 function rows(content: Extract<Content, { status: 'ready' | 'local-file' }>): Row[] {
     if (content.status === 'local-file' || content.info.connection === 'local-file') return [
         localFileRow,
-        { id: 'cookies', icon: icons.cookie, title: 'Cookies and site data', details: ['Runs in an isolated in-memory session, separate from your browser profile.'] },
-        { id: 'settings', icon: icons.settings, title: 'Site settings', details: ['CoC has no site settings for local previews.'] },
+        { id: 'cookies', icon: icons.cookie, title: tr('repoDetail.cookiesAndSiteData'), details: [tr('repoDetail.runsInAnIsolatedInMemory')] },
+        { id: 'settings', icon: icons.settings, title: tr('repoDetail.siteSettings'), details: [tr('repoDetail.coCHasNoSiteSettingsFor')] },
     ];
     const { info } = content;
     return [
         connectionRow(info),
-        { id: 'cookies', icon: icons.cookie, title: 'Cookies and site data', details: cookieDetails(info.cookies) },
-        { id: 'settings', icon: icons.settings, title: 'Site settings', details: [
-            'Camera, microphone, location, notifications and other permission requests are blocked for every site. CoC has no per-site exceptions.',
+        { id: 'cookies', icon: icons.cookie, title: tr('repoDetail.cookiesAndSiteData'), details: cookieDetails(info.cookies) },
+        { id: 'settings', icon: icons.settings, title: tr('repoDetail.siteSettings'), details: [
+            tr('repoDetail.cameraMicrophoneLocationNotificationsAndOther'),
             <a key="preferences" className="text-[#005fb8] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb] dark:text-[#a69cf8]"
-                href={DESKTOP_BROWSER_PREFERENCES_HASH} data-site-info-dismiss>Desktop Preferences</a>,
+                href={DESKTOP_BROWSER_PREFERENCES_HASH} data-site-info-dismiss>{tr('repoDetail.desktopPreferences')}</a>,
         ] },
     ];
 }
 
 function failureMessage(result: Extract<BrowserSiteInfoResult, { ok: false }>): string {
     if (result.reason === 'busy' && result.message) return result.message;
-    if (result.reason === 'not-found' || result.reason === 'bad-session') return 'This page is no longer open here.';
-    return 'Site information is unavailable.';
+    if (result.reason === 'not-found' || result.reason === 'bad-session') return tr('repoDetail.thisPageIsNoLongerOpen');
+    return tr('repoDetail.siteInformationIsUnavailable');
 }
 
 /** The leading "View site information" control of an address field and its popover. */
@@ -131,7 +132,7 @@ export function BrowserSiteInfoButton({ source, scopeKey, enabled }: {
             if (current !== request.current) return;
             setContent(result.ok ? { status: 'ready', info: result.info } : { status: 'error', message: failureMessage(result) });
         }).catch(() => {
-            if (current === request.current) setContent({ status: 'error', message: 'Site information is unavailable.' });
+            if (current === request.current) setContent({ status: 'error', message: tr('repoDetail.siteInformationIsUnavailable') });
         });
     };
 
@@ -161,16 +162,16 @@ export function BrowserSiteInfoButton({ source, scopeKey, enabled }: {
 
     useDismiss(open, [triggerRef, panelRef], () => close(false), { escape: false });
 
-    const title = content.status === 'ready' ? content.info.host || 'Site information'
-        : content.status === 'local-file' ? content.path.split(/[\\/]/).pop() || content.path : 'Site information';
+    const title = content.status === 'ready' ? content.info.host || tr('repoDetail.siteInformation')
+        : content.status === 'local-file' ? content.path.split(/[\\/]/).pop() || content.path : tr('repoDetail.siteInformation');
 
     return <>
         <button
             ref={triggerRef}
             type="button"
             className={nativeViewIconButton}
-            aria-label="View site information"
-            title="View site information"
+            aria-label={tr('repoDetail.viewSiteInformation')}
+            title={tr('repoDetail.viewSiteInformation')}
             aria-haspopup="dialog"
             aria-expanded={open}
             aria-controls={open ? id : undefined}
@@ -214,12 +215,12 @@ export function BrowserSiteInfoButton({ source, scopeKey, enabled }: {
                 <div className="flex items-center gap-2 py-1 pl-3 pr-1">
                     <h2 id={titleId} className="min-w-0 flex-1 truncate text-[13px] font-semibold"
                         title={content.status === 'local-file' ? content.path : title}>{title}</h2>
-                    <button type="button" className={nativeViewIconButton} aria-label="Close site information" title="Close"
+                    <button type="button" className={nativeViewIconButton} aria-label={tr('repoDetail.closeSiteInformation')} title={tr('common.close')}
                         onClick={() => close(true)}>
                         <NativeViewIcon>{icons.close}</NativeViewIcon>
                     </button>
                 </div>
-                {content.status === 'loading' && <p role="status" className="px-3 pb-2 pt-1 text-[#616161] dark:text-[#9d9d9d]">Loading site information…</p>}
+                {content.status === 'loading' && <p role="status" className="px-3 pb-2 pt-1 text-[#616161] dark:text-[#9d9d9d]">{tr('repoDetail.loadingSiteInformation')}</p>}
                 {content.status === 'error' && <p role="status" className="px-3 pb-2 pt-1 text-[#616161] dark:text-[#9d9d9d]" data-testid="site-info-unavailable">{content.message}</p>}
                 {(content.status === 'ready' || content.status === 'local-file') && (
                     <ul className="flex flex-col pb-1">

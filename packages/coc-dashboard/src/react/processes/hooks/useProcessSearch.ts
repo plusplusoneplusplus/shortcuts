@@ -7,6 +7,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { CocNetworkError } from '../../api/coc-client';
 import { useCocClient } from '../../repos/cloneRouting';
 import { chatReads } from '../../api/chatReads';
+import { tr } from '../../../i18n';
 
 export interface ProcessSearchResult {
     processId: string;
@@ -56,7 +57,7 @@ function getSearchErrorMessage(error: unknown): string {
     if (error instanceof Error) {
         return error.message;
     }
-    return 'Search failed';
+    return tr('tasks.searchFailed');
 }
 
 export function useProcessSearch(

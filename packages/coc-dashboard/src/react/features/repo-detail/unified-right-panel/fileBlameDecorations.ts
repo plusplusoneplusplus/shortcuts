@@ -16,6 +16,7 @@ export type FileBlameData = Pick<BlameResponse, 'lines' | 'commits'>;
 type BlameCommit = Pick<Commit, 'sha' | 'shortSha' | 'subject' | 'author' | 'committedAt'>;
 import type { EditorModelMountContext } from '../../../shared/file-viewer/MonacoFileEditor';
 import { NOT_COMMITTED_LABEL, blameRuns, mapBlameToBuffer, splitBufferLines } from './fileBlameModel';
+import { locale } from '../../../../i18n';
 
 /** CSS class on the injected gutter label (styled in tailwind.css). */
 export const FILE_BLAME_LABEL_CLASS = 'file-blame-label';
@@ -56,7 +57,7 @@ function escapeMarkdown(text: string): string {
  */
 export function formatBlameHover(commit: BlameCommit | null, openCommand?: string): IMarkdownString {
     if (!commit) return { value: escapeMarkdown(NOT_COMMITTED_LABEL) };
-    const when = commit.committedAt ? timestampDate(commit.committedAt).toLocaleString() : '';
+    const when = commit.committedAt ? timestampDate(commit.committedAt).toLocaleString(locale) : '';
     const hash = `\`${commit.shortSha}\``;
     return {
         value: [

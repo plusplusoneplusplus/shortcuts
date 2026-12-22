@@ -5,22 +5,23 @@
 
 import type { ToolCallApprovalOutcome } from '../../../../types/dashboard';
 import { cn } from '../../../../ui';
+import { tr } from '../../../../../i18n';
 
 const BADGES: Record<ToolCallApprovalOutcome, { label: string; className: string }> = {
     'approve-once': {
-        label: 'approved once',
+        label: tr('chat.approvedOnce'),
         className: 'bg-[#dafbe1] text-[#1a7f37] dark:bg-[#1f3a2a] dark:text-[#85e89d]',
     },
     'approve-session': {
-        label: 'approved for session',
+        label: tr('chat.approvedForSession'),
         className: 'bg-[#dafbe1] text-[#1a7f37] dark:bg-[#1f3a2a] dark:text-[#85e89d]',
     },
     deny: {
-        label: 'denied',
+        label: tr('chat.denied'),
         className: 'bg-[#ffebe9] text-[#cf222e] dark:bg-[#3d1f22] dark:text-[#f97583]',
     },
     'auto-allowed': {
-        label: 'auto-allowed (no user present)',
+        label: tr('chat.autoAllowedNoUserPresent'),
         className: 'bg-[#f5f5f4] text-[#6b7280] dark:bg-[#3c3c3c] dark:text-[#9aa0a6]',
     },
 };

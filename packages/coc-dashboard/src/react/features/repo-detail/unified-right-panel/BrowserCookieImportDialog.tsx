@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button, Dialog } from '../../../ui';
 import type { BrowserEngine, DesktopBrowserBridge } from '../../../shared/file-path/browser-bridge';
+import { tr } from '../../../../i18n';
 
 export function BrowserCookieImportDialog({ bridge, viewId, relatedEngine, initialDomain, onClose, onImported }: {
     bridge: DesktopBrowserBridge;
@@ -29,25 +30,25 @@ export function BrowserCookieImportDialog({ bridge, viewId, relatedEngine, initi
                 ? bridge.importCookies(null, domain.trim(), cookies, relatedEngine)
                 : bridge.importCookies(viewId, domain.trim(), cookies));
             if (reply.ok) { setCookies(''); onImported(domain.trim()); }
-            else setError(reply.message ?? `Could not import cookies: ${reply.reason}.`);
-        } catch { setError('Could not import cookies. Try again.'); }
+            else setError(reply.message ?? tr('repoDetail.couldNotImportCookiesReason', { reason: reply.reason }));
+        } catch { setError(tr('repoDetail.couldNotImportCookiesTryAgain')); }
         finally { importing.current = false; setBusy(false); }
     };
     const fieldClass = 'w-full rounded border border-[#c8c8c8] bg-transparent px-2 py-1.5 text-sm dark:border-[#555]';
-    return <Dialog open onClose={close} disableClose={busy} title="Import cookies" id="browser-cookie-import-dialog"
+    return <Dialog open onClose={close} disableClose={busy} title={tr('repoDetail.importCookies')} id="browser-cookie-import-dialog"
         footer={<div className="flex justify-end gap-2">
-            <Button variant="ghost" size="sm" onClick={close} disabled={busy}>Cancel</Button>
-            <Button size="sm" onClick={() => void submit()} disabled={busy || !domain.trim() || !cookies.trim()}>{busy ? 'Importing…' : 'Import'}</Button>
+            <Button variant="ghost" size="sm" onClick={close} disabled={busy}>{tr('common.cancel')}</Button>
+            <Button size="sm" onClick={() => void submit()} disabled={busy || !domain.trim() || !cookies.trim()}>{busy ? tr('repoDetail.importing') : tr('repoDetail.import')}</Button>
         </div>}>
         <div className="flex flex-col gap-3 text-sm" data-native-view-overlay>
-            <label htmlFor={`${id}-domain`}>Domain</label>
+            <label htmlFor={`${id}-domain`}>{tr('repoDetail.domain')}</label>
             <input ref={domainRef} id={`${id}-domain`} value={domain} onChange={e => setDomain(e.target.value)}
                 placeholder="app.example.com" autoComplete="off" spellCheck={false} disabled={busy} className={fieldClass} />
-            <label htmlFor={`${id}-cookies`}>Cookies</label>
+            <label htmlFor={`${id}-cookies`}>{tr('repoDetail.cookies')}</label>
             <textarea id={`${id}-cookies`} value={cookies} onChange={e => setCookies(e.target.value)} rows={6}
-                placeholder='name=value; name2=value2 or a JSON cookie array' autoComplete="off" spellCheck={false}
+                placeholder={tr('repoDetail.nameValueName2Value2OrA')} autoComplete="off" spellCheck={false}
                 disabled={busy} maxLength={65536} className={`${fieldClass} font-mono`} />
-            <p className="text-xs text-[#616161] dark:text-[#9d9d9d]">Choose the original site’s domain even if this tab has redirected to a login page. Name=value pairs persist for 30 days across CoC restarts; JSON controls expiry, including session cookies. Cookies are shared across workspaces using this browser engine. After import, open the original URL.</p>
+            <p className="text-xs text-[#616161] dark:text-[#9d9d9d]">{tr('repoDetail.chooseTheOriginalSitesDomainEven')}</p>
             {error && <p role="alert" className="text-xs text-[#a1260d] dark:text-[#f48771]">{error}</p>}
         </div>
     </Dialog>;

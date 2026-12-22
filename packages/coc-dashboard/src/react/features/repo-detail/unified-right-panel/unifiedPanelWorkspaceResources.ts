@@ -15,6 +15,7 @@ import { updateUnifiedPanelState } from './unifiedPanelOpen';
 import { useUnifiedPanelHost } from './unifiedPanelHost';
 import { activeTabId, openTab, unifiedTabId, type OpenUnifiedTabInput } from './unifiedPanelTabsModel';
 import { browserOpenInput, gitPageInput, notesPageInput, openCocPageTab } from './unifiedBrowserTabs';
+import { tr } from '../../../../i18n';
 
 export type PanelWorkspaceResourceKind = 'notes' | 'settings' | 'git' | 'pull-requests';
 type PanelTabResourceKind = Exclude<PanelWorkspaceResourceKind, 'settings' | 'notes' | 'git'>;
@@ -45,7 +46,7 @@ export function panelWorkspaceResourceInput(
         ownerRoutingRef: owner.routingRef,
         chatId: owner.chatId,
         resourceId: kind,
-        label: 'Pull Requests',
+        label: tr('repoDetail.pullRequests'),
     };
 }
 

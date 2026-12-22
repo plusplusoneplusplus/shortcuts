@@ -43,6 +43,7 @@ import { openCanvasLink } from '../../repo-detail/unified-right-panel/openCanvas
 import '@plusplusoneplusplus/tiptap-react/styles.css';
 import '@plusplusoneplusplus/tiptap-embeds/styles.css';
 import './noteEditor.css';
+import { tr } from '../../../../i18n';
 
 // ── Props ───────────────────────────────────────────────────────────────────
 
@@ -85,7 +86,7 @@ export { getLinkHoverTitle, getLinkOpenTitle } from '@plusplusoneplusplus/tiptap
 
 export function RichEditorCore({
     readOnly = false,
-    placeholder = 'Start writing…',
+    placeholder = tr('notes.startWriting'),
     commentsEnabled = false,
     onCommentActivated,
     onChange,

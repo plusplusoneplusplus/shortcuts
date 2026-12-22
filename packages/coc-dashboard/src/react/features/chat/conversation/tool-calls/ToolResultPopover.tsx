@@ -13,6 +13,7 @@ import { useChatRenderContext } from '../ChatRenderContext';
 import { getToolResultPresentation } from './toolResultPresentation';
 import { ToolResultThumbnails } from './ToolResultThumbnails';
 import { isDisplayImageDataUrl as isImageDataUrl } from '@plusplusoneplusplus/coc-shared/coc';
+import { tr } from '../../../../../i18n';
 
 const MAX_PREVIEW_LENGTH = 2000;
 
@@ -133,7 +134,7 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
 
     const isBash = toolName === 'bash' || toolName === 'shell' || toolName === 'powershell';
     const truncated = result.length > MAX_PREVIEW_LENGTH;
-    const visibleText = truncated ? result.slice(0, MAX_PREVIEW_LENGTH) + (isBash ? '\n… (preview truncated)' : '\n… (truncated — click to see full)') : result;
+    const visibleText = truncated ? result.slice(0, MAX_PREVIEW_LENGTH) + (isBash ? ` ${tr('chat.previewTruncated')}` : ` ${tr('chat.truncatedClickToSeeFull')}`) : result;
 
     const isView = toolName === 'view';
     const isGlob = toolName === 'glob';
@@ -244,7 +245,7 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
             </div>;
         }
         if (isImage) {
-            const imageAlt = filePath ? shortenPath(filePath) : 'Image preview';
+            const imageAlt = filePath ? shortenPath(filePath) : tr('chat.imagePreview');
             return (
                 <img
                     src={result}
@@ -282,7 +283,7 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
                         </div>
                     ))}
                     {truncated && (
-                        <div className="text-[10px] text-[#848484] px-2 py-1">… (truncated — click to see full)</div>
+                        <div className="text-[10px] text-[#848484] px-2 py-1">{tr('chat.truncatedClickToSeeFull')}</div>
                     )}
                 </div>
             );
@@ -299,7 +300,7 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
                         <code>{cleaned}</code>
                     </pre>
                     {truncated && (
-                        <div className="text-[10px] text-[#848484] mt-1">… (preview truncated)</div>
+                        <div className="text-[10px] text-[#848484] mt-1">{tr('chat.previewTruncated')}</div>
                     )}
                 </div>
             );
@@ -308,7 +309,7 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
         if (isGlob) {
             if (globPaths.length === 0) {
                 return (
-                    <div data-testid="popover-glob" className="text-[11px] text-[#848484] italic">No matches found</div>
+                    <div data-testid="popover-glob" className="text-[11px] text-[#848484] italic">{tr('chat.noMatchesFound')}</div>
                 );
             }
             return (
@@ -326,7 +327,7 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
         if (isGrep) {
             if (grepGroups.size === 0) {
                 return (
-                    <div data-testid="popover-grep" className="text-[11px] text-[#848484] italic">No matches found</div>
+                    <div data-testid="popover-grep" className="text-[11px] text-[#848484] italic">{tr('chat.noMatchesFound')}</div>
                 );
             }
             const grepPattern = args?.pattern;
@@ -357,7 +358,7 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
         if (isEdit) {
             if (!editOldStr && !editNewStr) {
                 return (
-                    <div data-testid="popover-edit" className="text-[11px] text-[#848484] italic">No preview available</div>
+                    <div data-testid="popover-edit" className="text-[11px] text-[#848484] italic">{tr('chat.noPreviewAvailable')}</div>
                 );
             }
             return (
@@ -391,13 +392,13 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
                         <div className="rounded border border-[#e0e0e0] dark:border-[#3c3c3c] overflow-hidden font-mono text-[11px] leading-[1.55] p-2">
                             {editOldStr && (
                                 <div>
-                                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">Old</div>
+                                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.old')}</div>
                                     <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc] m-0"><code>{editOldStr}</code></pre>
                                 </div>
                             )}
                             {editNewStr && (
                                 <div>
-                                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">New</div>
+                                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.new2')}</div>
                                     <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc] m-0"><code>{editNewStr}</code></pre>
                                 </div>
                             )}
@@ -433,7 +434,7 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
         if (isCreate) {
             if (!createFileText) {
                 return (
-                    <div data-testid="popover-create" className="text-[11px] text-[#848484] italic">No preview available</div>
+                    <div data-testid="popover-create" className="text-[11px] text-[#848484] italic">{tr('chat.noPreviewAvailable')}</div>
                 );
             }
             return (
@@ -446,7 +447,7 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
                     )}
                     <div className="rounded border border-[#e0e0e0] dark:border-[#3c3c3c] overflow-hidden font-mono text-[11px] leading-[1.55] max-h-[400px] overflow-y-auto">
                         <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words p-2 m-0 text-[#1e1e1e] dark:text-[#cccccc]">
-                            <code>{createFileText.length > MAX_PREVIEW_LENGTH ? createFileText.slice(0, MAX_PREVIEW_LENGTH) + '\n… (truncated — click to see full)' : createFileText}</code>
+                            <code>{createFileText.length > MAX_PREVIEW_LENGTH ? createFileText.slice(0, MAX_PREVIEW_LENGTH) + ` ${tr('chat.truncatedClickToSeeFull')}` : createFileText}</code>
                         </pre>
                     </div>
                 </div>
@@ -461,12 +462,12 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
         );
     };
 
-    const headerLabel = isView ? 'File Preview' : isBash ? 'Shell Output' : isGlob ? `Glob Matches · ${globPaths.length} files` : isGrep ? `Grep Matches · ${grepTotalMatches} matches in ${grepGroups.size} files` : isCreate ? 'Created File' : isEdit ? 'Edit Preview' : isApplyPatch ? 'Patch Preview' : 'Result Preview';
+    const headerLabel = isView ? tr('chat.filePreview') : isBash ? tr('chat.shellOutput') : isGlob ? tr('chat.globMatchesCountFiles', { count: globPaths.length }) : isGrep ? tr('chat.grepMatchesGrepTotalMatchesMatchesInSize', { grepTotalMatches, size: grepGroups.size }) : isCreate ? tr('chat.createdFile') : isEdit ? tr('chat.editPreview') : isApplyPatch ? tr('chat.patchPreview') : tr('chat.resultPreview');
     const header = <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
         <div className="text-[10px] uppercase text-[#848484]">{headerLabel}</div>
         {isBash && onShowShellOutput && <button type="button"
             className="text-xs text-[#5b4bdb] dark:text-[#8577f5] underline"
-            onClick={onShowShellOutput}>Show available command output</button>}
+            onClick={onShowShellOutput}>{tr('chat.showAvailableCommandOutput')}</button>}
     </div>;
 
     if (isMobile) {

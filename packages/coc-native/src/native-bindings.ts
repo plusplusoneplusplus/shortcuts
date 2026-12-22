@@ -907,6 +907,19 @@ export declare class NativePeerChannel {
   close(): void
 }
 
+/**
+ * The PR auto-repair ledger (`pr_auto_repair_armed`) over one shared
+ * `NativeDatabaseHandle`: which (origin, PR, task) a project thread's PR
+ * monitor was auto-armed for.
+ */
+export declare class NativePrAutoRepairLedgerHandle {
+  /** Opens the ledger, creating its table when missing. */
+  constructor(database: NativeDatabaseHandle)
+  has(originId: string, prId: string, taskId: string): boolean
+  /** Record an auto-arm; an existing row is kept. */
+  record(originId: string, prId: string, taskId: string, armedAt: string): void
+}
+
 /** The process store's queries over one shared `NativeDatabaseHandle`. */
 export declare class NativeProcessStoreHandle {
   constructor(database: NativeDatabaseHandle)
@@ -2213,6 +2226,12 @@ export declare function buildPromptPreview(text?: string | undefined | null): st
 
 /** Construct a batch of remote patches on a worker; authentication stays in transport. */
 export declare function buildRemoteGitPatch(files: Array<RemotePatchInput>): Promise<string>
+
+/**
+ * JSON text of the trigger a validated request builds (random id);
+ * throws `Invalid time value` where the old code threw its `RangeError`.
+ */
+export declare function buildTriggerFromCreateRequestJson(workspaceId: string, bodyJson: string, now: number): string
 
 /** `buildWslCommandArgs`. */
 export declare function buildWslCommandArgs(context: WslExecutionContext, argv: Array<string>): Array<string>
@@ -5931,6 +5950,58 @@ export interface NativeTerminalSession {
   truncated: boolean
 }
 
+export interface NativeTriggerActionRoute {
+  ownerCheck: boolean
+  error?: string
+  durable: boolean
+}
+
+/** What the tick expected the stored trigger to still be. */
+export interface NativeTriggerClaimExpectation {
+  status: string
+  revision: number
+  lastTickAt?: string
+}
+
+export interface NativeTriggerDeliveryAdmitted {
+  patch: Array<NativeTriggerPatchOp>
+  /** Cancel the timer (a paused watch ends with this repair). */
+  disarm: boolean
+}
+
+/** Before one delivery attempt: `skip`, `exhausted` or `attempt`, with its patch. */
+export interface NativeTriggerDeliveryStart {
+  kind: string
+  patch: Array<NativeTriggerPatchOp>
+}
+
+export interface NativeTriggerMonitorReuse {
+  index: number
+  error?: string
+  update?: Array<NativeTriggerPatchOp>
+  upgrade: boolean
+}
+
+/**
+ * One ordered assignment: `target[path...] = JSON.parse(value)`, or
+ * `undefined` when `value` is absent.
+ */
+export interface NativeTriggerPatchOp {
+  path: Array<string>
+  value?: string
+}
+
+/** A PR's state and head as the provider reports them now. */
+export interface NativeTriggerPrHead {
+  prStatus: string
+  headSha?: string
+}
+
+export interface NativeTriggerRecheck {
+  id: string
+  nextTickAt: string
+}
+
 /** One `triggers` row; `event`, `action`, `binding` and `delivery` are JSON text. */
 export interface NativeTriggerRecord {
   id: string
@@ -5950,6 +6021,41 @@ export interface NativeTriggerRecord {
   outcome?: string
   outcomeReason?: string
   delivery?: string
+}
+
+export interface NativeTriggerRemoval {
+  patch: Array<NativeTriggerPatchOp>
+  /** Keep the row (a fix is in flight). */
+  keep: boolean
+}
+
+/** `current`, `stale` (with the reason) or `readPr`. */
+export interface NativeTriggerStaleCheck {
+  kind: string
+  reason?: string
+}
+
+export interface NativeTriggerStatusChange {
+  patch: Array<NativeTriggerPatchOp>
+  arm: boolean
+  emit: string
+  error?: string
+}
+
+export interface NativeTriggerTermination {
+  patch: Array<NativeTriggerPatchOp>
+  /** `trigger-expired` or `trigger-disarmed`. */
+  emit: string
+}
+
+/** What a tick does with the evaluator's outcome. */
+export interface NativeTriggerTickRoute {
+  /** `deliverPending`, `releaseStale`, `wait`, `fire`, `suppress` or `observe`. */
+  route: string
+  deliveryId?: string
+  reason?: string
+  /** Thrown by a manual repair. */
+  error?: string
 }
 
 export interface NativeWakeupEntry {
@@ -6415,6 +6521,9 @@ export declare function planSyncMirror(input: SyncMirrorPlanInput): Array<SyncMi
 
 /** Decide the reconcile's union merge of two trees. Paths are unique per side. */
 export declare function planSyncUnionMerge(local: Array<SyncTreeFile>, remote: Array<SyncTreeFile>): SyncMergePlan
+
+/** The chat's live CI monitor for the candidate's PR, and what reusing it changes. */
+export declare function planTriggerMonitorReuse(candidateJson: string, existingJson: Array<string>, now: number, watch: boolean): NativeTriggerMonitorReuse | null
 
 /** Metadata batch for WSL, sharing the host plan. */
 export declare function prepareGitCommitFiles(commit: string): Promise<string[][]>
@@ -7911,6 +8020,62 @@ export declare function translatePathForHostFilesystem(targetPath: string, conte
 /** `translatePathForHostFilesystemAsync`. */
 export declare function translatePathForHostFilesystemAsync(targetPath: string, context?: NativeWorkspaceExecutionContext | undefined | null): Promise<string>
 
+export declare function triggerActionRoute(triggerJson: string, hasDurableAdmission: boolean): NativeTriggerActionRoute
+
+export declare function triggerBeginDelivery(triggerJson: string, now: number): NativeTriggerDeliveryStart
+
+/** Writer admission: `null` when claimed, else the blocker text. */
+export declare function triggerClaimWriter(id: string, latestJson: string | undefined | null, expected: NativeTriggerClaimExpectation, eventJson: string, repairKind: string | undefined | null, allJson: Array<string>): string | null
+
+export declare function triggerCompleteAction(triggerJson: string, success: boolean, deliveryId?: string | undefined | null): Array<NativeTriggerPatchOp> | null
+
+export declare function triggerDeliveryAdmitted(currentJson: string, receiptId: string): NativeTriggerDeliveryAdmitted | null
+
+export declare function triggerDeliveryFailed(currentJson: string, receiptId: string, attempts: number, now: number): Array<NativeTriggerPatchOp> | null
+
+/** `skip`, `stale` or `continue`, for the trigger re-read after evaluating. */
+export declare function triggerEvaluatedGate(currentJson: string | undefined | null, revision: number, manualCi: boolean): string
+
+/** A paused monitor whose repair receipt still waits to be delivered. */
+export declare function triggerHasPendingRepair(triggerJson: string): boolean
+
+/** Whether a trigger's TTL has elapsed (`null` never expires). */
+export declare function triggerIsExpired(expiresAt: string | undefined | null, now: number): boolean
+
+/** Whether the manager keeps a timer for the trigger. */
+export declare function triggerIsWatched(triggerJson: string): boolean
+
+/** JSON text of a fresh durable repair receipt (random id). */
+export declare function triggerNewRepairDelivery(prompt: string, prAutoFixJson?: string | undefined | null, attemptSha?: string | undefined | null): string
+
+/** The trigger's poll cadence (undefined for a monitor without one). */
+export declare function triggerPollInterval(triggerJson: string): number | null
+
+/** `<prefix>:<triggerId>:<first 16 hex of sha256(key)>`. */
+export declare function triggerReceiptId(prefix: string, triggerId: string, key: string): string
+
+export declare function triggerReleaseStaleRepair(triggerJson: string, deliveryId: string, reason: string): Array<NativeTriggerPatchOp> | null
+
+export declare function triggerRemove(triggerJson: string): NativeTriggerRemoval
+
+/**
+ * Pause / resume / stop a watch; throws `Invalid time value` where the old
+ * code threw its `RangeError`.
+ */
+export declare function triggerSetStatus(triggerJson: string, target: string, now: number): NativeTriggerStatusChange
+
+/** After a monitored PR merged: sibling monitors to re-check soon. */
+export declare function triggerSettledRechecks(triggerJson: string, merged: boolean, allJson: Array<string>, now: number): Array<NativeTriggerRecheck>
+
+export declare function triggerStaleRepairCheck(triggerJson: string | undefined | null, deliveryId: string, canRead: boolean, pr?: NativeTriggerPrHead | undefined | null): NativeTriggerStaleCheck
+
+export declare function triggerTerminate(triggerJson: string, status: string, reason: string, outcome?: string | undefined | null): NativeTriggerTermination
+
+/** `skip`, `expire` or `evaluate`. */
+export declare function triggerTickGate(triggerJson: string, manualCi: boolean, now: number): string
+
+export declare function triggerTickRoute(currentJson: string, fire: boolean, seenHead: string | undefined | null, manualCi: boolean): NativeTriggerTickRoute
+
 export declare function trimTrailingPathSeparators(p: string): string
 
 /** The tail of `prompt` whisper can use (at most `max` chars, default 1000). */
@@ -8015,6 +8180,9 @@ export interface UsageStatsTotals {
   /** The zone the days are in, when the request named a valid one. */
   timeZone?: string
 }
+
+/** The create request's validation error, or null when valid. */
+export declare function validateCreateTriggerBodyJson(bodyJson: string): string | null
 
 /**
  * Throw when `expr` is not a five-field cron expression; return otherwise.

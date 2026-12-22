@@ -25,6 +25,7 @@ import { clearInlineChips, injectInlineChip } from './sidenoteInlineChips';
 import type { ClientSideNote, QuickAskSelection, QuickAskTurn } from './types';
 import { MAX_QUICK_ASK_TURNS } from './types';
 import './sidenoteHighlight.css';
+import { tr } from '../../../../i18n';
 
 export interface QuickAskTurnLayerProps {
     /** The assistant turn's rendered-content container. */
@@ -389,7 +390,7 @@ export function QuickAskTurnLayer({
                     data-testid="quick-ask-sidenote-row"
                 >
                     <span className="text-[11px] text-[#848484] select-none" aria-hidden="true">
-                        💡 Side notes ({footerNotes.length})
+                        {tr('chat.sideNotesCount', { count: footerNotes.length })}
                     </span>
                     {footerNotes.map(note => {
                         const isOpen = open?.id === note.id;
@@ -401,7 +402,7 @@ export function QuickAskTurnLayer({
                                     data-testid="quick-ask-chip-asking"
                                 >
                                     <span className="w-2.5 h-2.5 rounded-full border-2 border-[#8577f5]/40 border-t-[#8577f5] animate-spin" />
-                                    asking…
+                                    {tr('chat.asking')}
                                 </span>
                             );
                         }

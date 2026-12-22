@@ -113,6 +113,7 @@ import { listSkills } from '../skills/skillExtensions';
 import { enqueueTask } from '../../queue/queueRpc';
 import { useNewChatFocus } from './newChatFocus';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { tr } from '../../../i18n';
 
 export interface NewChatAreaProps {
     workspaceId?: string;
@@ -241,7 +242,7 @@ export interface InitialChatComposerProps {
 }
 
 const PROVIDER_LABELS: Record<ChatProvider, string> = {
-    auto: 'Auto',
+    auto: tr('chat.auto'),
     copilot: 'Copilot',
     codex: 'Codex',
     claude: 'Claude',
@@ -249,23 +250,23 @@ const PROVIDER_LABELS: Record<ChatProvider, string> = {
 };
 
 const EFFORT_TIER_LABELS: Record<EffortTierKey, string> = {
-    'very-low': 'Very Low',
-    low: 'Low',
-    medium: 'Medium',
-    high: 'High',
+    'very-low': tr('chat.veryLow'),
+    low: tr('chat.low'),
+    medium: tr('chat.medium'),
+    high: tr('chat.high'),
 };
 
 const EFFORT_LEVEL_LABELS: Record<EffortLevel, string> = {
-    low: 'Low',
-    medium: 'Medium',
-    high: 'High',
-    xhigh: 'Extra High',
+    low: tr('chat.low'),
+    medium: tr('chat.medium'),
+    high: tr('chat.high'),
+    xhigh: tr('chat.extraHigh'),
 };
 const COMPACT_SETTINGS_POPOVER_WIDTH = 360;
 const COMPACT_SETTINGS_POPOVER_MIN_CONTAINER_WIDTH = COMPACT_SETTINGS_POPOVER_WIDTH + 24;
 
 function getEffortLabel(effort: EffortLevel | null): string {
-    return effort ? EFFORT_LEVEL_LABELS[effort] : 'Auto';
+    return effort ? EFFORT_LEVEL_LABELS[effort] : tr('chat.auto');
 }
 
 export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrator = false, hero, defaultAiSelection }: NewChatAreaProps) {
@@ -285,7 +286,7 @@ export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrat
 
     async function handleSubmit(submission: InitialChatComposerSubmission): Promise<string | null> {
         if (resolveCloneRoute(routeId).kind === 'unresolved-remote') {
-            throw new Error('The chat workspace is unavailable.');
+            throw new Error(tr('chat.theChatWorkspaceIsUnavailable'));
         }
         const result = await enqueueTask(cloneClient, {
             type: 'chat',
@@ -309,7 +310,7 @@ export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrat
 
         const rawId = result.task?.id ?? (result as any).id;
         if (typeof rawId !== 'string' || !rawId) {
-            throw new Error('Chat launch did not return a task id');
+            throw new Error(tr('chat.chatLaunchDidNotReturnA'));
         }
         return isQueueProcessId(rawId) ? rawId : toQueueProcessId(rawId);
     }
@@ -350,7 +351,7 @@ export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrat
                 allowedModes: ORCHESTRATOR_COMPOSER_MODES,
                 hideModeSelector: true,
                 enableRalphDirectGoal: false,
-                placeholder: 'Message the orchestrator. It plans and starts threads; it never changes files itself.',
+                placeholder: tr('chat.messageTheOrchestratorItPlansAnd'),
                 testIdPrefix: 'orchestrator-chat',
                 fixedEffortNote: ORCHESTRATOR_EFFORT_NOTE,
             } : {})}
@@ -368,14 +369,14 @@ export function InitialChatComposer({
     onSubmit,
     onSubmitted,
     focusOnMount = false,
-    heroTitle = 'Start a new conversation',
-    heroDescription = 'Type a message below to begin',
+    heroTitle = tr('chat.startANewConversation'),
+    heroDescription = tr('chat.typeAMessageBelowToBegin'),
     heroIcon = '💬',
     hero,
-    placeholder = 'Ask anything, or type / for commands',
+    placeholder = tr('chat.askAnythingOrTypeForCommands'),
     testIdPrefix = 'new-chat',
     draftKey,
-    sourceLabel = 'New Chat composer',
+    sourceLabel = tr('chat.newChatComposer'),
     enableRalphDirectGoal = true,
     settingsLayout = 'full',
     allowedModes,
@@ -943,7 +944,7 @@ export function InitialChatComposer({
         if (!workspaceId || sending || sendInFlight.current || ralphDirectGoalDraft !== null
             || selectedMode === 'ralph'
             || (!sourceBaseUrl && !scopedComposerOwner && resolveCloneRoute(routeId).kind === 'unresolved-remote')) {
-            throw new Error('Sending is unavailable in this composer. The annotation remains queued.');
+            throw new Error(tr('chat.sendingIsUnavailableInThisComposer'));
         }
         // This standalone launch leaves the draft and its destination in view.
         // It must not invoke the post-submit callback that navigates away.
@@ -970,10 +971,10 @@ export function InitialChatComposer({
             // Acceptance consumes only this exact snapshot, even after unmount.
             try { await acknowledgeBrowserAnnotationChips([chip]); }
             catch (err) {
-                if (isCurrent()) setError(getSpaCocClientErrorMessage(err, 'Message sent, but could not remove annotation pins.'));
+                if (isCurrent()) setError(getSpaCocClientErrorMessage(err, tr('chat.messageSentButCouldNotRemove')));
             }
         } catch (err) {
-            if (isCurrent()) setError(getSpaCocClientErrorMessage(err, 'Failed to create task'));
+            if (isCurrent()) setError(getSpaCocClientErrorMessage(err, tr('chat.failedToCreateTask')));
             throw err;
         } finally {
             sendInFlight.current = false;
@@ -1069,7 +1070,7 @@ export function InitialChatComposer({
             });
             // Acceptance consumes this exact snapshot even if navigation unmounted the composer.
             void acknowledgeBrowserAnnotationChips(annotationSnapshot).catch(err => {
-                if (isCurrent()) setError(getSpaCocClientErrorMessage(err, 'Message sent, but could not remove annotation pins.'));
+                if (isCurrent()) setError(getSpaCocClientErrorMessage(err, tr('chat.messageSentButCouldNotRemove')));
             });
             if (!isCurrent()) return;
             await onSubmitted?.(typeof submittedTaskId === 'string' ? submittedTaskId : null);
@@ -1079,7 +1080,7 @@ export function InitialChatComposer({
             onClearPendingPrefix?.();
         } catch (err: any) {
             if (isCurrent() && err?.name !== 'AbortError') {
-                setError(getSpaCocClientErrorMessage(err, 'Failed to create task'));
+                setError(getSpaCocClientErrorMessage(err, tr('chat.failedToCreateTask')));
             }
         } finally {
             sendInFlight.current = false;
@@ -1139,7 +1140,7 @@ export function InitialChatComposer({
             existingItems: attachedContext.getItems(),
             canRetrieveConversations,
         });
-        return validation.ok ? 'Drop a supported CoC context item from this workspace to attach it as context.' : validation.error;
+        return validation.ok ? tr('chat.dropASupportedCoCContextItem') : validation.error;
     }
 
     function handleSessionContextDragEnter(e: React.DragEvent<HTMLElement>) {
@@ -1341,10 +1342,10 @@ export function InitialChatComposer({
                         }
                     }}
                     title={validModelOverride
-                        ? `Override active: ${validModelOverride} (click to change or clear)`
+                        ? tr('chat.overrideActiveValidModelOverrideClickToChange', { validModelOverride })
                         : defaultModelLabel
-                            ? `Default: ${defaultModelLabel} (click to override)`
-                            : 'Pick a model'}
+                            ? tr('chat.defaultDefaultModelLabelClickToOverride', { defaultModelLabel })
+                            : tr('chat.pickAModel')}
                     data-testid="model-picker-chip"
                     aria-haspopup="listbox"
                     aria-expanded={modelCommand.modelMenuVisible}
@@ -1358,7 +1359,7 @@ export function InitialChatComposer({
                         />
                     </svg>
                     <span className="truncate font-mono text-[10.5px] font-medium text-[#848484] dark:text-[#999]">
-                        {validModelOverride || defaultModelLabel || 'model'}
+                        {validModelOverride || defaultModelLabel || tr('chat.model')}
                     </span>
                     <svg
                         width="7" height="7"
@@ -1432,7 +1433,7 @@ export function InitialChatComposer({
                 onChange={handleEffortChange}
                 options={effortOptions}
                 disabled={effortPickerDisabled}
-                disabledTitle={fixedEffortNote ?? 'This model does not support reasoning effort selection'}
+                disabledTitle={fixedEffortNote ?? tr('chat.thisModelDoesNotSupportReasoning')}
                 className={className}
             />
         );
@@ -1443,7 +1444,7 @@ export function InitialChatComposer({
         return (
             <div
                 role="dialog"
-                aria-label="AI settings"
+                aria-label={tr('chat.aiSettings')}
                 data-testid="compact-ai-settings-editor"
                 data-placement={compactSettingsEditorPlacement}
                 className={cn(
@@ -1455,8 +1456,8 @@ export function InitialChatComposer({
             >
                 <div className="mb-2 flex items-center justify-between gap-2">
                     <div>
-                        <div className="text-[11px] font-semibold text-[#1e1e1e] dark:text-[#cccccc]">AI settings</div>
-                        <div className="text-[10px] text-[#6e7781] dark:text-[#9e9e9e]">Provider, mode, model, and effort</div>
+                        <div className="text-[11px] font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('chat.aiSettings')}</div>
+                        <div className="text-[10px] text-[#6e7781] dark:text-[#9e9e9e]">{tr('chat.providerModeModelAndEffort')}</div>
                     </div>
                     <button
                         type="button"
@@ -1468,7 +1469,7 @@ export function InitialChatComposer({
                         }}
                         className="rounded px-1.5 py-0.5 text-xs text-[#848484] hover:bg-black/[0.06] hover:text-[#1e1e1e] dark:hover:bg-white/[0.08] dark:hover:text-white"
                         data-testid="compact-ai-settings-close-btn"
-                        aria-label="Close AI settings"
+                        aria-label={tr('chat.closeAiSettings')}
                     >
                         ✕
                     </button>
@@ -1478,7 +1479,7 @@ export function InitialChatComposer({
                          so pairing them saves a row of vertical space. */}
                     <div className="flex items-start gap-2">
                         <div className="min-w-0 flex-1 space-y-1" data-testid="compact-ai-settings-provider-control">
-                            <div className="text-[10px] font-medium uppercase tracking-wide text-[#6e7781] dark:text-[#9e9e9e]">Provider</div>
+                            <div className="text-[10px] font-medium uppercase tracking-wide text-[#6e7781] dark:text-[#9e9e9e]">{tr('chat.provider')}</div>
                             <AgentSelectorChip
                                 providers={agentProviders}
                                 loading={providersLoading}
@@ -1491,19 +1492,19 @@ export function InitialChatComposer({
                             />
                         </div>
                         <div className="min-w-0 flex-1 space-y-1" data-testid="compact-ai-settings-effort-control">
-                            <div className="text-[10px] font-medium uppercase tracking-wide text-[#6e7781] dark:text-[#9e9e9e]">Effort</div>
+                            <div className="text-[10px] font-medium uppercase tracking-wide text-[#6e7781] dark:text-[#9e9e9e]">{tr('chat.effort2')}</div>
                             {renderEffortControl()}
                         </div>
                     </div>
                     {isChatStyleSupportedMode(selectedMode) && (
                         <div className="space-y-1" data-testid="compact-ai-settings-chat-style-control">
-                            <div className="text-[10px] font-medium uppercase tracking-wide text-[#6e7781] dark:text-[#9e9e9e]">Style</div>
+                            <div className="text-[10px] font-medium uppercase tracking-wide text-[#6e7781] dark:text-[#9e9e9e]">{tr('chat.style2')}</div>
                             {renderChatStyleControl()}
                         </div>
                     )}
                     {!hideModeSelector && (
                     <div className="space-y-1" data-testid="compact-ai-settings-mode-control">
-                        <div className="text-[10px] font-medium uppercase tracking-wide text-[#6e7781] dark:text-[#9e9e9e]">Mode / workflow</div>
+                        <div className="text-[10px] font-medium uppercase tracking-wide text-[#6e7781] dark:text-[#9e9e9e]">{tr('chat.modeWorkflow')}</div>
                         <ModePillSelector
                             options={modePillOptions}
                             workflowOptions={workflowModeOptions}
@@ -1516,7 +1517,7 @@ export function InitialChatComposer({
                         model picker is redundant — hide it here, matching the full-layout logic above. */}
                     {!useEffortTierMode && (
                         <div className="space-y-1" data-testid="compact-ai-settings-model-control">
-                            <div className="text-[10px] font-medium uppercase tracking-wide text-[#6e7781] dark:text-[#9e9e9e]">Model</div>
+                            <div className="text-[10px] font-medium uppercase tracking-wide text-[#6e7781] dark:text-[#9e9e9e]">{tr('common.model')}</div>
                             {renderModelPicker(true)}
                         </div>
                     )}
@@ -1537,8 +1538,8 @@ export function InitialChatComposer({
                         'hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
                         'disabled:cursor-not-allowed disabled:opacity-50',
                     )}
-                    title={`${compactSettingsLabel} (click to edit AI settings)`}
-                    aria-label={`AI settings: ${compactSettingsLabel}`}
+                    title={tr('chat.compactSettingsLabelClickToEditAiSettings', { compactSettingsLabel })}
+                    aria-label={tr('chat.aiSettingsCompactSettingsLabel', { compactSettingsLabel })}
                     aria-haspopup="dialog"
                     aria-expanded={settingsEditorOpen}
                     data-testid="compact-ai-settings-chip"
@@ -1570,8 +1571,8 @@ export function InitialChatComposer({
                 type="button"
                 className="ctool shrink-0 inline-flex items-center gap-0.5 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors"
                 onClick={focusInputAndInsertSlash}
-                aria-label="Insert slash command"
-                title="Insert slash command (/)"
+                aria-label={tr('chat.insertSlashCommand')}
+                title={tr('chat.insertSlashCommand2')}
                 data-testid="chat-toolbar-slash-btn"
             >
                 <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -1590,8 +1591,8 @@ export function InitialChatComposer({
                 onClick={() => fileInputRef.current?.click()}
                 className="ctool shrink-0 inline-flex items-center justify-center h-[22px] w-[22px] rounded-sm text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 data-testid={`${testIdPrefix}-attach-btn`}
-                aria-label="Attach file"
-                title="Attach files"
+                aria-label={tr('chat.attachFile')}
+                title={tr('chat.attachFiles')}
             >
                 <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                     <path
@@ -1637,8 +1638,8 @@ export function InitialChatComposer({
                     editable
                     resolvedAiSelection={resolveComposerAiSelection()}
                     attachmentCount={attachments.length + attachedContext.items.length}
-                    title="🔄 Start Ralph from Goal"
-                    confirmLabel="🔄 Start Ralph"
+                    title={tr('chat.startRalphFromGoal')}
+                    confirmLabel={tr('chat.startRalph')}
                     onClose={() => setRalphDirectGoalDraft(null)}
                     onLaunched={handleRalphDirectGoalLaunched}
                 />
@@ -1650,13 +1651,13 @@ export function InitialChatComposer({
                         type="button"
                         onClick={onBack}
                         data-testid={`${testIdPrefix}-back-btn`}
-                        aria-label="Back to list"
+                        aria-label={tr('chat.backToList')}
                         className="inline-flex items-center gap-1 text-sm text-[#5b4bdb] hover:text-[#4a3bcc] dark:text-[#8577f5] dark:hover:text-[#a69cf8]"
                     >
                         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                             <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
                         </svg>
-                        Back
+                        {tr('common.back')}
                     </button>
                 </div>
             )}
@@ -1726,7 +1727,7 @@ export function InitialChatComposer({
                             className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-[#5b4bdb]/70 bg-[#f2f1fd]/80 text-xs font-medium text-[#4a3bcc] dark:bg-[#06314f]/80 dark:text-[#9cdcfe]"
                             data-testid="session-context-drop-hint"
                         >
-                            Drop to copy context
+                            {tr('chat.dropToCopyContext')}
                         </div>
                     )}
                     <RichTextInput
@@ -1741,7 +1742,7 @@ export function InitialChatComposer({
                         // Ghost text is suppressed while the file popup is open so Tab means exactly one thing.
                         ghostText={fileMentions.menuVisible ? undefined : (slashCommands.activeCommandHint ?? ghost.completion)}
                         placeholder={dictation.phantomStart !== null ? LISTENING_PLACEHOLDER : placeholder}
-                        aria-label="Message"
+                        aria-label={tr('chat.message')}
                         // border-transparent + focus:ring-transparent neutralize the base RichTextInput's 1px gray
                         // border and default blue focus:ring-2, so the inner contenteditable adds no visible border
                         // or ring inside the outer card.
@@ -1865,8 +1866,8 @@ export function InitialChatComposer({
                                 className="shrink-0 inline-flex items-center justify-center h-[24px] w-[26px] [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-8 rounded-md bg-[#f14c4c] text-white hover:bg-[#d93636]"
                                 onClick={handleStop}
                                 data-testid={`${testIdPrefix}-stop-btn`}
-                                aria-label="Stop"
-                                title="Stop generation"
+                                aria-label={tr('chat.stop')}
+                                title={tr('chat.stopGeneration')}
                             >
                                 <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                                     <rect x="3" y="3" width="10" height="10" rx="1.5" fill="currentColor" />
@@ -1884,7 +1885,7 @@ export function InitialChatComposer({
                                         className="inline-flex items-center gap-1 h-[24px] pl-2 pr-2 rounded-l-md bg-white dark:bg-[#1f1f1f] border border-[#d0d0d0] dark:border-[#3c3c3c] text-[11px] font-medium -tracking-[0.005em] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2a2a] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                         onClick={() => { void handleSend(); }}
                                         data-testid={`${testIdPrefix}-send-btn`}
-                                        title="Grill (Enter) · Shift+Enter for newline"
+                                        title={tr('chat.grillEnterShiftEnterForNewline')}
                                     >
                                         <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                                             <path
@@ -1894,16 +1895,16 @@ export function InitialChatComposer({
                                                 strokeLinejoin="round"
                                             />
                                         </svg>
-                                        <span>Grill</span>
+                                        <span>{tr('chat.grill')}</span>
                                     </button>
                                     <button
                                         type="button"
                                         className="inline-flex items-center h-[24px] px-2 -ml-px rounded-r-md bg-white dark:bg-[#1f1f1f] border border-[#d0d0d0] dark:border-[#3c3c3c] text-[11px] font-medium -tracking-[0.005em] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2a2a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors"
                                         onClick={handleOpenRalphDirectGoalDialog}
                                         data-testid={`${testIdPrefix}-ralph-start-from-goal-btn`}
-                                        title="Review pasted goal text and start Ralph execution"
+                                        title={tr('chat.reviewPastedGoalTextAndStart')}
                                     >
-                                        Start from goal...
+                                        {tr('chat.startFromGoal')}
                                     </button>
                                 </div>
                             ) : (
@@ -1913,7 +1914,7 @@ export function InitialChatComposer({
                                     className="shrink-0 inline-flex items-center gap-1 h-[24px] pl-2 pr-1.5 rounded-md bg-white dark:bg-[#1f1f1f] border border-[#d0d0d0] dark:border-[#3c3c3c] text-[11px] font-medium -tracking-[0.005em] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2a2a] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                     onClick={() => { void handleSend(); }}
                                     data-testid={`${testIdPrefix}-send-btn`}
-                                    title="Grill (Enter) · Shift+Enter for newline"
+                                    title={tr('chat.grillEnterShiftEnterForNewline')}
                                 >
                                     <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                                         <path
@@ -1923,7 +1924,7 @@ export function InitialChatComposer({
                                             strokeLinejoin="round"
                                         />
                                     </svg>
-                                    <span>Grill</span>
+                                    <span>{tr('chat.grill')}</span>
                                 </button>
                             )
                         ) : (
@@ -1933,8 +1934,8 @@ export function InitialChatComposer({
                                 className="shrink-0 inline-flex items-center justify-center h-[24px] w-[26px] [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-8 rounded-md bg-white dark:bg-[#1f1f1f] border border-[#d0d0d0] dark:border-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2a2a] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                 onClick={() => { void handleSend(); }}
                                 data-testid={`${testIdPrefix}-send-btn`}
-                                aria-label="Send"
-                                title="Send (Enter) · Shift+Enter for newline"
+                                aria-label={tr('chat.send')}
+                                title={tr('chat.sendEnterShiftEnterForNewline')}
                             >
                                 <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                                     <path

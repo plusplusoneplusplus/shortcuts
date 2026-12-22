@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
+import { tr } from '../../../../i18n';
 
 /** A secondary review action: an icon button in wide panes, an overflow menu item in narrower ones. */
 export interface GitReviewToolbarAction {
@@ -85,7 +86,7 @@ export function GitReviewToolbar({ header, progress, children }: {
     const hasMenu = actions.length > 0 || menuActions.length > 0;
     const pct = progress && progress.total > 0 ? Math.min(100, progress.viewed / progress.total * 100) : 0;
     return <div className="git-review-header" data-testid="git-review-header">
-        <div className="git-review-tools" role="group" aria-label="Review toolbar" data-testid="git-review-toolbar">
+        <div className="git-review-tools" role="group" aria-label={tr('git.reviewToolbar')} data-testid="git-review-toolbar">
             {header?.identity && <div className="git-review-identity">{header.identity}</div>}
             {header?.identity && <span aria-hidden="true" className="git-review-sep" />}
             {children}
@@ -96,7 +97,7 @@ export function GitReviewToolbar({ header, progress, children }: {
                 {action.icon}{!!action.count && <span>{action.count}</span>}
             </button>)}
             {hasMenu && <button type="button" ref={moreRef} className={`git-review-icon git-review-more${menuActions.length ? '' : ' git-review-collapsible'}`}
-                aria-label="More review actions" title="More review actions" aria-haspopup="menu" aria-expanded={menuOpen}
+                aria-label={tr('git.moreReviewActions')} title={tr('git.moreReviewActions')} aria-haspopup="menu" aria-expanded={menuOpen}
                 aria-controls={menuOpen ? menuId : undefined} onClick={() => {
                     const width = moreRef.current?.closest('.git-file-review')?.getBoundingClientRect().width ?? 0;
                     setMenuPosition(position => ({ ...position, width }));
@@ -105,7 +106,7 @@ export function GitReviewToolbar({ header, progress, children }: {
                 <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>
             </button>}
             {menuOpen && createPortal(<div className="git-file-review git-review-menu-layer" style={{ width: menuPosition.width }}>
-                <div ref={menuRef} id={menuId} role="menu" aria-label="More review actions" className="git-review-menu" data-testid="git-review-menu"
+                <div ref={menuRef} id={menuId} role="menu" aria-label={tr('git.moreReviewActions')} className="git-review-menu" data-testid="git-review-menu"
                 style={{ left: menuPosition.left, top: menuPosition.top }}
                 onMouseDown={event => event.stopPropagation()}
                 onKeyDown={event => {

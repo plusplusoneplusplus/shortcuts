@@ -93,6 +93,7 @@ mod task;
 mod task_group_store;
 mod terminal_sessions;
 mod transcripts;
+mod trigger_lifecycle;
 mod trigger_store;
 mod triggers;
 mod usage_cost;

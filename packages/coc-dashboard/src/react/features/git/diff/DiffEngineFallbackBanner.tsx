@@ -5,6 +5,7 @@ import {
     isRetryableFallback,
     type DiffEngineFallbackReason,
 } from './diffEngineResolution';
+import { tr } from '../../../../i18n';
 
 export interface DiffEngineFallbackBannerProps {
     reason: DiffEngineFallbackReason;
@@ -26,7 +27,7 @@ export function DiffEngineFallbackBanner({ reason, onRetry }: DiffEngineFallback
                     onClick={onRetry}
                     data-testid="diff-engine-fallback-retry"
                 >
-                    Retry
+                    {tr('common.retry')}
                 </button>
             )}
         </div>

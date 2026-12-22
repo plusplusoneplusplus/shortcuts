@@ -1,5 +1,6 @@
 import type { BrowserAnnotationDeliveryEvent, BrowserAnnotationEndReason, BrowserAnnotationImage, BrowserAnnotationSelection, BrowserPinsCommand, BrowserPinsReport } from '@plusplusoneplusplus/coc-shared/coc';
 import { estimateDataUrlBytes } from '../../features/chat/utils/screenshotAttachment';
+import { tr } from '../../../i18n';
 export type { BrowserAnnotationDeliveryEvent, BrowserAnnotationEvent, BrowserAnnotationImage, BrowserAnnotationSelection, BrowserPin, BrowserPinsCommand, BrowserPinsReport } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** Mirrors the desktop annotation bridge. Website metadata is untrusted context. */
@@ -89,14 +90,14 @@ export class BrowserAnnotationSession {
             || estimateDataUrlBytes(image.dataUrl) > 20 * 1024 * 1024
             || !Number.isSafeInteger(image.width) || !Number.isSafeInteger(image.height)
             || image.width <= 0 || image.height <= 0 || image.width * image.height > 16 * 1024 * 1024) {
-            throw new Error('Invalid browser annotation screenshot. Exit annotation mode and retry.');
+            throw new Error(tr('shared.invalidBrowserAnnotationScreenshotExitAnnotation'));
         }
         this.capture = { id, image };
     }
 
     takeCapture(id: string): BrowserAnnotationImage {
         if (!this.capture || this.capture.id !== id) {
-            throw new Error('Browser annotation screenshot is unavailable. Select the target again.');
+            throw new Error(tr('shared.browserAnnotationScreenshotIsUnavailableSelect'));
         }
         const image = this.capture.image;
         this.capture = undefined;

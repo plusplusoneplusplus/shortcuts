@@ -22,6 +22,7 @@ import {
     type AskUserQuestionDisposition,
     type AskUserDraftValue,
 } from './hooks/useAskUserDraftStore';
+import { tr } from '../../../i18n';
 
 export interface AskUserInlineProps {
     batch: AskUserBatch;
@@ -60,7 +61,7 @@ function RecommendedBadge() {
             className="ml-2 rounded bg-[#5b4bdb]/10 px-1.5 py-px text-[10px] font-medium text-[#5b4bdb] dark:text-[#a99cff]"
             data-testid="ask-user-option-recommended"
         >
-            Recommended
+            {tr('chat.recommended')}
         </span>
     );
 }
@@ -250,28 +251,28 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
         <div className="mx-2 my-3 overflow-hidden rounded-md border border-[#5b4bdb]/30 bg-[#f0f6ff] dark:bg-[#1a2332] px-2.5 py-2 shadow-sm" data-testid="ask-user-inline">
             <div className="flex flex-wrap items-center gap-2 mb-1.5">
                 <span className="text-xs">🤖</span>
-                <p className="text-xs font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]">The AI needs your input</p>
+                <p className="text-xs font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]">{tr('chat.theAiNeedsYourInput')}</p>
                 <p className="text-[11px] text-[#848484]">
-                    {batch.questions.length === 1 ? '1 question' : `${batch.questions.length} questions`}
+                    {batch.questions.length === 1 ? tr('chat.n1Question') : tr('chat.countQuestions', { count: batch.questions.length })}
                 </p>
                 <div className="flex-1" />
-                {submitting && <p className="text-[11px] text-[#848484]">Submitting...</p>}
+                {submitting && <p className="text-[11px] text-[#848484]">{tr('chat.submitting')}</p>}
                 <button
                     onClick={() => void submitAll(false)}
                     disabled={submissionDisabled || !canSubmitAll}
                     className="px-2.5 py-1 text-xs font-medium rounded bg-[#5b4bdb] text-white hover:bg-[#4a3bcc] disabled:opacity-50 transition-colors"
                     data-testid="ask-user-submit-all-btn"
                 >
-                    {batch.questions.length === 1 ? 'Submit' : 'Submit all'}
+                    {batch.questions.length === 1 ? tr('chat.submit') : tr('chat.submitAll')}
                 </button>
                 <button
                     onClick={() => void submitAll(true)}
                     disabled={submissionDisabled}
                     className="px-1.5 py-1 text-xs text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] transition-colors"
                     data-testid="ask-user-skip-all-btn"
-                    title={dismissible ? 'Close these questions without answering. The chat is not woken.' : undefined}
+                    title={dismissible ? tr('chat.closeTheseQuestionsWithoutAnsweringThe') : undefined}
                 >
-                    {dismissible ? 'Dismiss' : batch.questions.length === 1 ? 'Skip' : 'Skip all'}
+                    {dismissible ? tr('common.dismiss') : batch.questions.length === 1 ? tr('chat.skip') : tr('chat.skipAll')}
                 </button>
             </div>
 
@@ -314,7 +315,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                 {/* An approval prompt answers only through its three options. */}
                                 {!question.approval && (
                                     <label className="shrink-0">
-                                        <span className="sr-only">Response type for question {questionIndex + 1}</span>
+                                        <span className="sr-only">{tr('chat.responseTypeForQuestionQuestionIndex', { questionIndex: questionIndex + 1 })}</span>
                                         <select
                                             value={state.disposition}
                                             onChange={e => updateQuestion(question.questionId, { disposition: e.target.value as AskUserQuestionDisposition })}
@@ -322,20 +323,20 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                             className="max-w-[9rem] cursor-pointer rounded border border-transparent bg-transparent px-1 py-0 text-[11px] text-[#848484] hover:border-[#d4d4d4] hover:text-[#1e1e1e] dark:hover:border-[#3e3e3e] dark:hover:text-[#cccccc] focus:outline-none focus:ring-2 focus:ring-[#5b4bdb]"
                                             data-testid="ask-user-question-disposition"
                                         >
-                                            <option value="answer">Answer</option>
-                                            <option value="skip">Skip</option>
-                                            <option value="needs-context">Need context</option>
+                                            <option value="answer">{tr('chat.answer')}</option>
+                                            <option value="skip">{tr('chat.skip')}</option>
+                                            <option value="needs-context">{tr('chat.needContext')}</option>
                                         </select>
                                     </label>
                                 )}
                             </div>
 
                     {state.disposition === 'skip' ? (
-                        <p className="mt-1 ml-4 text-[11px] text-[#848484]">This question will be skipped.</p>
+                        <p className="mt-1 ml-4 text-[11px] text-[#848484]">{tr('chat.thisQuestionWillBeSkipped')}</p>
                     ) : state.disposition === 'needs-context' ? (
                         <div className="mt-1 ml-4 space-y-1">
                             <p className="text-[11px] text-[#848484]">
-                                The AI should explain the missing context and re-ask this question if it is still needed.
+                                {tr('chat.theAiShouldExplainTheMissing')}
                             </p>
                             <textarea
                                 rows={2}
@@ -344,7 +345,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                 disabled={submissionDisabled}
                                 onKeyDown={handleReplyKeyDown}
                                 maxLength={300}
-                                placeholder="Optional note about what context you need..."
+                                placeholder={tr('chat.optionalNoteAboutWhatContextYou')}
                                 className="w-full px-2 py-1 text-[13px] rounded border border-[#d4d4d4] dark:border-[#3e3e3e] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-2 focus:ring-[#5b4bdb]"
                                 data-testid="ask-user-deferred-note-input"
                             />
@@ -403,7 +404,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                                 data-testid="ask-user-custom-radio"
                                             />
                                             <span className={OPTION_TEXT_CLASS}>
-                                                <span className={OPTION_LABEL_CLASS}>Something else...</span>
+                                                <span className={OPTION_LABEL_CLASS}>{tr('chat.somethingElse')}</span>
                                             </span>
                                         </label>
                                     )}
@@ -413,7 +414,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                             value={state.customText}
                                             onChange={e => updateQuestion(question.questionId, { customText: e.target.value })}
                                             disabled={inputDisabled}
-                                            placeholder="Type your answer..."
+                                            placeholder={tr('chat.typeYourAnswer')}
                                             autoFocus
                                             className="mt-1 w-full px-2 py-1 text-[13px] rounded border border-[#d4d4d4] dark:border-[#3e3e3e] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-2 focus:ring-[#5b4bdb]"
                                             onKeyDown={handleReplyKeyDown}
@@ -494,7 +495,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                         <button type="button" disabled={inputDisabled}
                                             className="text-xs text-[#5b4bdb] hover:underline"
                                             onClick={() => updateQuestion(question.questionId, { value: initialValue(question) })}>
-                                            Reset to draft
+                                            {tr('chat.resetToDraft')}
                                         </button>
                                     )}
                                     {typeof state.value === 'string' && state.value.length > 0 && textareaAnswerError(state.value) && (
@@ -509,7 +510,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                     value={typeof state.value === 'string' ? state.value : ''}
                                     onChange={e => updateQuestion(question.questionId, { value: e.target.value })}
                                     disabled={inputDisabled}
-                                    placeholder="Type your answer..."
+                                    placeholder={tr('chat.typeYourAnswer')}
                                     className="mt-1 w-full px-2 py-1 text-[13px] rounded border border-[#d4d4d4] dark:border-[#3e3e3e] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-2 focus:ring-[#5b4bdb]"
                                     onKeyDown={handleReplyKeyDown}
                                     data-testid="ask-user-text-input"
@@ -526,19 +527,19 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                         autoComplete="off"
                                         spellCheck={false}
                                         maxLength={65536}
-                                        placeholder={`Paste cookies for ${question.sinkArgs?.domain ?? 'the site'}...`}
-                                        aria-label={`Cookies for ${question.sinkArgs?.domain ?? 'the site'}`}
+                                        placeholder={tr('chat.pasteCookiesForDomain', { domain: question.sinkArgs?.domain ?? tr('chat.theSite') })}
+                                        aria-label={tr('chat.cookiesForDomain', { domain: question.sinkArgs?.domain ?? tr('chat.theSite') })}
                                         className="w-full px-2 py-1 text-[13px] font-mono rounded border border-[#d4d4d4] dark:border-[#3e3e3e] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-2 focus:ring-[#5b4bdb]"
                                         onKeyDown={handleReplyKeyDown}
                                         data-testid="ask-user-sensitive-input"
                                     />
                                     <p className="text-[11px] text-[#848484]">
-                                        Goes straight to the desktop browser for {question.sinkArgs?.domain}. The AI only sees how many cookies were imported.
+                                        {tr('chat.goesStraightToTheDesktopBrowser', { domain: question.sinkArgs?.domain })}
                                     </p>
                                 </div>
                             ) : (
                                 <p className="mt-1 ml-4 text-[11px] text-[#848484]" data-testid="ask-user-sensitive-unavailable">
-                                    Open CoC desktop to answer this. Submitting here tells the AI it is unavailable.
+                                    {tr('chat.openCoCDesktopToAnswerThis')}
                                 </p>
                             ))}
 
@@ -554,7 +555,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                             className="accent-[#5b4bdb]"
                                             data-testid={question.type === 'yes-no' ? 'ask-user-yes-radio' : 'ask-user-confirm-radio'}
                                         />
-                                        {question.type === 'yes-no' ? 'Yes' : 'Confirm'}
+                                        {question.type === 'yes-no' ? tr('common.yes') : tr('chat.confirm')}
                                     </label>
                                     <label className="flex items-center gap-2 text-[13px] leading-5 text-[#1e1e1e] dark:text-[#cccccc] cursor-pointer">
                                         <input
@@ -566,7 +567,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                             className="accent-[#5b4bdb]"
                                             data-testid={question.type === 'yes-no' ? 'ask-user-no-radio' : 'ask-user-cancel-radio'}
                                         />
-                                        {question.type === 'yes-no' ? 'No' : 'Cancel'}
+                                        {question.type === 'yes-no' ? tr('common.no') : tr('common.cancel')}
                                     </label>
                                 </div>
                             )}

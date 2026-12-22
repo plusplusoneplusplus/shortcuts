@@ -15,6 +15,7 @@
  */
 
 import { errorMessage } from '../../../utils/errorMessage';
+import { tr } from '../../../../i18n';
 
 /** The subset of a mermaid render result this layer consumes. */
 export interface MermaidRenderResult {
@@ -81,7 +82,7 @@ async function renderBlock(
     const source = unescapeHtml(escapedSource);
     if (!source.trim()) {
         // Nothing to render — drop an empty diagram rather than emitting a spinner.
-        return { replacement: '', warning: `Empty mermaid block #${index + 1} — omitted.` };
+        return { replacement: '', warning: tr('canvas.emptyMermaidBlockIndexOmitted', { index: index + 1 }) };
     }
     // Deterministic id (no Math.random) keeps the export byte-stable.
     const id = `canvas-export-mermaid-${index}`;
@@ -91,14 +92,14 @@ async function renderBlock(
         if (!svg || !svg.trim()) {
             return {
                 replacement: fallbackCodeBlock(escapedSource),
-                warning: `Mermaid block #${index + 1} rendered no SVG — kept as source.`,
+                warning: tr('canvas.mermaidBlockIndexRenderedNoSvg', { index: index + 1 }),
             };
         }
         return { replacement: `<div class="canvas-export__mermaid">${svg}</div>` };
     } catch (err) {
         return {
             replacement: fallbackCodeBlock(escapedSource),
-            warning: `Failed to render mermaid block #${index + 1} (${errorMessage(err)}) — kept as source.`,
+            warning: tr('canvas.failedToRenderMermaidBlockIndex', { index: index + 1, err: errorMessage(err) }),
         };
     }
 }

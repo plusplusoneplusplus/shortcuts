@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CanvasComment, UpdateCanvasCommentRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { CommentCard } from '../../../tasks/comments/CommentCard';
 import { CloseIcon, CommentIcon, ICON_BTN_CLASS } from './icons';
+import { tr } from '../../../../i18n';
 
 export interface CanvasCommentsPanelProps {
     comments: CanvasComment[];
@@ -62,7 +63,7 @@ export function CanvasCommentsPanel({
             onMouseLeave={() => onHover(null)}
         >
             <CommentCard
-                comment={{ ...comment, author: 'You' }}
+                comment={{ ...comment, author: tr('canvas.you') }}
                 selected={comment.id === activeId}
                 onClick={() => onActivate(comment.id === activeId ? null : comment.id)}
                 onDelete={() => onDelete(comment.id)}
@@ -80,7 +81,7 @@ export function CanvasCommentsPanel({
             data-testid="canvas-panel-comments"
         >
             <div className="flex items-center gap-1.5 px-3 py-2 text-[12px] font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
-                <span className="flex-1 truncate">Comments</span>
+                <span className="flex-1 truncate">{tr('canvas.comments')}</span>
                 {onSend && openComments.length > 0 && (
                     <button
                         type="button"
@@ -89,19 +90,19 @@ export function CanvasCommentsPanel({
                         onClick={onSend}
                         data-testid="canvas-panel-send-comments"
                     >
-                        {sending ? 'Sending…' : `Send ${openComments.length} to AI`}
+                        {sending ? tr('canvas.sending') : tr('canvas.sendCountToAi', { count: openComments.length })}
                     </button>
                 )}
                 {onStartDocumentComment && (
                     <button type="button" className={ICON_BTN_CLASS} onClick={onStartDocumentComment}
-                        aria-label="Comment on the whole document" title="Comment on the whole document"
+                        aria-label={tr('canvas.commentOnTheWholeDocument')} title={tr('canvas.commentOnTheWholeDocument')}
                         data-testid="canvas-panel-add-document-comment">
                         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                             <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                         </svg>
                     </button>
                 )}
-                <button type="button" className={ICON_BTN_CLASS} onClick={onClose} aria-label="Hide comments" title="Hide comments"
+                <button type="button" className={ICON_BTN_CLASS} onClick={onClose} aria-label={tr('canvas.hideComments')} title={tr('canvas.hideComments')}
                     data-testid="canvas-panel-comments-close">
                     <CloseIcon />
                 </button>
@@ -116,7 +117,7 @@ export function CanvasCommentsPanel({
                         <textarea
                             className="w-full text-[12px] p-1 rounded bg-transparent outline-none resize-none"
                             rows={2}
-                            placeholder={commentAnchor ? 'Add a comment…' : 'Comment on the whole document…'}
+                            placeholder={commentAnchor ? tr('canvas.addAComment') : tr('canvas.commentOnTheWholeDocument2')}
                             autoFocus
                             value={commentDraft}
                             onChange={e => onCommentDraftChange(e.target.value)}
@@ -129,7 +130,7 @@ export function CanvasCommentsPanel({
                         <div className="flex justify-end gap-2 mt-1">
                             <button type="button" className="text-[11px] px-2 py-0.5 rounded text-[#616161] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]"
                                 onClick={onCancelComment}>
-                                Cancel
+                                {tr('common.cancel')}
                             </button>
                             <button
                                 type="button"
@@ -138,7 +139,7 @@ export function CanvasCommentsPanel({
                                 onClick={onSubmitComment}
                                 data-testid="canvas-panel-comment-submit"
                             >
-                                Comment
+                                {tr('canvas.comment')}
                             </button>
                         </div>
                     </div>
@@ -149,8 +150,8 @@ export function CanvasCommentsPanel({
                 {comments.length === 0 && commentAnchor === null && (
                     <div className="flex flex-col items-center justify-center gap-2 py-10 text-[12px] text-[#848484]" data-testid="canvas-panel-comments-empty">
                         <CommentIcon />
-                        <span>No comments yet</span>
-                        <span className="text-[11px] text-center px-4">Select text to comment on it.</span>
+                        <span>{tr('canvas.noCommentsYet')}</span>
+                        <span className="text-[11px] text-center px-4">{tr('canvas.selectTextToCommentOnIt')}</span>
                     </div>
                 )}
 
@@ -163,7 +164,7 @@ export function CanvasCommentsPanel({
                             aria-expanded={showResolved}
                             data-testid="canvas-panel-resolved-toggle"
                         >
-                            {showResolved ? '▾' : '▸'} Resolved ({resolved.length})
+                            {showResolved ? tr('canvas.resolvedCount', { count: resolved.length }) : tr('canvas.resolvedCount2', { count: resolved.length })}
                         </button>
                         {showResolved && resolved.map(card)}
                     </>

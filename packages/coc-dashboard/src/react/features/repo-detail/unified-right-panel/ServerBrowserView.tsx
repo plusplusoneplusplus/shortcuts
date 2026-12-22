@@ -3,6 +3,7 @@ import type { BrowserStreamInput } from '@plusplusoneplusplus/coc-shared/coc';
 import { isMacPlatform } from '../../../utils/composerKeyboardShortcuts';
 import { browserKeyInput, browserModifiers } from './serverBrowserKeys';
 import type { ServerBrowserConnection } from './serverBrowser';
+import { tr } from '../../../../i18n';
 
 const RESIZE_MS = 100;
 const LINE_PX = 40;
@@ -155,7 +156,7 @@ export function ServerBrowserView({ connection, tab, shown }: {
             />
             <textarea
                 ref={keyboard}
-                aria-label="Page"
+                aria-label={tr('repoDetail.page')}
                 className="pointer-events-none absolute left-0 top-0 h-px w-px resize-none border-0 p-0 opacity-0"
                 autoCapitalize="off" autoComplete="off" autoCorrect="off" spellCheck={false}
                 onKeyDown={onKey}

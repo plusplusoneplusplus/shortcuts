@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp, type OnboardingProgress } from '../contexts/AppContext';
 import { Button, Card, cn } from '../ui';
 import { useOnboardingPreferences } from '../hooks/useOnboardingPreferences';
+import { tr } from '../../i18n';
 
 interface Step {
     id: string;
@@ -14,13 +15,13 @@ interface Step {
 const STEPS: Step[] = [
     {
         id: 'add-repo',
-        title: 'Add your first repository',
-        helper: 'Register a local git repository to get started.',
+        title: tr('tasks.addYourFirstRepository'),
+        helper: tr('tasks.registerALocalGitRepositoryTo'),
     },
     {
         id: 'use-chat',
-        title: 'Start a conversation',
-        helper: "Ask AI about your codebase — try 'Explain this project'.",
+        title: tr('tasks.startAConversation'),
+        helper: tr('tasks.askAiAboutYourCodebaseTry'),
         progressKey: 'hasUsedChat',
     },
 ];
@@ -68,7 +69,7 @@ export function FirstStepsCard({ onAddRepo }: FirstStepsCardProps) {
             <Card className="mx-2 my-4 p-4 text-center" data-testid="first-steps-celebration">
                 <div className="text-2xl mb-2">🎉</div>
                 <p className="text-sm font-medium text-[#1e1e1e] dark:text-[#cccccc]">
-                    You&#39;re all set!
+                    {tr('tasks.youreAllSet')}
                 </p>
             </Card>
         );
@@ -79,10 +80,10 @@ export function FirstStepsCard({ onAddRepo }: FirstStepsCardProps) {
             {/* Header */}
             <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
-                    Get Started
+                    {tr('tasks.getStarted')}
                 </h3>
                 <span className="text-xs text-[#848484]" data-testid="first-steps-progress">
-                    {completedCount} of {STEPS.length} complete
+                    {tr('tasks.completedCountOfCountComplete', { completedCount, count: STEPS.length })}
                 </span>
             </div>
 
@@ -107,7 +108,7 @@ export function FirstStepsCard({ onAddRepo }: FirstStepsCardProps) {
                                         ? 'bg-[#16825d] text-white'
                                         : 'border-2 border-[#c8c8c8] dark:border-[#555] text-[#848484]'
                                 )}
-                                aria-label={done ? `Step ${idx + 1} complete` : `Step ${idx + 1}`}
+                                aria-label={done ? tr('tasks.stepIdxComplete', { idx: idx + 1 }) : tr('tasks.stepIdx', { idx: idx + 1 })}
                             >
                                 {done ? '✓' : idx + 1}
                             </div>
@@ -135,7 +136,7 @@ export function FirstStepsCard({ onAddRepo }: FirstStepsCardProps) {
                                         data-testid="first-steps-add-repo"
                                         onClick={onAddRepo}
                                     >
-                                        + Add Repository
+                                        {tr('tasks.addRepository')}
                                     </Button>
                                 )}
                             </div>
@@ -152,7 +153,7 @@ export function FirstStepsCard({ onAddRepo }: FirstStepsCardProps) {
                     data-testid="first-steps-dismiss"
                     onClick={handleDismiss}
                 >
-                    Dismiss
+                    {tr('common.dismiss')}
                 </button>
             </div>
         </Card>

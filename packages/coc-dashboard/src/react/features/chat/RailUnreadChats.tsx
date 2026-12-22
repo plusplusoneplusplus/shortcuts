@@ -8,11 +8,12 @@ import { RailControlsContext, RailHoverPreview } from '../repo-detail/RailHoverP
 import { compareChatRecency, getChatRowTitle } from './chatRowHelpers';
 import { markNativeTaskRead, markNativeUnreadRead, unreadRailTaskVisible } from './unreadMarkAllRead';
 import type { RailPinnedTab } from './rail-pinned-jobs';
+import { tr } from '../../../i18n';
 
 /** Upper bound for one Mark all read run, so a stalled owner cannot leave the action pending. */
 export const MARK_ALL_READ_TIMEOUT_MS = 120_000;
-const MARK_ALL_READ_TIMEOUT_MESSAGE = 'Marking conversations read timed out. Some may already be read; try again.';
-const MARK_ROW_READ_TIMEOUT_MESSAGE = 'Marking the conversation read timed out. Try again.';
+const MARK_ALL_READ_TIMEOUT_MESSAGE = tr('chat.markingConversationsReadTimedOutSome');
+const MARK_ROW_READ_TIMEOUT_MESSAGE = tr('chat.markingTheConversationReadTimedOut');
 
 /**
  * Runs one read-state write under `controller`, bounded by MARK_ALL_READ_TIMEOUT_MS. Settles on
@@ -84,7 +85,7 @@ export function RailUnreadChats({ scopeKey, scopeLabel, rows, count = rows.lengt
         flight.current = controller;
         setPendingScope(scopeKey);
         setFailure(null);
-        const message = await runBounded(onMarkAllRead, controller, MARK_ALL_READ_TIMEOUT_MESSAGE, 'Could not mark conversations read.');
+        const message = await runBounded(onMarkAllRead, controller, MARK_ALL_READ_TIMEOUT_MESSAGE, tr('chat.couldNotMarkConversationsRead'));
         if (message) reportFailure(message);
         if (flight.current === controller) {
             flight.current = null;
@@ -98,7 +99,7 @@ export function RailUnreadChats({ scopeKey, scopeLabel, rows, count = rows.lengt
         flights.set(row.key, controller);
         setPendingRows(prev => new Set(prev).add(row.key));
         setFailure(null);
-        const message = await runBounded(row.markRead, controller, MARK_ROW_READ_TIMEOUT_MESSAGE, 'Could not mark the conversation read.');
+        const message = await runBounded(row.markRead, controller, MARK_ROW_READ_TIMEOUT_MESSAGE, tr('chat.couldNotMarkTheConversationRead'));
         if (flights.get(row.key) !== controller) return;
         flights.delete(row.key);
         setPendingRows(prev => { const next = new Set(prev); next.delete(row.key); return next; });
@@ -107,12 +108,12 @@ export function RailUnreadChats({ scopeKey, scopeLabel, rows, count = rows.lengt
     if (!rail) return null;
     return <RailHoverPreview key={scopeKey} {...rail} scopeLabel={scopeLabel} controls={[{
         key: 'unread', count,
-        label: `${count} unread ${count === 1 ? 'conversation' : 'conversations'}${partial ? ', partial' : ''}`,
-        heading: 'Unread conversations',
+        label: tr('chat.countUnreadConversationsValue', { count, value: partial ? tr('chat.partial') : '' }),
+        heading: tr('chat.unreadConversations'),
         showWhenEmpty: true,
         clickOpensPreview: true,
-        closeLabel: 'Close unread preview',
-        description: 'Hover, focus or click to preview unread conversations.',
+        closeLabel: tr('chat.closeUnreadPreview'),
+        description: tr('chat.hoverFocusOrClickToPreview'),
         className: 'border-[#d0d7de] bg-white text-[#5b4bdb] hover:bg-[#f2f1fd] dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#8577f5] dark:hover:bg-[#2b2752]',
         badgeClassName: 'bg-[#5b4bdb] dark:bg-[#8577f5]',
         icon: <span aria-hidden="true">●</span>,
@@ -120,13 +121,13 @@ export function RailUnreadChats({ scopeKey, scopeLabel, rows, count = rows.lengt
             disabled={busy || count === 0 || !!markAllReadDisabledReason} aria-busy={busy}
             title={markAllReadDisabledReason}
             className="rounded text-[10px] text-[#5b4bdb] hover:underline focus-visible:outline focus-visible:outline-[#5b4bdb] disabled:cursor-default disabled:opacity-50 dark:text-[#8577f5]">
-            {busy ? 'Marking…' : 'Mark all read'}
+            {busy ? tr('chat.marking') : tr('chat.markAllRead')}
         </button>,
         renderRows: dismiss => <>
             {failure?.scope === scopeKey && <li role="alert" className="px-3 py-2 text-xs text-red-600 dark:text-red-400">{failure.message}</li>}
-            {partial && <li role="status" className="px-3 py-2 text-xs text-[#848484]">Partial unread list.</li>}
+            {partial && <li role="status" className="px-3 py-2 text-xs text-[#848484]">{tr('chat.partialUnreadList')}</li>}
             {rows.length === 0 && <li className="px-3 py-3 text-xs text-[#848484]">
-                {count > 0 || partial ? 'No unread conversations in the loaded list.' : 'No unread conversations.'}
+                {count > 0 || partial ? tr('chat.noUnreadConversationsInTheLoaded') : tr('chat.noUnreadConversations')}
             </li>}
             {rows.map(row => <li key={row.key} className="flex items-start border-b border-[#e5e5e5] last:border-0 dark:border-[#3c3c3c]">
                 <a href={row.href} className="block min-w-0 flex-1 px-3 py-2 text-xs hover:bg-[#f2f1fd] focus-visible:outline focus-visible:outline-[#5b4bdb] dark:hover:bg-[#2b2752]"
@@ -141,7 +142,7 @@ export function RailUnreadChats({ scopeKey, scopeLabel, rows, count = rows.lengt
                 </a>
                 {row.markRead && <button type="button" onClick={() => { void markRowRead(row); }}
                     disabled={pendingRows.has(row.key)} aria-busy={pendingRows.has(row.key)}
-                    aria-label={`Mark "${row.title}" read`} title="Mark read"
+                    aria-label={tr('chat.markTitleRead', { title: row.title })} title={tr('chat.markRead')}
                     className="mr-1 mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-xs text-[#656d76] hover:bg-[#f2f1fd] hover:text-[#5b4bdb] focus-visible:outline focus-visible:outline-[#5b4bdb] disabled:cursor-default disabled:opacity-50 dark:text-[#aaa] dark:hover:bg-[#2b2752] dark:hover:text-[#8577f5]">
                     <span aria-hidden="true">{pendingRows.has(row.key) ? '…' : '✓'}</span>
                 </button>}

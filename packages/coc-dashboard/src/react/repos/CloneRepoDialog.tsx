@@ -13,6 +13,7 @@ import { getPathLeaf, joinBrowserPath, useRepositoryFolderBrowser, type BrowserE
 import { RepositoryBrowseRoots } from './RepositoryBrowseRoots';
 import { RepositoryServerField } from './RepositoryServerField';
 import { useRepositoryDialogSession } from './useRepositoryDialogSession';
+import { tr } from '../../i18n';
 
 interface CloneRepoDialogProps {
     open: boolean;
@@ -157,11 +158,11 @@ export function CloneRepoDialog({ open, onClose, onSuccess, serverId, baseUrl }:
         const trimmedParentDir = parentDir.trim();
         const trimmedFolderName = folderName.trim();
         if (!trimmedUrl) {
-            setError('Repository URL is required');
+            setError(tr('repos.repositoryUrlIsRequired'));
             return;
         }
         if (!trimmedParentDir) {
-            setError('Parent folder is required');
+            setError(tr('repos.parentFolderIsRequired'));
             return;
         }
 
@@ -196,7 +197,7 @@ export function CloneRepoDialog({ open, onClose, onSuccess, serverId, baseUrl }:
         } catch (cloneError) {
             if (!isCurrent()) return;
             setError(describeServerFailure(
-                getRepositoryApiErrorMessage(cloneError, 'Failed to clone repository', 'Network error'),
+                getRepositoryApiErrorMessage(cloneError, tr('repos.failedToCloneRepository'), tr('repos.networkError')),
                 server.selected,
             ));
         } finally {
@@ -209,11 +210,11 @@ export function CloneRepoDialog({ open, onClose, onSuccess, serverId, baseUrl }:
             id="clone-repo-overlay"
             open={open}
             onClose={onClose}
-            title="Clone Repository"
+            title={tr('repos.cloneRepository')}
             disableClose={cloning}
             footer={
                 <>
-                    <Button variant="secondary" onClick={onClose} disabled={cloning}>Cancel</Button>
+                    <Button variant="secondary" onClick={onClose} disabled={cloning}>{tr('common.cancel')}</Button>
                     <Button
                         variant="primary"
                         id="clone-repo-submit"
@@ -221,7 +222,7 @@ export function CloneRepoDialog({ open, onClose, onSuccess, serverId, baseUrl }:
                         loading={cloning}
                         onClick={handleClone}
                     >
-                        Clone
+                        {tr('repos.clone')}
                     </Button>
                 </>
             }
@@ -231,7 +232,7 @@ export function CloneRepoDialog({ open, onClose, onSuccess, serverId, baseUrl }:
                 <RepositoryServerField id="clone-repo-server-select" server={server} onChange={changeServer} disabled={cloning} />
 
                 <label className="text-xs font-medium text-[#616161] dark:text-[#999]" htmlFor="clone-repo-url">
-                    Git URL
+                    {tr('repos.gitUrl')}
                 </label>
                 <input
                     id="clone-repo-url"
@@ -244,7 +245,7 @@ export function CloneRepoDialog({ open, onClose, onSuccess, serverId, baseUrl }:
                 />
 
                 <label className="text-xs font-medium text-[#616161] dark:text-[#999]" htmlFor="clone-parent-dir">
-                    Parent folder
+                    {tr('repos.parentFolder')}
                 </label>
                 <input
                     id="clone-parent-dir"
@@ -266,7 +267,7 @@ export function CloneRepoDialog({ open, onClose, onSuccess, serverId, baseUrl }:
                     </div>
                     <RepositoryBrowseRoots browser={browser} disabled={cloning} testIdPrefix="clone-browse-root" />
                     {browserLoading ? (
-                        <div className="text-[#848484]">Loading...</div>
+                        <div className="text-[#848484]">{tr('common.loadingDots')}</div>
                     ) : (
                         <>
                             {browserError && (
@@ -283,7 +284,7 @@ export function CloneRepoDialog({ open, onClose, onSuccess, serverId, baseUrl }:
                                 </button>
                             )}
                             {browserEntries.length === 0 && !browserError && (
-                                <div className="text-[#848484]">No subdirectories</div>
+                                <div className="text-[#848484]">{tr('repos.noSubdirectories')}</div>
                             )}
                             {browserEntries.map(entry => (
                                 <button
@@ -296,7 +297,7 @@ export function CloneRepoDialog({ open, onClose, onSuccess, serverId, baseUrl }:
                                 >
                                     📁 <span>{entry.name}</span>
                                     {entry.isGitRepo && (
-                                        <span className="text-[10px] px-1 bg-[#e0e0e0] dark:bg-[#3c3c3c] rounded">git</span>
+                                        <span className="text-[10px] px-1 bg-[#e0e0e0] dark:bg-[#3c3c3c] rounded">{tr('repos.git')}</span>
                                     )}
                                 </button>
                             ))}
@@ -305,7 +306,7 @@ export function CloneRepoDialog({ open, onClose, onSuccess, serverId, baseUrl }:
                 </div>
 
                 <label className="text-xs font-medium text-[#616161] dark:text-[#999]" htmlFor="clone-folder-name">
-                    Folder name
+                    {tr('repos.folderName')}
                 </label>
                 <input
                     id="clone-folder-name"
@@ -322,7 +323,7 @@ export function CloneRepoDialog({ open, onClose, onSuccess, serverId, baseUrl }:
                         data-testid="clone-folder-conflict-note"
                         className="text-xs px-2 py-1 rounded bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-400"
                     >
-                        A folder named &quot;{conflictBaseName}&quot; already exists here. We&apos;ve suggested a new name — feel free to change it.
+                        {tr('repos.aFolderNamedConflictBaseNameAlreadyExists', { conflictBaseName })}
                     </div>
                 )}
 

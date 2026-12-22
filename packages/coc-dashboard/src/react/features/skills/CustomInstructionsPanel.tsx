@@ -2,13 +2,15 @@
 
 import { useState } from 'react';
 import { Button } from '../../ui';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 export type InstructionMode = 'base' | 'ask' | 'autopilot';
 
 export const INSTRUCTION_MODES: InstructionMode[] = ['base', 'ask', 'autopilot'];
 
 export const INSTRUCTION_MODE_LABELS: Record<InstructionMode, string> = {
-    base: 'Base (all modes)',
+    base: tr('skills.baseAllModes'),
     ask: 'Ask',
     autopilot: 'Autopilot',
 };
@@ -38,12 +40,10 @@ export function CustomInstructionsPanel({
 
     return (
         <div className="flex flex-col gap-3">
-            <p className="text-xs text-[#848484]">
-                Stored in <code className="font-mono bg-[#f3f3f3] dark:bg-[#333] px-1 rounded">.github/coc/</code> — committed to version control, shared across clones.
-            </p>
+            <p className="text-xs text-[#848484]"><Tr k="skills.storedInGithubCocCommittedTo" tags={{ code: <code className="font-mono bg-[#f3f3f3] dark:bg-[#333] px-1 rounded" /> }} /></p>
 
             {instrLoading ? (
-                <div className="text-xs text-[#848484]">Loading...</div>
+                <div className="text-xs text-[#848484]">{tr('common.loadingDots')}</div>
             ) : (
                 <>
                     {/* Tab bar */}
@@ -78,20 +78,19 @@ export function CustomInstructionsPanel({
                             <div className="flex flex-col gap-2">
                                 {instrContents[mode] === null && draft === '' && (
                                     <p className="text-xs text-[#848484] italic">
-                                        No instructions for this mode. Instructions added here apply to all CoC sessions in this repository.
+                                        {tr('skills.noInstructionsForThisModeInstructions')}
                                     </p>
                                 )}
                                 <textarea
                                     className="w-full min-h-[160px] text-xs font-mono p-2 border border-[#e0e0e0] dark:border-[#3c3c3c] rounded bg-[#fafafa] dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] resize-y focus:outline-none focus:border-[#5b4bdb]"
                                     value={draft}
                                     onChange={e => onDraftChange(mode, e.target.value)}
-                                    placeholder={`Add ${mode === 'base' ? 'global' : mode + ' mode'} instructions here…`}
+                                    placeholder={tr('skills.addValueInstructionsHere', { value: mode === 'base' ? tr('skills.global') : mode + ' mode' })}
                                     data-testid={`instr-textarea-${mode}`}
                                 />
                                 {nearLimit && (
                                     <p className={`text-xs ${overLimit ? 'text-red-500' : 'text-amber-500'}`}>
-                                        {bytes.toLocaleString()} / {MAX_INSTRUCTION_BYTES.toLocaleString()} bytes
-                                        {overLimit ? ' — exceeds limit, content will be truncated' : ''}
+                                        {overLimit ? tr('skills.bytesMaxInstructionBytesBytesExceeds', { bytes: bytes.toLocaleString(), MAX_INSTRUCTION_BYTES: MAX_INSTRUCTION_BYTES.toLocaleString() }) : tr('skills.bytesMaxInstructionBytesBytes', { bytes: bytes.toLocaleString(), MAX_INSTRUCTION_BYTES: MAX_INSTRUCTION_BYTES.toLocaleString() })}
                                     </p>
                                 )}
                                 <div className="flex gap-2 items-center">
@@ -102,7 +101,7 @@ export function CustomInstructionsPanel({
                                         disabled={instrSaving}
                                         data-testid={`instr-save-${mode}`}
                                     >
-                                        Save
+                                        {tr('common.save')}
                                     </Button>
                                     {instrContents[mode] !== null && (
                                         <Button
@@ -112,7 +111,7 @@ export function CustomInstructionsPanel({
                                             disabled={instrSaving}
                                             data-testid={`instr-delete-${mode}`}
                                         >
-                                            Delete
+                                            {tr('common.delete')}
                                         </Button>
                                     )}
                                 </div>

@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { CopyButton } from './CopyButton';
 import { decodeJwt } from './logic/jwt';
 import { cardBodyClass, errorClass, mutedClass, readoutClass, textareaClass } from './styles';
+import { tr } from '../../../i18n';
 
 const SAMPLE =
     'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkFkYSBMb3ZlbGFjZSIsImFkbWluIjp0cnVlLCJpYXQiOjE3MDAwMDAwMDAsIm5iZiI6MTcwMDAwMDAwMCwiZXhwIjoxNzAwMDAzNjAwfQ.dBjftJeZ4CVPmB92K27uhbUJU1p1r_wW1gFWFOEjXk';
@@ -28,8 +29,8 @@ export function JwtDecoderCard() {
                 value={text}
                 onChange={e => setText(e.target.value)}
                 spellCheck={false}
-                placeholder="Paste a JWT"
-                aria-label="JWT input"
+                placeholder={tr('devTools.pasteAJwt')}
+                aria-label={tr('devTools.jwtInput')}
                 data-testid="jwt-input"
                 className={textareaClass}
             />
@@ -50,26 +51,26 @@ export function JwtDecoderCard() {
                             }
                         >
                             {result.value.expired
-                                ? 'Expired'
+                                ? tr('devTools.expired')
                                 : result.value.notYetValid
-                                  ? 'Not yet valid'
+                                  ? tr('devTools.notYetValid')
                                   : result.value.expired === null
-                                    ? 'No expiry claim'
-                                    : 'Unexpired'}
+                                    ? tr('devTools.noExpiryClaim')
+                                    : tr('devTools.unexpired')}
                         </span>
                         {result.value.algorithm && (
                             <span className={mutedClass} data-testid="jwt-alg">
-                                alg {result.value.algorithm}
+                                {tr('devTools.algAlgorithm', { algorithm: result.value.algorithm })}
                             </span>
                         )}
                     </div>
 
                     <div className="flex flex-col gap-1">
                         <div className="flex items-center gap-2">
-                            <span className={mutedClass}>Header</span>
+                            <span className={mutedClass}>{tr('devTools.header')}</span>
                             <CopyButton
                                 text={result.value.headerJson}
-                                label="Copy JWT header"
+                                label={tr('devTools.copyJwtHeader')}
                                 testId="jwt-copy-header"
                             />
                         </div>
@@ -80,10 +81,10 @@ export function JwtDecoderCard() {
 
                     <div className="flex flex-col gap-1">
                         <div className="flex items-center gap-2">
-                            <span className={mutedClass}>Payload</span>
+                            <span className={mutedClass}>{tr('devTools.payload')}</span>
                             <CopyButton
                                 text={result.value.payloadJson}
-                                label="Copy JWT payload"
+                                label={tr('devTools.copyJwtPayload')}
                                 testId="jwt-copy-payload"
                             />
                         </div>
@@ -108,8 +109,7 @@ export function JwtDecoderCard() {
                     )}
 
                     <p className={mutedClass} data-testid="jwt-signature-note">
-                        Signature ({result.value.signature.length} chars) is shown but never verified — that needs the
-                        issuer&apos;s key.
+                        {tr('devTools.signatureCountCharsIsShownBut', { count: result.value.signature.length })}
                     </p>
                 </>
             )}

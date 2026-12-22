@@ -7,6 +7,7 @@
 
 import { Fragment } from 'react';
 import { ComposerPopup, POPUP_HINT, PopupGlyph, popupRowClass } from './ComposerPopup';
+import { tr } from '../../../i18n';
 
 /** One row of the `#` picker. */
 export interface RepoMentionEntry {
@@ -72,7 +73,7 @@ export function RepoMentionMenu({
             highlightIndex={highlightIndex}
             minWidth={220}
             maxWidth={480}
-            ariaLabel="Mention a repo"
+            ariaLabel={tr('chat.mentionARepo')}
             testId="repo-mention-menu"
         >
             {members.map((member, i) => {
@@ -85,7 +86,7 @@ export function RepoMentionMenu({
                             className="px-2 pt-1.5 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#848484] dark:text-[#999] truncate"
                             data-testid="repo-mention-remote-header"
                         >
-                            Remote · {member.remoteServer}
+                            {tr('chat.remoteRemoteServer', { remoteServer: member.remoteServer })}
                         </div>
                     )
                     : null;
@@ -112,7 +113,7 @@ export function RepoMentionMenu({
                                 className="text-[10px] font-medium text-[#b58900] dark:text-[#d7ba7d] shrink-0"
                                 data-testid="repo-mention-stale"
                             >
-                                stale
+                                {tr('chat.stale')}
                             </span>
                         )}
                         {member.remoteServer && (

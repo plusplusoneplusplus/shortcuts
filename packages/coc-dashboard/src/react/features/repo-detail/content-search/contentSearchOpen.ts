@@ -17,6 +17,7 @@ import { openUnifiedPanelPreviewTab } from '../unified-right-panel/unifiedPanelO
 import { routingRefForPanelOwner } from '../unified-right-panel/unifiedPanelOwnerRouting';
 import type { ContentSearchOverlayMatch } from './ContentSearchOverlay';
 import type { ContentSearchScope } from './contentSearchShortcut';
+import { tr } from '../../../../i18n';
 
 export type ContentSearchOpenOutcome =
     | { opened: true }
@@ -72,22 +73,22 @@ export async function openContentSearchMatch(
         try {
             group = await dependencies.getGroup(panelWorkspaceId, groupBaseUrl);
         } catch {
-            return unavailable('Could not refresh this project. Check its connection and try again.');
+            return unavailable(tr('repoDetail.couldNotRefreshThisProjectCheck'));
         }
-        if (signal?.aborted) return unavailable('Opening this result was cancelled.');
+        if (signal?.aborted) return unavailable(tr('repoDetail.openingThisResultWasCancelled'));
         const member = group.repos.find(candidate => candidate.id === match.workspaceId);
         if (!member || member.missing) {
-            return unavailable('This repository is no longer available in the project. Run the search again.');
+            return unavailable(tr('repoDetail.thisRepositoryIsNoLongerAvailable'));
         }
         repoLabel = member.name || repoLabel;
         if (groupBaseUrl && !dependencies.hasWorkspaceRoute(match.workspaceId, groupBaseUrl)) {
-            return unavailable('The repository owner is offline. Reconnect it and try again.');
+            return unavailable(tr('repoDetail.theRepositoryOwnerIsOfflineReconnect'));
         }
     }
 
     const ownerRoutingRef = routingRefForPanelOwner(match.routingRef, match.workspaceId);
     if (dependencies.resolveRoute(ownerRoutingRef).kind === 'unresolved-remote') {
-        return unavailable('The repository owner is offline. Reconnect it and try again.');
+        return unavailable(tr('repoDetail.theRepositoryOwnerIsOfflineReconnect'));
     }
 
     // A result may outlive the file it names. Probe through the same exact
@@ -100,9 +101,9 @@ export async function openContentSearchMatch(
             ownerRoutingRef,
         );
     } catch {
-        return unavailable('This file is no longer available. Run the search again.');
+        return unavailable(tr('repoDetail.thisFileIsNoLongerAvailable'));
     }
-    if (signal?.aborted) return unavailable('Opening this result was cancelled.');
+    if (signal?.aborted) return unavailable(tr('repoDetail.openingThisResultWasCancelled'));
 
     const descriptor = explorerFileTabInput(
         { path: match.path, line: match.line },
@@ -115,7 +116,7 @@ export async function openContentSearchMatch(
         },
     );
     if (descriptor === null) {
-        return unavailable('This search result has an invalid file path. Run the search again.');
+        return unavailable(tr('repoDetail.thisSearchResultHasAnInvalid'));
     }
     const { kind: _kind, ...preview } = descriptor;
     dependencies.openPreview(panelWorkspaceId, preview);

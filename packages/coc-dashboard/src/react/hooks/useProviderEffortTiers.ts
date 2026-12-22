@@ -17,6 +17,7 @@ import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '.
 import { agentProvidersApi } from '../api/agentProviders';
 import { getOrFetchConfig, peekConfig, invalidateConfig, configCacheKey } from '../api/staticConfigCache';
 import type { AgentProvider } from './useProviderModels';
+import { tr } from '../../i18n';
 
 export type EffortTierKey = 'very-low' | 'low' | 'medium' | 'high';
 export type EffortTierSource = 'config' | 'default';
@@ -128,7 +129,7 @@ export function useProviderEffortTiers(provider: AgentProvider, baseUrl?: string
                 setDefaults((data.defaults ?? {}) as DefaultsMap);
             })
             .catch((e: unknown) => {
-                setError(getSpaCocClientErrorMessage(e, 'Failed to load effort tiers'));
+                setError(getSpaCocClientErrorMessage(e, tr('servers.failedToLoadEffortTiers')));
             })
             .finally(() => setLoading(false));
     }, [provider, baseUrl, client, enabled]);
@@ -185,7 +186,7 @@ export function useProviderEffortTiers(provider: AgentProvider, baseUrl?: string
             setLocal(normalized);
             setDefaults(((response as { defaults?: DefaultsMap }).defaults ?? {}) as DefaultsMap);
         } catch (e: unknown) {
-            setSaveError(getSpaCocClientErrorMessage(e, 'Failed to save effort tiers'));
+            setSaveError(getSpaCocClientErrorMessage(e, tr('servers.failedToSaveEffortTiers')));
         } finally {
             saveInFlight.current = false;
             setSaving(false);

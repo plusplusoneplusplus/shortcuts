@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import { cn } from '../../../ui/cn';
 import type { ContentSearchResultView } from './types';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
+import { tr } from '../../../../i18n';
 
 export interface ContentSearchToolbarProps {
     /** False disables every button — no query means nothing to act on. */
@@ -106,26 +107,26 @@ export function ContentSearchToolbar({
     // The button names the layout it switches *to*, as VS Code's does: showing a list, it offers "View as Tree".
     const treeShowing = resultView === 'tree';
     const actions: ToolbarAction[] = [
-        { id: 'refresh', label: '↻', title: 'Refresh', onClick: onRefresh },
-        { id: 'clear-results', label: '⊘', title: 'Clear search results', onClick: onClear },
+        { id: 'refresh', label: '↻', title: tr('common.refresh'), onClick: onRefresh },
+        { id: 'clear-results', label: '⊘', title: tr('repoDetail.clearSearchResults'), onClick: onClear },
         {
             id: 'view-mode',
             label: treeShowing ? '☰' : '⌸',
-            title: treeShowing ? 'View as List' : 'View as Tree',
+            title: treeShowing ? tr('repoDetail.viewAsList') : tr('repoDetail.viewAsTree'),
             onClick: onToggleResultView,
         },
-        { id: 'collapse-all', label: '⊟', title: 'Collapse all', onClick: onCollapseAll },
+        { id: 'collapse-all', label: '⊟', title: tr('repoDetail.collapseAll'), onClick: onCollapseAll },
         {
             id: 'replace-all',
             label: '⇄',
-            title: 'Replace All',
+            title: tr('repoDetail.replaceAll'),
             onClick: onReplaceAll,
             disabled: !canReplaceAll,
         },
         {
             id: 'open-in-editor',
             label: '⎘',
-            title: 'Open in editor',
+            title: tr('repoDetail.openInEditor'),
             onClick: onOpenInEditor,
             disabled: !hasResults,
         },
@@ -161,8 +162,8 @@ export function ContentSearchToolbar({
                         type="button"
                         onClick={() => setMenuOpen(open => !open)}
                         disabled={!enabled}
-                        title="More search actions"
-                        aria-label="More search actions"
+                        title={tr('repoDetail.moreSearchActions')}
+                        aria-label={tr('repoDetail.moreSearchActions')}
                         aria-haspopup="menu"
                         aria-expanded={menuOpen}
                         className={BUTTON_CLASS}

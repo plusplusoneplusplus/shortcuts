@@ -4,6 +4,7 @@ import { getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
 import { createRpcClient, rpcTargetOf } from '../api/rpc';
 import type { CocClient } from '../api/coc-client';
 import type { WsStatus } from './useWebSocket';
+import { tr } from '../../i18n';
 
 export interface RunningVersion {
     version: string;
@@ -21,7 +22,7 @@ export function useRunningVersion(client: CocClient = getSpaCocClient(), connect
         if (!bridge?.getAppVersion) return;
         bridge.getAppVersion().then(
             version => { if (current) setDesktop({ version, error: null }); },
-            error => { if (current) setDesktop({ version: null, error: getSpaCocClientErrorMessage(error, 'Desktop version unavailable') }); },
+            error => { if (current) setDesktop({ version: null, error: getSpaCocClientErrorMessage(error, tr('servers.desktopVersionUnavailable')) }); },
         );
         return () => { current = false; };
     }, []);
@@ -33,10 +34,10 @@ export function useRunningVersion(client: CocClient = getSpaCocClient(), connect
             const request = ++generation;
             try {
                 const { server } = await createRpcClient(ServerService, rpcTargetOf(client)).getServer({ readMask: { paths: ['version', 'commit'] } });
-                if (!server?.version) throw new Error('Server version unavailable');
+                if (!server?.version) throw new Error(tr('servers.serverVersionUnavailable'));
                 if (active && request === generation) setState({ client, info: { version: server.version, commit: server.commit }, error: null });
             } catch (error) {
-                if (active && request === generation) setState({ client, info: null, error: getSpaCocClientErrorMessage(error, 'Server version unavailable') });
+                if (active && request === generation) setState({ client, info: null, error: getSpaCocClientErrorMessage(error, tr('servers.serverVersionUnavailable')) });
             }
         };
         void read();

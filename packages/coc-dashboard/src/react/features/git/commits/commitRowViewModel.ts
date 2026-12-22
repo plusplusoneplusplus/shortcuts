@@ -8,6 +8,7 @@
 
 import type { FixupGroupMap, FixupEntry, FixupGroupTarget } from '../fixup-utils';
 import type { GitCommitItem } from './commitListTypes';
+import { tr } from '../../../../i18n';
 
 // Deterministic-color palette used for author avatar badges.
 const AVATAR_PALETTE: ReadonlyArray<{ bg: string; fg: string }> = [
@@ -46,7 +47,7 @@ export interface CommitGroup {
 export function computeCommitGroups(commits: GitCommitItem[], unpushedCount: number): CommitGroup[] {
     const groups: CommitGroup[] = [];
     if (unpushedCount > 0) {
-        groups.push({ label: 'Unpushed', isUnpushed: true, startIdx: 0, count: Math.min(unpushedCount, commits.length) });
+        groups.push({ label: tr('git.unpushed'), isUnpushed: true, startIdx: 0, count: Math.min(unpushedCount, commits.length) });
     }
     const startOfToday = (() => {
         const d = new Date();
@@ -62,12 +63,12 @@ export function computeCommitGroups(commits: GitCommitItem[], unpushedCount: num
     for (let i = unpushedCount; i < commits.length; i++) {
         const parsed = new Date(commits[i].date).getTime();
         let label: string;
-        if (!Number.isFinite(parsed)) label = 'Older';
-        else if (parsed >= startOfToday) label = 'Today';
-        else if (parsed >= startOfYesterday) label = 'Yesterday';
-        else if (parsed >= weekStart) label = 'This week';
-        else if (parsed >= monthStart) label = 'This month';
-        else label = 'Older';
+        if (!Number.isFinite(parsed)) label = tr('git.older');
+        else if (parsed >= startOfToday) label = tr('git.today');
+        else if (parsed >= startOfYesterday) label = tr('git.yesterday');
+        else if (parsed >= weekStart) label = tr('git.thisWeek');
+        else if (parsed >= monthStart) label = tr('git.thisMonth');
+        else label = tr('git.older');
         if (label !== lastLabel) {
             if (lastLabel !== null) {
                 groups.push({ label: lastLabel, isUnpushed: false, startIdx: groupStart, count: i - groupStart });

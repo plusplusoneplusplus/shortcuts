@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { BrowserEngine, BrowserOpenResult, DesktopBrowserBridge } from '../../../shared/file-path/browser-bridge';
+import { tr } from '../../../../i18n';
 
 export interface BrowserWebviewEntry {
     viewId: string;
@@ -42,7 +43,7 @@ export function prepareBrowserWebview(viewId: string): (result: BrowserOpenResul
             return;
         }
         if (!result.src || !result.partition || !bridge.adopt) {
-            entry.error = 'The desktop returned an incomplete browser attachment.';
+            entry.error = tr('repoDetail.theDesktopReturnedAnIncompleteBrowser');
         } else {
             entry.config = { src: result.src, partition: result.partition, bridge };
         }

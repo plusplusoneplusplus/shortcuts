@@ -8,6 +8,7 @@ import { CommentSidebar } from '../../../tasks/comments/CommentSidebar';
 import { useReviewComments, type ReviewCommentScope } from '../hooks/useReviewComments';
 import { resolveCloneRoute } from '../../../repos/cloneRegistry';
 import { useSendReviewComments } from '../hooks/useSendReviewComments';
+import { tr } from '../../../../i18n';
 
 export interface ReviewAllCommentsProps {
     workspaceId: string;
@@ -22,7 +23,7 @@ export interface ReviewAllCommentsProps {
 export function ReviewAllComments(props: ReviewAllCommentsProps) {
     const owner = props.attachmentDestinationId;
     if (owner && owner !== props.workspaceId && resolveCloneRoute(owner).kind === 'unresolved-remote') {
-        return <div role="alert" className="px-4 py-4 text-xs" data-testid={`${props.testId}-error`}>Git review owner is unavailable</div>;
+        return <div role="alert" className="px-4 py-4 text-xs" data-testid={`${props.testId}-error`}>{tr('git.gitReviewOwnerIsUnavailable')}</div>;
     }
     return <ReviewAllCommentsBody {...props} />;
 }
@@ -38,7 +39,7 @@ function ReviewAllCommentsBody({ workspaceId, attachmentDestinationId, scope, ti
     if (review.loading && review.comments.length === 0) {
         return (
             <div className="flex items-center gap-2 px-4 py-4 text-xs text-[#848484]" data-testid={`${testId}-loading`}>
-                <Spinner size="sm" /> Loading comments…
+                <Spinner size="sm" />{' '}{tr('git.loadingComments')}
             </div>
         );
     }

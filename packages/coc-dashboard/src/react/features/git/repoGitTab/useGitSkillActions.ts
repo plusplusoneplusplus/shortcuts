@@ -27,6 +27,7 @@ import type { GitRepoStateInfo, SkillMenuContext } from './types';
 import { recordSkillUsage } from '../../../api/skillUsage';
 import { enqueueTask } from '../../../queue/queueRpc';
 import { listSkills } from '../../skills/skillExtensions';
+import { tr } from '../../../../i18n';
 
 /** A skill run awaiting the user's extra context + model choice. */
 export interface PendingSkillRun extends SkillMenuContext {
@@ -154,12 +155,12 @@ export function useGitSkillActions({
     const pendingSkillTargetSummary = useMemo(() => {
         if (!pendingSkillRun) return '';
         if (pendingSkillRun.type === 'commit' && pendingSkillRun.commit) {
-            return `Commit ${pendingSkillRun.commit.shortHash} — ${pendingSkillRun.commit.subject}`;
+            return tr('git.commitShortHashSubject', { shortHash: pendingSkillRun.commit.shortHash, subject: pendingSkillRun.commit.subject });
         }
         if (pendingSkillRun.type === 'multi-commit' && pendingSkillRun.commits?.length) {
-            return `${pendingSkillRun.commits.length} commits selected`;
+            return tr('git.countCommitsSelected', { count: pendingSkillRun.commits.length });
         }
-        return `Branch range: ${branchName || 'current branch'}`;
+        return tr('git.branchRangeBranchName', { branchName: branchName || tr('git.currentBranch') });
     }, [pendingSkillRun, branchName]);
 
     const confirmSkillRun = useCallback(async (userContext: string, aiSelection: ResolvedModalJobAiSelection) => {
@@ -193,7 +194,7 @@ export function useGitSkillActions({
         });
 
         setPendingSkillRun(null);
-        showToast(`Skill "${pendingSkillRun.skillName}" enqueued`);
+        showToast(tr('git.skillSkillNameEnqueued', { skillName: pendingSkillRun.skillName }));
 
         // Record commit-scoped skill usage (best-effort) and optimistic local update
         const skillName = pendingSkillRun.skillName;
@@ -236,7 +237,7 @@ export function useGitSkillActions({
             .sort((a, b) => a - b);
 
         if (indices.length !== selected.length) {
-            showToast('Squash failed: all selected commits must be unpushed', 5000);
+            showToast(tr('git.squashFailedAllSelectedCommitsMust'), 5000);
             return;
         }
 
@@ -245,9 +246,9 @@ export function useGitSkillActions({
                 displayName: `Squash ${selected.length} commits`,
                 prompt: buildSquashPrompt(commits, selected, indices),
             });
-            showToast(`Squash task enqueued (${selected.length} commits)`);
+            showToast(tr('git.squashTaskEnqueuedCountCommits', { count: selected.length }));
         } catch (err: any) {
-            showToast(`Failed to enqueue squash: ${err.message || 'Unknown error'}`, 5000);
+            showToast(tr('git.failedToEnqueueSquashMessage', { message: err.message || tr('common.unknownError') }), 5000);
         }
     }, [commits, unpushedCount, enqueueChat, showToast]);
 
@@ -261,9 +262,9 @@ export function useGitSkillActions({
                 // tier unset and fall back to the server's default.
                 aiSelection: { effortTier: 'medium' },
             });
-            showToast('Conflict resolution task enqueued');
+            showToast(tr('git.conflictResolutionTaskEnqueued'));
         } catch (err: any) {
-            showToast(`Failed: ${err.message || 'Unknown error'}`, 5000);
+            showToast(tr('git.failedMessage', { message: err.message || tr('common.unknownError') }), 5000);
         }
     }, [repoState, enqueueChat, showToast]);
 

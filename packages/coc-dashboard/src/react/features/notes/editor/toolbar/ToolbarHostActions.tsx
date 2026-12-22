@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { TocEntry } from '@plusplusoneplusplus/tiptap-kit/toc';
 import { TocPanel } from '@plusplusoneplusplus/tiptap-react/toc';
+import { tr } from '../../../../../i18n';
 
 /** Right-end toolbar controls owned by the host rather than by the editor. */
 export interface ToolbarHostActionsProps {
@@ -77,7 +78,7 @@ export function ToolbarHostActions({
                             : 'text-[#888] hover:text-[#333] dark:hover:text-white')
                     }
                     onClick={onToggleAiEdits}
-                    title={aiEditsVisible ? 'Hide AI changes' : 'Show AI changes'}
+                    title={aiEditsVisible ? tr('notes.hideAiChanges') : tr('notes.showAiChanges')}
                     data-testid="ai-edits-toggle"
                 >
                     ✦ {aiEditCount}
@@ -94,7 +95,7 @@ export function ToolbarHostActions({
                     }
                     onClick={onToggleCommentsPanel}
                     data-testid="comments-panel-toggle"
-                    aria-label={commentsPanelOpen ? 'Hide comments' : 'Show comments'}
+                    aria-label={commentsPanelOpen ? tr('notes.hideComments') : tr('notes.showComments')}
                 >
                     💬{(commentCount ?? 0) > 0 && (
                         <span className="ml-1 text-[10px]" data-testid="comments-toggle-count">
@@ -119,8 +120,8 @@ export function ToolbarHostActions({
                     onClick={onToggleChatPanel}
                     disabled={Boolean(chatDisabledReason)}
                     data-testid="chat-panel-toggle"
-                    aria-label={chatDisabledReason ?? (chatPanelOpen ? 'Hide AI chat' : hasExistingChat ? 'Continue AI chat' : 'Show AI chat')}
-                    title={chatDisabledReason ?? (chatPanelOpen ? 'Hide AI chat' : hasExistingChat ? 'Continue AI chat' : 'Show AI chat')}
+                    aria-label={chatDisabledReason ?? (chatPanelOpen ? tr('notes.hideAiChat') : hasExistingChat ? tr('notes.continueAiChat') : tr('notes.showAiChat'))}
+                    title={chatDisabledReason ?? (chatPanelOpen ? tr('notes.hideAiChat') : hasExistingChat ? tr('notes.continueAiChat') : tr('notes.showAiChat'))}
                 >
                     🤖
                 </button>
@@ -129,8 +130,8 @@ export function ToolbarHostActions({
                 <div className="relative" ref={tocRef}>
                     <button
                         type="button"
-                        title={hasHeadings ? 'Table of contents' : 'No headings in this note'}
-                        aria-label="Table of contents"
+                        title={hasHeadings ? tr('notes.tableOfContents') : tr('notes.noHeadingsInThisNote')}
+                        aria-label={tr('notes.tableOfContents')}
                         disabled={!hasHeadings}
                         className={
                             'text-xs px-2 py-0.5 rounded ' +
@@ -161,8 +162,8 @@ export function ToolbarHostActions({
                     className="text-xs px-2 py-0.5 rounded text-[#888] hover:text-[#333] dark:hover:text-white disabled:opacity-40 disabled:cursor-not-allowed"
                     onClick={onRefresh}
                     disabled={refreshing}
-                    aria-label="Refresh"
-                    title="Refresh (Ctrl+Shift+R)"
+                    aria-label={tr('common.refresh')}
+                    title={tr('notes.refreshCtrlShiftR')}
                     data-testid="note-editor-refresh-btn"
                 >
                     ↻

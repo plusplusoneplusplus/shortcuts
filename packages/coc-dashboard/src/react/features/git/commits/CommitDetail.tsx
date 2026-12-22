@@ -26,6 +26,7 @@ import type { AnyComment } from '../../../../comments/shared-comment-types';
 import type { GitCommitItem } from './CommitList';
 import { popOutOpened } from '../../../utils/popOutWindow';
 import { readCommitItem } from '../gitModels';
+import { tr } from '../../../../i18n';
 
 export interface CommitDetailProps {
     workspaceId: string;
@@ -47,7 +48,7 @@ export function CommitDetail(props: CommitDetailProps) {
     const owner = props.attachmentDestinationId;
     const endpoint = useCloneBaseUrl(owner === props.workspaceId ? undefined : owner ?? props.workspaceId);
     if (owner && owner !== props.workspaceId && resolveCloneRoute(owner).kind === 'unresolved-remote') {
-        return <div role="alert" className="p-2 text-xs">Git review owner is unavailable</div>;
+        return <div role="alert" className="p-2 text-xs">{tr('git.gitReviewOwnerIsUnavailable')}</div>;
     }
     return <CommitDetailBody key={JSON.stringify([owner ?? props.workspaceId, props.workspaceId, props.hash, endpoint])} {...props} />;
 }
@@ -111,7 +112,7 @@ function CommitDetailBody({ workspaceId, attachmentDestinationId, hash, commit, 
             workspaceId,
             mode: 'resolve',
             resolveContext: {
-                title: 'Fix with AI',
+                title: tr('git.fixWithAi'),
                 commentCount: 1,
                 onSubmit: (ctx: string, sk: string[]) => {
                     void commitFixWithAI(id, ctx || undefined, sk.length > 0 ? sk : undefined);
@@ -129,9 +130,9 @@ function CommitDetailBody({ workspaceId, attachmentDestinationId, hash, commit, 
     useEffect(() => { setFocusComment(null); }, [workspaceId, attachmentDestinationId, hash]);
 
     const actions: GitReviewToolbarAction[] = [
-        { id: 'comments', label: 'All comments in this commit', icon: <CommitDetailIcon name="chat" />, onClick: () => setSidebarOpen(open => !open), pressed: sidebarOpen, count: allCommitComments.length, testId: 'toggle-comments-btn' },
-        { id: 'chat', label: 'Toggle AI chat', icon: <CommitDetailIcon name="spark" />, onClick: toggleChat, pressed: chatOpen, testId: 'toggle-chat-btn' },
-        ...(!isPopOut && hash ? [{ id: 'popout', label: 'Open in new window', icon: <CommitDetailIcon name="out" />, onClick: handlePopOut, testId: 'commit-popout-btn' }] : []),
+        { id: 'comments', label: tr('git.allCommentsInThisCommit'), icon: <CommitDetailIcon name="chat" />, onClick: () => setSidebarOpen(open => !open), pressed: sidebarOpen, count: allCommitComments.length, testId: 'toggle-comments-btn' },
+        { id: 'chat', label: tr('git.toggleAiChat'), icon: <CommitDetailIcon name="spark" />, onClick: toggleChat, pressed: chatOpen, testId: 'toggle-chat-btn' },
+        ...(!isPopOut && hash ? [{ id: 'popout', label: tr('git.openInNewWindow'), icon: <CommitDetailIcon name="out" />, onClick: handlePopOut, testId: 'commit-popout-btn' }] : []),
     ];
     const routingTarget = attachmentDestinationId === workspaceId ? null : attachmentDestinationId;
     const header = useCommitReviewHeader({

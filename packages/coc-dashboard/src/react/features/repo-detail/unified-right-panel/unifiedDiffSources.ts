@@ -21,6 +21,7 @@
 import { useSyncExternalStore } from 'react';
 import type { WhisperDiffOpenContext } from '../../chat/conversation/tool-calls/WhisperCollapsedGroup';
 import type { OpenUnifiedTabInput } from './unifiedPanelTabsModel';
+import { tr } from '../../../../i18n';
 
 /**
  * How many groups stay reconstructable at once. A cap rather than a release hook on tab close: a diff tab can be
@@ -97,7 +98,7 @@ function safeArgs(args: unknown): string {
 /** The tab label for a group — the whole group, not the focused file. */
 export function whisperDiffTabLabel(ctx: WhisperDiffOpenContext): string {
     const n = ctx.files.length;
-    return n > 0 ? `${n} file${n !== 1 ? 's' : ''} changed` : 'Changes';
+    return n > 0 ? tr('repoDetail.countFilesChanged', { count: n }) : tr('repoDetail.changes');
 }
 
 // ── Registry ──

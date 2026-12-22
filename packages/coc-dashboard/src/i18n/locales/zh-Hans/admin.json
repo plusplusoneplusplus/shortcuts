@@ -948,5 +948,6 @@
     "language": "语言",
     "languageHint": "用于此仪表盘和桌面应用。“跟随系统”使用设备的语言。保存更改后页面会重新加载。",
     "languageSystem": "跟随系统",
-    "themeLanguageChatDisplay": "主题、语言和对话显示"
+    "themeLanguageChatDisplay": "主题、语言和对话显示",
+    "restartServerButton": "↻ 重启服务器"
 }

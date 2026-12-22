@@ -8,6 +8,7 @@
  */
 import type { WorkItem } from '@plusplusoneplusplus/coc-api';
 import { TaskRow, type TaskRowActions } from './TaskRow';
+import { tr } from '../../../i18n';
 
 export interface EverythingElseSectionProps {
     items: WorkItem[];
@@ -28,7 +29,7 @@ export function EverythingElseSection({ items, actions, expanded, onToggleExpand
                 data-testid="my-work-today-everything-else-toggle"
             >
                 <span aria-hidden="true" className={expanded ? '' : '-rotate-90'}>▾</span>
-                <span>Everything else ({items.length})</span>
+                <span>{tr('myWork.everythingElseCount', { count: items.length })}</span>
             </button>
             {expanded && (
                 <ul className="flex flex-col gap-1">

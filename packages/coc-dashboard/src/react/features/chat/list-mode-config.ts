@@ -5,6 +5,7 @@
  */
 
 import type { ActivityTabMode } from './ChatListPane';
+import { tr } from '../../../i18n';
 
 /**
  * Logical "mode" the list pane is operating in.
@@ -100,13 +101,13 @@ export function getListModeConfig(mode: ListMode | ActivityTabMode | undefined):
             enablePlanGrouping: false,
             enableServerSearchPanel: true,
             sections: [
-                { id: 'running', label: 'Running', variant: 'running' },
-                { id: 'pinned', label: 'Pinned', variant: 'pinned' },
-                { id: 'folders', label: 'Folders', variant: 'folders' },
-                { id: 'today', label: 'Today', variant: 'date-bucket-today' },
-                { id: 'week', label: 'This week', variant: 'date-bucket-week' },
-                { id: 'older', label: 'Older', variant: 'date-bucket-older' },
-                { id: 'archived', label: 'Archived', variant: 'archived', defaultCollapsed: true },
+                { id: 'running', label: tr('chat.running2'), variant: 'running' },
+                { id: 'pinned', label: tr('chat.pinned'), variant: 'pinned' },
+                { id: 'folders', label: tr('chat.folders'), variant: 'folders' },
+                { id: 'today', label: tr('chat.today'), variant: 'date-bucket-today' },
+                { id: 'week', label: tr('chat.thisWeek'), variant: 'date-bucket-week' },
+                { id: 'older', label: tr('chat.older'), variant: 'date-bucket-older' },
+                { id: 'archived', label: tr('chat.archived'), variant: 'archived', defaultCollapsed: true },
             ],
         };
     }
@@ -124,14 +125,14 @@ export function getListModeConfig(mode: ListMode | ActivityTabMode | undefined):
             enablePlanGrouping: true,
             enableServerSearchPanel: false,
             sections: [
-                { id: 'running', label: 'Running', variant: 'running' },
-                { id: 'queued', label: 'Queued', variant: 'queued' },
-                { id: 'pinned', label: 'Pinned', variant: 'pinned' },
-                { id: 'folders', label: 'Folders', variant: 'folders' },
-                { id: 'today', label: 'Today', variant: 'date-bucket-today' },
-                { id: 'week', label: 'This week', variant: 'date-bucket-week' },
-                { id: 'older', label: 'Older', variant: 'date-bucket-older' },
-                { id: 'archived', label: 'Archived', variant: 'archived', defaultCollapsed: true },
+                { id: 'running', label: tr('chat.running2'), variant: 'running' },
+                { id: 'queued', label: tr('chat.queued2'), variant: 'queued' },
+                { id: 'pinned', label: tr('chat.pinned'), variant: 'pinned' },
+                { id: 'folders', label: tr('chat.folders'), variant: 'folders' },
+                { id: 'today', label: tr('chat.today'), variant: 'date-bucket-today' },
+                { id: 'week', label: tr('chat.thisWeek'), variant: 'date-bucket-week' },
+                { id: 'older', label: tr('chat.older'), variant: 'date-bucket-older' },
+                { id: 'archived', label: tr('chat.archived'), variant: 'archived', defaultCollapsed: true },
             ],
         };
     }
@@ -151,14 +152,14 @@ export function getListModeConfig(mode: ListMode | ActivityTabMode | undefined):
         enablePlanGrouping: true,
         enableServerSearchPanel: false,
         sections: [
-            { id: 'running', label: 'Running', variant: 'running' },
-            { id: 'queued', label: 'Queued', variant: 'queued' },
-            { id: 'pinned', label: 'Pinned', variant: 'pinned' },
-            { id: 'folders', label: 'Folders', variant: 'folders' },
-            { id: 'today', label: 'Today', variant: 'date-bucket-today' },
-            { id: 'week', label: 'This week', variant: 'date-bucket-week' },
-            { id: 'older', label: 'Older', variant: 'date-bucket-older' },
-            { id: 'archived', label: 'Archived', variant: 'archived', defaultCollapsed: true },
+            { id: 'running', label: tr('chat.running2'), variant: 'running' },
+            { id: 'queued', label: tr('chat.queued2'), variant: 'queued' },
+            { id: 'pinned', label: tr('chat.pinned'), variant: 'pinned' },
+            { id: 'folders', label: tr('chat.folders'), variant: 'folders' },
+            { id: 'today', label: tr('chat.today'), variant: 'date-bucket-today' },
+            { id: 'week', label: tr('chat.thisWeek'), variant: 'date-bucket-week' },
+            { id: 'older', label: tr('chat.older'), variant: 'date-bucket-older' },
+            { id: 'archived', label: tr('chat.archived'), variant: 'archived', defaultCollapsed: true },
         ],
     };
 }

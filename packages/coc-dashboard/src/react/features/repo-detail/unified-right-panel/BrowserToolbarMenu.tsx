@@ -4,6 +4,7 @@ import { browserEngineName, type BrowserEngine, type BrowserPreferences, type De
 import { useDismiss } from '../../../hooks/ui/useDismiss';
 import { useAnchoredPanelPosition } from '../../../shared/useAnchoredPanelPosition';
 import { NativeViewIcon, nativeViewIconButton, nativeViewToolbarButton } from './NativeViewTab';
+import { tr } from '../../../../i18n';
 
 export function BrowserToolbarMenu({ open, onOpenChange, engine, canOpenExternal, onOpenExternal, onImportCookies, onShareSignIn, onHistory, onDownloads, bridge, gitZoom }: {
     /** Undefined uses shared URL-guest zoom; null hides zoom for other CoC pages. */
@@ -42,7 +43,7 @@ export function BrowserToolbarMenu({ open, onOpenChange, engine, canOpenExternal
             } catch (error) {
                 if (!disposed && request === zoomRequest.current) {
                     setPreferences(null);
-                    setZoomError(error instanceof Error ? error.message : 'Could not read web page zoom.');
+                    setZoomError(error instanceof Error ? error.message : tr('repoDetail.couldNotReadWebPageZoom'));
                 }
             }
         };
@@ -52,7 +53,7 @@ export function BrowserToolbarMenu({ open, onOpenChange, engine, canOpenExternal
     }, [open, bridge, usesGuestZoom]);
 
     const zoom = gitZoom ? { percent: gitZoom.percent, min: 50, max: 200, step: 25 } : preferences?.pageZoom;
-    const zoomSubject = gitZoom ? 'Git review' : 'all web pages';
+    const zoomSubject = gitZoom ? tr('repoDetail.gitReview') : tr('repoDetail.allWebPages');
     const zoomAvailable = Boolean(gitZoom) || Boolean(!zoomUnsupported && bridge?.setPageZoom && zoom
         && preferences?.engines.some(item => item.engine === (engine ?? preferences.defaultEngine) && item.available));
     const changeZoom = async (percent: number) => {
@@ -67,14 +68,14 @@ export function BrowserToolbarMenu({ open, onOpenChange, engine, canOpenExternal
         try {
             const result = await bridge.setPageZoom(percent);
             if (!result.ok) {
-                setZoomError(result.message ?? `Could not change web page zoom: ${result.reason}`);
+                setZoomError(result.message ?? tr('repoDetail.couldNotChangeWebPageZoom', { reason: result.reason }));
                 if (result.reason === 'unsupported') setZoomUnsupported(true);
             }
             const request = ++zoomRequest.current;
             const next = await bridge.getPreferences();
             if (request === zoomRequest.current) setPreferences(next);
         } catch (error) {
-            setZoomError(error instanceof Error ? error.message : 'Could not change web page zoom.');
+            setZoomError(error instanceof Error ? error.message : tr('repoDetail.couldNotChangeWebPageZoom2'));
         } finally {
             zoomPending.current = false;
             setZoomBusy(false);
@@ -93,8 +94,8 @@ export function BrowserToolbarMenu({ open, onOpenChange, engine, canOpenExternal
             ref={triggerRef}
             type="button"
             className={nativeViewIconButton}
-            aria-label="Browser options"
-            title="Browser options"
+            aria-label={tr('repoDetail.browserOptions')}
+            title={tr('repoDetail.browserOptions')}
             aria-haspopup="menu"
             aria-expanded={open}
             aria-controls={open ? id : undefined}
@@ -113,7 +114,7 @@ export function BrowserToolbarMenu({ open, onOpenChange, engine, canOpenExternal
                 ref={panelRef}
                 id={id}
                 role="menu"
-                aria-label="Browser options"
+                aria-label={tr('repoDetail.browserOptions')}
                 tabIndex={-1}
                 data-native-view-overlay
                 style={position}
@@ -139,29 +140,29 @@ export function BrowserToolbarMenu({ open, onOpenChange, engine, canOpenExternal
                 }}
             >
                 {onHistory && <button type="button" role="menuitem" className={`w-full text-left ${nativeViewToolbarButton}`}
-                    onClick={() => { onOpenChange(false); triggerRef.current?.focus(); onHistory(); }}>History</button>}
+                    onClick={() => { onOpenChange(false); triggerRef.current?.focus(); onHistory(); }}>{tr('repoDetail.history')}</button>}
                 {onDownloads && <button type="button" role="menuitem" className={`w-full text-left ${nativeViewToolbarButton}`}
-                    onClick={() => { onOpenChange(false); triggerRef.current?.focus(); onDownloads(); }}>Downloads</button>}
-                {engine && <div role="presentation" className="px-2 py-1 text-[#616161] dark:text-[#9d9d9d]" title="This tab's browser engine" data-testid="browser-engine">
-                    Engine: {browserEngineName(engine)}
+                    onClick={() => { onOpenChange(false); triggerRef.current?.focus(); onDownloads(); }}>{tr('repoDetail.downloads')}</button>}
+                {engine && <div role="presentation" className="px-2 py-1 text-[#616161] dark:text-[#9d9d9d]" title={tr('repoDetail.thisTabsBrowserEngine')} data-testid="browser-engine">
+                    {tr('repoDetail.engineEngine', { engine: browserEngineName(engine) })}
                 </div>}
-                {gitZoom !== null && <div role="group" aria-label={gitZoom ? 'Git review zoom' : 'Web page zoom'} className="border-b border-[#e5e5e5] px-2 py-1 dark:border-[#333]">
+                {gitZoom !== null && <div role="group" aria-label={gitZoom ? tr('repoDetail.gitReviewZoom') : tr('repoDetail.webPageZoom')} className="border-b border-[#e5e5e5] px-2 py-1 dark:border-[#333]">
                     <div className="mb-1 text-[#616161] dark:text-[#9d9d9d]" title={gitZoom
-                        ? 'Only the Git review in this tab. Does not change app or web page zoom.'
-                        : 'All embedded web pages in every workspace and desktop window. Does not change app zoom.'}>
-                        {gitZoom ? 'Git review zoom (this tab)' : 'Web page zoom (all pages)'}
+                        ? tr('repoDetail.onlyTheGitReviewInThis')
+                        : tr('repoDetail.allEmbeddedWebPagesInEvery')}>
+                        {gitZoom ? tr('repoDetail.gitReviewZoomThisTab') : tr('repoDetail.webPageZoomAllPages')}
                     </div>
                     <div className="flex items-center gap-1">
-                        <button type="button" role="menuitem" className={nativeViewToolbarButton} aria-label={`Zoom out ${zoomSubject}`}
+                        <button type="button" role="menuitem" className={nativeViewToolbarButton} aria-label={tr('repoDetail.zoomOutZoomSubject', { zoomSubject })}
                             disabled={!zoomAvailable || (!gitZoom && zoomBusy) || !zoom || zoom.percent <= zoom.min}
                             onClick={() => zoom && void changeZoom(zoom.percent - zoom.step)}>-</button>
-                        <span className="min-w-10 text-center" aria-live="polite" data-testid="browser-page-zoom-percent">{zoomAvailable && zoom ? `${zoom.percent}%` : 'Unavailable'}</span>
-                        <button type="button" role="menuitem" className={nativeViewToolbarButton} aria-label={`Zoom in ${zoomSubject}`}
+                        <span className="min-w-10 text-center" aria-live="polite" data-testid="browser-page-zoom-percent">{zoomAvailable && zoom ? `${zoom.percent}%` : tr('repoDetail.unavailable')}</span>
+                        <button type="button" role="menuitem" className={nativeViewToolbarButton} aria-label={tr('repoDetail.zoomInZoomSubject', { zoomSubject })}
                             disabled={!zoomAvailable || (!gitZoom && zoomBusy) || !zoom || zoom.percent >= zoom.max}
                             onClick={() => zoom && void changeZoom(zoom.percent + zoom.step)}>+</button>
-                        <button type="button" role="menuitem" className={nativeViewToolbarButton} aria-label={`Reset ${zoomSubject} to 100%`}
+                        <button type="button" role="menuitem" className={nativeViewToolbarButton} aria-label={tr('repoDetail.resetZoomSubjectTo100', { zoomSubject })}
                             disabled={!zoomAvailable || (!gitZoom && zoomBusy) || zoom?.percent === 100}
-                            onClick={() => void changeZoom(100)}>Reset</button>
+                            onClick={() => void changeZoom(100)}>{tr('common.reset')}</button>
                     </div>
                     {!gitZoom && zoomError && <div role="alert" className="mt-1 text-[#a1260d] dark:text-[#f48771]">{zoomError}</div>}
                 </div>}
@@ -176,11 +177,11 @@ export function BrowserToolbarMenu({ open, onOpenChange, engine, canOpenExternal
                         onOpenExternal();
                     }}
                     data-testid="browser-open-external"
-                >Open in system browser</button>
+                >{tr('repoDetail.openInSystemBrowser')}</button>
                 {onImportCookies && <button type="button" role="menuitem" className={`w-full text-left ${nativeViewToolbarButton}`}
-                    onClick={() => { onOpenChange(false); onImportCookies(); }} data-testid="browser-import-cookies">Import cookies…</button>}
+                    onClick={() => { onOpenChange(false); onImportCookies(); }} data-testid="browser-import-cookies">{tr('repoDetail.importCookies2')}</button>}
                 {onShareSignIn && <button type="button" role="menuitem" className={`w-full text-left ${nativeViewToolbarButton}`}
-                    onClick={() => { onOpenChange(false); triggerRef.current?.focus(); onShareSignIn(); }} data-testid="browser-share-sign-in">Share sign-in with server…</button>}
+                    onClick={() => { onOpenChange(false); triggerRef.current?.focus(); onShareSignIn(); }} data-testid="browser-share-sign-in">{tr('repoDetail.shareSignInWithServer')}</button>}
             </div>, document.body)}
     </>;
 }

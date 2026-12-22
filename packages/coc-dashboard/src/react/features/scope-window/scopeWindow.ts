@@ -10,6 +10,8 @@
  */
 
 /** Query-param key that puts the app into locked single-scope window mode. */
+import { tr } from '../../../i18n';
+
 export const SCOPE_WINDOW_PARAM = 'window';
 
 /**
@@ -62,7 +64,7 @@ export function openScopePopOut({ workspaceId, addToast, open }: OpenScopePopOut
     const url = buildScopePopOutUrl(base, workspaceId);
     const win = opener(url, getScopeWindowName(workspaceId));
     if (!win) {
-        addToast?.('Pop-out blocked. Allow popups for this site and try again.', 'error');
+        addToast?.(tr('layout.popOutBlockedAllowPopupsFor'), 'error');
         return null;
     }
     // Bring an already-open window to the front (AC-03 focus-existing).

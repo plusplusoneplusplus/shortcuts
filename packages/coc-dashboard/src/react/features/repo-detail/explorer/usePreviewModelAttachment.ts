@@ -44,6 +44,7 @@ import {
     type FilePreviewIdentity,
 } from './filePreviewIdentity';
 import type { FilePreviewHostBridge } from './useFilePreviewSession';
+import { tr } from '../../../../i18n';
 
 /** A failed file-identity check during Go to Definition, with its retry. */
 export interface PreviewIdentityFailure {
@@ -54,7 +55,7 @@ export interface PreviewIdentityFailure {
 async function loadDefinitionSource(owner: DefinitionOwner, path: string, signal: AbortSignal) {
     const response = await explorerApi.readBlob(owner.workspaceId, path, { signal }, owner.routingRef);
     if (response.encoding !== 'utf-8') {
-        throw new Error('Definition source is not readable text.');
+        throw new Error(tr('repoDetail.definitionSourceIsNotReadableText'));
     }
     return response.content;
 }
@@ -193,7 +194,7 @@ export function usePreviewModelAttachment({
                     const document = parseBrowserDocumentUri(uri);
                     if (document) {
                         const owner = owners.get(document.workspaceId);
-                        if (!owner) throw new Error('Definition owner is unavailable. Retry Go to Definition.');
+                        if (!owner) throw new Error(tr('repoDetail.definitionOwnerIsUnavailableRetryGo'));
                         const activeSignal = AbortSignal.any([signal, scope.signal]);
                         const ownerScope = editingModelScope(owner.workspaceId, owner.routingRef, editingScope);
                         const { path: resolvedPath, entry } = await resolveEditingTarget(ownerScope, document.path,
@@ -214,7 +215,7 @@ export function usePreviewModelAttachment({
                 } catch (error) {
                     if (live()) {
                         setIdentityFailure({
-                            message: error instanceof Error ? error.message : 'Cannot confirm file identity.',
+                            message: error instanceof Error ? error.message : tr('repoDetail.cannotConfirmFileIdentity'),
                             retry: () => editor.trigger('file-identity', 'editor.action.revealDefinition', null),
                         });
                     }

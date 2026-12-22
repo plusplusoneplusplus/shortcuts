@@ -72,6 +72,7 @@ import { ChatPluginsButton } from './ChatPluginsButton';
 import { useDictationDraft, LISTENING_PLACEHOLDER } from './voice/useDictationDraft';
 import { chatRpc } from '../../api/chatRpc';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { tr } from '../../../i18n';
 
 export interface FollowUpInputAreaProps {
     browserOwner?: { workspaceId: string; routingRef: string };
@@ -234,7 +235,7 @@ export function FollowUpInputArea({
     setSelectedMode,
     onSend: send,
     onRetry,
-    retryLabel = 'Retry',
+    retryLabel = tr('common.retry'),
     retrying = false,
     onStop,
     skills,
@@ -592,7 +593,7 @@ export function FollowUpInputArea({
             existingItems: getAttachedContext?.() ?? attachedContext ?? [],
             canRetrieveConversations,
         });
-        return validation.ok ? 'Drop a supported CoC context item from this workspace to attach it as context.' : validation.error;
+        return validation.ok ? tr('chat.dropASupportedCoCContextItem') : validation.error;
     }
 
     function handleSessionContextDragEnter(e: React.DragEvent<HTMLElement>) {
@@ -753,8 +754,8 @@ export function FollowUpInputArea({
             }}
             disabled={isCancelling}
             data-testid="activity-chat-stop-btn"
-            aria-label={isCancelling ? 'Stopping' : 'Stop'}
-            title={isCancelling ? 'Stopping generation' : 'Stop generation'}
+            aria-label={isCancelling ? tr('chat.stopping2') : tr('chat.stop')}
+            title={isCancelling ? tr('chat.stoppingGeneration') : tr('chat.stopGeneration')}
         >
             {isCancelling ? (
                 <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="animate-spin">
@@ -782,11 +783,11 @@ export function FollowUpInputArea({
             data-testid="follow-up-delivery-mode-hint"
             data-mode={modHeld ? 'steer' : 'queue'}
             title={modHeld
-                ? 'Enter steers the running turn · release Ctrl/Cmd to queue'
-                : 'Enter queues for after this turn · hold Ctrl/Cmd to steer'}
+                ? tr('chat.enterSteersTheRunningTurnRelease')
+                : tr('chat.enterQueuesForAfterThisTurn')}
         >
             <span aria-hidden="true">{modHeld ? '⚡' : '↵'}</span>
-            <span className="sr-only">{modHeld ? 'Steer' : 'Queue'}</span>
+            <span className="sr-only">{modHeld ? tr('chat.steer') : tr('chat.queue')}</span>
         </span>
     );
 
@@ -829,7 +830,7 @@ export function FollowUpInputArea({
     // Disabled input names its reason; with none given it keeps the normal text.
     const stackedPlaceholder = inputDisabled && !isActiveGeneration && disabledPlaceholder
         ? disabledPlaceholder
-        : 'Reply, or type / for commands';
+        : tr('chat.replyOrTypeForCommands');
 
     const hiddenFileInput = (
         <input
@@ -870,7 +871,7 @@ export function FollowUpInputArea({
                             disabled={retryingTask}
                             className="mt-2 px-3 py-1.5 text-sm rounded bg-[#4a3bcc] hover:bg-[#6a5ce0] text-white disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                            {retryingTask ? 'Retrying…' : 'Retry task'}
+                            {retryingTask ? tr('chat.retrying') : tr('chat.retryTask')}
                         </button>
                     )}
                 </div>
@@ -918,7 +919,7 @@ export function FollowUpInputArea({
             {demoCapturing && (
                 <div role="status" className="flex items-center gap-1.5 text-xs text-[#616161] dark:text-[#9d9d9d]" data-testid="follow-up-demo-recording">
                     <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-[#d13438]" />
-                    Recording a browser demo for this chat. Stop recording in the browser tab to send.
+                    {tr('chat.recordingABrowserDemoForThis')}
                 </div>
             )}
             {attachmentError && (
@@ -957,7 +958,7 @@ export function FollowUpInputArea({
                             className="text-[11px] text-purple-600 dark:text-purple-400 px-1"
                             data-testid="follow-up-ralph-hint"
                         >
-                            Promotes this chat to a Ralph session. Optional: type a one-line hint to focus the goal.
+                            {tr('chat.promotesThisChatToARalph')}
                         </div>
                     )}
                     <div
@@ -980,7 +981,7 @@ export function FollowUpInputArea({
                                 className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-[#5b4bdb]/70 bg-[#f2f1fd]/80 text-xs font-medium text-[#4a3bcc] dark:bg-[#06314f]/80 dark:text-[#9cdcfe]"
                                 data-testid="session-context-drop-hint"
                             >
-                                Drop to copy context
+                                {tr('chat.dropToCopyContext')}
                             </div>
                         )}
                         {browserModeVisible && <div className="px-2 pt-1">
@@ -998,7 +999,7 @@ export function FollowUpInputArea({
                             // Ghost text is suppressed while the file popup is open so Tab means exactly one thing.
                             ghostText={fileMentions.menuVisible ? undefined : (slashCommands.activeCommandHint ?? ghost.completion)}
                             placeholder={dictation.phantomStart !== null ? LISTENING_PLACEHOLDER : stackedPlaceholder}
-                            aria-label="Message"
+                            aria-label={tr('chat.message')}
                             // border-transparent + focus:ring-transparent neutralize the base RichTextInput's 1px
                             // gray border and default blue focus:ring-2, so the inner contenteditable adds no visible
                             // border or ring inside the outer card. The card itself owns the visible mode-coloured
@@ -1026,7 +1027,7 @@ export function FollowUpInputArea({
                                 selected={composerProvider}
                                 onChange={requestProviderChange}
                                 disabled={!onProviderChange || !!providerSwitchDisabledReason}
-                                disabledReason={providerSwitchDisabledReason ?? 'locked to this conversation'}
+                                disabledReason={providerSwitchDisabledReason ?? tr('chat.lockedToThisConversation')}
                                 mobileTapTarget={true}
                                 iconOnly
                                 buttonRef={providerChipRef}
@@ -1057,8 +1058,8 @@ export function FollowUpInputArea({
                                         !isToolbarTight && 'lg:hidden [@container_(max-width:639px)]:!inline-flex',
                                     )}
                                     data-testid="mode-cycle-btn-compact"
-                                    aria-label={`Mode: ${selectedMode}. Tap to switch.`}
-                                    title={MODE_TOOLTIPS[selectedMode] + ' (tap to cycle)'}
+                                    aria-label={tr('chat.modeSelectedModeTapToSwitch', { selectedMode })}
+                                    title={tr('chat.modeTooltipsTapToCycle', { MODE_TOOLTIPS: MODE_TOOLTIPS[selectedMode] })}
                                 >
                                     <span>{MODE_ICONS[selectedMode]}</span>
                                     <span className="text-[10px] text-[#848484] leading-none" aria-hidden="true">▾</span>
@@ -1085,15 +1086,15 @@ export function FollowUpInputArea({
                                             }
                                         }}
                                         title={modelCommand.modelOverride
-                                            ? `Override active: ${modelCommand.modelOverride} (click to change or clear)`
-                                            : (sessionModel ? `Session model: ${sessionModel}` : 'Pick a model')}
+                                            ? tr('chat.overrideActiveModelOverrideClickToChange', { modelOverride: modelCommand.modelOverride })
+                                            : (sessionModel ? tr('chat.sessionModelSessionModel', { sessionModel }) : tr('chat.pickAModel'))}
                                         data-testid="model-picker-chip"
                                         aria-haspopup="listbox"
                                         aria-expanded={modelCommand.modelMenuVisible}
                                         // Keep the full model name as the accessible name in both
                                         // states — when narrow the text label is hidden and only the
                                         // hexagon icon remains, so aria-label carries the name.
-                                        aria-label={`Model: ${modelCommand.modelOverride || sessionModel || 'model'}`}
+                                        aria-label={tr('chat.modelModelOverride', { modelOverride: modelCommand.modelOverride || sessionModel || tr('chat.model') })}
                                     >
                                         <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0">
                                             <polygon
@@ -1108,7 +1109,7 @@ export function FollowUpInputArea({
                                                 data-testid="model-picker-chip-label"
                                                 className="truncate font-mono text-[10.5px] font-medium text-[#848484] dark:text-[#999]"
                                             >
-                                                {modelCommand.modelOverride || sessionModel || 'model'}
+                                                {modelCommand.modelOverride || sessionModel || tr('chat.model')}
                                             </span>
                                         )}
                                         {/* Mirrors AgentSelectorChip: chevron only, no inline ✕ clear. The override is
@@ -1149,7 +1150,7 @@ export function FollowUpInputArea({
                                     onChange={onEffortChange}
                                     options={effortOptions}
                                     disabled={effortDisabled || !!fixedEffortNote}
-                                    disabledTitle={fixedEffortNote ?? 'This model does not support reasoning effort selection'}
+                                    disabledTitle={fixedEffortNote ?? tr('chat.thisModelDoesNotSupportReasoning')}
                                     className="ml-0.5"
                                 />
                             )}
@@ -1199,8 +1200,8 @@ export function FollowUpInputArea({
                                     type="button"
                                     className="ctool inline-flex items-center justify-center h-8 w-8 lg:h-[22px] lg:w-[22px] rounded-sm text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors"
                                     onClick={() => setToolsMenuOpen(o => !o)}
-                                    aria-label="More actions"
-                                    title="More actions (slash, attach)"
+                                    aria-label={tr('chat.moreActions')}
+                                    title={tr('chat.moreActionsSlashAttach')}
                                     aria-haspopup="menu"
                                     aria-expanded={toolsMenuOpen}
                                     data-testid="chat-toolbar-overflow-btn"
@@ -1215,7 +1216,7 @@ export function FollowUpInputArea({
                                     <div
                                         className="absolute bottom-full mb-1 right-0 z-[10000] min-w-[160px] py-0.5 rounded-md shadow-lg bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c]"
                                         role="menu"
-                                        aria-label="More composer actions"
+                                        aria-label={tr('chat.moreComposerActions')}
                                         data-testid="chat-toolbar-overflow-menu"
                                     >
                                         <div className="flex flex-col items-start px-1 pb-0.5 mb-0.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c] [@container_(min-width:400px)]:hidden" data-testid="chat-toolbar-overflow-selectors">
@@ -1230,7 +1231,7 @@ export function FollowUpInputArea({
                                             data-testid="chat-toolbar-overflow-slash"
                                         >
                                             <span aria-hidden="true" className="font-mono text-[12px] w-4 text-center text-[#848484]">/</span>
-                                            Slash command
+                                            {tr('chat.slashCommand')}
                                         </button>
                                         <button
                                             type="button"
@@ -1241,7 +1242,7 @@ export function FollowUpInputArea({
                                             data-testid="chat-toolbar-overflow-attach"
                                         >
                                             <span aria-hidden="true" className="w-4 text-center text-[#848484]">＋</span>
-                                            Attach files
+                                            {tr('chat.attachFiles')}
                                         </button>
                                     </div>
                                 )}
@@ -1253,8 +1254,8 @@ export function FollowUpInputArea({
                                 type="button"
                                 className="ctool shrink-0 hidden lg:inline-flex [@container_(max-width:639px)]:!hidden items-center gap-0.5 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors"
                                 onClick={focusInputAndInsertSlash}
-                                aria-label="Insert slash command"
-                                title="Insert slash command (/)"
+                                aria-label={tr('chat.insertSlashCommand')}
+                                title={tr('chat.insertSlashCommand2')}
                                 data-testid="chat-toolbar-slash-btn"
                             >
                                 <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -1268,8 +1269,8 @@ export function FollowUpInputArea({
                                 onClick={() => fileInputRef.current?.click()}
                                 className="ctool shrink-0 hidden lg:inline-flex [@container_(max-width:639px)]:!hidden items-center justify-center h-[22px] w-[22px] rounded-sm text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                 data-testid="follow-up-attach-btn"
-                                aria-label="Attach file"
-                                title="Attach files"
+                                aria-label={tr('chat.attachFile')}
+                                title={tr('chat.attachFiles')}
                             >
                                 <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                                     <path
@@ -1303,7 +1304,7 @@ export function FollowUpInputArea({
                                     disabled={inputDisabled || sending || settingsPending}
                                     ctrlHeld={modHeld}
                                     onSend={(dm) => { void onSend(undefined, dm); }}
-                                    label={selectedMode === 'ralph' ? 'Promote to Ralph' : 'Send'}
+                                    label={selectedMode === 'ralph' ? tr('chat.promoteToRalph') : tr('chat.send')}
                                     mobileTapTarget={true}
                                     iconOnly
                                 />

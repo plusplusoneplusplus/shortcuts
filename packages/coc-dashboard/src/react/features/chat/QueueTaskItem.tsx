@@ -6,6 +6,7 @@ import { formatDuration, formatRelativeTime } from '../../utils/format';
 import { getDraft } from './hooks/useDraftStore';
 import { useLongPress } from '../../hooks/ui/useLongPress';
 import { getTaskPromptPreview, getTaskTypeIcon } from './chat-list-task-utils';
+import { tr } from '../../../i18n';
 
 export function QueueTaskItem({ task, status, now, selected, isPinned, isAutopilotPaused, dense, onClick, onContextMenu, onLongPress, cancelLongPress }: {
     task: any;
@@ -20,7 +21,7 @@ export function QueueTaskItem({ task, status, now, selected, isPinned, isAutopil
     onLongPress?: (x: number, y: number) => void;
     cancelLongPress?: boolean;
 }){
-    const name = task.displayName || task.type || 'Task';
+    const name = task.displayName || task.type || tr('chat.task');
     const icon = getTaskTypeIcon(task);
     const promptPreview = getTaskPromptPreview(task);
     const hasDraft = !!getDraft(task.id);
@@ -69,7 +70,7 @@ export function QueueTaskItem({ task, status, now, selected, isPinned, isAutopil
                             className="shrink-0 text-[10px] text-amber-600 dark:text-amber-400 font-medium"
                             data-testid="held-badge"
                         >
-                            [held]
+                            {tr('chat.held')}
                         </span>
                     )}
                     {isAdmitted && (
@@ -77,10 +78,10 @@ export function QueueTaskItem({ task, status, now, selected, isPinned, isAutopil
                             className="shrink-0 text-[10px] text-green-600 dark:text-green-400 font-medium"
                             data-testid="admitted-badge"
                         >
-                            [scheduled]
+                            {tr('chat.scheduled')}
                         </span>
                     )}
-                    {hasDraft && <span className="shrink-0 text-[10px] text-[#848484] dark:text-[#bbb]" title="Unsent draft" data-testid="draft-badge">✏️</span>}
+                    {hasDraft && <span className="shrink-0 text-[10px] text-[#848484] dark:text-[#bbb]" title={tr('chat.unsentDraft')} data-testid="draft-badge">✏️</span>}
                 </div>
                 {elapsed && (
                     <span className="text-[10px] text-[#848484] dark:text-[#bbb] shrink-0 whitespace-nowrap tabular-nums">

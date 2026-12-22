@@ -1,25 +1,41 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { getServerHealth, type RemoteServer, type RemoteServerHealth, type ServerRegistryOwner } from '../utils/serverRegistry';
 import { startLiveRead } from '../api/liveRead';
+import { getRemoteServerEntry } from '../features/remote-shell/remoteConnectionStatus';
+import { tr } from '../../i18n';
 
 const POLL_INTERVAL_MS = 30_000;
 
-export interface ServerHealthState extends Omit<RemoteServerHealth, 'serverId' | 'kind' | 'lastChecked'> {
+export interface ServerHealthState extends Omit<RemoteServerHealth, 'serverId' | 'kind' | 'lastChecked' | 'status'> {
     /** Unset until the first check answers. */
     lastChecked?: number;
     server: RemoteServer;
     kind: RemoteServer['kind'];
+    status: RemoteServerHealth['status'] | 'idle' | 'connecting';
 }
 
 export interface UseRemoteServerHealthResult {
     /** Latest health snapshot, one entry per server. */
     healthStates: ServerHealthState[];
     /**
-     * Re-poll every server immediately, without waiting for the next {@link POLL_INTERVAL_MS} cycle. Used after a
-     * Restart so the offline→online transition surfaces promptly instead of up to 30s later. Safe to call any time; a
-     * no-op while there are no servers.
+     * Re-poll one server (or every server when no id is given), without waiting for the next interval.
      */
-    refetch: () => void;
+    refetch: (serverId?: string) => void;
+}
+
+function initialState(server: RemoteServer, owner?: ServerRegistryOwner): ServerHealthState {
+    // The global connection store belongs to the page-origin registry, not a remote Admin target.
+    const known = owner ? undefined : getRemoteServerEntry(server.id);
+    const status = known?.status ?? server.status;
+    return {
+        server, kind: server.kind,
+        status: status === 'failed' ? 'offline' : status ?? 'checking',
+        effectiveUrl: known?.baseUrl ?? server.effectiveUrl,
+        lastChecked: known?.lastChecked ?? server.lastChecked,
+        error: status === 'offline' || status === 'failed' ? known?.lastError ?? server.lastError : undefined,
+        localPort: server.localPort,
+        publicUrl: server.publicUrl,
+    };
 }
 
 async function checkServer(server: RemoteServer, owner: ServerRegistryOwner | undefined): Promise<ServerHealthState> {
@@ -47,45 +63,74 @@ async function checkServer(server: RemoteServer, owner: ServerRegistryOwner | un
             kind: server.kind,
             status: 'offline',
             lastChecked: Date.now(),
-            error: e instanceof Error ? e.message : 'Unknown error',
+            error: e instanceof Error ? e.message : tr('common.unknownError'),
         };
     }
 }
 
 /** `owner` is the server whose registry lists `servers`; defaults to the page origin. */
 export function useRemoteServerHealth(servers: RemoteServer[], owner?: ServerRegistryOwner): UseRemoteServerHealthResult {
-    const [healthStates, setHealthStates] = useState<ServerHealthState[]>(
-        () => servers.map(s => ({ server: s, kind: s.kind, status: 'checking' as const })),
+    const [snapshot, setSnapshot] = useState<{ owner: ServerRegistryOwner | undefined; states: ServerHealthState[] }>(
+        () => ({ owner, states: servers.map(server => initialState(server, owner)) }),
     );
-    const cancelledRef = useRef(false);
-    // Holds the current effect's poll closure so refetch() can fire an extra poll without re-running the effect
-    // (which would reset every row to "checking" and restart the interval timer).
-    const pollRef = useRef<(() => void) | undefined>(undefined);
+    const refreshRef = useRef(new Map<string, () => void>());
+    const stateFor = useMemo(() => {
+        const initial = new WeakMap<RemoteServer, ServerHealthState>();
+        const updated = new WeakMap<RemoteServer, WeakMap<ServerHealthState, ServerHealthState>>();
+        return (server: RemoteServer, previous: ServerHealthState | undefined): ServerHealthState => {
+            if (!previous) {
+                let state = initial.get(server);
+                if (!state) { state = initialState(server, owner); initial.set(server, state); }
+                return state;
+            }
+            if (previous.server === server) { return previous; }
+            let byResult = updated.get(server);
+            if (!byResult) { byResult = new WeakMap(); updated.set(server, byResult); }
+            let state = byResult.get(previous);
+            if (!state) { state = { ...previous, server }; byResult.set(previous, state); }
+            return state;
+        };
+    }, [owner]);
+    const healthStates = useMemo(() => servers.map(server => {
+        const previous = snapshot.owner === owner
+            ? snapshot.states.find(state => state.server.id === server.id && state.server.updatedAt === server.updatedAt && state.kind === server.kind)
+            : undefined;
+        return stateFor(server, previous);
+    }), [servers, owner, snapshot, stateFor]);
 
     useEffect(() => {
-        cancelledRef.current = false;
-        setHealthStates(servers.map(s => ({ server: s, kind: s.kind, status: 'checking' as const })));
-
-        if (servers.length === 0) {
-            pollRef.current = undefined;
-            return () => { cancelledRef.current = true; };
-        }
-
-        const poll = async () => {
-            const results = await Promise.all(servers.map(server => checkServer(server, owner)));
-            if (cancelledRef.current) { return; }
-            setHealthStates(results);
-        };
-        const live = startLiveRead({ read: poll, everyMs: POLL_INTERVAL_MS, inAdmin: true });
-        pollRef.current = live.refresh;
+        let cancelled = false;
+        const refreshers = new Map<string, () => void>();
+        const lives = servers.map(server => {
+            let generation = 0;
+            const live = startLiveRead({
+                everyMs: POLL_INTERVAL_MS,
+                inAdmin: true,
+                read: async () => {
+                    const started = generation;
+                    const result = await checkServer(server, owner);
+                    if (cancelled || started !== generation) { return; }
+                    setSnapshot(previous => {
+                        const states = previous.owner === owner ? previous.states : [];
+                        return { owner, states: [...states.filter(state => state.server.id !== server.id), result] };
+                    });
+                },
+            });
+            refreshers.set(server.id, () => { generation++; live.refresh(); });
+            return live;
+        });
+        refreshRef.current = refreshers;
         return () => {
-            cancelledRef.current = true;
-            live.stop();
-            pollRef.current = undefined;
+            cancelled = true;
+            lives.forEach(live => live.stop());
+            refreshRef.current = new Map();
         };
     }, [servers, owner]);
 
-    const refetch = useCallback(() => { pollRef.current?.(); }, []);
+    const refetch = useCallback((serverId?: string) => {
+        if (serverId) { refreshRef.current.get(serverId)?.(); }
+        else { refreshRef.current.forEach(refresh => refresh()); }
+    }, []);
 
     return { healthStates, refetch };
 }

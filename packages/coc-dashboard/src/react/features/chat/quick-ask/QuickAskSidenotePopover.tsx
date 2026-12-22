@@ -12,6 +12,7 @@ import { chatMarkdownToHtml } from '../conversation/markdownHtml';
 import { useBreakpoint } from '../../../hooks/ui/useBreakpoint';
 import { BottomSheet } from '../../../ui/BottomSheet';
 import { buildQuickAskTranscript, type ClientSideNote, type QuickAskTurn } from './types';
+import { locale, tr } from '../../../../i18n';
 
 const ACTION_BTN = 'inline-flex items-center justify-center h-6 px-1.5 gap-1 rounded transition-colors text-[11px] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]';
 const ICON_BTN = 'inline-flex items-center justify-center h-6 w-6 shrink-0 rounded transition-colors text-[12px] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]';
@@ -76,7 +77,7 @@ function ThreadTurn({ turn, index, onRetry }: {
             )}
             {turn.status === 'asking' && (
                 <div className="flex items-center gap-2 text-[11px] text-[#848484]" data-testid="quick-ask-popover-loading">
-                    <Spinner size="sm" /> asking…
+                    <Spinner size="sm" />{' '}{tr('chat.asking')}
                 </div>
             )}
             {turn.status === 'error' && (
@@ -84,9 +85,9 @@ function ThreadTurn({ turn, index, onRetry }: {
                     className="flex items-center gap-2 p-1.5 rounded bg-red-500/10 border border-red-500/20 text-[11px] text-red-600 dark:text-red-400"
                     data-testid="quick-ask-popover-error"
                 >
-                    <span className="flex-1">{turn.error || 'Lookup failed'}</span>
+                    <span className="flex-1">{turn.error || tr('chat.lookupFailed')}</span>
                     <button className={ACTION_BTN} onClick={() => onRetry(index)} data-testid="quick-ask-popover-retry">
-                        ↻ Retry
+                        {tr('chat.retry')}
                     </button>
                 </div>
             )}
@@ -236,10 +237,10 @@ export function QuickAskSidenotePopover({
                 data-testid="quick-ask-popover-header"
             >
                 <span className="text-[12px]" aria-hidden="true">💡</span>
-                <span className="text-[11px] font-medium text-[#8577f5]">Quick answer</span>
+                <span className="text-[11px] font-medium text-[#8577f5]">{tr('chat.quickAnswer')}</span>
                 {note.createdAt && note.status === 'ready' && (
                     <span className="text-[10px] text-[#a0a0a0] ml-auto shrink-0">
-                        {new Date(note.createdAt).toLocaleString()}
+                        {new Date(note.createdAt).toLocaleString(locale)}
                     </span>
                 )}
                 {!isMobile && (
@@ -247,7 +248,7 @@ export function QuickAskSidenotePopover({
                         className={`shrink-0 w-5 h-5 inline-flex items-center justify-center rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] text-sm leading-none ${note.createdAt && note.status === 'ready' ? '' : 'ml-auto'}`}
                         onClick={onClose}
                         data-testid="quick-ask-popover-close"
-                        aria-label="Close"
+                        aria-label={tr('common.close')}
                     >
                         &times;
                     </button>
@@ -288,7 +289,7 @@ export function QuickAskSidenotePopover({
                 <>
                     {note.status === 'asking' && (
                         <div className="flex items-center gap-2 text-[11px] text-[#848484]" data-testid="quick-ask-popover-loading">
-                            <Spinner size="sm" /> asking…
+                            <Spinner size="sm" />{' '}{tr('chat.asking')}
                         </div>
                     )}
                     {note.status === 'error' && (
@@ -296,9 +297,9 @@ export function QuickAskSidenotePopover({
                             className="flex items-center gap-2 p-1.5 rounded bg-red-500/10 border border-red-500/20 text-[11px] text-red-600 dark:text-red-400"
                             data-testid="quick-ask-popover-error"
                         >
-                            <span className="flex-1">{note.error || 'Lookup failed'}</span>
+                            <span className="flex-1">{note.error || tr('chat.lookupFailed')}</span>
                             <button className={ACTION_BTN} onClick={() => onRetry(note.id)} data-testid="quick-ask-popover-retry">
-                                ↻ Retry
+                                {tr('chat.retry')}
                             </button>
                         </div>
                     )}
@@ -318,7 +319,7 @@ export function QuickAskSidenotePopover({
                     className="text-[10px] text-[#a0a0a0] italic"
                     data-testid="quick-ask-reply-cap-notice"
                 >
-                    Follow-up limit reached{reply.maxTurns ? ` (max ${reply.maxTurns} turns)` : ''}.
+                    {tr('chat.followUpLimitReachedValue', { value: reply.maxTurns ? ` ${tr('chat.maxMaxTurnsTurns', { maxTurns: reply.maxTurns })}` : '' })}
                 </div>
             )}
 
@@ -329,16 +330,16 @@ export function QuickAskSidenotePopover({
                     <textarea
                         rows={1}
                         className="flex-1 min-w-0 resize-none bg-transparent text-[12px] text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#a0a0a0] outline-none disabled:opacity-50"
-                        placeholder={reply.atCap ? 'Follow-up limit reached' : 'Ask a follow-up…'}
+                        placeholder={reply.atCap ? tr('chat.followUpLimitReached') : tr('chat.askAFollowUp')}
                         value={replyText}
                         disabled={replyBlocked}
                         onChange={e => setReplyText(e.target.value)}
                         onKeyDown={handleReplyKeyDown}
                         data-testid="quick-ask-reply-input"
-                        aria-label="Ask a follow-up"
+                        aria-label={tr('chat.askAFollowUp2')}
                     />
                     {threadReady && (
-                        <button className={ICON_BTN} onClick={handleCopy} title={copied ? 'Copied' : 'Copy transcript'} data-testid="quick-ask-popover-copy">
+                        <button className={ICON_BTN} onClick={handleCopy} title={copied ? tr('common.copied') : tr('chat.copyTranscript')} data-testid="quick-ask-popover-copy">
                             {copied ? '✓' : '⧉'}
                         </button>
                     )}
@@ -346,7 +347,7 @@ export function QuickAskSidenotePopover({
                         <button
                             className={ICON_BTN}
                             onClick={() => { resolve.onToggle(note.id, !resolve.resolved); onClose(); }}
-                            title={resolve.resolved ? 'Reopen this annotation' : 'Mark this annotation resolved'}
+                            title={resolve.resolved ? tr('chat.reopenThisAnnotation') : tr('chat.markThisAnnotationResolved')}
                             data-testid="quick-ask-popover-resolve"
                         >
                             {resolve.resolved ? '↺' : '✓'}
@@ -355,7 +356,7 @@ export function QuickAskSidenotePopover({
                     <button
                         className={ICON_BTN}
                         onClick={() => { onDelete(note.id); onClose(); }}
-                        title="Dismiss side-note"
+                        title={tr('chat.dismissSideNote')}
                         data-testid="quick-ask-popover-dismiss"
                     >
                         🗑
@@ -364,27 +365,27 @@ export function QuickAskSidenotePopover({
             ) : (
                 <div className="flex items-center gap-1 pt-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c]">
                     {note.status === 'ready' && (
-                        <button className={ACTION_BTN} onClick={handleCopy} title="Copy answer" data-testid="quick-ask-popover-copy">
-                            {copied ? '✓ Copied' : '⧉ Copy'}
+                        <button className={ACTION_BTN} onClick={handleCopy} title={tr('chat.copyAnswer')} data-testid="quick-ask-popover-copy">
+                            {copied ? tr('chat.copied') : tr('chat.copy')}
                         </button>
                     )}
                     {resolve && note.status === 'ready' && (
                         <button
                             className={ACTION_BTN}
                             onClick={() => { resolve.onToggle(note.id, !resolve.resolved); onClose(); }}
-                            title={resolve.resolved ? 'Reopen this annotation' : 'Mark this annotation resolved'}
+                            title={resolve.resolved ? tr('chat.reopenThisAnnotation') : tr('chat.markThisAnnotationResolved')}
                             data-testid="quick-ask-popover-resolve"
                         >
-                            {resolve.resolved ? '↺ Reopen' : '✓ Resolve'}
+                            {resolve.resolved ? tr('chat.reopen') : tr('chat.resolve')}
                         </button>
                     )}
                     <button
                         className={`${ACTION_BTN} ml-auto`}
                         onClick={() => { onDelete(note.id); onClose(); }}
-                        title="Dismiss side-note"
+                        title={tr('chat.dismissSideNote')}
                         data-testid="quick-ask-popover-dismiss"
                     >
-                        🗑 Dismiss
+                        {tr('chat.dismiss')}
                     </button>
                 </div>
             )}

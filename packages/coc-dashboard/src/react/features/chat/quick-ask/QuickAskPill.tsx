@@ -10,6 +10,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { clampToViewport } from '../../../tasks/comments/viewportUtils';
 import { useVoiceDictationEnabled } from '../../../hooks/feature-flags/useVoiceDictationEnabled';
+import { tr } from '../../../../i18n';
 
 export interface QuickAskPillProps {
     /** Viewport rect of the selection. */
@@ -78,10 +79,10 @@ export function QuickAskPill({ rect, onAsk, onDismiss, onAttach, onReply, onRepl
                 onMouseDown={e => e.preventDefault()}
                 onClick={onReply}
                 className="inline-flex items-center gap-1 px-2.5 h-full text-[#e0e0e0] hover:bg-[#2d2d2e]"
-                title="Reply to the selected text"
+                title={tr('chat.replyToTheSelectedText')}
             >
                 <span aria-hidden="true">↩</span>
-                <span>Reply</span>
+                <span>{tr('chat.reply')}</span>
             </button>
         ) });
     }
@@ -93,10 +94,10 @@ export function QuickAskPill({ rect, onAsk, onDismiss, onAttach, onReply, onRepl
                 onMouseDown={e => e.preventDefault()}
                 onClick={onAsk}
                 className="inline-flex items-center gap-1 px-2.5 h-full text-[#8577f5] hover:bg-[#2d2d2e]"
-                title="Ask AI about the selected text (Cmd/Ctrl+J)"
+                title={tr('chat.askAiAboutTheSelectedText')}
             >
                 <span aria-hidden="true">✨</span>
-                <span>Ask AI</span>
+                <span>{tr('chat.askAi')}</span>
             </button>
         ) });
     }
@@ -108,10 +109,10 @@ export function QuickAskPill({ rect, onAsk, onDismiss, onAttach, onReply, onRepl
                 onMouseDown={e => e.preventDefault()}
                 onClick={onAttach}
                 className="inline-flex items-center gap-1 px-2.5 h-full text-[#4ec9b0] hover:bg-[#2d2d2e]"
-                title="Attach selection as context"
+                title={tr('chat.attachSelectionAsContext')}
             >
                 <span aria-hidden="true">📎</span>
-                <span>Attach</span>
+                <span>{tr('chat.attach')}</span>
             </button>
         ) });
     }
@@ -123,8 +124,8 @@ export function QuickAskPill({ rect, onAsk, onDismiss, onAttach, onReply, onRepl
                 onMouseDown={e => e.preventDefault()}
                 onClick={onReplyByVoice}
                 className="inline-flex items-center justify-center w-8 h-full text-[#b0b0b0] hover:bg-[#2d2d2e] hover:text-[#e0e0e0]"
-                title="Reply by voice"
-                aria-label="Reply by voice"
+                title={tr('chat.replyByVoice')}
+                aria-label={tr('chat.replyByVoice')}
             >
                 <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                     <rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5" stroke="currentColor" strokeWidth="1.3" />

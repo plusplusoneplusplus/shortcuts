@@ -1,5 +1,6 @@
 import { formatTokenCount } from '../../../ui/ContextUsagePopover';
 import type { ClientProviderCompaction, ClientTimelineItem } from '../../../types/dashboard';
+import { tr } from '../../../../i18n';
 
 /** The provider-run compactions recorded on a turn's timeline, in order. */
 export function providerCompactions(timeline: ClientTimelineItem[] | undefined): ClientProviderCompaction[] {
@@ -11,19 +12,19 @@ export function providerCompactions(timeline: ClientTimelineItem[] | undefined):
 /** One line of text for a provider-run compaction. */
 export function describeProviderCompaction(compaction: ClientProviderCompaction, streaming: boolean): string {
     if (compaction.phase === 'failed') {
-        return `Automatic context compaction failed${compaction.error ? `: ${compaction.error}` : ''}`;
+        return tr('chat.automaticContextCompactionFailedValue', { value: compaction.error ? `: ${compaction.error}` : '' });
     }
     if (compaction.phase === 'started') {
         if (streaming) {
-            return compaction.execution === 'background' ? 'Compacting context in the background…' : 'Compacting context…';
+            return compaction.execution === 'background' ? tr('chat.compactingContextInTheBackground') : tr('chat.compactingContext');
         }
-        return 'Context compaction result was not recorded';
+        return tr('chat.contextCompactionResultWasNotRecorded');
     }
     const { tokensBefore, tokensAfter } = compaction;
     const counts = tokensBefore != null && tokensAfter != null
-        ? ` · ${formatTokenCount(tokensBefore)} → ${formatTokenCount(tokensAfter)} tokens`
-        : tokensBefore != null ? ` · from ${formatTokenCount(tokensBefore)} tokens` : '';
-    return `Context compacted automatically${counts}`;
+        ? ` ${tr('chat.tokensBeforeTokensAfterTokens', { tokensBefore: formatTokenCount(tokensBefore), tokensAfter: formatTokenCount(tokensAfter) })}`
+        : tokensBefore != null ? ` ${tr('chat.fromTokensBeforeTokens', { tokensBefore: formatTokenCount(tokensBefore) })}` : '';
+    return tr('chat.contextCompactedAutomaticallyCounts', { counts });
 }
 
 /**

@@ -20,6 +20,7 @@ import { excalidrawToInlineSvg } from './excalidraw';
 import type { ExcalidrawExportToSvgFn } from './excalidraw';
 import { highlightMarkdownCodeBlocks } from './codeHighlight';
 import type { CanvasHtmlExportType } from './types';
+import { tr } from '../../../../i18n';
 
 /** The minimal canvas shape the exporter needs (the full `Canvas` satisfies it). */
 export interface ExportableCanvas {
@@ -201,7 +202,7 @@ export async function exportCanvasAsHtml(
                 html = await buildExcalidrawDocument(canvas, deps, warnings);
                 break;
             default:
-                return { ok: false, warnings, error: `Unsupported canvas type "${String(canvas.type)}".` };
+                return { ok: false, warnings, error: tr('canvas.unsupportedCanvasTypeType', { type: String(canvas.type) }) };
         }
 
         const filename = htmlExportFilename(canvas);

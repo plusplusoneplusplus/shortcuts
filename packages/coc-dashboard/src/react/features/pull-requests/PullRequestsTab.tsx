@@ -42,6 +42,7 @@ import {
 import { sortPullRequestsByCreatedDesc } from '@plusplusoneplusplus/coc-shared/coc';
 import { matchWorkspaceForPrUrl, parsePrInput, type WorkspaceLike } from './pr-open-utils';
 import { prReads } from '../../api/pullRequests';
+import { tr } from '../../../i18n';
 
 export interface PullRequestsTabProps {
     repoId: string;
@@ -69,9 +70,9 @@ function getPrSelectionId(pr: PullRequest): string {
 function formatFetchedAt(ts: number, now: number = Date.now()): string {
     const diffMs = now - ts;
     const diffMin = Math.floor(diffMs / 60000);
-    if (diffMin < 1) return 'Updated just now';
-    if (diffMin < 60) return `Updated ${diffMin} min ago`;
-    return `Updated ${Math.floor(diffMin / 60)} hr ago`;
+    if (diffMin < 1) return tr('pullRequests.updatedJustNow');
+    if (diffMin < 60) return tr('pullRequests.updatedDiffMinMinAgo', { diffMin });
+    return tr('pullRequests.updatedDiffMinHrAgo', { diffMin: Math.floor(diffMin / 60) });
 }
 
 const STATUS_FILTER: PrStatus = 'open';
@@ -123,7 +124,7 @@ function buildRecentOpenedRecord(pr: unknown, prNumber: number): { number: numbe
     const rawTitle = record.title;
     const title = typeof rawTitle === 'string' && rawTitle.trim()
         ? rawTitle.trim()
-        : `Pull request #${prNumber}`;
+        : tr('pullRequests.pullRequestPrNumber', { prNumber });
     const webUrl = extractRecentPrWebUrl(record.webUrl) ?? extractRecentPrWebUrl(record.url);
     return {
         number: prNumber,
@@ -296,10 +297,10 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                     } else if (body?.error === 'no-ado-credentials') {
                         setUnconfigured({ detected: 'ADO', noCredentials: true });
                     } else {
-                        setError(err.message ?? 'Failed to load pull requests');
+                        setError(err.message ?? tr('pullRequests.failedToLoadPullRequests'));
                     }
                 } else {
-                    setError(getSpaCocClientErrorMessage(err, 'Failed to load pull requests'));
+                    setError(getSpaCocClientErrorMessage(err, tr('pullRequests.failedToLoadPullRequests')));
                 }
             })
             .finally(() => setLoading(false));
@@ -401,9 +402,9 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
             });
         } catch (err) {
             if (err instanceof CocApiError && err.status === 404) {
-                throw new PullRequestOpenError(`Pull request #${prNumber} not found.`, 404);
+                throw new PullRequestOpenError(tr('pullRequests.pullRequestPrNumberNotFound', { prNumber }), 404);
             }
-            throw new PullRequestOpenError(getSpaCocClientErrorMessage(err, `Failed to open pull request #${prNumber}.`));
+            throw new PullRequestOpenError(getSpaCocClientErrorMessage(err, tr('pullRequests.failedToOpenPullRequestPrNumber', { prNumber })));
         }
         if (targetWorkspaceId === workspaceId) setSelectedPrId(prNumber);
         const targetOwner = routingRefForPanelOwner(routeOwner, targetWorkspaceId) ?? targetWorkspaceId;
@@ -498,7 +499,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                 parsed,
             );
             if (!ws) {
-                setOpenPrError('Repository is not registered as a workspace.');
+                setOpenPrError(tr('pullRequests.repositoryIsNotRegisteredAsA'));
                 return;
             }
             targetRepoId = ws.id;
@@ -512,7 +513,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
             try {
                 await recordRecentOpenedPr(targetRepoId, targetWorkspaceId, prNumber, pr);
             } catch (err) {
-                setOpenPrError(getSpaCocClientErrorMessage(err, 'Opened PR, but failed to update Recently opened.'));
+                setOpenPrError(getSpaCocClientErrorMessage(err, tr('pullRequests.openedPrButFailedToUpdate')));
             }
             setOpenPrInput('');
         } catch (err) {
@@ -562,7 +563,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
         >
             {!queueCollapsed && (
                 <span className="min-w-0 truncate text-xs font-semibold text-gray-900 dark:text-gray-100">
-                    PR queue
+                    {tr('pullRequests.prQueue')}
                 </span>
             )}
             {!queueCollapsed && fetchedAt != null && !loading && (
@@ -575,9 +576,9 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                 type="button"
                 onClick={toggleQueueCollapsed}
                 aria-expanded={!queueCollapsed}
-                aria-label={queueCollapsed ? 'Expand PR queue' : 'Collapse PR queue'}
+                aria-label={queueCollapsed ? tr('pullRequests.expandPrQueue') : tr('pullRequests.collapsePrQueue')}
                 aria-controls="pr-queue-content"
-                title={queueCollapsed ? 'Expand PR queue' : 'Collapse PR queue'}
+                title={queueCollapsed ? tr('pullRequests.expandPrQueue') : tr('pullRequests.collapsePrQueue')}
                 data-testid="pr-queue-toggle"
                 className="inline-grid h-6 w-6 shrink-0 place-items-center rounded-md border border-gray-300 bg-white text-xs font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
             >
@@ -597,7 +598,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                     <div className="flex items-center gap-1.5">
                         <input
                             className="min-w-0 flex-1 rounded-md border border-gray-300 bg-white px-1.5 py-0.5 text-xs text-gray-900 outline-none placeholder:text-gray-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
-                            placeholder="Open PR by # or URL"
+                            placeholder={tr('pullRequests.openPrByOrUrl')}
                             value={openPrInput}
                             disabled={openPrLoading}
                             onChange={e => {
@@ -619,7 +620,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                             data-testid="open-pr-button"
                             className="inline-flex h-[22px] shrink-0 items-center rounded-md border border-blue-500 bg-blue-50 px-1.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-blue-500 dark:bg-blue-900/30 dark:text-blue-300 dark:hover:bg-blue-900/50"
                         >
-                            {openPrLoading ? 'Opening…' : 'Open'}
+                            {openPrLoading ? tr('pullRequests.opening') : tr('common.open')}
                         </button>
                     </div>
                     {openPrError && (
@@ -639,7 +640,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                     data-testid="recent-opened-prs"
                 >
                     <div className="text-[10px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-                        Recently opened
+                        {tr('pullRequests.recentlyOpened')}
                     </div>
                     <div className="flex flex-col gap-0.5">
                         {recentOpenedPrs.map(entry => {
@@ -655,8 +656,8 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                                         type="button"
                                         onClick={() => { void handleRecentOpenedClick(entry); }}
                                         disabled={openPrLoading || isRemoving}
-                                        title={`Open pull request #${entry.number}: ${entry.title}`}
-                                        aria-label={`Open pull request #${entry.number}: ${entry.title}`}
+                                        title={tr('pullRequests.openPullRequestNumberTitle', { number: entry.number, title: entry.title })}
+                                        aria-label={tr('pullRequests.openPullRequestNumberTitle', { number: entry.number, title: entry.title })}
                                         data-testid="recent-opened-pr-entry"
                                         className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left disabled:cursor-not-allowed disabled:opacity-60"
                                     >
@@ -671,8 +672,8 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                                         type="button"
                                         onClick={() => { void handleRemoveRecentOpenedPr(entry); }}
                                         disabled={openPrLoading || isRemoving}
-                                        title={`Remove pull request #${entry.number} from recently opened`}
-                                        aria-label={`Remove pull request #${entry.number} from recently opened`}
+                                        title={tr('pullRequests.removePullRequestNumberFromRecently', { number: entry.number })}
+                                        aria-label={tr('pullRequests.removePullRequestNumberFromRecently', { number: entry.number })}
                                         data-testid="recent-opened-pr-remove"
                                         className="mr-1 flex h-4 w-4 shrink-0 items-center justify-center rounded text-gray-400 opacity-0 transition-opacity hover:bg-gray-200 hover:text-gray-700 focus-visible:opacity-100 group-hover:opacity-100 disabled:cursor-not-allowed dark:text-gray-500 dark:hover:bg-gray-700 dark:hover:text-gray-200"
                                     >
@@ -703,7 +704,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                 >
                     <input
                         className="min-w-0 flex-1 rounded-md border border-gray-300 bg-white px-1.5 py-0.5 text-xs text-gray-900 outline-none placeholder:text-gray-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
-                        placeholder="Search PRs…"
+                        placeholder={tr('pullRequests.searchPRs')}
                         value={searchText}
                         onChange={e => setSearchText(e.target.value)}
                         data-testid="search-input"
@@ -712,7 +713,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                         type="button"
                         onClick={() => fetchPrs(true, true)}
                         disabled={loading}
-                        title="Refresh pull requests"
+                        title={tr('pullRequests.refreshPullRequests')}
                         data-testid="refresh-button"
                         className="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-md border border-gray-300 bg-white text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
                     >
@@ -740,7 +741,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                                 : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700',
                         )}
                     >
-                        {batchMode ? 'Cancel' : 'Select'}
+                        {batchMode ? tr('common.cancel') : tr('pullRequests.select')}
                     </button>
                 </div>
             )}
@@ -759,7 +760,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                         className="flex items-center justify-between border-b border-blue-100 bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-blue-700 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-300"
                         data-testid="selection-count-bar"
                     >
-                        <span>{selectedPrIds.size} PR{selectedPrIds.size !== 1 ? 's' : ''} selected</span>
+                        <span>{tr('pullRequests.countPRsSelected', { count: selectedPrIds.size })}</span>
                         <button
                             className="text-xs text-blue-600 hover:underline dark:text-blue-400"
                             onClick={() => {
@@ -768,7 +769,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                             }}
                             data-testid="clear-selection"
                         >
-                            Clear
+                            {tr('common.clear')}
                         </button>
                     </div>
                 )}
@@ -790,7 +791,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
 
                 {!queueCollapsed && loading && prs.length === 0 && (
                     <div className="flex items-center justify-center py-8" data-testid="loading-spinner">
-                        <span className="text-sm text-gray-500">Loading pull requests…</span>
+                        <span className="text-sm text-gray-500">{tr('pullRequests.loadingPullRequests')}</span>
                     </div>
                 )}
 
@@ -817,12 +818,12 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                     )}
                     {!queueCollapsed && !loading && !error && !unconfigured && prs.length > 0 && filteredByPill.length === 0 && (
                         <div className="px-4 py-6 text-center text-sm text-gray-500" data-testid="no-results">
-                            No pull requests match your filters.
+                            {tr('pullRequests.noPullRequestsMatchYourFilters')}
                         </div>
                     )}
                     {!queueCollapsed && !loading && !error && !unconfigured && prs.length === 0 && (
                         <div className="pr-empty-state px-4 py-6 text-center text-sm text-gray-500" data-testid="empty-state">
-                            No pull requests found.
+                            {tr('pullRequests.noPullRequestsFound')}
                         </div>
                     )}
                 </div>
@@ -834,14 +835,14 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                             onClick={() => fetchPrs(false)}
                             data-testid="load-more"
                         >
-                            Load more
+                            {tr('pullRequests.loadMore')}
                         </button>
                     </div>
                 )}
 
                 {!queueCollapsed && loading && prs.length > 0 && (
                     <div className="px-2.5 py-1.5 text-center text-xs text-gray-500" data-testid="loading-more">
-                        Loading…
+                        {tr('common.loading')}
                     </div>
                 )}
 
@@ -879,7 +880,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
             className="flex items-center justify-center h-full text-sm text-gray-500"
             data-testid="pr-empty-state"
         >
-            Select a pull request
+            {tr('pullRequests.selectAPullRequest')}
         </div>
     );
 
@@ -920,7 +921,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                     data-testid="pr-resize-handle"
                     role="separator"
                     aria-orientation="vertical"
-                    aria-label="Resize pull requests panel"
+                    aria-label={tr('pullRequests.resizePullRequestsPanel')}
                     tabIndex={0}
                 />
             )}

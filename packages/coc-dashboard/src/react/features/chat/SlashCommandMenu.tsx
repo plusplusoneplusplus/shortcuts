@@ -2,6 +2,7 @@
 
 import { ComposerPopup } from './ComposerPopup';
 import type { SlashCommandFeatureState } from './slash-command-parser';
+import { tr } from '../../../i18n';
 
 export interface SkillItem {
     name: string;
@@ -15,14 +16,14 @@ export interface SkillItem {
 }
 
 export const META_SKILL_ITEMS: SkillItem[] = [
-    { name: 'browser', description: 'Activate browser mode', kind: 'builtin' },
-    { name: 'model', description: 'Switch AI model', kind: 'builtin' },
-    { name: 'cron', description: 'Run a prompt on a recurring interval', args: '[interval] <prompt>', kind: 'builtin' },
-    { name: 'goal', description: 'Keep working until a condition holds, checked after each round', args: '<condition>', kind: 'builtin' },
-    { name: 'compact', description: 'Compact the conversation to free context', args: '[instructions]', kind: 'builtin' },
-    { name: 'delegate', description: 'Delegate a task to a new conversation', args: '[provider] <task>', kind: 'builtin' },
-    { name: 'artifact', description: 'Create or update a document, code, diagram or image', args: '<what to create>', kind: 'builtin' },
-    { name: 'canvas', description: 'Build an interactive canvas', args: '<what to build>', kind: 'builtin' },
+    { name: 'browser', description: tr('chat.activateBrowserMode'), kind: 'builtin' },
+    { name: 'model', description: tr('chat.switchAiModel'), kind: 'builtin' },
+    { name: 'cron', description: tr('chat.runAPromptOnARecurring'), args: '[interval] <prompt>', kind: 'builtin' },
+    { name: 'goal', description: tr('chat.keepWorkingUntilAConditionHolds'), args: '<condition>', kind: 'builtin' },
+    { name: 'compact', description: tr('chat.compactTheConversationToFreeContext'), args: '[instructions]', kind: 'builtin' },
+    { name: 'delegate', description: tr('chat.delegateATaskToANew'), args: '[provider] <task>', kind: 'builtin' },
+    { name: 'artifact', description: tr('chat.createOrUpdateADocumentCode'), args: tr('chat.whatToCreate'), kind: 'builtin' },
+    { name: 'canvas', description: tr('chat.buildAnInteractiveCanvas'), args: tr('chat.whatToBuild'), kind: 'builtin' },
 ];
 
 function isItemEnabled(item: SkillItem, features: SlashCommandFeatureState): boolean {
@@ -103,8 +104,8 @@ export function filterAndOrderSkillItems(items: SkillItem[], filter: string): Sk
 
 /** Accessible label + hover tooltip per kind (no visible group headers exist). */
 const KIND_LABEL: Record<'builtin' | 'skill', string> = {
-    builtin: 'Command',
-    skill: 'Skill',
+    builtin: tr('chat.command'),
+    skill: tr('chat.skill'),
 };
 
 /** Terminal/command glyph for built-in commands. */
@@ -193,7 +194,7 @@ export function SlashCommandMenu({
                 className="px-3 py-1.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#252526] text-[10px] font-semibold tracking-wider uppercase text-[#848484]"
                 data-testid="slash-command-menu-header"
             >
-                Slash commands
+                {tr('chat.slashCommands')}
             </div>
             <div className="max-h-60 overflow-y-auto py-1">
                 {filtered.map((skill, i) => {
@@ -229,7 +230,7 @@ export function SlashCommandMenu({
                                     aria-hidden="true"
                                     className="ml-auto shrink-0 text-[#848484] text-base leading-none"
                                     data-testid="slash-command-menu-return"
-                                    title="Press Enter to insert"
+                                    title={tr('chat.pressEnterToInsert')}
                                 >
                                     &#x21B5;
                                 </span>

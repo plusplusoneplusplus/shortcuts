@@ -26,6 +26,7 @@ import { isRepoGroupWorkspaceId } from './virtualWorkspaceIds';
 import { readQueueRepos } from '../queue/queueRpc';
 import { listRepoGit, type RepoGit } from './repoGitRead';
 import { listWorkspaceRows } from './projectRepos';
+import { tr } from '../../i18n';
 
 /**
  * Remote server connection state, mirrored from the registry's runtime status. Drives the status dot's
@@ -118,7 +119,7 @@ export interface RemoteSourceFailure {
 }
 
 /** Shown when an online server answers that it lacks the RPC or route we call. */
-export const OUTDATED_SERVER_MESSAGE = 'This server runs an older CoC version. Update it to see its projects.';
+export const OUTDATED_SERVER_MESSAGE = tr('repos.thisServerRunsAnOlderCoC');
 
 /**
  * Turn a failed remote read into the text the projects section shows. Only a missing RPC (Connect `unimplemented`,
@@ -133,13 +134,13 @@ export function describeRemoteLoadError(
     const outdated = error instanceof ConnectError ? error.code === Code.Unimplemented : status === 404;
     if (outdated) {return { message: OUTDATED_SERVER_MESSAGE, outdated };}
     if (options.alive && isTimeoutError(error)) {
-        return { message: `${serverLabel ?? 'This server'} is slow to answer`, outdated, slow: true };
+        return { message: tr('repos.serverLabelIsSlowToAnswer', { serverLabel: serverLabel ?? tr('repos.thisServer') }), outdated, slow: true };
     }
     if (isUnreachableError(error)) {
-        return { message: serverLabel ? `Can't reach ${serverLabel}` : "Can't reach this server", outdated, unreachable: true };
+        return { message: serverLabel ? tr('repos.cantReachServerLabel', { serverLabel }) : tr('repos.cantReachThisServer'), outdated, unreachable: true };
     }
     const raw = error instanceof ConnectError ? error.rawMessage : error instanceof Error ? error.message : '';
-    return { message: raw.trim() || 'Could not load projects', outdated };
+    return { message: raw.trim() || tr('repos.couldNotLoadProjects'), outdated };
 }
 
 /** A read that ran out of time, as opposed to one that was refused or dropped. */
@@ -401,11 +402,11 @@ async function loadOnlineSource(
         const described = describeRemoteLoadError(error, serverLabel, { alive });
         // A server that does not answer shows its last known projects as offline.
         const offline = offlineSourceFromCache(described.unreachable ? { ...server, status: 'offline' } : server, cache, !described.slow);
-        const reason = error instanceof Error ? error.message : 'failed to load remote workspaces';
+        const reason = error instanceof Error ? error.message : tr('repos.failedToLoadRemoteWorkspaces');
         // The server is online, so its section must stay visible and say why it is empty or stale.
         const failure: RemoteSourceFailure = { serverId: server.id, serverLabel, baseUrl, ...described };
         if (offline) {
-            return { source: offline, warning: `${serverLabel}: ${reason} (showing cached)`, failure };
+            return { source: offline, warning: tr('repos.serverLabelReasonShowingCached', { serverLabel, reason }), failure };
         }
         return { warning: `${serverLabel}: ${reason}`, failure };
     }

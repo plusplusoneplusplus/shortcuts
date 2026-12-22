@@ -9,6 +9,7 @@ import { MarkdownFileView, isMarkdownFile } from './MarkdownFileView';
 import { MonacoFileEditor, getMonacoLanguage, type EditorModelMountContext, type MonacoFileEditorProps } from './MonacoFileEditor';
 import type { FileBlob, LineRange } from './types';
 import type { ResolveImageSrc } from '../../../shared/markdown/safeHtml';
+import { tr } from '../../../i18n';
 
 export interface FileViewerProps {
     /** The bytes to show. `content` is already truncated/edited by the host. */
@@ -53,7 +54,7 @@ export interface FileViewerProps {
 
 /** Human-readable byte count for the binary placeholder. */
 export function formatFileSize(bytes: number): string {
-    if (bytes < 1024) return `${bytes} bytes`;
+    if (bytes < 1024) return tr('shared.bytesBytes', { bytes });
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
@@ -74,7 +75,7 @@ export function FileViewer({
         ) : (
             <div className="flex flex-col items-center justify-center gap-2 h-full text-sm text-[#848484]" data-testid="preview-binary">
                 <span className="text-2xl">📄</span>
-                <span>Binary file — {formatFileSize(blob.content.length)}</span>
+                <span>{tr('shared.binaryFileCount', { count: formatFileSize(blob.content.length) })}</span>
                 {binaryActions}
             </div>
         );

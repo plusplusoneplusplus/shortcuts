@@ -9,6 +9,7 @@ import { useEffect } from 'react';
 import { ThemeProvider } from './ThemeProvider';
 import { DevToolsPanel } from '../features/dev-tools/DevToolsPanel';
 import { getHostname } from '../utils/config';
+import { tr } from '../../i18n';
 
 /** Window name, so re-popping focuses the existing window instead of duplicating it. */
 export const DEV_TOOLS_POPOUT_WINDOW_NAME = 'coc-dev-tools';
@@ -26,7 +27,7 @@ function PopOutDevToolsContent() {
     useEffect(() => {
         const hostname = getHostname();
         const brand = hostname ? `CoC @ ${hostname}` : 'CoC';
-        document.title = `Dev Tools — ${brand}`;
+        document.title = tr('layout.devToolsBrand', { brand });
     }, []);
 
     return (
@@ -35,7 +36,7 @@ function PopOutDevToolsContent() {
             data-testid="popout-dev-tools-shell"
         >
             <div className="mx-auto max-w-[900px] p-4 flex flex-col gap-3">
-                <h1 className="text-base font-semibold">Dev Tools</h1>
+                <h1 className="text-base font-semibold">{tr('layout.devTools')}</h1>
                 <DevToolsPanel />
             </div>
         </div>

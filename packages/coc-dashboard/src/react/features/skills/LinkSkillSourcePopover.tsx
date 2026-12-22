@@ -4,6 +4,7 @@ import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import type { RepoData } from '../../repos/repoGrouping';
 import type { SkillRepoSummary } from './skills-ui-model';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { tr } from '../../../i18n';
 
 interface RepoSkillsInfo extends WorkspaceSkillsPathResponse {
     loading: boolean;
@@ -54,7 +55,7 @@ export function LinkSkillSourcePopover({
                     skillCount: 0,
                     accessible: false,
                     loading: false,
-                    error: getSpaCocClientErrorMessage(error, 'Failed to inspect skills'),
+                    error: getSpaCocClientErrorMessage(error, tr('skills.failedToInspectSkills')),
                 }] as const;
             }
         })).then(entries => {
@@ -77,13 +78,13 @@ export function LinkSkillSourcePopover({
 
     return (
         <div ref={popoverRef} className="ask-popover" data-testid="link-from-repo-popover">
-            <div className="ask-popover-header">Link skills from another repo</div>
+            <div className="ask-popover-header">{tr('skills.linkSkillsFromAnotherRepo')}</div>
             {repos.length > 8 && (
                 <div className="ask-popover-filter">
                     <input
                         autoFocus
                         type="text"
-                        placeholder="Filter repos…"
+                        placeholder={tr('skills.filterRepos')}
                         value={filterText}
                         onChange={event => setFilterText(event.target.value)}
                         data-testid="repo-picker-filter"
@@ -92,7 +93,7 @@ export function LinkSkillSourcePopover({
             )}
             <div className="ask-popover-list">
                 {filteredRepos.length === 0 ? (
-                    <div style={{ padding: 12, fontSize: 12, color: 'var(--ask-text-3)', textAlign: 'center' }}>No repos found</div>
+                    <div style={{ padding: 12, fontSize: 12, color: 'var(--ask-text-3)', textAlign: 'center' }}>{tr('skills.noReposFound')}</div>
                 ) : filteredRepos.map(repo => {
                     const workspace = repo.workspace as SkillRepoSummary & { remoteUrl?: string };
                     const isLinked = linkedRepoIds.includes(workspace.id);
@@ -121,12 +122,12 @@ export function LinkSkillSourcePopover({
                             <div className="ask-repo-meta">
                                 <span className="ask-repo-name">
                                     {workspace.name}
-                                    {isLinked && <span style={{ marginLeft: 6, fontSize: 10, color: 'var(--ask-text-3)' }}>(linked)</span>}
+                                    {isLinked && <span style={{ marginLeft: 6, fontSize: 10, color: 'var(--ask-text-3)' }}>{tr('skills.linked')}</span>}
                                 </span>
                                 {truncatedRemote && <span className="ask-repo-url">{truncatedRemote}</span>}
                             </div>
                             <span className="ask-repo-count" data-testid={`repo-picker-count-${workspace.id}`}>
-                                {!info || info.loading ? '…' : info.error || !info.accessible ? 'Unavailable' : `${info.skillCount} skills`}
+                                {!info || info.loading ? '…' : info.error || !info.accessible ? tr('skills.unavailable') : tr('skills.skillCountSkills', { skillCount: info.skillCount })}
                             </span>
                         </button>
                     );
