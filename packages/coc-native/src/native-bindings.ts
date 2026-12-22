@@ -704,6 +704,43 @@ export declare class NativeDevTunnelHostRecovery {
   probeResult(hosts?: number | undefined | null): boolean
 }
 
+/** A running language server. Dropping it kills the process tree. */
+export declare class NativeLanguageServerConnection {
+  /**
+   * Start the server. Events arrive in batches through `onEvents`, held
+   * until `exit`. Throws `<code>
+  <message>` (Node's spawn error code,
+   * possibly empty, and message) when the program can't start.
+   */
+  constructor(launch: LanguageServerLaunch, onEvents: (arg: Array<LanguageServerEvent>) => void)
+  get pid(): number
+  /**
+   * Send a request (`params` as JSON text). Returns its id, or 0 when the
+   * connection is closed. `timeoutMs` overrides the default deadline.
+   */
+  request(method: string, params: string | undefined | null, timeoutMs: number | undefined | null, suspendable: boolean): number
+  /** Send a notification; false once closed. */
+  notify(method: string, params?: string | undefined | null): boolean
+  /**
+   * Abandon a pending request; true (and `$/cancelRequest` sent) when it
+   * was still pending.
+   */
+  cancel(id: number): boolean
+  /** Answer a server `request` with `result` (JSON text). */
+  respond(requestId: string, result: string): void
+  /** Answer a server `request` with an error. */
+  respondError(requestId: string, code: number, message: string): void
+  /** Pause or resume the deadlines of suspendable requests. */
+  setRequestTimeoutsSuspended(suspended: boolean): void
+  get pendingRequestCount(): number
+  /** Stop delivering messages; the `exit` event still follows. */
+  close(): void
+  /** Signal the process tree with `SIGTERM`, or `SIGKILL` when `force`. */
+  kill(force: boolean): void
+  /** The last 4000 characters of stderr so far. */
+  stderrTail(): string
+}
+
 /** One result per config file path, kept until invalidated. */
 export declare class NativeMcpConfigCache {
   constructor()
@@ -4268,8 +4305,47 @@ export interface LanguageServerEnvEntry {
   value?: string
 }
 
+/**
+ * One thing that happened, in wire order:
+ *
+ * - `notification`: `method`, `params` (JSON text, absent when none).
+ * - `request`: `requestId` (JSON text), `method`, `params`; answer with
+ *   `respond` or `respondError`.
+ * - `result`: `id`, `result` (JSON text, absent when none).
+ * - `failure`: `id`, `failure` (`server-error` or `timeout`), `message`,
+ *   `code` and `data` (JSON text, when the server sent them).
+ * - `report`: `message`, a framing problem for the log.
+ * - `exit`: `how` (`signal SIGTERM`, `exit code 1`); last, once.
+ */
+export interface LanguageServerEvent {
+  kind: string
+  id?: number
+  requestId?: string
+  method?: string
+  params?: string
+  result?: string
+  failure?: string
+  message?: string
+  code?: string
+  data?: string
+  how?: string
+}
+
 /** Lowercase extension with its dot, or `""`. */
 export declare function languageServerFileExtension(filePath: string): string
+
+/**
+ * How to start the server. `env` is the whole environment; omitted, the
+ * server inherits this process's.
+ */
+export interface LanguageServerLaunch {
+  command: string
+  args: Array<string>
+  cwd?: string
+  env?: Record<string, string>
+  /** Deadline for requests that name none; none when `<= 0`. */
+  requestTimeoutMs: number
+}
 
 /**
  * The `PATH` entry a server environment sets, or undefined when the
@@ -4333,6 +4409,63 @@ export declare function loadRepoScheduleOverrides(path: string): string
  * newest first). `cachedPath` is used as is while it still exists.
  */
 export declare function locateCodexRollout(threadId: string, sessionsRoot: string, cachedPath?: string | undefined | null): Promise<string | null>
+
+export interface LspBrowserDocument {
+  workspaceId: string
+  relativePath: string
+}
+
+export declare function lspBrowserDocumentUri(workspaceId: string, relativePath: string): string
+
+export declare function lspCollectUris(valueJson: string): Array<string>
+
+/** `{ ok: true, relativePath, absolutePath, uri }` or `{ ok: false, reason }`. */
+export interface LspDocumentResolution {
+  ok: boolean
+  relativePath?: string
+  absolutePath?: string
+  uri?: string
+  reason?: string
+}
+
+export interface LspExternalResource {
+  resourceId: string
+  displayName: string
+}
+
+export declare function lspExternalResourceUri(resourceId: string, displayName: string): string
+
+/**
+ * `windows` picks `path.win32` rules (or POSIX when false) instead of this
+ * host's.
+ */
+export declare function lspIsInsideRoot(root: string, candidate: string, windows?: boolean | undefined | null): boolean
+
+export declare function lspParseBrowserDocumentUri(uri: string): LspBrowserDocument | null
+
+export declare function lspParseExternalResourceUri(uri: string): LspExternalResource | null
+
+export declare function lspResolveWorkspaceDocument(workspaceRoot: string, relativePath: string): LspDocumentResolution
+
+export declare function lspToBrowserUri(uri: string, workspaceId: string, workspaceRoot: string): string
+
+/** `{ ok: true, uri }` or `{ ok: false, reason }`, in `LspDocumentResolution`'s shape. */
+export declare function lspToServerUri(uri: string, workspaceId: string, workspaceRoot: string): LspDocumentResolution
+
+/**
+ * The payload with workspace files as browser URIs; a URI left as it was
+ * is replaced from `external` when it names one there.
+ */
+export declare function lspTranslateToBrowser(valueJson: string, workspaceId: string, workspaceRoot: string, external?: Record<string, string> | undefined | null): string
+
+export declare function lspTranslateToServer(valueJson: string, workspaceId: string, workspaceRoot: string): LspTranslation
+
+/** `{ ok: true, valueJson }` or `{ ok: false, uri }` (the refused URI). */
+export interface LspTranslation {
+  ok: boolean
+  valueJson?: string
+  uri?: string
+}
 
 export interface MaintenanceDedupResult {
   groups: number
@@ -6935,6 +7068,62 @@ export declare function stripWhatsAppGlobalPrefix(text: string): string | null
 /** Usage records added up; a cost field is kept only when some record has it. */
 export declare function sumTokenUsage(usages: Array<PartialTokenUsage>): TokenUsage
 
+/** An AI answer checked: the resolved text, or the error to throw. */
+export interface SyncAiResolution {
+  resolved?: string
+  error?: string
+}
+
+/** Wrap two versions of a text in add/add conflict markers. */
+export declare function syncBuildConflictBlob(localText: string, remoteText: string): string
+
+/** The prompt the AI resolver is sent for one file. */
+export declare function syncConflictPrompt(fileName: string, content: string): string
+
+export declare function syncFinishAiResolution(success: boolean, response?: string | undefined | null, error?: string | undefined | null): SyncAiResolution
+
+export interface SyncFlaggedBinary {
+  path: string
+  localVariantPath: string
+}
+
+/** What a sync git operation answered; only its field is set. */
+export interface SyncGitAnswer {
+  flag?: boolean
+  text?: string
+  /** `ensureRemote`: `unchanged`, `updated` or `added`. */
+  remoteChange?: string
+  files?: Array<string>
+  tree?: Array<SyncTreeFile>
+}
+
+/**
+ * One sync git operation. `op` names it (`isUsable`, `ensureRemote`,
+ * `clone`, `hasRemoteCommits`, `hasRemoteChanges`, `stageAll`, `commit`,
+ * `pull`, `push`, `pushTag`, `tag`, `headSha`, `fetchHeadSha`, `readTree`,
+ * `defaultBranch`, `setHeadToBranch`, `resetMixed`, `conflictedFiles`,
+ * `add`, `checkoutTheirs`); the other fields are its arguments.
+ */
+export interface SyncGitOp {
+  op: string
+  remote?: string
+  message?: string
+  name?: string
+  rev?: string
+  branch?: string
+  file?: string
+  ignore?: Array<string>
+}
+
+/** Run one sync git operation in the mirror at `dir`. */
+export declare function syncGitRun(dir: string, op: SyncGitOp): Promise<SyncGitAnswer>
+
+/** Whether `dir` holds a non-ignored, non-directory entry at any depth. */
+export declare function syncIsNotesTreeNonEmpty(dir: string, ignore: Array<string>): Promise<boolean>
+
+/** Whether a failed pull is git refusing to merge unrelated histories. */
+export declare function syncIsUnrelatedHistoriesError(message: string): boolean
+
 /** How many paths landed in each outcome. */
 export interface SyncMergeCounts {
   identical: number
@@ -7010,6 +7199,86 @@ export interface SyncNameFolding {
   normalizeUnicode: boolean
 }
 
+/**
+ * Read the reconcile marker: its validated JSON text (`{ version,
+ * mergedCommit, reconciledAt, report? }`, the report's lists passed through
+ * as stored), or `null` when absent, unreadable or untrustworthy.
+ */
+export declare function syncReadReconcileMarker(syncRepoDir: string): Promise<string | null>
+
+/** Read the last-resolution marker, or `null`. */
+export declare function syncReadResolutionMarker(syncRepoDir: string): Promise<SyncResolutionReport | null>
+
+/** The message for the reconcile's squashed commit. */
+export declare function syncReconcileCommitMessage(localCount: number, remoteCount: number, plan: SyncMergePlan): string
+
+/** A reconcile marker to write. */
+export interface SyncReconcileMarker {
+  version: number
+  mergedCommit: string
+  reconciledAt: string
+  report?: SyncReconcileSummary
+}
+
+/** What the union merge did, as reported. */
+export interface SyncReconcileSummary {
+  counts: SyncSummaryCounts
+  total: number
+  combined: Array<string>
+  flagged: Array<SyncFlaggedBinary>
+  /** Absent (`null`) when nothing was pushed. */
+  backupTag?: string
+}
+
+/** The steady-state resolution commit's message. */
+export declare function syncResolutionCommitMessage(files: Array<SyncResolvedFile>): string
+
+/** A steady-state tick's resolution record. */
+export interface SyncResolutionReport {
+  resolvedAt: string
+  files: Array<SyncResolvedFile>
+  commit: string
+}
+
+/** How a strategy reads in the commit body and the UI. */
+export declare function syncResolutionStrategyLabel(strategy: string): string
+
+/** Keep both sides of every conflict region. */
+export declare function syncResolveConflictSimple(content: string): string
+
+/**
+ * One conflicted note and how it was resolved: `ai`, `simple` or
+ * `keptRemoteFallback`.
+ */
+export interface SyncResolvedFile {
+  path: string
+  strategy: string
+}
+
+/** The resolved text of one `combined` path. */
+export interface SyncResolvedText {
+  path: string
+  text: string
+}
+
+/** Every regular file under `dir`, `/`-keyed, ignored names skipped. */
+export declare function syncScanTree(dir: string, ignore: Array<string>): Promise<Array<SyncTreeFile>>
+
+/** Whether a tick enters reconcile instead of the copy/stage/push flow. */
+export declare function syncShouldReconcile(markerPresent: boolean, localTreeNonEmpty: boolean, remoteHasCommits: boolean): boolean
+
+/** Boil a plan down to what gets reported. */
+export declare function syncSummarizeMergePlan(plan: SyncMergePlan, backupTag?: string | undefined | null): SyncReconcileSummary
+
+/** Per-outcome numbers of a stored summary. */
+export interface SyncSummaryCounts {
+  identical: number
+  addedFromLocal: number
+  keptFromRemote: number
+  combined: number
+  keptBothBinary: number
+}
+
 /** One directory entry of a snapshot, in readdir order. */
 export interface SyncTreeEntry {
   name: string
@@ -7028,6 +7297,18 @@ export interface SyncTreeFile {
   path: string
   bytes: Buffer
 }
+
+/**
+ * Write plan entries into `destDir` (never deleting); the paths written,
+ * sorted.
+ */
+export declare function syncWriteMergePlan(destDir: string, entries: Array<SyncMergeEntry>, local: Array<SyncTreeFile>, remote: Array<SyncTreeFile>, resolved: Array<SyncResolvedText>): Promise<Array<string>>
+
+/** Write the reconcile marker (temp file + rename, `.git` created). */
+export declare function syncWriteReconcileMarker(syncRepoDir: string, marker: SyncReconcileMarker): Promise<void>
+
+/** Write the last-resolution marker (temp file + rename, `.git` created). */
+export declare function syncWriteResolutionMarker(syncRepoDir: string, report: SyncResolutionReport): Promise<void>
 
 export declare function syntheticRemoteUrlForDetectedPr(pr: DetectedPullRequest): string | null
 

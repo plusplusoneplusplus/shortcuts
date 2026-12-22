@@ -1,6 +1,9 @@
 /**
  * Sync Reconcile Primitive Tests
  *
+ * Moved from packages/coc with the kernels it covers; parity with the
+ * TypeScript they replaced is pinned by `rust/core/tests/sync_reconcile.rs`.
+ *
  * Covers the detection layer the initial-reconcile phase is built on: marker
  * location/round-trip, the "collapse to null" tolerance rules, unrelated-history
  * error matching, the reconcile predicate, and the notes-tree emptiness walk.
@@ -15,34 +18,34 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import {
-    RECONCILE_MARKER_NAME,
-    RECONCILE_MARKER_VERSION,
-    reconcileMarkerPath,
-    readReconcileMarker,
-    writeReconcileMarker,
+    SYNC_RECONCILE_MARKER_NAME as RECONCILE_MARKER_NAME,
+    SYNC_RECONCILE_MARKER_VERSION as RECONCILE_MARKER_VERSION,
+    syncReconcileMarkerPath as reconcileMarkerPath,
+    readSyncReconcileMarker as readReconcileMarker,
+    writeSyncReconcileMarker as writeReconcileMarker,
     isUnrelatedHistoriesError,
-    shouldReconcile,
+    shouldReconcileSync as shouldReconcile,
     isNotesTreeNonEmpty,
-    planUnionMerge,
-    scanTreeToMap,
-    buildConflictBlob,
-    applyMergePlan,
-    summarizeMergePlan,
-    reconcileReport,
-    LOCAL_CONFLICT_LABEL,
-    REMOTE_CONFLICT_LABEL,
-    RESOLUTION_MARKER_NAME,
-    resolutionMarkerPath,
-    readResolutionMarker,
-    writeResolutionMarker,
-    resolutionCommitMessage,
-    resolutionStrategyLabel,
-    type ReconcileMarker,
-    type ReconcileSummary,
-    type MergeOutcome,
-    type SyncResolutionReport,
-} from '../../src/server/sync/sync-reconcile';
-import { resolveConflictSimple } from '../../src/server/sync/sync-engine';
+    planSyncUnionMerge as planUnionMerge,
+    scanSyncTree as scanTreeToMap,
+    buildSyncConflictBlob as buildConflictBlob,
+    applySyncMergePlan as applyMergePlan,
+    summarizeSyncMergePlan as summarizeMergePlan,
+    syncReconcileReport as reconcileReport,
+    SYNC_LOCAL_CONFLICT_LABEL as LOCAL_CONFLICT_LABEL,
+    SYNC_REMOTE_CONFLICT_LABEL as REMOTE_CONFLICT_LABEL,
+    SYNC_RESOLUTION_MARKER_NAME as RESOLUTION_MARKER_NAME,
+    syncResolutionMarkerPath as resolutionMarkerPath,
+    readSyncResolutionMarker as readResolutionMarker,
+    writeSyncResolutionMarker as writeResolutionMarker,
+    syncResolutionCommitMessage as resolutionCommitMessage,
+    syncResolutionStrategyLabel as resolutionStrategyLabel,
+    resolveSyncConflictSimple as resolveConflictSimple,
+    type NativeSyncReconcileMarker as ReconcileMarker,
+    type NativeSyncReconcileSummary as ReconcileSummary,
+    type NativeSyncMergeOutcome as MergeOutcome,
+    type NativeSyncResolutionReport as SyncResolutionReport,
+} from '../src/notes-sync';
 
 const SAMPLE: ReconcileMarker = {
     version: RECONCILE_MARKER_VERSION,

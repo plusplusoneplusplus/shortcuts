@@ -1,7 +1,6 @@
-import { normalizeRelativePath } from '@plusplusoneplusplus/coc-native';
+import { isInsideRoot, normalizeRelativePath } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
 import * as path from 'path';
-import { isInsideRoot } from './uri-mapping';
 
 /** Directory spelling, without coalescing symlinks or hard links. */
 export function resolveFileIdentity(root: string, relative: string): string {
@@ -34,7 +33,7 @@ export function resolveFileIdentity(root: string, relative: string): string {
         parent = path.join(parent, name);
         const canonical = fs.realpathSync.native(parent);
         const boundary = canonicalRoot.replace(/[\\/]+$/g, '') + path.sep;
-        if (!isInsideRoot(canonicalRoot, canonical)
+        if (!isInsideRoot(canonicalRoot, canonical, { windows: path.sep === '\\' })
             || (canonical !== canonicalRoot && !canonical.startsWith(boundary))) {
             throw new Error('File identity escapes the workspace.');
         }

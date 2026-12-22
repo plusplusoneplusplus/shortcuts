@@ -68,9 +68,17 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 
 ### Language servers
 
-- `language_servers` owns the language-server definition model for `packages/coc/src/server/language-servers`: the built-in presets (`presets.json`), the definition schema with zod 4's messages, glob matching (JavaScript `RegExp` semantics over UTF-16), server selection, project-root walks, workspace search paths and the bounded detection scan. The host, sessions, adapters and JSON-RPC stay in coc.
+- `language_servers` owns the language-server definition model for `packages/coc/src/server/language-servers`: the built-in presets (`presets.json`), the definition schema with zod 4's messages, glob matching (JavaScript `RegExp` semantics over UTF-16), server selection, project-root walks, workspace search paths and the bounded detection scan. The host, sessions and adapters stay in coc.
 - Definitions cross as JSON text and keep their key order; free-form values (`initializationOptions`, `settings`) pass through as raw JSON. Selection answers indexes so callers keep their own objects.
 - `rust/core/tests/fixtures/language_servers/golden.json` pins the TypeScript it replaced; `tests/language_servers.rs` and `test/language-servers-boundary.test.ts` replay it.
+- `language_servers::connection` runs each server process (`LanguageServerConnection` in `src/language-server-connection.ts`) on the shared `jsonrpc_stdio` connection with `Framing::Lsp`: request ids, per-request deadlines that pause while the server reports work, cancellation, and the exit, reported after the pending requests fail. The wrapper keeps the promises and handlers. `tests/lsp_connection.rs` and `test/language-server-connection.test.ts` drive `test/fixtures/lsp/scripted-server.cjs`.
+- `language_servers::uri_mapping` maps `coc-file://` browser URIs to host `file://` URIs and back with Node's `path` and `url` rules for POSIX or Windows, and is the access check for inbound payloads. `rust/core/tests/fixtures/lsp_uri_mapping/golden.json` pins both flavours of the TypeScript it replaced; `tests/lsp_uri_mapping.rs` and `test/lsp-uri-mapping-boundary.test.ts` replay it.
+
+### Notes sync
+
+- `notes_sync` holds the notes sync engine's decisions (`packages/coc/src/server/sync`): the mirror and union-merge planners, the reconcile and last-resolution markers in the mirror's `.git` (read collapses anything untrustworthy to `null`; write is `JSON.stringify(v, null, 2)` + newline through a temp file), the reconcile predicates, the tree reads, the merge write-back, the commit messages, the textual conflict merge, the AI prompt and answer checks, and every git command the mirror runs (`runSyncGit`, one operation per crossing, on `execGitAsync`'s route with 120 s and 10 MiB per command).
+- coc keeps the tick order, the lock, the AI calls, logging and the mirror copy's I/O. `applySyncMergePlan` resolves `combined` paths through the caller's callback before the native write.
+- `rust/core/tests/fixtures/sync_mirror/golden.json` and `sync_reconcile/golden.json` pin the TypeScript they replaced; the git cases replay a scripted runner.
 
 ### Crons and schedules
 

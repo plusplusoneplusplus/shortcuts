@@ -7,7 +7,11 @@
  */
 
 import type { AIInvoker } from '@plusplusoneplusplus/forge';
-import type { MergePlan, ReconcileReport, SyncResolutionReport } from './sync-reconcile';
+import type {
+    NativeSyncMergePlan,
+    NativeSyncReconcileReport,
+    NativeSyncResolutionReport,
+} from '@plusplusoneplusplus/coc-native';
 
 export interface SyncStatus {
     /** Whether a sync is currently in progress */
@@ -31,7 +35,7 @@ export interface SyncStatus {
      * cleared: it describes a one-time event, and an automatic tick a few minutes
      * later must not be what wipes the summary before the user has read it.
      */
-    reconcileReport: ReconcileReport | null;
+    reconcileReport: NativeSyncReconcileReport | null;
     /**
      * Whether a commit is waiting to reach the remote because the last push
      * failed. Kept distinct from `lastError`: the local sync did complete (local
@@ -46,19 +50,19 @@ export interface SyncStatus {
      * Like `reconcileReport`, it survives a restart and is never cleared by an
      * idle tick; it is replaced when a newer tick resolves conflicts.
      */
-    lastResolution: SyncResolutionReport | null;
+    lastResolution: NativeSyncResolutionReport | null;
 }
 
 /** What the one-time initial reconcile did, for reporting and for tests. */
 export interface ReconcileResult {
     /** Every path's outcome, plus the counts the status report is built from. */
-    plan: MergePlan;
+    plan: NativeSyncMergePlan;
     /** SHA of the squashed merge commit, or the remote's HEAD when nothing changed. */
     mergedCommit: string;
     /** Tag holding the remote's pre-merge HEAD, or null when nothing was pushed. */
     backupTag: string | null;
     /** The same outcome as the status reports it, as persisted on the marker. */
-    report: ReconcileReport;
+    report: NativeSyncReconcileReport;
 }
 
 export interface SyncEngineOptions {
