@@ -7,10 +7,9 @@
 
 use std::fs;
 use std::path::Path;
-use std::time::Duration;
 
 use coc_native_core::voice::{
-    self, dictation_ai, engine, install, models, server, whisper, DictationFixStore, LearnedFix,
+    self, dictation_ai, engine, install, models, whisper, DictationFixStore, LearnedFix,
 };
 use serde_json::Value;
 
@@ -443,8 +442,15 @@ fn whisper_cli_runs_clean_and_reports_failures() {
     );
     let slow = script(dir.path(), "slow", "sleep 5");
     assert_eq!(
-        engine::run_whisper(&slow, "m", "en", b"", None, Some(Duration::from_millis(200)))
-            .unwrap_err(),
+        engine::run_whisper(
+            &slow,
+            "m",
+            "en",
+            b"",
+            None,
+            Some(std::time::Duration::from_millis(200))
+        )
+        .unwrap_err(),
         "Transcription timed out"
     );
     let missing = dir.path().join("nope").to_string_lossy().into_owned();
@@ -460,20 +466,20 @@ fn warm_server_start_failures_surface() {
     // The happy path needs a real HTTP server; the boundary test runs one.
     let dir = tempfile::tempdir().unwrap();
     let bin = script(dir.path(), "whisper-server", "exec sleep 30");
-    let pool = server::WhisperServerPool::new(Duration::from_secs(60));
-    let key = server::ServerKey {
+    let pool = voice::server::WhisperServerPool::new(std::time::Duration::from_secs(60));
+    let key = voice::server::ServerKey {
         binary: bin.clone(),
         model_path: "m.bin".into(),
         language: "en".into(),
     };
-    let missing = server::ServerKey {
+    let missing = voice::server::ServerKey {
         binary: dir.path().join("none").to_string_lossy().into_owned(),
         ..key.clone()
     };
     assert!(pool.transcribe(&missing, b"", None).unwrap_err().ends_with("ENOENT"));
     assert!(!pool.is_running());
     let crashing = script(dir.path(), "crash", "echo 'failed to load model' >&2; exit 1");
-    let crash_key = server::ServerKey { binary: crashing, ..key.clone() };
+    let crash_key = voice::server::ServerKey { binary: crashing, ..key.clone() };
     assert_eq!(
         pool.transcribe(&crash_key, b"", None).unwrap_err(),
         "whisper-server exited with code 1: failed to load model"
