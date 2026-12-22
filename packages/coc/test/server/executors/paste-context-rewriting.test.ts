@@ -43,14 +43,12 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
+        resolveTaskRoot: (...args: any[]) => mockResolveTaskRoot(...args),
         resolveSkill: vi.fn(),
     };
 });
 
 const mockResolveTaskRoot = vi.fn().mockReturnValue({ absolutePath: '/tasks-root' });
-vi.mock('../../../src/server/tasks/task-root-resolver', () => ({
-    resolveTaskRoot: (...args: any[]) => mockResolveTaskRoot(...args),
-}));
 
 vi.mock('../../../src/server/processes/output-file-manager', () => ({
     OutputFileManager: {

@@ -101,6 +101,12 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - coc's `notes-git-ops.ts` keeps the origin preference and pauses the auto-commit timer around sync, reset and deinit; the timer itself stays in coc.
 - `rust/core/tests/fixtures/notes_git/golden.json` pins the TypeScript it replaced, recorded against real repositories with an isolated git config and fixed dates; `tests/notes_git.rs` and `test/notes-git-boundary.test.ts` replay it with the shared `replay-helpers.cjs` rules.
 
+### Notes roots and task roots
+
+- `notes_roots` (`src/notes-roots.ts`) resolves a workspace's task roots (managed `<dataDir>/repos/<id>/tasks`, legacy `.vscode/tasks`, `tasks-settings.json` folders; existing ones canonical and deduplicated by a comparison key that is lowercased on Windows) and its Notes roots: the default managed root, protected task-derived collections with opaque `task:<sha256>` ids, and configured repo folders (`resolveNotesRoot` answers 400/403 refusals as values). `createNotesRootOps` serves list/add/remove over an injected `additionalNotesRoots` preference reader/writer; coc passes its preferences module.
+- Every path rule takes an explicit Node `path` flavour (`NodePath`), and the file system sits behind `RootFs`, so Windows behaviour (drive letters, UNC, backslashes, case-insensitive keys) is replayed on any host. Wrapper functions take an optional `platform` for tests; production uses the host.
+- `rust/core/tests/fixtures/notes_roots/golden.json` pins the TypeScript it replaced: path-only cases in both flavours, in-memory file system scenarios in both flavours (Rust only), and real temp-directory scenarios (`tests/notes_roots.rs` and `test/notes-roots-boundary.test.ts`). Regenerate with `generate-golden.cjs`, which runs the pre-port sources from git.
+
 ### Crons and schedules
 
 - `store::cron` and `store::schedule_run` own the `crons`, `wakeups` and `schedule_runs` rows; `schedules` owns the cron tick and lifecycle rules, repo schedule files (`on:` blocks, defaults, ids) and the machine-local `repo-schedule-overrides.json`. coc keeps the timers, the queue enqueue, events and the js-yaml parse: repo schedule documents cross as JSON text so key order survives. `src/schedules.ts` parses dates with `Date` rules before they cross. `rust/core/tests/fixtures/schedules/golden.json` pins the TypeScript it replaced.

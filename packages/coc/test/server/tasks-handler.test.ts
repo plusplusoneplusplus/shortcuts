@@ -13,7 +13,7 @@ import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
-import { resolveTaskRoot } from '../../src/server/tasks/task-root-resolver';
+import { resolveTaskRoot } from '@plusplusoneplusplus/coc-native';
 import { isTasksUrl, tasksRequest } from '../helpers/tasks-rpc-request';
 import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 import { filePreviewRequest, isFilePreviewUrl } from '../helpers/file-preview-rpc-request';

@@ -572,6 +572,40 @@ export {
     toNotesFsError,
 } from './notes-fs';
 
+export {
+    canonicalizeExistingNotesDirectory,
+    createNotesRootOps,
+    DEFAULT_ROOT_ID,
+    discoverTaskDerivedNotesRoots,
+    encodeRootPath,
+    isRootResolveError,
+    loadNativeNotesRoots,
+    MAX_ADDITIONAL_NOTES_ROOTS,
+    NotesRootError,
+    resolveAllTaskRoots,
+    resolveExistingTaskRoots,
+    resolveNotesRoot,
+    resolveTaskRoot,
+    TASK_DERIVED_ROOT_ID_PREFIX,
+    taskRootPathComparisonKey,
+    validateNotesRootPath,
+} from './notes-roots';
+export type {
+    ExistingTaskRoot,
+    ExistingTaskRootSource,
+    NativeNotesRootsAddon,
+    NotesRootEntry,
+    NotesRootErrorKind,
+    NotesRootOps,
+    NotesRootPreferences,
+    NotesRootResolveError,
+    NotesRootWorkspaceSource,
+    ResolvedNotesRoot,
+    TaskDerivedNotesRoot,
+    TaskRootInfo,
+    TaskRootOptions,
+} from './notes-roots';
+
 export { loadNativeNotesGit, nativeNotesGitStatus, NotesGitError, notesGitRepo } from './notes-git';
 export type {
     NativeNotesGitAddon,

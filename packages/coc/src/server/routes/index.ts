@@ -82,7 +82,8 @@ import { createPullRequestActions, warmPullRequestWorkspaceCache, type PullReque
 import { RepoTreeService } from '../repos/tree-service';
 import { createChatTerminalLauncher, type LaunchChatTerminal } from '../processes/process-resume-handler';
 import { createNoteCommentKind, registerNotesImageRoutes } from '../notes/notes-handler';
-import { createNotesRootOps, type NotesRootOps } from '../notes/notes-roots-ops';
+import { createNotesRootOps, type NotesRootOps } from '@plusplusoneplusplus/coc-native';
+import { readRepoPreferences, writeRepoPreferences } from '../preferences-handler';
 import { createFilePreviewOps, type FilePreviewOps } from '../tasks/file-preview-ops';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
 import { createScheduleExtras, type ScheduleExtras } from '../schedule/schedule-extras';
@@ -1676,7 +1677,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatAutomations,
             comments: commentOps,
             notesMirror,
-            notesRoots: createNotesRootOps(store, dataDir),
+            notesRoots: createNotesRootOps(store, dataDir, { readRepoPreferences, writeRepoPreferences }),
             projectActivity: createProjectActivityOps({
                 store,
                 dataDir,

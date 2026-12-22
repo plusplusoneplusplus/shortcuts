@@ -60,6 +60,7 @@ mod mcp_oauth;
 mod notes_fs;
 mod notes_git;
 mod notes_index;
+mod notes_roots;
 mod notes_sync;
 mod peer_channel;
 mod process_store;

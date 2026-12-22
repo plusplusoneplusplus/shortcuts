@@ -1792,6 +1792,9 @@ export interface AcpTurnOutput {
   noLoadSession?: boolean
 }
 
+/** Check a root path to add to the configured roots. */
+export declare function addNotesRoot(rootPath: string, existing: Array<string>): NativeNotesRootChange
+
 /** `resourceAreaUrl`'s answer. */
 export interface AdoResourceAreaResult {
   ok: boolean
@@ -2154,6 +2157,9 @@ export declare function calculateSimilarity(a: string, b: string): number
 export declare function cancelCronEntry(cron: NativeCronEntry): NativeCronChange
 
 export declare function canonicalDevTunnelPublicUrl(url: string): string | null
+
+/** The canonical path of an existing directory, or `null`. */
+export declare function canonicalizeExistingNotesDirectory(directoryPath: string): string | null
 
 export interface CanonicalOriginIdentity {
   originId: string
@@ -3250,6 +3256,9 @@ export declare function diffDictationFixes(dictated: string, sent: string): Arra
  */
 export declare function diffRepoEventItems(kind: string, repo: string, previousJson: string, pageJson: string, newSince: string, nowMs: number): string
 
+/** The existing task folders of a workspace with their opaque ids. */
+export declare function discoverTaskDerivedNotesRoots(dataDir: string, workspaceId: string, workspaceRoot?: string | undefined | null, win32?: boolean | undefined | null): Array<NativeTaskDerivedNotesRoot>
+
 /**
  * The critic's answer applied to the normalized candidates, as an
  * envelope of `{ accepted, rejected }`.
@@ -3301,6 +3310,9 @@ export interface EffectiveSkillsFolder {
   /** Skill folders of plugins that lost a name to a higher layer. */
   shadowedPluginSkills: Array<string>
 }
+
+/** A filesystem-safe directory name for a root path. */
+export declare function encodeRootPath(rootPath: string): string
 
 /**
  * Add `folder` to `trusted_folders` unless it is listed. Throws when the
@@ -4610,6 +4622,12 @@ export interface LineColumn {
 }
 
 /**
+ * The workspace's notes root list: default, task-derived, then the
+ * configured roots that are not a task root.
+ */
+export declare function listNotesRoots(dataDir: string, workspaceId: string, workspaceRoot: string, additionalRoots: Array<string>, win32?: boolean | undefined | null): Array<NativeNotesRootEntry>
+
+/**
  * For each tool name, whether it stays enabled under `disabled` (the default
  * list when absent).
  */
@@ -4781,6 +4799,9 @@ export declare function matchDangerousCommand(command: string): DangerousCommand
 
 /** True when the workspace-relative path matches the glob pattern. */
 export declare function matchesLanguageServerPattern(pattern: string, filePath: string): boolean
+
+/** Maximum number of additional notes roots per workspace. */
+export declare function maxAdditionalNotesRoots(): number
 
 /** One file's servers (`MCPConfigLoadResult`, servers as JSON text). */
 export interface McpConfigFileLoad {
@@ -5204,6 +5225,13 @@ export interface NativeDeadPeerEvent {
   reason: string
 }
 
+export interface NativeExistingTaskRoot {
+  absolutePath: string
+  label: string
+  /** `primary`, `legacy` or `configured`. */
+  source: string
+}
+
 /**
  * What the server knows when a follow-up message arrives for a chat; see
  * `FollowUpFacts` in coc-api-core for each field.
@@ -5258,6 +5286,11 @@ export interface NativeHelpSegment {
   escapeFallback: boolean
 }
 
+export interface NativeLabeledTaskRoot {
+  absolutePath: string
+  label: string
+}
+
 export interface NativeLoadedTerminalSession {
   meta: NativeTerminalMeta
   /** Raw scrollback bytes; empty when the `.log` is missing. */
@@ -5299,6 +5332,23 @@ export interface NativeMessagingCommandSpec {
 export interface NativeMessagingModeSpec {
   mode: string
   summary: string
+}
+
+/**
+ * The normalized root path to write (`rootPath`), or a refusal
+ * (`errorKind`: `not-found` | `invalid` | `exists`, and `errorMessage`).
+ */
+export interface NativeNotesRootChange {
+  rootPath?: string
+  errorKind?: string
+  errorMessage?: string
+}
+
+export interface NativeNotesRootEntry {
+  rootId: string
+  label: string
+  isDefault: boolean
+  isProtected?: boolean
 }
 
 export interface NativePageWindow {
@@ -5536,6 +5586,16 @@ export interface NativeResetStart {
   reasoningEffort?: string
 }
 
+/** A resolved root (`rootId` set) or a refusal (`error` and `statusCode` set). */
+export interface NativeResolvedNotesRoot {
+  absolutePath?: string
+  isDefault?: boolean
+  isTaskDerived?: boolean
+  rootId?: string
+  error?: string
+  statusCode?: number
+}
+
 export interface NativeRunResult {
   changes: number
   lastInsertRowid: number
@@ -5766,6 +5826,12 @@ export interface NativeStorageCounts {
   workspaces: number
 }
 
+export interface NativeTaskDerivedNotesRoot {
+  rootId: string
+  absolutePath: string
+  label: string
+}
+
 export interface NativeTaskGroupChildLink {
   role: string
   taskId?: string
@@ -5785,6 +5851,19 @@ export interface NativeTaskGroupFilter {
 export interface NativeTaskGroupMembership {
   processId: string
   groupId: string
+}
+
+export interface NativeTaskRootInfo {
+  absolutePath: string
+  repoId: string
+  relativeFolderPath: string
+}
+
+/** `{ dataDir, rootPath, workspaceId }`. */
+export interface NativeTaskRootOptions {
+  dataDir: string
+  rootPath: string
+  workspaceId: string
 }
 
 /** A session's `.json` record. */
@@ -7058,6 +7137,9 @@ export declare function releasePrepareSlot(slots: NativePrepareSlots, max: numbe
 
 export declare function relocateAnchorPosition(content: string, anchor: BaseAnchorData, options?: AnchorMatchConfig | undefined | null): AnchorRelocationResult
 
+/** Check a root path to remove from the configured roots. */
+export declare function removeNotesRoot(dataDir: string, workspaceId: string, workspaceRoot: string, rootPath: string, existing: Array<string>, win32?: boolean | undefined | null): NativeNotesRootChange
+
 /** Drop a schedule's override. */
 export declare function removeRepoScheduleOverride(path: string, scheduleId: string): void
 
@@ -7208,6 +7290,12 @@ export interface ResidualTask {
   description?: string
 }
 
+/**
+ * The managed task root plus every configured path, with
+ * `parent/basename` labels.
+ */
+export declare function resolveAllTaskRoots(options: NativeTaskRootOptions, additionalPaths: Array<string>, win32?: boolean | undefined | null): Array<NativeLabeledTaskRoot>
+
 export interface ResolveAutoProviderOptions {
   providerAvailability: Partial<Record<'copilot' | 'codex' | 'claude' | 'freehand', AutoProviderAvailability>>
   quotaData?: AgentProvidersQuotaResponse | null
@@ -7226,6 +7314,9 @@ export declare function resolveCanonicalOriginId(input: CanonicalOriginInput): s
  */
 export declare function resolveDevTunnelDurationMs(setting: string, raw?: string | undefined | null): number
 
+/** The task roots that exist as directories, canonical and deduplicated. */
+export declare function resolveExistingTaskRoots(options: NativeTaskRootOptions, additionalPaths: Array<string>, win32?: boolean | undefined | null): Array<NativeExistingTaskRoot>
+
 /** LSP language id from the extension map, else the first language id. */
 export declare function resolveLanguageServerLanguageId(languageIds: Array<string>, extensionLanguageIds: Record<string, string> | undefined | null, relativePath: string): string | null
 
@@ -7234,6 +7325,9 @@ export declare function resolveLanguageServerLanguageId(languageIds: Array<strin
  * marker on disk, or the workspace root.
  */
 export declare function resolveLanguageServerRoot(rootMarkers: Array<string>, workspaceRoot: string, relativePath: string, cwd: string): string
+
+/** Resolve a Notes `root` request parameter for a workspace. */
+export declare function resolveNotesRoot(dataDir: string, workspaceId: string, workspaceRoot?: string | undefined | null, rootParam?: string | undefined | null, additionalRoots?: Array<string> | undefined | null, win32?: boolean | undefined | null): NativeResolvedNotesRoot
 
 /** `resolvePathForHostFilesystem`. */
 export declare function resolvePathForHostFilesystem(basePath: string, segments?: Array<string> | undefined | null): string
@@ -7258,6 +7352,9 @@ export declare function resolveRepoIdentity(input?: RepoIdentityInput | undefine
  * the result.
  */
 export declare function resolveSafeNotesPath(root: string, path: string, options?: NotesSafePathOptions | undefined | null): Promise<NotesSafePathResult>
+
+/** `<dataDir>/repos/<workspaceId>/tasks`, without file I/O. */
+export declare function resolveTaskRoot(options: NativeTaskRootOptions, win32?: boolean | undefined | null): NativeTaskRootInfo
 
 /** `resolveWorkspaceExecutionContext`. */
 export declare function resolveWorkspaceExecutionContext(workingDirectory?: string | undefined | null): WindowsExecutionContext | WslExecutionContext
@@ -8002,6 +8099,9 @@ export declare function syntheticRemoteUrlForDetectedPr(pr: DetectedPullRequest)
  */
 export declare function takePrepareSlot(slots: NativePrepareSlots, max: number, wait: boolean): NativePrepareSlotStep
 
+/** `path.normalize(p)`, lowercased when `lowercase` (the win32 platform). */
+export declare function taskRootPathComparisonKey(canonicalPath: string, lowercase: boolean, win32?: boolean | undefined | null): string
+
 export interface TaskTypeDef {
   kind: string
   label: string
@@ -8317,6 +8417,9 @@ export declare function validateLanguageServerDefinitionsJson(rawJson: string): 
  * `{searchPaths, errors}` JSON.
  */
 export declare function validateLanguageServerSearchPaths(rawJson: string, win32: boolean): string
+
+/** Why a candidate root path cannot be added, or `null`. */
+export declare function validateNotesRootPath(rootPath: string): string | null
 
 /**
  * `invalid` or `size-limit` for an outbound attachment that must not be

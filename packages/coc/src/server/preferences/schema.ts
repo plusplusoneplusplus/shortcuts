@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { LanguageSetting } from '@plusplusoneplusplus/coc-shared/i18n';
 import { DEFAULT_APPROVAL_REQUIRED_LLM_TOOLS, filterApprovalRequiredLlmToolNames, filterRemovedLlmToolNames } from '../llm-tools/llm-tool-registry';
-import { MAX_ADDITIONAL_NOTES_ROOTS } from '../notes/notes-root-resolver';
+import { MAX_ADDITIONAL_NOTES_ROOTS } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Types

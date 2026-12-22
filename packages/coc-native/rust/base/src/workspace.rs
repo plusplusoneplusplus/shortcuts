@@ -712,8 +712,10 @@ pub fn win32_normalize(p: &str) -> String {
         }
     }
     let mut body = out.join("\\");
-    if body.is_empty() && root.is_empty() {
-        return ".".to_owned();
+    // Node: an empty relative tail is `.` (so `C:` is `C:.`), and a trailing
+    // separator survives on any non-empty tail (so `a\..\` is `.\`).
+    if body.is_empty() && !absolute {
+        body.push('.');
     }
     if trailing_sep && !body.is_empty() {
         body.push('\\');
@@ -777,6 +779,11 @@ pub fn win32_resolve_in(cwd: &str, base: &str, segments: &[&str]) -> String {
     let joined = if absolute { format!("{device}\\{tail}") } else { format!("{device}{tail}") };
     let normalized = win32_normalize(&joined);
     let (root, rest) = win32_split_root(&normalized);
+    if !absolute && rest.trim_end_matches('\\') == "." {
+        // Node answers an empty relative tail as the bare device (`C:`, not
+        // `C:.`), or `.` without one.
+        return if device.is_empty() { ".".to_owned() } else { device };
+    }
     if rest.is_empty() {
         return normalized;
     }
