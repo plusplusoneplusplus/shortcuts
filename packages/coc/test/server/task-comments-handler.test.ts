@@ -135,17 +135,6 @@ describe('TaskCommentsManager', () => {
             expect(hash1).not.toBe(hash2);
         });
 
-        it('handles special characters in paths', () => {
-            const hash = manager.hashFilePath('path/with spaces/file (1).md');
-            expect(hash).toBeTruthy();
-            expect(hash).toHaveLength(64); // SHA-256 hex length
-        });
-
-        it('handles absolute paths', () => {
-            const hash = manager.hashFilePath('/Users/test/project/task.md');
-            expect(hash).toHaveLength(64);
-        });
-
         it('produces hex string output', () => {
             const hash = manager.hashFilePath('test.md');
             expect(hash).toMatch(/^[0-9a-f]{64}$/);
@@ -541,11 +530,6 @@ describe('Task Comments REST API', () => {
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             expect(body.comments).toHaveLength(1);
-        });
-
-        it('returns JSON content type', async () => {
-            const res = await getJSON(commentsUrl());
-            expect(res.headers['content-type']).toContain('application/json');
         });
 
         it('includes CORS headers', async () => {

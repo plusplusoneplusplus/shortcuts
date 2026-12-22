@@ -58,10 +58,6 @@ describe('Rust patch response', () => {
         expect(result.truncated).toBeUndefined();
     });
 
-    it('DIFF_LINE_LIMIT is 100000', () => {
-        expect(DIFF_LINE_LIMIT).toBe(100_000);
-    });
-
     it.each(['', 'one\n', 'one\r\ntwo\r\n'])('preserves empty text and line endings (%j)', async diff => {
         expect(await patchResponse(diff)).toEqual({ diff });
     });

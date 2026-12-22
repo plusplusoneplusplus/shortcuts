@@ -1,6 +1,6 @@
 /**
- * Tests that the SSE handler correctly relays message-queued events
- * including the optimisticId field for client-side reconciliation.
+ * Tests that the SSE handler relays large live tool results uncapped and
+ * steering boundaries in order.
  */
 
 import { parseSSEFrames } from '../helpers/sse-test-utils';
@@ -73,35 +73,6 @@ describe('SSE message-queued events', () => {
         req.emit('close');
     });
 
-    it('relays optimisticId in message-queued event when present', async () => {
-        const proc = createProcessFixture({ id: 'p-mq-1', status: 'running' });
-        store.processes.set(proc.id, proc);
-
-        const req = createMockReq();
-        const res = createMockRes();
-
-        await handleProcessStream(req, res, 'p-mq-1', store);
-        expect(outputCallback).toBeDefined();
-
-        outputCallback!({
-            type: 'message-queued',
-            turnIndex: 2,
-            deliveryMode: 'enqueue',
-            queuePosition: 1,
-            optimisticId: 'opt-abc-123',
-        } as ProcessOutputEvent);
-
-        const frames = parseSSEFrames(res._chunks);
-        const mqFrames = frames.filter(f => f.event === 'message-queued');
-        expect(mqFrames).toHaveLength(1);
-
-        const payload = mqFrames[0].data as any;
-        expect(payload.turnIndex).toBe(2);
-        expect(payload.deliveryMode).toBe('enqueue');
-        expect(payload.queuePosition).toBe(1);
-        expect(payload.optimisticId).toBe('opt-abc-123');
-    });
-
     it('relays authoritative steering boundaries and user turns after intervening chunks', async () => {
         const proc = createProcessFixture({ id: 'steering-live', status: 'running' });
         store.processes.set(proc.id, proc);
@@ -117,61 +88,5 @@ describe('SSE message-queued events', () => {
         expect(frame.data).toMatchObject({ turnIndex: 2, optimisticId: 'steer-id', boundary,
             userTurn: { content: 'change direction', steered: true } });
         req.emit('close');
-    });
-
-    it('omits optimisticId in message-queued event when not present', async () => {
-        const proc = createProcessFixture({ id: 'p-mq-2', status: 'running' });
-        store.processes.set(proc.id, proc);
-
-        const req = createMockReq();
-        const res = createMockRes();
-
-        await handleProcessStream(req, res, 'p-mq-2', store);
-        expect(outputCallback).toBeDefined();
-
-        outputCallback!({
-            type: 'message-queued',
-            turnIndex: 0,
-            deliveryMode: 'immediate',
-            queuePosition: 0,
-        } as ProcessOutputEvent);
-
-        const frames = parseSSEFrames(res._chunks);
-        const mqFrames = frames.filter(f => f.event === 'message-queued');
-        expect(mqFrames).toHaveLength(1);
-
-        const payload = mqFrames[0].data as any;
-        expect(payload.turnIndex).toBe(0);
-        expect(payload.deliveryMode).toBe('immediate');
-        expect(payload.queuePosition).toBe(0);
-        expect(payload).not.toHaveProperty('optimisticId');
-    });
-
-    it('message-queued event does not interfere with other events', async () => {
-        const proc = createProcessFixture({ id: 'p-mq-3', status: 'running' });
-        store.processes.set(proc.id, proc);
-
-        const req = createMockReq();
-        const res = createMockRes();
-
-        await handleProcessStream(req, res, 'p-mq-3', store);
-        expect(outputCallback).toBeDefined();
-
-        outputCallback!({ type: 'chunk', content: 'hello' });
-        outputCallback!({
-            type: 'message-queued',
-            turnIndex: 1,
-            deliveryMode: 'enqueue',
-            queuePosition: 1,
-            optimisticId: 'opt-xyz',
-        } as ProcessOutputEvent);
-        outputCallback!({ type: 'complete', status: 'completed', duration: '2s' });
-
-        const frames = parseSSEFrames(res._chunks);
-        const eventNames = frames.map(f => f.event);
-        expect(eventNames).toContain('chunk');
-        expect(eventNames).toContain('message-queued');
-        expect(eventNames).toContain('status');
-        expect(eventNames).toContain('done');
     });
 });

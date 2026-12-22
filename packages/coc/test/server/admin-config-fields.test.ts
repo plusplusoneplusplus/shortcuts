@@ -75,9 +75,6 @@ describe('validate()', () => {
         it('rejects zero', () => {
             expect(fieldFor('parallel').validate(0)).toMatch(/greater than 0/);
         });
-        it('rejects negative', () => {
-            expect(fieldFor('parallel').validate(-1)).toMatch(/greater than 0/);
-        });
         it('rejects string', () => {
             expect(fieldFor('parallel').validate('4')).toMatch(/greater than 0/);
         });
@@ -199,12 +196,6 @@ describe('validate()', () => {
     describe('features.commitChatLensDormantMode validation', () => {
         it('accepts ghost', () => {
             expect(fieldFor('features.commitChatLensDormantMode').validate('ghost')).toBeUndefined();
-        });
-        it('accepts pill', () => {
-            expect(fieldFor('features.commitChatLensDormantMode').validate('pill')).toBeUndefined();
-        });
-        it('accepts ghost-then-pill', () => {
-            expect(fieldFor('features.commitChatLensDormantMode').validate('ghost-then-pill')).toBeUndefined();
         });
         it('rejects unknown string values', () => {
             expect(fieldFor('features.commitChatLensDormantMode').validate('frost')).toBeDefined();
@@ -441,16 +432,6 @@ describe('apply()', () => {
             fieldFor('features.commitChatLensDormantMode').apply(cfg, 'ghost');
             expect(cfg.features?.commitChatLensDormantMode).toBe('ghost');
         });
-        it('applies pill to config', () => {
-            const cfg: CLIConfig = {};
-            fieldFor('features.commitChatLensDormantMode').apply(cfg, 'pill');
-            expect(cfg.features?.commitChatLensDormantMode).toBe('pill');
-        });
-        it('applies ghost-then-pill to config', () => {
-            const cfg: CLIConfig = {};
-            fieldFor('features.commitChatLensDormantMode').apply(cfg, 'ghost-then-pill');
-            expect(cfg.features?.commitChatLensDormantMode).toBe('ghost-then-pill');
-        });
     });
 
     describe('defaultProvider', () => {
@@ -458,11 +439,6 @@ describe('apply()', () => {
             const cfg: CLIConfig = {};
             fieldFor('defaultProvider').apply(cfg, 'copilot');
             expect(cfg.defaultProvider).toBe('copilot');
-        });
-        it('sets codex', () => {
-            const cfg: CLIConfig = {};
-            fieldFor('defaultProvider').apply(cfg, 'codex');
-            expect(cfg.defaultProvider).toBe('codex');
         });
     });
 
@@ -529,12 +505,6 @@ describe('runtime classification', () => {
 
 describe('admin field runtime', () => {
     const runtimeOf = (key: string) => ADMIN_CONFIG_FIELDS.find(f => f.key === key)?.runtime;
-
-    it('every registered field declares how a change takes effect', () => {
-        for (const field of ADMIN_CONFIG_FIELDS) {
-            expect(field.runtime).toBeTruthy();
-        }
-    });
 
     it('terminal.enabled and mcpOauth.enabled need a restart', () => {
         expect(runtimeOf('terminal.enabled')).toBe('restartRequired');

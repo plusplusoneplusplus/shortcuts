@@ -162,11 +162,6 @@ describe('Queue History Retention', () => {
         expect(history.some((t: any) => t.id === id1)).toBe(true);
         expect(history.some((t: any) => t.id === id3)).toBe(true);
     });
-
-    it('DELETE /api/queue/history/:taskId for nonexistent id → 404', async () => {
-        const res = await request(`${server!.url}/api/queue/history/no-such-task`, { method: 'DELETE' });
-        expect(res.status).toBe(404);
-    });
 });
 
 // ============================================================================

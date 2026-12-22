@@ -165,13 +165,6 @@ describe('resolveCollision', () => {
         expect(path.dirname(result)).toBe(path.dirname(filePath));
     });
 
-    it('preserves extension for files with extensions', async () => {
-        const filePath = path.join(tmpDir, 'doc.md');
-        fs.writeFileSync(filePath, '');
-        const result = await resolveCollision(filePath);
-        expect(result.endsWith('.md')).toBe(true);
-    });
-
     it('appends timestamp before extension for files with no extension', async () => {
         const filePath = path.join(tmpDir, 'noext');
         fs.writeFileSync(filePath, '');

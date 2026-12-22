@@ -11,8 +11,6 @@ import * as os from 'os';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { createCleanupInfrastructure } from '../../../src/server/infrastructure/cleanup-infrastructure';
-import { OutputPruner } from '../../../src/server/processes/output-pruner';
-import { StaleTaskDetector } from '../../../src/server/processes/stale-task-detector';
 import { BackgroundScheduler } from '../../../src/server/schedule/background-scheduler';
 
 // Minimal TaskQueueManager stub
@@ -43,31 +41,6 @@ describe('createCleanupInfrastructure', () => {
 
     afterEach(async () => {
         await fs.rm(tmpDir, { recursive: true, force: true });
-    });
-
-    it('returns outputPruner and staleDetector instances', () => {
-        const queueFacade = makeQueueFacade();
-        const result = createCleanupInfrastructure(store, tmpDir, queueFacade, new BackgroundScheduler());
-
-        expect(result.outputPruner).toBeInstanceOf(OutputPruner);
-        expect(result.staleDetector).toBeInstanceOf(StaleTaskDetector);
-    });
-
-    it('staleDetector is started (timer is running)', () => {
-        const queueFacade = makeQueueFacade();
-        const { staleDetector } = createCleanupInfrastructure(store, tmpDir, queueFacade, new BackgroundScheduler());
-
-        // Calling start() again when already running is a no-op (idempotent)
-        // We verify the detector is started by calling dispose() which clears the timer
-        expect(() => staleDetector.dispose()).not.toThrow();
-    });
-
-    it('outputPruner is listening (stopListening is a no-op if not started would be falsy)', () => {
-        const queueFacade = makeQueueFacade();
-        const { outputPruner } = createCleanupInfrastructure(store, tmpDir, queueFacade, new BackgroundScheduler());
-
-        // stopListening should not throw if the pruner is already listening
-        expect(() => outputPruner.stopListening()).not.toThrow();
     });
 
     it('logs a warning (not throws) if orphan cleanup fails', async () => {

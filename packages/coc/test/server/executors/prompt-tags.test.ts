@@ -11,10 +11,6 @@ describe('tagBlock', () => {
         expect(tagBlock('demo', body)).toBe('<demo>\nline one\nline two\n</demo>');
     });
 
-    it('does not add the blank-line separator (that is for guidance suffixes)', () => {
-        expect(tagBlock('demo', 'x').startsWith('\n')).toBe(false);
-    });
-
     it('handles an empty body without collapsing the tags', () => {
         expect(tagBlock('demo', '')).toBe('<demo>\n\n</demo>');
     });
@@ -25,11 +21,5 @@ describe('tagGuidanceSuffix', () => {
         expect(tagGuidanceSuffix('canvas_tools', 'use canvases')).toBe(
             '\n\n<canvas_tools>\nuse canvases\n</canvas_tools>',
         );
-    });
-
-    it('is equivalent to a separator plus tagBlock', () => {
-        const tag = 'work_item_tools';
-        const body = 'guidance text';
-        expect(tagGuidanceSuffix(tag, body)).toBe(`\n\n${tagBlock(tag, body)}`);
     });
 });

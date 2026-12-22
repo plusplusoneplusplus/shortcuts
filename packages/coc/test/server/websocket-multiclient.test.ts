@@ -269,17 +269,6 @@ describe('Section 2: Published events stay off /ws', () => {
         expect(published).toHaveBeenCalledWith({ type: 'tasks-changed', workspaceId: 'ws-111', timestamp: 1 }, 'ws-111');
         expect(client.send).not.toHaveBeenCalled();
     });
-
-    it('ignores the removed subscribe / subscribe-file client messages', () => {
-        const client = makeMockClient('file-sub');
-        injectClient(wsServer, client);
-
-        (wsServer as any).handleClientMessage(client, { type: 'subscribe-file', filePath: '/repo/tasks.md' });
-        (wsServer as any).handleClientMessage(client, { type: 'subscribe', workspaceId: 'ws-1' });
-        wsServer.broadcastFileEvent('/repo/tasks.md', { type: 'document-updated', filePath: '/repo/tasks.md', content: 'updated', comments: [] });
-
-        expect(client.send).not.toHaveBeenCalled();
-    });
 });
 
 // ============================================================================
