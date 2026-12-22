@@ -20,7 +20,6 @@ vi.mock('../../../src/react/api/chatUpdates', async importOriginal => ({
     setChatsFolder,
 }));
 import { render, screen, act, fireEvent, cleanup } from '@testing-library/react';
-import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 
 const FOLDERS = [
     {
@@ -237,7 +236,6 @@ describe('ChatListPane — folder create / rename / recolor / delete (AC-05)', (
         localStorage.clear();
         mockProcesses = [];
         listChatFolders.mockResolvedValue({ folders: FOLDERS });
-        applyRuntimeConfigPatch({ chatFoldersEnabled: true });
     });
 
     // ── Create ──────────────────────────────────────────────────────────────

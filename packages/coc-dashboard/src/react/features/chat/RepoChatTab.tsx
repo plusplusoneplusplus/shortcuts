@@ -30,7 +30,6 @@ import { RailPinnedJobs } from './RailPinnedJobs';
 import { RailJobOpenerContext, type RailJobOpener } from '../repo-detail/RailJobStatuses';
 import { ScheduleMainPane, parseScheduleMainPaneRoute, isSchedulesRoute } from '../schedules/ScheduleMainPane';
 import type { ScheduleMainPaneRoute } from '../schedules/ScheduleMainPane';
-import { useSchedulesInScheduledSlideEnabled } from '../../hooks/feature-flags/useSchedulesInScheduledSlideEnabled';
 import { RalphWorkflowPaneContainer } from './RalphWorkflowPaneContainer';
 import { getRalphSessionId, pickRalphSessionMainChat } from './ralph-session-grouping';
 import { RALPH_SELECT_ITERATION_EVENT, type RalphSelectIterationDetail } from './ralphIterationSelect';
@@ -937,26 +936,19 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
     const [selectedRalphSessionId, setSelectedRalphSessionId] = useState<string | null>(null);
     const [selectedRalphFileName, setSelectedRalphFileName] = useState<string | null>(null);
 
-    // Schedules-in-Scheduled-slide (flag `schedulesInScheduledSlide`, default off): when a
+    // When a
     // `#repos/{ws}/schedules/{id|new}` route is active, the main pane hosts the schedule editor / detail instead of a
-    // chat. Parsed straight from the hash so it is deep-linkable and survives reload; no-op (null) when the flag is
-    // off, so the flag-off path is unchanged.
-    const schedulesInSlideEnabled = useSchedulesInScheduledSlideEnabled();
+    // chat. Parsed straight from the hash so it is deep-linkable and survives reload.
     const [scheduleRoute, setScheduleRoute] = useState<ScheduleMainPaneRoute | null>(
-        () => schedulesInSlideEnabled ? parseScheduleMainPaneRoute(location.hash, workspaceId) : null,
+        () => parseScheduleMainPaneRoute(location.hash, workspaceId),
     );
     // Whether the active hash is *any* `#repos/{ws}/schedules...` route (bare landing hash included, unlike
     // `scheduleRoute`). Drives forcing the chat-list "Scheduled" slide active so a deep-linked / redirected schedule
     // surface lands on the right sidebar segment (AC-03 deep-link / AC-04).
     const [scheduleScopeActive, setScheduleScopeActive] = useState<boolean>(
-        () => schedulesInSlideEnabled ? isSchedulesRoute(location.hash, workspaceId) : false,
+        () => isSchedulesRoute(location.hash, workspaceId),
     );
     useEffect(() => {
-        if (!schedulesInSlideEnabled) {
-            setScheduleRoute(prev => (prev === null ? prev : null));
-            setScheduleScopeActive(prev => (prev ? false : prev));
-            return;
-        }
         const apply = () => {
             const next = parseScheduleMainPaneRoute(location.hash, workspaceId);
             setScheduleRoute(prev => {
@@ -973,7 +965,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         apply();
         window.addEventListener('hashchange', apply);
         return () => window.removeEventListener('hashchange', apply);
-    }, [schedulesInSlideEnabled, workspaceId]);
+    }, [workspaceId]);
 
     // On mobile the list/detail share one column (`mobileShowDetail`). An active schedule route (create / detail)
     // takes over the detail pane, so opening a schedule must flip to detail and closing it (route → null) must drop
@@ -1219,8 +1211,8 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
 
     // The detail pane content (schedule host / last-clicked chat / Ralph). Shared by the desktop two-pane layout and
     // the split-workspace portal below, so the routing lives in one place. The schedule host takes precedence when a
-    // `/schedules/{id|new}` route is active + flag on; otherwise the existing chat routing applies.
-    const detailPaneContent = (schedulesInSlideEnabled && scheduleRoute) ? (
+    // `/schedules/{id|new}` route is active; otherwise the existing chat routing applies.
+    const detailPaneContent = scheduleRoute ? (
         <ScheduleMainPane workspaceId={workspaceId} route={scheduleRoute} />
     ) : selectedRalphSessionId && !ralphInPanel ? (
         <RalphWorkflowPaneContainer
@@ -1331,7 +1323,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                             data-pane="detail"
                             onPointerDown={handleDetailPointerDown}
                         >
-                            {(schedulesInSlideEnabled && scheduleRoute) ? (
+                            {scheduleRoute ? (
                                 <ScheduleMainPane workspaceId={workspaceId} route={scheduleRoute} />
                             ) : selectedRalphSessionId ? (
                                 <RalphWorkflowPaneContainer

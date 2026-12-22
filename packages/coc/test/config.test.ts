@@ -87,7 +87,6 @@ describe('Config', () => {
             });
             expect(DEFAULT_CONFIG.features.commitChatLens).toBe(true);
             expect(DEFAULT_CONFIG.features.autoAgentProviderRouting).toBe(false);
-            expect(DEFAULT_CONFIG.features.scopeSwitcher).toBe(true);
             expect(DEFAULT_CONFIG.defaultProvider).toBe('copilot');
             expect(DEFAULT_CONFIG.agentProviderRouting.auto.rules.map(rule => rule.provider)).toEqual(['claude', 'codex', 'copilot']);
             expect(DEFAULT_CONFIG.agentProviderRouting.auto.rules.map(rule => rule.minimumRemainingPercent)).toEqual([33, 33, 10]);
@@ -172,18 +171,18 @@ timeout: 300
             const configPath = path.join(tmpDir, 'legacy-feature-flag.yaml');
             fs.writeFileSync(configPath, [
                 'features:',
-                '  scopeSwitcher: true',
+                '  commitChatLens: true',
                 `  ${legacyKey}: true`,
             ].join('\n') + '\n');
             const result = loadConfigFile(configPath);
             expect(result).toBeDefined();
-            expect(result!.features!.scopeSwitcher).toBe(true);
+            expect(result!.features!.commitChatLens).toBe(true);
             expect((result!.features as Record<string, unknown>)[legacyKey]).toBe(true);
 
             // Fully resolved config keeps the live flag and never tracks the unknown
             // key as a config source.
             const resolved = getResolvedConfigWithSource(configPath);
-            expect(resolved.resolved.features.scopeSwitcher).toBe(true);
+            expect(resolved.resolved.features.commitChatLens).toBe(true);
             expect(Object.keys(resolved.sources)).not.toContain(`features.${legacyKey}`);
         });
 
@@ -231,8 +230,8 @@ timeout: 300
             const configPath = path.join(tmpDir, 'duplicate-feature.yaml');
             fs.writeFileSync(configPath, [
                 'features:',
-                '  diffContentSearch: true',
-                `  diffContentSearch: ${value}`,
+                '  commitChatLens: true',
+                `  commitChatLens: ${value}`,
             ].join('\n'));
 
             expect(() => loadConfigFile(configPath)).toThrow('duplicated mapping key');
@@ -542,8 +541,6 @@ timeout: 300
                 chat: { followUpSuggestions: { enabled: true, count: 3 }, askUser: { enabled: true } },
                 terminal: { enabled: false },
                 myWork: { enabled: false },
-                pullRequests: { enabled: false },
-                servers: { enabled: false },
                 ralph: { enabled: false },
                 store: { backend: 'sqlite' },
             };
@@ -653,16 +650,6 @@ timeout: 300
                 model: 'configured-high-model',
                 reasoningEffort: 'xhigh',
             });
-        });
-
-        it('should preserve servers.enabled default when not overridden', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, { model: 'x' });
-            expect(result.servers.enabled).toBe(true);
-        });
-
-        it('should override servers.enabled from file', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, { servers: { enabled: true } });
-            expect(result.servers.enabled).toBe(true);
         });
 
         it('should override store.backend from file', () => {
@@ -786,24 +773,6 @@ timeout: 300
             expect(result.agentProviderRouting.auto.fallbackProvider).toBe('copilot');
         });
 
-        it('should default memory promotion AI normalization to disabled', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, {});
-            expect(result.memoryPromotion.aiNormalization.enabled).toBe(false);
-            expect(result.memoryPromotion.batchSize).toBe(50);
-            expect(result.memoryPromotion.aiNormalization.timeoutMs).toBe(60000);
-        });
-
-        it('should merge memory promotion AI normalization independently', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, {
-                memoryPromotion: {
-                    aiNormalization: { enabled: true, model: 'gpt-test' },
-                },
-            });
-            expect(result.memoryPromotion.aiNormalization.enabled).toBe(true);
-            expect(result.memoryPromotion.aiNormalization.model).toBe('gpt-test');
-            expect(result.memoryPromotion.aiNormalization.timeoutMs).toBe(60000);
-            expect(result.memoryPromotion.batchSize).toBe(50);
-        });
     });
 
     // ========================================================================
@@ -1027,22 +996,6 @@ timeout: 300
             expect(DEFAULT_CONFIG).not.toHaveProperty('workflows');
         });
 
-        it('should report file source for servers.enabled when set', () => {
-            const configPath = path.join(tmpDir, 'servers.yaml');
-            fs.writeFileSync(configPath, 'servers:\n  enabled: true\n');
-            const result = getResolvedConfigWithSource(configPath);
-            expect(result.resolved.servers.enabled).toBe(true);
-            expect(result.sources['servers.enabled']).toBe('file');
-        });
-
-        it('should report default source for servers.enabled when not set', () => {
-            const configPath = path.join(tmpDir, 'no-servers.yaml');
-            fs.writeFileSync(configPath, 'model: gpt-4\n');
-            const result = getResolvedConfigWithSource(configPath);
-            expect(result.resolved.servers.enabled).toBe(true);
-            expect(result.sources['servers.enabled']).toBe('default');
-        });
-
         it('should return resolved config with defaults applied', () => {
             const configPath = path.join(tmpDir, 'config.yaml');
             fs.writeFileSync(configPath, 'model: claude\n');
@@ -1105,10 +1058,7 @@ timeout: 300
                 '  enabled: true',
                 '  todayView: true',
                 'pullRequests:',
-                '  enabled: true',
                 '  autoRepairProjectThreads: false',
-                'servers:',
-                '  enabled: true',
                 'sandboxes:',
                 '  location: /srv/sandboxes',
                 '  hostEnabled: true',
@@ -1228,10 +1178,8 @@ timeout: 300
                 '  enabled: true',
                 'defaultProvider: codex',
                 'features:',
-                '  autoMemoryPromotion: true',
                 '  botManagedConversations: true',
                 '  chatPad: true',
-                '  diffContentSearch: true',
                 '  gitWorktreeExecution: true',
                 '  teamsAiAnswerRelay: true',
                 '  teamsBridgeObservability: true',
@@ -1259,32 +1207,15 @@ timeout: 300
                 '  autoAgentProviderRouting: true',
                 '  repoGroupExclusiveWriter: true',
                 '  repoGroupAggregatedChats: true',
-                '  scopeSwitcher: true',
-                '  schedulesInScheduledSlide: true',
-                '  chatFolders: true',
                 '  projectsShell: true',
                 '  chatProviderSwitching: true',
                 '  sensitiveInput: true',
-                '  explorerEditorTabs: false',
-                '  explorerDelete: true',
                 '  mcpServer: true',
-                '  fileHistory: true',
-                '  fileBlame: true',
-                '  chatScopedBrowserTabs: true',
-                '  browserFavorites: true',
                 '  browserSearchEngine: bing',
                 '  chatStyleSelector: true',
                 '  defaultChatStyle: direct',
                 '  chatStylePrompts:',
                 '    human: overridden human prompt',
-                'memoryPromotion:',
-                '  batchSize: 25',
-                '  timeoutMs: 80000',
-                '  model: gpt-test',
-                '  aiNormalization:',
-                '    enabled: true',
-                '    timeoutMs: 30000',
-                '    model: gpt-normalize',
                 'effortLevels:',
                 '  enabled: true',
                 'copilot:',
@@ -1299,7 +1230,6 @@ timeout: 300
             const notFromFile = CONFIG_SOURCE_KEYS.filter((key) => result.sources[key] !== 'file');
             expect(notFromFile).toEqual([]);
             expect(result.resolved.serve.devTunnelPhonePortEnabled).toBe(false);
-            expect(result.resolved.features.diffContentSearch).toBe(true);
             expect(result.resolved.features.chatPad).toBe(true);
             expect(result.resolved.canvasExtensions).toEqual({ enabled: true, singletonPerSession: false });
             expect(result.resolved.plugins).toEqual({ enabled: true, unifiedSkills: true });
@@ -1308,11 +1238,7 @@ timeout: 300
             expect(result.resolved.browserControl.framesEnabled).toBe(false);
             expect(result.resolved.browserControl.richPasteEnabled).toBe(false);
             expect(result.resolved.browserControl.backgroundEnabled).toBe(false);
-            expect(result.resolved.features.chatScopedBrowserTabs).toBe(true);
-            expect(result.resolved.features.browserFavorites).toBe(true);
             expect(result.resolved.features.browserSearchEngine).toBe('bing');
-            expect(result.resolved.features.fileHistory).toBe(true);
-            expect(result.resolved.features.fileBlame).toBe(true);
             expect(result.resolved.browserControl.navigationApprovalEnabled).toBe(false);
             expect(result.resolved.browserControl.humanTakeoverEnabled).toBe(true);
             expect(result.resolved.browserControl.demoRecordingEnabled).toBe(true);
@@ -1322,10 +1248,7 @@ timeout: 300
             expect(result.resolved.teamsOutboundCompliance.prompt).toBe('Block secrets in replies.');
         });
 
-        describe.each([
-            'explorerDelete', 'chatScopedBrowserTabs',
-            'fileHistory', 'fileBlame', 'browserFavorites', 'mcpServer',
-        ] as const)('%s', feature => {
+        describe.each(['mcpServer', 'commitChatLens'] as const)('%s', feature => {
             it.each([undefined, false, true])('resolves its value and source (%s)', value => {
                 const configPath = path.join(tmpDir, `${feature}.yaml`);
                 fs.writeFileSync(configPath, value === undefined
@@ -1340,13 +1263,13 @@ timeout: 300
 
         it('ignores a persisted panel address bar flag; coc:// pages are always on', () => {
             const configPath = path.join(tmpDir, 'stale-panel-address-bar.yaml');
-            const yaml = 'features:\n  panelAddressBar: false\n  fileBlame: true\n';
+            const yaml = 'features:\n  panelAddressBar: false\n  chatPad: true\n';
             fs.writeFileSync(configPath, yaml);
 
             const result = getResolvedConfigWithSource(configPath);
             expect(result.resolved.features).not.toHaveProperty('panelAddressBar');
             expect(result.sources).not.toHaveProperty('features.panelAddressBar');
-            expect(result.resolved.features.fileBlame).toBe(true);
+            expect(result.resolved.features.chatPad).toBe(true);
             expect(fs.readFileSync(configPath, 'utf-8')).toBe(yaml);
         });
 
@@ -1450,10 +1373,7 @@ timeout: 300
                 '  enabled: true',
                 '  todayView: true',
                 'pullRequests:',
-                '  enabled: true',
                 '  autoRepairProjectThreads: false',
-                'servers:',
-                '  enabled: true',
                 'ralph:',
                 '  enabled: true',
                 'sentinel:',
@@ -1465,20 +1385,11 @@ timeout: 300
                 'cron:',
                 '  enabled: true',
                 'features:',
-                '  autoMemoryPromotion: true',
                 '  gitWorktreeExecution: true',
                 '  teamsAiAnswerRelay: true',
                 '  teamsBridgeObservability: false',
                 '  teamsMessageReaction: true',
                 '  teamsMessages: false',
-                'memoryPromotion:',
-                '  batchSize: 10',
-                '  timeoutMs: 70000',
-                '  model: gpt-memory',
-                '  aiNormalization:',
-                '    enabled: true',
-                '    timeoutMs: 45000',
-                '    model: gpt-normalizer',
                 'store:',
                 '  backend: file',
                 'monitoring:',
@@ -1616,24 +1527,15 @@ timeout: 300
                   },
                   "features": {
                     "autoAgentProviderRouting": false,
-                    "autoMemoryPromotion": true,
                     "botManagedConversations": false,
-                    "browserFavorites": false,
                     "browserSearchEngine": "off",
-                    "chatFolders": false,
                     "chatPad": false,
                     "chatProviderSwitching": false,
-                    "chatScopedBrowserTabs": false,
                     "chatStylePrompts": {},
                     "chatStyleSelector": true,
                     "commitChatLens": true,
                     "commitChatLensDormantMode": "ghost",
                     "defaultChatStyle": "default",
-                    "diffContentSearch": false,
-                    "explorerDelete": true,
-                    "explorerEditorTabs": true,
-                    "fileBlame": false,
-                    "fileHistory": false,
                     "gitCommitLookup": false,
                     "gitWorktreeExecution": true,
                     "mcpServer": true,
@@ -1641,8 +1543,6 @@ timeout: 300
                     "queryPullRequestTool": true,
                     "repoGroupAggregatedChats": false,
                     "repoGroupExclusiveWriter": false,
-                    "schedulesInScheduledSlide": true,
-                    "scopeSwitcher": true,
                     "sensitiveInput": false,
                     "teamsAiAnswerRelay": true,
                     "teamsBridgeObservability": false,
@@ -1689,16 +1589,6 @@ timeout: 300
                     },
                     "enabled": false,
                   },
-                  "memoryPromotion": {
-                    "aiNormalization": {
-                      "enabled": true,
-                      "model": "gpt-normalizer",
-                      "timeoutMs": 45000,
-                    },
-                    "batchSize": 10,
-                    "model": "gpt-memory",
-                    "timeoutMs": 70000,
-                  },
                   "model": "gpt-4.1",
                   "models": {
                     "enabled": [
@@ -1727,7 +1617,6 @@ timeout: 300
                   },
                   "pullRequests": {
                     "autoRepairProjectThreads": false,
-                    "enabled": true,
                   },
                   "queue": {
                     "historyLimit": 25,
@@ -1759,9 +1648,6 @@ timeout: 300
                     "port": 8081,
                     "serverName": "local-dev",
                     "theme": "dark",
-                  },
-                  "servers": {
-                    "enabled": true,
                   },
                   "showReportIntent": true,
                   "skills": {
@@ -1859,32 +1745,21 @@ timeout: 300
                   "effortLevels.enabled": "default",
                   "excalidraw.enabled": "default",
                   "features.autoAgentProviderRouting": "default",
-                  "features.autoMemoryPromotion": "file",
                   "features.botManagedConversations": "default",
-                  "features.browserFavorites": "default",
                   "features.browserSearchEngine": "default",
-                  "features.chatFolders": "default",
                   "features.chatPad": "default",
                   "features.chatProviderSwitching": "default",
-                  "features.chatScopedBrowserTabs": "default",
                   "features.chatStylePrompts": "default",
                   "features.chatStyleSelector": "default",
                   "features.commitChatLens": "default",
                   "features.commitChatLensDormantMode": "default",
                   "features.defaultChatStyle": "default",
-                  "features.diffContentSearch": "default",
-                  "features.explorerDelete": "default",
-                  "features.explorerEditorTabs": "default",
-                  "features.fileBlame": "default",
-                  "features.fileHistory": "default",
                   "features.gitWorktreeExecution": "file",
                   "features.mcpServer": "default",
                   "features.projectsShell": "default",
                   "features.queryPullRequestTool": "default",
                   "features.repoGroupAggregatedChats": "default",
                   "features.repoGroupExclusiveWriter": "default",
-                  "features.schedulesInScheduledSlide": "default",
-                  "features.scopeSwitcher": "default",
                   "features.sensitiveInput": "default",
                   "features.teamsAiAnswerRelay": "file",
                   "features.teamsBridgeObservability": "file",
@@ -1907,12 +1782,6 @@ timeout: 300
                   "mcpConfig": "file",
                   "mcpOauth.autoRefresh.enabled": "default",
                   "mcpOauth.enabled": "default",
-                  "memoryPromotion.aiNormalization.enabled": "file",
-                  "memoryPromotion.aiNormalization.model": "file",
-                  "memoryPromotion.aiNormalization.timeoutMs": "file",
-                  "memoryPromotion.batchSize": "file",
-                  "memoryPromotion.model": "file",
-                  "memoryPromotion.timeoutMs": "file",
                   "model": "file",
                   "myWork.enabled": "file",
                   "myWork.todayView": "file",
@@ -1922,7 +1791,6 @@ timeout: 300
                   "plugins.enabled": "default",
                   "plugins.unifiedSkills": "default",
                   "pullRequests.autoRepairProjectThreads": "file",
-                  "pullRequests.enabled": "file",
                   "ralph.enabled": "file",
                   "ralph.finalCheck.maxGapFixLoops": "default",
                   "sandboxes.hostEnabled": "default",
@@ -1941,7 +1809,6 @@ timeout: 300
                   "serve.port": "file",
                   "serve.serverName": "file",
                   "serve.theme": "file",
-                  "servers.enabled": "file",
                   "showReportIntent": "file",
                   "taskCardDensity": "file",
                   "teamsIc3OwnCommands.workspaceId": "default",

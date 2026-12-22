@@ -33,7 +33,6 @@ import { ExplorerPanel } from '../../../../src/react/features/repo-detail/explor
 import { clearExplorerTreeCache } from '../../../../src/react/features/repo-detail/explorer/explorerTreeCache';
 import { clearExplorerSearchBuffers } from '../../../../src/react/features/repo-detail/explorer/explorerStateStore';
 import { clearExplorerDirty } from '../../../../src/react/features/repo-detail/explorer/explorerDirtyStore';
-import { applyRuntimeConfigPatch } from '../../../../src/react/utils/config';
 import type { TreeEntry } from '../../../../src/react/features/repo-detail/explorer/types';
 
 const ROOT_ENTRIES: TreeEntry[] = [
@@ -74,13 +73,11 @@ beforeEach(() => {
     treeSpy.mockReset();
     treeSpy.mockResolvedValue({ entries: ROOT_ENTRIES });
     useMobileViewport();
-    applyRuntimeConfigPatch({ explorerEditorTabsEnabled: true });
 });
 
 afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
-    applyRuntimeConfigPatch({ explorerEditorTabsEnabled: false });
 });
 
 describe('ExplorerPanel — editor tabs on a mobile layout (AC-06)', () => {

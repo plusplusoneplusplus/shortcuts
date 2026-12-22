@@ -47,7 +47,6 @@ import {
     DEFAULT_CONTENT_SEARCH_MODES,
     type TreeEntry,
 } from '../../../../src/react/features/repo-detail/explorer/types';
-import { applyRuntimeConfigPatch } from '../../../../src/react/utils/config';
 
 const WS = 'ws-open-in-editor';
 
@@ -76,8 +75,6 @@ function buildText(overrides: Partial<Parameters<typeof buildSearchEditorText>[0
 }
 
 beforeEach(() => {
-    // These cover the single-pane Explorer; editor tabs are on by default.
-    applyRuntimeConfigPatch({ explorerEditorTabsEnabled: false });
 });
 
 describe('buildSearchEditorText', () => {
@@ -330,11 +327,12 @@ describe('ExplorerPanel — the search editor buffer', () => {
 
         await act(async () => { screen.getByTestId('content-search-match').click(); });
 
-        expect(screen.queryByTestId('search-editor-pane')).not.toBeInTheDocument();
+        expect(screen.getByTestId('search-editor-pane')).not.toBeVisible();
+        expect(screen.getByTestId('preview-stub')).toBeVisible();
         expect(screen.getByTestId('preview-stub')).toHaveAttribute('data-path', 'src/app.ts');
 
         await act(async () => { screen.getByTestId('content-search-open-in-editor').click(); });
-        expect(screen.getByTestId('search-editor-pane')).toBeInTheDocument();
+        expect(screen.getByTestId('search-editor-pane')).toBeVisible();
     });
 
     it('restores the file that was open when the buffer is closed', async () => {
@@ -343,9 +341,10 @@ describe('ExplorerPanel — the search editor buffer', () => {
         expect(screen.getByTestId('preview-stub')).toBeInTheDocument();
 
         await act(async () => { screen.getByTestId('content-search-open-in-editor').click(); });
-        expect(screen.queryByTestId('preview-stub')).not.toBeInTheDocument();
+        expect(screen.getByTestId('preview-stub')).not.toBeVisible();
 
         await act(async () => { screen.getByTestId('search-editor-close').click(); });
+        expect(screen.getByTestId('preview-stub')).toBeVisible();
         expect(screen.getByTestId('preview-stub')).toHaveAttribute('data-path', 'src/app.ts');
     });
 });

@@ -16,8 +16,6 @@ interface DashboardConfig {
     terminalEnabled?: boolean;
     myWorkEnabled?: boolean;
     myWorkTodayViewEnabled?: boolean;
-    pullRequestsEnabled?: boolean;
-    serversEnabled?: boolean;
     ralphEnabled?: boolean;
     dangerousCommandGuardEnabled?: boolean;
     vimNavigationEnabled?: boolean;
@@ -53,8 +51,6 @@ interface DashboardConfig {
     /** Whether direct commit SHA lookup in the Git tab is enabled (feature flag). */
     gitCommitLookupEnabled?: boolean;
     /** Whether cross-clone cherry-pick transfer in the Git tab is enabled (feature flag). */
-    /** Full-content search within multi-file reviews (feature flag, default off). */
-    diffContentSearchEnabled?: boolean;
     /** Chat Pad sticky note in chats (feature flag `features.chatPad`, default off). */
     chatPadEnabled?: boolean;
     /** Whether opt-in Git worktree execution is enabled (feature flag). */
@@ -73,12 +69,6 @@ interface DashboardConfig {
     /** Whether the read-only native CLI sessions tab is enabled (feature flag). */
     /** Whether the deprecated Plans (Dep.) / Tasks (Dep.) sub-tab is shown. Default false (hidden). */
     /** Whether the remote-first dashboard shell is enabled (feature flag). */
-    /** Whether the sliding scope switcher (My Work · My Life · active workspace) is enabled (feature flag). */
-    scopeSwitcherEnabled?: boolean;
-    /** Whether schedule management lives in the chat-list "Scheduled" slide (definitions list + right-pane create/edit) instead of the Schedules tab. */
-    schedulesInScheduledSlideEnabled?: boolean;
-    /** Whether user-created chat folders are shown in the chat list. Default false. */
-    chatFoldersEnabled?: boolean;
     /** Whether a repo group's Workspace chat list aggregates member chats. Default false. */
     repoGroupAggregatedChatsEnabled?: boolean;
     /** Whether the Projects shell (new look) replaces the classic shell. Default false. */
@@ -87,19 +77,9 @@ interface DashboardConfig {
     voiceDictationEnabled?: boolean;
     /** Whether dictation plays start/stop/error tones. Default true. */
     voiceSoundsEnabled?: boolean;
-    /** Whether the File Explorer shows VS Code-style multiple editor tabs. Default true. */
-    explorerEditorTabsEnabled?: boolean;
-    fileHistoryEnabled?: boolean;
-    fileBlameEnabled?: boolean;
     /** Whether right-panel web tabs show `coc://` To-do, Settings and Terminal pages. Default false. */
-    /** Whether right-panel web pages belong to the conversation that opened them. Default false. */
-    chatScopedBrowserTabsEnabled?: boolean;
-    /** Whether the desktop browser toolbar shows the favorites star menu. Default false. */
-    browserFavoritesEnabled?: boolean;
     /** Search engine for non-URL text typed in the browser address bar. Default off. */
     browserSearchEngine?: 'off' | 'google' | 'bing' | 'duckduckgo';
-    /** Whether the owning server allows confirmed permanent Explorer deletion. Default true. */
-    explorerDeleteEnabled?: boolean;
 }
 
 /** Cached runtime config loaded from the API. */
@@ -144,7 +124,7 @@ export function applyRuntimeConfigPatch(patch: Record<string, unknown>): void {
 }
 
 /**
- * Generic read of a boolean runtime feature flag by its RuntimeDashboardConfig.features name (e.g. 'serversEnabled').
+ * Generic read of a boolean runtime feature flag by its RuntimeDashboardConfig.features name (e.g. 'browserControlEnabled').
  */
 export function isFeatureEnabled(flag: string): boolean {
     return (getConfig() as unknown as Record<string, unknown>)[flag] === true;
@@ -268,26 +248,6 @@ export function isTerminalEnabled(): boolean {
     return getConfig().terminalEnabled !== false;
 }
 
-/** Read-only Git history for right-panel file tabs (`features.fileHistory`); off unless the server says on. */
-export function isFileHistoryEnabled(): boolean {
-    return getConfig().fileHistoryEnabled === true;
-}
-
-/** Git blame toggle for right-panel file tabs (`features.fileBlame`); off unless the server says on. */
-export function isFileBlameEnabled(): boolean {
-    return getConfig().fileBlameEnabled === true;
-}
-
-/** Right-panel web pages owned by the conversation that opened them (`features.chatScopedBrowserTabs`); off unless the server says on. */
-export function isChatScopedBrowserTabsEnabled(): boolean {
-    return getConfig().chatScopedBrowserTabsEnabled === true;
-}
-
-/** Desktop browser favorites and most-visited star menu (`features.browserFavorites`); off unless the server says on. */
-export function isBrowserFavoritesEnabled(): boolean {
-    return getConfig().browserFavoritesEnabled === true;
-}
-
 export type BrowserSearchEngine = 'off' | 'google' | 'bing' | 'duckduckgo';
 
 /** Engine for non-URL text typed in the browser address bar (`features.browserSearchEngine`); off unless the server names one. */
@@ -301,11 +261,6 @@ export function isProjectsShellEnabled(): boolean {
     return getConfig().projectsShellEnabled === true;
 }
 
-/** Local Explorer deletion (`features.explorerDelete`); on unless the server says off. */
-export function isExplorerDeleteEnabled(): boolean {
-    return getConfig().explorerDeleteEnabled !== false;
-}
-
 export function isMyWorkEnabled(): boolean {
     return getConfig().myWorkEnabled === true;
 }
@@ -313,14 +268,6 @@ export function isMyWorkEnabled(): boolean {
 /** Returns true when the My Work "Today view" tab is enabled (default off). */
 export function isMyWorkTodayViewEnabled(): boolean {
     return getConfig().myWorkTodayViewEnabled === true;
-}
-
-export function isPullRequestsEnabled(): boolean {
-    return getConfig().pullRequestsEnabled === true;
-}
-
-export function isServersEnabled(): boolean {
-    return getConfig().serversEnabled === true;
 }
 
 export function isRalphEnabled(): boolean {
@@ -337,16 +284,6 @@ export function isCronEnabled(): boolean {
 
 export function isDreamsEnabled(): boolean {
     return getConfig().dreamsEnabled === true;
-}
-
-/** Returns true when the sliding scope switcher (My Work · My Life · active workspace) is enabled. */
-export function isScopeSwitcherEnabled(): boolean {
-    return getConfig().scopeSwitcherEnabled === true;
-}
-
-/** Returns true when schedule management in the chat-list "Scheduled" slide is enabled. */
-export function isSchedulesInScheduledSlideEnabled(): boolean {
-    return getConfig().schedulesInScheduledSlideEnabled === true;
 }
 
 export function isExcalidrawEnabled(): boolean {
@@ -416,11 +353,6 @@ export function isGitCommitLookupEnabled(): boolean {
 }
 
 
-/** Full-content review search is opt-in (`features.diffContentSearch`). */
-export function isDiffContentSearchEnabled(): boolean {
-    return getConfig().diffContentSearchEnabled === true;
-}
-
 /** The Chat Pad card is opt-in (`features.chatPad`). */
 export function isChatPadEnabled(): boolean {
     return getConfig().chatPadEnabled === true;
@@ -429,16 +361,6 @@ export function isChatPadEnabled(): boolean {
 /** Returns true when opt-in Git worktree execution is enabled on the active server. */
 export function isGitWorktreeExecutionEnabled(): boolean {
     return getConfig().gitWorktreeExecutionEnabled === true;
-}
-
-/**
- * Returns true when user-created chat folders are enabled (`features.chatFolders`).
- *
- * Gates the folder UI only — the REST routes and the schema migration always
- * ship, so membership survives the flag being turned off and back on.
- */
-export function isChatFoldersEnabled(): boolean {
-    return getConfig().chatFoldersEnabled === true;
 }
 
 /**
@@ -458,15 +380,6 @@ export function isVoiceDictationEnabled(): boolean {
 /** Returns true when dictation plays its start/stop/error tones (`voice.sounds`, default on). */
 export function isVoiceSoundsEnabled(): boolean {
     return getConfig().voiceSoundsEnabled !== false;
-}
-
-/**
- * Returns true when the File Explorer's multi-tab editor is enabled (`features.explorerEditorTabs`).
- *
- * Gates UI only — nothing server-side changes.
- */
-export function isExplorerEditorTabsEnabled(): boolean {
-    return getConfig().explorerEditorTabsEnabled !== false;
 }
 
 /** Returns true when the chat Style selector is enabled on the active server. */

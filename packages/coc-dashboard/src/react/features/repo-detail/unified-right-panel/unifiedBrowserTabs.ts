@@ -6,9 +6,9 @@
  * targeted when it was opened. That identity governs routing; each engine's persistent sign-ins are shared
  * installation-wide. Changing the dock target never retargets a tab.
  *
- * With `features.chatScopedBrowserTabs` on, a tab opened while a conversation is selected belongs to that
- * conversation (`browserChatId`) and shows only in its view; a tab opened with no conversation stays
- * workspace-global.
+ * A web page opened while a conversation is selected belongs to that conversation (`browserChatId`) and shows only
+ * in its view; one opened with no conversation stays workspace-global, as do the Settings, Terminal, Notes, Git and
+ * Ralph pages.
  *
  * Canvas and Artifact pages match by record id and Ralph pages by session id, so each keeps its own tab.
  *
@@ -18,7 +18,7 @@
  * through the strict `normalizeBrowserUrl`.
  */
 
-import { isChatScopedBrowserTabsEnabled, type BrowserSearchEngine } from '../../../utils/config';
+import { type BrowserSearchEngine } from '../../../utils/config';
 import { activateTab, openTab, visibleTabs, type OpenUnifiedTabInput, type UnifiedPanelState, type UnifiedPanelTab } from './unifiedPanelTabsModel';
 import { isArtifactCanvasType } from '../../../shared/canvasLink';
 import { artifactIdOfAddress, artifactPageResourceId, canvasIdOfAddress, canvasPageResourceId, cocAddressLabel, cocPageKindOf, formatCocAddress, isCocAddressText, parseCocAddress, ralphSessionIdOfAddress } from './unifiedPanelAddresses';
@@ -176,9 +176,7 @@ export interface BrowserOpenContext {
 
 /** A new browser tab, blank or pointed at an already-normalized URL. */
 export function browserOpenInput(context: BrowserOpenContext, url?: string): OpenUnifiedTabInput {
-    const owner = context.browserChatId !== undefined
-        ? context.browserChatId
-        : isChatScopedBrowserTabsEnabled() ? context.chatId : null;
+    const owner = context.browserChatId !== undefined ? context.browserChatId : context.chatId;
     return {
         kind: 'browser',
         ownerWorkspaceId: context.ownerWorkspaceId,

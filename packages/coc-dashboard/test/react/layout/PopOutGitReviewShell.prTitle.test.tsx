@@ -117,7 +117,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     isChatStyleSelectorEnabled: () => false,
     getDefaultChatStyle: () => 'default',
     isCommitChatLensEnabled: () => false,
-    isDiffContentSearchEnabled: () => false,
     getCommitChatLensDormantMode: () => 'ghost' as const,
 }));
 

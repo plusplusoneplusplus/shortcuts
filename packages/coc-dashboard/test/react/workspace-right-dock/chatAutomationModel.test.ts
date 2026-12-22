@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { CronEntry, Trigger } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     buildChatAutomation,
-    buildWorkspaceWatchers,
     chatAutomationTabId,
     chatAutomationTabLabel,
     formatCronInterval,
@@ -86,27 +85,4 @@ describe('the layered tab', () => {
         expect(withChatAutomationTab(stored, null, 'c')).toBe(stored);
     });
 
-});
-
-describe('buildWorkspaceWatchers', () => {
-    it('lists every chat\'s CI auto-fix monitors, never bound triggers, finished last', () => {
-        const wake = { type: 'date-time' as const, firesAt: '2099-01-01T00:00:00Z', timeZone: 'UTC' };
-        const groups = buildWorkspaceWatchers([
-            trigger('t1'),
-            trigger('t2', { processId: 'p2' }),
-            trigger('done', { status: 'expired' }),
-            trigger('r1', { binding, processId: 'p3', event: wake }),
-            trigger('r1', { binding, processId: 'p3', event: wake }),
-            trigger('bound-ci', { binding }),
-            trigger('delivered', { binding, outcome: 'fired', delivery: { deliveryId: 'd', firedAt: 'x', state: 'delivered' } as Trigger['delivery'], event: wake }),
-        ]);
-        expect(groups.map(g => [g.group, g.items.map(i => i.id).sort()])).toEqual([
-            ['pr-watches', ['trigger:t1', 'trigger:t2']],
-            ['finished', ['trigger:done']],
-        ]);
-    });
-
-    it('is empty without watchers', () => {
-        expect(buildWorkspaceWatchers([])).toEqual([]);
-    });
 });

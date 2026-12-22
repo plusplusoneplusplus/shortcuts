@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  *
  * AC-02 / AC-03 host — the schedule create / view-edit surface rendered in the
- * chat-list main pane when the `schedulesInScheduledSlide` flag is ON.
+ * chat-list main pane.
  *
  * Covers:
  *  - `parseScheduleMainPaneRoute` (pure): new / detail / bare / wrong-workspace;
@@ -13,8 +13,7 @@
  *  - detail actions (Run now / Pause / Delete) call the schedules client;
  *  - an unknown id after load shows the "not found" state;
  *  - Edit is disabled with a hint for non-prompt (script / workflow) schedules
- *    in this prompt-only host, while the classic Schedules tab (no
- *    `disableNonPromptEdit`) keeps Edit enabled for them.
+ *    in this prompt-only host.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -28,6 +27,7 @@ import {
     isSchedulesRoute,
     type ScheduleMainPaneRoute,
 } from '../../../src/react/features/schedules/ScheduleMainPane';
+import { CRON_EXAMPLES } from '../../../src/react/utils/cron';
 
 // Schedules: the SchedulesApi fake on the client each call was made through.
 vi.mock('../../../src/react/api/automations', () => ({ schedulesApi: (client: { schedules: unknown }) => client.schedules }));
@@ -569,5 +569,76 @@ describe('ScheduleMainPane — cross-route / browser-back dirty guard', () => {
         expect(confirmSpy).toHaveBeenCalledWith(DISCARD);
         expect(location.hash).toBe('#repos/ws-1/schedules/sched-my-prompt'); // restored on decline
         confirmSpy.mockRestore();
+    });
+});
+
+describe('ScheduleMainPane — cron hint panel', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        location.hash = '';
+    });
+
+    it('shows cron hint panel when cron mode is active', async () => {
+        await renderPane({ kind: 'new' });
+        fireEvent.click(await screen.findByTestId('prompt-preset-custom'));
+        fireEvent.click(screen.getByTestId('schedule-trigger-mode-cron'));
+
+        expect(screen.getByTestId('cron-hint-panel')).toBeTruthy();
+        expect(screen.getByTestId('cron-field-legend')).toBeTruthy();
+        expect(screen.getByTestId('cron-examples')).toBeTruthy();
+    });
+
+    it('does not show cron hint panel in interval mode', async () => {
+        await renderPane({ kind: 'new' });
+        fireEvent.click(await screen.findByTestId('prompt-preset-custom'));
+        fireEvent.click(screen.getByTestId('schedule-trigger-mode-interval'));
+
+        expect(screen.queryByTestId('cron-hint-panel')).toBeNull();
+    });
+
+    it('field legend displays all 5 cron field badges', async () => {
+        await renderPane({ kind: 'new' });
+        fireEvent.click(await screen.findByTestId('prompt-preset-custom'));
+        fireEvent.click(screen.getByTestId('schedule-trigger-mode-cron'));
+
+        const legend = screen.getByTestId('cron-field-legend');
+        expect(legend.textContent).toContain('min');
+        expect(legend.textContent).toContain('hr');
+        expect(legend.textContent).toContain('dom');
+        expect(legend.textContent).toContain('mon');
+        expect(legend.textContent).toContain('dow');
+    });
+
+    it('shows human-readable description for default cron value', async () => {
+        await renderPane({ kind: 'new' });
+        fireEvent.click(await screen.findByTestId('prompt-preset-custom'));
+        fireEvent.click(screen.getByTestId('schedule-trigger-mode-cron'));
+
+        // The custom schedule starts from "0 9 * * *"
+        const desc = screen.getByTestId('cron-description');
+        expect(desc.textContent).toBe('Every day at 09:00');
+    });
+
+    it('clicking an example populates the cron input', async () => {
+        await renderPane({ kind: 'new' });
+        fireEvent.click(await screen.findByTestId('prompt-preset-custom'));
+        fireEvent.click(screen.getByTestId('schedule-trigger-mode-cron'));
+
+        // Click "Every 5 minutes" example
+        const exBtn = screen.getByTestId('cron-example-*/5-*-*-*-*');
+        fireEvent.click(exBtn);
+
+        const input = screen.getByPlaceholderText('0 9 * * *') as HTMLInputElement;
+        expect(input.value).toBe('*/5 * * * *');
+    });
+
+    it('renders example buttons for all CRON_EXAMPLES', async () => {
+        await renderPane({ kind: 'new' });
+        fireEvent.click(await screen.findByTestId('prompt-preset-custom'));
+        fireEvent.click(screen.getByTestId('schedule-trigger-mode-cron'));
+
+        for (const ex of CRON_EXAMPLES) {
+            expect(screen.getByRole('button', { name: ex.label })).toBeTruthy();
+        }
     });
 });

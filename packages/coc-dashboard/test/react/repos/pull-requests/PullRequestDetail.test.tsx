@@ -15,7 +15,6 @@ const configMocks = vi.hoisted(() => ({
 
 vi.mock('../../../../src/react/utils/config', () => ({
     isVoiceDictationEnabled: () => false,
-    isDiffContentSearchEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     getApiBase: () => '',
     getWsPath: () => '/ws',

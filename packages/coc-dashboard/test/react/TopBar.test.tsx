@@ -347,11 +347,10 @@ describe('TopBar — servers row no longer rendered in topbar', () => {
         delete (window as any).__DASHBOARD_CONFIG__;
     });
 
-    it('does not render servers-toggle in the topbar regardless of serversEnabled', () => {
+    it('does not render servers-toggle in the topbar', () => {
         (window as any).__DASHBOARD_CONFIG__ = {
             apiBasePath: '/api',
             wsPath: '/ws',
-            serversEnabled: true,
         };
         renderTopBar();
         expect(document.getElementById('servers-toggle')).toBeNull();
@@ -361,7 +360,6 @@ describe('TopBar — servers row no longer rendered in topbar', () => {
         (window as any).__DASHBOARD_CONFIG__ = {
             apiBasePath: '/api',
             wsPath: '/ws',
-            serversEnabled: true,
         };
         renderTopBar();
         const admin = document.getElementById('admin-toggle')!;

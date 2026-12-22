@@ -28,9 +28,6 @@ vi.mock('../../../src/react/repos/cloneRouting', () => ({
 vi.mock('../../../src/react/repos/cloneRegistry', async importOriginal => ({
     ...await importOriginal<object>(), resolveCloneRoute: () => ({ kind: 'local' }),
 }));
-vi.mock('../../../src/react/hooks/feature-flags/useDiffContentSearchEnabled', () => ({
-    useDiffContentSearchEnabled: () => true,
-}));
 vi.mock('../../../src/react/features/git/diff/UnifiedDiffViewer', async importOriginal => {
     const actual = await importOriginal<object>();
     const { forwardRef, useImperativeHandle } = await import('react');

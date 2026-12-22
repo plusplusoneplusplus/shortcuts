@@ -338,7 +338,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     //   Non-admin-editable (no migration needed):
     //     - monitoring.heapCheck → heap monitor
     //     - skills.autoUpdate, skills.defaultSkills → startup skill install
-    //     - features.autoMemoryPromotion → auto-promote scheduler
     //
     // Route handlers and SPA feature flags use runtimeConfigService for live
     // reads (see registerAllRoutes and spaHtml closure below). Queue execution

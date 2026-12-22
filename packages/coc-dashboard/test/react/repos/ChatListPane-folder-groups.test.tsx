@@ -212,7 +212,7 @@ describe('ChatListPane — a chat group filed into a folder', () => {
         mockProcesses = [];
         mockGroupFolders = {};
         listChatFolders.mockResolvedValue({ folders: FOLDERS });
-        applyRuntimeConfigPatch({ chatFoldersEnabled: true, ralphEnabled: true });
+        applyRuntimeConfigPatch({ ralphEnabled: true });
     });
 
     it('renders a filed ralph session inside the folder, counted as one member', async () => {

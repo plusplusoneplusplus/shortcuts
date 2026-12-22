@@ -115,21 +115,13 @@ export interface NavItem {
     icon: (active: boolean) => JSX.Element;
 }
 
-const ALL_NAV_ITEMS: NavItem[] = [
+/**
+ * The admin destinations this nav offers. Exported so `MobileScopeBar` — which replaces this nav on the repos tab —
+ * can fold the same list into its `⋯` sheet rather than keeping a second copy that drifts.
+ */
+export const NAV_ITEMS: NavItem[] = [
     { tab: 'skills', label: 'Skills', icon: (active) => active ? <PuzzleIconFilled /> : <PuzzleIconOutline /> },
     { tab: 'stats', label: 'Usage', icon: (active) => active ? <ChartBarIconFilled /> : <ChartBarIconOutline /> },
     { tab: 'servers', label: 'Servers', icon: (active) => active ? <ServerIconFilled /> : <ServerIconOutline /> },
     { tab: 'logs', label: 'Logs', icon: (active) => active ? <TerminalIconFilled /> : <TerminalIconOutline /> },
 ];
-
-/**
- * The admin destinations this nav offers. Exported so `MobileScopeBar` — which replaces this nav on the repos tab —
- * can fold the same list into its `⋯` sheet rather than keeping a second copy that drifts.
- */
-export function getNavItems(serversEnabled: boolean): NavItem[] {
-    let items = ALL_NAV_ITEMS;
-    if (!serversEnabled) {
-        items = items.filter(item => item.tab !== 'servers');
-    }
-    return items;
-}

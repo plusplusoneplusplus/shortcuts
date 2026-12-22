@@ -92,7 +92,7 @@ describe('RepoDetail terminal visibility gating', () => {
     it('visibleSubTabs depends on terminalEnabled', () => {
         // Assert the two facts this test actually cares about rather than pinning
         // the entire dependency array verbatim (which drifts every time an
-        // unrelated flag — e.g. schedulesInScheduledSlideEnabled — is added).
+        // unrelated flag is added).
         expect(REPO_DETAIL_SOURCE).toContain('[isGitRepo, terminalEnabled,');
     });
 });

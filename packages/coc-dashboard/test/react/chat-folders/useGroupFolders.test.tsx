@@ -49,7 +49,7 @@ describe('useGroupFolders', () => {
             assignments: [],
         } as any);
 
-        const { result } = renderHook(() => useGroupFolders(WS, true));
+        const { result } = renderHook(() => useGroupFolders(WS));
 
         await waitFor(() => expect(result.current.groupFolderMap.size).toBe(2));
         expect(result.current.groupFolderMap.get('ralph-session:s1')).toBe('f1');
@@ -57,20 +57,15 @@ describe('useGroupFolders', () => {
         expect(listGroupFolders).toHaveBeenCalledWith(WS);
     });
 
-    it('stays inert with the flag off or no workspace', async () => {
-        const { result } = renderHook(() => useGroupFolders(WS, false));
-        await act(async () => {});
-        expect(listGroupFolders).not.toHaveBeenCalled();
-        expect(result.current.groupFolderMap.size).toBe(0);
-
-        renderHook(() => useGroupFolders(undefined, true));
+    it('stays inert without a workspace', async () => {
+        renderHook(() => useGroupFolders(undefined));
         await act(async () => {});
         expect(listGroupFolders).not.toHaveBeenCalled();
     });
 
     it('keeps the last good map when a fetch fails', async () => {
         listGroupFolders.mockResolvedValue({ groups: { 'ralph-session:s1': 'f1' }, assignments: [] } as any);
-        const { result } = renderHook(() => useGroupFolders(WS, true));
+        const { result } = renderHook(() => useGroupFolders(WS));
         await waitFor(() => expect(result.current.groupFolderMap.size).toBe(1));
 
         listGroupFolders.mockRejectedValue(new Error('offline'));
@@ -81,7 +76,7 @@ describe('useGroupFolders', () => {
     });
 
     it('applies an optimistic move and PATCHes the group, not its children', async () => {
-        const { result } = renderHook(() => useGroupFolders(WS, true));
+        const { result } = renderHook(() => useGroupFolders(WS));
         await act(async () => {});
 
         await act(async () => {
@@ -96,7 +91,7 @@ describe('useGroupFolders', () => {
     it('rolls the group back to its previous folder when the write fails', async () => {
         listGroupFolders.mockResolvedValue({ groups: { 'ralph-session:s1': 'f1' }, assignments: [] } as any);
         const onError = vi.fn();
-        const { result } = renderHook(() => useGroupFolders(WS, true, { onError }));
+        const { result } = renderHook(() => useGroupFolders(WS, { onError }));
         await waitFor(() => expect(result.current.groupFolderMap.get('ralph-session:s1')).toBe('f1'));
 
         setGroupFolder.mockRejectedValue(new Error('nope'));
@@ -111,7 +106,7 @@ describe('useGroupFolders', () => {
     it('unfiles with null and rolls back to the old folder on failure', async () => {
         listGroupFolders.mockResolvedValue({ groups: { 'spawned-tree:p1': 'f1' }, assignments: [] } as any);
         const onError = vi.fn();
-        const { result } = renderHook(() => useGroupFolders(WS, true, { onError }));
+        const { result } = renderHook(() => useGroupFolders(WS, { onError }));
         await waitFor(() => expect(result.current.groupFolderMap.get('spawned-tree:p1')).toBe('f1'));
 
         await act(async () => {
@@ -130,7 +125,7 @@ describe('useGroupFolders', () => {
 
     it('issues no request when the group is already in the target folder', async () => {
         listGroupFolders.mockResolvedValue({ groups: { 'spawned-tree:r1': 'f1' }, assignments: [] } as any);
-        const { result } = renderHook(() => useGroupFolders(WS, true));
+        const { result } = renderHook(() => useGroupFolders(WS));
         await waitFor(() => expect(result.current.groupFolderMap.get('spawned-tree:r1')).toBe('f1'));
 
         await act(async () => {
@@ -142,7 +137,7 @@ describe('useGroupFolders', () => {
     it('keeps an override written while a fetch was in flight', async () => {
         let resolveFetch: (value: any) => void = () => {};
         listGroupFolders.mockImplementation(() => new Promise(resolve => { resolveFetch = resolve; }));
-        const { result } = renderHook(() => useGroupFolders(WS, true));
+        const { result } = renderHook(() => useGroupFolders(WS));
 
         act(() => { result.current.applyOverride('ralph-session', 's2', 'f5'); });
         await act(async () => {

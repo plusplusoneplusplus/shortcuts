@@ -34,23 +34,21 @@ vi.mock('../../../../src/react/features/repo-detail/explorer/PreviewPane', () =>
 
 import { ExplorerPanel } from '../../../../src/react/features/repo-detail/explorer/ExplorerPanel';
 import { clearExplorerTreeCache } from '../../../../src/react/features/repo-detail/explorer/explorerTreeCache';
-import { explorerPreviewStorageKey } from '../../../../src/react/features/repo-detail/explorer/explorerStateStore';
+import { explorerTabsStorageKey } from '../../../../src/react/features/repo-detail/explorer/explorerStateStore';
 import { isExplorerDirty, clearExplorerDirty } from '../../../../src/react/features/repo-detail/explorer/explorerDirtyStore';
+import { EMPTY_EXPLORER_TABS, openFileTab, serializeExplorerTabs } from '../../../../src/react/features/repo-detail/explorer/explorerTabsModel';
 import type { TreeEntry } from '../../../../src/react/features/repo-detail/explorer/types';
-import { applyRuntimeConfigPatch } from '../../../../src/react/utils/config';
 
 const ROOT_ENTRIES: TreeEntry[] = [
     { name: 'a.ts', type: 'file', path: 'a.ts' },
 ];
 
-/** Open a preview file for a workspace so ExplorerPanel renders PreviewPane. */
+/** Open a file tab for a workspace so ExplorerPanel renders PreviewPane. */
 function seedOpenFile(wsId: string) {
-    localStorage.setItem(explorerPreviewStorageKey(wsId), JSON.stringify({ path: 'a.ts', name: 'a.ts' }));
+    localStorage.setItem(explorerTabsStorageKey(wsId), serializeExplorerTabs(openFileTab(EMPTY_EXPLORER_TABS, { path: 'a.ts', name: 'a.ts', preview: false })));
 }
 
 beforeEach(() => {
-    // These cover the single-pane Explorer; editor tabs are on by default.
-    applyRuntimeConfigPatch({ explorerEditorTabsEnabled: false });
     localStorage.clear();
     clearExplorerTreeCache();
     clearExplorerDirty();

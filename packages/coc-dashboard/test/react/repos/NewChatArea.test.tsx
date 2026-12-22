@@ -149,7 +149,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     DASHBOARD_CONFIG_UPDATED_EVENT: 'dashboard-config-updated',
     isSessionContextAttachmentsEnabled: () => mockSessionContextAttachmentsEnabled.value,
     isGitWorktreeExecutionEnabled: () => false,
-    isDiffContentSearchEnabled: () => false,
 }));
 
 vi.mock('../../../src/react/api/cocClient', () => {

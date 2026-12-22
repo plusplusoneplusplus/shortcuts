@@ -136,7 +136,7 @@ function Wrap({ children }: { children: ReactNode }) {
 
 async function getScheduleDetail() {
     const { ScheduleDetail } = await import(
-        '../../src/react/features/schedules/RepoSchedulesTab'
+        '../../src/react/features/schedules/ScheduleDetail'
     );
     return ScheduleDetail;
 }

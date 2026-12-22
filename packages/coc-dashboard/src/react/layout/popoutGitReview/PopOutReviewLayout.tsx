@@ -12,7 +12,6 @@ import type { FileChange } from '../../features/git/diff/FileTree';
 import type { UsePrReviewProgressReturn } from '../../features/git/diff/usePrReviewProgress';
 import type { PopOutReviewModel } from './usePopOutReviewModel';
 import type { ReviewContentSearchPanelProps } from '../../features/git/diff/ReviewContentSearchPanel';
-import { useDiffContentSearchEnabled } from '../../hooks/feature-flags/useDiffContentSearchEnabled';
 import { REVIEW_SEARCH_OPEN_EVENT, useReviewContentSearchShortcut } from '../../features/git/diff/useReviewContentSearchShortcut';
 
 export interface PopOutReviewLayoutProps {
@@ -42,7 +41,7 @@ export function PopOutReviewLayout({
     chatSidePanel,
 }: PopOutReviewLayoutProps) {
     const rootRef = useRef<HTMLDivElement>(null);
-    const canSearch = useDiffContentSearchEnabled() && !!contentSearch;
+    const canSearch = !!contentSearch;
     useReviewContentSearchShortcut(rootRef, canSearch, () => rootRef.current?.dispatchEvent(new Event(REVIEW_SEARCH_OPEN_EVENT)));
 
     return (

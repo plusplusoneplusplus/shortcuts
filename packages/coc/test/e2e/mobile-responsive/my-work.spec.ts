@@ -18,8 +18,7 @@
  * right edge and (b) no text is cut off horizontally.
  *
  * The virtual workspaces are default-off, so each test enables them through the
- * live admin config API before loading the page. `features.schedulesInScheduledSlide`
- * is pinned off so the standalone Schedules sub-tab renders and gets covered too.
+ * live admin config API before loading the page.
  */
 import { test, expect, type Page } from '../fixtures/server-fixture';
 import { updateServerSettings } from '../fixtures/seed';
@@ -28,14 +27,13 @@ import { MOBILE } from './viewports';
 test.use({ viewport: MOBILE, hasTouch: true });
 
 /** Sub-tabs of the My Work virtual workspace, in header order. */
-const MY_WORK_TABS = ['today', 'notes', 'activity', 'git', 'schedules', 'settings'];
+const MY_WORK_TABS = ['today', 'notes', 'activity', 'git', 'settings'];
 
-/** Turn on the My Work virtual workspace, the Today tab, and the standalone Schedules tab. */
+/** Turn on the My Work virtual workspace and the Today tab. */
 async function enableVirtualWorkspaces(serverUrl: string): Promise<void> {
     const res = await updateServerSettings(serverUrl, {
         'myWork.enabled': true,
         'myWork.todayView': true,
-        'features.schedulesInScheduledSlide': false,
     });
     if (res.status !== 200) {
         throw new Error(`Failed to enable virtual workspaces: ${res.status} ${res.body}`);
@@ -228,9 +226,8 @@ test.describe('My Work mobile responsive', () => {
         await expect(bar.locator('button[data-tab="notes"]')).toBeVisible();
         await expect(bar.locator('button[data-tab="activity"]')).toBeVisible();
         await expect(bar.locator('button[data-tab="more"]')).toBeVisible();
-        // Git / Schedules / Settings are behind `···` rather than squeezed in.
+        // Git / Settings are behind `···` rather than squeezed in.
         await expect(bar.locator('button[data-tab="git"]')).toHaveCount(0);
-        await expect(bar.locator('button[data-tab="schedules"]')).toHaveCount(0);
         await expect(bar.locator('button[data-tab="settings"]')).toHaveCount(0);
     });
 

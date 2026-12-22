@@ -302,7 +302,7 @@ describe('AdminPanel', () => {
         mockFetch.mockImplementation((url: string, options?: any) => {
             if (url.includes('/admin/config') && options?.method === 'PUT') {
                 const body = JSON.parse(options.body);
-                expect(body).toEqual({ taskCardDensity: 'compact', historyGrouping: true, showReportIntent: true, toolCompactness: 1 });
+                expect(body).toEqual({ taskCardDensity: 'compact', showReportIntent: true, toolCompactness: 1 });
                 return Promise.resolve({
                     ok: true,
                     json: () => Promise.resolve({
@@ -826,7 +826,7 @@ describe('AdminPanel', () => {
                             resolved: {
                                 model: 'gpt-4', parallel: 2, timeout: 60, output: 'json',
                                 showReportIntent: false, toolCompactness: 1,
-                                taskCardDensity: 'compact', historyGrouping: true,
+                                taskCardDensity: 'compact',
                                 terminal: { enabled: false }, notes: { enabled: false },
                                 myWork: { enabled: false },
                                 chat: { followUpSuggestions: { enabled: true, count: 3 }, askUser: { enabled: true } },
@@ -1143,9 +1143,8 @@ describe('AdminPanel', () => {
         // settings stay on their domain tabs.
         const APPEARANCE_ONLY = [
             'toggle-show-report-intent', 'tool-compactness-full', 'pref-theme', 'pref-html-embed-enabled',
-            'toggle-explorer-editor-tabs-enabled', 'toggle-chat-folders-enabled',
             'toggle-commit-chat-lens-enabled', 'toggle-repo-group-aggregated-chats-enabled',
-            'toggle-schedules-in-scheduled-slide-enabled', 'toggle-vim-navigation-enabled', 'toggle-explorer-delete-enabled',
+            'toggle-vim-navigation-enabled',
         ];
         const FUNCTIONAL_BY_TAB = {
             chat: ['toggle-chat-followup-enabled', 'toggle-chat-askuser-enabled', 'toggle-chat-style-selector-enabled'],
@@ -1179,10 +1178,10 @@ describe('AdminPanel', () => {
             const writes = recordWrites();
             await act(async () => { renderWithProviders(); });
             await gotoSettingsSubTab('appearance');
-            await waitFor(() => expect(screen.getByTestId('toggle-explorer-editor-tabs-enabled')).toBeDefined());
+            await waitFor(() => expect(screen.getByTestId('toggle-vim-navigation-enabled')).toBeDefined());
             await act(async () => {
                 fireEvent.click(screen.getByTestId('toggle-show-report-intent'));
-                fireEvent.click(screen.getByTestId('toggle-explorer-editor-tabs-enabled'));
+                fireEvent.click(screen.getByTestId('toggle-vim-navigation-enabled'));
             });
 
             let event!: KeyboardEvent;
@@ -1191,9 +1190,9 @@ describe('AdminPanel', () => {
             expect(event.defaultPrevented).toBe(true);
             await waitFor(() => expect(writes).toHaveLength(2));
             const display = writes.find(w => 'showReportIntent' in w.body)!;
-            expect(display.body).toEqual({ taskCardDensity: 'compact', historyGrouping: true, showReportIntent: true, toolCompactness: 1 });
-            const registry = writes.find(w => 'features.explorerEditorTabs' in w.body)!;
-            expect(registry.body['features.explorerEditorTabs']).toBe(false);
+            expect(display.body).toEqual({ taskCardDensity: 'compact', showReportIntent: true, toolCompactness: 1 });
+            const registry = writes.find(w => 'vimNavigation.enabled' in w.body)!;
+            expect(registry.body['vimNavigation.enabled']).toBe(true);
             expect(registry.body).not.toHaveProperty('chat.followUpSuggestions.enabled');
             await waitFor(() => expect((screen.getByTestId('settings-tab-features-appearance-save') as HTMLButtonElement).disabled).toBe(true));
             await waitFor(() => expect((screen.getByTestId('settings-appearance-save') as HTMLButtonElement).disabled).toBe(true));
@@ -1225,7 +1224,7 @@ describe('AdminPanel', () => {
         });
 
         it.each([
-            ['explorer editor', 'toggle-explorer-editor-tabs-enabled'],
+            ['vim navigation', 'toggle-vim-navigation-enabled'],
         ])('settings search for "%s" shows the Appearance toggle in place', async (query, testId) => {
             mockFullConfig();
             await act(async () => { renderWithProviders(); });
@@ -1471,7 +1470,7 @@ describe('AdminPanel', () => {
             await gotoSettingsSubTab('features');
             expect(screen.getAllByTestId('toggle-canvas-enabled')).toHaveLength(1);
             await gotoSettingsSubTab('appearance');
-            expect(screen.getAllByTestId('toggle-explorer-delete-enabled')).toHaveLength(1);
+            expect(screen.getAllByTestId('toggle-vim-navigation-enabled')).toHaveLength(1);
             expect(screen.getAllByTestId('pref-html-embed-enabled')).toHaveLength(1);
             for (const sub of ['ai', 'chat', 'appearance', 'features', 'providers', 'integrations'] as const) {
                 await gotoSettingsSubTab(sub);
@@ -1552,15 +1551,15 @@ describe('AdminPanel', () => {
 
         it('saves only browser feature keys from the Browser page with Ctrl+S, keeping other drafts pending', async () => {
             // A saved non-default value survives the move and is re-sent unchanged.
-            mockFullConfig({ features: { browserFavorites: true } });
+            mockFullConfig({ features: { browserSearchEngine: 'bing' } });
             const writes = recordWrites();
             await act(async () => { renderWithProviders(); });
             await gotoSettingsSubTab('appearance');
-            await waitFor(() => expect(screen.getByTestId('toggle-explorer-delete-enabled')).toBeDefined());
-            await act(async () => { fireEvent.click(screen.getByTestId('toggle-explorer-delete-enabled')); });
+            await waitFor(() => expect(screen.getByTestId('toggle-vim-navigation-enabled')).toBeDefined());
+            await act(async () => { fireEvent.click(screen.getByTestId('toggle-vim-navigation-enabled')); });
 
             await gotoBrowserPage();
-            expect((screen.getByTestId('toggle-browser-favorites-enabled') as HTMLInputElement).checked).toBe(true);
+            expect((screen.getByTestId('select-browser-search-engine') as HTMLSelectElement).value).toBe('bing');
             expect((screen.getByTestId('settings-tab-features-browser-save') as HTMLButtonElement).disabled).toBe(true);
             await act(async () => { fireEvent.click(screen.getByTestId('toggle-browser-control-enabled')); });
             expect((screen.getByTestId('settings-tab-features-browser-save') as HTMLButtonElement).disabled).toBe(false);
@@ -1580,9 +1579,7 @@ describe('AdminPanel', () => {
                 'browserControl.demoRecordingEnabled': false,
                 'browserControl.annotationEnabled': true,
                 'browserControl.serverBrowserEnabled': false,
-                'features.chatScopedBrowserTabs': false,
-                'features.browserFavorites': true,
-                'features.browserSearchEngine': 'off',
+                'features.browserSearchEngine': 'bing',
                 'features.sensitiveInput': false,
             });
             await waitFor(() => expect((screen.getByTestId('settings-tab-features-browser-save') as HTMLButtonElement).disabled).toBe(true));
@@ -1682,48 +1679,6 @@ describe('AdminPanel', () => {
             expect(capturedBody).not.toHaveProperty('features.panelSettings');
             expect(screen.queryByTestId('toggle-notes-enabled')).toBeNull();
             expect(screen.queryByTestId('toggle-panel-settings-enabled')).toBeNull();
-        });
-
-        it('renders Servers toggle unchecked by default and includes servers.enabled in PUT', async () => {
-            let capturedBody: any = null;
-            mockFetch.mockImplementation((url: string, options?: any) => {
-                if (url.includes('/admin/config') && options?.method === 'PUT') {
-                    capturedBody = JSON.parse(options.body);
-                    return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-                }
-                if (url.includes('/admin/config')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            resolved: {
-                                terminal: { enabled: false }, notes: { enabled: false },
-                                myWork: { enabled: false },
-                                servers: { enabled: false },
-                            },
-                            sources: {},
-                        }),
-                    });
-                }
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-            });
-
-            await act(async () => { renderWithProviders(); });
-            await gotoSettingsSubTab('features');
-            await waitFor(() => expect(screen.getByTestId('toggle-servers-enabled')).toBeDefined());
-
-            const toggle = screen.getByTestId('toggle-servers-enabled') as HTMLInputElement;
-            expect(toggle.checked).toBe(false);
-
-            await act(async () => {
-                fireEvent.click(toggle);
-            });
-            expect((screen.getByTestId('settings-features-save') as HTMLButtonElement).disabled).toBe(false);
-
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('settings-features-save'));
-            });
-            await waitFor(() => expect(capturedBody).not.toBeNull());
-            expect(capturedBody['servers.enabled']).toBe(true);
         });
 
         it('commit chat lens toggle saves features.commitChatLens', async () => {

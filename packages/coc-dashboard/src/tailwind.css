@@ -3395,7 +3395,7 @@
     background: rgba(120, 110, 40, 0.42);
 }
 
-/* ── File blame gutter labels (features.fileBlame) ─────────────────────
+/* ── File blame gutter labels ─────────────────────────────────────────
    Fixed-width text injected before each line of a Monaco file view; the
    first line of a run names its commit, the rest stay blank. */
 

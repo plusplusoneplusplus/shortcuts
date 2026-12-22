@@ -127,10 +127,6 @@ vi.mock('../../../src/react/tasks/GenerateTaskDialog', () => ({
     GenerateTaskDialog: () => null,
 }));
 
-vi.mock('../../../src/react/features/schedules/RepoSchedulesTab', () => ({
-    RepoSchedulesTab: () => null,
-}));
-
 vi.mock('../../../src/react/features/git/RepoGitTab', () => ({
     RepoGitTab: () => null,
 }));

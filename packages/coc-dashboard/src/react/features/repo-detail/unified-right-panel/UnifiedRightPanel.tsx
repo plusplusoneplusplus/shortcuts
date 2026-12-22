@@ -47,7 +47,6 @@ import {
     chatCommitPanelTarget, gitTabOpenSource, gitTabOwnerClient, openPanelGitBranchChanges, openPanelGitCommit, type UnifiedPanelGitOpenSource,
 } from './panelGitCommit';
 import { cn } from '../../../ui/cn';
-import { usePanelFeatureFlags } from './usePanelFeatureFlags';
 import { useTabBlameState, useTabDirtyAndErrorState, useTabReloadControls } from './usePanelTabStatus';
 import { useDismissableMenu } from './useDismissableMenu';
 import { useFileNavigationHistory } from './useFileNavigationHistory';
@@ -166,7 +165,6 @@ import {
 } from './unifiedDirtyClose';
 import { OPEN_PANEL_DIRECTORY_EVENT, type OpenPanelDirectoryDetail } from './resolveChatFileLink';
 import {
-    releaseBrowserChatOwners,
     unifiedTabId,
     type OpenUnifiedPreviewTabInput,
     type OpenUnifiedTabInput,
@@ -278,9 +276,6 @@ export function UnifiedRightPanel({
 }: UnifiedRightPanelProps) {
     const { isOpen, mode, target, width, maxWidth, isDragging, handleMouseDown, handleTouchStart } = dock;
     const { toasts, addToast, removeToast } = useToast();
-    const {
-        chatScopedBrowserTabs, browserFavoritesEnabled, fileHistoryEnabled, fileBlameEnabled,
-    } = usePanelFeatureFlags();
     const settingsOwner = useWorkspaceSettingsOwner();
     // Every hosted chat shows its Automation tab: crons and CI auto-fix.
     // The panel reads them so the tab label carries a count.
@@ -299,10 +294,6 @@ export function UnifiedRightPanel({
     } = useUnifiedPanelTabs(workspaceId, chatId, automationTab);
     // The Automation tab is always there, so it never decides whether the dock opens or collapses.
     const userTabCount = automationId !== null && tabs.some(tab => tab.id === automationId) ? tabs.length - 1 : tabs.length;
-    // With `features.chatScopedBrowserTabs` off, every page shows in every chat again.
-    useEffect(() => {
-        if (!chatScopedBrowserTabs) updateUnifiedPanelState(workspaceId, releaseBrowserChatOwners);
-    }, [chatScopedBrowserTabs, workspaceId]);
 
     // Reconcile only at the chat-selection boundary. Resource entry points still reveal the panel themselves, and a
     // user may explicitly keep an empty panel open until another selection (or a reload) asks us to reconcile again.
@@ -599,15 +590,15 @@ export function UnifiedRightPanel({
     // moves the navigator toggle into the tab strip.
     const toolbar = useMemo(() => unifiedToolbarBreadcrumbs(active), [active]);
 
-    // The active repo file's Git history (`features.fileHistory`) replaces its view; the file view stays mounted
+    // The active repo file's Git history replaces its view; the file view stays mounted
     // underneath so unsaved edits survive. Another tab, chat or a split closes it.
     const [historyTabId, setHistoryTabId] = useState<string | null>(null);
     useEffect(() => { setHistoryTabId(null); }, [activeId]);
-    const historyAvailable = fileHistoryEnabled && !splitShown && toolbar?.interactive === true;
+    const historyAvailable = !splitShown && toolbar?.interactive === true;
     const historyTab = historyAvailable && active && active.id === historyTabId ? active : null;
 
     const { blameSupportedIds, blameShownIds, handleBlameSupport, toggleBlame } = useTabBlameState(tabs);
-    const blameAvailable = fileBlameEnabled && toolbar?.interactive === true && !!active
+    const blameAvailable = toolbar?.interactive === true && !!active
         && blameSupportedIds.has(active.id);
     // A clicked blame line opens its commit in the owner's Git detail. Only a tab whose owner route matches the
     // panel's resolution for that owner can navigate; anything else stays inert rather than guess a server.
@@ -1840,6 +1831,7 @@ export function UnifiedRightPanel({
         const input = browserOpenInput({
             ...owner,
             chatId,
+            browserChatId: null,
             ...(page.kind === 'terminal' && target !== workspaceId && targetLabel ? { repoLabel: targetLabel } : {}),
         }, formatCocAddress(address));
         const existing = tabs.find(tab => isSameCocPageTab(tab, input));
@@ -2169,7 +2161,6 @@ export function UnifiedRightPanel({
                                         visible={isOpen}
                                         nativeCovered={menuOpen || quickOpenVisible || exactOpenVisible || pendingClose !== null || pendingDirty !== null}
                                         onOpenHistoryUrl={openBrowserFromShortcut}
-                                        favoritesEnabled={browserFavoritesEnabled}
                                         resolveCocPage={address => resolveCocPage(address, tab)}
                                         onTerminalSessionsChange={handleTerminalSessions}
                                         cocOpenRequest={cocOpenRequests[tab.id]}
@@ -2196,8 +2187,8 @@ export function UnifiedRightPanel({
                                     onFileNavigationLocation={handleFileNavigationLocation}
                                     onSourceModelChange={handleSourceModelChange}
                                     onReloadControlChange={handleReloadControl}
-                                    blameShown={fileBlameEnabled && blameShownIds.has(tab.id)}
-                                    onBlameSupportChange={fileBlameEnabled ? handleBlameSupport : undefined}
+                                    blameShown={blameShownIds.has(tab.id)}
+                                    onBlameSupportChange={handleBlameSupport}
                                     onOpenBlameCommit={openBlameCommit}
                                 />}
                             </div>

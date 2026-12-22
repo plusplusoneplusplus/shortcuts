@@ -32,7 +32,6 @@ import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { request, seedWorkspace } from './fixtures/seed';
 import { gotoWorkspace, openExplorerPanel } from './fixtures/remote-shell';
-import { enableExplorerEditorTabs } from './fixtures/explorer-tabs-seed';
 import type { Locator, Page } from '@playwright/test';
 
 // ---------------------------------------------------------------------------
@@ -614,8 +613,6 @@ test.describe('ExplorerPanel – Editor tabs', () => {
         try {
             const repoDir = createExplorerRepoFixture(tmpDir);
             await seedWorkspace(serverUrl, WORKSPACE_ID, 'explorer-repo', repoDir);
-            // Live flag: must be on before the SPA loads its runtime config.
-            await enableExplorerEditorTabs(serverUrl);
 
             await gotoExplorer(page, serverUrl);
             await expect(treeNode(page, 'src')).toBeVisible({ timeout: 8_000 });
@@ -659,7 +656,6 @@ test.describe('ExplorerPanel – Editor tabs', () => {
         try {
             const repoDir = createExplorerRepoFixture(tmpDir);
             await seedWorkspace(serverUrl, WORKSPACE_ID, 'explorer-repo', repoDir);
-            await enableExplorerEditorTabs(serverUrl);
 
             await gotoExplorer(page, serverUrl);
             await expect(treeNode(page, 'docs')).toBeVisible({ timeout: 8_000 });
@@ -692,7 +688,6 @@ test.describe('ExplorerPanel – Editor tabs', () => {
         try {
             const repoDir = createExplorerRepoFixture(tmpDir);
             await seedWorkspace(serverUrl, WORKSPACE_ID, 'explorer-repo', repoDir);
-            await enableExplorerEditorTabs(serverUrl);
 
             // Navigate at the default desktop size, then shrink: `useBreakpoint`
             // listens for matchMedia changes, so the panel re-lays-out live and
@@ -748,7 +743,6 @@ test.describe('ExplorerPanel – Editor tabs', () => {
         try {
             const repoDir = createExplorerRepoFixture(tmpDir);
             await seedWorkspace(serverUrl, WORKSPACE_ID, 'explorer-repo', repoDir);
-            await enableExplorerEditorTabs(serverUrl);
 
             await gotoExplorer(page, serverUrl);
             await expect(treeNode(page, 'src')).toBeVisible({ timeout: 8_000 });
@@ -808,7 +802,6 @@ test.describe('ExplorerPanel – Editor tabs', () => {
         try {
             const repoDir = createExplorerRepoFixture(tmpDir);
             await seedWorkspace(serverUrl, WORKSPACE_ID, 'explorer-repo', repoDir);
-            await enableExplorerEditorTabs(serverUrl);
 
             await gotoExplorer(page, serverUrl);
             await expect(treeNode(page, 'src')).toBeVisible({ timeout: 8_000 });
@@ -864,7 +857,6 @@ test.describe('ExplorerPanel – Editor tabs', () => {
         try {
             const repoDir = createExplorerRepoFixture(tmpDir);
             await seedWorkspace(serverUrl, WORKSPACE_ID, 'explorer-repo', repoDir);
-            await enableExplorerEditorTabs(serverUrl);
 
             await gotoExplorer(page, serverUrl);
             await expect(treeNode(page, 'src')).toBeVisible({ timeout: 8_000 });

@@ -67,8 +67,6 @@ describe('DEFAULT_CONFIG from the spec', () => {
     });
 
     it('keeps generic file-only leaves without a default present-as-undefined inside their section', () => {
-        expect('model' in DEFAULT_CONFIG.memoryPromotion).toBe(true);
-        expect('model' in DEFAULT_CONFIG.memoryPromotion.aiNormalization).toBe(true);
         // Top-level and admin leaves without a default stay absent.
         expect('mcpConfig' in DEFAULT_CONFIG).toBe(false);
         expect('globalSystemPrompt' in DEFAULT_CONFIG.chat).toBe(false);

@@ -58,8 +58,6 @@ export interface UnifiedBrowserTabProps {
     onOpenHistoryUrl?: (url: string) => void;
     /** Dismiss history when the destination workspace or clone changes. */
     historyOwnerKey?: string;
-    /** `features.browserFavorites`: show the favorites and most-visited star menu. */
-    favoritesEnabled?: boolean;
     /** Record a new URL (and its provisional label) on the tab descriptor. */
     onNavigate: (id: string, url: string) => void;
     /** Follow the live page: its URL after redirects and its title. */
@@ -116,7 +114,7 @@ function cocEntry(text: string, resolve: (address: CocAddress) => CocPage | stri
  * offers Open in system browser instead.
  */
 export function UnifiedBrowserTab({
-    workspaceId, routingRef, tabId, viewId, sessionKey, chatId, url, relatedEngine, active, visible, nativeCovered, onNavigate, onPageState, onOpenHistoryUrl, historyOwnerKey, favoritesEnabled, resolveCocPage, openElsewhere, onTerminalSessionsChange, cocOpenRequest, onClose, onDirtyChange, onRegisterSave, onCanvasTitle, selectedChatId = null, gitMembers,
+    workspaceId, routingRef, tabId, viewId, sessionKey, chatId, url, relatedEngine, active, visible, nativeCovered, onNavigate, onPageState, onOpenHistoryUrl, historyOwnerKey, resolveCocPage, openElsewhere, onTerminalSessionsChange, cocOpenRequest, onClose, onDirtyChange, onRegisterSave, onCanvasTitle, selectedChatId = null, gitMembers,
 }: UnifiedBrowserTabProps) {
     const bridge = desktopBrowserBridge();
     // A tab opened (or reopened) at a `coc://` address resolves it once.
@@ -489,7 +487,7 @@ export function UnifiedBrowserTab({
                 onMenuError={() => setNotice('Address menu unavailable. Use the keyboard to copy or edit.')}
                 leading={<BrowserSiteInfoButton source={siteSource} scopeKey={siteScope} enabled={active && visible} />}
             />
-            {favoritesEnabled && bridge?.favorites && <BrowserFavoritesMenu
+            {bridge?.favorites && <BrowserFavoritesMenu
                 key={`favorites:${sessionKey}:${viewId}`}
                 open={favoritesOpen && active && visible}
                 onOpenChange={setFavoritesOpen}

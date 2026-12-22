@@ -252,15 +252,13 @@ export function parseAdminSubTab(hash: string): AdminSubTab | null {
 // ── Route resolution ──────────────────────────────────────────────────────────
 
 /**
- * Ambient context a route needs to resolve. `isSchedulesInSlide` is a getter read lazily, exactly where the
- * imperative dispatcher read them (never for routes that do not depend on them).
+ * Ambient context a route needs to resolve.
  */
 export interface RouteContext {
     queueState: QueueContextState;
     selectedRepoId: string | null;
     repoRouteState: Record<string, string>;
     repoTabState: Record<string, RepoSubTab>;
-    isSchedulesInSlide: () => boolean;
 }
 
 /** A single ordered side effect a resolved route asks the applier to perform. */
@@ -354,17 +352,16 @@ function resolveReposRoute(hashIn: string, ctx: RouteContext, effects: RouteEffe
     if (parts.length >= 3 && VALID_REPO_SUB_TABS.has(parts[2])) {
         // Explorer addresses the panel while chats stay visible. (A non-virtual `git` segment never reaches here: the
         // redirect above already sent it to the workspace's chat tab, since Git is panel-owned for every workspace
-        // except My Work / My Life, which keep it as a real page.) When the schedules-in-slide flag is ON, schedule
-        // routes (#repos/{id}/schedules/...) live in the chat-list "Scheduled" slide + main pane, not the standalone
-        // Schedules sub-tab.
-        if (parts[2] === 'explorer' || (parts[2] === 'schedules' && ctx.isSchedulesInSlide())) {
+        // except My Work / My Life, which keep it as a real page.) Schedule routes (#repos/{id}/schedules/...) live in
+        // the chat-list "Scheduled" slide + main pane.
+        if (parts[2] === 'explorer' || parts[2] === 'schedules') {
             effects.push({ kind: 'app', action: { type: 'SET_REPO_SUB_TAB', tab: resolveChatSubTab() } });
         } else {
             effects.push({ kind: 'app', action: { type: 'SET_REPO_SUB_TAB', tab: parts[2] as RepoSubTab } });
         }
     }
-    // Schedule deep-link handling: #repos/{id}/schedules/{scheduleId}. `/schedules/new` is the create route (flag ON)
-    // — it carries no selected id, so treat it like the bare list route here.
+    // Schedule deep-link handling: #repos/{id}/schedules/{scheduleId}. `/schedules/new` is the create route — it
+    // carries no selected id, so treat it like the bare list route here.
     if (parts[2] === 'schedules' && parts[3] && parts[3] !== 'new') {
         effects.push({ kind: 'app', action: { type: 'SET_SELECTED_SCHEDULE', id: decodeSegment(parts[3]) } });
     } else if (parts[2] === 'schedules') {
