@@ -47,6 +47,18 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
+        loadCommitFiles: async (root: string, commit: string, timeout: number) =>
+            (await mockGitCommitFiles(root, commit, { timeout })).files,
+        loadCommitShowPatch: async (root: string, commit: string, file?: string, options?: { contextLines?: number; maxLines?: number }) => {
+            const { loadNativeGit } = await vi.importActual<typeof import('@plusplusoneplusplus/coc-native')>('@plusplusoneplusplus/coc-native');
+            const native = loadNativeGit();
+            const args = await native.prepareGitRevisionPatch('show', commit, undefined, file, options?.contextLines);
+            return native.processGitPatch(await mockForgeExecGit(args, root, {}), options?.maxLines);
+        },
+        GitRangeService: vi.fn().mockImplementation(function () { return ({
+            getCurrentBranch: vi.fn(async (...args: any[]) => mockGetCurrentBranch(...args)),
+            detectCommitRange: vi.fn(),
+        }); }),
         loadGitHistory: async (root: string, options: import('@plusplusoneplusplus/coc-native').NativeGitLogOptions, rev?: string) => {
             const { loadNativeGit } = await vi.importActual<typeof import('@plusplusoneplusplus/coc-native')>('@plusplusoneplusplus/coc-native');
             const native = loadNativeGit();
@@ -97,18 +109,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
-        loadCommitFiles: async (root: string, commit: string, timeout: number) =>
-            (await mockGitCommitFiles(root, commit, { timeout })).files,
-        loadCommitShowPatch: async (root: string, commit: string, file?: string, options?: { contextLines?: number; maxLines?: number }) => {
-            const { loadNativeGit } = await vi.importActual<typeof import('@plusplusoneplusplus/coc-native')>('@plusplusoneplusplus/coc-native');
-            const native = loadNativeGit();
-            const args = await native.prepareGitRevisionPatch('show', commit, undefined, file, options?.contextLines);
-            return native.processGitPatch(await mockForgeExecGit(args, root, {}), options?.maxLines);
-        },
-        GitRangeService: vi.fn().mockImplementation(function () { return ({
-            getCurrentBranch: vi.fn(async (...args: any[]) => mockGetCurrentBranch(...args)),
-            detectCommitRange: vi.fn(),
-        }); }),
         execGit: (...args: any[]) => mockForgeExecGit(...args),
     };
 });

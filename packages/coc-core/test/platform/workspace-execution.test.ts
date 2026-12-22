@@ -221,7 +221,7 @@ describe('workspace-execution', () => {
                 originalWorkingDirectory: '\\\\wsl$\\Ubuntu\\home\\user\\repo',
             };
             const result = buildWslCommandArgs(ctx, ['git', 'status']);
-            expect(result).toEqual(['-d', 'Ubuntu', '--cd', '/home/user/repo', '--', 'git', 'status']);
+            expect(result).toEqual(['-d', 'Ubuntu', '--cd', '/home/user/repo', '--exec', 'git', 'status']);
         });
 
         it('builds args without distro', () => {
@@ -231,7 +231,7 @@ describe('workspace-execution', () => {
                 originalWorkingDirectory: '/home/user/repo',
             };
             const result = buildWslCommandArgs(ctx, ['git', 'status']);
-            expect(result).toEqual(['--cd', '/home/user/repo', '--', 'git', 'status']);
+            expect(result).toEqual(['--cd', '/home/user/repo', '--exec', 'git', 'status']);
         });
 
         it('handles empty argv', () => {
@@ -242,7 +242,7 @@ describe('workspace-execution', () => {
                 originalWorkingDirectory: '\\\\wsl$\\Debian\\tmp',
             };
             const result = buildWslCommandArgs(ctx, []);
-            expect(result).toEqual(['-d', 'Debian', '--cd', '/tmp', '--']);
+            expect(result).toEqual(['-d', 'Debian', '--cd', '/tmp', '--exec']);
         });
     });
 

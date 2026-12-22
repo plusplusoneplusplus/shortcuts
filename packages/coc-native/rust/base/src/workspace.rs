@@ -263,6 +263,8 @@ pub fn translate_for_execution(
 }
 
 /// `buildWslCommandArgs`: the `wsl.exe` argument list for running `argv`.
+/// `--exec` starts it directly; `--` would pass it through the user's shell,
+/// which expands `$`, globs, braces and quotes in the arguments.
 pub fn build_wsl_command_args(
     linux_working_directory: &str,
     distro: Option<&str>,
@@ -275,9 +277,22 @@ pub fn build_wsl_command_args(
     }
     args.push("--cd".to_owned());
     args.push(linux_working_directory.to_owned());
-    args.push("--".to_owned());
+    args.push("--exec".to_owned());
     args.extend(argv.iter().map(|a| (*a).to_owned()));
     args
+}
+
+/// `env` for `wsl.exe` so its variables reach the Linux program: `WSLENV` names
+/// them, which keeps their values (credentials) off every command line.
+pub fn wsl_env(env: &[(String, String)], inherited_wslenv: Option<&str>) -> Vec<(String, String)> {
+    if env.is_empty() {
+        return Vec::new();
+    }
+    let names = env.iter().map(|(name, _)| name.as_str());
+    let list: Vec<&str> = names.chain(inherited_wslenv.filter(|list| !list.is_empty())).collect();
+    let mut out = env.to_vec();
+    out.push(("WSLENV".to_owned(), list.join(":")));
+    out
 }
 
 /// `normalizeWslExecutionPath`: `wsl://<distro>/<linux path>`.
@@ -766,6 +781,30 @@ pub fn win32_resolve_in(cwd: &str, base: &str, segments: &[&str]) -> String {
         return normalized;
     }
     format!("{root}{}", rest.trim_end_matches('\\'))
+}
+
+#[cfg(test)]
+mod wsl_env_tests {
+    use super::wsl_env;
+
+    fn pair(name: &str, value: &str) -> (String, String) {
+        (name.to_owned(), value.to_owned())
+    }
+
+    #[test]
+    fn names_every_variable_and_keeps_the_list_wsl_already_had() {
+        let env = [pair("GIT_TERMINAL_PROMPT", "0"), pair("TOKEN", "a:b $c")];
+        let wslenv = |inherited| wsl_env(&env, inherited).pop().unwrap();
+        assert_eq!(wsl_env(&env, None)[..2], env);
+        assert_eq!(wslenv(None), pair("WSLENV", "GIT_TERMINAL_PROMPT:TOKEN"));
+        assert_eq!(wslenv(Some("")), pair("WSLENV", "GIT_TERMINAL_PROMPT:TOKEN"));
+        assert_eq!(wslenv(Some("HOME/p")), pair("WSLENV", "GIT_TERMINAL_PROMPT:TOKEN:HOME/p"));
+    }
+
+    #[test]
+    fn leaves_the_environment_alone_without_variables() {
+        assert!(wsl_env(&[], Some("HOME/p")).is_empty());
+    }
 }
 
 #[cfg(test)]

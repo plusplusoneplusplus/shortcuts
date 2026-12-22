@@ -200,8 +200,7 @@ fn ops_call(store: &GitOpsStore, op: &str, args: &[Json], input: &Json) -> Answe
 }
 
 fn call(op: &str, cwd: &str, roots: &Roots, input: &Json) -> Answer {
-    let repo =
-        RepoGit::new(cwd, Route::Host, &ProcessSpawner, None, Host::default(), 1_700_000_000);
+    let repo = RepoGit::new(cwd, Route::Host, &ProcessSpawner, None, Host::default());
     let args: Vec<Json> =
         input.get("args").and_then(Json::as_array).map(<[Json]>::to_vec).unwrap_or_default();
     let err = |e: coc_native_core::forge_git::repo::RepoGitError| e.to_string();
@@ -463,12 +462,11 @@ mod wsl {
             recorder,
             None,
             host,
-            0,
         )
     }
 
     fn in_distro(rest: &[&str]) -> Vec<String> {
-        ["-d", "Ubuntu", "--cd", "/home/tester/repo", "--"]
+        ["-d", "Ubuntu", "--cd", "/home/tester/repo", "--exec"]
             .iter()
             .chain(rest)
             .map(|s| (*s).to_owned())
@@ -494,22 +492,20 @@ mod wsl {
         assert!(call.repo_root.is_none());
         assert_eq!(
             call.argv,
-            in_distro(&[
-                "env",
-                "B=2",
-                "A=1",
-                "git",
-                "-C",
-                "/home/tester/repo",
-                "show",
-                r"C:\x\file.txt"
-            ])
+            in_distro(&["git", "-C", "/home/tester/repo", "show", r"C:\x\file.txt"])
         );
         assert_eq!(call.error_args, strings(&["show", r"C:\x\file.txt"]));
         assert_eq!(call.options.max_buffer_bytes, 50 * 1024 * 1024);
         assert_eq!(call.options.timeout_ms, 30_000);
         assert_eq!(call.options.cwd.as_deref(), Some(std::path::Path::new(r"C:\work")));
-        assert_eq!(call.options.env, vec![("B".into(), "2".into()), ("A".into(), "1".into())]);
+        assert_eq!(
+            call.options.env,
+            vec![
+                ("B".into(), "2".into()),
+                ("A".into(), "1".into()),
+                ("WSLENV".into(), "B:A".into())
+            ]
+        );
     }
 
     #[test]
@@ -537,12 +533,12 @@ mod wsl {
     fn a_signal_is_wsl_only_and_reaches_the_child_as_cancellation() {
         let flag = Arc::new(AtomicBool::new(false));
         let recorder = Recorder::new(vec![Ok("")]);
-        let options = ExecOptions { cancellation: Some(flag.clone()), ..ExecOptions::exec() };
+        let options = ExecOptions { cancellation: vec![flag.clone()], ..ExecOptions::exec() };
         repo(&recorder).exec(&strings(&["fetch"]), &options).unwrap();
         flag.store(true, Ordering::Release);
         assert!(recorder.call(0).options.cancellation[0].load(Ordering::Acquire));
 
-        let host = RepoGit::new("/tmp/x", Route::Host, &ProcessSpawner, None, Host::default(), 0);
+        let host = RepoGit::new("/tmp/x", Route::Host, &ProcessSpawner, None, Host::default());
         let error = host.exec(&strings(&["fetch"]), &options).unwrap_err();
         assert_eq!(error.to_string(), HOST_SIGNAL_UNSUPPORTED);
     }
@@ -551,7 +547,7 @@ mod wsl {
     fn a_missing_wsl_exe_fails_like_a_failed_command() {
         let recorder = Recorder::new(vec![]);
         let route = Route::from_context(context(), None);
-        let repo = RepoGit::new(REPO, route, &recorder, None, Host::default(), 0);
+        let repo = RepoGit::new(REPO, route, &recorder, None, Host::default());
         let error = repo.exec(&strings(&["status"]), &ExecOptions::exec()).unwrap_err();
         assert_eq!(error.to_string(), "git status failed: ");
         assert_eq!(recorder.count(), 0);
@@ -671,27 +667,7 @@ mod wsl {
     }
 
     #[test]
-    fn a_page_of_history_marks_unpushed_commits_and_reads_one_extra() {
-        let record = |hash: &str| {
-            format!(
-                "{hash}\n{}\nsubject\nA\na@x\n2020-01-01T00:00:00Z\n\n1 day ago\n\nbody",
-                &hash[..7]
-            )
-        };
-        let history = format!("{}\0{}\0", record("1111111111"), record("2222222222"));
-        let recorder = Recorder::new(vec![Ok(&history), Ok("2222222222")]);
-        let page = repo(&recorder).log_commits(1, 0, None).unwrap();
-        assert!(page.has_more);
-        assert_eq!(page.commits.len(), 1);
-        assert_eq!(page.commits[0].is_ahead_of_remote, Some(false));
-        assert!(recorder.call(0).error_args.contains(&"--max-count=2".to_owned()));
-        assert_eq!(recorder.call(1).error_args, strings(&["rev-list", "@{upstream}..HEAD"]));
-    }
-
-    #[test]
     fn only_a_missing_single_revision_spec_is_an_empty_history() {
-        let recorder = Recorder::new(vec![Err("bad object")]);
-        assert!(repo(&recorder).log_commit("deadbeef").is_err());
         let recorder = Recorder::new(vec![Err("bad object")]);
         let commits =
             repo(&recorder).history(1, 0, None, false, Some("deadbeef^!"), false).unwrap();
@@ -743,7 +719,8 @@ mod wsl {
             push.options.env,
             vec![
                 ("GIT_CONFIG_COUNT".into(), "1".into()),
-                ("GIT_TERMINAL_PROMPT".into(), "0".into())
+                ("GIT_TERMINAL_PROMPT".into(), "0".into()),
+                ("WSLENV".into(), "GIT_CONFIG_COUNT:GIT_TERMINAL_PROMPT".into())
             ]
         );
         assert_eq!(push.options.timeout_ms, 600_000);

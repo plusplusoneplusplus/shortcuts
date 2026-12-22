@@ -128,11 +128,21 @@ export function awayLead(rows: readonly Pick<AwayRow, 'group'>[]): string {
 }
 
 /** Use the thread listing's current state when available, retaining the reports as history. */
-export function withAwayThreadGroups(summary: AwaySummary, groupFor?: (thread: RelayThreadRef) => AwayGroup | undefined): AwaySummary {
-    if (!groupFor) return summary;
+export function withAwayThreadGroups(
+    summary: AwaySummary,
+    groupFor?: (thread: RelayThreadRef) => AwayGroup | undefined,
+    pullRequestsFor?: (thread: RelayThreadRef) => Array<{ name: string; url: string; state?: string }> | undefined,
+): AwaySummary {
+    if (!groupFor && !pullRequestsFor) return summary;
     const rows = summary.rows.map(row => {
-        const group = groupFor({ chatId: row.chatId, threadId: row.threadId, href: row.href });
-        return group ? { ...row, group, waiting: row.waiting && group === 'needsYou' } : row;
+        const thread = { chatId: row.chatId, threadId: row.threadId, href: row.href };
+        const group = groupFor?.(thread);
+        const currentPullRequests = pullRequestsFor?.(thread);
+        return {
+            ...row,
+            ...(group ? { group, waiting: row.waiting && group === 'needsYou' } : {}),
+            ...(currentPullRequests ? { pullRequests: pullRequestsOf({ pullRequests: currentPullRequests }) } : {}),
+        };
     });
     rows.sort((a, b) => AWAY_GROUPS.indexOf(a.group) - AWAY_GROUPS.indexOf(b.group)
         || b.updates[b.updates.length - 1].time - a.updates[a.updates.length - 1].time);

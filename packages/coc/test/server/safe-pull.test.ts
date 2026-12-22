@@ -6,7 +6,7 @@
 
 import { type RepoOperationType } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, vi } from 'vitest';
-import type { GitChange } from '@plusplusoneplusplus/forge';
+import type { GitChange } from '@plusplusoneplusplus/coc-native';
 import { GitOperationRunner, type GitOperationOutcome } from '../../src/server/git/git-operation-runner';
 import { SAFE_PULL_MESSAGES, startSafePull, type SafePullDeps } from '../../src/server/git/safe-pull';
 

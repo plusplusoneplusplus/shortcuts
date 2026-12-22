@@ -11,6 +11,10 @@
 
 Copilot is the default. The others are optional and enabled in Admin. Process handling, protocols and turn state are native (`coc-native`); TypeScript owns policy and options.
 
+## Agents in WSL
+
+For a chat in a WSL sandbox, Claude, Codex and Copilot run their Linux builds inside the distribution (`agents/wsl/`), started with `wsl.exe` over the same stdio. `WslAgent` is the one place that maps paths, environment and MCP servers, so a new option that carries a path must go through it. CoC's tools use the stdio bridge there, because WSL normally can't reach this computer's loopback addresses. ACP agents stay on Windows.
+
 ## Session rules
 
 - **Session per request.** Every turn creates or resumes a session. Never cache session objects, add keep-alive, or add a `sendFollowUp` method.

@@ -408,12 +408,14 @@ build_coc
 
 // --prebuild is the build-while-serving half: it must run only ensure:native and
 // exit with its status, so a failed Rust build leaves the old server untouched.
-for (const [label, npmStatus] of [['succeeds', 0], ['fails', 31]]) {
+for (const [label, npmStatus, checkStatus] of [['succeeds', 0, 0], ['fails', 31, 0], ['fails when the staged binaries do not verify', 0, 1]]) {
     test(`--prebuild runs only ensure:native and ${label}`, { skip: !haveBash }, () => {
         const dir = mkdtempSync(join(tmpdir(), 'prebuild-'));
         try {
             mkdirSync(join(dir, 'packages', 'coc'), { recursive: true });
             mkdirSync(join(dir, 'bin'));
+            mkdirSync(join(dir, 'packages', 'coc-native', 'scripts'), { recursive: true });
+            writeFileSync(join(dir, 'packages', 'coc-native', 'scripts', 'check-staged.mjs'), `process.exit(${checkStatus});\n`);
             writeFileSync(join(dir, 'bin', 'npm'), `#!/usr/bin/env bash\necho "npm $*" >> "${dir}/calls"\nexit ${npmStatus}\n`, { mode: 0o755 });
             const scriptPath = fileURLToPath(new URL('./coc-serve-loop.sh', import.meta.url));
             const result = spawnSync('bash', [scriptPath, '--prebuild'], {
@@ -421,9 +423,37 @@ for (const [label, npmStatus] of [['succeeds', 0], ['fails', 31]]) {
                 encoding: 'utf8',
                 env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}` },
             });
-            assert.equal(result.status, npmStatus === 0 ? 0 : 1, result.stdout + result.stderr);
+            const ok = npmStatus === 0 && checkStatus === 0;
+            assert.equal(result.status, ok ? 0 : 1, result.stdout + result.stderr);
             assert.equal(readFileSync(join(dir, 'calls'), 'utf8'), 'npm run ensure:native\n');
+            const marker = join(dir, 'packages', 'coc-native', '.native-stage', '.complete');
+            assert.equal(existsSync(marker), ok, 'only a verified build leaves a .complete stage');
+            if (!ok) assert.ok(/FAILED at step/.test(result.stdout), result.stdout);
             assert.ok(!result.stdout.includes('Starting coc serve'), result.stdout);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+}
+
+for (const [label, flag, expected] of [['runs at the lowest priority', undefined, 'nice -n 19\n'], ['can opt out of low priority', '0', null]]) {
+    test(`the live prebuild ${label}`, { skip: !haveBash }, () => {
+        const dir = mkdtempSync(join(tmpdir(), 'prebuild-nice-'));
+        try {
+            mkdirSync(join(dir, 'packages', 'coc'), { recursive: true });
+            mkdirSync(join(dir, 'packages', 'coc-native', 'scripts'), { recursive: true });
+            mkdirSync(join(dir, 'bin'));
+            writeFileSync(join(dir, 'packages', 'coc-native', 'scripts', 'check-staged.mjs'), 'process.exit(0);\n');
+            writeFileSync(join(dir, 'bin', 'npm'), '#!/usr/bin/env bash\nexit 0\n', { mode: 0o755 });
+            writeFileSync(join(dir, 'bin', 'nice'), `#!/usr/bin/env bash\necho "nice $*" >> "${dir}/nice"\nshift 2\nexec "$@"\n`, { mode: 0o755 });
+            const scriptPath = fileURLToPath(new URL('./coc-serve-loop.sh', import.meta.url));
+            const env = { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}` };
+            if (flag !== undefined) env.COC_PREBUILD_LOW_PRIORITY = flag;
+            const result = spawnSync('bash', [scriptPath, '--prebuild'], { cwd: dir, encoding: 'utf8', env });
+            assert.equal(result.status, 0, result.stdout + result.stderr);
+            const niceLog = join(dir, 'nice');
+            if (expected) assert.ok(readFileSync(niceLog, 'utf8').startsWith(expected.trim()));
+            else assert.ok(!existsSync(niceLog));
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }

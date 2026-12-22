@@ -10,10 +10,13 @@
  * cooldowns, drain mode, paused repositories and their pause reasons, busy
  * conversations, repository gates, the queue order and running set as each
  * task's scheduling fields and status, and the history's order, statuses and
- * cap. This class owns the task objects, which callers hold and mutate by
- * reference, keyed by the key each queued item or history entry got in the
- * native state; it re-syncs an item there whenever it changes a field the
- * scheduler reads. It also keeps events and rollback.
+ * cap. The bookkeeping of a task's moves between the queue, the running set
+ * and the history (busy conversations, cooldown clocks, trimming), which
+ * queued tasks a cancellation relinks, admission rollback and the stats run
+ * there too. This class owns the task objects, which callers hold and mutate
+ * by reference, keyed by the key each queued item or history entry got in
+ * the native state; it sets their fields, re-syncs an item there whenever it
+ * changes a field the scheduler reads, and emits the events.
  *
  * Fields callers change directly on a task object are not seen until the
  * manager syncs that task again. The executor binds a running task to its
@@ -26,6 +29,7 @@
 import { EventEmitter } from 'events';
 import {
     NativeTaskQueueState,
+    type NativeQueueHistoryAdd,
     type NativeQueueItemKind,
     type NativeQueueSchedulerEntry,
 } from '@plusplusoneplusplus/coc-native';
@@ -177,14 +181,13 @@ export class TaskQueueManager extends EventEmitter {
             this.emitChange('added', task);
         } catch (admissionError) {
             // Reject persistence before publishing successful admission.
-            this.unqueue(task);
+            const key = this.keyOf(task);
+            if (key !== undefined) this.items.delete(key);
+            const releasedGate = this.state.rollbackAdmission(key, repoId, task.id, hadGate);
             for (const [successor, config] of successors) {
                 successor.config = config;
                 this.syncTask(successor);
             }
-            const releasedGate = repoId !== undefined && !hadGate
-                && this.state.repoGate(repoId)?.implementTaskId === task.id;
-            if (releasedGate) this.state.releaseRepoGate(repoId);
             const errors: unknown[] = [admissionError];
             const rollbackEvents: QueueChangeType[] = ['removed'];
             if (releasedGate) rollbackEvents.push('repo-gate-released');
@@ -345,38 +348,7 @@ export class TaskQueueManager extends EventEmitter {
      */
     getStats(): QueueStats {
         this.sweepExpiries();
-        const state = this.state.snapshot();
-        const taskCount = this.state.queuedTaskCount();
-        const stats: QueueStats = {
-            queued: taskCount,
-            running: this.running.size,
-            completed: this.state.historyCount('completed'),
-            failed: this.state.historyCount('failed'),
-            cancelled: this.state.historyCount('cancelled'),
-            total: taskCount + this.running.size + this.state.historyCount(),
-            isPaused: state.paused,
-            pausedUntil: state.pausedUntil,
-            isDraining: state.draining,
-            pausedRepos: state.pausedRepos,
-            isAutopilotPaused: state.autopilotPaused,
-            autopilotPausedUntil: state.autopilotPausedUntil,
-        };
-        const taskDelay = state.allDelayMinutes;
-        if (taskDelay !== undefined) {
-            stats.taskDelayMinutes = taskDelay;
-            stats.taskDelayUntil = this.getTaskDelayUntil('all');
-        }
-        const autopilotTaskDelay = state.autopilotDelayMinutes;
-        if (autopilotTaskDelay !== undefined) {
-            stats.autopilotTaskDelayMinutes = autopilotTaskDelay;
-            stats.autopilotTaskDelayUntil = this.getTaskDelayUntil('autopilot');
-        }
-        // Attach the first available pause reason (single-repo manager → at most one).
-        const pauseReason = this.state.pauseReasons<PauseReason>().values().next();
-        if (!pauseReason.done) {
-            stats.pauseReason = pauseReason.value;
-        }
-        return stats;
+        return this.state.stats<PauseReason>(Date.now());
     }
 
     // ========================================================================
@@ -504,12 +476,12 @@ export class TaskQueueManager extends EventEmitter {
         const queued = this.findQueued(id);
         if (queued) {
             const task = this.takeQueued(queued.key) as QueuedTask;
-            for (const successor of this.getQueued()) {
-                if (successor.config.processPredecessorId === task.id) {
-                    successor.config = { ...successor.config, processPredecessorId: task.config.processPredecessorId };
-                    this.syncQueued(successor);
-                    this.emitChange('updated', successor);
-                }
+            this.sweepExpiries();
+            const successors = this.state.queuedSuccessors(task.id).map(key => this.items.get(key) as QueuedTask);
+            for (const successor of successors) {
+                successor.config = { ...successor.config, processPredecessorId: task.config.processPredecessorId };
+                this.syncQueued(successor);
+                this.emitChange('updated', successor);
             }
             task.status = 'cancelled';
             task.completedAt = Date.now();
@@ -525,11 +497,7 @@ export class TaskQueueManager extends EventEmitter {
             if (running.config?.cancelRunning === false) return false;
             running.status = 'cancelled';
             running.completedAt = Date.now();
-            this.running.delete(id);
-            this.state.deleteRunning(id);
-            if (running.processId) this.state.taskEnded(running.processId);
-            this.addToHistory(running);
-            this.recordTaskEnd(running);
+            this.finishRunning(id, running, 'cancelled');
             this.emitChange('updated', running);
             this.emit('taskCancelled', running);
             this.checkIdle();
@@ -554,12 +522,10 @@ export class TaskQueueManager extends EventEmitter {
             return undefined;
         }
 
-        const task = this.takeQueued(queued.key) as QueuedTask;
+        const task = this.items.get(queued.key) as QueuedTask;
         task.status = 'running';
         task.startedAt = Date.now();
-        this.running.set(id, task);
-        this.syncRunning(task);
-        if (task.processId) this.state.taskStarted(task.processId);
+        this.startQueued(queued.key, id, task);
 
         this.emitChange('updated', task);
         this.emit('taskStarted', task);
@@ -581,12 +547,8 @@ export class TaskQueueManager extends EventEmitter {
         task.status = 'completed';
         task.completedAt = Date.now();
         task.result = result;
-        this.running.delete(id);
-        this.state.deleteRunning(id);
-        if (task.processId) this.state.taskEnded(task.processId);
-        this.addToHistory(task);
+        this.finishRunning(id, task, 'completed');
 
-        this.recordTaskEnd(task);
         this.emitChange('updated', task);
         this.emit('taskCompleted', task, result);
         this.checkIdle();
@@ -608,12 +570,8 @@ export class TaskQueueManager extends EventEmitter {
         task.status = 'failed';
         task.completedAt = Date.now();
         task.error = typeof error === 'string' ? error : error.message;
-        this.running.delete(id);
-        this.state.deleteRunning(id);
-        if (task.processId) this.state.taskEnded(task.processId);
-        this.addToHistory(task);
+        this.finishRunning(id, task, 'failed');
 
-        this.recordTaskEnd(task);
         this.emitChange('updated', task);
         this.emit('taskFailed', task, typeof error === 'string' ? new Error(error) : error);
         this.checkIdle();
@@ -638,9 +596,7 @@ export class TaskQueueManager extends EventEmitter {
             task.status = 'queued';
             task.startedAt = undefined;
             this.running.delete(id);
-            this.state.deleteRunning(id);
-            if (task.processId) this.state.taskEnded(task.processId);
-            this.insertByPriority(task);
+            this.place(this.state.requeueRunning(id, task.processId || undefined, this.project(task)), task);
             this.emitChange('reordered', task);
         }
 
@@ -656,17 +612,19 @@ export class TaskQueueManager extends EventEmitter {
      * @returns true if the task was found in history and moved to the queue
      */
     requeueFromHistory(id: string): boolean {
-        const task = this.takeHistory(id);
-        if (!task) {
+        const key = this.state.findHistory(id);
+        if (key === undefined) {
             return false;
         }
 
+        const task = this.history.get(key) as QueuedTask;
         task.status = 'queued';
         task.startedAt = undefined;
         task.completedAt = undefined;
         task.result = undefined;
         task.error = undefined;
-        this.insertTask(task);
+        this.history.delete(key);
+        this.place(this.state.requeueFromHistory(key, this.project(task)) as number, task);
 
         this.emitChange('updated', task);
         this.emit('taskUpdated', task, { status: 'queued' });
@@ -687,10 +645,11 @@ export class TaskQueueManager extends EventEmitter {
             return false;
         }
 
-        const task = this.takeQueued(queued.key) as QueuedTask;
+        const task = this.items.get(queued.key) as QueuedTask;
         task.status = 'completed';
         task.completedAt = Date.now();
-        this.addToHistory(task);
+        this.items.delete(queued.key);
+        this.placeHistory(this.state.finishQueued(queued.key, String(task.id), 'completed'), task);
 
         this.emitChange('updated', task);
         this.emit('taskUpdated', task, { status: 'completed' });
@@ -707,17 +666,17 @@ export class TaskQueueManager extends EventEmitter {
      */
     reActivate(id: string): boolean {
         // Try history first (original path)
-        const fromHistory = this.takeHistory(id);
-        if (fromHistory) {
-            const task = fromHistory;
+        const historyKey = this.state.findHistory(id);
+        if (historyKey !== undefined) {
+            const task = this.history.get(historyKey) as QueuedTask;
             task.status = 'running';
             task.startedAt = Date.now();
             task.completedAt = undefined;
             task.result = undefined;
             task.error = undefined;
+            this.history.delete(historyKey);
+            this.state.startFromHistory(historyKey, this.project(task));
             this.running.set(id, task);
-            this.syncRunning(task);
-            if (task.processId) this.state.taskStarted(task.processId);
 
             this.emitChange('updated', task);
             this.emit('taskUpdated', task, { status: 'running', startedAt: task.startedAt });
@@ -727,12 +686,10 @@ export class TaskQueueManager extends EventEmitter {
         // Fallback: task may have been requeued via requeueFromHistory
         const queued = this.findQueued(id);
         if (queued) {
-            const task = this.takeQueued(queued.key) as QueuedTask;
+            const task = this.items.get(queued.key) as QueuedTask;
             task.status = 'running';
             task.startedAt = Date.now();
-            this.running.set(id, task);
-            this.syncRunning(task);
-            if (task.processId) this.state.taskStarted(task.processId);
+            this.startQueued(queued.key, id, task);
 
             this.emitChange('updated', task);
             this.emit('taskUpdated', task, { status: 'running', startedAt: task.startedAt });
@@ -1094,15 +1051,6 @@ export class TaskQueueManager extends EventEmitter {
         this.emit('task-delay-skipped', scope);
     }
 
-    /**
-     * Start the cooldown clock for a task that just ended, whether it
-     * succeeded, failed, or was cancelled. The autopilot clock only moves for
-     * autopilot/ralph work, matching which tasks an autopilot cooldown holds.
-     */
-    private recordTaskEnd(task: QueuedTask): void {
-        this.state.recordTaskEnd(Date.now(), !!this.isExclusiveFn?.(task));
-    }
-
     // ========================================================================
     // Per-Repo Pause Control
     // ========================================================================
@@ -1255,8 +1203,7 @@ export class TaskQueueManager extends EventEmitter {
      * Resolves immediately if already idle.
      */
     waitUntilIdle(): Promise<void> {
-        const taskCount = this.state.queuedTaskCount();
-        if (taskCount === 0 && this.running.size === 0) {
+        if (this.state.isIdle()) {
             return Promise.resolve();
         }
         return new Promise<void>((resolve) => {
@@ -1332,11 +1279,7 @@ export class TaskQueueManager extends EventEmitter {
             task.status = 'failed';
             task.completedAt = Date.now();
             task.error = error;
-            this.running.delete(task.id);
-            this.state.deleteRunning(task.id);
-            if (task.processId) this.state.taskEnded(task.processId);
-            this.addToHistory(task);
-            this.recordTaskEnd(task);
+            this.finishRunning(task.id, task, 'failed');
             this.emitChange('updated', task);
             this.emit('taskFailed', task, new Error(error));
         }
@@ -1360,11 +1303,7 @@ export class TaskQueueManager extends EventEmitter {
         task.status = 'failed';
         task.completedAt = Date.now();
         task.error = error;
-        this.running.delete(id);
-        this.state.deleteRunning(id);
-        if (task.processId) this.state.taskEnded(task.processId);
-        this.addToHistory(task);
-        this.recordTaskEnd(task);
+        this.finishRunning(id, task, 'failed');
         this.emitChange('updated', task);
         this.emit('taskFailed', task, new Error(error));
         this.checkIdle();
@@ -1399,8 +1338,7 @@ export class TaskQueueManager extends EventEmitter {
      * Check if queue is idle and resolve pending waiters
      */
     private checkIdle(): void {
-        const taskCount = this.state.queuedTaskCount();
-        if (taskCount === 0 && this.running.size === 0 && this.idleResolvers.length > 0) {
+        if (this.idleResolvers.length > 0 && this.state.isIdle()) {
             const resolvers = this.idleResolvers;
             this.idleResolvers = [];
             for (const resolve of resolvers) {
@@ -1485,10 +1423,26 @@ export class TaskQueueManager extends EventEmitter {
         return key !== undefined && this.items.get(key) === item ? key : undefined;
     }
 
-    /** Remove `item` from the queue if it is still there. */
-    private unqueue(item: QueueItem): void {
-        const key = this.keyOf(item);
-        if (key !== undefined) this.takeQueued(key);
+    /** The queued `task` (under `key`), its status and start already set, starts running as `id`. */
+    private startQueued(key: number, id: string, task: QueuedTask): void {
+        this.items.delete(key);
+        this.state.startQueued(key, this.project(task));
+        this.running.set(id, task);
+    }
+
+    /**
+     * A running task, its outcome fields already set, ends with `status`:
+     * to history, its conversation freed and the cooldown clocks started
+     * (the autopilot one only for autopilot/ralph work, which is what an
+     * autopilot cooldown holds).
+     */
+    private finishRunning(id: string, task: QueuedTask, status: 'completed' | 'failed' | 'cancelled'): void {
+        this.running.delete(id);
+        const exclusive = !!this.isExclusiveFn?.(task);
+        this.placeHistory(
+            this.state.finishRunning(String(task.id), task.processId || undefined, status, Date.now(), exclusive),
+            task,
+        );
     }
 
     /** The first queued item of `kind` with `id`, its key and its index. */
@@ -1599,7 +1553,11 @@ export class TaskQueueManager extends EventEmitter {
      * Add a task to history, respecting max history size
      */
     private addToHistory(task: QueuedTask): void {
-        const added = this.state.addHistory(String(task.id), statusOf(task));
+        this.placeHistory(this.state.addHistory(String(task.id), statusOf(task)), task);
+    }
+
+    /** Record `task` as the history entry the native history added, if any, and drop what it trimmed. */
+    private placeHistory(added: NativeQueueHistoryAdd | undefined, task: QueuedTask): void {
         if (!added) {
             return;
         }

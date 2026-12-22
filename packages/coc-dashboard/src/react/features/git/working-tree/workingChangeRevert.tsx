@@ -29,7 +29,7 @@ export type WorkingChangeRevertResult = { plan: WorkingChangeRevertPlan } | { un
 
 type Kind = 'discard-unstaged' | 'restore-from-head' | 'delete-untracked';
 
-/** Mirrors forge `workingTreeRevertKind`, on the single-letter statuses the list carries. */
+/** Mirrors `revert_kind` in coc-native `forge_git/services.rs`, on the single-letter statuses the list carries. */
 function revertKind(change: WorkingTreeChange): Kind | null {
     if (change.stage === 'untracked') return 'delete-untracked';
     if (change.stage === 'staged') return ['M', 'A', 'D', 'R', 'C'].includes(change.status) ? 'restore-from-head' : null;

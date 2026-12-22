@@ -621,6 +621,45 @@
       "hasDefault": true
     },
     {
+      "key": "sandboxes.wslEnabled",
+      "default": false,
+      "runtime": "live",
+      "ui": {
+        "badge": "experimental",
+        "group": "sandboxes",
+        "hint": "Only for a server on Windows. New sandboxes are made in a WSL distribution's own disk, and Claude, Codex and Copilot, terminals, Git and setup commands for them run there with this computer's sign-ins. The distribution needs Git; the agents' Linux builds are downloaded on first use. Existing sandboxes stay where they are.",
+        "label": "Make sandboxes in WSL",
+        "order": 12,
+        "tab": "sandboxes",
+        "testId": "toggle-sandboxes-wsl-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "sandboxes.wslDistro",
+      "default": "",
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "type": "text"
+        },
+        "dependsOn": "sandboxes.wslEnabled",
+        "group": "sandboxes",
+        "hint": "Name as `wsl -l` lists it. Leave empty for the default distribution. Sandboxes go to ~/.coc/sandboxes there, or to Sandbox location when that is a Linux path.",
+        "label": "WSL distribution",
+        "order": 14,
+        "tab": "sandboxes",
+        "testId": "input-sandboxes-wsl-distro"
+      },
+      "value": {
+        "kind": "string"
+      },
+      "hasDefault": true
+    },
+    {
       "key": "sandboxes.hostEnabled",
       "default": false,
       "runtime": "live",

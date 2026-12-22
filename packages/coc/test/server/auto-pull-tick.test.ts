@@ -17,7 +17,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { GitChange } from '@plusplusoneplusplus/forge';
+import type { GitChange } from '@plusplusoneplusplus/coc-native';
 import { GitOperationRunner, type GitOperationOutcome } from '../../src/server/git/git-operation-runner';
 import { AUTO_PULL_MESSAGES, hasBlockingChanges, runAutoPullTick } from '../../src/server/git/auto-pull-tick';
 import { readAutoPullState } from '../../src/server/git/auto-pull-state';

@@ -17,6 +17,7 @@
 import { randomUUID } from 'crypto';
 import { statSync } from 'fs';
 import { CopilotCliConnection } from '@plusplusoneplusplus/coc-native';
+import type { WslAgent } from '../wsl/wsl-agent';
 import type { McpAuthHandler, McpAuthRequest, PermissionHandler, SessionEvent, UserInputHandler, UserInputRequest } from './types';
 
 export type * from './types';
@@ -33,6 +34,8 @@ export interface CopilotCliLaunchOptions {
     cwd?: string;
     /** The child's whole environment. */
     env?: Record<string, string>;
+    /** Runs the CLI in a WSL distribution instead of `command`; paths are translated. */
+    wsl?: WslAgent;
     /** Passed as `COPILOT_SDK_AUTH_TOKEN` with `--auth-token-env`. */
     gitHubToken?: string;
     logLevel?: string;
@@ -92,6 +95,16 @@ const SAME_NAME_KEYS = [
     'gitHubToken', 'cloud', 'featureFlags', 'expAssignments', 'enableManagedSettings', 'excludedManagedSettings',
     'enforceManagedModelDefaults', 'interactiveUser', 'permissionMode', 'managedSettings',
 ] as const;
+
+/** `config` with this computer's paths as the CLI in WSL opens them. */
+function wslSessionConfig(config: CopilotSessionConfig, wsl: WslAgent): CopilotSessionConfig {
+    const { workingDirectory, skillDirectories, pluginDirectories, instructionDirectories, mcpServers, ...rest } = config;
+    return {
+        ...rest,
+        ...wsl.toLinux({ workingDirectory, skillDirectories, pluginDirectories, instructionDirectories }),
+        ...(mcpServers ? { mcpServers: wsl.mcpServers(mcpServers) } : {}),
+    };
+}
 
 /** The `session.create` / `session.resume` params for `config`, in the SDK's field order. */
 export function sessionWireParams(sessionId: string, config: CopilotSessionConfig): Record<string, unknown> {
@@ -213,7 +226,7 @@ export class CopilotCliSession {
 
     /** Send a message; resolves with its message id. */
     async send(options: { prompt: string; attachments?: unknown; mode?: string; [key: string]: unknown } | string): Promise<string> {
-        const message = typeof options === 'string' ? { prompt: options } : options;
+        const message = typeof options === 'string' ? { prompt: options } : { ...options, attachments: this.client.wsl ? this.client.wsl.toLinux(options.attachments) : options.attachments };
         const result = await this.request<{ messageId: string }>('session.send', { sessionId: this.sessionId, ...message });
         return result.messageId;
     }
@@ -352,13 +365,18 @@ export class CopilotCliClient {
             args.push('--auth-token-env', 'COPILOT_SDK_AUTH_TOKEN');
         }
         if (this.options.useLoggedInUser === false) args.push('--no-auto-login');
-        const connection = new CopilotCliConnection({ command: this.options.command, args, cwd, env });
+        const wsl = this.options.wsl;
+        const launch = wsl?.launch(args, env);
+        const connection = new CopilotCliConnection(launch
+            ? { command: launch.command, args: launch.args, env: launch.env }
+            : { command: this.options.command, args, cwd, env });
         this.connection = connection;
         connection.onNotification('session.event', params => this.onSessionEvent(params));
         connection.onNotification('session.lifecycle', () => { /* CoC reads none */ });
         connection.onRequest('userInput.request', params => this.onUserInput(params));
         connection.onClose(() => {
             for (const session of [...this.sessions.values()]) session.markDisconnected();
+            void wsl?.stop();
         });
         const entra = this.options.entra && { clientId: this.options.entra.clientId, matsAppName: this.options.entra.matsAppName };
         const result = await connection.request<{ protocolVersion?: number }>('connect', { entra, supportedTaskKinds: ['agent', 'client', 'shell'] })
@@ -395,7 +413,13 @@ export class CopilotCliClient {
         return this.openSession('session.resume', sessionId, config);
     }
 
+    /** The distribution this client's CLI runs in, if any. */
+    get wsl(): WslAgent | undefined {
+        return this.options.wsl;
+    }
+
     private async openSession(method: 'session.create' | 'session.resume', sessionId: string, config: CopilotSessionConfig): Promise<CopilotCliSession> {
+        if (this.wsl) config = wslSessionConfig(config, this.wsl);
         await this.start();
         // Registered before the request so events sent while it runs reach it.
         const session = new CopilotCliSession(sessionId, this, config);
