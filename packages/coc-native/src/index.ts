@@ -42,6 +42,7 @@ export * from './forge-git-repo';
 export * from './forge-git-services';
 export * from './forge-review';
 export * from './forge-skills';
+export * from './plugins';
 export * from './forge-queue';
 export * from './forge-tasks';
 export * from './shared-chat';

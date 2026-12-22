@@ -334,6 +334,7 @@ dependencies = [
  "unicode-normalization",
  "url",
  "uuid",
+ "zlib-rs",
 ]
 
 [[package]]

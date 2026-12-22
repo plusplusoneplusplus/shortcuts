@@ -87,6 +87,11 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - Each store operation reads, changes and writes its list in one transaction on the writer connection; stored records keep their key order and unknown fields. Values cross as JSON; failures come back as envelopes the wrapper throws as the old errors (`DreamCandidatePrefilterError` with its reasons).
 - coc keeps the AI steps, the queue enqueue, the process-store reads and the idle scheduler's timer. `rust/core/tests/fixtures/dreams/golden.json` pins the TypeScript it replaced (pinned clock and id suffixes per store operation); `tests/dreams.rs`, `test/dreams-boundary.test.ts` and coc's `dream-parity.test.ts` replay it.
 
+### Plugins
+
+- `plugins` holds coc's plugin store logic (`packages/coc/src/server/plugins`): plugin folder and marketplace catalog reads (Claude Code, Copilot CLI, Codex, Agent Plugins 1.0), GitHub tarball extraction (gzip through `zlib-rs`), marketplace and install specs, source links and install paths, and `plugins/state.json` (read tolerantly, written as `JSON.stringify(state, null, 2)` through a temp file) with its installed-plugin records, enablement and update plans. Records and listings keep the TypeScript's key order; failures come back as envelopes `src/plugins.ts` throws as `PluginInputError` or `PluginNotFoundError`.
+- coc's `PluginService` keeps the GitHub REST downloads, the per-process write queue and the folder moves. `rust/core/tests/fixtures/plugins/golden.json` pins the TypeScript it replaced (`tests/plugins.rs`, `test/plugins-boundary.test.ts`).
+
 ### Crons and schedules
 
 - `store::cron` and `store::schedule_run` own the `crons`, `wakeups` and `schedule_runs` rows; `schedules` owns the cron tick and lifecycle rules, repo schedule files (`on:` blocks, defaults, ids) and the machine-local `repo-schedule-overrides.json`. coc keeps the timers, the queue enqueue, events and the js-yaml parse: repo schedule documents cross as JSON text so key order survives. `src/schedules.ts` parses dates with `Date` rules before they cross. `rust/core/tests/fixtures/schedules/golden.json` pins the TypeScript it replaced.

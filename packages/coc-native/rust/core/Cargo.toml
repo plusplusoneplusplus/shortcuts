@@ -91,6 +91,8 @@ http-body-util = "0.1"
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 coc-base = { path = "../base" }
+# Plugin tarballs from GitHub are gzip; already in the tree under gix.
+zlib-rs = "0.6"
 
 [dev-dependencies]
 # Already in the tree under napi's `tokio_rt`; the GitHub client tests drive
