@@ -647,6 +647,23 @@ export class RemoteProjectChats {
         return isWatched(link) ? link.id : undefined;
     }
 
+    /**
+     * The thread of `projectId` running in sandbox `sandboxId` on the remote
+     * whose server identity is `serverIdentity`, with that host's identity
+     * checked against the registered remote. Reads stored links only. The
+     * event channel uses it to accept a message only from a thread's own host.
+     */
+    threadOnPeer(projectId: string, sandboxId: string, serverIdentity: string): { id: string; serverId: string; workspaceId: string; processId?: string; title: string } | undefined {
+        const link = this.links.list(projectId).find(l => l.sandboxId === sandboxId && l.serverId !== LOCAL_SANDBOX_SERVER_ID);
+        if (!link || this.peerIdentity(link.serverId) !== serverIdentity) return undefined;
+        return { id: link.id, serverId: link.serverId, workspaceId: link.workspaceId, ...(link.processId ? { processId: link.processId } : {}), title: link.title };
+    }
+
+    /** The server identity of registered remote `serverId` (as its last health check saw it). */
+    peerIdentity(serverId: string): string | undefined {
+        return this.options.remoteServers.list().find(s => s.id === serverId)?.serverIdentity;
+    }
+
     /** A thread of `projectId` on another server, by its chat id there. Reads stored links only. */
     remoteThread(projectId: string, target: { processId: string; serverId?: string; workspaceId?: string }): { serverId: string; workspaceId: string; processId: string } | undefined {
         const link = this.links.list(projectId).find(l => l.processId === target.processId && l.serverId !== LOCAL_SANDBOX_SERVER_ID
