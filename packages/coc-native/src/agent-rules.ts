@@ -8,7 +8,7 @@
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 import type { ModelInfo } from './generated-model-types';
-import type { IModelInfo } from './generated-agent-contract';
+import type { CompactResult, IModelInfo } from './generated-agent-contract';
 
 /** The slice of the addon this capability needs. */
 export interface NativeAgentRulesAddon {
@@ -299,4 +299,52 @@ function errorFields(error: unknown): Record<string, unknown> {
         if (typeof value === 'string' || typeof value === 'number') fields[key] = value;
     }
     return fields;
+}
+
+// ── Starting the Claude CLI ─────────────────────────────────────────────────
+
+/** The CLI flags for a query's options, in the Agent SDK's order; the connection adds the stream-json ones. */
+export function claudeCliArgs(options: { canUseTool?: unknown; hooks?: unknown; env?: unknown; wsl?: unknown }): string[] {
+    const { hooks: _hooks, env: _env, wsl: _wsl, ...flags } = options;
+    return rule('claude.cliArgs', { ...flags, canUseTool: !!options.canUseTool });
+}
+
+/** The CLI's environment: `env` plus the Agent SDK's markers for `sdkVersion`. */
+export function claudeCliEnv(env: Record<string, string | undefined>, sdkVersion: string): Record<string, string> {
+    return rule('claude.cliEnv', { env, sdkVersion });
+}
+
+/** The system prompt as the CLI's `initialize` request takes it. */
+export function claudeSystemPromptFields(prompt: unknown): Record<string, unknown> {
+    return rule('claude.systemPrompt', { prompt });
+}
+
+/** The Claude Code CLI's npm packages for a platform, preferred first. */
+export function claudeCliPackages(platform: string, arch: string, preferMusl: boolean): string[] {
+    return rule('claude.binaryPackages', { platform, arch, preferMusl });
+}
+
+/**
+ * A time limit in ms: the environment's override `raw` when it is a positive
+ * number, else `fallback`; a smaller `requested` budget wins.
+ */
+export function claudeLimitMs(raw: string | undefined, fallback: number, requested?: number): number {
+    return rule('claude.limitMs', { raw, default: fallback, requested });
+}
+
+// ── Claude compaction ───────────────────────────────────────────────────────
+
+/** Whether the CLI's commands include the native `/compact`. */
+export function claudeCanCompact(commands: unknown): boolean {
+    return rule('claude.canCompact', { commands });
+}
+
+/** The text of a `user` message; empty when it has none. */
+export function claudeUserText({ message }: { message?: unknown }): string {
+    return rule('claude.userText', { message });
+}
+
+/** The result of a `/compact` run; without a manual `boundary` there was nothing to compact. */
+export function claudeCompactResult(run: { boundary?: unknown; summary?: string; usage?: unknown }): CompactResult {
+    return rule('claude.compactResult', run);
 }

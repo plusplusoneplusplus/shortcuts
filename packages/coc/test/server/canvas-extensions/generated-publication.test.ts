@@ -1,5 +1,5 @@
 import type { OwnerScriptRunner } from '../../../src/server/executors/owner-script-runner';
-import { validateExtensionScriptTools } from '../../../src/server/canvas-extensions/script-tools';
+import { validateExtensionScriptTools } from '@plusplusoneplusplus/coc-native';
 import { createRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';

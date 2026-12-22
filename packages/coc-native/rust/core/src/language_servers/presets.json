@@ -219,8 +219,13 @@
         "filePatterns": [
             "**/*.{cs,csx}"
         ],
-        "command": "csharp-ls",
-        "args": [],
+        "command": "roslyn-language-server",
+        "args": [
+            "--stdio",
+            "--autoLoadProjects",
+            "--telemetryLevel",
+            "off"
+        ],
         "rootMarkers": [],
         "extensionLanguageIds": {
             ".cs": "csharp",

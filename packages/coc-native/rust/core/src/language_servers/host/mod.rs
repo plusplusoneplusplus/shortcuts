@@ -106,6 +106,7 @@ impl HostFacts {
                 program_files_x86: get("ProgramFiles(x86)"),
                 gobin: get("GOBIN"),
                 gopath: get("GOPATH"),
+                java_home: get("JAVA_HOME"),
             },
             spawn_env: env.map(<[_]>::to_vec),
             node_path: self.node_path.clone(),

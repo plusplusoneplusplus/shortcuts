@@ -6,6 +6,7 @@
 //! ([`Js`]), in the key order the TypeScript produced.
 
 mod claude;
+mod claude_cli;
 mod inventory;
 mod models;
 
@@ -48,6 +49,14 @@ pub fn run(op: &str, args: &Js) -> Result<Js, String> {
             claude::result_failure(&args.prop("result"), &args.prop("context"))
         }
         "claude.exception" => claude::exception(args),
+        "claude.cliArgs" => claude_cli::args(args)?,
+        "claude.cliEnv" => claude_cli::env(&args.prop("env"), &args.prop("sdkVersion")),
+        "claude.systemPrompt" => claude_cli::system_prompt(&args.prop("prompt")),
+        "claude.binaryPackages" => claude_cli::binary_packages(args),
+        "claude.limitMs" => claude_cli::limit_ms(args),
+        "claude.canCompact" => Js::Bool(claude_cli::can_compact(&args.prop("commands"))),
+        "claude.userText" => claude_cli::user_text(args),
+        "claude.compactResult" => claude_cli::compact_result(args),
         _ => return Err(format!("unknown agent rule: {op}")),
     })
 }

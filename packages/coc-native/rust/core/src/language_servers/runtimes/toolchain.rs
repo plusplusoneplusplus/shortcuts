@@ -19,6 +19,8 @@ struct Spec {
     install: Option<fn(&str) -> Option<String>>,
     homepage: Option<&'static str>,
     npm_package: Option<&'static str>,
+    /// Installed by `dotnet tool install`.
+    dotnet_tool: bool,
 }
 
 const HOMEBREW_DIRS: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
@@ -36,7 +38,7 @@ fn npm_spec(package: &'static str, install: fn(&str) -> Option<String>) -> Spec 
         dirs: Some(npm_global_dirs),
         install: Some(install),
         npm_package: Some(package),
-        homepage: None,
+        ..Spec::default()
     }
 }
 
@@ -62,7 +64,10 @@ fn spec(id: &str) -> Spec {
         },
         "csharp" => Spec {
             dirs: Some(|ctx, p| vec![Some(p.join(&[&ctx.home_dir, ".dotnet", "tools"]))]),
-            install: Some(|_| Some("dotnet tool install --global csharp-ls".to_owned())),
+            install: Some(|_| {
+                Some("dotnet tool install --global roslyn-language-server --prerelease".to_owned())
+            }),
+            dotnet_tool: true,
             ..Spec::default()
         },
         "java" => Spec {
@@ -121,6 +126,25 @@ pub fn claims(definition: &DefinitionView, preset_command: Option<&str>) -> bool
         && preset_command == Some(definition.command.as_str())
 }
 
+/// `command` on the effective PATH.
+pub(super) fn on_path(
+    command: &str,
+    ctx: &RuntimeContext,
+    host: &dyn RuntimeHost,
+) -> Probe<Option<String>> {
+    Ok(truthy(match host.resolve_on_path(command) {
+        Some(answer) => answer?,
+        None => find_executable_on_path(
+            command,
+            ctx.env.path.as_deref(),
+            ctx.env.pathext.as_deref(),
+            ctx.win32(),
+            &ctx.cwd,
+            &mut |candidate| host.is_executable(candidate),
+        )?,
+    }))
+}
+
 pub fn resolve(
     definition: &DefinitionView,
     ctx: &RuntimeContext,
@@ -141,11 +165,7 @@ pub fn resolve(
         )
     };
 
-    let on_path = match host.resolve_on_path(&definition.command) {
-        Some(answer) => answer?,
-        None => search(ctx.env.path.as_deref())?,
-    };
-    if let Some(found) = truthy(on_path) {
+    if let Some(found) = on_path(&definition.command, ctx, host)? {
         return finish(definition, &spec, found, "path", "Server: system PATH", ctx, host);
     }
 
@@ -192,6 +212,12 @@ pub fn resolve(
         }
     }
 
+    Ok(unavailable(definition, ctx))
+}
+
+/// The answer for a server this host does not have, with an install hint.
+pub(super) fn unavailable(definition: &DefinitionView, ctx: &RuntimeContext) -> Runtime {
+    let spec = spec(&definition.id);
     let recovery_command = spec.install.and_then(|install| install(&ctx.platform));
     let mut notes = vec![format!("{} language server is not installed", definition.display_name())];
     if let Some(command) = &recovery_command {
@@ -199,14 +225,14 @@ pub fn resolve(
     } else if let Some(homepage) = spec.homepage {
         notes.push(format!("Install instructions: {homepage}"));
     }
-    Ok(Runtime {
+    Runtime {
         command: definition.command.clone(),
         args: definition.args.clone(),
         origin: "unavailable",
         label: "Server: not installed".to_owned(),
         notes: Some(notes),
         recovery_command,
-    })
+    }
 }
 
 fn finish(
@@ -233,6 +259,11 @@ fn finish(
             });
         }
     }
+    let dotnet_shim = ctx.win32() && spec.dotnet_tool && is_cmd_shim(&executable);
+    let executable = match dotnet_shim {
+        true => dotnet_shim_target(&executable, &ctx.platform_path(), host)?.unwrap_or(executable),
+        false => executable,
+    };
     Ok(Runtime {
         command: executable,
         args: definition.args.clone(),
@@ -241,6 +272,30 @@ fn finish(
         notes: Some(Vec::new()),
         recovery_command: None,
     })
+}
+
+/// The program behind the `.cmd` a `dotnet tool install` writes on Windows for
+/// a tool that is an executable: the shim's one quoted `.exe`, absolute or
+/// under `%~dp0`.
+fn dotnet_shim_target(
+    shim: &str,
+    path_api: &NodePath,
+    host: &dyn RuntimeHost,
+) -> Probe<Option<String>> {
+    let Some(script) = host.read_file(shim)? else {
+        return Ok(None);
+    };
+    let program = script
+        .split('"')
+        .skip(1)
+        .step_by(2)
+        .find(|quoted| quoted.to_ascii_lowercase().ends_with(".exe"));
+    let Some(program) = program else {
+        return Ok(None);
+    };
+    let program = program.trim_start_matches("%~dp0");
+    let target = path_api.resolve(&[&path_api.dirname(shim), program]);
+    Ok(host.is_executable(&target)?.then_some(target))
 }
 
 /// The script an npm shim runs, `<modules>/<pkg>/<bin>`, from the package's
