@@ -74,7 +74,7 @@ describe('notes-git-autocommit', () => {
         });
 
         it('runOnce() sets lastCommittedAt on successful commit', async () => {
-            const { execGitAsync } = await import('@plusplusoneplusplus/forge/git');
+            const { execGitAsync } = await import('@plusplusoneplusplus/coc-native');
 
             const notesDir = path.join(tmpDir, 'notes');
             fs.mkdirSync(notesDir);
@@ -98,7 +98,7 @@ describe('notes-git-autocommit', () => {
         });
 
         it('runOnce() sets lastError to null when there is nothing to commit', async () => {
-            const { execGitAsync } = await import('@plusplusoneplusplus/forge/git');
+            const { execGitAsync } = await import('@plusplusoneplusplus/coc-native');
 
             const notesDir = path.join(tmpDir, 'notes-clean');
             fs.mkdirSync(notesDir);

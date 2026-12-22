@@ -9,7 +9,7 @@
  */
 
 import { type BranchStatus, type GitPatchApplyResult, type GitPatchExportResult, type GitPatchMultiExportResult, type GitRepositoryStatus, type RepoState } from '@plusplusoneplusplus/coc-native';
-import { detectRemoteUrl } from '@plusplusoneplusplus/forge';
+import { detectRemoteUrl } from '@plusplusoneplusplus/coc-native';
 import { isSameRepoClone, resolveRepoIdentity } from '@plusplusoneplusplus/coc-native';
 import type {
     ProcessStore,

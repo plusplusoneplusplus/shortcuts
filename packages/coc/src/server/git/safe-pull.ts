@@ -25,12 +25,9 @@
  */
 
 import { BranchService, type RepoOperationType } from '@plusplusoneplusplus/coc-native';
-import {
-    GitOpsStore,
-    WorkingTreeService,
-    type GitChange,
-} from '@plusplusoneplusplus/forge';
-import { execGitAsync } from '@plusplusoneplusplus/forge/git';
+import { WorkingTreeService, type GitChange } from '@plusplusoneplusplus/forge';
+import { GitOpsStore } from '@plusplusoneplusplus/coc-native';
+import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { GitOperationRunner, type GitChangeBroadcaster, type GitOperationOutcome } from './git-operation-runner';
 import type { AutoPullOutcome } from './auto-pull-state';
 

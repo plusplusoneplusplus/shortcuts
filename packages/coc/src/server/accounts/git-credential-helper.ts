@@ -22,7 +22,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { execGitAsync } from '@plusplusoneplusplus/forge';
+import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { getAccountsService } from './accounts-service';
 import { accountContextForRoot } from './git-credentials';
 import { onAccountsChanged } from './accounts-store';

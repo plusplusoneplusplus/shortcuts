@@ -11,13 +11,8 @@
  */
 
 import { normalizeRemoteUrl } from '@plusplusoneplusplus/coc-native';
-import type {
-    GitOpCommitMetadata,
-    GitOpMetadata,
-    GitOpServerMetadata,
-    GitOpWorkspaceMetadata,
-    WorkspaceInfo,
-} from '@plusplusoneplusplus/forge';
+import type { WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import type { GitOpCommitMetadata, GitOpMetadata, GitOpServerMetadata, GitOpWorkspaceMetadata } from '@plusplusoneplusplus/coc-native';
 
 /** Absolute POSIX path, Windows drive path, or UNC share — never safe to echo back. */
 export function looksLikeLocalAbsolutePath(value: string): boolean {

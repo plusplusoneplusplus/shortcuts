@@ -26,10 +26,20 @@ import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 
 vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
-    return { ...actual, execGitAsync: vi.fn(), loadComparisonPatch: vi.fn(), getRemoteUrl: vi.fn() };
+    return { ...actual, loadComparisonPatch: vi.fn() };
 });
 
-import { execGitAsync, loadComparisonPatch, getRemoteUrl } from '@plusplusoneplusplus/forge';
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    return {
+        ...actual,
+        execGitAsync: vi.fn(),
+        getRemoteUrl: vi.fn(),
+    };
+});
+
+import { loadComparisonPatch } from '@plusplusoneplusplus/forge';
+import { execGitAsync, getRemoteUrl } from '@plusplusoneplusplus/coc-native';
 import { readGitOriginRemote } from '../../src/server/git/github-remote';
 import { cloneRepository } from '../../src/server/git/git-clone';
 import { getFullContextFileDiff } from '../../src/server/repos/pr-routes';

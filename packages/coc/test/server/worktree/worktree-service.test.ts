@@ -25,7 +25,7 @@ import {
     slugifyBranchComponent,
     type GitRunner,
 } from '../../../src/server/worktree/worktree-service';
-import { WORKTREE_TIMEOUT } from '@plusplusoneplusplus/forge';
+import { WORKTREE_TIMEOUT } from '@plusplusoneplusplus/coc-native';
 import { sharedTestDatabase } from '../../helpers/test-database';
 
 const FIXED_NOW = '2026-07-08T12:00:00.000Z';

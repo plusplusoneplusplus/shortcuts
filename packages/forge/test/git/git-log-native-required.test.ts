@@ -6,7 +6,8 @@
  * not a repository and the wrong one for a binary that is missing or too old,
  * where the repository is full of history nobody can see. That case has to
  * reach the caller with the rebuild instruction intact, so `loadNativeGit()`
- * sits outside every try/catch in the file.
+ * sits outside every try/catch in the file — and so does
+ * `loadNativeForgeGitRepo()` for the history reads it serves.
  */
 
 import { describe, expect, it, vi } from 'vitest';
@@ -20,6 +21,11 @@ const LOAD_ERROR = new Error(
 vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
     ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     loadNativeGit: () => {
+        throw LOAD_ERROR;
+    },
+    // History pages and single commits are read through the forge-git
+    // capability, which is loaded before any git runs.
+    loadNativeForgeGitRepo: () => {
         throw LOAD_ERROR;
     },
 }));

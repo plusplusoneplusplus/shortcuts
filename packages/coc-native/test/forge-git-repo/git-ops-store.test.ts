@@ -7,7 +7,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
 
-import { GitOpsStore, GitOpJob } from '../src/index';
+import { GitOpsStore, type GitOpJob } from '../../src/forge-git-repo';
 
 function makeJob(overrides?: Partial<GitOpJob>): GitOpJob {
     return {

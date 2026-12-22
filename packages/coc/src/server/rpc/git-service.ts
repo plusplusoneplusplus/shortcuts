@@ -17,7 +17,8 @@ import {
     type Commit, type FileChange, type RunRequest, type RunResponseSchema,
 } from '@plusplusoneplusplus/coc-api';
 import type { JsonObject, MessageInitShape } from '@bufbuild/protobuf';
-import { GitOpsStore, WorkingTreeService, type ProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { WorkingTreeService, type ProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { GitOpsStore } from '@plusplusoneplusplus/coc-native';
 import { execGitArgsAsync } from '../core/api-handler';
 import { APIError } from '../errors';
 import { gitCache } from '../git/git-cache';

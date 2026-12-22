@@ -11,7 +11,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import type { GitOpJob, GitOpType } from '@plusplusoneplusplus/forge';
+import type { GitOpJob, GitOpType } from '@plusplusoneplusplus/coc-native';
 import { GitOperationRunner } from '../../src/server/git/git-operation-runner';
 import {
     GitRebaseReorderService,

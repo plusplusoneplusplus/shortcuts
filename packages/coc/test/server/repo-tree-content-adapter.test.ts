@@ -9,7 +9,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
     return {
         ...actual,
-        execGitAsync: execution.git,
         resolveWorkspaceExecutionContext: (root: string) => execution.wsl
             ? { kind: 'wsl' }
             : actual.resolveWorkspaceExecutionContext(root),
@@ -19,6 +18,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
+        execGitAsync: execution.git,
         execGitAsync: execution.git,
         resolveWorkspaceExecutionContext: (root: string) => execution.wsl
             ? { kind: 'wsl' }

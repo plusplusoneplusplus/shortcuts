@@ -84,7 +84,7 @@ describe('NotesGitService', { timeout: 60_000 }, () => {
         it('disables inherited git hooks for the internal notes repo', async () => {
             await service.init();
 
-            const { execGitAsync } = await import('@plusplusoneplusplus/forge/git');
+            const { execGitAsync } = await import('@plusplusoneplusplus/coc-native');
             const hooksPath = await execGitAsync(['config', '--get', 'core.hooksPath'], tmpDir);
             expect(hooksPath).toBe('.git/hooks-disabled');
             expect(fs.existsSync(path.join(tmpDir, '.git', 'hooks-disabled'))).toBe(true);
@@ -93,7 +93,7 @@ describe('NotesGitService', { timeout: 60_000 }, () => {
 
         it('repairs hook configuration for an already-initialized repo', async () => {
             await fs.promises.mkdir(tmpDir, { recursive: true });
-            const { execGitAsync } = await import('@plusplusoneplusplus/forge/git');
+            const { execGitAsync } = await import('@plusplusoneplusplus/coc-native');
             await execGitAsync(['init'], tmpDir);
 
             await service.init();
@@ -162,7 +162,7 @@ describe('NotesGitService', { timeout: 60_000 }, () => {
         let originDir: string;
 
         beforeEach(async () => {
-            const { execGitAsync } = await import('@plusplusoneplusplus/forge/git');
+            const { execGitAsync } = await import('@plusplusoneplusplus/coc-native');
             originDir = fs.mkdtempSync(path.join(os.tmpdir(), 'notes-git-origin-'));
             await execGitAsync(['init', '-b', 'main'], originDir);
             await execGitAsync(['config', 'user.email', 'origin@test.local'], originDir);
@@ -196,7 +196,7 @@ describe('NotesGitService', { timeout: 60_000 }, () => {
             await service.resetFromOrigin(originDir, 'main');
 
             expect(await service.isInitialized()).toBe(true);
-            const { execGitAsync } = await import('@plusplusoneplusplus/forge/git');
+            const { execGitAsync } = await import('@plusplusoneplusplus/coc-native');
             const remote = await execGitAsync(['remote', 'get-url', 'origin'], tmpDir);
             expect(remote.trim()).toBe(originDir);
         });
@@ -209,14 +209,14 @@ describe('NotesGitService', { timeout: 60_000 }, () => {
 
         it('defaults to branch "main" when branch is blank', async () => {
             await service.resetFromOrigin(originDir, '   ');
-            const { execGitAsync } = await import('@plusplusoneplusplus/forge/git');
+            const { execGitAsync } = await import('@plusplusoneplusplus/coc-native');
             const branch = await execGitAsync(['rev-parse', '--abbrev-ref', 'HEAD'], tmpDir);
             expect(branch.trim()).toBe('main');
         });
 
         it('disables inherited git hooks after the re-clone', async () => {
             await service.resetFromOrigin(originDir, 'main');
-            const { execGitAsync } = await import('@plusplusoneplusplus/forge/git');
+            const { execGitAsync } = await import('@plusplusoneplusplus/coc-native');
             const hooksPath = await execGitAsync(['config', '--get', 'core.hooksPath'], tmpDir);
             expect(hooksPath.trim()).toBe('.git/hooks-disabled');
         });
@@ -237,7 +237,7 @@ describe('NotesGitService', { timeout: 60_000 }, () => {
         let originDir: string; // bare remote we can push to
 
         beforeEach(async () => {
-            const { execGitAsync } = await import('@plusplusoneplusplus/forge/git');
+            const { execGitAsync } = await import('@plusplusoneplusplus/coc-native');
             // A bare repo is required so `git push` can update its branches.
             originDir = fs.mkdtempSync(path.join(os.tmpdir(), 'notes-git-sync-origin-'));
             await execGitAsync(['init', '--bare', '-b', 'main'], originDir);
@@ -249,7 +249,7 @@ describe('NotesGitService', { timeout: 60_000 }, () => {
 
         // Seed the bare origin with one commit on `main` via a throwaway clone.
         async function seedOrigin(fileName: string, content: string): Promise<void> {
-            const { execGitAsync } = await import('@plusplusoneplusplus/forge/git');
+            const { execGitAsync } = await import('@plusplusoneplusplus/coc-native');
             const seedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'notes-git-sync-seed-'));
             try {
                 await execGitAsync(['clone', originDir, seedDir], path.dirname(seedDir));
@@ -286,7 +286,7 @@ describe('NotesGitService', { timeout: 60_000 }, () => {
             expect(result.branch).toBe('main');
 
             // The pushed content is visible in the bare origin.
-            const { execGitAsync } = await import('@plusplusoneplusplus/forge/git');
+            const { execGitAsync } = await import('@plusplusoneplusplus/coc-native');
             const files = await execGitAsync(['ls-tree', '--name-only', 'main'], originDir);
             expect(files.split('\n')).toContain('note.md');
 
@@ -299,7 +299,7 @@ describe('NotesGitService', { timeout: 60_000 }, () => {
             await service.init();
             await service.sync(originDir, 'main');
 
-            const { execGitAsync } = await import('@plusplusoneplusplus/forge/git');
+            const { execGitAsync } = await import('@plusplusoneplusplus/coc-native');
             const remote = await execGitAsync(['remote', 'get-url', 'origin'], tmpDir);
             expect(remote.trim()).toBe(originDir);
         });
@@ -332,7 +332,7 @@ describe('NotesGitService', { timeout: 60_000 }, () => {
             expect(fs.existsSync(path.join(tmpDir, 'local.md'))).toBe(true);
 
             // Origin now contains the local commit too.
-            const { execGitAsync } = await import('@plusplusoneplusplus/forge/git');
+            const { execGitAsync } = await import('@plusplusoneplusplus/coc-native');
             const files = await execGitAsync(['ls-tree', '--name-only', 'main'], originDir);
             expect(files.split('\n')).toContain('local.md');
         });
@@ -386,7 +386,7 @@ describe('NotesGitService', { timeout: 60_000 }, () => {
             await service.init();
             writeFile('staged.md', '# Staged');
 
-            const { execGitAsync } = await import('@plusplusoneplusplus/forge/git');
+            const { execGitAsync } = await import('@plusplusoneplusplus/coc-native');
             await execGitAsync(['add', 'staged.md'], tmpDir);
 
             const status = await service.getStatus();
@@ -397,7 +397,7 @@ describe('NotesGitService', { timeout: 60_000 }, () => {
             await service.init();
             writeFile('tracked.md', '# Tracked');
 
-            const { execGitAsync } = await import('@plusplusoneplusplus/forge/git');
+            const { execGitAsync } = await import('@plusplusoneplusplus/coc-native');
             await execGitAsync(['add', 'tracked.md'], tmpDir);
             await execGitAsync(['commit', '-m', 'add tracked'], tmpDir);
 
@@ -432,7 +432,7 @@ describe('NotesGitService', { timeout: 60_000 }, () => {
         let originDir: string; // bare remote so the notes repo can push to it
 
         beforeEach(async () => {
-            const { execGitAsync } = await import('@plusplusoneplusplus/forge/git');
+            const { execGitAsync } = await import('@plusplusoneplusplus/coc-native');
             originDir = fs.mkdtempSync(path.join(os.tmpdir(), 'notes-git-status-origin-'));
             await execGitAsync(['init', '--bare', '-b', 'main'], originDir);
         });
@@ -480,7 +480,7 @@ describe('NotesGitService', { timeout: 60_000 }, () => {
             await service.sync(originDir, await currentBranch()); // both HEAD and origin/<branch> at same commit
 
             // Rewind the local branch one commit while origin/<branch> stays ahead.
-            const { execGitAsync } = await import('@plusplusoneplusplus/forge/git');
+            const { execGitAsync } = await import('@plusplusoneplusplus/coc-native');
             await execGitAsync(['reset', '--hard', 'HEAD~1'], tmpDir);
 
             const status = await service.getStatus();
@@ -573,7 +573,7 @@ describe('NotesGitService', { timeout: 60_000 }, () => {
         it('returns diff content after modifying a file', async () => {
             await service.init();
             writeFile('test.md', '# Test');
-            const { execGitAsync } = await import('@plusplusoneplusplus/forge/git');
+            const { execGitAsync } = await import('@plusplusoneplusplus/coc-native');
             await execGitAsync(['add', 'test.md'], tmpDir);
             await execGitAsync(['commit', '-m', 'add test'], tmpDir);
 
@@ -615,7 +615,7 @@ describe('NotesGitService', { timeout: 60_000 }, () => {
         it('shows staged changes in working tree diff', async () => {
             await service.init();
             writeFile('staged.md', '# Staged content');
-            const { execGitAsync } = await import('@plusplusoneplusplus/forge/git');
+            const { execGitAsync } = await import('@plusplusoneplusplus/coc-native');
             await execGitAsync(['add', 'staged.md'], tmpDir);
 
             const diff = await service.getDiff();
@@ -683,7 +683,7 @@ describe('NotesGitService', { timeout: 60_000 }, () => {
 
         it('repairs hook configuration before committing from a legacy repo', async () => {
             await service.init();
-            const { execGitAsync } = await import('@plusplusoneplusplus/forge/git');
+            const { execGitAsync } = await import('@plusplusoneplusplus/coc-native');
             await execGitAsync(['config', '--unset', 'core.hooksPath'], tmpDir);
             writeFile('legacy.md', '# Legacy');
 

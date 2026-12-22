@@ -14,7 +14,7 @@ import * as url from 'url';
 import * as path from 'path';
 import * as fs from 'fs';
 import type { AIProcess, ProcessStore, ProcessFilter, AIProcessStatus, AIProcessType, TurnSource } from '@plusplusoneplusplus/forge';
-import { GitOpsStore, execGitAsync } from '@plusplusoneplusplus/forge';
+import { GitOpsStore, execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { Attachment } from '../../agents';
 import type { CreateTaskInput } from '@plusplusoneplusplus/forge';
@@ -256,10 +256,9 @@ export async function execGitArgsAsync(args: string[], cwd: string): Promise<str
 }
 
 /**
- * @deprecated Use `detectRemoteUrl` imported from `@plusplusoneplusplus/forge`.
+ * @deprecated Use `detectRemoteUrl` imported from `@plusplusoneplusplus/coc-native`.
  */
-export { detectRemoteUrl } from '@plusplusoneplusplus/forge';
-export { normalizeRemoteUrl } from '@plusplusoneplusplus/coc-native';
+export { detectRemoteUrl, normalizeRemoteUrl } from '@plusplusoneplusplus/coc-native';
 
 /** Discover pipeline packages in a directory. Each subdirectory with a pipeline.yaml is a package. */
 export async function discoverPipelines(pipelinesDir: string): Promise<Array<{ name: string; path: string }>> {

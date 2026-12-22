@@ -4,7 +4,7 @@
  * are followed, so each commit carries the file's path in that commit.
  */
 
-import { execGitAsync } from '@plusplusoneplusplus/forge';
+import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 import { badRequest } from '../errors';
 import { resolveWorkingTreePath, toRepoRelative } from './working-tree-file-content';

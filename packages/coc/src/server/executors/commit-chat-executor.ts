@@ -10,7 +10,7 @@
  * lineStart, side, comment).
  */
 
-import { execGitAsync } from '@plusplusoneplusplus/forge/git';
+import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 import type { AgentMode } from '../../agents';
 import type {

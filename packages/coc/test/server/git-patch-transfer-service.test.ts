@@ -10,13 +10,14 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import type { GitOpJob, GitOpType, WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import type { WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import type { GitOpJob, GitOpType } from '@plusplusoneplusplus/coc-native';
 import { GitOperationRunner } from '../../src/server/git/git-operation-runner';
 import { GitPatchTransferService } from '../../src/server/git/git-patch-transfer-service';
 
 const detectRemoteUrl = vi.hoisted(() => vi.fn());
 
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return { ...actual, detectRemoteUrl };
 });

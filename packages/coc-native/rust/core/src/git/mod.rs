@@ -341,6 +341,31 @@ pub fn run_program(
 /// repository. `git::diff` leans on the same split for a different reason: it
 /// passes two temp-file paths as `OsStr` so a non-UTF-8 `TMPDIR` still names
 /// the right files, and only the error text renders them lossily.
+/// `git -C <repo_root> <args>` with raw stdout, stopped past the byte cap
+/// like [`run_program_bytes`].
+pub fn run_git_bytes(
+    repo_root: &Path,
+    args: &[String],
+    options: &GitCommandOptions,
+) -> Result<Vec<u8>, GitError> {
+    let mut command = Command::new("git");
+    command.arg("-C").arg(repo_root).args(args);
+    run_command_bytes(command, args, options, true)
+}
+
+/// Run `program argv` and return its raw stdout, stopping the child as soon
+/// as stdout passes `options.max_buffer_bytes` (a `BlobTooLarge` failure).
+pub fn run_program_bytes(
+    program: &str,
+    argv: &[String],
+    error_args: &[String],
+    options: &GitCommandOptions,
+) -> Result<Vec<u8>, GitError> {
+    let mut command = Command::new(program);
+    command.args(argv);
+    run_command_bytes(command, error_args, options, true)
+}
+
 fn run_command(
     command: Command,
     args: &[String],

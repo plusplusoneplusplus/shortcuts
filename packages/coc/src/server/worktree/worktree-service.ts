@@ -19,8 +19,15 @@
  */
 
 import * as fs from 'fs';
-import { addWorktree, execGitAsync, removeWorktree, updateSubmodules, type ExecGitOptions } from '@plusplusoneplusplus/forge';
-import { sandboxBuildWorktreeBranch, sandboxSlugifyBranchComponent } from '@plusplusoneplusplus/coc-native';
+import {
+    addWorktree,
+    execGitAsync,
+    removeWorktree,
+    sandboxBuildWorktreeBranch,
+    sandboxSlugifyBranchComponent,
+    updateSubmodules,
+    type ExecGitOptions,
+} from '@plusplusoneplusplus/coc-native';
 import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { WorktreeMetadataStore } from './worktree-metadata-store';

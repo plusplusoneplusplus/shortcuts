@@ -5,8 +5,9 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
-        loadNativeGit: () => ({ gitStatusEntries: status }),
-        resolveWorkspaceExecutionContext: () => ({ kind: 'native' })
+        loadNativeGit: () => ({}),
+        loadNativeForgeGitRepo: () => ({}),
+        readWorkingTreeStatus: status
     };
 });
 

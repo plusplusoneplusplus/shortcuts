@@ -8,8 +8,8 @@
  * - `deleteUntrackedFile`, which is `fs` and never was git;
  * - `discardAll`'s three-phase orchestration, with the change list and the
  *   addon both stubbed so the phase ordering is what is under test;
- * - the WSL routing, which is real TypeScript behaviour and still spawns
- *   `wsl.exe` from Node.
+ * - that every command reaches coc-native's routed runner with WSL path
+ *   translation on (the `wsl.exe` argv is covered in Rust).
  */
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
@@ -20,62 +20,46 @@ import { WorkingTreeService } from '../../src/git/working-tree-service';
 
 const ROOT = process.platform === 'win32' ? 'C:\\repo' : '/repo';
 
-// The WSL path still spawns; the native one does not, so `execGit` is what the
-// mutating methods reach on every other platform.
-// The WSL path still spawns; the native one does not, so `execGit` is what the
-// mutating methods reach on every other platform.
-vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
-    return {
-        ...actual,
-        execFileAsync: vi.fn()
-    };
-});
-
-// Spread the real module: `exec.ts` narrows on `NativeAddonLoadError` with
-// `instanceof`, and a stub would leave that comparing against `undefined`.
-// Spread the real module: `exec.ts` narrows on `NativeAddonLoadError` with
-// `instanceof`, and a stub would leave that comparing against `undefined`.
+// Every git command goes through coc-native's routed runner, which decides
+// host vs WSL inside the addon; stub it so the orchestration is what is under
+// test. Spread the real module so `NativeAddonLoadError` keeps its identity.
 vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
-    return { ...actual, loadNativeGit: vi.fn() };
+    return { ...actual, runRepoGit: vi.fn() };
 });
 
-import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
-import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
+import { runRepoGit } from '@plusplusoneplusplus/coc-native';
 
-const mockExecFileAsync = vi.mocked(execFileAsync);
-const mockExecGit = vi.fn<(args: string[], repoRoot: string, options?: unknown) => Promise<string>>();
-vi.mocked(loadNativeGit).mockReturnValue({ execGit: mockExecGit } as never);
+const mockExecGit = vi.mocked(runRepoGit);
 
-/** The git command lines the addon was asked to run, one per call. */
+/** The git command lines the runner was asked to run, one per call. */
 function nativeCommands(): string[] {
     return mockExecGit.mock.calls.map(call => call[0].join(' '));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// WSL routing
+// Routing
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('WorkingTreeService WSL routing', () => {
+describe('WorkingTreeService routing', () => {
     afterEach(() => {
-        mockExecFileAsync.mockReset();
+        mockExecGit.mockReset();
     });
 
     const service = new WorkingTreeService();
 
-    it.runIf(process.platform === 'win32')('routes WSL repos through wsl.exe', async () => {
-        mockExecFileAsync.mockResolvedValue({ stdout: '', stderr: '' } as never);
+    it('hands WSL repos to the routed runner with path translation on', async () => {
+        // The wsl.exe argv itself is built and tested in Rust (forge_git_repo).
+        mockExecGit.mockResolvedValue('');
         const repo = String.raw`\\wsl$\Ubuntu\home\tester\repo`;
         const file = String.raw`\\wsl$\Ubuntu\home\tester\repo\src\foo.ts`;
-        await service.stageFile(repo, file);
-        expect(mockExecFileAsync).toHaveBeenCalledWith(
-            expect.stringContaining('wsl.exe'),
-            ['-d', 'Ubuntu', '--cd', '/home/tester/repo', '--', 'git', '-C', '/home/tester/repo', 'add', '--', '/home/tester/repo/src/foo.ts'],
-            expect.any(Object),
+        const result = await service.stageFile(repo, file);
+        expect(result.success).toBe(true);
+        expect(mockExecGit).toHaveBeenCalledWith(
+            ['add', '--', file],
+            repo,
+            expect.objectContaining({ safeDirectory: false, translateArgs: true }),
         );
-        // The addon runs git on the host and never learns that WSL exists.
-        expect(mockExecGit).not.toHaveBeenCalled();
     });
 });
 
@@ -104,7 +88,6 @@ describe('WorkingTreeService.deleteUntrackedFile', () => {
 
     beforeEach(() => {
         vi.resetAllMocks();
-        vi.mocked(loadNativeGit).mockReturnValue({ execGit: mockExecGit } as never);
     });
 
     it('returns error when file does not exist', async () => {
@@ -178,7 +161,6 @@ describe('WorkingTreeService.discardAll', () => {
 
     beforeEach(() => {
         vi.resetAllMocks();
-        vi.mocked(loadNativeGit).mockReturnValue({ execGit: mockExecGit } as never);
         changes = vi.spyOn(service, 'getAllChanges');
     });
 

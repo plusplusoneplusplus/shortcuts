@@ -4,7 +4,8 @@
  */
 import * as os from 'os';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { computeWorkspaceId, detectRemoteUrl } from '@plusplusoneplusplus/forge';
+import { computeWorkspaceId } from '@plusplusoneplusplus/forge';
+import { detectRemoteUrl } from '@plusplusoneplusplus/coc-native';
 import { disposeLanguageServersForWorkspace } from '../language-servers/active';
 
 export interface RepoFolderInput {

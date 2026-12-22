@@ -10,7 +10,7 @@
  * terminal event ever arrives.
  */
 
-import type { GitOpStatus } from '@plusplusoneplusplus/forge';
+import type { GitOpStatus } from '@plusplusoneplusplus/coc-native';
 import { conflict, missingFields } from '../errors';
 import type { GitOperationRunner } from './git-operation-runner';
 

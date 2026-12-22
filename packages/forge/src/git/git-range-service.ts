@@ -1,19 +1,17 @@
 /**
  * Branch-range ref resolution and public metadata conversion.
- * Rust owns patch planning, execution and processing; TypeScript runs the
- * shared command plan through WSL and preserves localeCompare file ordering.
+ * Rust owns the ref reads (host or WSL), patch planning, execution and
+ * processing; this class keeps the default-branch cache, logging and the
+ * public shapes.
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
-import type {
-    NativeGitAddon,
-    NativeGitRangeDefaultBranch,
+import {
+    countCommitsAhead, loadNativeForgeGitRepo, loadNativeGit, readCurrentBranch, readDefaultBranch,
+    readFileAtRef, readMergeBase, readUpstreamBranch, resolveRangeBaseRef,
 } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
-import { execGitAsync } from './exec';
 import { loadRangePatch } from '../diff/local-patch';
 import { GitCommitRange, GitCommitRangeFile, GitRangeBaseMode, GitRangeConfig } from './types';
 
@@ -54,20 +52,13 @@ export class GitRangeService {
     }
 
     /**
-     * The native git capability, and whether this repository has to take the
-     * WSL path to reach git.
-     *
-     * Deliberately called outside the try/catch in every method below: a
-     * missing or capability-stale binary is a `NativeAddonLoadError` naming the
-     * rebuild, and catching it as "no default branch" would hide it behind an
-     * empty range view. The addon is loaded on the WSL path too — the commands
-     * run through `wsl.exe`, but the parsers are still Rust's.
+     * Load the capabilities before a try/catch: a missing or stale binary is a
+     * `NativeAddonLoadError` naming the rebuild, and catching it as "no
+     * default branch" would hide it behind an empty range view.
      */
-    private native(repoRoot: string): { addon: NativeGitAddon; wsl: boolean } {
-        return {
-            addon: loadNativeGit(),
-            wsl: resolveWorkspaceExecutionContext(repoRoot).kind === 'wsl',
-        };
+    private native(): void {
+        loadNativeGit();
+        loadNativeForgeGitRepo();
     }
 
     /**
@@ -80,55 +71,13 @@ export class GitRangeService {
      * @returns Current branch name or 'HEAD' if detached
      */
     async getCurrentBranch(repoRoot: string): Promise<string> {
-        const { addon, wsl } = this.native(repoRoot);
+        this.native();
         try {
-            if (!wsl) {
-                return (await addon.gitCurrentBranchName(repoRoot)) || 'HEAD';
-            }
-            const branch = await execGitAsync(['rev-parse', '--abbrev-ref', 'HEAD'], repoRoot);
-            return branch || 'HEAD';
+            return (await readCurrentBranch(repoRoot)) || 'HEAD';
         } catch (error) {
             getLogger().error(LogCategory.GIT, 'Failed to get current branch', error instanceof Error ? error : undefined);
             return 'HEAD';
         }
-    }
-
-    /**
-     * Ask the five default-branch questions through `wsl.exe`.
-     *
-     * The WSL twin of the addon's `gitRangeDefaultBranch`, in the same order
-     * and reporting the same `fromRemote` flag, so both paths feed the cache
-     * below identically. Rust's tests pin the order the two share.
-     */
-    private async defaultBranchViaCli(repoRoot: string): Promise<NativeGitRangeDefaultBranch | null> {
-        for (const candidate of ['origin/main', 'origin/master']) {
-            try {
-                await execGitAsync(['rev-parse', '--verify', candidate], repoRoot);
-                return { name: candidate, fromRemote: true };
-            } catch {
-                // This remote branch does not exist.
-            }
-        }
-
-        try {
-            const remoteHead = await execGitAsync(['symbolic-ref', 'refs/remotes/origin/HEAD'], repoRoot);
-            if (remoteHead) {
-                return { name: remoteHead.replace('refs/remotes/', ''), fromRemote: true };
-            }
-        } catch {
-            // No remote HEAD.
-        }
-
-        for (const candidate of ['main', 'master']) {
-            try {
-                await execGitAsync(['rev-parse', '--verify', candidate], repoRoot);
-                return { name: candidate, fromRemote: false };
-            } catch {
-                // This local branch does not exist.
-            }
-        }
-
-        return null;
     }
 
     /**
@@ -145,11 +94,9 @@ export class GitRangeService {
             return cached.branch;
         }
 
-        const { addon, wsl } = this.native(repoRoot);
+        this.native();
         try {
-            const found = wsl
-                ? await this.defaultBranchViaCli(repoRoot)
-                : await addon.gitRangeDefaultBranch(repoRoot);
+            const found = await readDefaultBranch(repoRoot);
             if (!found) {
                 return null;
             }
@@ -179,16 +126,9 @@ export class GitRangeService {
         if (!fs.existsSync(repoRoot)) {
             return null;
         }
-        const { addon, wsl } = this.native(repoRoot);
+        this.native();
         try {
-            if (!wsl) {
-                return await addon.gitRangeUpstreamBranch(repoRoot);
-            }
-            const upstream = await execGitAsync(
-                ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'],
-                repoRoot
-            );
-            return upstream || null;
+            return await readUpstreamBranch(repoRoot);
         } catch {
             // No upstream configured for this branch (or detached HEAD).
             return null;
@@ -199,12 +139,9 @@ export class GitRangeService {
      * Get the merge base between two refs.
      */
     async getMergeBase(repoRoot: string, ref1: string, ref2: string): Promise<string | null> {
-        const { addon, wsl } = this.native(repoRoot);
+        this.native();
         try {
-            if (!wsl) {
-                return await addon.gitRangeMergeBase(repoRoot, ref1, ref2);
-            }
-            return (await execGitAsync(['merge-base', ref1, ref2], repoRoot)) || null;
+            return await readMergeBase(repoRoot, ref1, ref2);
         } catch (error) {
             getLogger().error(LogCategory.GIT, `Failed to get merge base for ${ref1}..${ref2}`, error instanceof Error ? error : undefined);
             return null;
@@ -215,13 +152,9 @@ export class GitRangeService {
      * Count commits ahead of the base ref.
      */
     async countCommitsAhead(repoRoot: string, baseRef: string, headRef: string): Promise<number> {
-        const { addon, wsl } = this.native(repoRoot);
+        this.native();
         try {
-            if (!wsl) {
-                return await addon.gitRangeCountAhead(repoRoot, baseRef, headRef);
-            }
-            const count = await execGitAsync(['rev-list', '--count', `${baseRef}..${headRef}`], repoRoot);
-            return parseInt(count, 10) || 0;
+            return await countCommitsAhead(repoRoot, baseRef, headRef);
         } catch (error) {
             getLogger().error(LogCategory.GIT, `Failed to count commits ahead for ${baseRef}..${headRef}`, error instanceof Error ? error : undefined);
             return 0;
@@ -273,40 +206,23 @@ export class GitRangeService {
         repoRoot: string,
         baseMode: GitRangeBaseMode = 'default-branch'
     ): Promise<{ baseRef: string | null; baseMode: GitRangeBaseMode; baseModeFallback?: true }> {
-        const { addon, wsl } = this.native(repoRoot);
-        if (!wsl) {
-            try {
-                const resolved = await addon.gitRangeResolveBaseRef(repoRoot, baseMode);
-                return {
-                    baseRef: resolved.baseRef ?? null,
-                    baseMode: resolved.baseMode as GitRangeBaseMode,
-                    ...(resolved.baseModeFallback && { baseModeFallback: true as const }),
-                };
-            } catch (error) {
-                getLogger().error(LogCategory.GIT, 'Failed to resolve base ref', error instanceof Error ? error : undefined);
-                // Nothing resolved, but the mode still has to be reported the
-                // way it would have been: an `upstream` request that produced
-                // no upstream is a fallback, whether it failed or was absent.
-                return baseMode === 'upstream'
-                    ? { baseRef: null, baseMode: 'default-branch', baseModeFallback: true }
-                    : { baseRef: null, baseMode: 'default-branch' };
-            }
-        }
-
-        // WSL: the same two questions, asked through `wsl.exe`. Both callees
-        // already swallow their own failures, so this cannot throw.
-        if (baseMode === 'upstream') {
-            const upstream = await this.getUpstreamBranch(repoRoot);
-            if (upstream) {
-                return { baseRef: upstream, baseMode: 'upstream' };
-            }
+        this.native();
+        try {
+            const resolved = await resolveRangeBaseRef(repoRoot, baseMode);
             return {
-                baseRef: await this.getDefaultRemoteBranch(repoRoot),
-                baseMode: 'default-branch',
-                baseModeFallback: true,
+                baseRef: resolved.baseRef ?? null,
+                baseMode: resolved.baseMode as GitRangeBaseMode,
+                ...(resolved.baseModeFallback && { baseModeFallback: true as const }),
             };
+        } catch (error) {
+            getLogger().error(LogCategory.GIT, 'Failed to resolve base ref', error instanceof Error ? error : undefined);
+            // Nothing resolved, but the mode still has to be reported the
+            // way it would have been: an `upstream` request that produced
+            // no upstream is a fallback, whether it failed or was absent.
+            return baseMode === 'upstream'
+                ? { baseRef: null, baseMode: 'default-branch', baseModeFallback: true }
+                : { baseRef: null, baseMode: 'default-branch' };
         }
-        return { baseRef: await this.getDefaultRemoteBranch(repoRoot), baseMode: 'default-branch' };
     }
 
     /**
@@ -328,7 +244,7 @@ export class GitRangeService {
         // range, which is the right answer for a repository with no base branch
         // and the wrong one for a missing addon — that has to arrive with its
         // rebuild instruction rather than as "no range here".
-        this.native(repoRoot);
+        this.native();
         try {
             const currentBranch = await this.getCurrentBranch(repoRoot);
             signal?.throwIfAborted();
@@ -406,13 +322,10 @@ export class GitRangeService {
      * string, which is what the non-zero exit already meant here.
      */
     async getFileAtRef(repoRoot: string, ref: string, filePath: string): Promise<string> {
-        const { addon, wsl } = this.native(repoRoot);
+        this.native();
         try {
             const gitPath = filePath.replace(/\\/g, '/');
-            if (!wsl) {
-                return (await addon.gitFileContentAtCommit(repoRoot, ref, gitPath)) ?? '';
-            }
-            return await execGitAsync(['show', `${ref}:${gitPath}`], repoRoot);
+            return (await readFileAtRef(repoRoot, ref, gitPath)) ?? '';
         } catch {
             return '';
         }

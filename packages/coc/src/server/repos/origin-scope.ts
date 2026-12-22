@@ -16,7 +16,8 @@
  * resolving to different storage directories.
  */
 
-import { detectRemoteUrl, type ProcessStore } from '@plusplusoneplusplus/forge';
+import { type ProcessStore } from '@plusplusoneplusplus/forge';
+import { detectRemoteUrl } from '@plusplusoneplusplus/coc-native';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-native';
 
 /** Process-store surface needed to read workspaces and backfill remote URLs. */

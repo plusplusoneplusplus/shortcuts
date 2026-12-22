@@ -13,7 +13,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { execGitAsync } from '@plusplusoneplusplus/forge';
+import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { deriveDefaultCloneDirectoryName } from '../../src/server/git/git-clone';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { gitRpcContext } from './helpers/git-rest-routes';

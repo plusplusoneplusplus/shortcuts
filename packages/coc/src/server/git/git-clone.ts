@@ -4,7 +4,7 @@
  */
 
 import * as path from 'path';
-import { execGitAsync } from '@plusplusoneplusplus/forge';
+import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { GIT_MAX_BUFFER } from '../routes/api-shared';
 
 export function deriveDefaultCloneDirectoryName(gitUrl: string): string {

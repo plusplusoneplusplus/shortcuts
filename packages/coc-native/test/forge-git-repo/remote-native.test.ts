@@ -22,8 +22,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { computeRemoteHash, detectRemoteUrl, getRemoteUrl } from '../../src/git/remote';
-import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared/git/origin-id';
+import { computeRemoteHash, resolveCanonicalOriginId } from '../../src/shared-git';
+import { detectRemoteUrl, getRemoteUrl } from '../../src/forge-git-repo';
 
 const repos: string[] = [];
 

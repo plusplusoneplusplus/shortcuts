@@ -11,7 +11,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
-import { execGitAsync } from '../../src/git/exec';
+import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import {
     createCommitDiffProvider,
     createRangeDiffProvider,
