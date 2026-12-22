@@ -52,7 +52,7 @@ import { ASK_USER_RESUME_FAILED_MESSAGE, buildAskUserResumeMessage, buildPending
 import { buildAskUserResumeTaskInput, collectInFlightAskUserResumeProcessIds } from '../processes/resume-pending-ask-user-answers';
 import { buildOpenQuestionsBlock } from '../llm-tools/ask-user-close';
 import { noteAskUserAnswers, notesFromAnswerRecord } from '../llm-tools/ask-user-answers';
-import { PROJECT_ACCESS_ALLOW, applyProjectAccess, projectAccessOf } from '../workspaces/project-access';
+import { PROJECT_ACCESS_ALLOW, applyProjectAccess, projectAccessOf } from '@plusplusoneplusplus/coc-native';
 import type { DreamRunExecutor } from '../dreams/dream-runner';
 import { EMPTY_EXECUTOR_RUNTIME } from '../executors/executor-runtime-contracts';
 import type { ExecutorRuntimeCapabilities, InFlightTurn } from '../executors/executor-runtime-contracts';

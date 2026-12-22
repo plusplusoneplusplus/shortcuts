@@ -6,12 +6,15 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
-import { createSendMessageTools, isOwnTaskCopy } from '../../../src/server/llm-tools/send-message-tool';
-import { createSendToConversationTool, type SendToConversationRuntimeOptions } from '../../../src/server/llm-tools/send-to-conversation-tool';
+import { callNativeTool } from '../../../src/server/llm-tools/native-tool';
+import { createSendMessageTools } from '../../../src/server/llm-tools/send-message-tool';
+import { createSendToConversationTool, firstTask, type SendToConversationRuntimeOptions } from '../../../src/server/llm-tools/send-to-conversation-tool';
 import { chatImageId } from '../../../src/server/processes/chat-image-ids';
 import type { ServerListRow } from '../../../src/server/servers/server-list';
 
 const invocation = { sessionId: 's', toolCallId: 'c', toolName: 'send_message', arguments: {} } as never;
+const isOwnTaskCopy = (store: ProcessStore, processId: string | undefined, content: string) =>
+    callNativeTool<boolean>('threads.isOwnTask', { processId, content }, { host: { 'chats.firstTask': id => firstTask(store, id) } });
 const PARENT = 'queue_parent';
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
 const PNG_ID = chatImageId(PNG);

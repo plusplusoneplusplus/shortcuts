@@ -1,0 +1,4414 @@
+{
+ "scenarios": [
+  {
+   "name": "repo urls",
+   "dataDir": "data",
+   "files": {},
+   "workspaces": [
+    {
+     "id": "app",
+     "name": "app",
+     "rootPath": "<DATA>/src/app",
+     "remoteUrl": "git@github.com:Acme/App.git"
+    },
+    {
+     "id": "docs",
+     "name": "docs",
+     "rootPath": "<DATA>/src/docs"
+    },
+    {
+     "id": "gone",
+     "name": "gone",
+     "rootPath": "<DATA>/src/gone",
+     "remoteUrl": "https://github.com/acme/gone"
+    },
+    {
+     "id": "managed",
+     "name": "tool",
+     "rootPath": "<DATA>/data/clones/git.example.test/team/tool",
+     "remoteUrl": "https://git.example.test/team/tool.git"
+    },
+    {
+     "id": "odd",
+     "name": "odd",
+     "rootPath": "<DATA>/src/odd",
+     "remoteUrl": "/local/path"
+    },
+    {
+     "id": "my-work",
+     "name": "My Work",
+     "rootPath": "<DATA>/src/my",
+     "virtual": true,
+     "remoteUrl": "https://github.com/acme/virtual"
+    },
+    {
+     "id": "group-app",
+     "name": "App",
+     "rootPath": "<DATA>/data/repos/group-app",
+     "virtual": true
+    }
+   ],
+   "ops": [
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "https://github.com/acme/app.git"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "kind": "github",
+      "host": "github.com",
+      "segments": [
+       "acme",
+       "app"
+      ],
+      "name": "acme/app",
+      "key": "github.com/acme/app",
+      "webUrl": "https://github.com/acme/app"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "git@github.com:Acme/App.git"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "kind": "github",
+      "host": "github.com",
+      "segments": [
+       "Acme",
+       "App"
+      ],
+      "name": "Acme/App",
+      "key": "github.com/acme/app",
+      "webUrl": "https://github.com/Acme/App"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "https://github.com/Acme/App"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "kind": "github",
+      "host": "github.com",
+      "segments": [
+       "Acme",
+       "App"
+      ],
+      "name": "Acme/App",
+      "key": "github.com/acme/app",
+      "webUrl": "https://github.com/Acme/App"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "ssh://git@github.com/acme/app"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "kind": "github",
+      "host": "github.com",
+      "segments": [
+       "acme",
+       "app"
+      ],
+      "name": "acme/app",
+      "key": "github.com/acme/app",
+      "webUrl": "https://github.com/acme/app"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": " https://github.com/acme/app "
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "kind": "github",
+      "host": "github.com",
+      "segments": [
+       "acme",
+       "app"
+      ],
+      "name": "acme/app",
+      "key": "github.com/acme/app",
+      "webUrl": "https://github.com/acme/app"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "https://github.com/acme"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "GitHub repo URLs look like https://github.com/owner/repo"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "https://github.com/acme/app/tree/main"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "GitHub repo URLs look like https://github.com/owner/repo"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "https://github.example.test/a/b"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "kind": "github",
+      "host": "github.example.test",
+      "segments": [
+       "a",
+       "b"
+      ],
+      "name": "a/b",
+      "key": "github.example.test/a/b",
+      "webUrl": "https://github.example.test/a/b"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "https://github.example.test/a/b/c"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "kind": "git",
+      "host": "github.example.test",
+      "segments": [
+       "a",
+       "b",
+       "c"
+      ],
+      "name": "a/b/c",
+      "key": "github.example.test/a/b/c"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "https://dev.azure.com/contoso/Platform/_git/billing-api"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "kind": "ado",
+      "host": "dev.azure.com",
+      "segments": [
+       "contoso",
+       "Platform",
+       "billing-api"
+      ],
+      "name": "contoso/Platform/billing-api",
+      "key": "dev.azure.com/contoso/platform/billing-api",
+      "webUrl": "https://dev.azure.com/contoso/Platform/_git/billing-api"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "https://contoso@dev.azure.com/contoso/Platform/_git/billing-api"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "kind": "ado",
+      "host": "dev.azure.com",
+      "segments": [
+       "contoso",
+       "Platform",
+       "billing-api"
+      ],
+      "name": "contoso/Platform/billing-api",
+      "key": "dev.azure.com/contoso/platform/billing-api",
+      "webUrl": "https://dev.azure.com/contoso/Platform/_git/billing-api"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "https://contoso.visualstudio.com/Platform/_git/billing-api"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "kind": "ado",
+      "host": "dev.azure.com",
+      "segments": [
+       "contoso",
+       "Platform",
+       "billing-api"
+      ],
+      "name": "contoso/Platform/billing-api",
+      "key": "dev.azure.com/contoso/platform/billing-api",
+      "webUrl": "https://dev.azure.com/contoso/Platform/_git/billing-api"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "git@ssh.dev.azure.com:v3/contoso/Platform/billing-api"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "kind": "ado",
+      "host": "dev.azure.com",
+      "segments": [
+       "contoso",
+       "Platform",
+       "billing-api"
+      ],
+      "name": "contoso/Platform/billing-api",
+      "key": "dev.azure.com/contoso/platform/billing-api",
+      "webUrl": "https://dev.azure.com/contoso/Platform/_git/billing-api"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "https://dev.azure.com/contoso/billing-api"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "Azure DevOps repo URLs look like https://dev.azure.com/org/project/_git/repo"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "https://dev.azure.com/con%20toso/My%20Project/_git/R(1)"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "repo url has no valid repository path"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "https://a.b.visualstudio.com/p/_git/r"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "kind": "git",
+      "host": "a.b.visualstudio.com",
+      "segments": [
+       "p",
+       "_git",
+       "r"
+      ],
+      "name": "p/_git/r",
+      "key": "a.b.visualstudio.com/p/_git/r"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "https://git.example.test/team/tool.git"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "kind": "git",
+      "host": "git.example.test",
+      "segments": [
+       "team",
+       "tool"
+      ],
+      "name": "team/tool",
+      "key": "git.example.test/team/tool"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "https://git.example.test/tool"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "kind": "git",
+      "host": "git.example.test",
+      "segments": [
+       "tool"
+      ],
+      "name": "tool",
+      "key": "git.example.test/tool"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "/home/me/repo"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "repo url must be https://, ssh:// or git@host:path; local paths are not allowed"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": ""
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "repo url is required"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "https://user:pw@github.com/a/b"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "Remove the user name and password from the URL: CoC signs in with your connected account"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "https://tok@github.com/a/b"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "Remove the user name and password from the URL: CoC signs in with your connected account"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "ext::sh -c x"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "repo url must not contain spaces or control characters"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "-x"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "repo url must not start with \"-\""
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "ftp://h/x"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "repo url scheme \"ftp\" is not allowed; use https, ssh or git@host:path"
+     }
+    },
+    {
+     "op": {
+      "op": "parseContextUrl",
+      "url": "https://github.com"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "repo url has no valid repository path"
+     }
+    }
+   ]
+  },
+  {
+   "name": "items list members then unlinked repos",
+   "dataDir": "data",
+   "files": {
+    "home/": "",
+    "src/app/README.md": "hi",
+    "src/app/docs/plan.md": "plan",
+    "src/docs/guide.md": "guide",
+    "src/odd/": "",
+    "src/my/": "",
+    "src/new repo/": "",
+    "data/clones/git.example.test/team/tool/": "",
+    "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\",\n    \"gone\",\n    \"managed\",\n    \"odd\",\n    \"removed\"\n  ],\n  \"runOn\": {\n    \"serverId\": \"local\"\n  },\n  \"readOnlyMembers\": [\n    \"docs\"\n  ],\n  \"descriptions\": {\n    \"app\": \"the app\"\n  },\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\",\n      \"branch\": \"develop\",\n      \"readOnly\": true,\n      \"note\": \"billing\"\n    },\n    {\n      \"url\": \"https://github.com/acme/linked\",\n      \"branch\": \"main\",\n      \"workspaceId\": \"docs\"\n    },\n    {\n      \"url\": \"https://git.example.test/team/other\"\n    },\n    {\n      \"url\": \"not a url\"\n    }\n  ],\n  \"repoPins\": {\n    \"github.com/acme/app\": [\n      \"README.md\"\n    ],\n    \"ws:odd\": [\n      \"x\"\n    ],\n    \"dev.azure.com/contoso/platform/billing-api\": [\n      \"a/b.cs\"\n    ],\n    \"stray\": [\n      \"z\"\n    ]\n  }\n}\n"
+   },
+   "workspaces": [
+    {
+     "id": "app",
+     "name": "app",
+     "rootPath": "<DATA>/src/app",
+     "remoteUrl": "git@github.com:Acme/App.git"
+    },
+    {
+     "id": "docs",
+     "name": "docs",
+     "rootPath": "<DATA>/src/docs"
+    },
+    {
+     "id": "gone",
+     "name": "gone",
+     "rootPath": "<DATA>/src/gone",
+     "remoteUrl": "https://github.com/acme/gone"
+    },
+    {
+     "id": "managed",
+     "name": "tool",
+     "rootPath": "<DATA>/data/clones/git.example.test/team/tool",
+     "remoteUrl": "https://git.example.test/team/tool.git"
+    },
+    {
+     "id": "odd",
+     "name": "odd",
+     "rootPath": "<DATA>/src/odd",
+     "remoteUrl": "/local/path"
+    },
+    {
+     "id": "my-work",
+     "name": "My Work",
+     "rootPath": "<DATA>/src/my",
+     "virtual": true,
+     "remoteUrl": "https://github.com/acme/virtual"
+    },
+    {
+     "id": "group-app",
+     "name": "App",
+     "rootPath": "<DATA>/data/repos/group-app",
+     "virtual": true
+    }
+   ],
+   "ops": [
+    {
+     "op": {
+      "op": "contextItems",
+      "groupId": "group-app"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": [
+      {
+       "id": "app",
+       "workspaceId": "app",
+       "rootPath": "<DATA>/src/app",
+       "readOnly": false,
+       "note": "the app",
+       "kind": "github",
+       "name": "Acme/App",
+       "url": "git@github.com:Acme/App.git",
+       "webUrl": "https://github.com/Acme/App",
+       "checkout": "own",
+       "pinnedFiles": [
+        "README.md"
+       ]
+      },
+      {
+       "id": "docs",
+       "workspaceId": "docs",
+       "rootPath": "<DATA>/src/docs",
+       "readOnly": true,
+       "kind": "github",
+       "name": "acme/linked",
+       "url": "https://github.com/acme/linked",
+       "webUrl": "https://github.com/acme/linked",
+       "branch": "main",
+       "checkout": "own"
+      },
+      {
+       "id": "gone",
+       "workspaceId": "gone",
+       "rootPath": "<DATA>/src/gone",
+       "readOnly": false,
+       "missing": true,
+       "kind": "github",
+       "name": "acme/gone",
+       "url": "https://github.com/acme/gone",
+       "webUrl": "https://github.com/acme/gone",
+       "checkout": "own"
+      },
+      {
+       "id": "managed",
+       "workspaceId": "managed",
+       "rootPath": "<DATA>/data/clones/git.example.test/team/tool",
+       "readOnly": false,
+       "kind": "git",
+       "name": "team/tool",
+       "url": "https://git.example.test/team/tool.git",
+       "checkout": "managed"
+      },
+      {
+       "id": "odd",
+       "workspaceId": "odd",
+       "rootPath": "<DATA>/src/odd",
+       "readOnly": false,
+       "kind": "folder",
+       "name": "odd",
+       "checkout": "own",
+       "machine": "test-host",
+       "pinnedFiles": [
+        "x"
+       ]
+      },
+      {
+       "id": "removed",
+       "workspaceId": "removed",
+       "readOnly": false,
+       "missing": true,
+       "kind": "folder",
+       "name": "removed",
+       "checkout": "own",
+       "machine": "test-host"
+      },
+      {
+       "id": "repo:dev.azure.com/contoso/platform/billing-api",
+       "kind": "ado",
+       "name": "contoso/Platform/billing-api",
+       "url": "https://dev.azure.com/contoso/Platform/_git/billing-api",
+       "webUrl": "https://dev.azure.com/contoso/Platform/_git/billing-api",
+       "branch": "develop",
+       "readOnly": true,
+       "note": "billing",
+       "checkout": "none",
+       "pinnedFiles": [
+        "a/b.cs"
+       ]
+      },
+      {
+       "id": "repo:git.example.test/team/other",
+       "kind": "git",
+       "name": "team/other",
+       "url": "https://git.example.test/team/other",
+       "readOnly": false,
+       "checkout": "none"
+      }
+     ]
+    },
+    {
+     "op": {
+      "op": "contextItems",
+      "groupId": "group-app",
+      "clones": {
+       "dev.azure.com/contoso/platform/billing-api": {
+        "status": "cloning"
+       },
+       "git.example.test/team/other": {
+        "status": "failed",
+        "error": "no"
+       }
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": [
+      {
+       "id": "app",
+       "workspaceId": "app",
+       "rootPath": "<DATA>/src/app",
+       "readOnly": false,
+       "note": "the app",
+       "kind": "github",
+       "name": "Acme/App",
+       "url": "git@github.com:Acme/App.git",
+       "webUrl": "https://github.com/Acme/App",
+       "checkout": "own",
+       "pinnedFiles": [
+        "README.md"
+       ]
+      },
+      {
+       "id": "docs",
+       "workspaceId": "docs",
+       "rootPath": "<DATA>/src/docs",
+       "readOnly": true,
+       "kind": "github",
+       "name": "acme/linked",
+       "url": "https://github.com/acme/linked",
+       "webUrl": "https://github.com/acme/linked",
+       "branch": "main",
+       "checkout": "own"
+      },
+      {
+       "id": "gone",
+       "workspaceId": "gone",
+       "rootPath": "<DATA>/src/gone",
+       "readOnly": false,
+       "missing": true,
+       "kind": "github",
+       "name": "acme/gone",
+       "url": "https://github.com/acme/gone",
+       "webUrl": "https://github.com/acme/gone",
+       "checkout": "own"
+      },
+      {
+       "id": "managed",
+       "workspaceId": "managed",
+       "rootPath": "<DATA>/data/clones/git.example.test/team/tool",
+       "readOnly": false,
+       "kind": "git",
+       "name": "team/tool",
+       "url": "https://git.example.test/team/tool.git",
+       "checkout": "managed"
+      },
+      {
+       "id": "odd",
+       "workspaceId": "odd",
+       "rootPath": "<DATA>/src/odd",
+       "readOnly": false,
+       "kind": "folder",
+       "name": "odd",
+       "checkout": "own",
+       "machine": "test-host",
+       "pinnedFiles": [
+        "x"
+       ]
+      },
+      {
+       "id": "removed",
+       "workspaceId": "removed",
+       "readOnly": false,
+       "missing": true,
+       "kind": "folder",
+       "name": "removed",
+       "checkout": "own",
+       "machine": "test-host"
+      },
+      {
+       "id": "repo:dev.azure.com/contoso/platform/billing-api",
+       "kind": "ado",
+       "name": "contoso/Platform/billing-api",
+       "url": "https://dev.azure.com/contoso/Platform/_git/billing-api",
+       "webUrl": "https://dev.azure.com/contoso/Platform/_git/billing-api",
+       "branch": "develop",
+       "readOnly": true,
+       "note": "billing",
+       "checkout": "cloning",
+       "pinnedFiles": [
+        "a/b.cs"
+       ]
+      },
+      {
+       "id": "repo:git.example.test/team/other",
+       "kind": "git",
+       "name": "team/other",
+       "url": "https://git.example.test/team/other",
+       "readOnly": false,
+       "checkout": "failed",
+       "checkoutError": "no"
+      }
+     ]
+    },
+    {
+     "op": {
+      "op": "contextItems",
+      "groupId": "group-none"
+     },
+     "now": "2026-03-04T05:06:07.089Z"
+    },
+    {
+     "op": {
+      "op": "chatContext",
+      "groupId": "group-app"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "promptBlock": "<repo_group_context>\nProject \"App\" members:\n- app [read-write]: <DATA>/src/app [workspace_id=app] — the app\n- docs [read-only]: <DATA>/src/docs [workspace_id=docs]\n- tool [read-write]: <DATA>/data/clones/git.example.test/team/tool [workspace_id=managed]\n- odd [read-write]: <DATA>/src/odd [workspace_id=odd]\n\nProject repos not available in this chat:\n- https://dev.azure.com/contoso/Platform/_git/billing-api: not cloned on this computer; threads in sandboxes check it out\n- https://git.example.test/team/other: not cloned on this computer; threads in sandboxes check it out\n- not a url: not cloned on this computer; threads in sandboxes check it out\n\nNew threads run in sandboxes on server `local` (the project's \"Run chats on\"; `local` is this computer).\n\nProject files: <DATA>/data/repos/group-app/files\nA folder shared by every chat in this project and kept after chats end. Look there for material the user or other threads left; save files that other threads or the user should keep (plans, specs, outputs) there.\n\nPinned repo files (the user pinned these for every chat; read them before you start):\n- <DATA>/src/app/README.md\n- <DATA>/src/odd/x\n- contoso/Platform/billing-api: a/b.cs\n</repo_group_context>",
+      "additionalDirectories": [
+       "<DATA>/src/app",
+       "<DATA>/data/clones/git.example.test/team/tool",
+       "<DATA>/src/odd"
+      ],
+      "readOnlyDirectories": [
+       "<DATA>/src/docs"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "adding repos by url",
+   "dataDir": "data",
+   "files": {
+    "home/": "",
+    "src/app/README.md": "hi",
+    "src/app/docs/plan.md": "plan",
+    "src/docs/guide.md": "guide",
+    "src/odd/": "",
+    "src/my/": "",
+    "src/new repo/": "",
+    "data/clones/git.example.test/team/tool/": "",
+    "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\"\n  ]\n}\n"
+   },
+   "workspaces": [
+    {
+     "id": "app",
+     "name": "app",
+     "rootPath": "<DATA>/src/app",
+     "remoteUrl": "git@github.com:Acme/App.git"
+    },
+    {
+     "id": "docs",
+     "name": "docs",
+     "rootPath": "<DATA>/src/docs"
+    },
+    {
+     "id": "gone",
+     "name": "gone",
+     "rootPath": "<DATA>/src/gone",
+     "remoteUrl": "https://github.com/acme/gone"
+    },
+    {
+     "id": "managed",
+     "name": "tool",
+     "rootPath": "<DATA>/data/clones/git.example.test/team/tool",
+     "remoteUrl": "https://git.example.test/team/tool.git"
+    },
+    {
+     "id": "odd",
+     "name": "odd",
+     "rootPath": "<DATA>/src/odd",
+     "remoteUrl": "/local/path"
+    },
+    {
+     "id": "my-work",
+     "name": "My Work",
+     "rootPath": "<DATA>/src/my",
+     "virtual": true,
+     "remoteUrl": "https://github.com/acme/virtual"
+    },
+    {
+     "id": "group-app",
+     "name": "App",
+     "rootPath": "<DATA>/data/repos/group-app",
+     "virtual": true
+    }
+   ],
+   "ops": [
+    {
+     "op": {
+      "op": "addContextRepos",
+      "groupId": "group-app",
+      "inputs": [
+       {
+        "url": "https://github.com/acme/app.git"
+       },
+       {
+        "url": "https://dev.azure.com/contoso/Platform/_git/billing-api",
+        "branch": " develop ",
+        "readOnly": true,
+        "note": " billing "
+       },
+       {
+        "url": " https://dev.azure.com/contoso/Platform/_git/billing-api "
+       }
+      ]
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": [
+      {
+       "id": "app",
+       "workspaceId": "app",
+       "rootPath": "<DATA>/src/app",
+       "readOnly": false,
+       "kind": "github",
+       "name": "Acme/App",
+       "url": "git@github.com:Acme/App.git",
+       "webUrl": "https://github.com/Acme/App",
+       "checkout": "own"
+      },
+      {
+       "id": "docs",
+       "workspaceId": "docs",
+       "rootPath": "<DATA>/src/docs",
+       "readOnly": false,
+       "kind": "folder",
+       "name": "docs",
+       "checkout": "own",
+       "machine": "test-host"
+      },
+      {
+       "id": "repo:dev.azure.com/contoso/platform/billing-api",
+       "kind": "ado",
+       "name": "contoso/Platform/billing-api",
+       "url": "https://dev.azure.com/contoso/Platform/_git/billing-api",
+       "webUrl": "https://dev.azure.com/contoso/Platform/_git/billing-api",
+       "branch": "develop",
+       "readOnly": true,
+       "note": "billing",
+       "checkout": "none"
+      }
+     ],
+     "changed": {
+      "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\"\n  ],\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\",\n      \"branch\": \"develop\",\n      \"readOnly\": true,\n      \"note\": \"billing\"\n    }\n  ]\n}\n"
+     }
+    },
+    {
+     "op": {
+      "op": "addContextRepos",
+      "groupId": "group-app",
+      "inputs": [
+       {
+        "url": "https://git.example.test/team/tool",
+        "readOnly": true,
+        "note": "tools",
+        "branch": "main"
+       }
+      ]
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": [
+      {
+       "id": "app",
+       "workspaceId": "app",
+       "rootPath": "<DATA>/src/app",
+       "readOnly": false,
+       "kind": "github",
+       "name": "Acme/App",
+       "url": "git@github.com:Acme/App.git",
+       "webUrl": "https://github.com/Acme/App",
+       "checkout": "own"
+      },
+      {
+       "id": "docs",
+       "workspaceId": "docs",
+       "rootPath": "<DATA>/src/docs",
+       "readOnly": false,
+       "kind": "folder",
+       "name": "docs",
+       "checkout": "own",
+       "machine": "test-host"
+      },
+      {
+       "id": "managed",
+       "workspaceId": "managed",
+       "rootPath": "<DATA>/data/clones/git.example.test/team/tool",
+       "readOnly": true,
+       "note": "tools",
+       "kind": "git",
+       "name": "team/tool",
+       "url": "https://git.example.test/team/tool",
+       "branch": "main",
+       "checkout": "managed"
+      },
+      {
+       "id": "repo:dev.azure.com/contoso/platform/billing-api",
+       "kind": "ado",
+       "name": "contoso/Platform/billing-api",
+       "url": "https://dev.azure.com/contoso/Platform/_git/billing-api",
+       "webUrl": "https://dev.azure.com/contoso/Platform/_git/billing-api",
+       "branch": "develop",
+       "readOnly": true,
+       "note": "billing",
+       "checkout": "none"
+      }
+     ],
+     "changed": {
+      "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\",\n    \"managed\"\n  ],\n  \"descriptions\": {\n    \"managed\": \"tools\"\n  },\n  \"readOnlyMembers\": [\n    \"managed\"\n  ],\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\",\n      \"branch\": \"develop\",\n      \"readOnly\": true,\n      \"note\": \"billing\"\n    },\n    {\n      \"url\": \"https://git.example.test/team/tool\",\n      \"branch\": \"main\",\n      \"workspaceId\": \"managed\"\n    }\n  ]\n}\n"
+     }
+    },
+    {
+     "op": {
+      "op": "addContextRepos",
+      "groupId": "group-app",
+      "inputs": [
+       {
+        "url": "https://github.com/acme/gone"
+       }
+      ]
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": [
+      {
+       "id": "app",
+       "workspaceId": "app",
+       "rootPath": "<DATA>/src/app",
+       "readOnly": false,
+       "kind": "github",
+       "name": "Acme/App",
+       "url": "git@github.com:Acme/App.git",
+       "webUrl": "https://github.com/Acme/App",
+       "checkout": "own"
+      },
+      {
+       "id": "docs",
+       "workspaceId": "docs",
+       "rootPath": "<DATA>/src/docs",
+       "readOnly": false,
+       "kind": "folder",
+       "name": "docs",
+       "checkout": "own",
+       "machine": "test-host"
+      },
+      {
+       "id": "managed",
+       "workspaceId": "managed",
+       "rootPath": "<DATA>/data/clones/git.example.test/team/tool",
+       "readOnly": true,
+       "note": "tools",
+       "kind": "git",
+       "name": "team/tool",
+       "url": "https://git.example.test/team/tool",
+       "branch": "main",
+       "checkout": "managed"
+      },
+      {
+       "id": "repo:dev.azure.com/contoso/platform/billing-api",
+       "kind": "ado",
+       "name": "contoso/Platform/billing-api",
+       "url": "https://dev.azure.com/contoso/Platform/_git/billing-api",
+       "webUrl": "https://dev.azure.com/contoso/Platform/_git/billing-api",
+       "branch": "develop",
+       "readOnly": true,
+       "note": "billing",
+       "checkout": "none"
+      },
+      {
+       "id": "repo:github.com/acme/gone",
+       "kind": "github",
+       "name": "acme/gone",
+       "url": "https://github.com/acme/gone",
+       "webUrl": "https://github.com/acme/gone",
+       "readOnly": false,
+       "checkout": "none"
+      }
+     ],
+     "changed": {
+      "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\",\n    \"managed\"\n  ],\n  \"descriptions\": {\n    \"managed\": \"tools\"\n  },\n  \"readOnlyMembers\": [\n    \"managed\"\n  ],\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\",\n      \"branch\": \"develop\",\n      \"readOnly\": true,\n      \"note\": \"billing\"\n    },\n    {\n      \"url\": \"https://git.example.test/team/tool\",\n      \"branch\": \"main\",\n      \"workspaceId\": \"managed\"\n    },\n    {\n      \"url\": \"https://github.com/acme/gone\"\n    }\n  ]\n}\n"
+     }
+    },
+    {
+     "op": {
+      "op": "addContextRepos",
+      "groupId": "group-app",
+      "inputs": [
+       {
+        "url": "https://github.com/acme/virtual"
+       }
+      ]
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": [
+      {
+       "id": "app",
+       "workspaceId": "app",
+       "rootPath": "<DATA>/src/app",
+       "readOnly": false,
+       "kind": "github",
+       "name": "Acme/App",
+       "url": "git@github.com:Acme/App.git",
+       "webUrl": "https://github.com/Acme/App",
+       "checkout": "own"
+      },
+      {
+       "id": "docs",
+       "workspaceId": "docs",
+       "rootPath": "<DATA>/src/docs",
+       "readOnly": false,
+       "kind": "folder",
+       "name": "docs",
+       "checkout": "own",
+       "machine": "test-host"
+      },
+      {
+       "id": "managed",
+       "workspaceId": "managed",
+       "rootPath": "<DATA>/data/clones/git.example.test/team/tool",
+       "readOnly": true,
+       "note": "tools",
+       "kind": "git",
+       "name": "team/tool",
+       "url": "https://git.example.test/team/tool",
+       "branch": "main",
+       "checkout": "managed"
+      },
+      {
+       "id": "repo:dev.azure.com/contoso/platform/billing-api",
+       "kind": "ado",
+       "name": "contoso/Platform/billing-api",
+       "url": "https://dev.azure.com/contoso/Platform/_git/billing-api",
+       "webUrl": "https://dev.azure.com/contoso/Platform/_git/billing-api",
+       "branch": "develop",
+       "readOnly": true,
+       "note": "billing",
+       "checkout": "none"
+      },
+      {
+       "id": "repo:github.com/acme/gone",
+       "kind": "github",
+       "name": "acme/gone",
+       "url": "https://github.com/acme/gone",
+       "webUrl": "https://github.com/acme/gone",
+       "readOnly": false,
+       "checkout": "none"
+      },
+      {
+       "id": "repo:github.com/acme/virtual",
+       "kind": "github",
+       "name": "acme/virtual",
+       "url": "https://github.com/acme/virtual",
+       "webUrl": "https://github.com/acme/virtual",
+       "readOnly": false,
+       "checkout": "none"
+      }
+     ],
+     "changed": {
+      "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\",\n    \"managed\"\n  ],\n  \"descriptions\": {\n    \"managed\": \"tools\"\n  },\n  \"readOnlyMembers\": [\n    \"managed\"\n  ],\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\",\n      \"branch\": \"develop\",\n      \"readOnly\": true,\n      \"note\": \"billing\"\n    },\n    {\n      \"url\": \"https://git.example.test/team/tool\",\n      \"branch\": \"main\",\n      \"workspaceId\": \"managed\"\n    },\n    {\n      \"url\": \"https://github.com/acme/gone\"\n    },\n    {\n      \"url\": \"https://github.com/acme/virtual\"\n    }\n  ]\n}\n"
+     }
+    },
+    {
+     "op": {
+      "op": "addContextRepos",
+      "groupId": "group-app",
+      "inputs": [
+       {
+        "url": "https://github.com/x/y",
+        "branch": "-bad"
+       }
+      ]
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "\"-bad\" is not a valid branch name"
+     }
+    },
+    {
+     "op": {
+      "op": "addContextRepos",
+      "groupId": "group-app",
+      "inputs": [
+       {
+        "url": "https://github.com/x/y",
+        "note": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+       }
+      ]
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "A note must be at most 280 characters"
+     }
+    },
+    {
+     "op": {
+      "op": "addContextRepos",
+      "groupId": "group-app",
+      "inputs": [
+       {
+        "url": "/x"
+       }
+      ]
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "repo url must be https://, ssh:// or git@host:path; local paths are not allowed"
+     }
+    },
+    {
+     "op": {
+      "op": "addContextRepos",
+      "groupId": "group-app",
+      "inputs": [
+       {
+        "url": "https://github.com/x/y",
+        "branch": "",
+        "note": "  "
+       }
+      ]
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": [
+      {
+       "id": "app",
+       "workspaceId": "app",
+       "rootPath": "<DATA>/src/app",
+       "readOnly": false,
+       "kind": "github",
+       "name": "Acme/App",
+       "url": "git@github.com:Acme/App.git",
+       "webUrl": "https://github.com/Acme/App",
+       "checkout": "own"
+      },
+      {
+       "id": "docs",
+       "workspaceId": "docs",
+       "rootPath": "<DATA>/src/docs",
+       "readOnly": false,
+       "kind": "folder",
+       "name": "docs",
+       "checkout": "own",
+       "machine": "test-host"
+      },
+      {
+       "id": "managed",
+       "workspaceId": "managed",
+       "rootPath": "<DATA>/data/clones/git.example.test/team/tool",
+       "readOnly": true,
+       "note": "tools",
+       "kind": "git",
+       "name": "team/tool",
+       "url": "https://git.example.test/team/tool",
+       "branch": "main",
+       "checkout": "managed"
+      },
+      {
+       "id": "repo:dev.azure.com/contoso/platform/billing-api",
+       "kind": "ado",
+       "name": "contoso/Platform/billing-api",
+       "url": "https://dev.azure.com/contoso/Platform/_git/billing-api",
+       "webUrl": "https://dev.azure.com/contoso/Platform/_git/billing-api",
+       "branch": "develop",
+       "readOnly": true,
+       "note": "billing",
+       "checkout": "none"
+      },
+      {
+       "id": "repo:github.com/acme/gone",
+       "kind": "github",
+       "name": "acme/gone",
+       "url": "https://github.com/acme/gone",
+       "webUrl": "https://github.com/acme/gone",
+       "readOnly": false,
+       "checkout": "none"
+      },
+      {
+       "id": "repo:github.com/acme/virtual",
+       "kind": "github",
+       "name": "acme/virtual",
+       "url": "https://github.com/acme/virtual",
+       "webUrl": "https://github.com/acme/virtual",
+       "readOnly": false,
+       "checkout": "none"
+      },
+      {
+       "id": "repo:github.com/x/y",
+       "kind": "github",
+       "name": "x/y",
+       "url": "https://github.com/x/y",
+       "webUrl": "https://github.com/x/y",
+       "readOnly": false,
+       "checkout": "none"
+      }
+     ],
+     "changed": {
+      "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\",\n    \"managed\"\n  ],\n  \"descriptions\": {\n    \"managed\": \"tools\"\n  },\n  \"readOnlyMembers\": [\n    \"managed\"\n  ],\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\",\n      \"branch\": \"develop\",\n      \"readOnly\": true,\n      \"note\": \"billing\"\n    },\n    {\n      \"url\": \"https://git.example.test/team/tool\",\n      \"branch\": \"main\",\n      \"workspaceId\": \"managed\"\n    },\n    {\n      \"url\": \"https://github.com/acme/gone\"\n    },\n    {\n      \"url\": \"https://github.com/acme/virtual\"\n    },\n    {\n      \"url\": \"https://github.com/x/y\"\n    }\n  ]\n}\n"
+     }
+    },
+    {
+     "op": {
+      "op": "addContextRepos",
+      "groupId": "group-app",
+      "inputs": []
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": [
+      {
+       "id": "app",
+       "workspaceId": "app",
+       "rootPath": "<DATA>/src/app",
+       "readOnly": false,
+       "kind": "github",
+       "name": "Acme/App",
+       "url": "git@github.com:Acme/App.git",
+       "webUrl": "https://github.com/Acme/App",
+       "checkout": "own"
+      },
+      {
+       "id": "docs",
+       "workspaceId": "docs",
+       "rootPath": "<DATA>/src/docs",
+       "readOnly": false,
+       "kind": "folder",
+       "name": "docs",
+       "checkout": "own",
+       "machine": "test-host"
+      },
+      {
+       "id": "managed",
+       "workspaceId": "managed",
+       "rootPath": "<DATA>/data/clones/git.example.test/team/tool",
+       "readOnly": true,
+       "note": "tools",
+       "kind": "git",
+       "name": "team/tool",
+       "url": "https://git.example.test/team/tool",
+       "branch": "main",
+       "checkout": "managed"
+      },
+      {
+       "id": "repo:dev.azure.com/contoso/platform/billing-api",
+       "kind": "ado",
+       "name": "contoso/Platform/billing-api",
+       "url": "https://dev.azure.com/contoso/Platform/_git/billing-api",
+       "webUrl": "https://dev.azure.com/contoso/Platform/_git/billing-api",
+       "branch": "develop",
+       "readOnly": true,
+       "note": "billing",
+       "checkout": "none"
+      },
+      {
+       "id": "repo:github.com/acme/gone",
+       "kind": "github",
+       "name": "acme/gone",
+       "url": "https://github.com/acme/gone",
+       "webUrl": "https://github.com/acme/gone",
+       "readOnly": false,
+       "checkout": "none"
+      },
+      {
+       "id": "repo:github.com/acme/virtual",
+       "kind": "github",
+       "name": "acme/virtual",
+       "url": "https://github.com/acme/virtual",
+       "webUrl": "https://github.com/acme/virtual",
+       "readOnly": false,
+       "checkout": "none"
+      },
+      {
+       "id": "repo:github.com/x/y",
+       "kind": "github",
+       "name": "x/y",
+       "url": "https://github.com/x/y",
+       "webUrl": "https://github.com/x/y",
+       "readOnly": false,
+       "checkout": "none"
+      }
+     ]
+    },
+    {
+     "op": {
+      "op": "addContextRepos",
+      "groupId": "group-none",
+      "inputs": [
+       {
+        "url": "https://github.com/acme/app.git"
+       }
+      ]
+     },
+     "now": "2026-03-04T05:06:07.089Z"
+    },
+    {
+     "op": {
+      "op": "addContextRepos",
+      "groupId": "group-none",
+      "inputs": [
+       {
+        "url": "x"
+       }
+      ]
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "repo url must be https://, ssh:// or git@host:path; local paths are not allowed"
+     }
+    },
+    {
+     "op": {
+      "op": "contextItems",
+      "groupId": "group-app"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": [
+      {
+       "id": "app",
+       "workspaceId": "app",
+       "rootPath": "<DATA>/src/app",
+       "readOnly": false,
+       "kind": "github",
+       "name": "Acme/App",
+       "url": "git@github.com:Acme/App.git",
+       "webUrl": "https://github.com/Acme/App",
+       "checkout": "own"
+      },
+      {
+       "id": "docs",
+       "workspaceId": "docs",
+       "rootPath": "<DATA>/src/docs",
+       "readOnly": false,
+       "kind": "folder",
+       "name": "docs",
+       "checkout": "own",
+       "machine": "test-host"
+      },
+      {
+       "id": "managed",
+       "workspaceId": "managed",
+       "rootPath": "<DATA>/data/clones/git.example.test/team/tool",
+       "readOnly": true,
+       "note": "tools",
+       "kind": "git",
+       "name": "team/tool",
+       "url": "https://git.example.test/team/tool",
+       "branch": "main",
+       "checkout": "managed"
+      },
+      {
+       "id": "repo:dev.azure.com/contoso/platform/billing-api",
+       "kind": "ado",
+       "name": "contoso/Platform/billing-api",
+       "url": "https://dev.azure.com/contoso/Platform/_git/billing-api",
+       "webUrl": "https://dev.azure.com/contoso/Platform/_git/billing-api",
+       "branch": "develop",
+       "readOnly": true,
+       "note": "billing",
+       "checkout": "none"
+      },
+      {
+       "id": "repo:github.com/acme/gone",
+       "kind": "github",
+       "name": "acme/gone",
+       "url": "https://github.com/acme/gone",
+       "webUrl": "https://github.com/acme/gone",
+       "readOnly": false,
+       "checkout": "none"
+      },
+      {
+       "id": "repo:github.com/acme/virtual",
+       "kind": "github",
+       "name": "acme/virtual",
+       "url": "https://github.com/acme/virtual",
+       "webUrl": "https://github.com/acme/virtual",
+       "readOnly": false,
+       "checkout": "none"
+      },
+      {
+       "id": "repo:github.com/x/y",
+       "kind": "github",
+       "name": "x/y",
+       "url": "https://github.com/x/y",
+       "webUrl": "https://github.com/x/y",
+       "readOnly": false,
+       "checkout": "none"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "changing and removing items",
+   "dataDir": "data",
+   "files": {
+    "home/": "",
+    "src/app/README.md": "hi",
+    "src/app/docs/plan.md": "plan",
+    "src/docs/guide.md": "guide",
+    "src/odd/": "",
+    "src/my/": "",
+    "src/new repo/": "",
+    "data/clones/git.example.test/team/tool/": "",
+    "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\"\n  ],\n  \"readOnlyMembers\": [\n    \"docs\"\n  ],\n  \"descriptions\": {\n    \"docs\": \"notes\"\n  },\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\",\n      \"branch\": \"develop\",\n      \"readOnly\": true,\n      \"note\": \"billing\"\n    },\n    {\n      \"url\": \"https://github.com/acme/linked\",\n      \"branch\": \"main\",\n      \"workspaceId\": \"docs\"\n    },\n    {\n      \"url\": \"https://git.example.test/team/other\"\n    },\n    {\n      \"url\": \"not a url\"\n    }\n  ],\n  \"repoPins\": {\n    \"dev.azure.com/contoso/platform/billing-api\": [\n      \"a.cs\"\n    ],\n    \"github.com/acme/app\": [\n      \"README.md\"\n    ],\n    \"ws:docs\": [\n      \"guide.md\"\n    ]\n  }\n}\n"
+   },
+   "workspaces": [
+    {
+     "id": "app",
+     "name": "app",
+     "rootPath": "<DATA>/src/app",
+     "remoteUrl": "git@github.com:Acme/App.git"
+    },
+    {
+     "id": "docs",
+     "name": "docs",
+     "rootPath": "<DATA>/src/docs"
+    },
+    {
+     "id": "gone",
+     "name": "gone",
+     "rootPath": "<DATA>/src/gone",
+     "remoteUrl": "https://github.com/acme/gone"
+    },
+    {
+     "id": "managed",
+     "name": "tool",
+     "rootPath": "<DATA>/data/clones/git.example.test/team/tool",
+     "remoteUrl": "https://git.example.test/team/tool.git"
+    },
+    {
+     "id": "odd",
+     "name": "odd",
+     "rootPath": "<DATA>/src/odd",
+     "remoteUrl": "/local/path"
+    },
+    {
+     "id": "my-work",
+     "name": "My Work",
+     "rootPath": "<DATA>/src/my",
+     "virtual": true,
+     "remoteUrl": "https://github.com/acme/virtual"
+    },
+    {
+     "id": "group-app",
+     "name": "App",
+     "rootPath": "<DATA>/data/repos/group-app",
+     "virtual": true
+    }
+   ],
+   "ops": [
+    {
+     "op": {
+      "op": "updateContextItem",
+      "groupId": "group-app",
+      "itemId": "app",
+      "input": {
+       "branch": "next",
+       "readOnly": true,
+       "note": " core "
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true,
+     "changed": {
+      "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\"\n  ],\n  \"descriptions\": {\n    \"app\": \"core\",\n    \"docs\": \"notes\"\n  },\n  \"readOnlyMembers\": [\n    \"app\",\n    \"docs\"\n  ],\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\",\n      \"branch\": \"develop\",\n      \"readOnly\": true,\n      \"note\": \"billing\"\n    },\n    {\n      \"url\": \"https://github.com/acme/linked\",\n      \"branch\": \"main\",\n      \"workspaceId\": \"docs\"\n    },\n    {\n      \"url\": \"https://git.example.test/team/other\"\n    },\n    {\n      \"url\": \"not a url\"\n    },\n    {\n      \"url\": \"git@github.com:Acme/App.git\",\n      \"branch\": \"next\",\n      \"workspaceId\": \"app\"\n    }\n  ],\n  \"repoPins\": {\n    \"dev.azure.com/contoso/platform/billing-api\": [\n      \"a.cs\"\n    ],\n    \"github.com/acme/app\": [\n      \"README.md\"\n    ],\n    \"ws:docs\": [\n      \"guide.md\"\n    ]\n  }\n}\n"
+     }
+    },
+    {
+     "op": {
+      "op": "updateContextItem",
+      "groupId": "group-app",
+      "itemId": "app",
+      "input": {
+       "branch": null,
+       "readOnly": false,
+       "note": ""
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true,
+     "changed": {
+      "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\"\n  ],\n  \"descriptions\": {\n    \"docs\": \"notes\"\n  },\n  \"readOnlyMembers\": [\n    \"docs\"\n  ],\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\",\n      \"branch\": \"develop\",\n      \"readOnly\": true,\n      \"note\": \"billing\"\n    },\n    {\n      \"url\": \"https://github.com/acme/linked\",\n      \"branch\": \"main\",\n      \"workspaceId\": \"docs\"\n    },\n    {\n      \"url\": \"https://git.example.test/team/other\"\n    },\n    {\n      \"url\": \"not a url\"\n    },\n    {\n      \"url\": \"git@github.com:Acme/App.git\",\n      \"workspaceId\": \"app\"\n    }\n  ],\n  \"repoPins\": {\n    \"dev.azure.com/contoso/platform/billing-api\": [\n      \"a.cs\"\n    ],\n    \"github.com/acme/app\": [\n      \"README.md\"\n    ],\n    \"ws:docs\": [\n      \"guide.md\"\n    ]\n  }\n}\n"
+     }
+    },
+    {
+     "op": {
+      "op": "updateContextItem",
+      "groupId": "group-app",
+      "itemId": "app",
+      "input": {}
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true
+    },
+    {
+     "op": {
+      "op": "updateContextItem",
+      "groupId": "group-app",
+      "itemId": "docs",
+      "input": {
+       "branch": "release"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true,
+     "changed": {
+      "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\"\n  ],\n  \"descriptions\": {\n    \"docs\": \"notes\"\n  },\n  \"readOnlyMembers\": [\n    \"docs\"\n  ],\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\",\n      \"branch\": \"develop\",\n      \"readOnly\": true,\n      \"note\": \"billing\"\n    },\n    {\n      \"url\": \"https://github.com/acme/linked\",\n      \"branch\": \"release\",\n      \"workspaceId\": \"docs\"\n    },\n    {\n      \"url\": \"https://git.example.test/team/other\"\n    },\n    {\n      \"url\": \"not a url\"\n    },\n    {\n      \"url\": \"git@github.com:Acme/App.git\",\n      \"workspaceId\": \"app\"\n    }\n  ],\n  \"repoPins\": {\n    \"dev.azure.com/contoso/platform/billing-api\": [\n      \"a.cs\"\n    ],\n    \"github.com/acme/app\": [\n      \"README.md\"\n    ],\n    \"ws:docs\": [\n      \"guide.md\"\n    ]\n  }\n}\n"
+     }
+    },
+    {
+     "op": {
+      "op": "updateContextItem",
+      "groupId": "group-app",
+      "itemId": "docs",
+      "input": {
+       "branch": ""
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true,
+     "changed": {
+      "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\"\n  ],\n  \"descriptions\": {\n    \"docs\": \"notes\"\n  },\n  \"readOnlyMembers\": [\n    \"docs\"\n  ],\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\",\n      \"branch\": \"develop\",\n      \"readOnly\": true,\n      \"note\": \"billing\"\n    },\n    {\n      \"url\": \"https://github.com/acme/linked\",\n      \"workspaceId\": \"docs\"\n    },\n    {\n      \"url\": \"https://git.example.test/team/other\"\n    },\n    {\n      \"url\": \"not a url\"\n    },\n    {\n      \"url\": \"git@github.com:Acme/App.git\",\n      \"workspaceId\": \"app\"\n    }\n  ],\n  \"repoPins\": {\n    \"dev.azure.com/contoso/platform/billing-api\": [\n      \"a.cs\"\n    ],\n    \"github.com/acme/app\": [\n      \"README.md\"\n    ],\n    \"ws:docs\": [\n      \"guide.md\"\n    ]\n  }\n}\n"
+     }
+    },
+    {
+     "op": {
+      "op": "updateContextItem",
+      "groupId": "group-app",
+      "itemId": "docs",
+      "input": {
+       "readOnly": true
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true
+    },
+    {
+     "op": {
+      "op": "updateContextItem",
+      "groupId": "group-app",
+      "itemId": "docs",
+      "input": {
+       "readOnly": false
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true,
+     "changed": {
+      "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\"\n  ],\n  \"descriptions\": {\n    \"docs\": \"notes\"\n  },\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\",\n      \"branch\": \"develop\",\n      \"readOnly\": true,\n      \"note\": \"billing\"\n    },\n    {\n      \"url\": \"https://github.com/acme/linked\",\n      \"workspaceId\": \"docs\"\n    },\n    {\n      \"url\": \"https://git.example.test/team/other\"\n    },\n    {\n      \"url\": \"not a url\"\n    },\n    {\n      \"url\": \"git@github.com:Acme/App.git\",\n      \"workspaceId\": \"app\"\n    }\n  ],\n  \"repoPins\": {\n    \"dev.azure.com/contoso/platform/billing-api\": [\n      \"a.cs\"\n    ],\n    \"github.com/acme/app\": [\n      \"README.md\"\n    ],\n    \"ws:docs\": [\n      \"guide.md\"\n    ]\n  }\n}\n"
+     }
+    },
+    {
+     "op": {
+      "op": "updateContextItem",
+      "groupId": "group-app",
+      "itemId": "repo:dev.azure.com/contoso/platform/billing-api",
+      "input": {
+       "branch": null,
+       "readOnly": false,
+       "note": null
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true,
+     "changed": {
+      "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\"\n  ],\n  \"descriptions\": {\n    \"docs\": \"notes\"\n  },\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\"\n    },\n    {\n      \"url\": \"https://github.com/acme/linked\",\n      \"workspaceId\": \"docs\"\n    },\n    {\n      \"url\": \"https://git.example.test/team/other\"\n    },\n    {\n      \"url\": \"not a url\"\n    },\n    {\n      \"url\": \"git@github.com:Acme/App.git\",\n      \"workspaceId\": \"app\"\n    }\n  ],\n  \"repoPins\": {\n    \"dev.azure.com/contoso/platform/billing-api\": [\n      \"a.cs\"\n    ],\n    \"github.com/acme/app\": [\n      \"README.md\"\n    ],\n    \"ws:docs\": [\n      \"guide.md\"\n    ]\n  }\n}\n"
+     }
+    },
+    {
+     "op": {
+      "op": "updateContextItem",
+      "groupId": "group-app",
+      "itemId": "repo:dev.azure.com/contoso/platform/billing-api",
+      "input": {
+       "branch": "b",
+       "readOnly": true,
+       "note": "n"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true,
+     "changed": {
+      "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\"\n  ],\n  \"descriptions\": {\n    \"docs\": \"notes\"\n  },\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\",\n      \"branch\": \"b\",\n      \"readOnly\": true,\n      \"note\": \"n\"\n    },\n    {\n      \"url\": \"https://github.com/acme/linked\",\n      \"workspaceId\": \"docs\"\n    },\n    {\n      \"url\": \"https://git.example.test/team/other\"\n    },\n    {\n      \"url\": \"not a url\"\n    },\n    {\n      \"url\": \"git@github.com:Acme/App.git\",\n      \"workspaceId\": \"app\"\n    }\n  ],\n  \"repoPins\": {\n    \"dev.azure.com/contoso/platform/billing-api\": [\n      \"a.cs\"\n    ],\n    \"github.com/acme/app\": [\n      \"README.md\"\n    ],\n    \"ws:docs\": [\n      \"guide.md\"\n    ]\n  }\n}\n"
+     }
+    },
+    {
+     "op": {
+      "op": "updateContextItem",
+      "groupId": "group-app",
+      "itemId": "repo:github.com/acme/linked",
+      "input": {
+       "note": "x"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": false
+    },
+    {
+     "op": {
+      "op": "updateContextItem",
+      "groupId": "group-app",
+      "itemId": "nope",
+      "input": {
+       "note": "x"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": false
+    },
+    {
+     "op": {
+      "op": "updateContextItem",
+      "groupId": "group-app",
+      "itemId": "app",
+      "input": {
+       "branch": "a..b"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "\"a..b\" is not a valid branch name"
+     }
+    },
+    {
+     "op": {
+      "op": "updateContextItem",
+      "groupId": "group-app",
+      "itemId": "app",
+      "input": {
+       "note": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "A note must be at most 280 characters"
+     }
+    },
+    {
+     "op": {
+      "op": "updateContextItem",
+      "groupId": "group-none",
+      "itemId": "app",
+      "input": {}
+     },
+     "now": "2026-03-04T05:06:07.089Z"
+    },
+    {
+     "op": {
+      "op": "removeContextItem",
+      "groupId": "group-app",
+      "itemId": "repo:dev.azure.com/contoso/platform/billing-api"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true,
+     "changed": {
+      "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\"\n  ],\n  \"descriptions\": {\n    \"docs\": \"notes\"\n  },\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://github.com/acme/linked\",\n      \"workspaceId\": \"docs\"\n    },\n    {\n      \"url\": \"https://git.example.test/team/other\"\n    },\n    {\n      \"url\": \"not a url\"\n    },\n    {\n      \"url\": \"git@github.com:Acme/App.git\",\n      \"workspaceId\": \"app\"\n    }\n  ],\n  \"repoPins\": {\n    \"github.com/acme/app\": [\n      \"README.md\"\n    ],\n    \"ws:docs\": [\n      \"guide.md\"\n    ]\n  }\n}\n"
+     }
+    },
+    {
+     "op": {
+      "op": "removeContextItem",
+      "groupId": "group-app",
+      "itemId": "repo:dev.azure.com/contoso/platform/billing-api"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": false
+    },
+    {
+     "op": {
+      "op": "removeContextItem",
+      "groupId": "group-app",
+      "itemId": "docs"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true,
+     "changed": {
+      "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\"\n  ],\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://git.example.test/team/other\"\n    },\n    {\n      \"url\": \"not a url\"\n    },\n    {\n      \"url\": \"git@github.com:Acme/App.git\",\n      \"workspaceId\": \"app\"\n    }\n  ],\n  \"repoPins\": {\n    \"github.com/acme/app\": [\n      \"README.md\"\n    ],\n    \"ws:docs\": [\n      \"guide.md\"\n    ]\n  }\n}\n"
+     }
+    },
+    {
+     "op": {
+      "op": "removeContextItem",
+      "groupId": "group-app",
+      "itemId": "app"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true,
+     "changed": {
+      "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [],\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://git.example.test/team/other\"\n    },\n    {\n      \"url\": \"not a url\"\n    }\n  ],\n  \"repoPins\": {\n    \"ws:docs\": [\n      \"guide.md\"\n    ]\n  }\n}\n"
+     }
+    },
+    {
+     "op": {
+      "op": "removeContextItem",
+      "groupId": "group-app",
+      "itemId": "app"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": false
+    },
+    {
+     "op": {
+      "op": "removeContextItem",
+      "groupId": "group-none",
+      "itemId": "app"
+     },
+     "now": "2026-03-04T05:06:07.089Z"
+    },
+    {
+     "op": {
+      "op": "contextItems",
+      "groupId": "group-app"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": [
+      {
+       "id": "repo:git.example.test/team/other",
+       "kind": "git",
+       "name": "team/other",
+       "url": "https://git.example.test/team/other",
+       "readOnly": false,
+       "checkout": "none"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a folder has no branch",
+   "dataDir": "data",
+   "files": {
+    "home/": "",
+    "src/app/README.md": "hi",
+    "src/app/docs/plan.md": "plan",
+    "src/docs/guide.md": "guide",
+    "src/odd/": "",
+    "src/my/": "",
+    "src/new repo/": "",
+    "data/clones/git.example.test/team/tool/": "",
+    "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\"\n  ]\n}\n"
+   },
+   "workspaces": [
+    {
+     "id": "app",
+     "name": "app",
+     "rootPath": "<DATA>/src/app",
+     "remoteUrl": "git@github.com:Acme/App.git"
+    },
+    {
+     "id": "docs",
+     "name": "docs",
+     "rootPath": "<DATA>/src/docs"
+    },
+    {
+     "id": "gone",
+     "name": "gone",
+     "rootPath": "<DATA>/src/gone",
+     "remoteUrl": "https://github.com/acme/gone"
+    },
+    {
+     "id": "managed",
+     "name": "tool",
+     "rootPath": "<DATA>/data/clones/git.example.test/team/tool",
+     "remoteUrl": "https://git.example.test/team/tool.git"
+    },
+    {
+     "id": "odd",
+     "name": "odd",
+     "rootPath": "<DATA>/src/odd",
+     "remoteUrl": "/local/path"
+    },
+    {
+     "id": "my-work",
+     "name": "My Work",
+     "rootPath": "<DATA>/src/my",
+     "virtual": true,
+     "remoteUrl": "https://github.com/acme/virtual"
+    },
+    {
+     "id": "group-app",
+     "name": "App",
+     "rootPath": "<DATA>/data/repos/group-app",
+     "virtual": true
+    }
+   ],
+   "ops": [
+    {
+     "op": {
+      "op": "updateContextItem",
+      "groupId": "group-app",
+      "itemId": "docs",
+      "input": {
+       "branch": "main"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "A folder has no branch to choose"
+     }
+    },
+    {
+     "op": {
+      "op": "updateContextItem",
+      "groupId": "group-app",
+      "itemId": "docs",
+      "input": {
+       "branch": null
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true
+    },
+    {
+     "op": {
+      "op": "removeContextItem",
+      "groupId": "group-app",
+      "itemId": "docs"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true,
+     "changed": {
+      "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\"\n  ]\n}\n"
+     }
+    },
+    {
+     "op": {
+      "op": "contextItems",
+      "groupId": "group-app"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": [
+      {
+       "id": "app",
+       "workspaceId": "app",
+       "rootPath": "<DATA>/src/app",
+       "readOnly": false,
+       "kind": "github",
+       "name": "Acme/App",
+       "url": "git@github.com:Acme/App.git",
+       "webUrl": "https://github.com/Acme/App",
+       "checkout": "own"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "pins",
+   "dataDir": "data",
+   "files": {
+    "home/": "",
+    "src/app/README.md": "hi",
+    "src/app/docs/plan.md": "plan",
+    "src/docs/guide.md": "guide",
+    "src/odd/": "",
+    "src/my/": "",
+    "src/new repo/": "",
+    "data/clones/git.example.test/team/tool/": "",
+    "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\"\n  ],\n  \"runOn\": {\n    \"serverId\": \"local\"\n  },\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\"\n    }\n  ],\n  \"repoPins\": {\n    \"github.com/acme/app\": [\n      \"old.md\"\n    ]\n  }\n}\n"
+   },
+   "links": {
+    "src/app/out": "src/docs",
+    "src/app/alias": "src/app/docs"
+   },
+   "workspaces": [
+    {
+     "id": "app",
+     "name": "app",
+     "rootPath": "<DATA>/src/app",
+     "remoteUrl": "git@github.com:Acme/App.git"
+    },
+    {
+     "id": "docs",
+     "name": "docs",
+     "rootPath": "<DATA>/src/docs"
+    },
+    {
+     "id": "gone",
+     "name": "gone",
+     "rootPath": "<DATA>/src/gone",
+     "remoteUrl": "https://github.com/acme/gone"
+    },
+    {
+     "id": "managed",
+     "name": "tool",
+     "rootPath": "<DATA>/data/clones/git.example.test/team/tool",
+     "remoteUrl": "https://git.example.test/team/tool.git"
+    },
+    {
+     "id": "odd",
+     "name": "odd",
+     "rootPath": "<DATA>/src/odd",
+     "remoteUrl": "/local/path"
+    },
+    {
+     "id": "my-work",
+     "name": "My Work",
+     "rootPath": "<DATA>/src/my",
+     "virtual": true,
+     "remoteUrl": "https://github.com/acme/virtual"
+    },
+    {
+     "id": "group-app",
+     "name": "App",
+     "rootPath": "<DATA>/data/repos/group-app",
+     "virtual": true
+    }
+   ],
+   "ops": [
+    {
+     "op": {
+      "op": "setContextPins",
+      "groupId": "group-app",
+      "itemId": "app",
+      "path": "README.md",
+      "pinned": true
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true,
+     "changed": {
+      "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\"\n  ],\n  \"runOn\": {\n    \"serverId\": \"local\"\n  },\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\"\n    }\n  ],\n  \"repoPins\": {\n    \"github.com/acme/app\": [\n      \"old.md\",\n      \"README.md\"\n    ]\n  }\n}\n"
+     }
+    },
+    {
+     "op": {
+      "op": "setContextPins",
+      "groupId": "group-app",
+      "itemId": "app",
+      "path": "./docs//plan.md",
+      "pinned": true
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true,
+     "changed": {
+      "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\"\n  ],\n  \"runOn\": {\n    \"serverId\": \"local\"\n  },\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\"\n    }\n  ],\n  \"repoPins\": {\n    \"github.com/acme/app\": [\n      \"old.md\",\n      \"README.md\",\n      \"docs/plan.md\"\n    ]\n  }\n}\n"
+     }
+    },
+    {
+     "op": {
+      "op": "setContextPins",
+      "groupId": "group-app",
+      "itemId": "app",
+      "path": "alias/plan.md",
+      "pinned": true
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true
+    },
+    {
+     "op": {
+      "op": "setContextPins",
+      "groupId": "group-app",
+      "itemId": "app",
+      "path": "out/guide.md",
+      "pinned": true
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "out/guide.md is outside Acme/App"
+     }
+    },
+    {
+     "op": {
+      "op": "setContextPins",
+      "groupId": "group-app",
+      "itemId": "app",
+      "path": "missing.md",
+      "pinned": true
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "missing.md is not a file in Acme/App"
+     }
+    },
+    {
+     "op": {
+      "op": "setContextPins",
+      "groupId": "group-app",
+      "itemId": "app",
+      "path": "docs",
+      "pinned": true
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "docs is not a file in Acme/App"
+     }
+    },
+    {
+     "op": {
+      "op": "setContextPins",
+      "groupId": "group-app",
+      "itemId": "app",
+      "path": "/etc/passwd",
+      "pinned": true
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "Give a path inside the repo, like docs/plan.md, not an absolute path"
+     }
+    },
+    {
+     "op": {
+      "op": "setContextPins",
+      "groupId": "group-app",
+      "itemId": "app",
+      "path": "C:x",
+      "pinned": true
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "Give a path inside the repo, like docs/plan.md, not an absolute path"
+     }
+    },
+    {
+     "op": {
+      "op": "setContextPins",
+      "groupId": "group-app",
+      "itemId": "app",
+      "path": "..",
+      "pinned": true
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "Give a file path inside the repo, like docs/plan.md"
+     }
+    },
+    {
+     "op": {
+      "op": "setContextPins",
+      "groupId": "group-app",
+      "itemId": "app",
+      "path": "  ",
+      "pinned": true
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "Give a file path inside the repo, like docs/plan.md"
+     }
+    },
+    {
+     "op": {
+      "op": "setContextPins",
+      "groupId": "group-app",
+      "itemId": "app",
+      "path": "../docs/guide.md",
+      "pinned": true
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "Give a file path inside the repo, like docs/plan.md"
+     }
+    },
+    {
+     "op": {
+      "op": "setContextPins",
+      "groupId": "group-app",
+      "itemId": "app",
+      "path": "old.md",
+      "pinned": false
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true,
+     "changed": {
+      "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\"\n  ],\n  \"runOn\": {\n    \"serverId\": \"local\"\n  },\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\"\n    }\n  ],\n  \"repoPins\": {\n    \"github.com/acme/app\": [\n      \"README.md\",\n      \"docs/plan.md\"\n    ]\n  }\n}\n"
+     }
+    },
+    {
+     "op": {
+      "op": "setContextPins",
+      "groupId": "group-app",
+      "itemId": "app",
+      "path": "never.md",
+      "pinned": false
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true
+    },
+    {
+     "op": {
+      "op": "setContextPins",
+      "groupId": "group-app",
+      "itemId": "nope",
+      "path": "x",
+      "pinned": true
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": false
+    },
+    {
+     "op": {
+      "op": "setContextPins",
+      "groupId": "group-app",
+      "itemId": "docs",
+      "path": "guide.md",
+      "pinned": true
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true,
+     "changed": {
+      "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\"\n  ],\n  \"runOn\": {\n    \"serverId\": \"local\"\n  },\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\"\n    }\n  ],\n  \"repoPins\": {\n    \"github.com/acme/app\": [\n      \"README.md\",\n      \"docs/plan.md\"\n    ],\n    \"ws:docs\": [\n      \"guide.md\"\n    ]\n  }\n}\n"
+     }
+    },
+    {
+     "op": {
+      "op": "setContextPins",
+      "groupId": "group-app",
+      "itemId": "repo:dev.azure.com/contoso/platform/billing-api",
+      "path": "any/where.cs",
+      "pinned": true
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true,
+     "changed": {
+      "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\"\n  ],\n  \"runOn\": {\n    \"serverId\": \"local\"\n  },\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\"\n    }\n  ],\n  \"repoPins\": {\n    \"github.com/acme/app\": [\n      \"README.md\",\n      \"docs/plan.md\"\n    ],\n    \"ws:docs\": [\n      \"guide.md\"\n    ],\n    \"dev.azure.com/contoso/platform/billing-api\": [\n      \"any/where.cs\"\n    ]\n  }\n}\n"
+     }
+    },
+    {
+     "op": {
+      "op": "setContextPins",
+      "groupId": "group-none",
+      "itemId": "app",
+      "path": "x",
+      "pinned": true
+     },
+     "now": "2026-03-04T05:06:07.089Z"
+    },
+    {
+     "op": {
+      "op": "chatContext",
+      "groupId": "group-app"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "promptBlock": "<repo_group_context>\nProject \"App\" members:\n- app [read-write]: <DATA>/src/app [workspace_id=app]\n- docs [read-write]: <DATA>/src/docs [workspace_id=docs]\n\nProject repos not available in this chat:\n- https://dev.azure.com/contoso/Platform/_git/billing-api: not cloned on this computer; threads in sandboxes check it out\n\nNew threads run in sandboxes on server `local` (the project's \"Run chats on\"; `local` is this computer).\n\nProject files: <DATA>/data/repos/group-app/files\nA folder shared by every chat in this project and kept after chats end. Look there for material the user or other threads left; save files that other threads or the user should keep (plans, specs, outputs) there.\n\nPinned repo files (the user pinned these for every chat; read them before you start):\n- <DATA>/src/app/README.md\n- <DATA>/src/app/docs/plan.md\n- <DATA>/src/docs/guide.md\n- contoso/Platform/billing-api: any/where.cs\n</repo_group_context>",
+      "additionalDirectories": [
+       "<DATA>/src/app",
+       "<DATA>/src/docs"
+      ],
+      "readOnlyDirectories": []
+     }
+    },
+    {
+     "op": {
+      "op": "setContextPins",
+      "groupId": "group-app",
+      "itemId": "app",
+      "pins": [
+       "README.md",
+       "README.md",
+       " docs/plan.md "
+      ]
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true
+    },
+    {
+     "op": {
+      "op": "setContextPins",
+      "groupId": "group-app",
+      "itemId": "app",
+      "pins": []
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true,
+     "changed": {
+      "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\"\n  ],\n  \"runOn\": {\n    \"serverId\": \"local\"\n  },\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\"\n    }\n  ],\n  \"repoPins\": {\n    \"ws:docs\": [\n      \"guide.md\"\n    ],\n    \"dev.azure.com/contoso/platform/billing-api\": [\n      \"any/where.cs\"\n    ]\n  }\n}\n"
+     }
+    },
+    {
+     "op": {
+      "op": "setContextPins",
+      "groupId": "group-app",
+      "itemId": "repo:dev.azure.com/contoso/platform/billing-api",
+      "pins": [
+       "f0",
+       "f1",
+       "f2",
+       "f3",
+       "f4",
+       "f5",
+       "f6",
+       "f7",
+       "f8",
+       "f9",
+       "f10",
+       "f11",
+       "f12",
+       "f13",
+       "f14",
+       "f15",
+       "f16",
+       "f17",
+       "f18",
+       "f19",
+       "f20",
+       "f21",
+       "f22",
+       "f23",
+       "f24",
+       "f25",
+       "f26",
+       "f27",
+       "f28",
+       "f29",
+       "f30",
+       "f31",
+       "f32",
+       "f33",
+       "f34",
+       "f35",
+       "f36",
+       "f37",
+       "f38",
+       "f39",
+       "f40",
+       "f41",
+       "f42",
+       "f43",
+       "f44",
+       "f45",
+       "f46",
+       "f47",
+       "f48",
+       "f49",
+       "f50"
+      ]
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "A project can pin at most 50 repo files"
+     }
+    },
+    {
+     "op": {
+      "op": "setContextPins",
+      "groupId": "group-app",
+      "itemId": "repo:dev.azure.com/contoso/platform/billing-api",
+      "pins": [
+       "f0",
+       "f1",
+       "f2",
+       "f3",
+       "f4",
+       "f5",
+       "f6",
+       "f7",
+       "f8",
+       "f9",
+       "f10",
+       "f11",
+       "f12",
+       "f13",
+       "f14",
+       "f15",
+       "f16",
+       "f17",
+       "f18",
+       "f19",
+       "f20",
+       "f21",
+       "f22",
+       "f23",
+       "f24",
+       "f25",
+       "f26",
+       "f27",
+       "f28",
+       "f29",
+       "f30",
+       "f31",
+       "f32",
+       "f33",
+       "f34",
+       "f35",
+       "f36",
+       "f37",
+       "f38",
+       "f39",
+       "f40",
+       "f41",
+       "f42",
+       "f43",
+       "f44",
+       "f45",
+       "f46",
+       "f47",
+       "f48"
+      ]
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true,
+     "changed": {
+      "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\"\n  ],\n  \"runOn\": {\n    \"serverId\": \"local\"\n  },\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\"\n    }\n  ],\n  \"repoPins\": {\n    \"ws:docs\": [\n      \"guide.md\"\n    ],\n    \"dev.azure.com/contoso/platform/billing-api\": [\n      \"f0\",\n      \"f1\",\n      \"f2\",\n      \"f3\",\n      \"f4\",\n      \"f5\",\n      \"f6\",\n      \"f7\",\n      \"f8\",\n      \"f9\",\n      \"f10\",\n      \"f11\",\n      \"f12\",\n      \"f13\",\n      \"f14\",\n      \"f15\",\n      \"f16\",\n      \"f17\",\n      \"f18\",\n      \"f19\",\n      \"f20\",\n      \"f21\",\n      \"f22\",\n      \"f23\",\n      \"f24\",\n      \"f25\",\n      \"f26\",\n      \"f27\",\n      \"f28\",\n      \"f29\",\n      \"f30\",\n      \"f31\",\n      \"f32\",\n      \"f33\",\n      \"f34\",\n      \"f35\",\n      \"f36\",\n      \"f37\",\n      \"f38\",\n      \"f39\",\n      \"f40\",\n      \"f41\",\n      \"f42\",\n      \"f43\",\n      \"f44\",\n      \"f45\",\n      \"f46\",\n      \"f47\",\n      \"f48\"\n    ]\n  }\n}\n"
+     }
+    },
+    {
+     "op": {
+      "op": "setContextPins",
+      "groupId": "group-app",
+      "itemId": "app",
+      "path": "README.md",
+      "pinned": true
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "A project can pin at most 50 repo files"
+     }
+    },
+    {
+     "op": {
+      "op": "contextItems",
+      "groupId": "group-app"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": [
+      {
+       "id": "app",
+       "workspaceId": "app",
+       "rootPath": "<DATA>/src/app",
+       "readOnly": false,
+       "kind": "github",
+       "name": "Acme/App",
+       "url": "git@github.com:Acme/App.git",
+       "webUrl": "https://github.com/Acme/App",
+       "checkout": "own"
+      },
+      {
+       "id": "docs",
+       "workspaceId": "docs",
+       "rootPath": "<DATA>/src/docs",
+       "readOnly": false,
+       "kind": "folder",
+       "name": "docs",
+       "checkout": "own",
+       "machine": "test-host",
+       "pinnedFiles": [
+        "guide.md"
+       ]
+      },
+      {
+       "id": "repo:dev.azure.com/contoso/platform/billing-api",
+       "kind": "ado",
+       "name": "contoso/Platform/billing-api",
+       "url": "https://dev.azure.com/contoso/Platform/_git/billing-api",
+       "webUrl": "https://dev.azure.com/contoso/Platform/_git/billing-api",
+       "readOnly": false,
+       "checkout": "none",
+       "pinnedFiles": [
+        "f0",
+        "f1",
+        "f2",
+        "f3",
+        "f4",
+        "f5",
+        "f6",
+        "f7",
+        "f8",
+        "f9",
+        "f10",
+        "f11",
+        "f12",
+        "f13",
+        "f14",
+        "f15",
+        "f16",
+        "f17",
+        "f18",
+        "f19",
+        "f20",
+        "f21",
+        "f22",
+        "f23",
+        "f24",
+        "f25",
+        "f26",
+        "f27",
+        "f28",
+        "f29",
+        "f30",
+        "f31",
+        "f32",
+        "f33",
+        "f34",
+        "f35",
+        "f36",
+        "f37",
+        "f38",
+        "f39",
+        "f40",
+        "f41",
+        "f42",
+        "f43",
+        "f44",
+        "f45",
+        "f46",
+        "f47",
+        "f48"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "project chats",
+   "dataDir": "data",
+   "files": {
+    "home/": "",
+    "src/app/README.md": "hi",
+    "src/app/docs/plan.md": "plan",
+    "src/docs/guide.md": "guide",
+    "src/odd/": "",
+    "src/my/": "",
+    "src/new repo/": "",
+    "data/clones/git.example.test/team/tool/": "",
+    "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\"\n  ],\n  \"readOnlyMembers\": [\n    \"docs\"\n  ],\n  \"descriptions\": {\n    \"app\": \"the app\"\n  },\n  \"instructions\": \" Be kind \\n\",\n  \"pinnedFiles\": [\n    \"a.md\",\n    \"b/c.md\"\n  ],\n  \"runOn\": {\n    \"serverId\": \"srv\"\n  },\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\",\n      \"branch\": \"develop\",\n      \"readOnly\": true,\n      \"note\": \"billing\"\n    },\n    {\n      \"url\": \"https://github.com/acme/linked\",\n      \"branch\": \"main\",\n      \"workspaceId\": \"docs\"\n    },\n    {\n      \"url\": \"https://git.example.test/team/other\"\n    },\n    {\n      \"url\": \"not a url\"\n    }\n  ]\n}\n",
+    "data/repos/group-empty/group.json": "{\n  \"name\": \"Empty\",\n  \"members\": []\n}\n",
+    "data/repos/group-overlap/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"inner\"\n  ],\n  \"readOnlyMembers\": [\n    \"inner\"\n  ]\n}\n"
+   },
+   "workspaces": [
+    {
+     "id": "app",
+     "name": "app",
+     "rootPath": "<DATA>/src/app",
+     "remoteUrl": "git@github.com:Acme/App.git"
+    },
+    {
+     "id": "docs",
+     "name": "docs",
+     "rootPath": "<DATA>/src/docs"
+    },
+    {
+     "id": "gone",
+     "name": "gone",
+     "rootPath": "<DATA>/src/gone",
+     "remoteUrl": "https://github.com/acme/gone"
+    },
+    {
+     "id": "managed",
+     "name": "tool",
+     "rootPath": "<DATA>/data/clones/git.example.test/team/tool",
+     "remoteUrl": "https://git.example.test/team/tool.git"
+    },
+    {
+     "id": "odd",
+     "name": "odd",
+     "rootPath": "<DATA>/src/odd",
+     "remoteUrl": "/local/path"
+    },
+    {
+     "id": "my-work",
+     "name": "My Work",
+     "rootPath": "<DATA>/src/my",
+     "virtual": true,
+     "remoteUrl": "https://github.com/acme/virtual"
+    },
+    {
+     "id": "group-app",
+     "name": "App",
+     "rootPath": "<DATA>/data/repos/group-app",
+     "virtual": true
+    },
+    {
+     "id": "inner",
+     "name": "inner",
+     "rootPath": "<DATA>/src/app/docs"
+    },
+    {
+     "id": "group-empty",
+     "name": "Empty",
+     "rootPath": "<DATA>/x",
+     "virtual": true
+    },
+    {
+     "id": "group-overlap",
+     "name": "O",
+     "rootPath": "<DATA>/x",
+     "virtual": true
+    }
+   ],
+   "ops": [
+    {
+     "op": {
+      "op": "chatContext",
+      "groupId": "group-app"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "promptBlock": "<repo_group_context>\nProject \"App\" members:\n- app [read-write]: <DATA>/src/app [workspace_id=app] — the app\n- docs [read-only]: <DATA>/src/docs [workspace_id=docs]\n\nProject repos not available in this chat:\n- https://dev.azure.com/contoso/Platform/_git/billing-api: not cloned on this computer; threads in sandboxes check it out\n- https://git.example.test/team/other: not cloned on this computer; threads in sandboxes check it out\n- not a url: not cloned on this computer; threads in sandboxes check it out\n\nNew threads run in sandboxes on server `srv` (the project's \"Run chats on\"; `local` is this computer).\n\nProject instructions (the user's standing rules for every chat in this project; follow them):\nBe kind\n\nProject files: <DATA>/data/repos/group-app/files\nA folder shared by every chat in this project and kept after chats end. Look there for material the user or other threads left; save files that other threads or the user should keep (plans, specs, outputs) there.\nPinned files (the user pinned these for every chat; read them before you start):\n- <DATA>/data/repos/group-app/files/a.md\n- <DATA>/data/repos/group-app/files/b/c.md\n</repo_group_context>",
+      "additionalDirectories": [
+       "<DATA>/src/app"
+      ],
+      "readOnlyDirectories": [
+       "<DATA>/src/docs"
+      ]
+     }
+    },
+    {
+     "op": {
+      "op": "chatContext",
+      "groupId": "group-empty"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "promptBlock": "<repo_group_context>\nProject files: <DATA>/data/repos/group-empty/files\nA folder shared by every chat in this project and kept after chats end. Look there for material the user or other threads left; save files that other threads or the user should keep (plans, specs, outputs) there.\n</repo_group_context>",
+      "additionalDirectories": [],
+      "readOnlyDirectories": []
+     }
+    },
+    {
+     "op": {
+      "op": "chatContext",
+      "groupId": "group-overlap"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupAccessPolicyError",
+      "message": "Project read-only and read-write roots overlap: \"<DATA>/src/app/docs\" and \"<DATA>/src/app\""
+     }
+    },
+    {
+     "op": {
+      "op": "chatContext",
+      "groupId": "group-none"
+     },
+     "now": "2026-03-04T05:06:07.089Z"
+    },
+    {
+     "op": {
+      "op": "memberChatContext",
+      "workspaceId": "app"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "promptBlock": "<repo_group_context>\nRepos this chat must not change (read-only in this repo's project):\n- docs [read-only]: <DATA>/src/docs\n- inner [read-only]: <DATA>/src/app/docs\n</repo_group_context>",
+      "additionalDirectories": [],
+      "readOnlyDirectories": [
+       "<DATA>/src/docs",
+       "<DATA>/src/app/docs"
+      ]
+     }
+    },
+    {
+     "op": {
+      "op": "memberChatContext",
+      "workspaceId": "docs"
+     },
+     "now": "2026-03-04T05:06:07.089Z"
+    },
+    {
+     "op": {
+      "op": "memberChatContext",
+      "workspaceId": "inner"
+     },
+     "now": "2026-03-04T05:06:07.089Z"
+    },
+    {
+     "op": {
+      "op": "memberChatContext",
+      "workspaceId": "gone"
+     },
+     "now": "2026-03-04T05:06:07.089Z"
+    },
+    {
+     "op": {
+      "op": "memberChatContext",
+      "workspaceId": "unknown"
+     },
+     "now": "2026-03-04T05:06:07.089Z"
+    }
+   ]
+  },
+  {
+   "name": "sandbox chats",
+   "dataDir": "data",
+   "files": {
+    "home/": "",
+    "src/app/README.md": "hi",
+    "src/app/docs/plan.md": "plan",
+    "src/docs/guide.md": "guide",
+    "src/odd/": "",
+    "src/my/": "",
+    "src/new repo/": "",
+    "data/clones/git.example.test/team/tool/": "",
+    "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\"\n  ],\n  \"instructions\": \"Live rules\",\n  \"pinnedFiles\": [\n    \"spec.md\"\n  ]\n}\n"
+   },
+   "workspaces": [
+    {
+     "id": "app",
+     "name": "app",
+     "rootPath": "<DATA>/src/app",
+     "remoteUrl": "git@github.com:Acme/App.git"
+    },
+    {
+     "id": "docs",
+     "name": "docs",
+     "rootPath": "<DATA>/src/docs"
+    },
+    {
+     "id": "gone",
+     "name": "gone",
+     "rootPath": "<DATA>/src/gone",
+     "remoteUrl": "https://github.com/acme/gone"
+    },
+    {
+     "id": "managed",
+     "name": "tool",
+     "rootPath": "<DATA>/data/clones/git.example.test/team/tool",
+     "remoteUrl": "https://git.example.test/team/tool.git"
+    },
+    {
+     "id": "odd",
+     "name": "odd",
+     "rootPath": "<DATA>/src/odd",
+     "remoteUrl": "/local/path"
+    },
+    {
+     "id": "my-work",
+     "name": "My Work",
+     "rootPath": "<DATA>/src/my",
+     "virtual": true,
+     "remoteUrl": "https://github.com/acme/virtual"
+    },
+    {
+     "id": "group-app",
+     "name": "App",
+     "rootPath": "<DATA>/data/repos/group-app",
+     "virtual": true
+    }
+   ],
+   "ops": [
+    {
+     "op": {
+      "op": "sandboxChatContext",
+      "sandbox": {
+       "status": "ready",
+       "branch": "b",
+       "repos": [
+        {
+         "name": "r",
+         "path": "/s/r"
+        }
+       ],
+       "available": [
+        {
+         "name": "k",
+         "url": "u",
+         "readOnly": true
+        },
+        {
+         "name": "j",
+         "url": "v"
+        }
+       ],
+       "origin": {
+        "instructions": " Sent "
+       }
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "promptBlock": "<repo_group_context>\nThis sandbox has checked out r. The project's other repos are not checked out yet:\n- k [read-only]: u\n- j: v\nCall add_sandbox_repo with a repo's name only when the task needs to read or change it; it lands next to the others, on the same branch.\n\nThis chat runs in a sandbox. Before you push or open a pull request, run the repo's lint, typecheck and tests, and push only when each exits 0. Judge them by exit code: piping into `tail` or `head` returns that command's status, so use `set -o pipefail` or check `${PIPESTATUS[0]}`. When you open a pull request, prefer the create_pull_request tool to link the PR to this thread. If unavailable or unsuccessful, you may use `gh pr create`, `az repos pr create`, the provider API or another authorized method. Verify no PR already exists before retrying; report the PR URL and any binding or automation limitations. Once every PR from this sandbox has merged or closed and the thread is idle, CoC closes the sandbox to free its slot (the branch is kept, and a new message brings it back). When create_pull_request reports Auto-fix enabled, CoC watches the PR and wakes this thread if a CI check fails or it gets a merge conflict (not when CI passes or it merges), so do not wait for CI once the PR is open: go on with any remaining work for the task, or end your turn; never sleep or poll `gh pr checks` to wait for CI.\n\nProject instructions (the user's standing rules for every chat in this project; follow them):\nSent\n</repo_group_context>",
+      "additionalDirectories": [],
+      "readOnlyDirectories": []
+     }
+    },
+    {
+     "op": {
+      "op": "sandboxChatContext",
+      "sandbox": {
+       "status": "preparing",
+       "branch": "b",
+       "repos": [],
+       "available": [
+        {
+         "name": "k",
+         "url": "u"
+        }
+       ],
+       "origin": {}
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z"
+    },
+    {
+     "op": {
+      "op": "sandboxChatContext",
+      "sandbox": {
+       "status": "ready",
+       "branch": "b",
+       "repos": [
+        {
+         "name": "ro",
+         "path": "/s/ro",
+         "readOnly": true
+        }
+       ],
+       "available": []
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z"
+    },
+    {
+     "op": {
+      "op": "sandboxChatContext",
+      "sandbox": {
+       "status": "ready",
+       "branch": "b",
+       "local": true,
+       "repos": [],
+       "origin": {
+        "project": "group-app",
+        "instructions": "stale"
+       }
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "promptBlock": "<repo_group_context>\nProject instructions (the user's standing rules for every chat in this project; follow them):\nLive rules\n\nProject files: <DATA>/data/repos/group-app/files\nA folder shared by every chat in this project and kept after chats end. Look there for material the user or other threads left; save files that other threads or the user should keep (plans, specs, outputs) there.\nPinned files (the user pinned these for every chat; read them before you start):\n- <DATA>/data/repos/group-app/files/spec.md\n</repo_group_context>",
+      "additionalDirectories": [
+       "<DATA>/data/repos/group-app/files"
+      ],
+      "readOnlyDirectories": []
+     }
+    },
+    {
+     "op": {
+      "op": "sandboxChatContext",
+      "sandbox": {
+       "status": "ready",
+       "branch": "b",
+       "local": true,
+       "repos": [],
+       "origin": {
+        "project": "group-none",
+        "instructions": "kept copy"
+       }
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "promptBlock": "<repo_group_context>\nProject instructions (the user's standing rules for every chat in this project; follow them):\nkept copy\n</repo_group_context>",
+      "additionalDirectories": [],
+      "readOnlyDirectories": []
+     }
+    },
+    {
+     "op": {
+      "op": "sandboxChatContext",
+      "sandbox": {
+       "status": "ready",
+       "branch": "b",
+       "repos": [],
+       "origin": {
+        "project": "group-app",
+        "instructions": "theirs"
+       }
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "promptBlock": "<repo_group_context>\nProject instructions (the user's standing rules for every chat in this project; follow them):\ntheirs\n</repo_group_context>",
+      "additionalDirectories": [],
+      "readOnlyDirectories": []
+     }
+    },
+    {
+     "op": {
+      "op": "sandboxChatContext",
+      "sandbox": {
+       "status": "ready",
+       "branch": "coc/x",
+       "repos": [
+        {
+         "name": "a",
+         "path": "/s/a",
+         "pullRequest": {
+          "url": "https://h/1",
+          "state": "merged"
+         }
+        },
+        {
+         "name": "b",
+         "path": "/s/b",
+         "baseRef": "rel",
+         "pullRequest": {
+          "url": "https://h/2",
+          "state": "merged"
+         }
+        },
+        {
+         "name": "c",
+         "path": "/s/c",
+         "pullRequest": {
+          "url": "https://h/3",
+          "state": "open"
+         }
+        },
+        {
+         "name": "d",
+         "path": "/s/d",
+         "readOnly": true,
+         "pullRequest": {
+          "url": "https://h/4",
+          "state": "merged"
+         }
+        }
+       ]
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "promptBlock": "<repo_group_context>\nThis chat runs in a sandbox. Before you push or open a pull request, run the repo's lint, typecheck and tests, and push only when each exits 0. Judge them by exit code: piping into `tail` or `head` returns that command's status, so use `set -o pipefail` or check `${PIPESTATUS[0]}`. When you open a pull request, prefer the create_pull_request tool to link the PR to this thread. If unavailable or unsuccessful, you may use `gh pr create`, `az repos pr create`, the provider API or another authorized method. Verify no PR already exists before retrying; report the PR URL and any binding or automation limitations. Once every PR from this sandbox has merged or closed and the thread is idle, CoC closes the sandbox to free its slot (the branch is kept, and a new message brings it back). When create_pull_request reports Auto-fix enabled, CoC watches the PR and wakes this thread if a CI check fails or it gets a merge conflict (not when CI passes or it merges), so do not wait for CI once the PR is open: go on with any remaining work for the task, or end your turn; never sleep or poll `gh pr checks` to wait for CI.\n\nPull requests from this sandbox's branch `coc/x` have merged. Start new work on a fresh branch from the latest base; never add commits to `coc/x` or reopen its PR:\n- a: https://h/1 merged. Before any new change, run `git fetch origin` and `git switch -c <new-branch> origin/HEAD` in /s/a (then `git submodule update --init --recursive` if it has submodules).\n- b: https://h/2 merged. Before any new change, run `git fetch origin` and `git switch -c <new-branch> origin/rel` in /s/b (then `git submodule update --init --recursive` if it has submodules).\nThis branch switch is expected and needs no approval: rules that say never to switch branches (a repo's AGENTS.md, or an earlier CI-fix or conflict-repair turn) protect a user's own checkout or an open PR's branch, not this sandbox after its PR merged. Do not stop or ask for a fresh workspace; create the branch and carry on, and open the next PR from it.\n</repo_group_context>",
+      "additionalDirectories": [],
+      "readOnlyDirectories": []
+     }
+    }
+   ]
+  },
+  {
+   "name": "access requests",
+   "dataDir": "data",
+   "files": {
+    "home/": "",
+    "src/app/README.md": "hi",
+    "src/app/docs/plan.md": "plan",
+    "src/docs/guide.md": "guide",
+    "src/odd/": "",
+    "src/my/": "",
+    "src/new repo/": "",
+    "data/clones/git.example.test/team/tool/": "",
+    "data/repos/group-app/group.json": "{\n  \"name\": \"App\",\n  \"members\": [\n    \"app\",\n    \"docs\"\n  ],\n  \"remoteRepos\": [\n    {\n      \"url\": \"https://dev.azure.com/contoso/Platform/_git/billing-api\"\n    }\n  ]\n}\n",
+    "src/new repo/sub/": "",
+    "home/work/": ""
+   },
+   "links": {
+    "home/link": "src/new repo"
+   },
+   "workspaces": [
+    {
+     "id": "app",
+     "name": "app",
+     "rootPath": "<DATA>/src/app",
+     "remoteUrl": "git@github.com:Acme/App.git"
+    },
+    {
+     "id": "docs",
+     "name": "docs",
+     "rootPath": "<DATA>/src/docs"
+    },
+    {
+     "id": "gone",
+     "name": "gone",
+     "rootPath": "<DATA>/src/gone",
+     "remoteUrl": "https://github.com/acme/gone"
+    },
+    {
+     "id": "managed",
+     "name": "tool",
+     "rootPath": "<DATA>/data/clones/git.example.test/team/tool",
+     "remoteUrl": "https://git.example.test/team/tool.git"
+    },
+    {
+     "id": "odd",
+     "name": "odd",
+     "rootPath": "<DATA>/src/odd",
+     "remoteUrl": "/local/path"
+    },
+    {
+     "id": "my-work",
+     "name": "My Work",
+     "rootPath": "<DATA>/src/my",
+     "virtual": true,
+     "remoteUrl": "https://github.com/acme/virtual"
+    },
+    {
+     "id": "group-app",
+     "name": "App",
+     "rootPath": "<DATA>/data/repos/group-app",
+     "virtual": true
+    }
+   ],
+   "ops": [
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "url": " https://github.com/x/y ",
+       "branch": " dev ",
+       "readOnly": true,
+       "note": " why "
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "kind": "project-access",
+      "projectId": "group-app",
+      "projectName": "App",
+      "readOnly": true,
+      "note": "why",
+      "item": "github",
+      "name": "x/y",
+      "location": "https://github.com/x/y",
+      "branch": "dev"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "url": "https://github.com/acme/app.git"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "acme/app is already in this project"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "url": "https://dev.azure.com/contoso/Platform/_git/billing-api"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "contoso/Platform/billing-api is already in this project"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "url": "x"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "repo url must be https://, ssh:// or git@host:path; local paths are not allowed"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "url": "https://github.com/x/y",
+       "branch": "-x"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "\"-x\" is not a valid branch name"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "workspaceId": "gone",
+       "branch": "x"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "branch goes with url only"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "url": "https://github.com/acme/app.git",
+       "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "description exceeds 280 characters"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "workspaceId": "gone"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "kind": "project-access",
+      "projectId": "group-app",
+      "projectName": "App",
+      "readOnly": false,
+      "item": "github",
+      "name": "acme/gone",
+      "location": "<DATA>/src/gone",
+      "machine": "test-host",
+      "workspaceId": "gone"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "workspaceId": "odd",
+       "readOnly": true
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "kind": "project-access",
+      "projectId": "group-app",
+      "projectName": "App",
+      "readOnly": true,
+      "item": "folder",
+      "name": "odd",
+      "location": "<DATA>/src/odd",
+      "machine": "test-host",
+      "workspaceId": "odd"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "workspaceId": "app"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "\"app\" is already in this project"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "workspaceId": "my-work"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "\"my-work\" is not a repo workspace"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "workspaceId": "nope"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "\"nope\" is not a repo workspace"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "path": "<DATA>/src/new repo"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "kind": "project-access",
+      "projectId": "group-app",
+      "projectName": "App",
+      "readOnly": false,
+      "item": "folder",
+      "name": "new repo",
+      "location": "<DATA>/src/new repo",
+      "machine": "test-host"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "path": " <DATA>/src/odd/ "
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "kind": "project-access",
+      "projectId": "group-app",
+      "projectName": "App",
+      "readOnly": false,
+      "item": "folder",
+      "name": "odd",
+      "location": "<DATA>/src/odd",
+      "machine": "test-host",
+      "workspaceId": "odd"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "path": "<DATA>/src/docs"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "\"docs\" is already in this project"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "path": "<DATA>/home/link"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "kind": "project-access",
+      "projectId": "group-app",
+      "projectName": "App",
+      "readOnly": false,
+      "item": "folder",
+      "name": "new repo",
+      "location": "<DATA>/src/new repo",
+      "machine": "test-host"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "path": "~/link"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "kind": "project-access",
+      "projectId": "group-app",
+      "projectName": "App",
+      "readOnly": false,
+      "item": "folder",
+      "name": "new repo",
+      "location": "<DATA>/src/new repo",
+      "machine": "test-host"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "path": "~/work"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "kind": "project-access",
+      "projectId": "group-app",
+      "projectName": "App",
+      "readOnly": false,
+      "item": "folder",
+      "name": "work",
+      "location": "<DATA>/home/work",
+      "machine": "test-host"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "path": "~"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "<DATA>/home is too broad or holds CoC's own data; choose a folder inside it"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "path": "~x"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "path must be the folder's full path"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "path": "rel"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "path must be the folder's full path"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "path": "<DATA>/none"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "<DATA>/none is not a folder on test-host"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "path": "<DATA>/src/app/README.md"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "<DATA>/src/app/README.md is not a folder on test-host"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "path": "<DATA>"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "<DATA> is too broad or holds CoC's own data; choose a folder inside it"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "path": "<DATA>/data"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "<DATA>/data is too broad or holds CoC's own data; choose a folder inside it"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-app",
+      "request": {
+       "path": "<DATA>/data/repos"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "<DATA>/data/repos is too broad or holds CoC's own data; choose a folder inside it"
+     }
+    },
+    {
+     "op": {
+      "op": "resolveAccess",
+      "groupId": "group-none",
+      "request": {
+       "url": "https://github.com/acme/app.git"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "error": {
+      "name": "RepoGroupValidationError",
+      "message": "Project not found"
+     }
+    },
+    {
+     "op": {
+      "op": "isRegisteredAccess",
+      "approval": {
+       "item": "folder",
+       "name": "x",
+       "location": "/x",
+       "workspaceId": "w"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true
+    },
+    {
+     "op": {
+      "op": "isRegisteredAccess",
+      "approval": {
+       "item": "folder",
+       "name": "x",
+       "location": "/x"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": false
+    },
+    {
+     "op": {
+      "op": "isRegisteredAccess",
+      "approval": {
+       "item": "github",
+       "location": "https://github.com/ACME/app"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": true
+    },
+    {
+     "op": {
+      "op": "isRegisteredAccess",
+      "approval": {
+       "item": "github",
+       "location": "https://github.com/acme/virtual"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": false
+    },
+    {
+     "op": {
+      "op": "isRegisteredAccess",
+      "approval": {
+       "item": "git",
+       "location": "junk"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": false
+    },
+    {
+     "op": {
+      "op": "accessQuestion",
+      "approval": {
+       "item": "folder",
+       "name": "x",
+       "location": "/x",
+       "machine": "m",
+       "projectName": "P",
+       "readOnly": true
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": "Add the folder x to P?\n\n/x, on m (read only)"
+    },
+    {
+     "op": {
+      "op": "accessQuestion",
+      "approval": {
+       "item": "github",
+       "name": "a/b",
+       "location": "https://github.com/acme/app.git",
+       "branch": "dev",
+       "projectName": "P",
+       "readOnly": false
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": "Add the repository a/b to P?\n\nhttps://github.com/acme/app.git, branch dev (read and write)"
+    },
+    {
+     "op": {
+      "op": "accessQuestion",
+      "approval": {
+       "item": "git",
+       "name": "a/b",
+       "location": "https://github.com/acme/app.git",
+       "projectName": "P"
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": "Add the repository a/b to P?\n\nhttps://github.com/acme/app.git (read and write)"
+    }
+   ]
+  },
+  {
+   "name": "remote repo mentions",
+   "dataDir": "data",
+   "files": {},
+   "workspaces": [
+    {
+     "id": "app",
+     "name": "app",
+     "rootPath": "<DATA>/src/app",
+     "remoteUrl": "git@github.com:Acme/App.git"
+    },
+    {
+     "id": "docs",
+     "name": "docs",
+     "rootPath": "<DATA>/src/docs"
+    },
+    {
+     "id": "gone",
+     "name": "gone",
+     "rootPath": "<DATA>/src/gone",
+     "remoteUrl": "https://github.com/acme/gone"
+    },
+    {
+     "id": "managed",
+     "name": "tool",
+     "rootPath": "<DATA>/data/clones/git.example.test/team/tool",
+     "remoteUrl": "https://git.example.test/team/tool.git"
+    },
+    {
+     "id": "odd",
+     "name": "odd",
+     "rootPath": "<DATA>/src/odd",
+     "remoteUrl": "/local/path"
+    },
+    {
+     "id": "my-work",
+     "name": "My Work",
+     "rootPath": "<DATA>/src/my",
+     "virtual": true,
+     "remoteUrl": "https://github.com/acme/virtual"
+    },
+    {
+     "id": "group-app",
+     "name": "App",
+     "rootPath": "<DATA>/data/repos/group-app",
+     "virtual": true
+    }
+   ],
+   "ops": [
+    {
+     "op": {
+      "op": "remoteRepoHandles",
+      "prompt": "#api@work-mac fix it, and check #web@lab."
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": [
+      {
+       "repo": "api",
+       "server": "work-mac"
+      },
+      {
+       "repo": "web",
+       "server": "lab"
+      }
+     ]
+    },
+    {
+     "op": {
+      "op": "remoteRepoHandles",
+      "prompt": "#api look at a@b.com and issue#x@y"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": []
+    },
+    {
+     "op": {
+      "op": "remoteRepoHandles",
+      "prompt": "#Api@Lab then #api@lab"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": [
+      {
+       "repo": "Api",
+       "server": "Lab"
+      }
+     ]
+    },
+    {
+     "op": {
+      "op": "remoteRepoHandles",
+      "prompt": ""
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": []
+    },
+    {
+     "op": {
+      "op": "remoteRepoHandles",
+      "prompt": "#a@... #b@c"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": [
+      {
+       "repo": "b",
+       "server": "c"
+      }
+     ]
+    },
+    {
+     "op": {
+      "op": "remoteRepoHandles",
+      "prompt": "(#a@b) #c@d) \n#e@f]\t#g@h"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": [
+      {
+       "repo": "c",
+       "server": "d"
+      },
+      {
+       "repo": "e",
+       "server": "f"
+      },
+      {
+       "repo": "g",
+       "server": "h"
+      }
+     ]
+    },
+    {
+     "op": {
+      "op": "remoteRepoHandles",
+      "prompt": "#a@b#c@d"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": []
+    },
+    {
+     "op": {
+      "op": "remoteRepoHandles",
+      "prompt": "é #a.b_c-1@d.e #x@y;"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": [
+      {
+       "repo": "a.b_c-1",
+       "server": "d.e"
+      },
+      {
+       "repo": "x",
+       "server": "y"
+      }
+     ]
+    },
+    {
+     "op": {
+      "op": "remoteRepoHandles",
+      "prompt": "#a@b, #a@b!"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": [
+      {
+       "repo": "a",
+       "server": "b"
+      }
+     ]
+    },
+    {
+     "op": {
+      "op": "remoteRepoHandles",
+      "prompt": "#a@b #c@d"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": [
+      {
+       "repo": "a",
+       "server": "b"
+      },
+      {
+       "repo": "c",
+       "server": "d"
+      }
+     ]
+    },
+    {
+     "op": {
+      "op": "remoteRepoRefs",
+      "prompt": "compare #API@work-mac with #web@lab",
+      "entries": [
+       {
+        "id": "l",
+        "name": "api",
+        "type": "repo",
+        "server": "local",
+        "serverKind": "local",
+        "online": true
+       },
+       {
+        "id": "remote:1:a",
+        "name": "api",
+        "type": "repo",
+        "server": " Work Mac! ",
+        "serverKind": "ssh",
+        "online": true
+       },
+       {
+        "id": "remote:2:w",
+        "name": "Web",
+        "type": "repo",
+        "server": "Lab",
+        "serverKind": "devtunnel",
+        "online": false
+       },
+       {
+        "id": "remote:3:w",
+        "name": "web",
+        "type": "repo",
+        "server": "lab",
+        "serverKind": "ssh",
+        "online": true
+       },
+       {
+        "id": "g",
+        "name": "grp",
+        "type": "group",
+        "server": "lab",
+        "serverKind": "ssh",
+        "online": true
+       }
+      ]
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": "<remote_repo_refs>\nThe user referenced these repos on remote CoC servers. Their files are not on this machine, so do not look for them locally.\nTo work in one, call send_message with its workspace_id (start a chat there, or post to an existing one); use list_workspaces and get_conversation to look around.\n- #API@work-mac: repo \"api\" on remote server \" Work Mac! \" [workspace_id=remote:1:a]\n- #web@lab: repo \"Web\" on remote server \"Lab\" [workspace_id=remote:2:w] (server offline)\n- #web@lab: repo \"web\" on remote server \"lab\" [workspace_id=remote:3:w]\n</remote_repo_refs>"
+    },
+    {
+     "op": {
+      "op": "remoteRepoRefs",
+      "prompt": "#web@lab",
+      "entries": [
+       {
+        "id": "l",
+        "name": "api",
+        "type": "repo",
+        "server": "local",
+        "serverKind": "local",
+        "online": true
+       },
+       {
+        "id": "remote:1:a",
+        "name": "api",
+        "type": "repo",
+        "server": " Work Mac! ",
+        "serverKind": "ssh",
+        "online": true
+       },
+       {
+        "id": "remote:2:w",
+        "name": "Web",
+        "type": "repo",
+        "server": "Lab",
+        "serverKind": "devtunnel",
+        "online": false
+       },
+       {
+        "id": "remote:3:w",
+        "name": "web",
+        "type": "repo",
+        "server": "lab",
+        "serverKind": "ssh",
+        "online": true
+       },
+       {
+        "id": "g",
+        "name": "grp",
+        "type": "group",
+        "server": "lab",
+        "serverKind": "ssh",
+        "online": true
+       }
+      ]
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": "<remote_repo_refs>\nThe user referenced these repos on remote CoC servers. Their files are not on this machine, so do not look for them locally.\nTo work in one, call send_message with its workspace_id (start a chat there, or post to an existing one); use list_workspaces and get_conversation to look around.\n- #web@lab: repo \"Web\" on remote server \"Lab\" [workspace_id=remote:2:w] (server offline)\n- #web@lab: repo \"web\" on remote server \"lab\" [workspace_id=remote:3:w]\n</remote_repo_refs>"
+    },
+    {
+     "op": {
+      "op": "remoteRepoRefs",
+      "prompt": "#api@local #grp@lab #none@lab",
+      "entries": [
+       {
+        "id": "l",
+        "name": "api",
+        "type": "repo",
+        "server": "local",
+        "serverKind": "local",
+        "online": true
+       },
+       {
+        "id": "remote:1:a",
+        "name": "api",
+        "type": "repo",
+        "server": " Work Mac! ",
+        "serverKind": "ssh",
+        "online": true
+       },
+       {
+        "id": "remote:2:w",
+        "name": "Web",
+        "type": "repo",
+        "server": "Lab",
+        "serverKind": "devtunnel",
+        "online": false
+       },
+       {
+        "id": "remote:3:w",
+        "name": "web",
+        "type": "repo",
+        "server": "lab",
+        "serverKind": "ssh",
+        "online": true
+       },
+       {
+        "id": "g",
+        "name": "grp",
+        "type": "group",
+        "server": "lab",
+        "serverKind": "ssh",
+        "online": true
+       }
+      ]
+     },
+     "now": "2026-03-04T05:06:07.089Z"
+    },
+    {
+     "op": {
+      "op": "remoteRepoRefs",
+      "prompt": "nothing",
+      "entries": [
+       {
+        "id": "l",
+        "name": "api",
+        "type": "repo",
+        "server": "local",
+        "serverKind": "local",
+        "online": true
+       },
+       {
+        "id": "remote:1:a",
+        "name": "api",
+        "type": "repo",
+        "server": " Work Mac! ",
+        "serverKind": "ssh",
+        "online": true
+       },
+       {
+        "id": "remote:2:w",
+        "name": "Web",
+        "type": "repo",
+        "server": "Lab",
+        "serverKind": "devtunnel",
+        "online": false
+       },
+       {
+        "id": "remote:3:w",
+        "name": "web",
+        "type": "repo",
+        "server": "lab",
+        "serverKind": "ssh",
+        "online": true
+       },
+       {
+        "id": "g",
+        "name": "grp",
+        "type": "group",
+        "server": "lab",
+        "serverKind": "ssh",
+        "online": true
+       }
+      ]
+     },
+     "now": "2026-03-04T05:06:07.089Z"
+    },
+    {
+     "op": {
+      "op": "remoteRepoRefs",
+      "prompt": "#api@work-mac. #api@WORK-MAC",
+      "entries": [
+       {
+        "id": "l",
+        "name": "api",
+        "type": "repo",
+        "server": "local",
+        "serverKind": "local",
+        "online": true
+       },
+       {
+        "id": "remote:1:a",
+        "name": "api",
+        "type": "repo",
+        "server": " Work Mac! ",
+        "serverKind": "ssh",
+        "online": true
+       },
+       {
+        "id": "remote:2:w",
+        "name": "Web",
+        "type": "repo",
+        "server": "Lab",
+        "serverKind": "devtunnel",
+        "online": false
+       },
+       {
+        "id": "remote:3:w",
+        "name": "web",
+        "type": "repo",
+        "server": "lab",
+        "serverKind": "ssh",
+        "online": true
+       },
+       {
+        "id": "g",
+        "name": "grp",
+        "type": "group",
+        "server": "lab",
+        "serverKind": "ssh",
+        "online": true
+       }
+      ]
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": "<remote_repo_refs>\nThe user referenced these repos on remote CoC servers. Their files are not on this machine, so do not look for them locally.\nTo work in one, call send_message with its workspace_id (start a chat there, or post to an existing one); use list_workspaces and get_conversation to look around.\n- #api@work-mac: repo \"api\" on remote server \" Work Mac! \" [workspace_id=remote:1:a]\n</remote_repo_refs>"
+    }
+   ]
+  },
+  {
+   "name": "extensions",
+   "dataDir": "data",
+   "files": {
+    "data/proj/.github/skills/one/SKILL.md": "# One\n",
+    "data/proj/.github/skills/one/ref/a.txt": "é",
+    "data/proj/.github/skills/one/ref/b/c.txt": "",
+    "data/proj/.github/skills/no-skill/x.md": "x",
+    "data/proj/.github/skills/loose.md": "x",
+    "data/proj/.github/skills/two/SKILL.md": "two",
+    "data/repos/sandbox-odd/project-extensions/extensions.json": "{\"mcpServers\":[1],\"mcpOff\":\"x\",\"skillsOff\":[\"a\",1]}",
+    "data/repos/sandbox-bad/project-extensions/extensions.json": "{",
+    "data/repos/sandbox-two/project-extensions/skills/old/SKILL.md": "old"
+   },
+   "workspaces": [
+    {
+     "id": "app",
+     "name": "app",
+     "rootPath": "<DATA>/src/app",
+     "remoteUrl": "git@github.com:Acme/App.git"
+    },
+    {
+     "id": "docs",
+     "name": "docs",
+     "rootPath": "<DATA>/src/docs"
+    },
+    {
+     "id": "gone",
+     "name": "gone",
+     "rootPath": "<DATA>/src/gone",
+     "remoteUrl": "https://github.com/acme/gone"
+    },
+    {
+     "id": "managed",
+     "name": "tool",
+     "rootPath": "<DATA>/data/clones/git.example.test/team/tool",
+     "remoteUrl": "https://git.example.test/team/tool.git"
+    },
+    {
+     "id": "odd",
+     "name": "odd",
+     "rootPath": "<DATA>/src/odd",
+     "remoteUrl": "/local/path"
+    },
+    {
+     "id": "my-work",
+     "name": "My Work",
+     "rootPath": "<DATA>/src/my",
+     "virtual": true,
+     "remoteUrl": "https://github.com/acme/virtual"
+    },
+    {
+     "id": "group-app",
+     "name": "App",
+     "rootPath": "<DATA>/data/repos/group-app",
+     "virtual": true
+    }
+   ],
+   "ops": [
+    {
+     "op": {
+      "op": "pack",
+      "project": {
+       "skillsDir": "<DATA>/data/proj/.github/skills",
+       "mcpServers": {
+        "s": {
+         "command": "x",
+         "args": [
+          "a"
+         ]
+        }
+       },
+       "mcpOff": [
+        "off"
+       ],
+       "skillsOff": [
+        "one"
+       ]
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "mcpServers": {
+       "s": {
+        "command": "x",
+        "args": [
+         "a"
+        ]
+       }
+      },
+      "mcpOff": [
+       "off"
+      ],
+      "skillsOff": [
+       "one"
+      ],
+      "skills": [
+       {
+        "name": "one",
+        "files": [
+         {
+          "path": "SKILL.md",
+          "content": "IyBPbmUK"
+         },
+         {
+          "path": "ref/a.txt",
+          "content": "w6k="
+         },
+         {
+          "path": "ref/b/c.txt",
+          "content": ""
+         }
+        ]
+       },
+       {
+        "name": "two",
+        "files": [
+         {
+          "path": "SKILL.md",
+          "content": "dHdv"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "op": {
+      "op": "pack",
+      "project": {
+       "skillsDir": "<DATA>/data/proj/.github/skills",
+       "mcpServers": {},
+       "mcpOff": [],
+       "skillsOff": []
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "skills": [
+       {
+        "name": "one",
+        "files": [
+         {
+          "path": "SKILL.md",
+          "content": "IyBPbmUK"
+         },
+         {
+          "path": "ref/a.txt",
+          "content": "w6k="
+         },
+         {
+          "path": "ref/b/c.txt",
+          "content": ""
+         }
+        ]
+       },
+       {
+        "name": "two",
+        "files": [
+         {
+          "path": "SKILL.md",
+          "content": "dHdv"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "op": {
+      "op": "pack",
+      "project": {
+       "skillsDir": "<DATA>/data/none/.github/skills",
+       "mcpServers": {},
+       "mcpOff": [],
+       "skillsOff": []
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z"
+    },
+    {
+     "op": {
+      "op": "pack",
+      "project": {
+       "skillsDir": "<DATA>/data/none/.github/skills",
+       "mcpServers": {},
+       "mcpOff": [
+        "z"
+       ],
+       "skillsOff": []
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "mcpOff": [
+       "z"
+      ]
+     }
+    },
+    {
+     "op": {
+      "op": "readExtensions",
+      "workspaceId": "sandbox-one"
+     },
+     "now": "2026-03-04T05:06:07.089Z"
+    },
+    {
+     "op": {
+      "op": "readExtensions",
+      "workspaceId": "sandbox-odd"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "mcpServers": {},
+      "mcpOff": [],
+      "skillsOff": [
+       "a"
+      ]
+     }
+    },
+    {
+     "op": {
+      "op": "readExtensions",
+      "workspaceId": "sandbox-bad"
+     },
+     "now": "2026-03-04T05:06:07.089Z"
+    },
+    {
+     "op": {
+      "op": "save",
+      "workspaceId": "sandbox-one",
+      "extensions": {}
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "changed": {
+      "data/repos/sandbox-one/project-extensions/extensions.json": "{\"mcpServers\":{},\"mcpOff\":[],\"skillsOff\":[]}"
+     }
+    },
+    {
+     "op": {
+      "op": "readExtensions",
+      "workspaceId": "sandbox-one"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "mcpServers": {},
+      "mcpOff": [],
+      "skillsOff": []
+     }
+    },
+    {
+     "op": {
+      "op": "save",
+      "workspaceId": "sandbox-two",
+      "extensions": {
+       "mcpServers": {
+        "s": {
+         "url": "https://h",
+         "headers": {
+          "A": "b"
+         }
+        }
+       },
+       "mcpOff": [
+        "a",
+        5
+       ],
+       "skillsOff": "x",
+       "skills": [
+        {
+         "name": "good",
+         "files": [
+          {
+           "path": "SKILL.md",
+           "content": "aGk="
+          },
+          {
+           "path": "sub/dir/x.txt",
+           "content": "aGk"
+          },
+          {
+           "path": "../up",
+           "content": "aGk="
+          },
+          {
+           "path": "/abs",
+           "content": "aGk="
+          },
+          {
+           "path": "a\\b",
+           "content": "aGk="
+          },
+          {
+           "path": "a//b",
+           "content": ""
+          },
+          {
+           "path": "",
+           "content": ""
+          },
+          {
+           "path": 5,
+           "content": "aGk="
+          },
+          {
+           "path": "n",
+           "content": 5
+          },
+          null
+         ]
+        },
+        {
+         "name": "../bad",
+         "files": [
+          {
+           "path": "SKILL.md",
+           "content": "aGk="
+          }
+         ]
+        },
+        {
+         "name": "a/b",
+         "files": [
+          {
+           "path": "x",
+           "content": ""
+          }
+         ]
+        },
+        {
+         "name": "..",
+         "files": [
+          {
+           "path": "x",
+           "content": ""
+          }
+         ]
+        },
+        {
+         "name": "nofiles"
+        },
+        null,
+        {
+         "files": []
+        }
+       ]
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "changed": {
+      "data/repos/sandbox-two/project-extensions/extensions.json": "{\"mcpServers\":{\"s\":{\"url\":\"https://h\",\"headers\":{\"A\":\"b\"}}},\"mcpOff\":[\"a\"],\"skillsOff\":[]}",
+      "data/repos/sandbox-two/project-extensions/skills/good/SKILL.md": "hi",
+      "data/repos/sandbox-two/project-extensions/skills/good/sub/dir/x.txt": "hi"
+     }
+    },
+    {
+     "op": {
+      "op": "readExtensions",
+      "workspaceId": "sandbox-two"
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "mcpServers": {
+       "s": {
+        "url": "https://h",
+        "headers": {
+         "A": "b"
+        }
+       }
+      },
+      "mcpOff": [
+       "a"
+      ],
+      "skillsOff": [],
+      "skillsDir": "<DATA>/data/repos/sandbox-two/project-extensions/skills"
+     }
+    },
+    {
+     "op": {
+      "op": "save",
+      "workspaceId": "sandbox-one",
+      "extensions": {
+       "mcpServers": [],
+       "skills": {}
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z"
+    },
+    {
+     "op": {
+      "op": "mergeProjectServers",
+      "project": {
+       "mcpServers": {},
+       "mcpOff": [],
+       "skillsOff": []
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z"
+    },
+    {
+     "op": {
+      "op": "mergeProjectServers",
+      "project": {
+       "mcpServers": {
+        "a": {
+         "command": "x"
+        }
+       },
+       "mcpOff": [],
+       "skillsOff": []
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "a": {
+       "command": "x",
+       "tools": [
+        "*"
+       ]
+      }
+     }
+    },
+    {
+     "op": {
+      "op": "mergeProjectServers",
+      "servers": {
+       "a": {
+        "command": "mine",
+        "tools": [
+         "t"
+        ]
+       },
+       "b": {
+        "command": "b"
+       }
+      },
+      "project": {
+       "mcpServers": {
+        "a": {
+         "command": "x"
+        }
+       },
+       "mcpOff": [
+        "b"
+       ],
+       "skillsOff": []
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "a": {
+       "command": "x",
+       "tools": [
+        "*"
+       ]
+      }
+     }
+    },
+    {
+     "op": {
+      "op": "mergeProjectServers",
+      "servers": {
+       "a": {},
+       "c": {}
+      },
+      "project": {
+       "mcpServers": {
+        "a": {
+         "enabled": false
+        }
+       },
+       "mcpOff": [],
+       "skillsOff": []
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "c": {}
+     }
+    },
+    {
+     "op": {
+      "op": "mergeProjectServers",
+      "servers": {},
+      "project": {
+       "mcpServers": {},
+       "mcpOff": [],
+       "skillsOff": []
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {}
+    },
+    {
+     "op": {
+      "op": "mergeProjectServers",
+      "servers": {
+       "a": {
+        "command": "m"
+       }
+      },
+      "project": {
+       "mcpServers": {
+        "a": {
+         "command": "x",
+         "tools": [
+          "q"
+         ]
+        },
+        "z": {
+         "command": "z",
+         "tools": null
+        }
+       },
+       "mcpOff": [
+        "a"
+       ],
+       "skillsOff": []
+      }
+     },
+     "now": "2026-03-04T05:06:07.089Z",
+     "result": {
+      "z": {
+       "command": "z",
+       "tools": [
+        "*"
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

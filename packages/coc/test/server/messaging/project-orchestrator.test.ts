@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import { claimRepoGroupOrchestrator, createRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 import { createProjectOrchestratorLookup, projectOrchestratorContext } from '../../../src/server/messaging/project-orchestrator';
-import { createListProjectsTool, sendProjectMessage } from '../../../src/server/llm-tools/project-messages';
+import { createListProjectsTool, type ProjectMessagesCapability } from '../../../src/server/llm-tools/project-messages';
+import { createSendMessageTools } from '../../../src/server/llm-tools/send-message-tool';
+import type { SendMessageFn } from '../../../src/server/llm-tools/send-to-conversation-tool';
 import { createSendMessageCapability } from '../../../src/server/processes/send-message-capability';
 import type { QueueExecutorBridge } from '../../../src/server/queue/queue-executor-bridge';
 import type { WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
@@ -20,6 +22,16 @@ describe('project orchestrator for phone chats', () => {
             id, type: 'clarification', promptPreview: 'p', fullPrompt: 'p', status, startTime: new Date(),
             metadata: { type: 'chat', workspaceId },
         } as AIProcess);
+    };
+
+    /** `send_message` to the project's chat, from outside a project unless `from` names the sender. */
+    const messageProject = (content: string, sendMessage: SendMessageFn, projectMessages: Partial<ProjectMessagesCapability>, from: { workspaceId?: string; parentProcessId?: string } = {}) => {
+        const list = async () => ({ entries: [{ id: groupId, name: 'Team', type: 'group', server: 'local', online: true }], servers: [] });
+        const { sendMessage: tool } = createSendMessageTools({
+            store, enqueueChat: vi.fn(), sendMessage, ...from,
+            runtime: { serverIdentity: 'test-server', workspaceDirectory: { list } as unknown as WorkspaceDirectory, projectMessages: projectMessages as ProjectMessagesCapability },
+        });
+        return tool.handler!({ project: groupId, content }, {} as never);
     };
 
     beforeEach(async () => {
@@ -96,11 +108,8 @@ describe('project orchestrator for phone chats', () => {
         expect(await createProjectOrchestratorLookup(dir, store)(groupId)).toBeUndefined();
         const enqueue = vi.fn().mockResolvedValue('follow-up');
         const send = createSendMessageCapability(store, { enqueue } as Partial<QueueExecutorBridge> as QueueExecutorBridge);
-        const admitted = await sendProjectMessage({
-            row: { id: groupId, name: 'Team', server: 'local', online: true, repos: [], orchestrator: await lookup(groupId) },
-            rows: [], content: 'A new explicit request', store, directory, send, serverIdentity: 'test-server',
-        });
-        expect(admitted).toMatchObject({ processId: id, delivery: 'queued', turnIndex: 1 });
+        const admitted = await messageProject('A new explicit request', send, { orchestrator: lookup });
+        expect(admitted).toMatchObject({ thread: id, delivery: 'queued', turnIndex: 1 });
         expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({
             processId: id, payload: expect.objectContaining({ processId: id, workspaceId: groupId, mode: 'ask' }),
         }));
@@ -119,10 +128,7 @@ describe('project orchestrator for phone chats', () => {
         await addProcess('queue_missing', 'ws-v2-aaa', 'failed');
         expect(await lookup(groupId)).toBeUndefined();
         const send = vi.fn();
-        expect(await sendProjectMessage({
-            row: { id: groupId, name: 'Team', server: 'local', online: true, repos: [], orchestrator: 'queue_missing' },
-            rows: [], content: 'new request', store, directory: {} as WorkspaceDirectory, send,
-        })).toMatchObject({ error: expect.stringContaining('owning workspace'), dispatchState: 'not-started' });
+        expect(await messageProject('new request', send, { orchestrator: async () => 'queue_missing' })).toMatchObject({ error: expect.stringContaining('owning workspace'), dispatchState: 'not-started' });
         expect(send).not.toHaveBeenCalled();
     });
 
@@ -144,12 +150,8 @@ describe('project orchestrator for phone chats', () => {
         expect(await lookup(groupId)).toBe('queue_stopped');
         const send = vi.fn();
         const register = vi.fn();
-        const result = await sendProjectMessage({
-            row: { id: groupId, name: 'Team', server: 'local', online: true, repos: [], orchestrator: await lookup(groupId) },
-            rows: [], content: 'new request', store, directory: {} as WorkspaceDirectory, send,
-            callerWorkspaceId: 'group-sender', parentProcessId: 'sender',
-            capability: { orchestrator: lookup, register, abandon: vi.fn() },
-        });
+        const result = await messageProject('new request', send, { orchestrator: lookup, register, abandon: vi.fn() },
+            { workspaceId: 'group-sender', parentProcessId: 'sender' });
         expect(result).toMatchObject({ error: expect.stringContaining('stopped'), dispatchState: 'not-started' });
         if (!savedSession) expect(result).toHaveProperty('error', expect.stringContaining('no saved SDK session'));
         expect(send).not.toHaveBeenCalled();

@@ -1,10 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { InboundImage } from '@plusplusoneplusplus/coc-native';
-import { registeredCacheCount } from '../../../src/server/cache';
 import {
-    MAX_PENDING_IMAGE_CONTEXTS, PendingImages, PENDING_IMAGE_TTL_MS, type PendingImageScope,
-} from '../../../src/server/messaging/pending-images';
-import { MAX_MESSAGING_IMAGES } from '../../../src/server/messaging/incoming-images';
+    MAX_MESSAGING_IMAGES, MAX_PENDING_IMAGE_CONTEXTS, PendingImages, PENDING_IMAGE_TTL_MS, type PendingImageScope,
+} from '@plusplusoneplusplus/coc-native';
 
 const scope: PendingImageScope = {
     platform: 'whatsapp', conversationId: 'conversation', senderId: 'sender',
@@ -159,14 +157,11 @@ describe('pending-image resource and identity boundaries', () => {
         expect(pending.add(scope, 'message', [image()])).toEqual({ duplicate: false });
     });
 
-    it('drops retained descriptors and unregisters caches on connector shutdown', () => {
-        const baseline = registeredCacheCount();
+    it('drops retained descriptors on connector shutdown', () => {
         const pending = store();
-        expect(registeredCacheCount()).toBe(baseline + 2);
         const first = image();
         pending.add(scope, 'message', [first]);
         pending.dispose();
-        expect(registeredCacheCount()).toBe(baseline);
         expect(pending.take(scope)).toBeUndefined();
         expect(() => pending.add(scope, 'late-message', [image()])).toThrow('The messaging connection stopped.');
         expect(first.download).not.toHaveBeenCalled();

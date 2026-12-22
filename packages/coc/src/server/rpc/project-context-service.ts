@@ -12,9 +12,16 @@ import {
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { AccountNotSignedInError } from '../accounts/accounts-service';
 import {
-    addProjectRepos, getProjectRepoClones, listProjectContext, removeProjectContextItem, setProjectContextPins, updateProjectContextItem,
-    type ProjectCheckoutState, type ProjectContextItem, type ProjectContextKind,
-} from '../workspaces/project-context';
+    addProjectRepos,
+    listProjectContext,
+    removeProjectContextItem,
+    setProjectContextPins,
+    updateProjectContextItem,
+    type ProjectCheckoutState,
+    type ProjectContextItem,
+    type ProjectContextKind,
+} from '@plusplusoneplusplus/coc-native';
+import { getProjectRepoClones } from '../workspaces/project-repo-clones';
 import {
     RemoteRepoListingError, listAdoOrganizations, listAdoProjects, listGitHubRepos, pageAdoRepos,
     type RemoteRepoListingDeps, type RemoteRepoSummary,
@@ -174,7 +181,7 @@ export function createProjectContextMethods(deps: ProjectContextServiceDeps): Co
                     if (!found) return found;
                 }
                 if (paths.includes('pinned_files')) {
-                    return setProjectContextPins(dataDir, store, req.projectId, itemId, () => item.pinnedFiles);
+                    return setProjectContextPins(dataDir, store, req.projectId, itemId, item.pinnedFiles);
                 }
                 return true;
             });

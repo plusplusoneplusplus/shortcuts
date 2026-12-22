@@ -1,26 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
-import {
-    appendRemoteRepoRefs,
-    extractRemoteRepoHandles,
-    remoteServerSlug,
-    resolveRemoteRepoRefsBlock,
-} from '../../src/server/workspaces/remote-repo-refs';
-import type { WorkspaceDirectoryEntry } from '../../src/server/servers/workspace-directory';
+import { appendRemoteRepoRefs, extractRemoteRepoHandles, resolveRemoteRepoRefsBlock, type RemoteRepoEntry } from '../src/remote-repo-refs';
 
-function directoryOf(entries: WorkspaceDirectoryEntry[]) {
-    return { list: vi.fn(async () => ({ entries, servers: [] })) };
+function directoryOf(entries: RemoteRepoEntry[]) {
+    return { list: vi.fn(async () => ({ entries })) };
 }
 
-const remoteRepo = (name: string, server: string, id: string, online = true): WorkspaceDirectoryEntry => ({
+const remoteRepo = (name: string, server: string, id: string, online = true): RemoteRepoEntry => ({
     id, name, type: 'repo', server, serverKind: 'devtunnel', online,
-});
-
-describe('remoteServerSlug', () => {
-    it('lower-cases and collapses characters outside the handle set', () => {
-        expect(remoteServerSlug('Work Mac (Tunnel)')).toBe('work-mac-tunnel');
-        expect(remoteServerSlug('build.box_2')).toBe('build.box_2');
-        expect(remoteServerSlug('  ')).toBe('server');
-    });
 });
 
 describe('extractRemoteRepoHandles', () => {

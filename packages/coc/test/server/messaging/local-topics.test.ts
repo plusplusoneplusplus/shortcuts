@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AIProcess, QueuedTask } from '@plusplusoneplusplus/forge';
-import { LocalTopicMemory, listLocalTopics, localTopicsReply, resolveLocalTopic, LOCAL_TOPICS_EMPTY } from '../../../src/server/messaging/local-topics';
+import { LocalTopicMemory, listLocalTopics, localTopicsReply, resolveLocalTopic } from '../../../src/server/messaging/local-topics';
 
+const LOCAL_TOPICS_EMPTY = 'Topics · all repos · last24hours · top5\nNo chat topics created in the last24hours.';
 const NOW = Date.parse('2026-10-06T12:00:00Z');
 const DAY = 86_400_000;
 const workspaces = [{ id: 'a', name: 'Alpha' }, { id: 'b', name: 'Beta' }];

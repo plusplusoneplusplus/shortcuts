@@ -5,7 +5,8 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toQueueProcessId, type ProcessStore, type QueuedTask } from '@plusplusoneplusplus/forge';
 import type { InboundWAMessage } from '@plusplusoneplusplus/coc-native';
-import { MessagingJobNotices, formatJobNotice, type JobNoticeTransport, type MessagingJobOrigin } from '../../../src/server/messaging/job-notices';
+import type { MessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
+import { MessagingJobNotices, formatJobNotice, type JobNoticeTransport } from '../../../src/server/messaging/job-notices';
 import { AskUserQuestionRelayHub } from '../../../src/server/messaging/ask-user-relay';
 import { WhatsAppBindings } from '../../../src/server/messaging/whatsapp-bindings';
 import { createWhatsAppNoticeTransport, createWhatsAppQuestionTransport } from '../../../src/server/messaging/whatsapp-answer-relay';
@@ -16,13 +17,7 @@ import { TeamsCommandRouter } from '../../../src/server/messaging/teams-command-
 import { TeamsMessageNotSentError } from '../../../src/server/messaging/teams-messaging-manager';
 import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
 import { getRepoDataPath } from '../../../src/server/paths';
-import { atomicWriteJsonUnique } from '../../../src/server/shared/fs-utils';
 import { sharedTestDatabase } from '../../helpers/test-database';
-
-vi.mock('../../../src/server/shared/fs-utils', async importOriginal => {
-    const actual = await importOriginal<typeof import('../../../src/server/shared/fs-utils')>();
-    return { ...actual, atomicWriteJsonUnique: vi.fn(actual.atomicWriteJsonUnique) };
-});
 
 const WS = 'ws-a';
 const JOB = toQueueProcessId('job-task');
@@ -426,11 +421,13 @@ describe('MessagingJobNotices', () => {
         }]);
         fs.writeFileSync(file, bytes);
         job([]);
-        vi.mocked(atomicWriteJsonUnique).mockImplementationOnce(() => { throw new Error('import unavailable'); });
+        // A folder in the ledger's place: nothing can be read or saved there.
+        const ledger = getRepoDataPath(dataDir, WS, 'messaging-job-notices-native.json');
+        fs.mkdirSync(ledger);
         const hub = makeHub();
-        await expect(hub.restore()).rejects.toThrow('import unavailable');
+        await expect(hub.restore()).rejects.toThrow();
         expect(posted).toEqual([]);
-        expect(fs.existsSync(getRepoDataPath(dataDir, WS, 'messaging-job-notices-native.json'))).toBe(false);
+        fs.rmdirSync(ledger);
         await hub.restore();
         expect(posted).toHaveLength(1);
         expect(posted[0].chatKey).toBe('teams-chat');

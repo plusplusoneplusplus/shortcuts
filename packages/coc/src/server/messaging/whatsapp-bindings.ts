@@ -1,38 +1,15 @@
-import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { toQueueProcessId, type ProcessStore, type TaskQueueManager, type QueuedTask } from '@plusplusoneplusplus/forge';
 import { getRepoDataPath } from '../paths';
-import { atomicWriteJsonUnique } from '../shared/fs-utils';
 import { ProcessOperationAdmission } from '../processes/process-operation-admission';
 import { releaseBotControlledConversation } from './bot-control-admission';
-import { ImageDownloadError } from '@plusplusoneplusplus/coc-native';
+import {
+    ImageDownloadError, PendingImagesError, readWhatsAppReceipts, saveMessagingRows, WhatsAppSelection, type WhatsAppReceipt,
+} from '@plusplusoneplusplus/coc-native';
 import { IncomingImagesError } from './incoming-images';
-import { PendingImagesError } from './pending-images';
 
-export interface WhatsAppBinding {
-    groupJid: string;
-    workspaceId: string;
-    processId: string;
-    taskId: string;
-    inboundId: string;
-    outboundIds: string[];
-    nextPart: number;
-    status: 'queued' | 'sending' | 'delivered';
-    admissionPending?: true;
-    answerHash?: string;
-    header?: string;
-    /** Relayed ask_user question message ids, so late quote-replies are recognized. */
-    questionIds?: string[];
-    /** Captionless media and instruction-request IDs that quote this turn. */
-    sourceMessageIds?: string[];
-    releaseState?: 'releasing' | 'released';
-    /**
-     * A completion notice for a handed-off job (`inboundId` is the notice's own
-     * message id). A quote-reply continues the job without changing the
-     * selected repo/topic.
-     */
-    notice?: boolean;
-}
+/** Callers hold a receipt, change it, and save it with {@link WhatsAppBindings.update}. */
+export type WhatsAppBinding = WhatsAppReceipt;
 
 interface BindingLifecycle {
     store: Pick<ProcessStore, 'getProcess' | 'updateProcess'>;
@@ -65,25 +42,10 @@ export class WhatsAppBindings {
     private readonly removalAdmission = new ProcessOperationAdmission();
     private readonly activeAdmissions = new Set<WhatsAppBinding>();
     private admissionStore?: Pick<ProcessStore, 'getProcess'>;
-    private readonly stateFile: string;
-    private state: { selectedRepo: string | null; topics: Record<string, string | null>; outboundIds: string[] };
+    private readonly selection: WhatsAppSelection;
 
     constructor(private readonly dataDir: string, private readonly lifecycle?: BindingLifecycle) {
-        this.stateFile = path.join(dataDir, 'messaging', 'whatsapp', 'native', 'state.json');
-        try {
-            this.state = fs.existsSync(this.stateFile)
-                ? JSON.parse(fs.readFileSync(this.stateFile, 'utf8')) as typeof this.state
-                : { selectedRepo: null, topics: {}, outboundIds: [] };
-        } catch {
-            throw new Error('Invalid WhatsApp selection state');
-        }
-        if (!this.state || typeof this.state !== 'object' || typeof this.state.topics !== 'object'
-            || this.state.topics === null || Array.isArray(this.state.topics)
-            || !Array.isArray(this.state.outboundIds)
-            || this.state.outboundIds.some(id => typeof id !== 'string')
-            || (this.state.selectedRepo !== null && typeof this.state.selectedRepo !== 'string')) {
-            throw new Error('Invalid WhatsApp selection state');
-        }
+        this.selection = new WhatsAppSelection(path.join(dataDir, 'messaging', 'whatsapp', 'native', 'state.json'));
     }
 
     async restore(store: Pick<ProcessStore, 'getWorkspaces'> & Partial<Pick<ProcessStore, 'getProcess'>>): Promise<void> {
@@ -112,19 +74,13 @@ export class WhatsAppBindings {
         if (admissionFailed) throw new WhatsAppBindingAdmissionError(true);
     }
 
-    get selectedRepo(): string | null { return this.state.selectedRepo; }
+    get selectedRepo(): string | null { return this.selection.selectedRepo; }
 
-    topic(workspaceId: string): string | null { return this.state.topics[workspaceId] ?? null; }
+    topic(workspaceId: string): string | null { return this.selection.topic(workspaceId); }
 
-    selectRepo(workspaceId: string): void {
-        this.state.selectedRepo = workspaceId;
-        atomicWriteJsonUnique(this.stateFile, this.state);
-    }
+    selectRepo(workspaceId: string): void { this.selection.selectRepo(workspaceId); }
 
-    selectTopic(workspaceId: string, processId: string | null): void {
-        this.state.topics[workspaceId] = processId;
-        atomicWriteJsonUnique(this.stateFile, this.state);
-    }
+    selectTopic(workspaceId: string, processId: string | null): void { this.selection.selectTopic(workspaceId, processId); }
 
     entries(): WhatsAppBinding[] { return [...this.receipts.values()].flat(); }
 
@@ -155,15 +111,10 @@ export class WhatsAppBindings {
     }
 
     isKnownMessage(messageId: string): boolean {
-        return this.state.outboundIds.includes(messageId) || !!this.findMessage(messageId);
+        return this.selection.isOutbound(messageId) || !!this.findMessage(messageId);
     }
 
-    recordOutbound(messageId: string): void {
-        if (!messageId) throw new Error('WhatsApp send did not return a message ID');
-        this.state.outboundIds.push(messageId);
-        if (this.state.outboundIds.length > 2_000) this.state.outboundIds.shift();
-        atomicWriteJsonUnique(this.stateFile, this.state);
-    }
+    recordOutbound(messageId: string): void { this.selection.recordOutbound(messageId); }
 
     add(binding: WhatsAppBinding): boolean {
         const rows = this.load(binding.workspaceId);
@@ -320,31 +271,16 @@ export class WhatsAppBindings {
     private load(workspaceId: string): WhatsAppBinding[] {
         const existing = this.receipts.get(workspaceId);
         if (existing) return existing;
-        const file = getRepoDataPath(this.dataDir, workspaceId, 'whatsapp-native-bindings.json');
-        let rows: WhatsAppBinding[];
-        try { rows = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) as WhatsAppBinding[] : []; }
-        catch { throw new Error('Invalid WhatsApp binding receipts'); }
-        if (!Array.isArray(rows) || rows.some(row => row.workspaceId !== workspaceId
-            || typeof row.groupJid !== 'string' || !row.groupJid
-            || typeof row.processId !== 'string' || typeof row.taskId !== 'string'
-            || typeof row.inboundId !== 'string' || !Array.isArray(row.outboundIds)
-            || row.outboundIds.some((id: unknown) => typeof id !== 'string')
-            || (row.questionIds !== undefined && (!Array.isArray(row.questionIds)
-                || row.questionIds.some((id: unknown) => typeof id !== 'string')))
-            || (row.sourceMessageIds !== undefined && (!Array.isArray(row.sourceMessageIds)
-                || row.sourceMessageIds.some((id: unknown) => typeof id !== 'string')))
-            || (row.notice !== undefined && row.notice !== true)
-            || (row.admissionPending !== undefined && row.admissionPending !== true)
-            || !Number.isSafeInteger(row.nextPart) || row.nextPart < 0
-            || !['queued', 'sending', 'delivered'].includes(row.status)
-            || (row.releaseState !== undefined && !['releasing', 'released'].includes(row.releaseState)))) {
-            throw new Error('Invalid WhatsApp binding receipts');
-        }
+        const rows = readWhatsAppReceipts(this.receiptsFile(workspaceId), workspaceId);
         this.receipts.set(workspaceId, rows);
         return rows;
     }
 
     private save(workspaceId: string): void {
-        atomicWriteJsonUnique(getRepoDataPath(this.dataDir, workspaceId, 'whatsapp-native-bindings.json'), this.load(workspaceId));
+        saveMessagingRows(this.receiptsFile(workspaceId), this.load(workspaceId));
+    }
+
+    private receiptsFile(workspaceId: string): string {
+        return getRepoDataPath(this.dataDir, workspaceId, 'whatsapp-native-bindings.json');
     }
 }

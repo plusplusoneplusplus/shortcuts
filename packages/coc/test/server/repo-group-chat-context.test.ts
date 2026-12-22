@@ -19,14 +19,10 @@ import * as os from 'os';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createRepoGroup, repoGroupRootsOverlap, updateRepoGroup, updateRepoGroupPinnedFiles } from '../../src/server/workspaces/repo-group-workspace';
 import {
-    REPO_GROUP_CONTEXT_TAG,
     resolveRepoGroupChatContext,
     appendRepoGroupContext,
     shouldInjectRepoGroupContext,
     resolveOwningProject,
-    SANDBOX_PULL_REQUESTS_SECTION,
-    SANDBOX_FRESH_BRANCH_OVERRIDE,
-    SANDBOX_PR_WATCH_SENTENCE,
 } from '../../src/server/workspaces/repo-group-chat-context';
 import { DocumentCollection } from '../../src/server/storage/document-collection';
 import { projectFilesContextSection } from '@plusplusoneplusplus/coc-native';
@@ -104,12 +100,12 @@ describe('repo-group-chat-context', () => {
         expect(ctx!.additionalDirectories).toEqual([repoA, repoB]);
         expect(ctx!.readOnlyDirectories).toEqual([]);
         expect(ctx!.promptBlock).toBe(
-            `<${REPO_GROUP_CONTEXT_TAG}>\n` +
+            `<repo_group_context>\n` +
             'Project "My Team" members:\n' +
             `- Repo A [read-write]: ${repoA} [workspace_id=ws-v2-aaa]\n` +
             `- Repo B [read-write]: ${repoB} [workspace_id=ws-v2-bbb]\n\n` +
             `${filesSection(ws.id)}\n` +
-            `</${REPO_GROUP_CONTEXT_TAG}>`,
+            `</repo_group_context>`,
         );
     });
 
@@ -132,12 +128,12 @@ describe('repo-group-chat-context', () => {
         const ctx = await resolveRepoGroupChatContext(store, tmpDir, ws.id);
 
         expect(ctx!.promptBlock).toBe(
-            `<${REPO_GROUP_CONTEXT_TAG}>\n` +
+            `<repo_group_context>\n` +
             'Project "My Team" members:\n' +
             `- Repo A [read-write]: ${repoA} [workspace_id=ws-v2-aaa] — the API server\n` +
             `- Repo B [read-write]: ${repoB} [workspace_id=ws-v2-bbb] — the web client\n\n` +
             `${filesSection(ws.id)}\n` +
-            `</${REPO_GROUP_CONTEXT_TAG}>`,
+            `</repo_group_context>`,
         );
     });
 
@@ -168,12 +164,12 @@ describe('repo-group-chat-context', () => {
 
         expect(blankCtx!.promptBlock).toBe(plainCtx!.promptBlock.replace(filesRoot(plain.id), filesRoot(blank.id)));
         expect(plainCtx!.promptBlock).toBe(
-            `<${REPO_GROUP_CONTEXT_TAG}>\n` +
+            `<repo_group_context>\n` +
             'Project "Same" members:\n' +
             `- Repo A [read-write]: ${repoA} [workspace_id=ws-v2-aaa]\n` +
             `- Repo B [read-write]: ${repoB} [workspace_id=ws-v2-bbb]\n\n` +
             `${filesSection(plain.id)}\n` +
-            `</${REPO_GROUP_CONTEXT_TAG}>`,
+            `</repo_group_context>`,
         );
     });
 
@@ -239,7 +235,7 @@ describe('repo-group-chat-context', () => {
         const ctx = await resolveRepoGroupChatContext(store, tmpDir, 'ws-v2-aaa');
         expect(ctx!.additionalDirectories).toEqual([]);
         expect(ctx!.readOnlyDirectories).toEqual([repoB, repoC]);
-        expect(ctx!.promptBlock).toContain(`<${REPO_GROUP_CONTEXT_TAG}>`);
+        expect(ctx!.promptBlock).toContain(`<repo_group_context>`);
         expect(ctx!.promptBlock).toContain(`- Repo B [read-only]: ${repoB}`);
         expect(ctx!.promptBlock).toContain(`- Repo C [read-only]: ${repoC}`);
 
@@ -301,7 +297,7 @@ describe('repo-group-chat-context', () => {
 
         const ctx = await resolveRepoGroupChatContext(store, tmpDir, ws.id);
         expect(ctx!.additionalDirectories).toEqual([]);
-        expect(ctx!.promptBlock).toBe(`<${REPO_GROUP_CONTEXT_TAG}>\n${filesSection(ws.id)}\n</${REPO_GROUP_CONTEXT_TAG}>`);
+        expect(ctx!.promptBlock).toBe(`<repo_group_context>\n${filesSection(ws.id)}\n</repo_group_context>`);
     });
 
     it('returns undefined for non-group, unknown-group, and missing workspace IDs', async () => {
@@ -380,13 +376,11 @@ describe('repo-group-chat-context', () => {
         expect(block).toContain('- tiptap-kit [read-only]: https://github.com/o/tiptap-kit.git');
         expect(block).toContain('add_sandbox_repo');
         // Prefer native binding, but allow other authorized PR creation methods.
-        expect(block).toContain(SANDBOX_PULL_REQUESTS_SECTION);
         expect(block).toContain('prefer the create_pull_request tool');
         expect(block).toContain('you may use `gh pr create`, `az repos pr create`');
         expect(block).toContain('Verify no PR already exists before retrying');
         // CoC's Auto-fix monitor waits for CI, so the thread moves on (next slice or end of turn) instead of polling.
-        expect(block).toContain(SANDBOX_PR_WATCH_SENTENCE);
-        expect(SANDBOX_PR_WATCH_SENTENCE).toBe('When create_pull_request reports Auto-fix enabled, CoC watches the PR and wakes this thread '
+        expect(block).toContain('When create_pull_request reports Auto-fix enabled, CoC watches the PR and wakes this thread '
             + 'if a CI check fails or it gets a merge conflict (not when CI passes or it merges), so do not wait for CI once the PR is open: '
             + 'go on with any remaining work for the task, or end your turn; never sleep or poll `gh pr checks` to wait for CI.');
         // Validation counts only by exit code, which a pipe into tail hides.
@@ -407,7 +401,7 @@ describe('repo-group-chat-context', () => {
         sandbox([repo({ url: 'https://github.com/o/shortcuts/pull/7', id: 7, state: 'open' })]);
         const open = await block();
         expect(open).not.toContain('have merged');
-        expect(open).not.toContain(SANDBOX_FRESH_BRANCH_OVERRIDE);
+        expect(open).not.toContain('This branch switch is expected');
 
         sandbox([
             repo({ url: 'https://github.com/o/shortcuts/pull/7', id: 7, state: 'merged' }),
@@ -423,10 +417,9 @@ describe('repo-group-chat-context', () => {
         expect(merged).toContain(`\`git switch -c <new-branch> origin/release\` in ${path.join('sb', 'docs')} (then`);
         expect(merged).not.toContain('ro/pull/1');
         // A repo rule "never switch branches" (AGENTS.md, an earlier CI-fix turn) must not stall the thread.
-        expect(merged).toContain(SANDBOX_FRESH_BRANCH_OVERRIDE);
-        expect(SANDBOX_FRESH_BRANCH_OVERRIDE).toContain('needs no approval');
-        expect(SANDBOX_FRESH_BRANCH_OVERRIDE).toContain('Do not stop or ask for a fresh workspace');
-        expect(SANDBOX_FRESH_BRANCH_OVERRIDE).toContain('AGENTS.md');
+        expect(merged).toContain('needs no approval');
+        expect(merged).toContain('Do not stop or ask for a fresh workspace');
+        expect(merged).toContain('AGENTS.md');
 
         // A new PR from the fresh branch replaces the merged one: the note goes.
         sandbox([repo({ url: 'https://github.com/o/shortcuts/pull/9', id: 9, state: 'open' })]);
