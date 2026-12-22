@@ -1,11 +1,9 @@
 /**
- * useEditorFileBlame — the file view's side of `features.fileBlame`: reports
- * whether the shown file can carry blame, reads it from the file's owner while
- * the host shows it, and paints it into the mounted editor.
+ * useEditorFileBlame — the file view's side of `features.fileBlame`: reports whether the shown file can carry blame,
+ * reads it from the file's owner while the host shows it, and paints it into the mounted editor.
  *
- * Blame is supported only for a repo-relative text file shown in the code
- * editor: never for binary or truncated blobs, trusted/absolute or workspace
- * preview paths, or rendered Markdown.
+ * Blame is supported only for a repo-relative text file shown in the code editor: never for binary or truncated
+ * blobs, trusted/absolute or workspace preview paths, or rendered Markdown.
  */
 
 import { useEffect, useRef } from 'react';

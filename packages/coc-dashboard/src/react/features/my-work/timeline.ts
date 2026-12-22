@@ -25,9 +25,7 @@
  * stays cheap to test.
  */
 
-// ============================================================================
-// Types
-// ============================================================================
+// ── Types ──
 
 export interface TimelineEntry {
     /** Stable within-snapshot key (derived from the source line number). */
@@ -41,9 +39,8 @@ export interface TimelineEntry {
     /** The one line of prose, with the time/thread/link syntax removed. */
     text: string;
     /**
-     * Where the bullet points, already classified and safety-checked. One
-     * shared check, because duplicating the path check is how one copy of it
-     * goes stale.
+     * Where the bullet points, already classified and safety-checked. One shared check, because duplicating the path
+     * check is how one copy of it goes stale.
      */
     link?: TimelineLink;
 }
@@ -62,9 +59,7 @@ export type TimelineLink =
     /** A note inside the My Work notes tree, as a notes-root-relative path. */
     | { kind: 'note'; path: string };
 
-// ============================================================================
-// Constants
-// ============================================================================
+// ── Constants ──
 
 /** The one file this module reads, relative to the My Work notes root. */
 export const TIMELINE_NOTE_PATH = 'Work/timeline.md';
@@ -75,9 +70,7 @@ const TIMELINE_DIR = 'Work';
 /** How many entries the strip shows. Five lines is the whole design budget. */
 export const TIMELINE_LIMIT = 5;
 
-// ============================================================================
-// Line parsing
-// ============================================================================
+// ── Line parsing ──
 
 const HEADING_RE = /^#{1,6}\s+(.*)$/;
 const BULLET_RE = /^\s*[-*+]\s+(.*)$/;
@@ -111,9 +104,8 @@ function asTime(hh: string, mm: string): string | undefined {
 }
 
 /**
- * Parse one bullet body into an entry, or null when there is nothing worth
- * showing. Each segment is stripped only when it actually matches, so a bullet
- * that is nothing but a sentence still parses.
+ * Parse one bullet body into an entry, or null when there is nothing worth showing. Each segment is stripped only
+ * when it actually matches, so a bullet that is nothing but a sentence still parses.
  */
 function parseBullet(body: string, id: string, date: string | undefined): TimelineEntry | null {
     let rest = body.trim();
@@ -141,12 +133,10 @@ function parseBullet(body: string, id: string, date: string | undefined): Timeli
         rest = rest.slice(0, linkMatch.index).trim();
     }
 
-    // Drop a dangling arrow left behind by a link we removed (or one the writer
-    // typed with no link after it).
+    // Drop a dangling arrow left behind by a link we removed (or one the writer typed with no link after it).
     rest = rest.replace(/\s*(?:→|->)\s*$/, '').replace(/\s*[—–-]\s*$/, '').trim();
 
-    // A bullet with no prose carries no information, however well-formed the
-    // rest of it is.
+    // A bullet with no prose carries no information, however well-formed the rest of it is.
     if (!rest) return null;
     const link = resolveTimelineLink(href);
     return {
@@ -159,16 +149,13 @@ function parseBullet(body: string, id: string, date: string | undefined): Timeli
     };
 }
 
-// ============================================================================
-// Public API
-// ============================================================================
+// ── Public API ──
 
 /**
  * Parse `timeline.md` into at most `limit` entries plus the total count.
  *
- * Never throws. Empty or missing content (the caller passes `''` for a missing
- * file) yields zero entries, which is what the renderer treats as "draw
- * nothing at all".
+ * Never throws. Empty or missing content (the caller passes `''` for a missing file) yields zero entries, which is
+ * what the renderer treats as "draw nothing at all".
  */
 export function parseTimeline(content: string, limit: number = TIMELINE_LIMIT): ParsedTimeline {
     const entries: TimelineEntry[] = [];
@@ -201,11 +188,10 @@ export function parseTimeline(content: string, limit: number = TIMELINE_LIMIT): 
 /**
  * Classify a bullet's link target.
  *
- * Relative paths resolve against the timeline's own directory (`Work/`) and are
- * refused if they try to climb out of the notes tree or name an absolute path —
- * the strip only ever opens notes, and nothing here reads a file, but a link
- * that escapes the tree has no business being clickable either. Returns null
- * for anything unrecognized, and the caller then renders plain text.
+ * Relative paths resolve against the timeline's own directory (`Work/`) and are refused if they try to climb out of
+ * the notes tree or name an absolute path — the strip only ever opens notes, and nothing here reads a file, but a
+ * link that escapes the tree has no business being clickable either. Returns null for anything unrecognized, and the
+ * caller then renders plain text.
  */
 export function resolveTimelineLink(href: string | undefined): TimelineLink | null {
     if (!href) return null;

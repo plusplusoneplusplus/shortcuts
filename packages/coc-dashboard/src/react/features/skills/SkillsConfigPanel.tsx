@@ -2,15 +2,14 @@
  * SkillsConfigPanel — global skill configuration.
  *
  * Sections (top → bottom):
- *   1. Global Skills Directory   — read-only managed install location (`~/.coc/skills`).
+ *   1. Global Skills Directory — read-only managed install location (`~/.coc/skills`).
  *   2. Global Extra Skill Folders — configurable read-only skill sources (all workspaces).
- *   3. Detected Skill Folders     — auto-detected OneDrive/CloudStorage folders + toggle.
- *   4. Effective Search Order     — read-only diagnostic of what the agent will use.
- *   5. Globally Disabled Skills   — skills disabled across all workspaces.
+ *   3. Detected Skill Folders — auto-detected OneDrive/CloudStorage folders + toggle.
+ *   4. Effective Search Order — read-only diagnostic of what the agent will use.
+ *   5. Globally Disabled Skills — skills disabled across all workspaces.
  *
- * The effective search order is fetched global-only (no active workspace on this
- * global tab); repo-local and per-repo extra folders are configured in each
- * repo's own settings and are intentionally NOT claimed to apply globally here.
+ * The effective search order is fetched global-only (no active workspace on this global tab); repo-local and per-repo
+ * extra folders are configured in each repo's own settings and are intentionally NOT claimed to apply globally here.
  */
 
 import { useState, useEffect, useCallback } from 'react';

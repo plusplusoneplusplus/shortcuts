@@ -1,24 +1,17 @@
 /**
- * RepoGroupMemberList — the group's member repos with an inline-editable
- * description and a read-only toggle per row.
+ * RepoGroupMemberList — the group's member repos with an inline-editable description and a read-only toggle per row.
  *
- * A description says what the repo is for inside THIS group; the server appends
- * it to the member listing it injects into new chats, so it is the one place a
- * user can tell the model "this one is the API, that one is the UI".
+ * A description says what the repo is for inside THIS group; the server appends it to the member listing it injects
+ * into new chats, so it is the one place a user can tell the model "this one is the API, that one is the UI".
  *
- * Editing is deliberately plain: type in the row's single-line field, then Enter
- * or blur to save, Escape to cancel. The save is optimistic — the typed text
- * stays on screen while the PATCH is in flight and is rolled back to the last
+ * The save is optimistic — the typed text stays on screen while the PATCH is in flight and is rolled back to the last
  * known value, with the server's message shown under the row, if it fails.
  *
- * The read-only checkbox saves the same way, minus the editing step: ticking it
- * PATCHes immediately, the box flips before the request resolves, and a failure
- * flips it back with the server's message under the row. Provider tools enforce
- * the saved policy for every group-chat turn.
+ * The read-only checkbox saves the same way, minus the editing step: ticking it PATCHes immediately, the box flips
+ * before the request resolves, and a failure flips it back with the server's message under the row.
  *
- * The component never refetches: `members` is the loaded snapshot, and locally
- * saved descriptions and flags are held as overrides on top of it, so a save
- * does not cost a round-trip through the parent.
+ * The component never refetches: `members` is the loaded snapshot, and locally saved descriptions and flags are held
+ * as overrides on top of it, so a save does not cost a round-trip through the parent.
  */
 
 import { useCallback, useRef, useState } from 'react';
@@ -65,9 +58,8 @@ export function RepoGroupMemberList({ workspaceId, selectionId = workspaceId, ba
     [workspaceId, baseUrl, client, members]);
     const sharing = useRepoGroupAccess(workspaceId, baseUrl);
     const [conflicts, setConflicts] = useState<RepoAccess[]>([]);
-    // Text being typed, per member — absent means "not editing, show the saved
-    // value". `saved` holds descriptions this component has written since the
-    // snapshot in `members` was loaded.
+    // Text being typed, per member — absent means "not editing, show the saved value". `saved` holds descriptions
+    // this component has written since the snapshot in `members` was loaded.
     const [drafts, setDrafts] = useState<Record<string, string>>({});
     const [saved, setSaved] = useState<Record<string, string>>({});
     // Read-only flags written since the snapshot, same override role as `saved`.
@@ -75,8 +67,7 @@ export function RepoGroupMemberList({ workspaceId, selectionId = workspaceId, ba
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [savingReadOnly, setSavingReadOnly] = useState<Set<string>>(new Set());
     const [readOnlyErrors, setReadOnlyErrors] = useState<Record<string, string>>({});
-    // Escape reverts and blurs the field; the blur handler must not then treat
-    // the (already dropped) draft as a save.
+    // Escape reverts and blurs the field; the blur handler must not then treat the (already dropped) draft as a save.
     const skipBlur = useRef<Set<string>>(new Set());
 
     const committed = useCallback((member: Repo): string => {

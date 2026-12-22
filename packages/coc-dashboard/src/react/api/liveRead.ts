@@ -1,15 +1,14 @@
 /**
- * The one way a view keeps server data fresh: read now, read again on an
- * interval, and, where the server signals changes (`serverChanges`), read on
- * the signal and leave the interval as a slow safety net.
+ * The one way a view keeps server data fresh: read now, read again on an interval, and, where the server signals
+ * changes (`serverChanges`), read on the signal and leave the interval as a slow safety net.
  *
- * - One read at a time. A tick during a read is skipped, never aborted: a
- *   server slower than the interval would otherwise never show anything.
- * - Nothing is read while nobody can see the view (hidden page, or the Admin
- *   dialog over it). A read missed that way happens as soon as it is seen again.
+ * - One read at a time. A tick during a read is skipped, never aborted: a server slower than the interval would
+ *   otherwise never show anything.
+ * - Nothing is read while nobody can see the view (hidden page, or the Admin dialog over it). A read missed that way
+ *   happens as soon as it is seen again.
  *
- * Timers that only redraw a clock, and polls that must run while hidden (a
- * sign-in in another window), don't belong here.
+ * Timers that only redraw a clock, and polls that must run while hidden (a sign-in in another window), don't belong
+ * here.
  */
 
 import type { CocClient } from './coc-client';

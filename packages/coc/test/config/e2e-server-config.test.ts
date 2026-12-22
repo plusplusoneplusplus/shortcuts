@@ -40,9 +40,6 @@ describe('E2E server boot config', () => {
             expect(resolved.effortLevels.enabled).toBe(false);
             expect(buildRuntimeFeatureFlags(resolved).effortLevelsEnabled).toBe(false);
 
-            // The deprecated Plans/Tasks sub-tab many specs use stays enabled.
-            expect(runtime.showPlanDepTab).toBe(true);
-
             // The pin is a targeted override — other feature defaults (deep-merged
             // from DEFAULT_CONFIG) must survive, e.g. explorerEditorTabs.
             expect(resolved.features.explorerEditorTabs).toBe(true);

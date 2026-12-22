@@ -99,7 +99,6 @@ export function NotesDialogs({
         );
     }
 
-    // create-page, create-section, create-notebook
     const createType = action === 'create-page' ? 'page' : action === 'create-section' ? 'section' : 'notebook';
     const titleMap: Record<string, string> = {
         'create-page': 'Create Page',

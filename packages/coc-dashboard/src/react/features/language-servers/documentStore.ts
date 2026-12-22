@@ -1,38 +1,31 @@
 import { getEditingSessionId } from './editingSession';
 import { normalizeLanguageDocumentPath as normalizePath } from './documentPath';
 /**
- * Authoritative browser-side document buffers for language support (AC-02).
+ * Authoritative browser-side document buffers for language support.
  *
- * This layer sits directly on `languageServerClient.ts`. The transport below it
- * knows about sockets, attachments and request ids; this module knows about
- * text, versions and the `didOpen`/`didChange`/`didSave`/`didClose` ordering the
+ * This layer sits directly on `languageServerClient.ts`. The transport below it knows about sockets, attachments and
+ * request ids; this module knows about text, versions and the `didOpen`/`didChange`/`didSave`/`didClose` ordering the
  * LSP requires. Monaco sits above it and never talks to the transport directly.
  *
  * The rules that shape the design:
- *   - One buffer and one version sequence per document, concrete clone and
- *     editing scope. Unified-panel chats use independent scopes; standalone
- *     Explorer and working-copy diffs share the default scope. Split views
- *     retain the owning document and model.
- *   - Every matching server receives its own open/change/save/close stream and
- *     tracks its own handshake generation and synchronization mode.
- *   - Versions only ever increase, including across a reconnect. A server that
- *     sees a replayed `didOpen` gets a version higher than anything it saw on
- *     the previous connection, so a late reply from the old session can always
+ *   - One buffer and one version sequence per document, concrete clone and editing scope. Unified-panel chats use
+ *     independent scopes; standalone Explorer and working-copy diffs share the default scope. Split views retain the
+ *     owning document and model.
+ *   - Every matching server receives its own open/change/save/close stream and tracks its own handshake generation
+ *     and synchronization mode.
+ *   - Versions only ever increase, including across a reconnect. A server that sees a replayed `didOpen` gets a
+ *     version higher than anything it saw on the previous connection, so a late reply from the old session can always
  *     be told apart by version.
- *   - Replay is complete text, never a queued incremental edit. `onAttached`
- *     fires whenever the attachment is new (first attach, socket drop, config
- *     change, host-side detach), and each time we send the whole current
- *     buffer. A crash restart keeps the attachment, so the second replay cue is
- *     the session state's `generation`: the host counts its handshakes, and a
- *     number we have not opened on means the server behind this document is a
- *     fresh process that knows nothing about it.
- *   - A dirty buffer is never overwritten by disk. `setDiskText` is how a
- *     file-watcher or a refresh hands us new bytes; it is refused while the
- *     user has unsaved edits, and the caller decides what to do about it.
+ *   - Replay is complete text, never a queued incremental edit. `onAttached` fires whenever the attachment is new
+ *     (first attach, socket drop, config change, host-side detach), and each time we send the whole current buffer. A
+ *     crash restart keeps the attachment, so the second replay cue is the session state's `generation`: the host
+ *     counts its handshakes, and a number we have not opened on means the server behind this document is a fresh
+ *     process that knows nothing about it.
+ *   - A dirty buffer is never overwritten by disk. `setDiskText` is how a file-watcher or a refresh hands us new
+ *     bytes; it is refused while the user has unsaved edits, and the caller decides what to do about it.
  *
- * Isolation between browser windows is not enforced here — it comes from the
- * editing-session id in the transport's socket URL, which keys the host's
- * sessions. See `editingSession.ts`.
+ * Isolation between browser windows is not enforced here — it comes from the editing-session id in the transport's
+ * socket URL, which keys the host's sessions.
  */
 
 import {
@@ -46,9 +39,7 @@ import {
 } from './languageServerClient';
 import type { ExternalSourceContent } from './externalSource';
 
-// ============================================================================
-// LSP shapes this layer needs
-// ============================================================================
+// ── LSP shapes this layer needs ──
 
 export interface LspPosition {
     /** Zero-based, unlike Monaco. */
@@ -93,9 +84,8 @@ export interface DocumentSyncOptions {
 const DEFAULT_SYNC: DocumentSyncOptions = { change: 1, includeTextOnSave: false, openClose: true };
 
 /**
- * Reads the negotiated synchronization mode out of the server's advertised
- * capabilities. Both the shorthand number form and the options-object form are
- * in the wild, so both are handled; anything unrecognizable falls back to full
+ * Reads the negotiated synchronization mode out of the server's advertised capabilities. Both the shorthand number
+ * form and the options-object form are in the wild, so both are handled; anything unrecognizable falls back to full
  * sync, which every server that syncs at all accepts.
  */
 export function readSyncOptions(state: LanguageServerSessionStateView | null | undefined): DocumentSyncOptions {
@@ -127,9 +117,7 @@ function normalizeSyncKind(value: unknown): DocumentSyncKind {
     return value === 0 || value === 1 || value === 2 ? value : 1;
 }
 
-// ============================================================================
-// Public surface
-// ============================================================================
+// ── Public surface ──
 
 export type LanguageDocumentStatus =
     /** No host session yet, or the previous one went away. */
@@ -209,9 +197,8 @@ export interface LanguageDocumentView {
     onSynchronized(listener: (info: LanguageServerAttachedInfo) => void): () => void;
 
     /**
-     * The user's retry, handed straight to the transport. The buffer is not
-     * touched: whatever comes back gets the current text replayed into it, so
-     * unsaved work survives a restart the same way it survives a crash.
+     * The user's retry, handed straight to the transport. The buffer is not touched: whatever comes back gets the
+     * current text replayed into it, so unsaved work survives a restart the same way it survives a crash.
      */
     restart(): void;
 
@@ -272,10 +259,7 @@ interface DocumentRecord {
     synchronizedListeners: Set<(info: LanguageServerAttachedInfo) => void>;
 }
 
-/**
- * Every open document for one workspace in one browser tab. The store owns the
- * buffers; the transport client underneath owns the socket.
- */
+/** Every open document for one workspace in one browser tab. */
 export class LanguageDocumentStore {
     readonly workspaceId: string;
     readonly routingRef: string | null;
@@ -298,10 +282,9 @@ export class LanguageDocumentStore {
     }
 
     /**
-     * Opens `path`, or attaches another view to the document already open at
-     * that path. The first caller's `text` wins: a second view joins the
-     * authoritative buffer rather than resetting it to whatever it read from
-     * disk, which is what keeps an unsaved edit visible in both views.
+     * Opens `path`, or attaches another view to the document already open at that path. The first caller's `text`
+     * wins: a second view joins the authoritative buffer rather than resetting it to whatever it read from disk,
+     * which is what keeps an unsaved edit visible in both views.
      */
     open(options: OpenDocumentOptions): LanguageDocumentView {
         if (this.disposed) {
@@ -332,9 +315,7 @@ export class LanguageDocumentStore {
         this.documents.clear();
     }
 
-    // ========================================================================
-    // Record lifecycle
-    // ========================================================================
+    // ── Record lifecycle ──
 
     private createRecord(path: string, options: OpenDocumentOptions): DocumentRecord {
         const attachment = this.client.attach(path);
@@ -397,9 +378,8 @@ export class LanguageDocumentStore {
                     record.state = state;
                 }
                 if (this.shouldReplay(record, server, state)) {
-                    // A restart, a crash recovery or a lazily started server:
-                    // the attachment is the same but the process behind it has
-                    // never seen this document.
+                    // A restart, a crash recovery or a lazily started server: the attachment is the same but the
+                    // process behind it has never seen this document.
                     this.replay(record, server, state);
                     return;
                 }
@@ -433,9 +413,8 @@ export class LanguageDocumentStore {
     }
 
     /**
-     * Sends the whole current buffer, so a server that knows nothing about this
-     * document ends up holding exactly what the user is looking at. Always full
-     * text at a higher version than anything the previous process saw, which is
+     * Sends the whole current buffer, so a server that knows nothing about this document ends up holding exactly what
+     * the user is looking at. Always full text at a higher version than anything the previous process saw, which is
      * what lets a late reply from that process be told apart.
      */
     private replay(
@@ -467,12 +446,7 @@ export class LanguageDocumentStore {
         }
     }
 
-    /**
-     * True when the status update names a host handshake this document has not
-     * opened on. That covers the lazily started server, whose first handshake
-     * happens after the attachment exists, and the crash restart, which leaves
-     * the attachment in place while replacing the process behind it.
-     */
+    /** True when the status update names a host handshake this document has not opened on. */
     private shouldReplay(
         record: DocumentRecord,
         server: DocumentServerRecord,
@@ -542,19 +516,16 @@ export class LanguageDocumentStore {
         }
     }
 
-    // ========================================================================
-    // Buffer mutations
-    // ========================================================================
+    // ── Buffer mutations ──
 
     private update(record: DocumentRecord, text: string, changes?: DocumentContentChange[]): void {
         if (record.closed) {
             return;
         }
-        // Same text with a change list is still an edit the server has not seen:
-        // Monaco can apply several edits (an EditContext insert arrives as its
-        // first character, then the rest) before it emits the first change
-        // event, so every event reports the final text. Dropping the later
-        // events would leave the server with only the first character.
+        // Same text with a change list is still an edit the server has not seen: Monaco can apply several edits (an
+        // EditContext insert arrives as its first character, then the rest) before it emits the first change event,
+        // so every event reports the final text. Dropping the later events would leave the server with only the first
+        // character.
         const incremental = changes !== undefined && changes.length > 0;
         if (text === record.text && !incremental) {
             return;
@@ -621,9 +592,7 @@ export class LanguageDocumentStore {
         return true;
     }
 
-    // ========================================================================
-    // Views
-    // ========================================================================
+    // ── Views ──
 
     private createView(record: DocumentRecord): LanguageDocumentView {
         let live = true;
@@ -720,14 +689,11 @@ export class LanguageDocumentStore {
     }
 }
 
-// ============================================================================
-// Helpers
-// ============================================================================
+// ── Helpers ──
 
 /**
- * The host's handshake counter, but only once the session actually reports
- * ready or indexing — a `starting` state carries the previous process's number, and
- * replaying into a server that is not up would drop the buffer again.
+ * The host's handshake counter, but only once the session actually reports ready or indexing — a `starting` state
+ * carries the previous process's number, and replaying into a server that is not up would drop the buffer again.
  */
 function readyGeneration(state: LanguageServerSessionStateView | null | undefined): number | null {
     if (
@@ -787,11 +753,9 @@ export function browserDocumentUri(workspaceId: string, relativePath: string): s
 }
 
 /**
- * The inverse of `browserDocumentUri`, for a URI that came back from a language
- * server (a definition or reference target). Returns `null` for anything that is
- * not a live repo document in this scheme — a `file:` dependency, another
- * scheme, an empty workspace or path, or percent-encoding that will not decode.
- * That refusal is what keeps navigation inside the workspace.
+ * The inverse of `browserDocumentUri`, for a URI that came back from a language server (a definition or reference
+ * target). Returns `null` for anything that is not a live repo document in this scheme — a `file:` dependency,
+ * another scheme, an empty workspace or path, or percent-encoding that will not decode.
  */
 export function parseBrowserDocumentUri(uri: string): { workspaceId: string; path: string } | null {
     const match = /^coc-file:\/\/([^/?#]+)\/([^?#]*)/.exec(uri);
@@ -810,9 +774,7 @@ export function parseBrowserDocumentUri(uri: string): { workspaceId: string; pat
     }
 }
 
-// ============================================================================
-// Per-clone cache
-// ============================================================================
+// ── Per-clone cache ──
 
 const stores = new Map<string, LanguageDocumentStore>();
 

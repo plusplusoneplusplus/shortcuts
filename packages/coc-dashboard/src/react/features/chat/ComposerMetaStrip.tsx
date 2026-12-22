@@ -1,21 +1,4 @@
-/**
- * ComposerMetaStrip — middle cluster of the chat composer toolbar.
- *
- * Hosts live, per-message context that the user wants visible while drafting:
- *   - cwd chip       (working directory the AI will operate in)
- *   - ctx fuel gauge (how full the context window is)
- *
- * Visual style matches the OpenDesign chat-header reference: subtle muted
- * chips that ghost on hover, with the fuel gauge driving green→amber→red
- * thresholds at 60% / 80%.
- *
- * When breakdown props (sessionSystemTokens / sessionToolTokens /
- * sessionConversationTokens) are provided, the ctx bar renders coloured
- * segments (purple=system, blue=tools, green=conversation, gray=other) and
- * a breakdown popover appears on hover/tap. Chats pass
- * `autoCompact`, which adds a threshold marker, a status badge and the
- * auto-compact section to the shared popover.
- */
+/** ComposerMetaStrip — middle cluster of the chat composer toolbar. */
 
 import { cn } from '../../ui/cn';
 import {
@@ -33,10 +16,9 @@ export interface ComposerMetaStripProps {
     /** Active model name (used in the ctx tooltip). */
     sessionModel?: string;
     /**
-     * Active AI provider. When a non-default provider is active (`'codex'` or
-     * `'claude'`), a small read-only badge is shown so the user always knows
-     * which provider is handling their chat. When `undefined` or `'copilot'`
-     * no badge is shown (copilot is the default and the badge adds no value).
+     * Active AI provider. When a non-default provider is active (`'codex'` or `'claude'`), a small read-only badge is
+     * shown so the user always knows which provider is handling their chat. When `undefined` or `'copilot'` no badge
+     * is shown (copilot is the default and the badge adds no value).
      */
     activeProvider?: 'copilot' | 'codex' | 'claude' | 'freehand';
     className?: string;
@@ -47,9 +29,8 @@ export interface ComposerMetaStripProps {
     /** Conversation-history token count when the provider reports a breakdown. */
     sessionConversationTokens?: number;
     /**
-     * When true, the composer pane is container-narrow: the cwd chip renders
-     * only the last path segment (basename), and context usage collapses to its
-     * percentage. Tooltips and popovers retain the full details.
+     * When true, the composer pane is container-narrow: the cwd chip renders only the last path segment (basename),
+     * and context usage collapses to its percentage.
      */
     compact?: boolean;
     /** Chat auto-compact state and popover section. */
@@ -63,9 +44,8 @@ function shortenPath(path: string, maxLen = 32): string {
 }
 
 /**
- * Last path segment of `path` (basename), tolerant of POSIX (`/`) and Windows
- * (`\`) separators and trailing slashes. Falls back to the trimmed path when no
- * segment can be extracted (e.g. a bare `/`).
+ * Last path segment of `path` (basename), tolerant of POSIX (`/`) and Windows (`\`) separators and trailing slashes.
+ * Falls back to the trimmed path when no segment can be extracted (e.g. a bare `/`).
  */
 function basename(path: string): string {
     const segments = path.split(/[/\\]+/).filter(Boolean);

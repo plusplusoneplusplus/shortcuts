@@ -1,8 +1,6 @@
 export const VIEWPORT_MARGIN = 8;
 
-/**
- * Clamp a popup rect so it stays fully inside the viewport.
- */
+/** Clamp a popup rect so it stays fully inside the viewport. */
 export function clampToViewport(
     position: { top: number; left: number },
     popupWidth: number,

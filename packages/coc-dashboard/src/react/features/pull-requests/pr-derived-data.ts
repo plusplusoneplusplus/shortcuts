@@ -66,10 +66,7 @@ export function checkStatusClass(status: CheckStatus): string {
     }
 }
 
-/**
- * Extract initials from a display name. Returns up to 2 characters.
- * Falls back to '?' when the name is empty.
- */
+/** Extract initials from a display name. Falls back to '?' when the name is empty. */
 function nameInitials(displayName: string | undefined): string {
     const name = (displayName ?? '').trim();
     if (!name) return '?';
@@ -84,13 +81,12 @@ function nameInitials(displayName: string | undefined): string {
  * Build a conversation timeline from real PR data.
  *
  * - If threads exist: one summary entry for thread buckets.
- * - One reviewer entry per unique commenter (up to `maxReviewerEvents`),
- *   using the first comment body as the detail snippet.
- * - One author push entry per unique author group (up to `maxAuthorEvents`),
- *   summarising the subjects of their commits.
+ * - One reviewer entry per unique commenter (up to `maxReviewerEvents`), using the first comment body as the detail
+ *   snippet.
+ * - One author push entry per unique author group (up to `maxAuthorEvents`), summarising the subjects of their
+ *   commits.
  *
- * Returns an empty array when both inputs are empty so the panel renders
- * cleanly without placeholder content.
+ * Returns an empty array when both inputs are empty so the panel renders cleanly without placeholder content.
  */
 export function buildTimelineFromRealData(
     threads: CommentThread[],
@@ -209,9 +205,8 @@ function interpretCheckStatus(status: CheckStatus, description?: string): string
 }
 
 /**
- * Convert provider-agnostic `PullRequestCheck[]` (from the /checks REST
- * endpoint) into display rows for `PrChecksTable`. The interpretation
- * column falls back to the provider description, then a generic per-status
+ * Convert provider-agnostic `PullRequestCheck[]` (from the /checks REST endpoint) into display rows for
+ * `PrChecksTable`. The interpretation column falls back to the provider description, then a generic per-status
  * sentence - no AI involved.
  */
 export function buildCheckRowsFromChecks(checks: PullRequestCheck[]): PrCheckRow[] {
@@ -236,8 +231,7 @@ function isUnresolvedThread(thread: CommentThread): boolean {
 }
 
 /**
- * Derive a deterministic merge-readiness checklist from real PR signals:
- * checks, comment threads, and reviewer votes. No AI or fixture data involved.
+ * Derive a deterministic merge-readiness checklist from real PR signals: checks, comment threads, and reviewer votes.
  */
 export function buildMergeReadinessFromData(params: {
     checks: PullRequestCheck[];

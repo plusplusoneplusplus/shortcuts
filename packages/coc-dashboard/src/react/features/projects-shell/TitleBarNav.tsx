@@ -1,11 +1,9 @@
 /**
- * TitleBarNav — the Projects shell's title bar controls, like the Claude
- * desktop app: a button that collapses or expands the left sidebar, then Back
- * and Forward through the in-app history (the `#...` routes).
+ * TitleBarNav — the Projects shell's title bar controls, like the Claude desktop app: a button that collapses or
+ * expands the left sidebar, then Back and Forward through the in-app history (the `#...` routes).
  *
- * Back and Forward use the browser history, so they work in a plain browser
- * too. Where the Navigation API exists (Electron/Chromium) they are disabled
- * when there is nowhere to go; elsewhere they stay enabled.
+ * Back and Forward use the browser history, so they work in a plain browser too. Where the Navigation API exists
+ * (Electron/Chromium) they are disabled when there is nowhere to go; elsewhere they stay enabled.
  */
 
 import { useEffect, useState } from 'react';

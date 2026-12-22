@@ -1,8 +1,6 @@
 /**
- * Project settings > General: which GitHub / Azure DevOps account this
- * project's repos use on each host. "Automatic" falls back to owner rules and
- * the host default (Settings > Providers > Accounts). Read from and saved on
- * the server that owns the project, which uses its own sign-ins.
+ * Project settings > General: which GitHub / Azure DevOps account this project's repos use on each host. "Automatic"
+ * falls back to owner rules and the host default (Settings > Providers > Accounts).
  */
 
 import { useEffect, useMemo, useState } from 'react';

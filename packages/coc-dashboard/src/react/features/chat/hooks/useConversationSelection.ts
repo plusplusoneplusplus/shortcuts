@@ -1,7 +1,4 @@
-/**
- * useConversationSelection — manages selected turn indices for partial
- * conversation copy. Supports Ctrl+Click toggle and Shift+Click range select.
- */
+/** useConversationSelection — manages selected turn indices for partial conversation copy. */
 import { useState, useRef, useCallback } from 'react';
 
 export interface ConversationSelectionState {

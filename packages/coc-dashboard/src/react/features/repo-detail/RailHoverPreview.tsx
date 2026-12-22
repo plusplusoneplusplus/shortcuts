@@ -1,9 +1,4 @@
-/**
- * RailHoverPreview — shared count controls + hover/focus preview popover for the
- * collapsed workspace rail. `RailJobStatuses` (running/queued) and
- * `RailPinnedJobs` supply their own rows; this owns the 200ms open, 250ms leave,
- * pointer bridge, keyboard entry, Escape/outside dismissal and focus return.
- */
+/** RailHoverPreview — shared count controls + hover/focus preview popover for the collapsed workspace rail. */
 import { createContext, useCallback, useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { cn, usePortalContainer } from '../../ui';

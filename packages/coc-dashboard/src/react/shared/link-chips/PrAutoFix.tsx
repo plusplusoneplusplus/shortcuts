@@ -1,11 +1,7 @@
 /**
  * Auto-fix (CI & conflicts) state and toggle for a sandbox thread's PR chip.
  *
- * The PR's `ci-failure` monitor lives on the server that runs the thread (its
- * sandbox host), owned by the thread's chat. The chip lists that server's PR
- * watches for the chat, shows "Auto-fix on" / "Fixing…" / "Auto-fix gave up:
- * …" / "Auto-fix off", and turns it on (CI & conflicts) or off. Project
- * threads get it on by default when they open the PR; turning it off sticks.
+ * Project threads get it on by default when they open the PR; turning it off sticks.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Trigger } from '@plusplusoneplusplus/coc-shared/coc';

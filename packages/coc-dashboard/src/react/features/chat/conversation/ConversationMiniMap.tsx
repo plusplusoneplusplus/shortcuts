@@ -1,13 +1,9 @@
 /**
- * ConversationMiniMap — a hairline "where am I" rail at the conversation's
- * right edge.
+ * ConversationMiniMap — a hairline "where am I" rail at the conversation's right edge.
  *
- * Purely informational (no click, drag or tooltips): a 2px track, one small
- * tick per user message placed at that message's real position in the
- * scroll content, and a thumb showing the visible part of the chat. It
- * overlays the scroll container's right padding instead of reserving a
- * column, so it costs the messages no width. It widens a little on hover.
- * Hidden for chats with fewer than MIN_TURNS_TO_SHOW turns.
+ * Purely informational (no click, drag or tooltips): a 2px track, one small tick per user message placed at that
+ * message's real position in the scroll content, and a thumb showing the visible part of the chat. It overlays the
+ * scroll container's right padding instead of reserving a column, so it costs the messages no width.
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -98,9 +94,8 @@ export function ConversationMiniMap({
             trackHeight,
             userTurnOffsets,
         });
-        // offsetParent-relative box: the rail and the scroll container are
-        // siblings, so they share an offsetParent. clientWidth excludes a
-        // native scrollbar, so the rail sits just inside it.
+        // offsetParent-relative box: the rail and the scroll container are siblings, so they share an offsetParent.
+        // clientWidth excludes a native scrollbar, so the rail sits just inside it.
         const parentWidth = (sc.offsetParent as HTMLElement | null)?.clientWidth ?? 0;
         const right = Math.max(parentWidth - (sc.offsetLeft + sc.clientLeft + sc.clientWidth), 0);
         setGeometry({ top: sc.offsetTop + TRACK_INSET_PX, right, height: trackHeight, thumbTop, thumbHeight, ticks });

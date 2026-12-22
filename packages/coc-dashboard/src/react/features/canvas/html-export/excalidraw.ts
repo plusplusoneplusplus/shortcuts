@@ -1,28 +1,17 @@
 /**
  * Layer D — excalidraw rasterization for the canvas → self-contained HTML export.
  *
- * `excalidrawToInlineSvg(sceneJson, exportToSvg)` turns an excalidraw canvas's
- * serialized scene into an inline `<svg>` string, so the exported file shows the
- * diagram **without shipping the excalidraw runtime**. Any images embedded in the
- * scene (`files`) are inlined as `data:` URIs by excalidraw's own `exportToSvg`
- * (it renders `<image>` with the file's `dataURL`), keeping the output
- * self-contained.
+ * `excalidrawToInlineSvg(sceneJson, exportToSvg)` turns an excalidraw canvas's serialized scene into an inline
+ * `<svg>` string, so the exported file shows the diagram **without shipping the excalidraw runtime**.
  *
- * `exportToSvg` (from `@excalidraw/excalidraw`) is browser-only, DOM-bound, and —
- * critically — **cannot even load under Node ≥ 24** (see
- * `test/server/canvas/excalidraw-scene.test.ts`). It is therefore injected, and
- * this layer stays free of any `@excalidraw/excalidraw` import: it parses the
- * scene with a tiny local JSON reader (mirroring the diagrams' `parseSceneContent`
- * / `unwrapDiagramResponse`) and passes the raw elements straight through. Scenes
- * are persisted **already server-normalized** (see the diagrams `diagram-scene`
- * module), so no client-side `convertToExcalidrawElements` / `restoreElements`
- * pass is required here; a caller that wants the on-screen viewer's extra
- * normalisation can wrap the injected `exportToSvg`. This keeps Layer D Node-safe
- * and unit-testable with a plain mock.
+ * `exportToSvg` (from `@excalidraw/excalidraw`) is browser-only, DOM-bound, and — critically — **cannot even load
+ * under Node ≥ 24** (see `test/server/canvas/excalidraw-scene.test.ts`). Scenes are persisted **already
+ * server-normalized** (see the diagrams `diagram-scene` module), so no client-side `convertToExcalidrawElements` /
+ * `restoreElements` pass is required here; a caller that wants the on-screen viewer's extra normalisation can wrap
+ * the injected `exportToSvg`. This keeps Layer D Node-safe and unit-testable with a plain mock.
  *
- * Failure is non-fatal: an empty/malformed scene, or an `exportToSvg` that throws
- * or yields no SVG, degrades to a self-contained placeholder and records a warning
- * — the export always completes.
+ * Failure is non-fatal: an empty/malformed scene, or an `exportToSvg` that throws or yields no SVG, degrades to a
+ * self-contained placeholder and records a warning — the export always completes.
  */
 
 import { errorMessage } from '../../../utils/errorMessage';
@@ -30,11 +19,7 @@ import { errorMessage } from '../../../utils/errorMessage';
 /** A serialized SVG element, or anything with `outerHTML` (a real SVGSVGElement satisfies this). */
 type SvgElementLike = { outerHTML?: string | null } | string | null | undefined;
 
-/**
- * Injected excalidraw SVG exporter. Mirrors `@excalidraw/excalidraw`'s
- * `exportToSvg({ elements, appState, files }) → Promise<SVGSVGElement>`; a
- * synchronous return is also accepted so mocks stay trivial.
- */
+/** Injected excalidraw SVG exporter. */
 export type ExcalidrawExportToSvgFn = (input: {
     elements: readonly any[];
     appState?: Record<string, any>;
@@ -45,9 +30,8 @@ export type ExcalidrawExportToSvgFn = (input: {
 /** Result of rasterizing an excalidraw scene to an inline SVG string. */
 export interface ExcalidrawToInlineSvgResult {
     /**
-     * The scene rendered to an inline `<svg>…</svg>` string on success, or a
-     * self-contained placeholder markup string on failure. Either way it is safe
-     * to drop straight into the exported document body (Layer A/E wraps it).
+     * The scene rendered to an inline `<svg>…</svg>` string on success, or a self-contained placeholder markup string
+     * on failure. Either way it is safe to drop straight into the exported document body (Layer A/E wraps it).
      */
     svg: string;
     /** Non-fatal issues (empty/invalid scene, render failure). */
@@ -70,11 +54,9 @@ const EXCALIDRAW_PLACEHOLDER =
     '<span class="canvas-export__placeholder">Diagram unavailable — nothing to render.</span>';
 
 /**
- * Parse a canvas-store `content` string (an Excalidraw scene serialized as JSON)
- * into a minimal renderable shape. Intentionally re-implements the diagrams'
- * `parseSceneContent` + `unwrapDiagramResponse` (accepts either a raw scene or an
- * API `{ content: … }` wrapper) so this layer avoids importing the excalidraw-bound
- * `diagram-scene` module. Malformed/empty content degrades to an empty scene.
+ * Parse a canvas-store `content` string (an Excalidraw scene serialized as JSON) into a minimal renderable shape.
+ * Intentionally re-implements the diagrams' `parseSceneContent` + `unwrapDiagramResponse` (accepts either a raw scene
+ * or an API `{ content: … }` wrapper) so this layer avoids importing the excalidraw-bound `diagram-scene` module.
  */
 function parseScene(sceneJson: string | null | undefined): ParsedScene {
     if (!sceneJson || !sceneJson.trim()) return { elements: [], appState: {} };
@@ -119,11 +101,10 @@ function serializeSvg(el: SvgElementLike): string {
 }
 
 /**
- * Rasterize an excalidraw scene JSON string to an inline `<svg>` string using the
- * injected `exportToSvg`. Embedded scene `files` are passed through so the exporter
- * inlines them as `data:` URIs. An empty scene short-circuits before calling the
- * exporter. Never throws: any parse/render failure returns a self-contained
- * placeholder plus a warning so the overall export always completes.
+ * Rasterize an excalidraw scene JSON string to an inline `<svg>` string using the injected `exportToSvg`. Embedded
+ * scene `files` are passed through so the exporter inlines them as `data:` URIs. An empty scene short-circuits before
+ * calling the exporter. Never throws: any parse/render failure returns a self-contained placeholder plus a warning so
+ * the overall export always completes.
  */
 export async function excalidrawToInlineSvg(
     sceneJson: string,

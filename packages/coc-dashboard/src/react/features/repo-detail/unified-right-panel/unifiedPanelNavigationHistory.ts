@@ -151,9 +151,8 @@ export function stepNavigationHistory(
 }
 
 /**
- * The file a replay just stepped onto is gone: drop every entry for it and put
- * the index where stepping again in `direction` moves on to the next entry.
- * Neighbours left adjacent at the same position collapse.
+ * The file a replay just stepped onto is gone: drop every entry for it and put the index where stepping again in
+ * `direction` moves on to the next entry.
  */
 export function dropReplayedNavigationEntry(
     history: UnifiedPanelNavigationHistory,
@@ -206,9 +205,7 @@ export function finishNavigationReplay(
     return history.replaying ? { ...history, replaying: false } : history;
 }
 
-// ---------------------------------------------------------------------------
-// Persistence
-// ---------------------------------------------------------------------------
+// ── Persistence ──
 
 /** Bump when the persisted entry shape changes; other versions load empty. */
 export const UNIFIED_PANEL_NAVIGATION_VERSION = 1;
@@ -264,9 +261,8 @@ function parseLocation(raw: unknown, scopeWorkspaceId: string): UnifiedPanelNavi
 }
 
 /**
- * Read one panel scope's persisted history. Anything unreadable — another
- * version, an entry without reopen data, another scope's entry — is dropped;
- * the index follows the entries that survive. Never loads mid-replay.
+ * Read one panel scope's persisted history. Anything unreadable — another version, an entry without reopen data,
+ * another scope's entry — is dropped; the index follows the entries that survive. Never loads mid-replay.
  */
 export function parseUnifiedPanelNavigationHistory(
     raw: string | null,

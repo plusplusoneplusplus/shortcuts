@@ -1,9 +1,7 @@
 /**
- * The workspace (repo) registry over ProjectService: `repoClient(client)`
- * reaches the server (and fetch) behind a `CocClient`, and
- * `workspaceInfoFromRepo` turns a listed `Repo` into the dashboard's
- * workspace row (`WorkspaceInfo`), which the repo grid, clone routing and
- * remote aggregation still extend with their own fields.
+ * The workspace (repo) registry over ProjectService: `repoClient(client)` reaches the server (and fetch) behind a
+ * `CocClient`, and `workspaceInfoFromRepo` turns a listed `Repo` into the dashboard's workspace row
+ * (`WorkspaceInfo`), which the repo grid, clone routing and remote aggregation still extend with their own fields.
  */
 
 import { timestampDate } from '@bufbuild/protobuf/wkt';
@@ -45,9 +43,8 @@ export async function listWorkspaceRows(client: Pick<CocClient, 'options'>, sign
 }
 
 /**
- * Every workspace row plus each repo's Plans count (ListRepos `tasks`), in
- * one call: the repo grid used to fetch every repo's whole task tree just to
- * count it.
+ * Every workspace row plus each repo's Plans count (ListRepos `tasks`), in one call: the repo grid used to fetch
+ * every repo's whole task tree just to count it.
  */
 export async function listWorkspaceRowsWithPlanCounts(client: Pick<CocClient, 'options'>, signal?: AbortSignal): Promise<{ workspaces: WorkspaceInfo[]; planCounts: Record<string, number> }> {
     const { repos } = await repoClient(client).listRepos({ all: true, tasks: true }, signal ? { signal } : undefined);

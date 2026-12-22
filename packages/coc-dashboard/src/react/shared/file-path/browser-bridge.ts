@@ -330,9 +330,8 @@ export interface BrowserControlActivityEvent {
 export const OPEN_BROWSER_URL_EVENT = 'coc-open-browser-url';
 
 /**
- * Explicit owner of a requested browser tab, for links shown in a resource
- * (a canvas) rather than the selected chat. Only the panel whose scope is
- * `scopeWorkspaceId` takes the request.
+ * Explicit owner of a requested browser tab, for links shown in a resource (a canvas) rather than the selected chat.
+ * Only the panel whose scope is `scopeWorkspaceId` takes the request.
  */
 export interface OpenBrowserUrlOwner {
     scopeWorkspaceId: string;
@@ -362,9 +361,8 @@ export function requestPanelBrowserTab(url: string, owner?: OpenBrowserUrlOwner)
 }
 
 /**
- * The http(s) anchor a plain primary click should open in a panel browser
- * tab, or null when the link keeps its normal handling: modified clicks,
- * downloads, other schemes, and URLs a configured link handler owns.
+ * The http(s) anchor a plain primary click should open in a panel browser tab, or null when the link keeps its normal
+ * handling: modified clicks, downloads, other schemes, and URLs a configured link handler owns.
  */
 export function panelBrowserLinkFromClick(event: MouseEvent): HTMLAnchorElement | null {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return null;
@@ -382,9 +380,8 @@ export function desktopBrowserBridge(): DesktopBrowserBridge | undefined {
 }
 
 /**
- * Open an http(s) URL in the system browser: through the desktop bridge when
- * there is one, else a new `noopener` window. Resolves false when the handoff
- * failed (or a pop-up blocker stopped it).
+ * Open an http(s) URL in the system browser: through the desktop bridge when there is one, else a new `noopener`
+ * window.
  */
 export async function openUrlInSystemBrowser(url: string): Promise<boolean> {
     const bridge = desktopBrowserBridge();

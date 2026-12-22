@@ -1,28 +1,15 @@
 /**
  * WorkingTreeFileDiff — one file's diff inside the working-changes review.
  *
- * Fetches staged or unstaged diff for a single file via
- * GET /api/workspaces/:id/git/changes/files/<path>/diff?stage=<stage>
- * and renders it in UnifiedDiffViewer. Untracked text renders against an empty
- * base; binary or oversized untracked files show a file preview.
+ * Binary, oversized or unloadable content, or an editor that fails to start, falls back to the classic viewer with a
+ * visible reason (see diffEngineResolution).
  *
- * Both full-text sides come from
- * GET .../changes/files/<path>/content?stage=<stage> and render in
- * MonacoFileDiffViewer, with comment threads portalled into editor view zones.
- * Binary, oversized or unloadable content, or an editor
- * that fails to start, falls back to the classic viewer with a visible reason
- * (see diffEngineResolution).
- *
- * In the editor engine the modified (disk) side of an unstaged diff is
- * editable; Ctrl/Cmd+S writes it to disk through the explorer blob API,
- * keyed by this diff's own workspace. A staged diff is editable only while the
- * disk file equals the index (checked by also loading the unstaged sides);
- * saving it writes the disk file and never touches the index. The header
- * Save button and dirty marker, plus `onDirtyChange` / `onRegisterSave`, follow
- * the Explorer editor contract so the owner can prompt before leaving.
- * A `refreshKey` bump re-reads the file: clean views reload silently, while
- * unsaved edits are kept and a "File changed on disk" banner offers Reload /
- * Keep mine.
+ * In the editor engine the modified (disk) side of an unstaged diff is editable; Ctrl/Cmd+S writes it to disk through
+ * the explorer blob API, keyed by this diff's own workspace. A staged diff is editable only while the disk file
+ * equals the index (checked by also loading the unstaged sides); saving it writes the disk file and never touches the
+ * index. The header Save button and dirty marker, plus `onDirtyChange` / `onRegisterSave`, follow the Explorer editor
+ * contract so the owner can prompt before leaving. A `refreshKey` bump re-reads the file: clean views reload
+ * silently, while unsaved edits are kept and a "File changed on disk" banner offers Reload / Keep mine.
  */
 
 import { useState, useEffect, useCallback, useContext, useRef, useMemo, type RefObject } from 'react';
@@ -84,11 +71,7 @@ export interface WorkingTreeFileDiffProps {
     onNavigateToFile?: (filePath: string, hunkTarget: 'first' | 'last') => void;
     /** Repo-relative paths of the whole comparison (all stages, ignoring navigator filters) for Go to Definition. */
     definitionFiles?: string[];
-    /**
-     * Moves the review to another file's definition. Resolves false when no
-     * entry's snapshot locates it, so this diff opens labeled current source.
-     * `origin` is where the jump started, for the host's Back history.
-     */
+    /** Moves the review to another file's definition. */
     onNavigateDefinitionFile?: (request: DiffEditorPosition & { path: string }, signal: AbortSignal, origin: DiffEditorPosition | null) => Promise<boolean>;
     /** A definition to reveal in this diff; a new object reveals once. */
     definitionTarget?: DiffEditorPosition | null;
@@ -99,9 +82,8 @@ export interface WorkingTreeFileDiffProps {
     /** A new object jumps once; ordinary navigation clears it in the review host. */
     contentSearchTarget?: ReviewContentSearchTarget | null;
     /**
-     * Called once when the untracked file turns out to no longer exist on disk
-     * (the working-tree list was stale). Lets the owner refresh the change list
-     * so the ghost entry disappears.
+     * Called once when the untracked file turns out to no longer exist on disk (the working-tree list was stale).
+     * Lets the owner refresh the change list so the ghost entry disappears.
      */
     onFileMissing?: () => void;
     /** Monaco diff editor factory; tests pass an owned adapter. */
@@ -111,19 +93,15 @@ export interface WorkingTreeFileDiffProps {
     /** Registers the save function while the view is editable; null otherwise. */
     onRegisterSave?: (save: (() => Promise<boolean>) | null) => void;
     /**
-     * Bumped by the owner's git refresh. Re-reads the diff and both sides;
-     * unsaved edits are never replaced (a "File changed on disk" banner offers
-     * Reload / Keep mine instead).
+     * Bumped by the owner's git refresh. Re-reads the diff and both sides; unsaved edits are never replaced (a "File
+     * changed on disk" banner offers Reload / Keep mine instead).
      */
     refreshKey?: number;
     /** Called after a diff edit is saved so the owner refreshes the change list and diff. */
     onSaved?: () => void;
 }
 
-/**
- * Whether the disk file equals the index for a staged diff, so its index side
- * can be edited as the disk file. `disk` is the unstaged (index → disk) content.
- */
+/** Whether the disk file equals the index for a staged diff, so its index side can be edited as the disk file. */
 export function stagedDiskMatchesIndex(
     staged: GitWorkingTreeFileContentResponse,
     disk: GitWorkingTreeFileContentResponse | null,
@@ -195,7 +173,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
         onFileMissing?.();
     }, [onFileMissing]);
 
-    // Route this file's diff fetch to the selected clone's server (AC-07).
+    // Route this file's diff fetch to the selected clone's server.
     const cloneClient = useCocClient(workspaceId);
 
     // Monaco engine: load both full-text sides for this file and stage.
@@ -269,9 +247,8 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
     const [editedText, setEditedText] = useState<string | null>(null);
     const [savedText, setSavedText] = useState<string | null>(null);
     const [saveError, setSaveError] = useState<string | null>(null);
-    // A refresh that found the disk file changed under unsaved edits; the
-    // banner offers Reload / Keep mine. `keptDiskText` is the disk text the
-    // user chose to overwrite, so later refreshes of it stay quiet.
+    // A refresh that found the disk file changed under unsaved edits; the banner offers Reload / Keep mine.
+    // `keptDiskText` is the disk text the user chose to overwrite, so later refreshes of it stay quiet.
     const [diskChange, setDiskChange] = useState<({ key: string } & LoadedEditorContent) | null>(null);
     const [keptDiskText, setKeptDiskText] = useState<string | null>(null);
     // Re-mounts the editor when its buffer must be replaced by a text equal to

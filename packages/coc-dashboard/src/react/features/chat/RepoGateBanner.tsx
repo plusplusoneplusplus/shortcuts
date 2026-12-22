@@ -1,6 +1,4 @@
-/**
- * RepoGateBanner: banner shown while a repo's queue is held (for example, waiting on a PR to merge).
- */
+/** RepoGateBanner: banner shown while a repo's queue is held (for example, waiting on a PR to merge). */
 
 import { Button } from '../../ui';
 import type { QueueRepoGate } from '@plusplusoneplusplus/coc-shared/coc';

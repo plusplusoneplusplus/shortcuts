@@ -1,17 +1,12 @@
 /**
- * useSourceCanvasContent — loads file content for the docked source canvas
- * (AC-06). Two jobs, and only the first is its own: it RESOLVES the workspace +
- * path (longest-prefix `rootPath` match, relative paths against
- * `sourceFilePath` or the workspace root), then hands the fetch to the shared
- * `useFileContent` and maps the result onto the canvas's own vocabulary.
+ * useSourceCanvasContent — loads file content for the docked source canvas. Two jobs, and only the first is its own:
+ * it RESOLVES the workspace + path (longest-prefix `rootPath` match, relative paths against `sourceFilePath` or the
+ * workspace root), then hands the fetch to the shared `useFileContent` and maps the result onto the canvas's own
+ * vocabulary.
  *
- * An unresolvable or missing path still resolves to an `error` state — the
- * canvas stays open with a clear "couldn't load <path>" message rather than
- * silently showing nothing. Nothing resolvable means a `null` key, which tells
+ * An unresolvable or missing path still resolves to an `error` state — the canvas stays open with a clear "couldn't
+ * load <path>" message rather than silently showing nothing. Nothing resolvable means a `null` key, which tells
  * `useFileContent` to issue no request and sit in `loading`.
- *
- * Preserves text/image encoding and MIME type for the shared file viewer,
- * along with the server language hint and workspace attribution.
  */
 import { useCallback, useMemo, useState } from 'react';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
@@ -36,11 +31,10 @@ export type { SourceCanvasContentState, SourceCanvasContentStatus } from './type
 export function useSourceCanvasContent(
     fileRef: SourceCanvasFileRef | null,
 ): SourceCanvasContentState {
-    // Remote-server workspaces are aggregated into the repos list, not into the
-    // global `state.workspaces` (routing goes through the clone registry). A chat
-    // link clicked in a remote conversation carries that remote workspace id, so
-    // fold the remote workspaces in for resolution — otherwise the workspace (and
-    // its remote `rootPath`) is invisible and a relative path can't be anchored.
+    // Remote-server workspaces are aggregated into the repos list, not into the global `state.workspaces` (routing
+    // goes through the clone registry). A chat link clicked in a remote conversation carries that remote workspace
+    // id, so fold the remote workspaces in for resolution — otherwise the workspace (and its remote `rootPath`) is
+    // invisible and a relative path can't be anchored.
     const workspaces = useWorkspacesWithRemote();
     const owner = useContext(WorkspaceOwnerContext);
     const ownerClient = useCocClient(owner?.workspaceId);
@@ -64,10 +58,9 @@ export function useSourceCanvasContent(
     // resolve (whose error is reported below without ever hitting the network).
     const key = target ? `${routingRef ?? ''}|${target.wsId}:${target.path}` : null;
 
-    // What the SERVER reported about ownership, which the request alone can't
-    // know: a repo-group ref is sent relative and comes back owned by a member
-    // workspace. Tagged with the key it was read for, so a superseded read can
-    // never label the file that replaced it.
+    // What the SERVER reported about ownership, which the request alone can't know: a repo-group ref is sent relative
+    // and comes back owned by a member workspace. Tagged with the key it was read for, so a superseded read can never
+    // label the file that replaced it.
     type Attribution = { key: string; resolvedPath: string; resolvedWorkspaceId: string };
     const [attribution, setAttribution] = useState<Attribution | null>(null);
 

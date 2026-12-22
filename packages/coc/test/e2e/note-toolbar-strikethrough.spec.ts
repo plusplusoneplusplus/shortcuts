@@ -12,39 +12,24 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture';
+import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { seedWorkspace } from './fixtures/seed';
-import { createRepoFixture, createTasksFixture } from './fixtures/repo-fixtures';
-import { gotoWorkspace } from './fixtures/remote-shell';
-import { routeTaskContent } from './fixtures/tasks-rpc';
+import { createRepoFixture } from './fixtures/repo-fixtures';
+import { openNoteEditor, seedNote } from './fixtures/note-editor';
 
 const WS_ID = 'ws-strike';
 
-/** Mock task file reads to return a fixed markdown string. */
-async function mockTasksContent(
-    page: import('@playwright/test').Page,
-    content: string,
-): Promise<void> {
-    await routeTaskContent(page, () => ({ content, mtime: Date.now() }));
-}
-
-/** Navigate to a task file in the NoteEditor. */
-async function openTaskInEditor(
+/** Seed the workspace with one note and open it in the NoteEditor. */
+async function openNote(
     page: import('@playwright/test').Page,
     serverUrl: string,
+    dataDir: string,
     repoDir: string,
+    content: string,
 ): Promise<void> {
     await seedWorkspace(serverUrl, WS_ID, `${WS_ID}-repo`, repoDir);
-
-    await gotoWorkspace(page, serverUrl, WS_ID, 'tasks');
-    await expect(page.locator('[data-testid="task-tree"]')).toBeVisible({ timeout: 10_000 });
-
-    const taskRow = page.locator('[data-testid="task-tree-item-task-a"]');
-    await expect(taskRow).toBeVisible({ timeout: 5_000 });
-    await taskRow.click();
-
-    await expect(page.locator('[data-testid="note-editor"]')).toBeVisible({ timeout: 10_000 });
-    await expect(page.locator('[data-testid="note-editor-toolbar"]')).toBeVisible({ timeout: 5_000 });
+    seedNote(dataDir, WS_ID, content);
+    await openNoteEditor(page, serverUrl, WS_ID);
 }
 
 test.describe('Note Editor Toolbar — Strikethrough regression', () => {
@@ -54,11 +39,9 @@ test.describe('Note Editor Toolbar — Strikethrough regression', () => {
         try {
             await page.setViewportSize({ width: 1600, height: 900 });
             const repoDir = createRepoFixture(tmpDir);
-            createTasksFixture(getTaskRoot(dataDir, WS_ID));
-            await mockTasksContent(page, 'Keep the editor selection.');
-            await openTaskInEditor(page, serverUrl, repoDir);
+            await openNote(page, serverUrl, dataDir, repoDir, 'Keep the editor selection.');
             const toolbar = page.getByTestId('note-editor-toolbar');
-            await toolbar.evaluate(el => { el.style.width = '1040px'; });
+            await toolbar.evaluate(el => { el.style.width = '1160px'; });
             const skill = page.getByRole('button', { name: 'Run Skill', exact: true });
             const zoom = page.getByTestId('note-zoom-control');
             const bold = toolbar.getByRole('button', { name: 'Bold', exact: true });
@@ -119,10 +102,7 @@ test.describe('Note Editor Toolbar — Strikethrough regression', () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-strike-'));
         try {
             const repoDir = createRepoFixture(tmpDir);
-            createTasksFixture(getTaskRoot(dataDir, WS_ID));
-            await mockTasksContent(page, '# Test Note\n\nHello world for strikethrough test.');
-
-            await openTaskInEditor(page, serverUrl, repoDir);
+            await openNote(page, serverUrl, dataDir, repoDir, '# Test Note\n\nHello world for strikethrough test.');
 
             const editor = page.locator('.ProseMirror');
             await expect(editor).toBeVisible({ timeout: 5_000 });
@@ -153,10 +133,7 @@ test.describe('Note Editor Toolbar — Strikethrough regression', () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-strike-'));
         try {
             const repoDir = createRepoFixture(tmpDir);
-            createTasksFixture(getTaskRoot(dataDir, WS_ID));
-            await mockTasksContent(page, '# Toolbar\n\nClick the button to strike.');
-
-            await openTaskInEditor(page, serverUrl, repoDir);
+            await openNote(page, serverUrl, dataDir, repoDir, '# Toolbar\n\nClick the button to strike.');
 
             const editor = page.locator('.ProseMirror');
             await expect(editor).toBeVisible({ timeout: 5_000 });
@@ -194,10 +171,7 @@ test.describe('Note Editor Toolbar — Strikethrough regression', () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-strike-'));
         try {
             const repoDir = createRepoFixture(tmpDir);
-            createTasksFixture(getTaskRoot(dataDir, WS_ID));
-            await mockTasksContent(page, 'Apply both bold and strike.');
-
-            await openTaskInEditor(page, serverUrl, repoDir);
+            await openNote(page, serverUrl, dataDir, repoDir, 'Apply both bold and strike.');
 
             const editor = page.locator('.ProseMirror');
             await expect(editor).toBeVisible({ timeout: 5_000 });
@@ -239,11 +213,8 @@ test.describe('Note Editor Toolbar — Strikethrough regression', () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-strike-'));
         try {
             const repoDir = createRepoFixture(tmpDir);
-            createTasksFixture(getTaskRoot(dataDir, WS_ID));
             // Use only a paragraph (no heading) to avoid multi-node selection issues
-            await mockTasksContent(page, 'Strike on then off.');
-
-            await openTaskInEditor(page, serverUrl, repoDir);
+            await openNote(page, serverUrl, dataDir, repoDir, 'Strike on then off.');
 
             const editor = page.locator('.ProseMirror');
             await expect(editor).toBeVisible({ timeout: 5_000 });

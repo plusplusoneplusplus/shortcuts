@@ -1,8 +1,7 @@
 /**
- * Shared pieces of the context-usage popover rendered by both
- * `ContextWindowIndicator` and the composer `ComposerMetaStrip` gauge:
- * open/pin/keyboard behavior, the category/token/% breakdown table with its
- * model footer, and the optional auto-compact threshold marker + status badge.
+ * Shared pieces of the context-usage popover rendered by both `ContextWindowIndicator` and the composer
+ * `ComposerMetaStrip` gauge: open/pin/keyboard behavior, the category/token/% breakdown table with its model footer,
+ * and the optional auto-compact threshold marker + status badge.
  */
 
 import React, { useCallback, useRef, useState } from 'react';
@@ -29,11 +28,8 @@ export interface ContextAutoCompact {
 }
 
 /**
- * Hover previews the popover; click/tap/Enter pins it, and so does any click
- * inside it, so its controls stay usable once the pointer leaves. A second
- * trigger click closes it. Focus inside keeps it open, Escape closes it
- * (returning focus to the trigger when focus was inside), and an outside press
- * closes a pinned popover.
+ * Hover previews the popover; click/tap/Enter pins it, and so does any click inside it, so its controls stay usable
+ * once the pointer leaves.
  */
 export function useContextUsagePopover() {
     const [hovered, setHovered] = useState(false);

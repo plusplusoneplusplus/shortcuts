@@ -1,9 +1,7 @@
 /**
- * Composer "Plugins" chip: the CoC plugins a Claude or Copilot chat loads,
- * with an on/off/default choice for this chat only (chat beats project beats
- * global). Hidden for other providers, before the chat exists, and while the
+ * Composer "Plugins" chip: the CoC plugins a Claude or Copilot chat loads, with an on/off/default choice for this
+ * chat only (chat beats project beats global). Hidden for other providers, before the chat exists, and while the
  * owning server has plugins off (404) or none installed for the provider.
- * Changes apply from the chat's next turn.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';

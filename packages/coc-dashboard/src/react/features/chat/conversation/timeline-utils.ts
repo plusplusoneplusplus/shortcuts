@@ -1,9 +1,6 @@
 import type { ClientTimelineItem } from '../../../types/dashboard';
 
-/**
- * Tool events act as boundaries and are preserved as-is.
- * Returns a new array (no mutation).
- */
+/** Tool events act as boundaries and are preserved as-is. */
 export function mergeConsecutiveContentItems(timeline: ClientTimelineItem[]): ClientTimelineItem[] {
     if (timeline.length === 0) return [];
 

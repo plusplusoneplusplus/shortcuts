@@ -1,19 +1,15 @@
 /**
- * unifiedGitTabHost — the seam between the split workspace's git list and the
- * panel's `coc://git` page tab.
+ * unifiedGitTabHost — the seam between the split workspace's git list and the panel's `coc://git` page tab.
  *
- * The git detail is still rendered by `RepoGitTab` (its selection, data, and
- * actions live there), which portals `RepoGitDetailPane` into a DOM node. In the
- * desktop split view that node is the Git page tab's body instead of the middle
- * pane, so the chat stays put while a git click fills the right panel.
+ * The git detail is still rendered by `RepoGitTab` (its selection, data, and actions live there), which portals
+ * `RepoGitDetailPane` into a DOM node. In the desktop split view that node is the Git page tab's body instead of the
+ * middle pane, so the chat stays put while a git click fills the right panel.
  *
- * The tab body registers its node here, keyed by the panel scope, and the page
- * that mounts `RepoGitTab` reads it back through `useUnifiedGitTabHost`. The
- * two sit in unrelated subtrees, so this is a tiny cross-tree store rather than
- * React context — the same reason the tab state itself is a store. The tab's
- * own *identity and address* are workspace-scoped `coc://git` page concerns
- * (`useSplitGitPanel`, `unifiedPanelWorkspaceResources.ts`); only this DOM-host,
- * dirty-bridge and reload-request seam lives here.
+ * The tab body registers its node here, keyed by the panel scope, and the page that mounts `RepoGitTab` reads it back
+ * through `useUnifiedGitTabHost`. The two sit in unrelated subtrees, so this is a tiny cross-tree store rather than
+ * React context — the same reason the tab state itself is a store. The tab's own *identity and address* are
+ * workspace-scoped `coc://git` page concerns (`useSplitGitPanel`, `unifiedPanelWorkspaceResources.ts`); only this
+ * DOM-host, dirty-bridge and reload-request seam lives here.
  */
 
 import { useSyncExternalStore } from 'react';
@@ -69,10 +65,7 @@ export function useUnifiedGitTabHost(scopeWorkspaceId: string): HTMLElement | nu
     );
 }
 
-/**
- * The Git page's toolbar Reload. The tab body bumps its panel scope's request
- * here; the `RepoGitTab` whose detail the page shows runs its own refresh.
- */
+/** The Git page's toolbar Reload. */
 const reloadRequests = new Map<string, number>();
 
 /** Ask the panel scope's Git detail owner to refresh. */
@@ -91,10 +84,9 @@ export function useUnifiedGitTabReloadRequest(scopeWorkspaceId: string): number 
 }
 
 /**
- * The Git tab's unsaved-edits seam: the tab body publishes the panel's
- * `onDirtyChange` / `onRegisterSave` (bound to its tab id) here, and the
- * detail portaled into it reports through them, so closing the tab while an
- * edited working-tree diff is dirty asks Save / Don't Save / Cancel.
+ * The Git tab's unsaved-edits seam: the tab body publishes the panel's `onDirtyChange` / `onRegisterSave` (bound to
+ * its tab id) here, and the detail portaled into it reports through them, so closing the tab while an edited
+ * working-tree diff is dirty asks Save / Don't Save / Cancel.
  */
 export interface UnifiedGitTabDirtyBridge {
     onDirtyChange: (isDirty: boolean) => void;

@@ -99,9 +99,8 @@ export function groupSkillsByFolder(
         });
     }
 
-    // Repo-group member folders sit in the repo-local slot: one group per member
-    // repo, ordered by first appearance (the server already emits them in
-    // membership order), labelled with the member repo's name.
+    // Repo-group member folders sit in the repo-local slot: one group per member repo, ordered by first appearance
+    // (the server already emits them in membership order), labelled with the member repo's name.
     const memberSkills = skills.filter(skill => skill.source === 'repo-group-member');
     const memberByFolder = new Map<string, Skill[]>();
     for (const skill of memberSkills) {
@@ -355,8 +354,7 @@ export function getSkillSourcePresentation(
         const repo = skill.sourceRepoId ? repoById.get(skill.sourceRepoId) : undefined;
         return {
             kind,
-            // `folderLabel` carries the member repo name for repo-group members the
-            // UI has no workspace summary for.
+            // `folderLabel` carries the member repo name for repo-group members the UI has no workspace summary for.
             sourceLabel: repo?.name ?? skill.folderLabel ?? skill.folderPath ?? 'linked',
             sourcePillLabel: repo?.name ?? skill.folderLabel ?? 'Linked',
             hideDelete: true,

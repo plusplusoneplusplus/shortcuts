@@ -1,9 +1,4 @@
-/**
- * Multi-tab terminal container. Manages an array of terminal sessions
- * as tabs, with a toolbar for creating/closing/switching terminals.
- * Each TerminalPanel is rendered with display:none/block to preserve
- * state when switching tabs.
- */
+/** Multi-tab terminal container. */
 
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -23,18 +18,16 @@ export interface TerminalViewProps {
     openRequest?: number;
     isActive?: boolean;
     /**
-     * When set, the toolbar (terminal picker + new-terminal action) renders into
-     * this element via a portal instead of inline. The workspace dock uses it to
-     * merge the toolbar into its single-row header next to the Terminal/Explorer
-     * tabs; standalone usage (the classic Terminal sub-tab) leaves it undefined
-     * and keeps the inline bordered toolbar.
+     * When set, the toolbar (terminal picker + new-terminal action) renders into this element via a portal instead of
+     * inline. The workspace dock uses it to merge the toolbar into its single-row header next to the
+     * Terminal/Explorer tabs; standalone usage (the classic Terminal sub-tab) leaves it undefined and keeps the
+     * inline bordered toolbar.
      */
     toolbarPortalTarget?: HTMLElement | null;
     /**
-     * Reports this view's sessions whenever they change (AC-05). The unified
-     * right panel uses it to know whether closing the terminal tab would kill
-     * live PTYs, since the tab's ✕ lives outside this component. Reporting only
-     * — the view keeps owning creation, restart, and its own ✕.
+     * Reports this view's sessions whenever they change. The unified right panel uses it to know whether closing the
+     * terminal tab would kill live PTYs, since the tab's ✕ lives outside this component. Reporting only — the view
+     * keeps owning creation, restart, and its own ✕.
      */
     onSessionsChange?: (sessions: readonly TerminalSessionSummary[]) => void;
 }
@@ -53,9 +46,8 @@ interface TerminalTab {
     workspaceId: string;
     title: string;
     /**
-     * Lifecycle state mirrored from the server (AC-05). An `exited` tab is a
-     * tombstone: its scrollback still replays, input is refused, and the only
-     * action left is "Restart shell here".
+     * Lifecycle state mirrored from the server. An `exited` tab is a tombstone: its scrollback still replays, input
+     * is refused, and the only action left is "Restart shell here".
      */
     status: 'running' | 'exited';
 }
@@ -103,9 +95,8 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
         setHydration(null);
         let cancelled = false;
 
-        // AC-05/AC-06: list *every* session for the workspace, live and exited.
-        // Pin no longer exists, so there is nothing to filter on — an exited
-        // session is a restartable tombstone, not something to hide.
+        // List *every* session for the workspace, live and exited. Pin no longer exists, so there is nothing to
+        // filter on — an exited session is a restartable tombstone, not something to hide.
         async function hydrateTerminals() {
             const { terminals: sessions } = await createRpcClient(ServerService, rpcTargetOf(client)).listTerminals({ repoId: workspaceId });
             if (cancelled) return;
@@ -174,8 +165,8 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
         setFocusRequest(request => request + 1);
     }, [openRequest, hydration, client, workspaceId, terminals.length, createTerminal]);
 
-    // The tab's ✕ is the explicit kill (AC-02): panel unmount only detaches now,
-    // so the server session has to be ended here or the PTY would outlive its tab.
+    // The tab's ✕ is the explicit kill: panel unmount only detaches now, so the server session has to be ended here
+    // or the PTY would outlive its tab.
     const closeTerminal = useCallback((id: string) => {
         const serverSessionId = terminals.find(t => t.id === id)?.serverSessionId;
         setTerminals(prev => {
@@ -196,8 +187,8 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
         }
     }, [activeId, client, terminals, workspaceId]);
 
-    // A PTY that ends leaves a server-side tombstone (AC-05), so the tab stays
-    // in the list — badged, read-only, and restartable — instead of dying.
+    // A PTY that ends leaves a server-side tombstone, so the tab stays in the list — badged, read-only, and
+    // restartable — instead of dying.
     const handleExit = useCallback((id: string, _code: number) => {
         setTerminals(prev =>
             prev.map(t => t.id === id ? { ...t, status: 'exited' } : t)
@@ -233,10 +224,9 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
     }, []);
 
     /**
-     * "Restart shell here" (AC-05): respawn the exited session in its recorded
-     * cwd. The replacement carries a new server id and the old scrollback, so
-     * the tab is re-keyed to force a fresh attach rather than replaying on top
-     * of what is already on screen.
+     * "Restart shell here": respawn the exited session in its recorded cwd. The replacement carries a new server id
+     * and the old scrollback, so the tab is re-keyed to force a fresh attach rather than replaying on top of what is
+     * already on screen.
      */
     const restartTerminal = useCallback(async (id: string) => {
         const tab = terminals.find(t => t.id === id);
@@ -312,23 +302,20 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
         }
     }, [editingId]);
 
-    // Close the picker menu on outside click (anywhere below the toolbar) or Escape.
-    // The toolbar itself — including the "+" button — counts as "inside" so those
-    // clicks don't dismiss it mid-interaction.
+    // Close the picker menu on outside click (anywhere below the toolbar) or Escape. The toolbar itself — including
+    // the "+" button — counts as "inside" so those clicks don't dismiss it mid-interaction.
     useDismiss(menuOpen, [toolbarRef], () => setMenuOpen(false));
 
     const activeTab = terminals.find(t => t.id === activeId) ?? null;
 
-    // Publish the session list upward. Every mutation above goes through
-    // `terminals`, so one effect on it covers create/attach/exit/restart/close
-    // without each call site remembering to report.
+    // Publish the session list upward. Every mutation above goes through `terminals`, so one effect on it covers
+    // create/attach/exit/restart/close without each call site remembering to report.
     useEffect(() => {
         onSessionsChange?.(terminals.map(({ id, serverSessionId, status }) => ({ id, serverSessionId, status })));
     }, [terminals, onSessionsChange]);
 
-    // Toolbar: compact terminal picker + new-terminal action. Rendered inline by
-    // default; the workspace dock portals it into its single-row header so the
-    // Terminal/Explorer tabs and the picker share one bar (no bordered wrapper /
+    // Toolbar: compact terminal picker + new-terminal action. Rendered inline by default; the workspace dock portals
+    // it into its single-row header so the Terminal/Explorer tabs and the picker share one bar (no bordered wrapper /
     // background then — the header supplies those).
     const toolbar = (
         <div

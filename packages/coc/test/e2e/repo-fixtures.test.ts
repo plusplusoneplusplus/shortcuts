@@ -1,5 +1,5 @@
 /**
- * Verifies that createRepoFixture() and createTasksFixture() produce the
+ * Verifies that createRepoFixture() produces the
  * expected on-disk structures for E2E tests.
  */
 
@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import { createRepoFixture, createTasksFixture } from '../e2e/fixtures/repo-fixtures';
+import { createRepoFixture } from '../e2e/fixtures/repo-fixtures';
 
 describe('repo-fixtures', () => {
     let tmpDir: string;
@@ -64,70 +64,6 @@ describe('repo-fixtures', () => {
             const repoDir = createRepoFixture(tmpDir);
             expect(fs.existsSync(path.join(repoDir, 'src', 'index.ts'))).toBe(true);
             expect(fs.existsSync(path.join(repoDir, 'docs', 'README.md'))).toBe(true);
-        });
-    });
-
-    describe('createTasksFixture', () => {
-        let tasksDir: string;
-
-        beforeEach(() => {
-            tasksDir = path.join(tmpDir, 'repos', 'ws-1', 'tasks');
-        });
-
-        it('creates root-level task files with correct frontmatter', () => {
-            createTasksFixture(tasksDir);
-
-            const taskA = fs.readFileSync(path.join(tasksDir, 'task-a.md'), 'utf-8');
-            expect(taskA).toContain('status: pending');
-            expect(taskA).toContain('# Task A');
-
-            const taskB = fs.readFileSync(path.join(tasksDir, 'task-b.md'), 'utf-8');
-            expect(taskB).toContain('status: done');
-        });
-
-        it('creates document group files (feature.plan.md, feature.spec.md)', () => {
-            createTasksFixture(tasksDir);
-
-            const plan = fs.readFileSync(path.join(tasksDir, 'feature.plan.md'), 'utf-8');
-            expect(plan).toContain('status: in-progress');
-
-            const spec = fs.readFileSync(path.join(tasksDir, 'feature.spec.md'), 'utf-8');
-            expect(spec).toContain('status: pending');
-        });
-
-        it('creates nested folder with task file', () => {
-            createTasksFixture(tasksDir);
-            const itemPath = path.join(tasksDir, 'backlog', 'item.md');
-            expect(fs.existsSync(itemPath)).toBe(true);
-
-            const content = fs.readFileSync(itemPath, 'utf-8');
-            expect(content).toContain('status: future');
-        });
-
-        it('creates archive folder with archived task', () => {
-            createTasksFixture(tasksDir);
-            const archivePath = path.join(tasksDir, 'archive', 'old.md');
-            expect(fs.existsSync(archivePath)).toBe(true);
-
-            const content = fs.readFileSync(archivePath, 'utf-8');
-            expect(content).toContain('status: done');
-        });
-
-        it('all task files contain valid YAML frontmatter', () => {
-            createTasksFixture(tasksDir);
-
-            const files = [
-                'task-a.md',
-                'task-b.md',
-                'feature.plan.md',
-                'feature.spec.md',
-                'backlog/item.md',
-                'archive/old.md',
-            ];
-            for (const rel of files) {
-                const content = fs.readFileSync(path.join(tasksDir, rel), 'utf-8');
-                expect(content).toMatch(/^---\nstatus: \S+\n---\n/);
-            }
         });
     });
 });

@@ -105,8 +105,8 @@ describe('VALID_REPO_SUB_TABS', () => {
         expect(VALID_REPO_SUB_TABS.has('settings')).toBe(true);
     });
 
-    it('includes "tasks"', () => {
-        expect(VALID_REPO_SUB_TABS.has('tasks')).toBe(true);
+    it('does not include the removed Plans tab', () => {
+        expect(VALID_REPO_SUB_TABS.has('tasks')).toBe(false);
     });
 
     it('does not include the removed Workflows/Templates tabs', () => {
@@ -152,8 +152,8 @@ describe('VALID_REPO_SUB_TABS', () => {
         expect(VALID_REPO_SUB_TABS.has('today')).toBe(true);
     });
 
-    it('has exactly 11 entries', () => {
-        expect(VALID_REPO_SUB_TABS.size).toBe(11);
+    it('has exactly 10 entries', () => {
+        expect(VALID_REPO_SUB_TABS.size).toBe(10);
     });
 });
 
@@ -181,12 +181,6 @@ describe('repo sub-tab deep-link parsing', () => {
         const result = parseRepoDeepLink('#repos/my-repo/info');
         expect(result.repoId).toBe('my-repo');
         expect(result.subTab).toBeNull();
-    });
-
-    it('parses #repos/my-repo/tasks correctly', () => {
-        const result = parseRepoDeepLink('#repos/my-repo/tasks');
-        expect(result.repoId).toBe('my-repo');
-        expect(result.subTab).toBe('tasks');
     });
 
     it('parses #repos/my-repo/schedules correctly', () => {
@@ -255,7 +249,7 @@ describe('buildRepoSubTabSuffix', () => {
             .toBe('/notes/Notebook/Section%20One/Page.md');
     });
 
-    it.each(['chats', 'activity', 'tasks'] as const)('preserves selected task state for %s', (tab) => {
+    it.each(['chats', 'activity'] as const)('preserves selected task state for %s', (tab) => {
         expect(buildRepoSubTabSuffix(tab, stateWith(), 'queue task/1'))
             .toBe(`/${tab}/queue%20task%2F1`);
     });
@@ -527,11 +521,6 @@ describe('parseRalphSessionDeepLink', () => {
             .toEqual({ workspaceId: 'ws-1', sessionId: 'sess-42' });
     });
 
-    it('parses a tasks-segment ralph link', () => {
-        expect(parseRalphSessionDeepLink('#repos/ws-1/tasks/ralph/sess-42'))
-            .toEqual({ workspaceId: 'ws-1', sessionId: 'sess-42' });
-    });
-
     it('parses a bare session URL without a selected file', () => {
         expect(parseRalphSessionDeepLink('#repos/ws-1/activity/ralph/sess-42'))
             .toEqual({ workspaceId: 'ws-1', sessionId: 'sess-42' });
@@ -753,8 +742,8 @@ describe('Alt+<letter> repo sub-tab keyboard shortcuts', () => {
 
     const repoState: MockState = { activeTab: 'repos', selectedRepoId: 'my-repo' };
 
-    it('REPO_TAB_SHORTCUTS maps 6 letters to sub-tabs, with no Notes/Settings page shortcut', () => {
-        expect(Object.keys(REPO_TAB_SHORTCUTS)).toHaveLength(6);
+    it('REPO_TAB_SHORTCUTS maps 5 letters to sub-tabs, with no Notes/Settings page shortcut', () => {
+        expect(Object.keys(REPO_TAB_SHORTCUTS)).toHaveLength(5);
         expect(REPO_TAB_SHORTCUTS['i']).toBeUndefined();
         expect(REPO_TAB_SHORTCUTS['d']).toBe('dreams');
         expect(Object.values(REPO_TAB_SHORTCUTS)).not.toContain('notes');
@@ -770,7 +759,6 @@ describe('Alt+<letter> repo sub-tab keyboard shortcuts', () => {
     it.each([
         ['g', 'KeyG', 'git'],
         ['e', 'KeyE', 'explorer'],
-        ['t', 'KeyT', 'tasks'],
         ['a', 'KeyA', 'chats'],
         ['s', 'KeyS', 'schedules'],
     ] as [string, string, string][])('Alt+%s dispatches SET_REPO_SUB_TAB %s', (letter, code, tab) => {

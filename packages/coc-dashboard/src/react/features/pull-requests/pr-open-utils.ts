@@ -2,11 +2,8 @@ import { buildWorkResourceHash } from '../../layout/workResourceRoute';
 /**
  * Helpers for the "Open PR" input on the Pull Requests tab.
  *
- * Pure functions only — parsing user input (bare number or full PR URL),
- * normalizing repository remote URLs (https / ssh / git+ssh / .git suffix),
- * and matching a parsed URL against the user's registered workspaces.
- *
- * Stateless: introduces no persistent storage, no feature flags, no caches.
+ * Pure functions only — parsing user input (bare number or full PR URL), normalizing repository remote URLs (https /
+ * ssh / git+ssh / .git suffix), and matching a parsed URL against the user's registered workspaces.
  */
 
 export interface ParsedPrNumberInput {
@@ -66,10 +63,7 @@ export function parsePrInput(raw: string): ParsedPrInput {
 /**
  * Parse a full pull request URL.
  *
- * Supports GitHub-style URLs of the form
- * `https://github.com/<owner>/<repo>/pull/<n>` (also `/pulls/<n>`) as the
- * primary case. Trailing slash, query string, fragment, or extra path
- * segments after the PR number are accepted and ignored.
+ * Trailing slash, query string, fragment, or extra path segments after the PR number are accepted and ignored.
  */
 export function parsePrUrl(raw: string): ParsedPrUrlInput | ParsedPrInvalidInput {
     let url: URL;
@@ -115,12 +109,11 @@ function stripDotGit(s: string): string {
 }
 
 /**
- * Build the dashboard hash-route that deep-links into the existing
- * `PullRequestDetail` view for a PR, opening its overview sub-tab.
+ * Build the dashboard hash-route that deep-links into the existing `PullRequestDetail` view for a PR, opening its
+ * overview sub-tab.
  *
- * Centralizes the `#repos/{repoId}/panel/pull-requests/{ownerId}/{prNumber}/overview` shape so
- * the PR status card and the Pull Requests tab share one definition. Both
- * segments are URL-encoded.
+ * Centralizes the `#repos/{repoId}/panel/pull-requests/{ownerId}/{prNumber}/overview` shape so the PR status card and
+ * the Pull Requests tab share one definition.
  */
 export function buildPrDetailHash(repoId: string, prNumber: number | string, scopeId = repoId): string {
     return buildWorkResourceHash(scopeId, 'pull-requests', repoId, `${encodeURIComponent(String(prNumber))}/overview`);
@@ -129,8 +122,7 @@ export function buildPrDetailHash(repoId: string, prNumber: number | string, sco
 /**
  * Normalize a repository remote URL into `{ host, owner, repo }`.
  *
- * Recognizes the common shapes used by GitHub, GitHub Enterprise, and
- * generic Git providers:
+ * Recognizes the common shapes used by GitHub, GitHub Enterprise, and generic Git providers:
  * - `https://host/owner/repo(.git)`
  * - `http://host/owner/repo(.git)`
  * - `ssh://git@host/owner/repo(.git)`
@@ -180,9 +172,7 @@ export interface WorkspaceLike {
 }
 
 /**
- * Return the first registered workspace whose remote URL matches the
- * `host/owner/repo` triple from a parsed PR URL. Matching is
- * case-insensitive and tolerates `.git` suffixes and protocol differences.
+ * Return the first registered workspace whose remote URL matches the `host/owner/repo` triple from a parsed PR URL.
  *
  * Returns null when no workspace remote matches.
  */

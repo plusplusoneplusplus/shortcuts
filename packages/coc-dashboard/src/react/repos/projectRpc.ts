@@ -1,11 +1,9 @@
 /**
- * A project's (repo group's) chat feed and search, read with the generated
- * clients on the project's owning server: the feed over ChatService.ListChats
- * `project_feed`, file-name and text search over FileService on a PROJECT
- * root. Answers in the UI's feed and search shapes. Connect errors throw as
- * `Error`s carrying the server's message and an HTTP-like `status` (404
- * unknown project, 400 bad query or regex, 409 stale cursor); a cancelled call
- * throws an `AbortError`, like an aborted fetch.
+ * A project's (repo group's) chat feed and search, read with the generated clients on the project's owning server:
+ * the feed over ChatService.ListChats `project_feed`, file-name and text search over FileService on a PROJECT root.
+ * Answers in the UI's feed and search shapes. Connect errors throw as `Error`s carrying the server's message and an
+ * HTTP-like `status` (404 unknown project, 400 bad query or regex, 409 stale cursor); a cancelled call throws an
+ * `AbortError`, like an aborted fetch.
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';

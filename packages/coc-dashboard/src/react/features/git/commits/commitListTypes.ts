@@ -1,9 +1,8 @@
 /**
  * Shared types and environment probes for the CommitList family.
  *
- * Lives in its own module so the row/badge components and the interaction
- * hooks can depend on them without importing CommitList.tsx (which imports
- * those components back).
+ * Lives in its own module so the row/badge components and the interaction hooks can depend on them without importing
+ * CommitList.tsx (which imports those components back).
  */
 
 export interface GitCommitItem {

@@ -15,10 +15,9 @@ export interface ToastProps {
 
 export function useToast() {
     const [toasts, setToasts] = useState<ToastItem[]>([]);
-    // Track pending auto-dismiss timers so they can be cancelled on unmount.
-    // A leaked timer fires setState after the component is gone — in tests that
-    // means "window is not defined" once the jsdom environment has been torn
-    // down, which vitest surfaces as an unhandled error and fails the run.
+    // Track pending auto-dismiss timers so they can be cancelled on unmount. A leaked timer fires setState after the
+    // component is gone — in tests that means "window is not defined" once the jsdom environment has been torn down,
+    // which vitest surfaces as an unhandled error and fails the run.
     const timers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
 
     const removeToast = useCallback((id: string) => {

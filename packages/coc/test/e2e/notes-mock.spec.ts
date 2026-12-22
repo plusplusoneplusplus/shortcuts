@@ -1,12 +1,8 @@
 /**
  * Notes page — mocked notes-API data (E2E).
  *
- * First browser coverage of the CoC Notes feature driven by mocked notes-API
- * data. Prior to this spec the notes read/write endpoints and the Notes page UI
- * had zero e2e coverage: the only e2e reference to the notes content API was a
- * NEGATIVE assertion (task-preview-note-editor.spec.ts:96, "notes content API
- * is NOT called"). This spec inverts that — it asserts the notes content API IS
- * called and that mocked note content renders in the browser editor.
+ * Asserts that the notes content API is called and that mocked note content
+ * renders in the browser editor.
  *
  * The workspace is still seeded server-side (so the page can route to it), but
  * the notes API itself is served entirely from an in-memory mock — no real note
@@ -103,13 +99,11 @@ test.describe('Notes page — mocked notes API', () => {
             await pageRow.click();
 
             // The mocked markdown body renders inside the ProseMirror editor.
-            // This is the assertion on mocked content that has never existed.
             const editor = page.locator('.ProseMirror');
             await expect(editor).toBeVisible({ timeout: 10_000 });
             await expect(editor).toContainText('Welcome to the mocked notebook', { timeout: 10_000 });
 
-            // the note read (GetFile) DID fire for the clicked page —
-            // the exact inverse of task-preview-note-editor.spec.ts:96.
+            // the note read (GetFile) fired for the clicked page.
             const contentGets = store.requestsFor('content-get');
             expect(contentGets.length).toBeGreaterThanOrEqual(1);
             expect(contentGets.some((r) => r.query.path === 'Journal/getting-started.md')).toBe(true);

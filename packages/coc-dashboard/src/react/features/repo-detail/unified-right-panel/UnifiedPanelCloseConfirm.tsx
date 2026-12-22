@@ -1,20 +1,16 @@
 /**
- * UnifiedPanelCloseConfirm — the "this close destroys something" prompt (AC-05).
+ * UnifiedPanelCloseConfirm — the "this close destroys something" prompt.
  *
- * Callers: the terminal tab, whose ✕ would end live PTYs, and a file buffer's
- * "Reload from disk" over unsaved edits. The component is deliberately
- * kind-agnostic (message, confirm label and accessible name are props) so the
- * dirty file/note/canvas guards can reuse it rather than growing a second
- * dialog.
+ * Callers: the terminal tab, whose ✕ would end live PTYs, and a file buffer's "Reload from disk" over unsaved edits.
+ * The component is deliberately kind-agnostic (message, confirm label and accessible name are props) so the dirty
+ * file/note/canvas guards can reuse it rather than growing a second dialog.
  *
  * Two behaviors matter more than the chrome:
  *
- *  - **Cancel is the default.** Escape and the backdrop both cancel, focus lands
- *    on Cancel, and nothing has happened to the tab or the process until
- *    Confirm is pressed.
- *  - **A failed confirm keeps the dialog.** The error renders in place and
- *    Confirm becomes the retry, because dismissing on failure would leave the
- *    user believing a session ended when it did not.
+ *  - **Cancel is the default.** Escape and the backdrop both cancel, focus lands on Cancel, and nothing has happened
+ *    to the tab or the process until Confirm is pressed.
+ *  - **A failed confirm keeps the dialog.** The error renders in place and Confirm becomes the retry, because
+ *    dismissing on failure would leave the user believing a session ended when it did not.
  */
 
 import { useEffect, useRef } from 'react';

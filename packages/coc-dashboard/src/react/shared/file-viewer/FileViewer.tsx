@@ -1,8 +1,7 @@
 /**
- * FileViewer — picks one rendering for a loaded blob: rendered markdown (only
- * when the host opts in with `markdown="toggle"`), image, binary placeholder,
- * or Monaco. Every capability is opt-in by prop, so a host renders exactly what
- * it rendered before moving here. Loading/error chrome stays with the host.
+ * FileViewer — picks one rendering for a loaded blob: rendered markdown (only when the host opts in with
+ * `markdown="toggle"`), image, binary placeholder, or Monaco. Every capability is opt-in by prop, so a host renders
+ * exactly what it rendered before moving here. Loading/error chrome stays with the host.
  */
 import type { ReactNode } from 'react';
 import type { editor as monacoEditor } from 'monaco-editor';
@@ -24,15 +23,13 @@ export interface FileViewerProps {
     onSave?: () => void;
     readOnly?: boolean;
     /**
-     * Diagnostics for the Monaco branch, forwarded verbatim. Only a host that
-     * has decided this blob is a live repo document passes them; the markdown,
-     * image and binary branches have no editor to publish into.
+     * Diagnostics for the Monaco branch, forwarded verbatim. Only a host that has decided this blob is a live repo
+     * document passes them; the markdown, image and binary branches have no editor to publish into.
      */
     markers?: readonly monacoEditor.IMarkerData[];
     /**
-     * Handed the live editor, `monaco` namespace and text model for the Monaco
-     * branch, so a host that has decided this blob is a live repo document can
-     * register language providers and editor listeners against exactly that
+     * Handed the live editor, `monaco` namespace and text model for the Monaco branch, so a host that has decided
+     * this blob is a live repo document can register language providers and editor listeners against exactly that
      * model. The other branches have no editor, so they never call it.
      */
     onModelMount?: (context: EditorModelMountContext) => (() => void) | void;
@@ -40,19 +37,11 @@ export interface FileViewerProps {
     highlightRange?: LineRange | null;
     /** One-based line to scroll into view only (from a content-search hit). */
     revealLine?: number;
-    /**
-     * One-based column within `revealLine` for the cursor. A search hit leaves it
-     * unset and lands at the start of the line; a language-server navigation
-     * supplies the target symbol's own column.
-     */
+    /** One-based column within `revealLine` for the cursor. */
     revealColumn?: number;
-    /** Changes when the same `revealLine` should be revealed again — see
-     * `MonacoFileEditor`. */
+    /** Changes when the same `revealLine` should be revealed again — see `MonacoFileEditor`. */
     revealNonce?: number;
-    /**
-     * `'off'` (the default) renders markdown as source in Monaco, like any
-     * other file. `'toggle'` renders it formatted with a Rendered ⇄ Raw switch.
-     */
+    /** `'off'` (the default) renders markdown as source in Monaco, like any other file. */
     markdown?: 'off' | 'toggle';
     /** Loads relative images in rendered markdown. */
     resolveImage?: ResolveImageSrc;

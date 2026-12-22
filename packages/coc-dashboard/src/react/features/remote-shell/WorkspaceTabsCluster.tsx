@@ -4,7 +4,6 @@ import { useQueue } from '../../contexts/QueueContext';
 import { useRepos } from '../../contexts/ReposContext';
 import { useTerminalEnabled } from '../../hooks/feature-flags/useTerminalEnabled';
 import { useDreamsEnabled } from '../../hooks/feature-flags/useDreamsEnabled';
-import { useShowPlanDepTab } from '../../hooks/feature-flags/useShowPlanDepTab';
 import { useSchedulesInScheduledSlideEnabled } from '../../hooks/feature-flags/useSchedulesInScheduledSlideEnabled';
 import { isHidden as isHiddenTask } from '../../queue/hooks/useRepoQueueStats';
 import { useGitInfo } from '../git/hooks/useGitInfo';
@@ -51,7 +50,6 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
 
     const terminalEnabled = useTerminalEnabled();
     const dreamsEnabled = useDreamsEnabled();
-    const showPlanDepTab = useShowPlanDepTab();
     const schedulesInScheduledSlideEnabled = useSchedulesInScheduledSlideEnabled();
     const isGitRepo = !!repo.gitInfo?.isGitRepo;
     // The Workspace surface has no header tab; 'chats' normalizes to its
@@ -63,9 +61,9 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
 
     const tabs = useMemo(() => computeVisibleSubTabs({
         isGitRepo, terminalEnabled,
-        dreamsEnabled, showPlanDepTab,
+        dreamsEnabled,
         schedulesInScheduledSlideEnabled,
-    }), [isGitRepo, terminalEnabled, dreamsEnabled, showPlanDepTab, schedulesInScheduledSlideEnabled]);
+    }), [isGitRepo, terminalEnabled, dreamsEnabled, schedulesInScheduledSlideEnabled]);
     const { clone: cloneTabs } = useMemo(() => partitionShellTabs(tabs), [tabs]);
 
     const group = useMemo(() => {
@@ -171,9 +169,8 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
     const overflowActive = hiddenCloneTabs.some(t => t.key === activeTab);
 
     const buildMenuItems = useCallback((menuRepo: RepoData): ContextMenuItem[] => {
-        // A remote repo is owned by the CoC server that contributed it, so removal
-        // is routed there. When that server is unreachable the DELETE cannot land —
-        // disable up front rather than failing after the confirm.
+        // A remote repo is owned by the CoC server that contributed it, so removal is routed there. When that server
+        // is unreachable the DELETE cannot land — disable up front rather than failing after the confirm.
         const removeBlock = describeRemoveBlock(menuRepo, cloneStatus[String(menuRepo.workspace.id)]);
         const close = () => setCtxMenu(null);
         return [
@@ -211,8 +208,7 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
         setOvOpen(false);
     };
 
-    const badge = (key: RepoSubTab, forMeasure = false) => {
-        const tid = (id: string) => (forMeasure ? {} : { 'data-testid': id });
+    const badge = (key: RepoSubTab) => {
         if (key === 'git' && (gitAhead > 0 || gitBehind > 0)) {
             return (
                 <span className="ml-0.5 font-mono text-[10px] opacity-70">
@@ -220,9 +216,6 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                     {gitBehind > 0 && <span>↓{gitBehind}</span>}
                 </span>
             );
-        }
-        if (key === 'tasks' && (repo.taskCount || 0) > 0) {
-            return <span {...tid('subbar-tasks-badge')} className="ml-0.5 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#5b4bdb] text-white px-1 rounded-full">{repo.taskCount}</span>;
         }
         return null;
     };
@@ -261,7 +254,7 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                         className={'inline-flex items-center gap-1.5 h-[26px] px-2.5 text-[13px] whitespace-nowrap ' + (activeTab === t.key ? 'font-bold' : 'font-semibold')}
                     >
                         {t.label}
-                        {badge(t.key, true)}
+                        {badge(t.key)}
                     </span>
                 ))}
             </div>

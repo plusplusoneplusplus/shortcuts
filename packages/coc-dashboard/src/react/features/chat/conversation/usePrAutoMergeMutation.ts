@@ -1,10 +1,8 @@
 /**
- * usePrAutoMergeMutation — lightweight mutation hook for the auto-merge checkbox
- * in {@link ComposerPrChecksPopover}. Optimistically flips the checkbox, calls
- * the server route, and reverts on error.
+ * usePrAutoMergeMutation — lightweight mutation hook for the auto-merge checkbox in {@link ComposerPrChecksPopover}.
  *
- * Routes through the workspace-scoped client ({@link getCocClientForWorkspace})
- * so remote-clone conversations target the right server (mirrors AC-06).
+ * Routes through the workspace-scoped client ({@link getCocClientForWorkspace}) so remote-clone conversations target
+ * the right server (mirrors AC-06).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';

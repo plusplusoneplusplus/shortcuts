@@ -1,9 +1,8 @@
 /**
  * The single source of truth for "this pull request is settled".
  *
- * A terminal PR needs nothing further from the user and can never change state
- * again, which is why the same predicate drives two different behaviours:
- * {@link isPrItemActive} stops polling them, and {@link partitionComposerPrChips}
+ * A terminal PR needs nothing further from the user and can never change state again, which is why the same predicate
+ * drives two different behaviours: {@link isPrItemActive} stops polling them, and {@link partitionComposerPrChips}
  * folds them into the composer's "earlier PRs" row.
  */
 

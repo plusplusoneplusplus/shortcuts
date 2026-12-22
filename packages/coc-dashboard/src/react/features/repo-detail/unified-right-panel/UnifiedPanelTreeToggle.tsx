@@ -1,9 +1,8 @@
 /**
  * UnifiedPanelTreeToggle — opens and closes the panel's navigator column.
  *
- * The Explorer control has two possible homes: the file toolbar while it
- * exists, and the tab strip beside "+" for every other active view. It travels
- * with the Search control and drives the same panel-scoped navigator state.
+ * The Explorer control has two possible homes: the file toolbar while it exists, and the tab strip beside "+" for
+ * every other active view.
  */
 
 import { cn } from '../../../ui/cn';

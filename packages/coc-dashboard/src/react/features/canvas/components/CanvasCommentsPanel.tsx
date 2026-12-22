@@ -1,11 +1,10 @@
 /**
- * CanvasCommentsPanel — the Comments rail beside an artifact (toggled from
- * the header): the comment being written, the open and sent comments in
- * document order, resolved ones folded under "Resolved (N)", the "+" for a
+ * CanvasCommentsPanel — the Comments rail beside an artifact (toggled from the header): the comment being written,
+ * the open and sent comments in document order, resolved ones folded under "Resolved (N)", the "+" for a
  * whole-document comment and the batch "Send N to AI" action.
  *
- * The active comment is the one whose highlight was clicked; hovering a card
- * reports its id so the panel can light up its text.
+ * The active comment is the one whose highlight was clicked; hovering a card reports its id so the panel can light up
+ * its text.
  */
 
 import { useEffect, useRef, useState } from 'react';

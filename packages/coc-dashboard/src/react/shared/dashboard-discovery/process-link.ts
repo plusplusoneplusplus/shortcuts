@@ -61,9 +61,8 @@ export function buildProcessLink(processId: string, serverIdentity?: string): st
 }
 
 /**
- * Find a chat and its workspace from the server by id alone. A link that names a
- * server is read from that server only; one that does not is read from the page's
- * own server, never from a remote one.
+ * Find a chat and its workspace from the server by id alone. A link that names a server is read from that server
+ * only; one that does not is read from the page's own server, never from a remote one.
  */
 export async function resolveProcessLink(ref: ProcessLinkRef, signal: AbortSignal): Promise<ProcessLinkTarget> {
     signal.throwIfAborted();

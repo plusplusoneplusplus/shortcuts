@@ -1,10 +1,8 @@
 /**
- * JwtDecoderCard — split a JWT, decode its header and payload, and surface the
- * time claims.
+ * JwtDecoderCard — split a JWT, decode its header and payload, and surface the time claims.
  *
- * The signature is never verified — that would need the issuer's key, which
- * this panel cannot fetch. The card states it inline so nobody mistakes a
- * successful decode for a valid token.
+ * The signature is never verified — that would need the issuer's key, which this panel cannot fetch. The card states
+ * it inline so nobody mistakes a successful decode for a valid token.
  */
 
 import { useState } from 'react';

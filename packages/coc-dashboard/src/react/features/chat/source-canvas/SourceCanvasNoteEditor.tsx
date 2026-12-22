@@ -1,15 +1,12 @@
 /**
- * SourceCanvasNoteEditor — editable markdown body for the docked source canvas
- * (AC-02). When a chat-message markdown link opens the canvas (`kind: 'note'`),
- * this renders the full editable `NoteEditor` (inline edit + auto-save) in the
+ * SourceCanvasNoteEditor — editable markdown body for the docked source canvas. When a chat-message markdown link
+ * opens the canvas (`kind: 'note'`), this renders the full editable `NoteEditor` (inline edit + auto-save) in the
  * single canvas slot, in place of the read-only Rendered/Raw source viewer.
  *
- * Editor wiring matches the floating `MarkdownReviewDialog` exactly: the
- * comment backend is `noopCommentBackend` (inert comments) and the IO adapter is
- * chosen by `fetchMode` (`tasks` for files under `.vscode/tasks/`, otherwise the
- * workspace-file adapter). Path/workspace/`taskRootPath` resolution is shared
- * with the dialog via `resolveMarkdownReviewTarget`, so the two surfaces stay in
- * sync.
+ * Editor wiring matches the floating `MarkdownReviewDialog` exactly: the comment backend is `noopCommentBackend`
+ * (inert comments) and the IO adapter is chosen by `fetchMode` (`tasks` for files under `.vscode/tasks/`, otherwise
+ * the workspace-file adapter). Path/workspace/`taskRootPath` resolution is shared with the dialog via
+ * `resolveMarkdownReviewTarget`, so the two surfaces stay in sync.
  */
 import { useMemo } from 'react';
 import { useWorkspacesWithRemote } from '../../../repos/workspacesWithRemote';
@@ -28,9 +25,8 @@ export interface SourceCanvasNoteEditorProps {
 }
 
 export function SourceCanvasNoteEditor({ fileRef }: SourceCanvasNoteEditorProps) {
-    // Remote-server workspaces are never in `state.workspaces` (they live in the
-    // repos list and are clone-routed), so a `.md` link clicked in a remote
-    // conversation would resolve to no workspace at all without folding them in.
+    // Remote-server workspaces are never in `state.workspaces` (they live in the repos list and are clone-routed), so
+    // a `.md` link clicked in a remote conversation would resolve to no workspace at all without folding them in.
     const workspaces = useWorkspacesWithRemote() as WorkspaceLike[];
 
     // Stateless adapters — create once per mount.

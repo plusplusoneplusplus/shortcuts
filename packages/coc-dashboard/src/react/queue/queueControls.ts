@@ -1,7 +1,6 @@
 /**
- * Queue controls over ChatService, in proto terms: UpdateQueue for a repo's
- * queue (repo id "" = every repo's), UpdateChat `queue.*` paths for one
- * waiting task, StopChat to cancel one. Callers re-read the queue after.
+ * Queue controls over ChatService, in proto terms: UpdateQueue for a repo's queue (repo id "" = every repo's),
+ * UpdateChat `queue.*` paths for one waiting task, StopChat to cancel one.
  */
 
 import { timestampFromMs, type Timestamp } from '@bufbuild/protobuf/wkt';

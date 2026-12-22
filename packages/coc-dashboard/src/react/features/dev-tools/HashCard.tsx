@@ -1,10 +1,9 @@
 /**
  * HashCard — SHA-1 / SHA-256 / SHA-512 hex digests of the input's UTF-8 bytes.
  *
- * `crypto.subtle.digest` is async, so the digests are computed in an effect and
- * a stale run is dropped via a cancellation flag — otherwise fast typing can
- * land an older digest on top of a newer one. MD5 is deliberately absent (see
- * `logic/hash.ts`) and the card says so.
+ * `crypto.subtle.digest` is async, so the digests are computed in an effect and a stale run is dropped via a
+ * cancellation flag — otherwise fast typing can land an older digest on top of a newer one. MD5 is deliberately
+ * absent (see `logic/hash.ts`) and the card says so.
  */
 
 import { useEffect, useState } from 'react';

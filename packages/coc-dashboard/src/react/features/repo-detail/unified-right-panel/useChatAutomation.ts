@@ -145,10 +145,7 @@ export function useChatAutomation(owner: ChatAutomationOwner | null): ChatAutoma
     }), [groups, summary, loading, error, unavailable, load, act]);
 }
 
-/**
- * Pause, resume or remove one row. Trigger rows carry their own chat; a
- * usage-limit retry needs the chat's `processId`.
- */
+/** Pause, resume or remove one row. */
 export async function runAutomationAction(
     client: CocClient,
     workspaceId: string,

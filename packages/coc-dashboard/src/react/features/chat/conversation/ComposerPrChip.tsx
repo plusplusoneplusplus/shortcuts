@@ -3,17 +3,15 @@ import { getWorkspaceIdFromSelectionId } from '../../../repos/cloneIdentity';
 import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
 /**
  * ComposerPrChip — a compact pull-request status row in the thread banner.
- * The connected ChatComposerPrChips stacks one row per associated PR.
  *
  * Per-item UX states (driven by {@link PrStatusCardItem.state}):
  *   - loading: detail fetch in flight → skeleton row
- *   - ready:   detail loaded → glyph · #num · title · status · diff · View · ✕
- *   - error:   fetch failed → inline error + Retry + View + ✕
+ *   - ready: detail loaded → glyph · #num · title · status · diff · View · ✕
+ *   - error: fetch failed → inline error + Retry + View + ✕
  *
- * Read-only beyond the provider "View pull request" link, a per-item Retry, and
- * the ✕ dismiss (which the connected wrapper hides for the session). Reuses
- * {@link prStatusBadge} for the status pill and falls back to
- * {@link buildPrDetailHash} only when the provider URL is unavailable.
+ * Read-only beyond the provider "View pull request" link, a per-item Retry, and the ✕ dismiss (which the connected
+ * wrapper hides for the session). Reuses {@link prStatusBadge} for the status pill and falls back to {@link
+ * buildPrDetailHash} only when the provider URL is unavailable.
  */
 import React from 'react';
 import { cn } from '../../../ui/cn';
@@ -28,7 +26,7 @@ import { usePrAutoMergeMutation, type UsePrAutoMergeMutationResult } from './use
 import type { PrStatusCardItem } from './prStatusItem';
 import { usePanelWorkspaceResourceOpener } from '../../repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
 
-/** CI auto-fix wiring passed from the connected chip stack (AC-05). */
+/** CI auto-fix wiring passed from the connected chip stack. */
 export interface ComposerPrChipAutoFixContext {
     /** Owning workspace id (trigger scope + clone routing). */
     workspaceId?: string;
@@ -47,7 +45,7 @@ export interface ComposerPrChipProps {
     onRefresh?: (key: string) => void;
     /** A force-refresh is in flight — spins the icon and disables the button. */
     refreshing?: boolean;
-    /** CI auto-fix context (AC-05). Omit to hide the controls + badge. */
+    /** CI auto-fix context. Omit to hide the controls + badge. */
     autoFix?: ComposerPrChipAutoFixContext;
 }
 
@@ -130,10 +128,8 @@ function DismissButton({ itemKey, onDismiss }: { itemKey: string; onDismiss: (ke
 }
 
 /**
- * Resolves a PR author to a short display alias for the composer chip, in
- * priority order: `displayName` → local-part of `email` (text before `@`) →
- * `String(id)`. The first non-empty candidate wins; returns `''` when the author
- * is missing or carries no usable identity (the chip then omits the element).
+ * Resolves a PR author to a short display alias for the composer chip, in priority order: `displayName` → local-part
+ * of `email` (text before `@`) → `String(id)`.
  */
 function resolveAuthorAlias(author: PrIdentity | undefined): string {
     if (!author) return '';
@@ -149,11 +145,9 @@ function resolveAuthorAlias(author: PrIdentity | undefined): string {
 }
 
 /**
- * Muted `by <alias>` label rendered right after the PR title in the ready chip
- * (AC-01). Text-only (no avatar / person icon), non-bold, with the full alias in
- * a `title` tooltip. Callers omit it entirely when the alias is empty or the
- * container is narrow (AC-02), so it renders nothing defensively for an empty
- * alias too.
+ * Muted `by <alias>` label rendered right after the PR title in the ready chip. Text-only (no avatar / person icon),
+ * non-bold, with the full alias in a `title` tooltip. Callers omit it entirely when the alias is empty or the
+ * container is narrow, so it renders nothing defensively for an empty alias too.
  */
 function AuthorLabel({ alias }: { alias: string }) {
     if (!alias) return null;
@@ -243,17 +237,13 @@ function ReviewersBadge({ item }: { item: PrStatusCardItem }) {
 }
 
 /**
- * Compact CI-checks count (e.g. `✓ 10/30` = passing / total), tinted by the
- * worst-active status: red when any check is failing, amber on warnings, blue
- * while any are pending/running, green once all reported checks pass. Renders
- * nothing until the eager checks fetch resolves with at least one check, so a
- * chat whose PR reports no CI stays quiet. Reuses {@link summarizeCheckRows} —
- * no copy-pasted check-status tallying.
+ * Compact CI-checks count (e.g. `✓ 10/30` = passing / total), tinted by the worst-active status: red when any check
+ * is failing, amber on warnings, blue while any are pending/running, green once all reported checks pass. Renders
+ * nothing until the eager checks fetch resolves with at least one check, so a chat whose PR reports no CI stays
+ * quiet.
  *
- * The badge is a button that toggles a {@link ComposerPrChecksPopover} whenever
- * there is at least one check. Every check is reachable there — the popover's
- * count rows filter its list — so a fully green PR can still be drilled into,
- * and the CI auto-fix monitor stays armable before any failure.
+ * Every check is reachable there — the popover's count rows filter its list — so a fully green PR can still be
+ * drilled into, and the CI auto-fix monitor stays armable before any failure.
  */
 function ChecksBadge({ item, autoFix, autoMerge }: { item: PrStatusCardItem; autoFix?: UsePrAutoFixTriggerResult; autoMerge?: UsePrAutoMergeMutationResult }) {
     const [open, setOpen] = React.useState(false);
@@ -297,9 +287,8 @@ function ChecksBadge({ item, autoFix, autoMerge }: { item: PrStatusCardItem; aut
 
     const failed = rows.filter(row => row.status === 'failure');
 
-    // `autoFix` is only supplied when the chip wires auto-fix, so the controls
-    // always render; `disabledReason` (set when the PR/conversation context is
-    // unresolved or a call is in flight) disables both controls, while
+    // `autoFix` is only supplied when the chip wires auto-fix, so the controls always render; `disabledReason` (set
+    // when the PR/conversation context is unresolved or a call is in flight) disables both controls, while
     // `fixNowDisabledReason` disables only "Fix now" when nothing is failing yet.
     const popoverAutoFix: ComposerPrChecksAutoFix | undefined = autoFix
         ? {
@@ -362,7 +351,7 @@ function ChecksBadge({ item, autoFix, autoMerge }: { item: PrStatusCardItem; aut
     );
 }
 
-/** "Auto-fix on" indicator shown on the chip while a CI monitor is armed (AC-05). */
+/** "Auto-fix on" indicator shown on the chip while a CI monitor is armed. */
 function AutoFixOnBadge({ itemKey }: { itemKey: string }) {
     return (
         <span
@@ -420,19 +409,16 @@ export function ComposerPrChip({ item, onDismiss, onRetry, onRefresh, refreshing
     const ownerId = owner?.selectionId ?? (host?.workspaceId === item.repoId ? host.routingRef ?? item.repoId : item.repoId);
     const linkTarget = getPrLinkTarget(item, number, ownerId, host?.routingRef ?? host?.workspaceId);
 
-    // Self-measure the chip's own row width so the author label can hide when the
-    // composer pane is narrow (AC-02), mirroring FollowUpInputArea's
-    // `isToolbarNarrow`. All states attach the ref so observation starts even
-    // when PR details are still loading and survives the transition to ready.
-    // The `width > 0` guard keeps the author visible until the first measurement,
-    // so it never flashes hidden before ResizeObserver reports a width.
+    // Self-measure the chip's own row width so the author label can hide when the composer pane is narrow, mirroring
+    // FollowUpInputArea's `isToolbarNarrow`. All states attach the ref so observation starts even when PR details are
+    // still loading and survives the transition to ready. The `width > 0` guard keeps the author visible until the
+    // first measurement, so it never flashes hidden before ResizeObserver reports a width.
     const rowRef = React.useRef<HTMLDivElement | null>(null);
     const rowWidth = useContainerWidth(rowRef);
     const authorHidden = rowWidth.width > 0 && rowWidth.isNarrow;
 
-    // Per-PR CI auto-fix lifecycle (AC-05). The hook is inert until the chip
-    // wires auto-fix AND the PR/conversation context resolves, so it's safe to
-    // call in every render state.
+    // Per-PR CI auto-fix lifecycle. The hook is inert until the chip wires auto-fix AND the PR/conversation context
+    // resolves, so it's safe to call in every render state.
     const autoFixState = usePrAutoFixTrigger({
         enabled: autoFix !== undefined,
         workspaceId: autoFix?.workspaceId,

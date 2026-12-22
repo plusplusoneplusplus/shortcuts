@@ -1,10 +1,8 @@
 /**
  * SkillPicker — Searchable skill picker popover with repo/global grouping.
- * Replaces the flat pill grid with a compact trigger + floating popover pattern.
  *
- * The search box + grouped list is split out as `SkillPickerPanel` so other
- * surfaces (e.g. the Git tab's "Browse all skills…" modal) can reuse it
- * without the trigger button and selected-chip row.
+ * The search box + grouped list is split out as `SkillPickerPanel` so other surfaces (e.g. the Git tab's "Browse all
+ * skills…" modal) can reuse it without the trigger button and selected-chip row.
  */
 
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
@@ -35,10 +33,7 @@ export interface SkillPickerPanelProps {
 
 const ENDEV_XDPU_SKILL_NAME = 'EnDev-xDpu';
 
-/**
- * Search box + repo/global grouped, keyboard-navigable skill list.
- * Autofocuses its search input on mount.
- */
+/** Search box + repo/global grouped, keyboard-navigable skill list. */
 export function SkillPickerPanel({
     skills,
     selectedSkills,
@@ -174,7 +169,6 @@ export function SkillPickerPanel({
                 />
             </div>
 
-            {/* Skill list */}
             <div ref={listRef} className={`${listHeightClass} overflow-y-auto`} data-testid="skill-picker-list">
                 {noResults && (
                     <div className="px-3 py-4 text-xs text-[#848484] text-center" data-testid="skill-picker-no-results">

@@ -1,21 +1,14 @@
 /**
  * Workspace-scoped controller for the MCP servers panel.
  *
- * `McpServersPanel` is reused across workspace-scoped repo surfaces, so every
- * cache (detail, discovery, allow-list, OAuth flow) and the expanded-row / tab
- * UI state must belong to exactly one workspace. This hook owns all of that
- * state and, on a `workspaceId` change, discards it and re-discovers tools for
- * the new workspace.
+ * `McpServersPanel` is reused across workspace-scoped repo surfaces, so every cache (detail, discovery, allow-list,
+ * OAuth flow) and the expanded-row / tab UI state must belong to exactly one workspace.
  *
- * A monotonically-increasing generation token guards each async flow: a slow
- * discovery, detail read, allow-list save, or OAuth poll that resolves after
- * the workspace switched is dropped rather than written into the fresh state.
- * This keeps same-named servers in different repos from ever sharing detail,
- * tool counts, allow-list toggles, or OAuth results.
+ * A monotonically-increasing generation token guards each async flow: a slow discovery, detail read, allow-list save,
+ * or OAuth poll that resolves after the workspace switched is dropped rather than written into the fresh state.
  *
- * Every ExtensionService call goes to the server that OWNS the workspace: MCP
- * config lives on that machine's disk, so a remote clone's calls must go to its
- * own CoC server rather than the local one. A local workspace resolves to the
+ * Every ExtensionService call goes to the server that OWNS the workspace: MCP config lives on that machine's disk, so
+ * a remote clone's calls must go to its own CoC server rather than the local one. A local workspace resolves to the
  * same default client, so local behavior is unchanged.
  */
 
@@ -37,16 +30,13 @@ import { MCP_KINDS, mcpDiscovery, mcpExtensionId, mcpExtensions } from './mcpExt
 
 export interface McpInspectorControllerOptions {
     /**
-     * Canonical per-repo enabled-tools allow-list (server → enabled tool names),
-     * owned by `useWorkspaceMcpConfigController`. This controller renders and
-     * optimistically edits it but does not persist it.
+     * Canonical per-repo enabled-tools allow-list (server → enabled tool names), owned by
+     * `useWorkspaceMcpConfigController`. This controller renders and optimistically edits it but does not persist it.
      */
     enabledMcpTools?: Record<string, string[]> | null;
     /**
-     * Field-specific tool command from the policy owner. It patches ONLY
-     * `enabledMcpTools`, so a tool save can never carry — and therefore never
-     * revert — a stale `enabledMcpServers` snapshot. Rollback on failure belongs
-     * to the owner and arrives back through `enabledMcpTools`.
+     * Field-specific tool command from the policy owner. It patches ONLY `enabledMcpTools`, so a tool save can never
+     * carry — and therefore never revert — a stale `enabledMcpServers` snapshot.
      */
     onSaveTools?: (next: EnabledMcpToolsMap) => void;
     /** Whether the policy owner has a write queued or in flight. */
@@ -164,9 +154,8 @@ export function useMcpServerInspectorController(
     // Tear down pollers on unmount.
     useEffect(() => () => { oauthRef.current?.stopAll(); }, []);
 
-    // Apply locally for an immediate render, then hand the write to the policy
-    // owner. The owner serializes it, sends only `enabledMcpTools`, and pushes
-    // the canonical (or rolled-back) map back through `enabledMcpTools`.
+    // Apply locally for an immediate render, then hand the write to the policy owner. The owner serializes it, sends
+    // only `enabledMcpTools`, and pushes the canonical (or rolled-back) map back through `enabledMcpTools`.
     const applyToolsAllowList = useCallback((nextMap: EnabledMcpToolsMap) => {
         if (!workspaceId) return;
         setToolsAllowList(nextMap);
@@ -256,9 +245,8 @@ export function useMcpServerInspectorController(
         const startedWs = workspaceId;
         setFlow(serverName, { phase: 'starting' });
         try {
-            // `mcp-oauth` is not workspace-guarded, so a remote id would not 404 —
-            // it would silently resolve to no workspace root and stash the token in
-            // the LOCAL credential store. Target the clone that owns the repo.
+            // `mcp-oauth` is not workspace-guarded, so a remote id would not 404 — it would silently resolve to no
+            // workspace root and stash the token in the LOCAL credential store. Target the clone that owns the repo.
             const answer = await createRpcClient(ExtensionService, { apiBase: cloneApiBase(startedWs) })
                 .createMcpAuthRequest({ serverName, repoId: startedWs ?? '', force });
             if (genRef.current !== gen) return; // workspace switched during start

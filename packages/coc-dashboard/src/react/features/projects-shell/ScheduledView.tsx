@@ -1,16 +1,11 @@
 /**
- * ScheduledView — every schedule in one list, like the Claude app's Scheduled
- * page: this machine's global chats', each local project's and repo's, and
- * each project's and repo's on a connected server (with the server's name),
- * active ones first by next run. Each row can run now and pause or
- * resume. Below them, "From chats" lists what chats scheduled for themselves:
- * pending one-time wake-ups (e.g. an orchestrator asked to keep you updated)
- * and repeating loops, each with a link to its chat. Wake-ups can be
- * cancelled; loops paused, resumed or stopped, each on its own server. A
- * server that is offline or does not answer never blanks the page: the rest
- * shows, with one quiet line naming that server. "New schedule" adds one to a
- * local project or repo with the same forms a repo's Schedules tab uses;
- * editing stays in the classic look.
+ * ScheduledView — every schedule in one list, like the Claude app's Scheduled page: this machine's global chats',
+ * each local project's and repo's, and each project's and repo's on a connected server (with the server's name),
+ * active ones first by next run. Each row can run now and pause or resume. Below them, "From chats" lists what chats
+ * scheduled for themselves: pending one-time wake-ups (e.g. an orchestrator asked to keep you updated) and repeating
+ * loops, each with a link to its chat. Wake-ups can be cancelled; loops paused, resumed or stopped, each on its own
+ * server. A server that is offline or does not answer never blanks the page: the rest shows, with one quiet line
+ * naming that server.
  */
 
 import { useProjectListStatus } from './ProjectListStatus';
@@ -29,10 +24,7 @@ import { startLiveRead } from '../../api/liveRead';
 
 export interface ListedSchedule { schedule: Schedule; source: ArtifactSource }
 
-/**
- * Every source's schedules: active first, soonest next run first, then by
- * name. A source that fails is skipped; a failed connected server is named.
- */
+/** Every source's schedules: active first, soonest next run first, then by name. */
 export async function loadAllSchedules(
     sources: readonly ArtifactSource[],
     list = (source: ArtifactSource) => schedulesApi(getCocClientFor(source.baseUrl)).list(source.workspaceId),
@@ -76,11 +68,7 @@ function followUpNext(item: ChatFollowUp): string | null {
     return item.kind === 'wakeup' ? item.wakeup.firesAt : item.cron.status === 'active' ? item.cron.nextTickAt : null;
 }
 
-/**
- * Every source's pending wake-ups and live (active or paused) loops: live
- * ones first, soonest next run first. A list the server refuses is skipped;
- * a connected server that answers neither list is named.
- */
+/** Every source's pending wake-ups and live (active or paused) loops: live ones first, soonest next run first. */
 export async function loadChatFollowUps(
     sources: readonly ArtifactSource[],
     readers: ChatFollowUpReaders = defaultReaders,
@@ -134,9 +122,8 @@ export interface ScheduleTarget { workspaceId: string; name: string; kind: Proje
 const fieldClass = 'rounded-md border border-[#d4d4d4] bg-white px-2 py-1 text-[13px] dark:border-[#3c3c3c] dark:bg-[#1e1e1e]';
 
 /**
- * Pick a project or repo, then fill in the same forms a repo's Schedules tab
- * uses (prompt first, "Advanced" for scripts). The forms validate, save
- * through the workspace's own server and show their own errors.
+ * Pick a project or repo, then fill in the same forms a repo's Schedules tab uses (prompt first, "Advanced" for
+ * scripts).
  */
 export function NewSchedulePanel({ targets, onCreated, onCancel }: {
     targets: readonly ScheduleTarget[];

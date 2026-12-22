@@ -1,9 +1,7 @@
 /**
  * useAllCrons — hook to fetch all crons server-wide and group by processId.
  *
- * Used by ChatListPane to show inline cron indicators and the "Crons" scope
- * filter. Only fetches when `isCronEnabled()` is true. Listens for WebSocket
- * cron events to keep state fresh.
+ * Only fetches when `isCronEnabled()` is true.
  */
 import { useServerChanges } from '../../../hooks/useServerChanges';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';

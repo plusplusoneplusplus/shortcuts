@@ -1,6 +1,4 @@
-/**
- * CommentSidebar — right-panel listing all comments with status/category filters.
- */
+/** CommentSidebar — right-panel listing all comments with status/category filters. */
 
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { cn, Button, Dialog } from '../../ui';
@@ -26,9 +24,8 @@ export interface CommentSidebarProps {
     showFilters?: boolean;
     showFilePath?: boolean;
     /**
-     * Groups diff comments under per-file headers (full repo-relative path and
-     * count) and labels each card with its line location. Used by aggregated
-     * commit, branch-range and working-tree comment views.
+     * Groups diff comments under per-file headers (full repo-relative path and count) and labels each card with its
+     * line location.
      */
     groupByFile?: boolean;
     /** Load failure shown in place of the list. */

@@ -1,12 +1,10 @@
 /**
- * BinaryRevealAction — the "Open in Explorer" button under a binary file's
- * placeholder in right-panel file tabs.
+ * BinaryRevealAction — the "Open in Explorer" button under a binary file's placeholder in right-panel file tabs.
  *
- * It only asks the file's owning server to reveal the repo-relative path in its
- * OS file manager through `explorerApi.reveal` — the same route the Explorer
- * tree's "Reveal in File Explorer" uses. It never opens or runs the file. Paths
- * the reveal route cannot address (trusted absolute paths, workspace previews)
- * get a disabled button rather than a request.
+ * It only asks the file's owning server to reveal the repo-relative path in its OS file manager through
+ * `explorerApi.reveal` — the same route the Explorer tree's "Reveal in File Explorer" uses. It never opens or runs
+ * the file. Paths the reveal route cannot address (trusted absolute paths, workspace previews) get a disabled button
+ * rather than a request.
  */
 
 import { useEffect, useId, useRef, useState } from 'react';

@@ -1,16 +1,7 @@
 /**
- * useAnchoredPanelPosition — computes fixed-viewport coordinates for a dropdown
- * panel that is portaled to `document.body` so it escapes any `overflow-hidden`
- * ancestor (e.g. the narrow, clipped sidebar column that hosts the status dock,
- * where an in-flow panel gets its right/left edge cut off).
- *
- * `down` (top-right topbar cluster): panel opens below the trigger with its
- * right edge aligned to the trigger's right edge.
- * `up` (bottom-left sidebar dock): panel opens above the trigger with its left
- * edge aligned to the trigger's left edge.
- *
- * Both directions are clamped to the visual viewport and flip when needed.
- * Constrained panels receive width and height limits for internal scrolling.
+ * useAnchoredPanelPosition — computes fixed-viewport coordinates for a dropdown panel that is portaled to
+ * `document.body` so it escapes any `overflow-hidden` ancestor (e.g. the narrow, clipped sidebar column that hosts
+ * the status dock, where an in-flow panel gets its right/left edge cut off).
  */
 
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react';

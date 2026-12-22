@@ -1,7 +1,6 @@
 /**
- * A repo's LLM tools (EXTENSION_KIND_LLM_TOOL) and its tool policy (tools
- * turned off, tools that ask for approval) over ExtensionService, on the
- * server behind the `CocClient` the caller holds.
+ * A repo's LLM tools (EXTENSION_KIND_LLM_TOOL) and its tool policy (tools turned off, tools that ask for approval)
+ * over ExtensionService, on the server behind the `CocClient` the caller holds.
  */
 
 import { create } from '@bufbuild/protobuf';

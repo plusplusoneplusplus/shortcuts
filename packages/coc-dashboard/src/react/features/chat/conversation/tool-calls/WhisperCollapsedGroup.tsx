@@ -1,8 +1,4 @@
-/**
- * WhisperCollapsedGroup — a single collapsed summary for all preceding chunks
- * in Whisper verbosity mode (level 3). Shows an aggregate header with tool call
- * and message counts. Expands to reveal Compact-level (level 1) rendering.
- */
+/** WhisperCollapsedGroup — a single collapsed summary for all preceding chunks in Whisper verbosity mode (level 3). */
 import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import ReactDOM from 'react-dom';
 import { cn } from '../../../../ui';
@@ -29,16 +25,11 @@ import { popOutOpened } from '../../../../utils/popOutWindow';
 import { activateChatCommit, useChatCommitOpener } from '../chatCommitOpener';
 
 /**
- * Context emitted when a user opens the whisper diff panel from the files
- * popover — either the whole-group combined diff (the "N files" footer) or a
- * single focused file (a file row). Both entry points carry the SAME payload;
- * they differ only by `focusPath`, which the panel uses to pick the initial
- * navigator selection. The panel always reconstructs every file synchronously
- * via `buildWhisperCombinedDiff` and lists the whole group in the shared review
+ * Context emitted when a user opens the whisper diff panel from the files popover — either the whole-group combined
+ * diff (the "N files" footer) or a single focused file (a file row). Both entry points carry the SAME payload; they
+ * differ only by `focusPath`, which the panel uses to pick the initial navigator selection. The panel always
+ * reconstructs every file synchronously via `buildWhisperCombinedDiff` and lists the whole group in the shared review
  * navigator, showing one selected file at a time.
- *
- * It rides the window CustomEvent bridge (`whisperDiffEvent`) into the single
- * docked panel slot; opening one replaces whatever the dock currently shows.
  */
 export interface WhisperDiffOpenContext {
     /** Every file in the group, in popover / group order (deleted ones included). */
@@ -46,18 +37,13 @@ export interface WhisperDiffOpenContext {
     /** Reconstructable edit/create/apply_patch calls captured in this group. */
     toolCalls: WhisperDiffToolCall[];
     /**
-     * Commits detected in this group. Carried for parity with the header/popover
-     * flows; the converged panel reconstructs from `toolCalls` only and never
-     * fetches a commit diff, so this is currently unused by the panel.
+     * Commits detected in this group. Carried for parity with the header/popover flows; the converged panel
+     * reconstructs from `toolCalls` only and never fetches a commit diff, so this is currently unused by the panel.
      */
     commits: DetectedCommit[];
     /** Clone that owns the edited files; scopes the panel's editor models and review state. */
     workspaceId?: string;
-    /**
-     * When set, the panel opens focused on this file's diff (a popover file-row
-     * entry). Absent → the panel opens on the first file of the whole group (the
-     * footer entry). Thereafter the selection is user-driven inside the panel.
-     */
+    /** When set, the panel opens focused on this file's diff (a popover file-row entry). */
     focusPath?: string;
 }
 
@@ -91,14 +77,10 @@ export interface WhisperCollapsedGroupProps {
     onOpenFileDiff?: (ctx: WhisperDiffOpenContext) => void;
 }
 
-// Popover positioning (`clampPopoverPosition`) and the hover state machine
-// (`useHoverPopover` / `HoverSummarySpan`) live in ./hoverPopover.
-// Header-part construction + group tool-call collection live in
-// ./whisperGroupModel.
+// Popover positioning (`clampPopoverPosition`) and the hover state machine (`useHoverPopover` / `HoverSummarySpan`)
+// live in ./hoverPopover.
 
-// ---------------------------------------------------------------------------
-// shortenPath — shows dir/basename, truncating middle for long paths
-// ---------------------------------------------------------------------------
+// ── shortenPath — shows dir/basename, truncating middle for long paths ──
 
 export function shortenPath(filePath: string, maxLen = 40): string {
     const parts = filePath.replace(/\\/g, '/').split('/').filter(Boolean);
@@ -115,9 +97,7 @@ export function shortenPath(filePath: string, maxLen = 40): string {
     return last;
 }
 
-// ---------------------------------------------------------------------------
-// DiffBar — proportional green/red bar for insertions/deletions
-// ---------------------------------------------------------------------------
+// ── DiffBar — proportional green/red bar for insertions/deletions ──
 
 interface DiffBarProps {
     insertions: number;
@@ -166,9 +146,7 @@ function DiffBar({ insertions, deletions, isCreate, isDeleted }: DiffBarProps) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// SkillPopoverRow — a clickable skill name that opens panel-centered detail
-// ---------------------------------------------------------------------------
+// ── SkillPopoverRow — a clickable skill name that opens panel-centered detail ──
 
 interface SkillPopoverRowProps {
     name: string;
@@ -203,9 +181,7 @@ function SkillPopoverRow({ name, onSelect }: SkillPopoverRowProps) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// SkillHoverPopover — shown when hovering over "N skills"
-// ---------------------------------------------------------------------------
+// ── SkillHoverPopover — shown when hovering over "N skills" ──
 
 interface SkillHoverPopoverProps {
     skillNames: string[];
@@ -263,9 +239,7 @@ function SkillHoverPopover({
     );
 }
 
-// ---------------------------------------------------------------------------
-// SkillHoverSpan — a span that shows a skill popover on hover
-// ---------------------------------------------------------------------------
+// ── SkillHoverSpan — a span that shows a skill popover on hover ──
 
 interface SkillHoverSpanProps {
     text: string;
@@ -354,9 +328,7 @@ function SkillHoverSpan({ text, skillNames, workspaceId, testId }: SkillHoverSpa
     );
 }
 
-// ---------------------------------------------------------------------------
-// AgentHoverPopover — shown when hovering over "N agents (running)"
-// ---------------------------------------------------------------------------
+// ── AgentHoverPopover — shown when hovering over "N agents (running)" ──
 
 interface AgentHoverPopoverProps {
     agents: WhisperAgent[];
@@ -417,9 +389,7 @@ function AgentHoverPopover({ agents, anchorRef, popoverRef, onMouseEnter, onMous
     );
 }
 
-// ---------------------------------------------------------------------------
-// AgentHoverSpan — the live subagent chip in the collapsed header
-// ---------------------------------------------------------------------------
+// ── AgentHoverSpan — the live subagent chip in the collapsed header ──
 
 interface AgentHoverSpanProps {
     text: string;
@@ -439,9 +409,7 @@ function AgentHoverSpan({ text, agents, running, testId }: AgentHoverSpanProps) 
     );
 }
 
-// ---------------------------------------------------------------------------
-// MemoryHoverPopover — shown when hovering over "N memories"
-// ---------------------------------------------------------------------------
+// ── MemoryHoverPopover — shown when hovering over "N memories" ──
 
 const MEMORY_ACTION_ICONS: Record<string, string> = {
     add: '➕',
@@ -588,9 +556,7 @@ function MemoryHoverPopover({ actions, anchorRef, popoverRef, onMouseEnter, onMo
     );
 }
 
-// ---------------------------------------------------------------------------
-// MemoryHoverSpan — a span that shows a memory popover on hover
-// ---------------------------------------------------------------------------
+// ── MemoryHoverSpan — a span that shows a memory popover on hover ──
 
 interface MemoryHoverSpanProps {
     text: string;
@@ -609,9 +575,7 @@ function MemoryHoverSpan({ text, actions, testId }: MemoryHoverSpanProps) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// CommitHoverPopover — shown when hovering over "N commits" / "N fixups"
-// ---------------------------------------------------------------------------
+// ── CommitHoverPopover — shown when hovering over "N commits" / "N fixups" ──
 
 interface CommitHoverPopoverProps {
     commits: DetectedCommit[];
@@ -712,9 +676,7 @@ function CommitHoverPopover({ commits, workspaceId, sourceSelectionId, sourceBas
     );
 }
 
-// ---------------------------------------------------------------------------
-// FileHoverPopover — shown when hovering over "N files"
-// ---------------------------------------------------------------------------
+// ── FileHoverPopover — shown when hovering over "N files" ──
 
 interface FileHoverPopoverProps {
     files: FileEdit[];
@@ -753,9 +715,8 @@ function FileHoverPopover({ files, anchorRef, popoverRef, onMouseEnter, onMouseL
                 const ins = file.netInsertions ?? file.insertions;
                 const del = file.netDeletions ?? file.deletions;
                 const icon = file.isDeleted ? '🗑️' : file.isCreate ? '📄' : '✏️';
-                // Active (non-deleted) rows become actionable when a click handler
-                // is wired. Deleted/removed rows stay visibly removed and disabled —
-                // no reconstructed deletion diff is available for them.
+                // Active (non-deleted) rows become actionable when a click handler is wired. Deleted/removed rows
+                // stay visibly removed and disabled — no reconstructed deletion diff is available for them.
                 const interactive = !file.isDeleted && !!onFileClick;
                 return (
                     <div
@@ -841,9 +802,7 @@ function FileHoverPopover({ files, anchorRef, popoverRef, onMouseEnter, onMouseL
     );
 }
 
-// ---------------------------------------------------------------------------
-// FileHoverSpan — a span that shows a file popover on hover
-// ---------------------------------------------------------------------------
+// ── FileHoverSpan — a span that shows a file popover on hover ──
 
 interface FileHoverSpanProps {
     text: string;
@@ -896,9 +855,7 @@ function FileHoverSpan({ text, files, testId, showInlineTotals = true, onFileCli
     );
 }
 
-// ---------------------------------------------------------------------------
-// CommitHoverSpan — a span that shows a popover on hover
-// ---------------------------------------------------------------------------
+// ── CommitHoverSpan — a span that shows a popover on hover ──
 
 interface CommitHoverSpanProps {
     text: string;
@@ -920,9 +877,7 @@ function CommitHoverSpan({ text, commits, workspaceId, sourceSelectionId, source
     );
 }
 
-// ---------------------------------------------------------------------------
-// PullRequestHoverPopover — shown when hovering over "N PRs"
-// ---------------------------------------------------------------------------
+// ── PullRequestHoverPopover — shown when hovering over "N PRs" ──
 
 interface PullRequestHoverPopoverProps {
     pullRequests: DetectedPullRequest[];
@@ -983,9 +938,7 @@ function PullRequestHoverPopover({ pullRequests, anchorRef, popoverRef, onMouseE
     );
 }
 
-// ---------------------------------------------------------------------------
-// PullRequestHoverSpan — a span that shows a PR popover on hover
-// ---------------------------------------------------------------------------
+// ── PullRequestHoverSpan — a span that shows a PR popover on hover ──
 
 interface PullRequestHoverSpanProps {
     text: string;
@@ -1004,9 +957,7 @@ function PullRequestHoverSpan({ text, pullRequests, testId }: PullRequestHoverSp
     );
 }
 
-// ---------------------------------------------------------------------------
-// PushHoverPopover — shown when hovering over "N pushed"
-// ---------------------------------------------------------------------------
+// ── PushHoverPopover — shown when hovering over "N pushed" ──
 
 interface PushHoverPopoverProps {
     pushes: DetectedPush[];
@@ -1088,9 +1039,7 @@ function PushHoverPopover({ pushes, anchorRef, popoverRef, onMouseEnter, onMouse
     );
 }
 
-// ---------------------------------------------------------------------------
-// PushHoverSpan — a span that shows a push popover on hover
-// ---------------------------------------------------------------------------
+// ── PushHoverSpan — a span that shows a push popover on hover ──
 
 interface PushHoverSpanProps {
     text: string;
@@ -1125,19 +1074,16 @@ export function WhisperCollapsedGroup({
 }: WhisperCollapsedGroupProps) {
     const [expanded, setExpanded] = useState(false);
 
-    // Reconstructable tool calls captured in this group, flattened from the
-    // preceding chunks (both standalone tool chunks and tool-groups). This is
-    // the primary diff source replayed by `buildWhisperFileDiff` when a file
-    // row is clicked.
+    // Reconstructable tool calls captured in this group, flattened from the preceding chunks (both standalone tool
+    // chunks and tool-groups).
     const groupToolCalls = useMemo<WhisperDiffToolCall[]>(
         () => collectGroupToolCalls(precedingChunks, toolById),
         [precedingChunks, toolById],
     );
 
-    // A file row opens the converged panel focused on that file (its navigator
-    // selection is pre-set via `focusPath`). Same whole-group payload as the
-    // footer — the builder surfaces deleted/non-reconstructable files downstream,
-    // so the full ordered list is carried through unchanged.
+    // A file row opens the converged panel focused on that file (its navigator selection is pre-set via `focusPath`).
+    // Same whole-group payload as the footer — the builder surfaces deleted/non-reconstructable files downstream, so
+    // the full ordered list is carried through unchanged.
     const handleFileClick = useCallback(
         (file: FileEdit) => {
             if (!onOpenFileDiff) return;

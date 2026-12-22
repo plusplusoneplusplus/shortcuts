@@ -1,43 +1,28 @@
 /**
- * unifiedPanelTabsModel — the pure, React-free model behind the unified right
- * panel's Cursor-style resource tab strip.
+ * unifiedPanelTabsModel — the pure, React-free model behind the unified right panel's Cursor-style resource tab
+ * strip.
  *
- * Everything here is a plain function over an immutable `UnifiedPanelState`:
- * the descriptor shape, the identity rule that makes "open this again" focus an
- * existing tab, the workspace/chat ownership split, reorder, close, and the
- * versioned codec that round-trips the whole thing through localStorage.
- * Keeping it apart from the UI means the ownership and identity rules — the
- * fiddly part — are testable without a DOM.
+ * Keeping it apart from the UI means the ownership and identity rules — the fiddly part — are testable without a DOM.
  *
  * Invariants for every value this module returns:
- *  1. **Ownership follows the kind.** Notes and web tabs belong
- *     to the workspace and stay visible across chat switches; file and diff
- *     tabs belong to the chat that opened them (or to the workspace when
- *     no chat is selected). See `scopeForKind`. A `browser` tab is filed with
- *     the workspace but may name an owning conversation (`browserChatId`); it
- *     is then visible only from that chat, and hidden elsewhere without closing.
- *  2. **One tab per resource per scope.** Ids are derived from kind + scope +
- *     owning clone + canonical resource id, so opening the same file twice
- *     focuses one tab, while the same relative path in two repo-group members —
- *     or in two different chats — stays two distinct tabs.
- *  3. **Presentation order is independent of ownership.** The default groups
- *     tools before resources; optional per-view orders interleave their ids.
- *  4. **`activeByScope` holds at most one id per scope**, and it is always
- *     either null or a tab visible in that scope — so switching chats and back
- *     restores what was selected there, including a workspace tab.
- *  5. **At most one preview tab per scope section.** The file
- *     tree's single click opens into that one replaceable slot (`openPreviewTab`)
- *     and every other entry point opens a permanent tab; promotion
- *     (`promoteTab`) is one-way and frees the slot for the next single click.
- *     Grouped ordering keeps the preview last; mixed ordering preserves its slot.
+ *  1. **Ownership follows the kind.** Notes and web tabs belong to the workspace and stay visible across chat
+ *     switches; file and diff tabs belong to the chat that opened them (or to the workspace when no chat is
+ *     selected). See `scopeForKind`. A `browser` tab is filed with the workspace but may name an owning conversation
+ *     (`browserChatId`); it is then visible only from that chat, and hidden elsewhere without closing.
+ *  2. **One tab per resource per scope.** Ids are derived from kind + scope + owning clone + canonical resource id,
+ *     so opening the same file twice focuses one tab, while the same relative path in two repo-group members — or in
+ *     two different chats — stays two distinct tabs.
+ *  3. **Presentation order is independent of ownership.** The default groups tools before resources; optional
+ *     per-view orders interleave their ids.
+ *  4. **`activeByScope` holds at most one id per scope**, and it is always either null or a tab visible in that scope
+ *     — so switching chats and back restores what was selected there, including a workspace tab.
+ *  5. **At most one preview tab per scope section.** The file tree's single click opens into that one replaceable
+ *     slot (`openPreviewTab`) and every other entry point opens a permanent tab; promotion (`promoteTab`) is one-way
+ *     and frees the slot for the next single click. Grouped ordering keeps the preview last; mixed ordering preserves
+ *     its slot.
  *
- * Operations return the *same* state reference when they change nothing, which
- * is load-bearing: the state is served through `useSyncExternalStore`, which
- * re-renders on every new reference and would loop on a fresh object per call.
- *
- * Only descriptors live here. Document bodies, terminal output, canvas
- * revisions, and credentials stay with their existing services — a persisted
- * tab is a pointer to a resource, never a copy of it.
+ * Only descriptors live here. Document bodies, terminal output, canvas revisions, and credentials stay with their
+ * existing services — a persisted tab is a pointer to a resource, never a copy of it.
  */
 
 import { canvasPageResourceId, cocPageKindOf, formatCocAddress, isCocAddressText } from './unifiedPanelAddresses';
@@ -50,23 +35,18 @@ export interface PersistedNotesView {
 /**
  * What a tab renders.
  *
- * `notes` is the singleton note navigator — workspace-owned. `file`, `note`,
- * and `diff` are concrete opened resources; `note` is workspace-owned (a note
- * belongs to the workspace, not to the chat that linked it), the rest follow
- * the selected chat.
+ * `file`, `note`, and `diff` are concrete opened resources; `note` is workspace-owned (a note belongs to the
+ * workspace, not to the chat that linked it), the rest follow the selected chat.
  *
- * Terminal, Settings and Canvas are not kinds: they
- * are `coc://` pages shown in a `browser` tab (`unifiedPanelAddresses`). A
- * canvas page is `coc://canvas/<id>` and stays with the chat that linked it.
+ * Terminal, Settings and Canvas are not kinds: they are `coc://` pages shown in a `browser` tab
+ * (`unifiedPanelAddresses`).
  *
- * There is deliberately no `explorer` kind: the file tree is a panel-level
- * column (`unifiedPanelTree`), not a tab, so it cannot be closed by accident,
- * duplicated per chat, or ordered among resources.
+ * There is deliberately no `explorer` kind: the file tree is a panel-level column (`unifiedPanelTree`), not a tab, so
+ * it cannot be closed by accident, duplicated per chat, or ordered among resources.
  *
- * `external` is a read-only standard-library or dependency source a language
- * server named as a definition. Its `resourceId` is the opaque capability the
- * owning host issued — never a path — so it has no entry in the "+" menu and is
- * never persisted: the capability dies with the language-server connection.
+ * `external` is a read-only standard-library or dependency source a language server named as a definition. Its
+ * `resourceId` is the opaque capability the owning host issued — never a path — so it has no entry in the "+" menu
+ * and is never persisted: the capability dies with the language-server connection.
  */
 export type UnifiedTabKind = 'pull-requests' | 'file' | 'note' | 'diff' | 'external' | 'html-page' | 'browser' | 'paste';
 
@@ -79,13 +59,10 @@ export const ALL_UNIFIED_TAB_KINDS: readonly UnifiedTabKind[] = [
 ];
 
 /**
- * Kinds that are never written to storage. An external source is addressed by a
- * capability that expires with its connection, so a restored tab could only
- * show "unavailable"; running Go to Definition again is the real recovery.
- * `html-page` tabs are persisted: the desktop keeps their view live across a
- * full SPA reload, and the restored tab reattaches it by `htmlPageId`.
- * A `browser` tab is persisted only while it shows a `coc://` page, which
- * needs no live web view (see `isPersistedTab`).
+ * Kinds that are never written to storage. An external source is addressed by a capability that expires with its
+ * connection, so a restored tab could only show "unavailable"; running Go to Definition again is the real recovery. A
+ * `browser` tab is persisted only while it shows a `coc://` page, which needs no live web view (see
+ * `isPersistedTab`).
  */
 const EPHEMERAL_KINDS: ReadonlySet<UnifiedTabKind> = new Set<UnifiedTabKind>(['external', 'browser', 'paste']);
 
@@ -102,14 +79,7 @@ const WORKSPACE_KINDS: ReadonlySet<UnifiedTabKind> = new Set<UnifiedTabKind>(['p
  */
 export const WORKSPACE_SCOPE_KEY = '@workspace';
 
-/**
- * Ownership rule (AC-02). Notes, note documents and web tabs are
- * workspace-owned; specific files and diffs follow the chat that opened them.
- * Canvas is a `coc://canvas/<id>` page on a web tab, kept with its chat
- * through `browserChatId`; Git is a `coc://git` page, workspace-owned like
- * every other `coc://` page. Files opened with no chat selected fall back to
- * the workspace, which `scopeKeyFor` handles.
- */
+/** Ownership rule. Files opened with no chat selected fall back to the workspace, which `scopeKeyFor` handles. */
 export function scopeForKind(kind: UnifiedTabKind): UnifiedTabScope {
     return WORKSPACE_KINDS.has(kind) ? 'workspace' : 'chat';
 }
@@ -117,19 +87,14 @@ export function scopeForKind(kind: UnifiedTabKind): UnifiedTabScope {
 /** Where a tab sits in the strip: tools left of the divider, resources right. */
 export type UnifiedTabDisplayGroup = 'tools' | 'resources';
 
-/**
- * Display grouping, separate from ownership. Workspace-owned kinds (Notes, web
- * tabs, including the Git `coc://` page) render with the tools; files, diffs,
- * and external sources form the resource group after the strip's divider.
- */
+/** Display grouping, separate from ownership. */
 export function displayGroupForKind(kind: UnifiedTabKind): UnifiedTabDisplayGroup {
     return WORKSPACE_KINDS.has(kind) ? 'tools' : 'resources';
 }
 
 /**
- * The key a tab is filed under: `WORKSPACE_SCOPE_KEY` for workspace-owned
- * kinds and for chat-owned kinds opened with no chat selected, otherwise the
- * chat id. This is also the key `activeByScope` uses.
+ * The key a tab is filed under: `WORKSPACE_SCOPE_KEY` for workspace-owned kinds and for chat-owned kinds opened with
+ * no chat selected, otherwise the chat id.
  */
 export function scopeKeyFor(kind: UnifiedTabKind, chatId: string | null): string {
     if (scopeForKind(kind) === 'workspace') return WORKSPACE_SCOPE_KEY;
@@ -137,37 +102,32 @@ export function scopeKeyFor(kind: UnifiedTabKind, chatId: string | null): string
 }
 
 /**
- * A persisted tab descriptor. Every field is either identity or presentation —
- * nothing here is content, and nothing here grants a capability the underlying
- * view would not already give the user.
+ * A persisted tab descriptor. Every field is either identity or presentation — nothing here is content, and nothing
+ * here grants a capability the underlying view would not already give the user.
  */
 export interface UnifiedPanelTab {
     /**
-     * Stable identity from kind + scope + owning clone + resource id, so that
-     * "is this already open?" is a lookup and a persisted tab keeps its id
-     * across reloads. See `unifiedTabId`.
+     * Stable identity from kind + scope + owning clone + resource id, so that "is this already open?" is a lookup and
+     * a persisted tab keeps its id across reloads.
      */
     id: string;
     kind: UnifiedTabKind;
     /**
-     * The workspace/clone that actually owns the resource — a repo-group member
-     * repo, or a remote clone. Independent of which scope the tab is filed
-     * under: a chat-owned file tab still names the repo its bytes come from, so
+     * The workspace/clone that actually owns the resource — a repo-group member repo, or a remote clone. Independent
+     * of which scope the tab is filed under: a chat-owned file tab still names the repo its bytes come from, so
      * requests route to the resource owner rather than the page origin.
      */
     ownerWorkspaceId: string;
     /**
-     * Concrete clone identity used to route the resource owner. A remote clone
-     * key keeps same-id workspaces on different hosts distinct; `null` pins a
-     * local owner to the page origin. Omission preserves older bare-id tabs.
+     * Concrete clone identity used to route the resource owner. A remote clone key keeps same-id workspaces on
+     * different hosts distinct; `null` pins a local owner to the page origin. Omission preserves older bare-id tabs.
      */
     ownerRoutingRef?: string | null;
     /** The chat this tab belongs to, or null for a workspace-owned tab. */
     chatId: string | null;
     /**
-     * Canonical identity within the owner: a normalized repo-relative path, a
-     * canvas id, a terminal session id, a note root + path, or a diff source
-     * id. Combined with `ownerWorkspaceId` it is what deduplication compares.
+     * Canonical identity within the owner: a normalized repo-relative path, a canvas id, a terminal session id, a
+     * note root + path, or a diff source id.
      */
     resourceId: string;
     /** The label the strip shows; truncated in the UI, full text in the title. */
@@ -186,34 +146,28 @@ export interface UnifiedPanelTab {
      */
     column?: number;
     /**
-     * Bumped every time a navigation explicitly names a `line` for this tab,
-     * even when it names the line already stored. Without it, jumping twice to
-     * the same symbol would produce an identical descriptor, the panel would
-     * not re-render, and the editor's reveal effect would never fire — so the
-     * second jump would silently do nothing after the user scrolled away.
+     * Bumped every time a navigation explicitly names a `line` for this tab, even when it names the line already
+     * stored. Without it, jumping twice to the same symbol would produce an identical descriptor, the panel would not
+     * re-render, and the editor's reveal effect would never fire — so the second jump would silently do nothing after
+     * the user scrolled away.
      *
-     * Never persisted: it only means "reveal again, now", which a tab restored
-     * from storage has no business claiming.
+     * Never persisted: it only means "reveal again, now", which a tab restored from storage has no business claiming.
      */
     revealNonce?: number;
     /** Present when a fuzzy repository symbol lookup opened this location. */
     symbolCandidate?: true;
     /**
-     * A `file` tab's latest request to show its raw source editor instead of a
-     * rendered document view. Each request mints a new value, so re-opening a
-     * tab the user switched to Rendered shows the source again. Persisted, so a
-     * restored tab keeps its raw view; the global preview setting is untouched.
+     * A `file` tab's latest request to show its raw source editor instead of a rendered document view. Persisted, so
+     * a restored tab keeps its raw view; the global preview setting is untouched.
      */
     rawSource?: number;
     /**
-     * True on the section's single *preview* tab — VS Code's italic slot. A
-     * preview tab is a normal tab in every respect except that the next
-     * single click in the file tree reuses its slot instead of opening a
-     * second tab, and any of the promotion gestures clears the bit for good.
+     * True on the section's single *preview* tab — VS Code's italic slot. A preview tab is a normal tab in every
+     * respect except that the next single click in the file tree reuses its slot instead of opening a second tab, and
+     * any of the promotion gestures clears the bit for good.
      *
-     * Only ever `true`: an absent bit and `false` would otherwise be two
-     * spellings of "permanent", and the codec, `sameTab`, and the
-     * at-most-one-per-section repair all compare on presence.
+     * Only ever `true`: an absent bit and `false` would otherwise be two spellings of "permanent", and the codec,
+     * `sameTab`, and the at-most-one-per-section repair all compare on presence.
      */
     preview?: true;
     /** A `notes` tab's panel-local selected note. */
@@ -230,10 +184,8 @@ export interface UnifiedPanelTab {
     /** A page-requested tab inherits its opener's engine rather than the current default. */
     browserEngine?: 'electron' | 'webview2' | 'wkwebview';
     /**
-     * The conversation that owns a `browser` tab (`features.chatScopedBrowserTabs`).
-     * The tab stays in `workspaceTabs` with its workspace id, but only that
-     * chat's view shows it; other views retain it hidden. Absent for a
-     * workspace-global page. Fixed when the tab is created.
+     * The conversation that owns a `browser` tab (`features.chatScopedBrowserTabs`). The tab stays in `workspaceTabs`
+     * with its workspace id, but only that chat's view shows it; other views retain it hidden.
      */
     browserChatId?: string;
 }
@@ -243,11 +195,7 @@ export interface UnifiedPanelState {
     workspaceTabs: readonly UnifiedPanelTab[];
     /** Chat-owned tabs keyed by chat id, each list in strip order. */
     chatTabs: Readonly<Record<string, readonly UnifiedPanelTab[]>>;
-    /**
-     * The last active tab id per scope key, so returning to a chat restores its
-     * selection. A value may name a workspace tab — that was a legal selection
-     * in that chat.
-     */
+    /** The last active tab id per scope key, so returning to a chat restores its selection. */
     activeByScope: Readonly<Record<string, string | null>>;
     /** Presentation order per chat view; descriptors retain their original ownership. */
     orderByScope?: Readonly<Record<string, readonly string[]>>;
@@ -260,17 +208,11 @@ export const EMPTY_UNIFIED_PANEL: UnifiedPanelState = {
     activeByScope: {},
 };
 
-// ---------------------------------------------------------------------------
-// Identity
-// ---------------------------------------------------------------------------
+// ── Identity ──
 
 /**
- * Stable tab id. `|` separates the parts and each part is escaped, so a
- * resource id containing the separator cannot forge another tab's identity.
- *
- * The scope key is part of the id on purpose: the same file opened from two
- * chats is two tabs (each closes with its chat's set), while the same file
- * opened twice in one chat is one.
+ * Stable tab id. `|` separates the parts and each part is escaped, so a resource id containing the separator cannot
+ * forge another tab's identity.
  */
 export function unifiedTabId(input: {
     kind: UnifiedTabKind;
@@ -280,9 +222,8 @@ export function unifiedTabId(input: {
     resourceId: string;
 }): string {
     const scopeKey = scopeKeyFor(input.kind, input.chatId);
-    // Keep local and older bare-id tab ids stable. A concrete remote route
-    // replaces only the owner identity part, which separates two hosts that
-    // expose the same workspace id and relative path.
+    // Keep local and older bare-id tab ids stable. A concrete remote route replaces only the owner identity part,
+    // which separates two hosts that expose the same workspace id and relative path.
     const ownerIdentity = input.ownerRoutingRef || input.ownerWorkspaceId;
     return [input.kind, scopeKey, ownerIdentity, input.resourceId].map(escapePart).join('|');
 }
@@ -291,17 +232,13 @@ function escapePart(part: string): string {
     return part.replace(/\\/g, '\\\\').replace(/\|/g, '\\p');
 }
 
-// ---------------------------------------------------------------------------
-// Reading
-// ---------------------------------------------------------------------------
+// ── Reading ──
 
 /**
- * The tabs visible for a chat selection, in strip order: workspace tabs first
- * (including that chat's `coc://canvas` pages), then the chat's other tabs.
- * Passing null (no chat
- * selected) shows workspace tabs plus draft tabs. A saved per-view id order
- * interleaves groups without changing descriptors; missing ids are discarded
- * and newly opened tabs are inserted before the preview or appended.
+ * The tabs visible for a chat selection, in strip order: workspace tabs first (including that chat's `coc://canvas`
+ * pages), then the chat's other tabs. Passing null (no chat selected) shows workspace tabs plus draft tabs. A saved
+ * per-view id order interleaves groups without changing descriptors; missing ids are discarded and newly opened tabs
+ * are inserted before the preview or appended.
  */
 export function visibleTabs(state: UnifiedPanelState, chatId: string | null, applyOrder = true): readonly UnifiedPanelTab[] {
     const chatOwned = state.chatTabs[chatId ?? WORKSPACE_SCOPE_KEY] ?? [];
@@ -337,9 +274,7 @@ function visibleBrowserTab(tab: UnifiedPanelTab, chatId: string | null): boolean
 }
 
 /**
- * Drop every page's conversation owner, so all pages show in every chat again.
- * Used when `features.chatScopedBrowserTabs` turns off; retains the state
- * reference when no page has an owner. `coc://canvas` and `coc://artifact`
+ * Drop every page's conversation owner, so all pages show in every chat again. `coc://canvas` and `coc://artifact`
  * pages always stay with their chat.
  */
 export function releaseBrowserChatOwners(state: UnifiedPanelState): UnifiedPanelState {
@@ -359,9 +294,8 @@ export function releaseBrowserChatOwners(state: UnifiedPanelState): UnifiedPanel
 }
 
 /**
- * The active tab id for a chat selection: the remembered one when it is still
- * visible there, otherwise the first visible tab, otherwise null. Falling
- * forward rather than showing nothing is what keeps a chat switch from landing
+ * The active tab id for a chat selection: the remembered one when it is still visible there, otherwise the first
+ * visible tab, otherwise null. Falling forward rather than showing nothing is what keeps a chat switch from landing
  * on an empty panel while tabs are open.
  */
 export function activeTabId(state: UnifiedPanelState, chatId: string | null): string | null {
@@ -390,25 +324,18 @@ export function findTab(state: UnifiedPanelState, id: string): UnifiedPanelTab |
     return null;
 }
 
-/**
- * The preview tab of the section a file opened from `chatId` would land in, or
- * null when that section has none. At most one exists per section, which is
- * what makes "the preview slot" a thing the UI can point at (AC-03).
- */
+/** The preview tab of the section a file opened from `chatId` would land in, or null when that section has none. */
 export function previewTab(state: UnifiedPanelState, chatId: string | null): UnifiedPanelTab | null {
     const list = state.chatTabs[scopeKeyFor('file', chatId)] ?? [];
     return list.find(tab => tab.preview === true) ?? null;
 }
 
-// ---------------------------------------------------------------------------
-// Internal helpers
-// ---------------------------------------------------------------------------
+// ── Internal helpers ──
 
 /**
- * Where a newly opened permanent tab goes: the end of its section, or just
- * before the preview tab when there is one. The preview slot is always the
- * section's last tab, so it stays the rightmost thing the next tree click
- * replaces rather than drifting into the middle of the strip.
+ * Where a newly opened permanent tab goes: the end of its section, or just before the preview tab when there is one.
+ * The preview slot is always the section's last tab, so it stays the rightmost thing the next tree click replaces
+ * rather than drifting into the middle of the strip.
  */
 function insertPermanent(list: readonly UnifiedPanelTab[], tab: UnifiedPanelTab): readonly UnifiedPanelTab[] {
     const previewIndex = list.findIndex(entry => entry.preview === true);
@@ -498,9 +425,8 @@ function withActive(state: UnifiedPanelState, scopeKey: string, id: string | nul
 /**
  * Copy chat-owned tabs opened with no selected chat into a newly created chat.
  *
- * The draft scope keeps its originals. Copies rebuild their ids because scope is
- * part of tab identity, and drop `revealNonce` because inheritance is not a new
- * navigation request.
+ * The draft scope keeps its originals. Copies rebuild their ids because scope is part of tab identity, and drop
+ * `revealNonce` because inheritance is not a new navigation request.
  */
 export function inheritDraftTabs(state: UnifiedPanelState, chatId: string): UnifiedPanelState {
     const source = state.chatTabs[WORKSPACE_SCOPE_KEY] ?? [];
@@ -542,9 +468,7 @@ export function inheritDraftTabs(state: UnifiedPanelState, chatId: string): Unif
     } : next;
 }
 
-// ---------------------------------------------------------------------------
-// Opening
-// ---------------------------------------------------------------------------
+// ── Opening ──
 
 /** What `openTab` needs to place and identify a resource. */
 export interface OpenUnifiedTabInput {
@@ -620,17 +544,15 @@ function revealFields(input: { line?: number; endLine?: number; column?: number 
 /**
  * Open a resource, or focus its existing tab.
  *
- * Already open → activate it and refresh the presentation fields (a new reveal
- * line navigates the existing tab rather than stacking a second one).
+ * Already open → activate it and refresh the presentation fields (a new reveal line navigates the existing tab rather
+ * than stacking a second one).
  *
- * Not open → append to the end of its own scope section, or just before the
- * preview tab when that section has one, so the preview slot stays last.
+ * Not open → append to the end of its own scope section, or just before the preview tab when that section has one, so
+ * the preview slot stays last.
  *
- * This is the *permanent* open — `+`, a chat source link, a note link, a canvas
- * embed, a diff action. `opened` carries no `preview` bit, so opening the file
- * that currently sits in the preview slot promotes that tab in place rather
- * than leaving a permanent entry point rendering italics. Only
- * `openPreviewTab` ever sets the bit.
+ * This is the *permanent* open — `+`, a chat source link, a note link, a canvas embed, a diff action. `opened`
+ * carries no `preview` bit, so opening the file that currently sits in the preview slot promotes that tab in place
+ * rather than leaving a permanent entry point rendering italics. Only `openPreviewTab` ever sets the bit.
  */
 export function openTab(state: UnifiedPanelState, input: OpenUnifiedTabInput): UnifiedPanelState {
     const scope = scopeForKind(input.kind);
@@ -675,10 +597,9 @@ export function openTab(state: UnifiedPanelState, input: OpenUnifiedTabInput): U
             ...reopened,
             ...(existing.browserChatId === undefined ? {} : { browserChatId: existing.browserChatId }),
             ...(input.workPath === undefined && existing.workPath !== undefined ? { workPath: existing.workPath } : {}),
-            // Keep the existing reveal position — and its nonce — when this open
-            // supplied none, so re-focusing a tab neither forgets where it was
-            // pointed nor scrolls it back there. The column travels with its
-            // line and is never kept without one.
+            // Keep the existing reveal position — and its nonce — when this open supplied none, so re-focusing a tab
+            // neither forgets where it was pointed nor scrolls it back there. The column travels with its line and is
+            // never kept without one.
             ...(input.line === undefined ? keptReveal(existing) : {}),
             ...(opened.rawSource === undefined && existing.rawSource !== undefined ? { rawSource: existing.rawSource } : {}),
             ...(existing.notesView === undefined ? {} : { notesView: existing.notesView }),
@@ -697,9 +618,8 @@ export function openTab(state: UnifiedPanelState, input: OpenUnifiedTabInput): U
 }
 
 /**
- * Open a new tab and place it directly after `besideId` in the order the strip
- * shows: the per-view order when `mixedOrder` is on, otherwise the tab's own
- * section. A missing `besideId` leaves the ordinary `openTab` placement.
+ * Open a new tab and place it directly after `besideId` in the order the strip shows: the per-view order when
+ * `mixedOrder` is on, otherwise the tab's own section.
  */
 export function openTabBeside(
     state: UnifiedPanelState,
@@ -770,24 +690,20 @@ export function updateBrowserTab(
 export type OpenUnifiedPreviewTabInput = Omit<OpenUnifiedTabInput, 'kind'>;
 
 /**
- * Open a file in the section's single preview slot — the file tree's single
- * click, and nothing else (AC-03).
+ * Open a file in the section's single preview slot — the file tree's single click, and nothing else.
  *
  * Three cases, in the order they are checked:
  *
- *  1. **The file already has a tab visible here.** Focus it without changing
- *     whether it is permanent or preview. A supplied line refreshes its reveal
- *     position and nonce and drops any earlier range; without one, the
- *     current preview can be re-clicked without churning its buffer or state
- *     reference.
- *  2. **The section already has a preview.** Reuse the slot: the outgoing
- *     descriptor is replaced *at its own index* by the new one, so the strip
- *     shows one italic tab that changed its resource rather than a tab closing
- *     and another appearing.
+ *  1. **The file already has a tab visible here.** Focus it without changing whether it is permanent or preview. A
+ *     supplied line refreshes its reveal position and nonce and drops any earlier range; without one, the current
+ *     preview can be re-clicked without churning its buffer or state reference.
+ *  2. **The section already has a preview.** Reuse the slot: the outgoing descriptor is replaced *at its own index*
+ *     by the new one, so the strip shows one italic tab that changed its resource rather than a tab closing and
+ *     another appearing.
  *  3. **Otherwise** append a new preview at the end of the section.
  *
- * Dirty state is not this function's business: the caller runs the unsaved-edits
- * guard before replacing a dirty preview, exactly as it does for a close.
+ * Dirty state is not this function's business: the caller runs the unsaved-edits guard before replacing a dirty
+ * preview, exactly as it does for a close.
  */
 export function openPreviewTab(state: UnifiedPanelState, input: OpenUnifiedPreviewTabInput): UnifiedPanelState {
     const kind: UnifiedTabKind = 'file';
@@ -802,9 +718,8 @@ export function openPreviewTab(state: UnifiedPanelState, input: OpenUnifiedPrevi
         resourceId: input.resourceId,
     });
 
-    // Visible, not just same-section: a file opened permanently with no chat
-    // selected still shows in the strip once a chat is, and clicking it in the
-    // tree should focus that tab rather than preview a second copy of it.
+    // Visible, not just same-section: a file opened permanently with no chat selected still shows in the strip once a
+    // chat is, and clicking it in the tree should focus that tab rather than preview a second copy of it.
     if (visibleTabs(state, input.chatId).some(tab => tab.id === id)) {
         let next = input.symbolCandidate ? state : clearSymbolCandidate(state, id);
         if (input.line !== undefined) {
@@ -858,13 +773,11 @@ export function openPreviewTab(state: UnifiedPanelState, input: OpenUnifiedPrevi
 }
 
 /**
- * The preview tab that `openPreviewTab` would evict for `input`, or null when
- * it would evict nothing — the file already has a visible tab, or the section
- * has no preview yet.
+ * The preview tab that `openPreviewTab` would evict for `input`, or null when it would evict nothing — the file
+ * already has a visible tab, or the section has no preview yet.
  *
- * The shell asks this before opening so it can run the unsaved-edits guard on
- * the outgoing buffer first. Keeping the question here rather than in the shell
- * means the guard and the open agree on what "replaced" means by construction.
+ * The shell asks this before opening so it can run the unsaved-edits guard on the outgoing buffer first. Keeping the
+ * question here rather than in the shell means the guard and the open agree on what "replaced" means by construction.
  */
 export function previewTabToReplace(
     state: UnifiedPanelState,
@@ -883,11 +796,7 @@ export function previewTabToReplace(
     return current === null || current.id === id ? null : current;
 }
 
-/**
- * Clear the preview bit, keeping everything else — identity, position, buffer,
- * scroll, dirty state (AC-04). One-way: nothing puts the bit back, and
- * promoting a tab that is already permanent returns the same state reference.
- */
+/** Clear the preview bit, keeping everything else — identity, position, buffer, scroll, dirty state. */
 export function promoteTab(state: UnifiedPanelState, id: string): UnifiedPanelState {
     const tab = findTab(state, id);
     if (tab === null || tab.preview !== true) return state;
@@ -898,14 +807,11 @@ export function promoteTab(state: UnifiedPanelState, id: string): UnifiedPanelSt
     return withList(state, scopeKey, scope, list.map(entry => (entry.id === id ? promoted : entry)));
 }
 
-// ---------------------------------------------------------------------------
-// Activation
-// ---------------------------------------------------------------------------
+// ── Activation ──
 
 /**
- * Select a tab within a chat's view. A no-op when the id is not visible there,
- * so a stale activation from a background chat cannot point a scope at a tab it
- * does not own.
+ * Select a tab within a chat's view. A no-op when the id is not visible there, so a stale activation from a
+ * background chat cannot point a scope at a tab it does not own.
  */
 export function activateTab(state: UnifiedPanelState, chatId: string | null, id: string): UnifiedPanelState {
     if (!visibleTabs(state, chatId).some(tab => tab.id === id)) return state;
@@ -913,25 +819,20 @@ export function activateTab(state: UnifiedPanelState, chatId: string | null, id:
 }
 
 /**
- * Remember `id` as a chat's selection without requiring it to be stored — for
- * a transient tab a reader layers over the stored state. `activeTabId` still
- * falls forward while the id is not visible, and the codec never writes it.
+ * Remember `id` as a chat's selection without requiring it to be stored — for a transient tab a reader layers over
+ * the stored state. `activeTabId` still falls forward while the id is not visible, and the codec never writes it.
  */
 export function rememberActiveTab(state: UnifiedPanelState, chatId: string | null, id: string): UnifiedPanelState {
     return withActive(state, chatId ?? WORKSPACE_SCOPE_KEY, id);
 }
 
-// ---------------------------------------------------------------------------
-// Closing
-// ---------------------------------------------------------------------------
+// ── Closing ──
 
 /**
- * Close a tab wherever it lives, and drop every scope selection that pointed at
- * it — leaving a dangling id would make `activeTabId` silently fall forward, but
- * the stored value would keep resurrecting on the next open.
+ * Close a tab wherever it lives, and drop every scope selection that pointed at it — leaving a dangling id would make
+ * `activeTabId` silently fall forward, but the stored value would keep resurrecting on the next open.
  *
- * Closing a tab is a layout operation only. Confirming a terminal kill or
- * resolving unsaved edits happens in the caller before this runs (AC-05).
+ * Closing a tab is a layout operation only.
  */
 export function closeTab(state: UnifiedPanelState, id: string): UnifiedPanelState {
     const tab = findTab(state, id);
@@ -952,9 +853,7 @@ export function visibleTabIds(state: UnifiedPanelState, chatId: string | null): 
     return visibleTabs(state, chatId).map(tab => tab.id);
 }
 
-// ---------------------------------------------------------------------------
-// Reordering
-// ---------------------------------------------------------------------------
+// ── Reordering ──
 
 function replaceOrderedTab(state: UnifiedPanelState, id: string, replacement: string | null): UnifiedPanelState {
     if (!state.orderByScope) return state;
@@ -987,18 +886,15 @@ export function moveVisibleTab(
 }
 
 /**
- * Move `id` so it sits where `beforeId` currently is, within its own scope
- * section. Dragging a chat tab onto the workspace section (or vice versa) is
- * rejected rather than silently re-homed: ownership is not a drag gesture.
- * Passing `beforeId: null` moves the tab to the end of its section — or to
- * just before the preview tab, which keeps the preview slot last.
+ * Move `id` so it sits where `beforeId` currently is, within its own scope section. Dragging a chat tab onto the
+ * workspace section (or vice versa) is rejected rather than silently re-homed: ownership is not a drag gesture.
+ * Passing `beforeId: null` moves the tab to the end of its section — or to just before the preview tab, which keeps
+ * the preview slot last.
  *
- * Reordering a preview tab **promotes it** (AC-04): arranging a tab is a
- * statement that you mean to keep it, and a preview that stayed a preview after
- * being dragged would be evicted by the next single click, throwing away the
- * arrangement. Promotion happens here rather than in the strip so drag and
- * Alt+Arrow agree by construction, and it also releases the "preview is last"
- * rule for this move — the tab is permanent by the time it is re-inserted.
+ * Reordering a preview tab **promotes it**: arranging a tab is a statement that you mean to keep it, and a preview
+ * that stayed a preview after being dragged would be evicted by the next single click, throwing away the arrangement.
+ * Promotion happens here rather than in the strip so drag and Alt+Arrow agree by construction, and it also releases
+ * the "preview is last" rule for this move — the tab is permanent by the time it is re-inserted.
  */
 export function moveTab(state: UnifiedPanelState, id: string, beforeId: string | null): UnifiedPanelState {
     const tab = findTab(state, id);
@@ -1013,11 +909,9 @@ export function moveTab(state: UnifiedPanelState, id: string, beforeId: string |
     // The moved tab is permanent once it lands, whatever it was before.
     const { preview: _preview, ...moved } = tab;
     if (beforeId === null) {
-        // "To the end" means *before* the preview slot, not after it: the
-        // preview is always its section's last tab, so a drag or an Alt+Arrow to
-        // the far right stops one place short of it (AC-03). A promoted tab
-        // reads that rule against the *other* tabs, since it is no longer the
-        // slot itself.
+        // "To the end" means *before* the preview slot, not after it: the preview is always its section's last tab,
+        // so a drag or an Alt+Arrow to the far right stops one place short of it. A promoted tab reads that rule
+        // against the *other* tabs, since it is no longer the slot itself.
         return withList(state, scopeKey, scope, insertPermanent(without, moved));
     }
     const to = without.findIndex(entry => entry.id === beforeId);
@@ -1027,25 +921,19 @@ export function moveTab(state: UnifiedPanelState, id: string, beforeId: string |
     return withList(state, scopeKey, scope, [...without.slice(0, to), moved, ...without.slice(to)]);
 }
 
-// ---------------------------------------------------------------------------
-// Persistence codec
-// ---------------------------------------------------------------------------
+// ── Persistence codec ──
 
 /**
- * Bump when the descriptor shape changes. A payload whose version is neither
- * this one nor a listed legacy version is discarded wholesale.
- *
- * The current payload stores the concrete owner routing ref, the `preview` bit,
- * and the Notes tab's local selection, and has no `explorer` kind.
+ * Bump when the descriptor shape changes. A payload whose version is neither this one nor a listed legacy version is
+ * discarded wholesale.
  */
 export const UNIFIED_PANEL_STATE_VERSION = 5;
 
 /**
- * Versions this build can still read. A v1 payload restores field-for-field —
- * its descriptors are a subset of v2's — except for its `explorer` tabs, which
- * name a kind that no longer exists and are dropped by the kind check like any
- * other unknown descriptor. `restoreUnifiedPanelState` reports that drop so the
- * caller can open the tree column instead, which is where the Explorer went.
+ * Versions this build can still read. A v1 payload restores field-for-field — its descriptors are a subset of v2's —
+ * except for its `explorer` tabs, which name a kind that no longer exists and are dropped by the kind check like any
+ * other unknown descriptor. `restoreUnifiedPanelState` reports that drop so the caller can open the tree column
+ * instead, which is where the Explorer went.
  */
 const UNIFIED_PANEL_LEGACY_VERSIONS: readonly number[] = [1, 2, 3, 4];
 
@@ -1106,9 +994,8 @@ function isKind(value: unknown): value is UnifiedTabKind {
 }
 
 /**
- * Validate one persisted descriptor. A descriptor whose id does not match what
- * its own fields would produce is rejected: a hand-edited or stale entry must
- * not be able to alias a different resource's tab.
+ * Validate one persisted descriptor. A descriptor whose id does not match what its own fields would produce is
+ * rejected: a hand-edited or stale entry must not be able to alias a different resource's tab.
  */
 function parseTab(raw: unknown, expectedScopeKey: string): UnifiedPanelTab | null {
     if (raw === null || typeof raw !== 'object') return null;
@@ -1180,13 +1067,11 @@ function parseList(raw: unknown, expectedScopeKey: string): UnifiedPanelTab[] {
 }
 
 /**
- * Enforce "at most one preview per scope section, and it sits last" on a
- * restored list. A hand-edited entry or two writes racing on one key could
- * otherwise produce two replaceable slots, which the open path would then
- * disagree with itself about. The *last* flagged tab wins — it is the one the
- * writer meant, since every op that creates a preview appends it — and the rest
- * come back permanent rather than being dropped: a tab the user can still see
- * and close beats a buffer that silently vanished.
+ * Enforce "at most one preview per scope section, and it sits last" on a restored list. A hand-edited entry or two
+ * writes racing on one key could otherwise produce two replaceable slots, which the open path would then disagree
+ * with itself about. The *last* flagged tab wins — it is the one the writer meant, since every op that creates a
+ * preview appends it — and the rest come back permanent rather than being dropped: a tab the user can still see and
+ * close beats a buffer that silently vanished.
  */
 function repairPreviewSlot(tabs: readonly UnifiedPanelTab[]): UnifiedPanelTab[] {
     let lastPreview = -1;
@@ -1212,13 +1097,11 @@ function stripPreview(tab: UnifiedPanelTab): UnifiedPanelTab {
 }
 
 /**
- * Restore a persisted layout. Anything unreadable — bad JSON, a version this
- * build does not understand, a malformed descriptor — degrades to the entries
- * that *are* valid rather than to a blank panel, and a wholly unusable payload
- * returns the empty state. Selections pointing at rejected tabs are dropped.
+ * Restore a persisted layout. Anything unreadable — bad JSON, a version this build does not understand, a malformed
+ * descriptor — degrades to the entries that *are* valid rather than to a blank panel, and a wholly unusable payload
+ * returns the empty state.
  *
- * Restoring never creates anything: a descriptor names a resource, never a
- * request to spawn one.
+ * Restoring never creates anything: a descriptor names a resource, never a request to spawn one.
  */
 export function parseUnifiedPanelState(raw: string | null): UnifiedPanelState {
     return restoreUnifiedPanelState(raw).state;
@@ -1230,10 +1113,9 @@ export interface UnifiedPanelRestore {
     /** The payload came from an older version and should be rewritten. */
     migrated: boolean;
     /**
-     * The old payload held an `explorer` tab. The Explorer is a column now, so
-     * the caller opens the tree rather than restoring a tab — a user who had it
-     * open still lands with a file tree visible, and nothing is lost, because
-     * an Explorer tab carried no state of its own.
+     * The old payload held an `explorer` tab. The Explorer is a column now, so the caller opens the tree rather than
+     * restoring a tab — a user who had it open still lands with a file tree visible, and nothing is lost, because an
+     * Explorer tab carried no state of its own.
      */
     openTree: boolean;
 }
@@ -1243,18 +1125,13 @@ function noRestore(state: UnifiedPanelState): UnifiedPanelRestore {
 }
 
 /**
- * `parseUnifiedPanelState` plus the migration facts the pure state cannot
- * carry: whether the payload needs rewriting, and whether it held an `explorer`
- * tab whose replacement is the tree column.
+ * `parseUnifiedPanelState` plus the migration facts the pure state cannot carry: whether the payload needs rewriting,
+ * and whether it held an `explorer` tab whose replacement is the tree column.
  */
 /** The tab kind canvas used before it became a `coc://canvas/<id>` page. */
 const LEGACY_CANVAS_KIND = 'canvas';
 
-/**
- * Move persisted `canvas` tabs onto web tabs at `coc://canvas/<id>`. They
- * join the workspace list and keep the chat they were filed under. Returns
- * whether any descriptor moved, and rewrites active/order ids to the new ones.
- */
+/** Move persisted `canvas` tabs onto web tabs at `coc://canvas/<id>`. */
 function migrateLegacyCanvasTabs(payload: Record<string, unknown>): boolean {
     const idMap = new Map<string, string>();
     const moved: Record<string, unknown>[] = [];
@@ -1379,9 +1256,8 @@ export function restoreUnifiedPanelState(raw: string | null): UnifiedPanelRestor
     const notesMigrated = migrateLegacyNotesTabs(payload);
     const migrated = legacyVersion || canvasMigrated || notesMigrated;
 
-    // Only workspace kinds belong in this list. A chat-owned kind found here
-    // was written when it was still workspace-owned (the Git tab) and would
-    // otherwise show in every chat and be unclosable from its chat scope.
+    // Only workspace kinds belong in this list. A chat-owned kind found here was written when it was still
+    // workspace-owned (the Git tab) and would otherwise show in every chat and be unclosable from its chat scope.
     const workspaceTabs = parseList(payload.workspaceTabs, WORKSPACE_SCOPE_KEY)
         .filter(tab => scopeForKind(tab.kind) === 'workspace');
     const chatTabs: Record<string, readonly UnifiedPanelTab[]> = {};

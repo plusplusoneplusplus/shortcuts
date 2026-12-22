@@ -1,8 +1,7 @@
 /**
- * Small pictures for image artifacts. The artifact's own server sends the
- * image through `GET /api/raw?...&thumb=1` (which refuses one over 2 MB); the
- * browser shrinks it at once and keeps only that copy, per revision, in a
- * bounded cache.
+ * Small pictures for image artifacts. The artifact's own server sends the image through `GET /api/raw?...&thumb=1`
+ * (which refuses one over 2 MB); the browser shrinks it at once and keeps only that copy, per revision, in a bounded
+ * cache.
  */
 
 import { downscaleImage } from './downscaleImage';

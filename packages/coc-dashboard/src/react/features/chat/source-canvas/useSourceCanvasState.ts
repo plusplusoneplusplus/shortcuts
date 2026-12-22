@@ -1,11 +1,8 @@
 /**
  * useSourceCanvasState — open/close state for the docked source-file canvas.
  *
- * Holds the single active file reference (a new `open()` *replaces* the
- * previous one — single document, no tabs/history). `onOpen` fires
- * synchronously whenever the canvas opens so the host can close the other
- * mutually-exclusive right-side panels (whisper diff / agent canvas), keeping
- * exactly one right panel visible at a time.
+ * `onOpen` fires synchronously whenever the canvas opens so the host can close the other mutually-exclusive
+ * right-side panels (whisper diff / agent canvas), keeping exactly one right panel visible at a time.
  */
 import { useCallback, useRef, useState } from 'react';
 import type { SourceCanvasFileRef } from './types';

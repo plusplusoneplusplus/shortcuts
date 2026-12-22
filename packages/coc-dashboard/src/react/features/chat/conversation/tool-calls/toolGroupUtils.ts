@@ -103,10 +103,9 @@ function extractShellCommand(args: unknown): string | null {
 }
 
 /**
- * When every call in a shell group classifies into the same semantic family,
- * returns a homogeneous summary such as `4 searches` / `3 reads` /
- * `2 Git commands`. Returns null for mixed or partially-unknown groups so the
- * caller keeps the generic `N shell operations` summary.
+ * When every call in a shell group classifies into the same semantic family, returns a homogeneous summary such as `4
+ * searches` / `3 reads` / `2 Git commands`. Returns null for mixed or partially-unknown groups so the caller keeps
+ * the generic `N shell operations` summary.
  */
 export function getShellGroupSemanticLabel(
     toolCalls: readonly { toolName: string; args?: unknown }[],
@@ -131,10 +130,7 @@ export function getShellGroupSemanticLabel(
     }
 }
 
-/**
- * Derives the status icon and an optional summary string for a tool group.
- * Partial failure (some failed + some succeeded) → ❓ with counts.
- */
+/** Derives the status icon and an optional summary string for a tool group. */
 export interface ToolGroupStatus {
     icon: string;
     summary: string | null;
@@ -202,10 +198,7 @@ function parseMs(iso: string): number {
     return new Date(iso).getTime();
 }
 
-/**
- * Returns true when the HTML represents a single visual line of content.
- * Strips tags and checks that the remaining text contains no newlines.
- */
+/** Returns true when the HTML represents a single visual line of content. */
 export function isSingleLineHtml(html: string | undefined): boolean {
     if (!html) return false;
     const text = html.replace(/<[^>]*>/g, '').trim();
@@ -225,11 +218,8 @@ function isVisibleAskUserTool(tool: ToolLike | undefined): boolean {
 /**
  * Tools whose running row must stay outside the Whisper collapse.
  *
- * Whisper's job is to quiet settled history, not to hide the operation that is
- * currently blocking the response behind a generic "1 tool call" label. Two
- * cases qualify, both provider-neutral: a call that is reporting live progress,
- * and a `read_batch` (which can run for a long time before its first progress
- * message). Once the call settles it collapses like any other history.
+ * Whisper's job is to quiet settled history, not to hide the operation that is currently blocking the response behind
+ * a generic "1 tool call" label.
  */
 function isActiveProgressTool(tool: ToolLike | undefined): boolean {
     if (!tool || tool.status !== 'running') return false;
@@ -237,12 +227,10 @@ function isActiveProgressTool(tool: ToolLike | undefined): boolean {
 }
 
 /**
- * Tools that may appear between the content chunks of a single trailing
- * assistant message without splitting it into separate messages. These are
- * either hidden at render time (suggest_follow_ups renders as chips,
- * report_intent renders as a pill) or are terminal markers (task_complete,
- * ask_user). When walking back to capture the final message in whisper mode,
- * we step over these instead of treating them as a message boundary.
+ * Tools that may appear between the content chunks of a single trailing assistant message without splitting it into
+ * separate messages. These are either hidden at render time (suggest_follow_ups renders as chips, report_intent
+ * renders as a pill) or are terminal markers (task_complete, ask_user). When walking back to capture the final
+ * message in whisper mode, we step over these instead of treating them as a message boundary.
  */
 function isNonBreakingTrailingTool(tool: ToolLike | undefined): boolean {
     if (!tool) return false;
@@ -403,20 +391,14 @@ export function groupConsecutiveToolChunks(
     return result;
 }
 
-// ---------------------------------------------------------------------------
-// Whisper-level (level 3) filtering
-// ---------------------------------------------------------------------------
+// ── Whisper-level (level 3) filtering ──
 
-// ---------------------------------------------------------------------------
-// Net diff computation — counts only actually changed lines via simple LCS
-// ---------------------------------------------------------------------------
+// ── Net diff computation — counts only actually changed lines via simple LCS ──
 
 const NET_DIFF_LINE_LIMIT = 500;
 
 /**
- * Computes the net insertions and deletions between two strings using a
- * line-level LCS diff. Unlike counting raw `old_str`/`new_str` line counts,
- * unchanged context lines are excluded from both counters.
+ * Computes the net insertions and deletions between two strings using a line-level LCS diff.
  *
  * Falls back to raw line counts when either input exceeds `NET_DIFF_LINE_LIMIT`.
  */
@@ -471,19 +453,14 @@ export function computeFileEditTotals(
     return { totalInsertions, totalDeletions };
 }
 
-// ---------------------------------------------------------------------------
-// Shell-command file-deletion detection
-// ---------------------------------------------------------------------------
+// ── Shell-command file-deletion detection ──
 
 /** Normalize a path for matching: strip quotes, leading ./, convert backslashes. */
 function normalizeForMatch(p: string): string {
     return p.replace(/^['"]|['"]$/g, '').replace(/\\/g, '/').replace(/^\.\//, '');
 }
 
-/**
- * Extracts file paths targeted by common deletion commands in a shell command string.
- * Handles chained commands (&&, ||, ;) and skips flags.
- */
+/** Extracts file paths targeted by common deletion commands in a shell command string. */
 export function extractDeletedPathsFromCommand(command: string): string[] {
     const paths: string[] = [];
     // Split on common shell operators to handle chained commands
@@ -512,10 +489,7 @@ export function extractDeletedPathsFromCommand(command: string): string[] {
     return paths;
 }
 
-/**
- * Checks whether a path extracted from a delete command matches a tracked file path.
- * Uses suffix matching to handle relative vs absolute differences.
- */
+/** Checks whether a path extracted from a delete command matches a tracked file path. */
 export function isDeletePathMatch(deletedPath: string, trackedPath: string): boolean {
     const d = normalizeForMatch(deletedPath);
     const t = normalizeForMatch(trackedPath);
@@ -551,15 +525,11 @@ interface FileEditStats {
 /**
  * Canonical key for one changed file.
  *
- * Tool args carry whatever path form the agent's platform produced, so the same
- * file can arrive as `src\a.ts` from a Windows run and `src/a.ts` from a POSIX
- * one — and within a single chat it can arrive both ways, when a tool reports a
- * native path and a later one a repo-relative POSIX path. Keying on the raw
- * string would split that into two entries: two dropdown items, two sections,
- * two rows in the popover, all for one file. Forward slashes are the form every
- * consumer already matches on (`buildWhisperFileDiff`/`buildWhisperCombinedDiff`
- * normalize both sides before comparing, and the deletion pass normalizes too),
- * so canonicalizing here merges the forms without changing what they match.
+ * Tool args carry whatever path form the agent's platform produced, so the same file can arrive as `src\a.ts` from a
+ * Windows run and `src/a.ts` from a POSIX one — and within a single chat it can arrive both ways, when a tool reports
+ * a native path and a later one a repo-relative POSIX path. Forward slashes are the form every consumer already
+ * matches on (`buildWhisperFileDiff`/`buildWhisperCombinedDiff` normalize both sides before comparing, and the
+ * deletion pass normalizes too), so canonicalizing here merges the forms without changing what they match.
  */
 export function normalizeFileEditPath(filePath: string): string {
     return filePath.replace(/\\/g, '/').trim();
@@ -592,11 +562,7 @@ export interface FileEditToolCall {
 /**
  * Per-file edit/create statistics for an ordered list of captured tool calls.
  *
- * Extracted from `filterWhisperChunks` so the same detection — supported
- * edit/create/apply_patch tools, Codex-normalized structured changes, and the
- * shell-command deletion pass — can be replayed over a whole chat's records and
- * not only over one collapsed group. Order in, order out: the returned list is
- * sorted by path, exactly as the whisper popover has always shown it.
+ * Order in, order out: the returned list is sorted by path, exactly as the whisper popover has always shown it.
  */
 export function collectFileEdits(toolCalls: readonly FileEditToolCall[]): FileEdit[] {
     const fileMap = new Map<string, FileEditStats>();
@@ -695,9 +661,7 @@ export function collectFileEdits(toolCalls: readonly FileEditToolCall[]): FileEd
         .sort((a, b) => a.path.localeCompare(b.path));
 }
 
-/**
- * Summary of the "preceding" chunks that Whisper mode collapses.
- */
+/** Summary of the "preceding" chunks that Whisper mode collapses. */
 export interface WhisperAgent {
     id: string;
     /** `[agent_type] description` label (falls back to a prompt excerpt). */
@@ -727,9 +691,8 @@ function buildAgentLabel(args: unknown): string {
 }
 
 /**
- * Collects subagent calls across ALL chunks of the turn — including tail
- * chunks kept visible because they are actively reporting progress — so the
- * running count stays accurate while agents work.
+ * Collects subagent calls across ALL chunks of the turn — including tail chunks kept visible because they are
+ * actively reporting progress — so the running count stays accurate while agents work.
  */
 function collectWhisperAgents(chunks: (ToolChunk | ToolGroupChunk)[], toolById: Map<string, ToolLike>): WhisperAgent[] {
     const agents: WhisperAgent[] = [];
@@ -817,17 +780,12 @@ function isHiddenChunk(chunk: ToolChunk | ToolGroupChunk, toolById: Map<string, 
 }
 
 /**
- * Partitions an array of chunks into a single collapsed Whisper summary group
- * plus the "tail" items (the final assistant message + any task_complete tool
- * calls).
+ * Partitions an array of chunks into a single collapsed Whisper summary group plus the "tail" items (the final
+ * assistant message + any task_complete tool calls).
  *
- * The final message is the last `content` chunk, plus any earlier content
- * chunks that are separated from it only by non-breaking trailing tools
- * (suggest_follow_ups, report_intent, task_complete, ask_user). This keeps a
- * rich final answer visible even when a hidden tool call (e.g.
- * suggest_follow_ups) splits it from a trivial closing line.
- *
- * Returns the original array unchanged if there are no preceding items to collapse.
+ * The final message is the last `content` chunk, plus any earlier content chunks that are separated from it only by
+ * non-breaking trailing tools (suggest_follow_ups, report_intent, task_complete, ask_user). This keeps a rich final
+ * answer visible even when a hidden tool call (e.g. suggest_follow_ups) splits it from a trivial closing line.
  */
 export function filterWhisperChunks(
     chunks: (ToolChunk | ToolGroupChunk)[],
@@ -858,10 +816,9 @@ export function filterWhisperChunks(
         }
     }
 
-    // Capture the whole final message: starting from the last content chunk,
-    // walk backward absorbing additional content chunks, stepping over
-    // non-breaking trailing tools, and stop at the first substantive tool /
-    // tool-group (e.g. edit, shell) which marks the start of the final message.
+    // Capture the whole final message: starting from the last content chunk, walk backward absorbing additional
+    // content chunks, stepping over non-breaking trailing tools, and stop at the first substantive tool / tool-group
+    // (e.g. edit, shell) which marks the start of the final message.
     const finalMessageIndices = new Set<number>();
     if (lastContentIndex >= 0) {
         finalMessageIndices.add(lastContentIndex);

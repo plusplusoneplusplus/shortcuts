@@ -24,17 +24,12 @@ import { registerSeedStore } from './seed';
 export { safeRmSync } from '../../helpers/safe-rm';
 
 // Import from compiled dist — Playwright doesn't transpile source TS
-const { createExecutionServer, resolveTaskRoot } = require('../../../dist/server/index');
+const { createExecutionServer } = require('../../../dist/server/index');
 const { SqliteProcessStore } = require('@plusplusoneplusplus/forge');
 
 type ExecutionServer = Awaited<ReturnType<typeof createExecutionServer>>;
 
 let highlightScript: string | undefined;
-
-/** Resolve the repo-scoped task root path from dataDir + workspaceId. */
-export function getTaskRoot(dataDir: string, workspaceId: string): string {
-    return resolveTaskRoot({ dataDir, rootPath: '', workspaceId }).absolutePath;
-}
 
 /** Internal context that groups resources with a shared lifecycle. */
 interface ServerContext {

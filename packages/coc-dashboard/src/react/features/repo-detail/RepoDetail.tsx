@@ -1,6 +1,4 @@
-/**
- * RepoDetail — right panel showing sub-tabs for the selected repo.
- */
+/** RepoDetail — right panel showing sub-tabs for the selected repo. */
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../contexts/AppContext';
@@ -25,7 +23,6 @@ import { AddRepoDialog } from '../../repos/AddRepoDialog';
 import { ErrorBoundary } from '../../ui/ErrorBoundary';
 
 import { GenerateTaskDialog } from '../../tasks/GenerateTaskDialog';
-import { TasksPanel } from '../../tasks/TasksPanel';
 import { createRpcClient } from '../../api/rpc';
 import { ChatService } from '@plusplusoneplusplus/coc-api';
 import { getSpaCocClient } from '../../api/cocClient';
@@ -40,7 +37,6 @@ import { RepoRailGitView } from './RailGitSummary';
 import { useRepoRailGit } from './useRailGitSummary';
 import { useTerminalEnabled } from '../../hooks/feature-flags/useTerminalEnabled';
 import { useDreamsEnabled } from '../../hooks/feature-flags/useDreamsEnabled';
-import { useShowPlanDepTab } from '../../hooks/feature-flags/useShowPlanDepTab';
 import { UnifiedRightPanel } from './unified-right-panel/UnifiedRightPanel';
 import { UnifiedPanelHostProvider } from './unified-right-panel/unifiedPanelHost';
 import { useSplitGitPanel } from './unified-right-panel/useSplitGitPanel';
@@ -53,7 +49,7 @@ import { buildRepoSubTabSuffix } from '../../layout/Router';
 import { TAB_GROUP_INDEX, computeVisibleSubTabs } from './repoSubTabs';
 import type { RepoData } from '../../repos/repoGrouping';
 import { getRepoSelectionId, parseRemoteCloneKey } from '../../repos/cloneIdentity';
-import type { RepoSubTab, TasksPanelNavState } from '../../types/dashboard';
+import type { RepoSubTab } from '../../types/dashboard';
 import {
     dataTransferHasSessionContext,
     readSessionContextDropPayload,
@@ -104,18 +100,14 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
     const sourceSelectionId = getRepoSelectionId(repo);
     const queueClient = useCocClient(sourceSelectionId);
     const explorerRoutingRef = parseRemoteCloneKey(sourceSelectionId) ? sourceSelectionId : null;
-    const tasksNavStateKey = `${ws.id}::tasks`;
     const color = ws.color || '#848484';
     const activeSubTab = state.activeRepoSubTab;
-    const taskCount = repo.taskCount || 0;
 
-    // Track which secondary sub-tabs have ever been visible for this workspace,
-    // so we only mount their (often slow) data-fetching hooks on first activation
-    // rather than for every repo switch. Without this guard, opening any repo
-    // would synchronously hammer reads like the Explorer tree,
-    // /workspaces/:id/work-items and the various
-    // git endpoints — blocking the Node event loop for many seconds on large
-    // repos and starving the chat tab's /queue + /history requests behind them.
+    // Track which secondary sub-tabs have ever been visible for this workspace, so we only mount their (often slow)
+    // data-fetching hooks on first activation rather than for every repo switch. Without this guard, opening any repo
+    // would synchronously hammer reads like the Explorer tree, /workspaces/:id/work-items and the various git
+    // endpoints — blocking the Node event loop for many seconds on large repos and starving the chat tab's /queue +
+    // /history requests behind them.
     const [visitedSubTabs, setVisitedSubTabs] = useState<Set<string>>(() => new Set(activeSubTab ? [activeSubTab] : []));
     const visitTab = useCallback((tab: string | undefined | null) => {
         if (!tab) return;
@@ -138,20 +130,14 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
     const refreshSidebarGit = useCallback(() => railGitStatus.refresh(true), [railGitStatus.refresh]);
     const terminalEnabled = useTerminalEnabled();
     const dreamsEnabled = useDreamsEnabled();
-    const showPlanDepTab = useShowPlanDepTab();
     const schedulesInScheduledSlideEnabled = useSchedulesInScheduledSlideEnabled();
-    // Split "Workspace" panel: which of the
-    // two left lists last drove the shared detail pane, plus the detail-slot DOM
-    // node both tabs portal their detail into. State-backed (not a plain ref) so
-    // the portal mounts on the second render once the slot node exists — see
-    // AC-04 (single shared detail pane, last-selection-wins).
+    // Split "Workspace" panel: which of the two left lists last drove the shared detail pane, plus the detail-slot
+    // DOM node both tabs portal their detail into. State-backed (not a plain ref) so the portal mounts on the second
+    // render once the slot node exists — see AC-04 (single shared detail pane, last-selection-wins).
     const [splitLastClicked, setSplitLastClicked] = useState<'chat' | 'git'>('chat');
     const [splitDetailNode, setSplitDetailNode] = useState<HTMLDivElement | null>(null);
     const [splitRailShortcutNode, setSplitRailShortcutNode] = useState<HTMLDivElement | null>(null);
-    // Start a new chat from the collapsed sidebar rail. Mirrors RepoChatTab's
-    // `handleNewChat` core (clear the selected task + navigate to the chat
-    // surface); the split chat list reconciles its empty compose state from the
-    // cleared queue selection. Points the shared detail pane at chat.
+    // Start a new chat from the collapsed sidebar rail.
     const handleSplitNewChat = useCallback(() => {
         queueDispatch({ type: 'SELECT_QUEUE_TASK', id: null, repoId: sourceSelectionId });
         const segment = 'activity';
@@ -161,10 +147,8 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
     // Portal host inside the split panel's "Git" section header — RepoGitTab
     // portals its compact toolbar here so it shares the 22px header row.
     const [splitGitHeaderNode, setSplitGitHeaderNode] = useState<HTMLDivElement | null>(null);
-    // Workspace right panel, available at every breakpoint; the chrome
-    // header owns the controls when present, while the remote-first chromeless
-    // shell renders them in the global TopBar. Both drive the same cross-tree
-    // open and mode stores.
+    // Workspace right panel, available at every breakpoint; the chrome header owns the controls when present, while
+    // the remote-first chromeless shell renders them in the global TopBar.
     const dock = useWorkspaceDock(ws.id);
     // An expanded panel covers the whole content row; the content stays mounted.
     const dockExpansion = useWorkspaceDockExpanded(ws.id);
@@ -172,19 +156,15 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
     useEffect(() => {
         if (isMobile) setWorkspaceDockExpanded(ws.id, false);
     }, [isMobile, ws.id]);
-    // The resource panel shares the header toggle and persisted width through
-    // the same controller; all panel entry points
-    // hang off `useWorkspaceDock` above.
-    // Which chat owns the panel's chat-scoped tabs (files, canvases, diffs).
-    // The selection lives in the queue store rather than in `RepoChatTab`, so
-    // the panel can read it here without the chat list having to hand it up.
-    // Deliberately the per-repo entry only, never `queueState.selectedTaskId`:
-    // that global fallback can still name another workspace's chat, and filing
-    // this workspace's tabs under it would leak them across repos.
+    // The resource panel shares the header toggle and persisted width through the same controller; all panel entry
+    // points hang off `useWorkspaceDock` above. Which chat owns the panel's chat-scoped tabs (files, canvases,
+    // diffs). The selection lives in the queue store rather than in `RepoChatTab`, so the panel can read it here
+    // without the chat list having to hand it up. Deliberately the per-repo entry only, never
+    // `queueState.selectedTaskId`: that global fallback can still name another workspace's chat, and filing this
+    // workspace's tabs under it would leak them across repos.
     const panelChatId = queueState.selectedTaskIdByRepo?.[sourceSelectionId] ?? null;
-    // Desktop split view: git detail lives in the right panel's one Git tab, so
-    // the middle pane keeps the chat. `RepoGitTab` portals into the tab body
-    // (null until the tab is mounted) and every new git selection opens and
+    // Desktop split view: git detail lives in the right panel's one Git tab, so the middle pane keeps the chat.
+    // `RepoGitTab` portals into the tab body (null until the tab is mounted) and every new git selection opens and
     // focuses that tab — revealing the panel when it is collapsed.
     const splitGitPanel = useSplitGitPanel({
         scopeWorkspaceId: ws.id,
@@ -200,9 +180,8 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
             match,
         });
     }, [panelChatId, ws.id]);
-    // Published to the whole subtree so chat entry points (source links, diffs,
-    // canvas embeds) know a unified panel is on screen for them and which chat
-    // it is showing, including the mobile full-width presentation.
+    // Published to the whole subtree so chat entry points (source links, diffs, canvas embeds) know a unified panel
+    // is on screen for them and which chat it is showing, including the mobile full-width presentation.
     const unifiedPanelHost = useMemo(
         () => ({ workspaceId: ws.id, chatId: panelChatId, routingRef: explorerRoutingRef }),
         [ws.id, panelChatId, explorerRoutingRef],
@@ -214,9 +193,9 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
 
     const visibleSubTabs = useMemo(() => computeVisibleSubTabs({
         isGitRepo, terminalEnabled,
-        dreamsEnabled, showPlanDepTab,
+        dreamsEnabled,
         schedulesInScheduledSlideEnabled,
-    }), [isGitRepo, terminalEnabled, dreamsEnabled, showPlanDepTab, schedulesInScheduledSlideEnabled]);
+    }), [isGitRepo, terminalEnabled, dreamsEnabled, schedulesInScheduledSlideEnabled]);
 
     // Rendering cannot depend on an effect correcting route state. A panel-only
     // route may be restored again while navigation updates are being batched.
@@ -375,10 +354,6 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
         location.hash = '#repos/' + encodeURIComponent(sourceSelectionId) + buildRepoSubTabSuffix(tab, state, selectedTaskId);
     };
 
-    const handleTasksNavStateChange = useCallback((navState: TasksPanelNavState) => {
-        dispatch({ type: 'SET_TASKS_NAV_STATE', repoId: ws.id, navState });
-    }, [dispatch, ws.id]);
-
     const handleOpenGenerateDialog = useCallback((targetFolder?: string) => {
         setGenerateDialog({ open: true, minimized: false, targetFolder });
     }, []);
@@ -481,9 +456,6 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                                                 {gitAhead > 0 && <span data-testid="git-ahead-count">↑{gitAhead}</span>}
                                                 {gitBehind > 0 && <span data-testid="git-behind-count">↓{gitBehind}</span>}
                                             </span>
-                                        )}
-                                        {t.key === 'tasks' && taskCount > 0 && (
-                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#5b4bdb] text-white px-1 py-px rounded-full">{taskCount}</span>
                                         )}
                                         {t.key === 'chats' && queueRunningCount > 0 && (
                                             <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#16825d] text-white px-1 py-px rounded-full" data-testid="activity-running-badge" title="Running">{queueRunningCount}</span>
@@ -601,7 +573,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                                     >
                                         Run Prompt / Script
                                     </Button>
-                                    {(activeSubTab === 'chats' || activeSubTab === 'tasks') && isRepoPaused && (
+                                    {activeSubTab === 'chats' && isRepoPaused && (
                                         <Button
                                             className={secondaryItemCls}
                                             size="sm"
@@ -634,14 +606,12 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
             </div>
             )}
 
-            {/* Mobile tab bar */}
             {isMobile && (
                 <MobileTabBar
                     activeTab={activeSubTab}
                     onTabChange={switchSubTab}
                     tabs={visibleSubTabs}
-                    pinnedTabs={['activity', 'tasks', 'git']}
-                    taskCount={taskCount}
+                    pinnedTabs={['activity', 'git']}
                     activityCount={queueRunningCount + queueQueuedCount}
                     leadingSlot={mobileLeadingSlot}
                     actions={[
@@ -649,7 +619,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                         ...([{ label: 'Ask', icon: '💡', onClick: () => queueDispatch({ type: 'OPEN_DIALOG', workspaceId: ws.id, mode: 'ask' }) }]),
                         { label: 'Run Script', icon: '🛠️', onClick: () => queueDispatch({ type: 'OPEN_SCRIPT_DIALOG', workspaceId: ws.id }) },
                         ...([{ label: 'Generate Plan', icon: '📋', onClick: () => handleOpenGenerateDialog() }]),
-                        ...((activeSubTab === 'chats' || activeSubTab === 'tasks') && isRepoPaused
+                        ...(activeSubTab === 'chats' && isRepoPaused
                             ? [{ label: 'Resume Queue', icon: '▶', onClick: handleResumeQueue }]
                             : []),
                     ]}
@@ -660,118 +630,104 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                 outermost-right, full-height column. The dock stays mounted across
                 every sub-tab so its terminal/explorer session survives tab changes. */}
             <div className="flex flex-row flex-1 min-h-0 min-w-0 overflow-hidden">
-            {/* Sub-tab content */}
             <div id="repo-sub-tab-content" className={cn("flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden")} style={dockExpanded ? { display: 'none' } : undefined}>
-                {contentSubTab === 'tasks' ? (
-                    <div className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
-                        <TasksPanel
-                                key={ws.id}
-                                wsId={ws.id}
-                                repos={repos}
-                                onOpenGenerateDialog={handleOpenGenerateDialog}
-                                initialNavState={state.repoSubTabNavState?.[tasksNavStateKey]}
-                                onNavStateChange={handleTasksNavStateChange}
+                <div className={cn("flex flex-col flex-1 min-h-0 min-w-0", contentSubTab === 'activity' || contentSubTab === 'chats' || contentSubTab === 'schedules' || contentSubTab === 'explorer' || contentSubTab === 'terminal' || contentSubTab === 'dreams' ? "overflow-hidden" : "overflow-y-auto")}>
+                        <div style={{ display: (contentSubTab === 'activity' || contentSubTab === 'chats') ? undefined : 'none' }} className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
+                            <SplitWorkspacePanel
+                                workspaceId={ws.id}
+                                footer={chromeless ? <StatusActions variant="sidebar" /> : undefined}
+                                onNewChat={handleSplitNewChat}
+                                railShortcuts={<div ref={setSplitRailShortcutNode} className="contents" />}
+                                runningCount={queueRunningCount}
+                                queuedCount={queueQueuedCount}
+                                jobPreview={{
+                                    ...queueJobs,
+                                    scopeLabel: railScopeLabel,
+                                    routeId: sourceSelectionId,
+                                    scopeKey: `${sourceSelectionId}:${workspaceReadSource(queueClient)}:${contentSubTab}`,
+                                }}
+                                railGit={isGitRepo ? (
+                                    <RepoRailGitView
+                                        key={`${sourceSelectionId}:${workspaceReadSource(queueClient)}`}
+                                        workspaceId={ws.id}
+                                        routingRef={sourceSelectionId}
+                                        client={queueClient}
+                                        scopeLabel={railScopeLabel}
+                                        onRevealGitView={splitGitPanel.revealView}
+                                        status={railGitStatus}
+                                    />
+                                ) : undefined}
+                                chatList={
+                                    <RepoChatTab
+                                        key={`${ws.id}-split-chat`}
+                                        workspaceId={ws.id}
+                                        sourceSelectionId={sourceSelectionId}
+                                        refreshGit={refreshSidebarGit}
+                                        layout="split-workspace"
+                                        detailContainer={splitDetailNode}
+                                        railShortcutContainer={splitRailShortcutNode}
+                                        railScopeLabel={railScopeLabel}
+                                        detailActive={true}
+                                        onActivateDetail={() => setSplitLastClicked('chat')}
+                                    />
+                                }
+                                gitList={isGitRepo ? (
+                                    <RepoGitTab
+                                        sourceSelectionId={sourceSelectionId}
+                                        key={`${ws.id}-split-git`}
+                                        workspaceId={ws.id}
+                                        layout="split-workspace"
+                                        detailContainer={splitGitPanel.detailContainer}
+                                        detailActive={true}
+                                        onViewChange={splitGitPanel.onViewChange}
+                                        detailOpen={splitGitPanel.detailOpen}
+                                        restoreView={splitGitPanel.restoreView}
+                                        viewScopeKey={splitGitPanel.viewScopeKey}
+                                        reloadRequest={splitGitPanel.reloadRequest}
+                                        onDetailDirtyChange={splitGitPanel.onDetailDirtyChange}
+                                        onDetailRegisterSave={splitGitPanel.onDetailRegisterSave}
+                                        headerToolbarContainer={splitGitHeaderNode}
+                                        active={contentSubTab === 'activity' || contentSubTab === 'chats'}
+                                    />
+                                ) : null}
+                                gitHeaderExtra={isGitRepo ? (
+                                    <div
+                                        ref={setSplitGitHeaderNode}
+                                        className="flex min-w-0 flex-1 items-center"
+                                        data-testid="split-workspace-git-header-toolbar"
+                                    />
+                                ) : undefined}
+                                detail={
+                                    <div
+                                        ref={setSplitDetailNode}
+                                        className="flex flex-col flex-1 min-h-0 min-w-0 h-full w-full overflow-hidden"
+                                        data-testid="split-workspace-detail-host"
+                                    />
+                                }
                             />
-                    </div>
-                ) : (
-                    <div className={cn("flex flex-col flex-1 min-h-0 min-w-0", contentSubTab === 'activity' || contentSubTab === 'chats' || contentSubTab === 'schedules' || contentSubTab === 'explorer' || contentSubTab === 'terminal' || contentSubTab === 'dreams' ? "overflow-hidden" : "overflow-y-auto")}>
-                            <div style={{ display: (contentSubTab === 'activity' || contentSubTab === 'chats') ? undefined : 'none' }} className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
-                                <SplitWorkspacePanel
-                                    workspaceId={ws.id}
-                                    footer={chromeless ? <StatusActions variant="sidebar" /> : undefined}
-                                    onNewChat={handleSplitNewChat}
-                                    railShortcuts={<div ref={setSplitRailShortcutNode} className="contents" />}
-                                    runningCount={queueRunningCount}
-                                    queuedCount={queueQueuedCount}
-                                    jobPreview={{
-                                        ...queueJobs,
-                                        scopeLabel: railScopeLabel,
-                                        routeId: sourceSelectionId,
-                                        scopeKey: `${sourceSelectionId}:${workspaceReadSource(queueClient)}:${contentSubTab}`,
-                                    }}
-                                    railGit={isGitRepo ? (
-                                        <RepoRailGitView
-                                            key={`${sourceSelectionId}:${workspaceReadSource(queueClient)}`}
-                                            workspaceId={ws.id}
-                                            routingRef={sourceSelectionId}
-                                            client={queueClient}
-                                            scopeLabel={railScopeLabel}
-                                            onRevealGitView={splitGitPanel.revealView}
-                                            status={railGitStatus}
-                                        />
-                                    ) : undefined}
-                                    chatList={
-                                        <RepoChatTab
-                                            key={`${ws.id}-split-chat`}
-                                            workspaceId={ws.id}
-                                            sourceSelectionId={sourceSelectionId}
-                                            refreshGit={refreshSidebarGit}
-                                            layout="split-workspace"
-                                            detailContainer={splitDetailNode}
-                                            railShortcutContainer={splitRailShortcutNode}
-                                            railScopeLabel={railScopeLabel}
-                                            detailActive={true}
-                                            onActivateDetail={() => setSplitLastClicked('chat')}
-                                        />
-                                    }
-                                    gitList={isGitRepo ? (
-                                        <RepoGitTab
-                                            sourceSelectionId={sourceSelectionId}
-                                            key={`${ws.id}-split-git`}
-                                            workspaceId={ws.id}
-                                            layout="split-workspace"
-                                            detailContainer={splitGitPanel.detailContainer}
-                                            detailActive={true}
-                                            onViewChange={splitGitPanel.onViewChange}
-                                            detailOpen={splitGitPanel.detailOpen}
-                                            restoreView={splitGitPanel.restoreView}
-                                            viewScopeKey={splitGitPanel.viewScopeKey}
-                                            reloadRequest={splitGitPanel.reloadRequest}
-                                            onDetailDirtyChange={splitGitPanel.onDetailDirtyChange}
-                                            onDetailRegisterSave={splitGitPanel.onDetailRegisterSave}
-                                            headerToolbarContainer={splitGitHeaderNode}
-                                            active={contentSubTab === 'activity' || contentSubTab === 'chats'}
-                                        />
-                                    ) : null}
-                                    gitHeaderExtra={isGitRepo ? (
-                                        <div
-                                            ref={setSplitGitHeaderNode}
-                                            className="flex min-w-0 flex-1 items-center"
-                                            data-testid="split-workspace-git-header-toolbar"
-                                        />
-                                    ) : undefined}
-                                    detail={
-                                        <div
-                                            ref={setSplitDetailNode}
-                                            className="flex flex-col flex-1 min-h-0 min-w-0 h-full w-full overflow-hidden"
-                                            data-testid="split-workspace-detail-host"
-                                        />
-                                    }
-                                />
-                            </div>
-                        {contentSubTab === 'schedules' && <RepoSchedulesTab key={ws.id} workspaceId={ws.id} />}
-                        <div style={{ display: contentSubTab === 'explorer' ? undefined : 'none' }} className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
-                            {wasVisited('explorer') && (
-                                <ExplorerPanel
-                                    key={sourceSelectionId}
-                                    workspaceId={ws.id}
-                                    routingRef={explorerRoutingRef}
-                                    mode="editor"
-                                />
-                            )}
                         </div>
-                        {terminalEnabled && (
-                            <div style={{ display: contentSubTab === 'terminal' ? undefined : 'none' }} className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
-                                {wasVisited('terminal') && <TerminalView key={ws.id} workspaceId={ws.id} />}
-                            </div>
-                        )}
-                        {dreamsEnabled && (
-                            <div style={{ display: contentSubTab === 'dreams' ? undefined : 'none' }} className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
-                                {wasVisited('dreams') && <DreamsPanel key={ws.id} workspaceId={ws.id} />}
-                            </div>
+                    {contentSubTab === 'schedules' && <RepoSchedulesTab key={ws.id} workspaceId={ws.id} />}
+                    <div style={{ display: contentSubTab === 'explorer' ? undefined : 'none' }} className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
+                        {wasVisited('explorer') && (
+                            <ExplorerPanel
+                                key={sourceSelectionId}
+                                workspaceId={ws.id}
+                                routingRef={explorerRoutingRef}
+                                mode="editor"
+                            />
                         )}
                     </div>
-                )}
+                    {terminalEnabled && (
+                        <div style={{ display: contentSubTab === 'terminal' ? undefined : 'none' }} className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
+                            {wasVisited('terminal') && <TerminalView key={ws.id} workspaceId={ws.id} />}
+                        </div>
+                    )}
+                    {dreamsEnabled && (
+                        <div style={{ display: contentSubTab === 'dreams' ? undefined : 'none' }} className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
+                            {wasVisited('dreams') && <DreamsPanel key={ws.id} workspaceId={ws.id} />}
+                        </div>
+                    )}
+                </div>
             </div>
 
                 <UnifiedRightPanel
@@ -799,7 +755,6 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                 />
             )}
 
-            {/* Edit dialog */}
             <AddRepoDialog
                 open={editOpen}
                 onClose={() => setEditOpen(false)}

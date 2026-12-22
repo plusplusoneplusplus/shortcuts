@@ -1,12 +1,10 @@
 /**
- * scopePickerGlyphs — the icon set and badge helpers shared by every scope
- * picker surface: the desktop dropdown (`WorkspaceIdentityChip`), the mobile
- * bottom sheet (`ScopePickerSheet`), and the mobile scope list
+ * scopePickerGlyphs — the icon set and badge helpers shared by every scope picker surface: the desktop dropdown
+ * (`WorkspaceIdentityChip`), the mobile bottom sheet (`ScopePickerSheet`), and the mobile scope list
  * (`MobileScopeList`).
  *
- * They live here rather than in any one surface so the two shells cannot drift
- * into different markers for the same thing. Everything is an inline SVG on
- * purpose — emoji glyph coverage varies by platform (see the `⧉` note in
+ * They live here rather than in any one surface so the two shells cannot drift into different markers for the same
+ * thing. Everything is an inline SVG on purpose — emoji glyph coverage varies by platform (see the `⧉` note in
  * `spa/shell.md`), so a repo group is a drawn icon, never a `📦`.
  */
 

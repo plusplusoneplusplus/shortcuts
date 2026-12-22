@@ -1,11 +1,8 @@
 /**
- * SearchEditorPane — the read-only buffer "Open in Editor" puts in the preview
- * pane (§2.7).
+ * SearchEditorPane — the read-only buffer "Open in Editor" puts in the preview pane (§2.7).
  *
- * Deliberately a `<pre>`, not Monaco: the buffer is a result listing, not a
- * source file, so there is nothing to syntax-highlight, nothing to edit and no
- * reason to pull the editor into this path. It keeps the pane cheap to render
- * and cheap to test.
+ * Deliberately a `<pre>`, not Monaco: the buffer is a result listing, not a source file, so there is nothing to
+ * syntax-highlight, nothing to edit and no reason to pull the editor into this path.
  */
 
 export interface SearchEditorPaneProps {

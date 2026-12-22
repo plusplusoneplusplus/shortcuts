@@ -27,10 +27,7 @@ type Row =
     | { kind: 'item'; item: UnifiedPanelTabMenuItem }
     | { kind: 'submenu'; id: SubmenuId; label: string; disabled: boolean; group: UnifiedPanelTabMenuItem['group'] };
 
-/**
- * Arrow/Home/End move focus among `focusable`; Enter/Space click the focused
- * one. True when the key was handled.
- */
+/** Arrow/Home/End move focus among `focusable`; Enter/Space click the focused one. */
 function handleMenuKey(event: ReactKeyboardEvent, focusable: HTMLButtonElement[]): boolean {
     if (focusable.length === 0) return false;
     const current = focusable.indexOf(document.activeElement as HTMLButtonElement);
@@ -66,9 +63,8 @@ interface SubmenuRowProps {
 }
 
 /**
- * A row that opens a flyout submenu: mouse hover, tap/click, or
- * ArrowRight/Enter/Space; ArrowLeft or Escape closes only the submenu and
- * refocuses the row. The flyout flips left and clamps to the viewport.
+ * A row that opens a flyout submenu: mouse hover, tap/click, or ArrowRight/Enter/Space; ArrowLeft or Escape closes
+ * only the submenu and refocuses the row.
  */
 function SubmenuRow({
     id, label, disabled, open, focusOnOpen, onOpenChange, onFocusHandled, anchorKey, children,

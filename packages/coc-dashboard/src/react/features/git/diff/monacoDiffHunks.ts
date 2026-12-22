@@ -1,11 +1,10 @@
 /**
  * monacoDiffHunks — hunk list and navigation cursor for the Monaco diff editor.
  *
- * Monaco computes the diff asynchronously: `getLineChanges()` is null until
- * the first `onDidUpdateDiff`. The navigator therefore has an explicit
- * not-ready state, and a navigation request that arrives before the diff is
- * computed is held and applied once it is — otherwise the first ▼ after a
- * cross-file jump would see zero hunks and skip the whole file.
+ * Monaco computes the diff asynchronously: `getLineChanges()` is null until the first `onDidUpdateDiff`. The
+ * navigator therefore has an explicit not-ready state, and a navigation request that arrives before the diff is
+ * computed is held and applied once it is — otherwise the first ▼ after a cross-file jump would see zero hunks and
+ * skip the whole file.
  */
 
 import type { DiffLineChange } from './diffCoords';
@@ -15,11 +14,7 @@ export interface DiffHunk extends DiffLineChange {
     revealLine: number;
 }
 
-/**
- * One hunk per Monaco line change. A pure deletion has
- * `modifiedEndLineNumber === 0` and `modifiedStartLineNumber` = the line
- * above the removed block (0 at the top of the file); it is revealed there.
- */
+/** One hunk per Monaco line change. */
 export function hunksFromLineChanges(changes: readonly DiffLineChange[] | null | undefined): DiffHunk[] {
     if (!changes) return [];
     return changes.map(change => ({
@@ -52,9 +47,8 @@ export interface HunkNavigator {
 }
 
 /**
- * Cursor semantics match the classic viewers: next/prev wrap within the file,
- * prev from "no cursor" lands on the last hunk, out-of-range indices are
- * ignored. `reveal` is called for every cursor move.
+ * Cursor semantics match the classic viewers: next/prev wrap within the file, prev from "no cursor" lands on the last
+ * hunk, out-of-range indices are ignored.
  */
 export function createHunkNavigator(reveal: (hunk: DiffHunk, index: number) => void): HunkNavigator {
     let ready = false;

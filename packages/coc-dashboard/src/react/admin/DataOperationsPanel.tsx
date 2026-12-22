@@ -1,11 +1,10 @@
 /**
- * DataOperationsPanel — the admin Data tab: storage backend summary, JSON
- * backup (export / preview / import), and the destructive Danger Zone (wipe).
+ * DataOperationsPanel — the admin Data tab: storage backend summary, JSON backup (export / preview / import), and the
+ * destructive Danger Zone (wipe).
  *
- * The import preview reads the export file's metadata here, in the browser;
- * wipe is a two-step, token-confirmed flow. That state machine and every
- * button id live here, isolated from the routine settings cards so a change
- * to one high-risk operation can't perturb the other tabs.
+ * The import preview reads the export file's metadata here, in the browser; wipe is a two-step, token-confirmed flow.
+ * That state machine and every button id live here, isolated from the routine settings cards so a change to one
+ * high-risk operation can't perturb the other tabs.
  */
 import { Suspense, lazy, useCallback, useState } from 'react';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
@@ -17,10 +16,7 @@ import { useAdminServer } from './adminTarget';
 
 const StorageSection = lazy(() => import('./StorageSection'));
 
-/**
- * What an export file holds, read from its metadata. The server validates the
- * whole file (schema version included) when it is imported.
- */
+/** What an export file holds, read from its metadata. */
 export function previewExportFile(payload: unknown): { valid: true; lines: string[] } | { valid: false; error: string } {
     if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
         return { valid: false, error: 'Payload must be a non-null object' };
@@ -43,14 +39,11 @@ export interface DataOperationsPanelProps {
 
 export function DataOperationsPanel({ addToast, onDataChanged }: DataOperationsPanelProps) {
     const adminServer = useAdminServer();
-    // Export
     const [exportStatus, setExportStatus] = useState<string>('');
-    // Import
     const [importFile, setImportFile] = useState<File | null>(null);
     const [importMode, setImportMode] = useState<'replace' | 'merge'>('replace');
     const [importPreview, setImportPreview] = useState<string | null>(null);
     const [importStatus, setImportStatus] = useState<string>('');
-    // Wipe
     const [wipeConfirming, setWipeConfirming] = useState(false);
     const [wipeStatus, setWipeStatus] = useState<string>('');
     const [wipePreview, setWipePreview] = useState<string | null>(null);

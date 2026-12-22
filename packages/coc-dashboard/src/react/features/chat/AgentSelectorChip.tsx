@@ -1,12 +1,4 @@
-/**
- * AgentSelectorChip — compact toolbar chip for selecting the AI agent provider.
- *
- * Shows the active agent (Auto / Copilot / Codex / Claude) and opens a popover
- * to switch. A provider the caller marks disabled-by-admin or unavailable is
- * greyed out, with its reason in the row's tooltip.
- *
- * Visual style mirrors the existing model picker chip in NewChatArea/FollowUpInputArea.
- */
+/** AgentSelectorChip — compact toolbar chip for selecting the AI agent provider. */
 
 import { useRef, useState, useEffect, useId, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -25,12 +17,7 @@ export interface AgentSelectorChipProps {
     disabled?: boolean;
     disabledReason?: string;
     mobileTapTarget?: boolean;
-    /**
-     * Render icon-only at every viewport: drops the provider name label,
-     * keeping it in the title/aria-label. Driven by the composer's
-     * container-width signal for very narrow panes (unlike `mobileTapTarget`,
-     * whose label hiding is viewport-gated via `sm:`).
-     */
+    /** Render icon-only at every viewport: drops the provider name label, keeping it in the title/aria-label. */
     iconOnly?: boolean;
     /** Extra classes for the provider name label (e.g. a container-query hide). */
     labelClassName?: string;
@@ -269,11 +256,9 @@ export function AgentSelectorChip({ providers, loading, selected, onChange, disa
                                 <span className="mt-0.5 shrink-0">
                                     <ProviderIcon id={provider.id} />
                                 </span>
-                                {/* Disabled providers rely on the grey opacity-50
-                                     row and the title-attribute tooltip (set
-                                     above) to convey the reason. The inline
-                                     "Disabled by admin" subtitle is intentionally
-                                     omitted so the menu stays compact. */}
+                                {/* Disabled providers rely on the grey opacity-50 row and the title-attribute tooltip
+                                    (set above) to convey the reason. The inline "Disabled by admin" subtitle is
+                                    intentionally omitted so the menu stays compact. */}
                                 <span className="font-medium leading-tight min-w-0 truncate">{provider.label}</span>
                                 {isSelected && (
                                     <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 ml-auto mt-0.5 text-[#5b4bdb] dark:text-[#8577f5]">

@@ -1,14 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 /**
- * Which of the two list surfaces the mobile Workspace panel is showing. The
- * shared detail pane is NOT a third value — it is pushed *over* whichever pane
- * is active (`detailOpen`), so going back always lands on the segment the user
+ * Which of the two list surfaces the mobile Workspace panel is showing. The shared detail pane is NOT a third value —
+ * it is pushed *over* whichever pane is active (`detailOpen`), so going back always lands on the segment the user
  * came from.
  */
 export type MobileWorkspacePane = 'chat' | 'git';
 
-/** localStorage key for the active mobile segment, per workspace (AC-03). */
+/** localStorage key for the active mobile segment, per workspace. */
 export function splitWorkspaceMobilePaneStorageKey(workspaceId: string): string {
     return `coc.workspace.mobilePane.${workspaceId}`;
 }
@@ -30,11 +29,7 @@ export interface MobileWorkspacePaneContextValue {
     setPane: (pane: MobileWorkspacePane) => void;
     /** True while the shared detail is pushed full-screen over the list. */
     detailOpen: boolean;
-    /**
-     * Push (true) or pop (false) the full-screen detail. Called by `RepoChatTab` /
-     * `RepoGitTab` when a selection should open the detail, and by the shell's
-     * back control.
-     */
+    /** Push (true) or pop (false) the full-screen detail. */
     setDetailOpen: (open: boolean) => void;
 }
 
@@ -43,20 +38,16 @@ const MobileWorkspacePaneContext = createContext<MobileWorkspacePaneContextValue
 export const MobileWorkspacePaneProvider = MobileWorkspacePaneContext.Provider;
 
 /**
- * The mobile Workspace pane controller, or `null` when the consumer is not
- * inside the mobile one-pane-at-a-time layout (i.e. every desktop/tablet path).
- * `null` is the signal to keep the existing behavior untouched.
+ * The mobile Workspace pane controller, or `null` when the consumer is not inside the mobile one-pane-at-a-time
+ * layout (i.e. every desktop/tablet path). `null` is the signal to keep the existing behavior untouched.
  */
 export function useMobileWorkspacePane(): MobileWorkspacePaneContextValue | null {
     return useContext(MobileWorkspacePaneContext);
 }
 
 /**
- * Owns the mobile segment + detail-push state for one workspace. The segment
- * persists per workspace under `splitWorkspaceMobilePaneStorageKey`, following
- * the same `storageKey` convention the desktop dividers use. Only a real user
- * switch writes — a mount or a workspace change is a read, so a workspace with
- * no history keeps a clean localStorage.
+ * Owns the mobile segment + detail-push state for one workspace. Only a real user switch writes — a mount or a
+ * workspace change is a read, so a workspace with no history keeps a clean localStorage.
  */
 export function useMobileWorkspacePaneState(workspaceId: string): MobileWorkspacePaneContextValue {
     const storageKey = splitWorkspaceMobilePaneStorageKey(workspaceId);

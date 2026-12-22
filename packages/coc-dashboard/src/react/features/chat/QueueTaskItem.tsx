@@ -1,6 +1,4 @@
-/**
- * QueueTaskItem: one running or queued task row in the chat list.
- */
+/** QueueTaskItem: one running or queued task row in the chat list. */
 
 import React from 'react';
 import { Card, cn } from '../../ui';

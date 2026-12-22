@@ -1,14 +1,9 @@
 /**
- * Horizontal sub-tab strip for Admin pages (Settings sections, AI Provider
- * sections).
+ * Horizontal sub-tab strip for Admin pages (Settings sections, AI Provider sections).
  *
- * The strip scrolls horizontally when its tabs don't fit, but its native
- * scrollbar is hidden to keep the underline look. Without help, a mouse user
- * then has no way to reach the overflowing tabs: a vertical wheel doesn't
- * scroll sideways and there is no bar to drag. So this component:
- *  - shows ‹ / › buttons on whichever side has hidden tabs,
- *  - turns a vertical wheel over the strip into a horizontal scroll,
- *  - keeps the active tab scrolled into view.
+ * The strip scrolls horizontally when its tabs don't fit, but its native scrollbar is hidden to keep the underline
+ * look. Without help, a mouse user then has no way to reach the overflowing tabs: a vertical wheel doesn't scroll
+ * sideways and there is no bar to drag.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 

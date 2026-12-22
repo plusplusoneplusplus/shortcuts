@@ -1,7 +1,6 @@
 /**
- * ChatPreferencesContext — centralised state for chat pin/archive preferences.
- * Pin/archive state is stored on each process row in SQLite and toggled via
- * dedicated REST endpoints, not through the preferences file.
+ * ChatPreferencesContext — centralised state for chat pin/archive preferences. Pin/archive state is stored on each
+ * process row in SQLite and toggled via dedicated REST endpoints, not through the preferences file.
  */
 
 import {
@@ -104,10 +103,9 @@ export function chatPrefsReducer(
 /**
  * Provider for chat pin/archive state.
  *
- * Pin/archive state is now derived from process summaries (which include
- * `pinnedAt` and `archived` fields from SQLite). The parent component
- * must call `dispatch({ type: 'SET_ALL', ... })` after loading process
- * summaries to populate the initial state.
+ * Pin/archive state is now derived from process summaries (which include `pinnedAt` and `archived` fields from
+ * SQLite). The parent component must call `dispatch({ type: 'SET_ALL', ... })` after loading process summaries to
+ * populate the initial state.
  */
 export function ChatPreferencesProvider({
     workspaceId,

@@ -1,16 +1,14 @@
 /**
  * useChatFolderMembership — the `processId -> folderId` map for a workspace.
  *
- * Membership must be read from the server that owns the workspace, exactly like
- * the folder list in `useChatFolders`: a remote SSH clone's processes never
- * enter the page-origin summaries index, so deriving the map from
- * `AppContext.state.processes` leaves remote folders permanently empty. This
- * hook reads the workspace's chat summaries (ChatService) through the clone registry
- * instead — a local id resolves to the default client, so the local path keeps
- * its existing origin.
+ * Membership must be read from the server that owns the workspace, exactly like the folder list in `useChatFolders`:
+ * a remote SSH clone's processes never enter the page-origin summaries index, so deriving the map from
+ * `AppContext.state.processes` leaves remote folders permanently empty. This hook reads the workspace's chat
+ * summaries (ChatService) through the clone registry instead — a local id resolves to the default client, so the
+ * local path keeps its existing origin.
  *
- * There are no WebSocket events for folder changes (by decision), so writes are
- * applied optimistically via `applyOverride` and reconciled by `refresh()`.
+ * There are no WebSocket events for folder changes (by decision), so writes are applied optimistically via
+ * `applyOverride` and reconciled by `refresh()`.
  */
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
@@ -18,9 +16,8 @@ import { buildFolderIdByProcess } from '../chat-folder-tree';
 import { chatReads } from '../../../api/chatReads';
 
 /**
- * Matches the page-load summaries fetch in `ReposContext`, which caps at 5000
- * across every workspace — scoped to one workspace this is strictly more
- * headroom than the map had before.
+ * Matches the page-load summaries fetch in `ReposContext`, which caps at 5000 across every workspace — scoped to one
+ * workspace this is strictly more headroom than the map had before.
  */
 const SUMMARY_LIMIT = 5000;
 
@@ -38,8 +35,7 @@ const EMPTY_OVERRIDES: ReadonlyMap<string, string | null> = new Map();
 
 export function useChatFolderMembership(workspaceId: string | undefined, enabled: boolean): UseChatFolderMembershipResult {
     const [baseMap, setBaseMap] = useState<ReadonlyMap<string, string>>(EMPTY_MAP);
-    // `null` means "optimistically unfiled" — it must mask a base entry, which a
-    // plain merged map could not express.
+    // `null` means "optimistically unfiled" — it must mask a base entry, which a plain merged map could not express.
     const [overrides, setOverrides] = useState<ReadonlyMap<string, string | null>>(EMPTY_OVERRIDES);
     const mountedRef = useRef(true);
     // Bumped on every override; a fetch only clears the overrides it can vouch

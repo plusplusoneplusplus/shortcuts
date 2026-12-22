@@ -1,14 +1,12 @@
 /**
  * useCommitListGestures — hover tooltip, long-press, and swipe-reveal state.
  *
- * Keeps every timer-backed pointer affordance in one place: the 1000ms hover
- * delay before the commit tooltip appears, the 150ms grace period so the mouse
- * can travel onto the tooltip, touch-start dismissal for hybrid devices, the
+ * Keeps every timer-backed pointer affordance in one place: the 1000ms hover delay before the commit tooltip appears,
+ * the 150ms grace period so the mouse can travel onto the tooltip, touch-start dismissal for hybrid devices, the
  * long-press-to-context-menu gesture, and which row is currently swiped open.
  *
- * Selection is deliberately NOT owned here — swipe-right reports the row id and
- * the list applies the selection transition, so gestures stay stateless with
- * respect to which commits are selected.
+ * Selection is deliberately NOT owned here — swipe-right reports the row id and the list applies the selection
+ * transition, so gestures stay stateless with respect to which commits are selected.
  */
 
 import { useState, useRef, useCallback, useEffect } from 'react';
@@ -52,7 +50,6 @@ export function useCommitListGestures(options: {
 }): CommitListGestures {
     const { touchOnly, onCommitContextMenu } = options;
 
-    // Hover tooltip state
     const [hoveredCommit, setHoveredCommit] = useState<GitCommitItem | null>(null);
     const [tooltipAnchorRect, setTooltipAnchorRect] = useState<DOMRect | null>(null);
     const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);

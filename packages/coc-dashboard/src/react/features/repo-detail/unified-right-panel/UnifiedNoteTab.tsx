@@ -1,21 +1,16 @@
 /**
- * UnifiedNoteTab — the body of a `note` tab in the unified right panel (AC-04).
+ * UnifiedNoteTab — the body of a `note` tab in the unified right panel.
  *
- * The editor and its wiring are the ones the docked source canvas already uses
- * for a note link (`SourceCanvasNoteEditor`): the full editable `NoteEditor`
- * with inert comments (`noopCommentBackend`) and the IO adapter picked by the
- * note's fetch mode — tasks-backed under a `.vscode/tasks/` root, workspace-file
- * otherwise. Nothing here is a second note transport or a second editor.
+ * The editor and its wiring are the ones the docked source canvas already uses for a note link
+ * (`SourceCanvasNoteEditor`): the full editable `NoteEditor` with inert comments (`noopCommentBackend`) and the IO
+ * adapter picked by the note's fetch mode — tasks-backed under a `.vscode/tasks/` root, workspace-file otherwise.
  *
- * The difference is where the wiring comes from. The docked canvas re-resolves
- * the clicked link on every open; a tab is persisted, so by the time it is
- * restored the link, the message it appeared in, and the workspace list that
- * resolved it may all be gone. `unifiedNoteTabs` therefore stores the resolved
- * answer in the descriptor's `resourceId`, and this component only decodes it.
+ * The docked canvas re-resolves the clicked link on every open; a tab is persisted, so by the time it is restored the
+ * link, the message it appeared in, and the workspace list that resolved it may all be gone. `unifiedNoteTabs`
+ * therefore stores the resolved answer in the descriptor's `resourceId`, and this component only decodes it.
  *
- * A descriptor that cannot be decoded shows an explicit state with a close
- * action and reports itself as an error, so a bad entry is visible in the strip
- * rather than rendering an empty panel.
+ * A descriptor that cannot be decoded shows an explicit state with a close action and reports itself as an error, so
+ * a bad entry is visible in the strip rather than rendering an empty panel.
  */
 
 import { useEffect, useMemo } from 'react';

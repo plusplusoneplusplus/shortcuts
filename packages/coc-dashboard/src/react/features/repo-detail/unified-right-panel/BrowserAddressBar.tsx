@@ -15,11 +15,7 @@ export function BrowserAddressBar({ inputRef, url, committedPage, history, local
     url?: string;
     committedPage?: BrowserViewState['committedPage'];
     history?: DesktopBrowserHistory;
-    /**
-     * The page's own suggestions (a `coc://git` page's repos, views and
-     * commits), in place of browser history. They list on focus, before any
-     * typing; an unedited address counts as an empty query.
-     */
+    /** The page's own suggestions (a `coc://git` page's repos, views and commits), in place of browser history. */
     localSuggest?: (query: string) => AddressSuggestion[];
     enabled: boolean;
     ownerKey: string;

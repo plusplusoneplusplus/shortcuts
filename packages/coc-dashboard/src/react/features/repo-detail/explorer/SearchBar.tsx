@@ -1,17 +1,13 @@
 /**
  * SearchBar — controlled search input with a trailing clear button.
- * Styling matches TasksPanel search input patterns.
  *
- * Optionally renders a row of sticky mode toggles (used by the content-search
- * view for case-sensitive / whole-word / regex), so the two search surfaces
- * share one input rather than duplicating it. The toggles and any trailing
- * control sit inside the input's right edge by default;
- * `togglePlacement="below"` moves them to their own row underneath, which is
- * what a narrow sidebar needs.
+ * Optionally renders a row of sticky mode toggles (used by the content-search view for case-sensitive / whole-word /
+ * regex), so the two search surfaces share one input rather than duplicating it. The toggles and any trailing control
+ * sit inside the input's right edge by default; `togglePlacement="below"` moves them to their own row underneath,
+ * which is what a narrow sidebar needs.
  *
- * `multiline` swaps the `<input>` for an auto-growing `<textarea>` — VS Code's
- * search box shape, where a newline in the query means a multi-line match. It is
- * opt-in because the file-filter bar has no use for a second line.
+ * `multiline` swaps the `<input>` for an auto-growing `<textarea>` — VS Code's search box shape, where a newline in
+ * the query means a multi-line match. It is opt-in because the file-filter bar has no use for a second line.
  */
 
 import type { KeyboardEvent, ReactNode, RefObject } from 'react';
@@ -30,10 +26,9 @@ const TOGGLE_WIDTH = 26;
 export type SearchBarTogglePlacement = 'inside' | 'below';
 
 /**
- * Rows the auto-growing query box needs for `value`: one per line, at least one,
- * capped at `maxRows` so a pasted file scrolls inside the box instead of eating
- * the results list. Line counting rather than measuring `scrollHeight` keeps the
- * growth deterministic (and testable in jsdom, where layout is always zero).
+ * Rows the auto-growing query box needs for `value`: one per line, at least one, capped at `maxRows` so a pasted file
+ * scrolls inside the box instead of eating the results list. Line counting rather than measuring `scrollHeight` keeps
+ * the growth deterministic (and testable in jsdom, where layout is always zero).
  */
 export function autoGrowRows(value: string, maxRows: number = SEARCH_BAR_MAX_ROWS): number {
     const lines = value.split('\n').length;
@@ -41,9 +36,8 @@ export function autoGrowRows(value: string, maxRows: number = SEARCH_BAR_MAX_ROW
 }
 
 /**
- * Space to reserve inside the field's right edge: the clear button always, plus
- * one slot per toggle only while the toggles are *in* the field. Moving them
- * below is worth 78px of typing room at three toggles.
+ * Space to reserve inside the field's right edge: the clear button always, plus one slot per toggle only while the
+ * toggles are *in* the field.
  */
 export function searchBarPaddingRight(
     toggleCount: number,
@@ -71,18 +65,14 @@ export interface SearchBarProps {
     onChange: (value: string) => void;
     onClear: () => void;
     /**
-     * Focus handle. A union rather than a widened `RefObject` because the two
-     * hosts hold different elements: the file filter an `<input>`, the content
-     * search a `<textarea>`.
+     * Focus handle. A union rather than a widened `RefObject` because the two hosts hold different elements: the file
+     * filter an `<input>`, the content search a `<textarea>`.
      */
     inputRef?: RefObject<HTMLInputElement> | RefObject<HTMLTextAreaElement>;
     placeholder?: string;
     /** Mode toggles pinned inside the right edge of the input. */
     toggles?: SearchBarToggle[];
-    /**
-     * Where the toggles go. `below` puts them on their own left-aligned row
-     * under the field, freeing the width they were taking from the query.
-     */
+    /** Where the toggles go. */
     togglePlacement?: SearchBarTogglePlacement;
     /**
      * Rendered after the toggles, so a host with one more control (the Search
@@ -90,21 +80,16 @@ export interface SearchBarProps {
      */
     children?: ReactNode;
     /**
-     * Leave a gutter on the left of the field for a control the *owner* draws
-     * there — the Search view's replace chevron, which spans this row and the
-     * replace field below it.
+     * Leave a gutter on the left of the field for a control the *owner* draws there — the Search view's replace
+     * chevron, which spans this row and the replace field below it.
      */
     leftGutter?: boolean;
     /**
-     * Prefix for every `data-testid` this renders — `<prefix>-bar`, `-input`,
-     * `-clear`, `-toggle-<id>`. The default reproduces the file-filter bar's
-     * long-standing ids; the content-search view passes `content-search`.
+     * Prefix for every `data-testid` this renders — `<prefix>-bar`, `-input`, `-clear`, `-toggle-<id>`. The default
+     * reproduces the file-filter bar's long-standing ids; the content-search view passes `content-search`.
      */
     testIdPrefix?: string;
-    /**
-     * Render an auto-growing `<textarea>` instead of an `<input>`, so the query
-     * can span lines. `Shift+Enter` inserts one; plain `Enter` submits.
-     */
+    /** Render an auto-growing `<textarea>` instead of an `<input>`, so the query can span lines. */
     multiline?: boolean;
     /**
      * Run the query as it stands, right now. Bound to `Enter`, which exists so
@@ -143,9 +128,8 @@ export function SearchBar({
     // sitting in there, so the text never slides underneath them.
     const paddingRight = searchBarPaddingRight(toggleCount, togglePlacement, children ? 1 : 0);
 
-    // Enter submits; Shift+Enter falls through to the textarea's own newline.
-    // preventDefault matters on the textarea only, but costs nothing on the
-    // input, where Enter has no default to suppress outside a form.
+    // Enter submits; Shift+Enter falls through to the textarea's own newline. preventDefault matters on the textarea
+    // only, but costs nothing on the input, where Enter has no default to suppress outside a form.
     const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
         if (event.key !== 'Enter' || event.shiftKey || !onSubmit) return;
         event.preventDefault();
@@ -182,9 +166,8 @@ export function SearchBar({
                 ) : (
                     <input {...fieldProps} ref={inputRef as React.Ref<HTMLInputElement>} type="text" />
                 )}
-                {/* The clear button and any in-field toggles centre themselves
-                    against a one-row field; once the box can grow they have to be
-                    pinned to its first row instead, as in VS Code. */}
+                {/* The clear button and any in-field toggles centre themselves against a one-row field; once the box
+                    can grow they have to be pinned to its first row instead, as in VS Code. */}
                 <div
                     className={cn(
                         'absolute right-1.5 flex items-center gap-1',

@@ -1,7 +1,4 @@
-/**
- * Activity timeline for the PR overview tab: a deterministic list of events
- * plus a reply box.
- */
+/** Activity timeline for the PR overview tab: a deterministic list of events plus a reply box. */
 
 import { useState } from 'react';
 import type { PrTimelineEvent } from './pr-derived-data';

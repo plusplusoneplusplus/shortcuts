@@ -1,11 +1,9 @@
 /**
- * Warm a workspace's chat caches while the pointer rests on its switcher entry
- * (sidebar card, header clone pill or pinned scope),
- * so clicking it paints the chat list and the last open chat at once.
+ * Warm a workspace's chat caches while the pointer rests on its switcher entry (sidebar card, header clone pill or
+ * pinned scope), so clicking it paints the chat list and the last open chat at once.
  *
- * Prefetched data only seeds the same caches a visit fills (the per-repo chat
- * list and the conversation cache); every visit still revalidates from the
- * server, so a prefetch can make a switch faster but never staler.
+ * Prefetched data only seeds the same caches a visit fills (the per-repo chat list and the conversation cache); every
+ * visit still revalidates from the server, so a prefetch can make a switch faster but never staler.
  */
 import { useCallback, useEffect, useRef } from 'react';
 import type { CocClient } from '../api/coc-client';
@@ -132,9 +130,8 @@ export function useHoverPrefetch(): (target: HoverPrefetchTarget) => HoverPrefet
 const NO_HANDLERS: HoverPrefetchHandlers = { onMouseEnter() {}, onMouseLeave() {}, onFocus() {}, onBlur() {} };
 
 /**
- * `useHoverPrefetch` for repo entries that carry their `RepoData` (the header's
- * clone pills and pinned scopes): routes each prefetch to the clone's own
- * server. Pass no repo (a group pin) or `disabled` to get no-op handlers.
+ * `useHoverPrefetch` for repo entries that carry their `RepoData` (the header's clone pills and pinned scopes):
+ * routes each prefetch to the clone's own server.
  */
 export function useRepoHoverPrefetch(): (repo: RepoData | undefined, disabled?: boolean) => HoverPrefetchHandlers {
     const handlersFor = useHoverPrefetch();

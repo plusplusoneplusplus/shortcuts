@@ -1,13 +1,10 @@
 /**
- * RemoteCloneEventBridge — extends the page's live updates to every ONLINE
- * remote clone's server (deduped by `baseUrl`):
+ * RemoteCloneEventBridge — extends the page's live updates to every ONLINE remote clone's server (deduped by
+ * `baseUrl`):
  *
- * - its change signals (EventService.Watch `changes`): chats (finished-chat
- *   notifications), queue and work items;
- * - its `/ws` socket, which now carries only the browser-control and
- *   dashboard-discovery relays and the remote's connection state. Server-side
- *   loopback WS CORS (AC-02) permits the cross-origin upgrade to
- *   `127.0.0.1:{port}`.
+ * - its change signals (EventService.Watch `changes`): chats (finished-chat notifications), queue and work items;
+ * - its `/ws` socket, which now carries only the browser-control and dashboard-discovery relays and the remote's
+ *   connection state. Server-side loopback WS CORS permits the cross-origin upgrade to `127.0.0.1:{port}`.
  */
 import { useEffect, useRef } from 'react';
 import type { CocClient, ProcessWebSocketConnection } from '../../api/coc-client';

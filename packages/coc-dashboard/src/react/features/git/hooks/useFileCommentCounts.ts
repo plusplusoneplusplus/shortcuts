@@ -1,11 +1,9 @@
 /**
  * useFileCommentCounts — fetch active (open) comment counts per storage key.
  *
- * Calls GET /api/workspaces/:ws/comments/counts?kind=diff&oldRef=&newRef=&status=open and
- * returns a Map<storageKey, number>.  Returns an empty Map while loading or
- * on error — comment counts are non-critical and should never break the UI.
- *
- * Automatically refreshes when wsId, oldRef, or newRef change.
+ * Calls GET /api/workspaces/:ws/comments/counts?kind=diff&oldRef=&newRef=&status=open and returns a Map<storageKey,
+ * number>. Returns an empty Map while loading or on error — comment counts are non-critical and should never break
+ * the UI.
  */
 
 import { useState, useEffect, useCallback } from 'react';
@@ -20,8 +18,7 @@ export function useFileCommentCounts(
     newRef: string | null,
 ): Map<string, number> {
     const [counts, setCounts] = useState<Map<string, number>>(new Map());
-    // Route the count fetch to the workspace's clone server (AC-07); the
-    // live-update listener below follows the same server.
+    // Route the count fetch to the workspace's clone server; the live-update listener below follows the same server.
     const cloneClient = useCocClient(wsId);
 
     const fetchCounts = useCallback(() => {

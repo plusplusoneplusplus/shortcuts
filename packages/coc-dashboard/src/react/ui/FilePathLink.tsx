@@ -1,7 +1,6 @@
 /**
- * FilePathLink — renders a `<span class="file-path-link">` that the global
- * delegation in `file-path-preview.ts` automatically wires up with
- * hover-to-preview and click-to-open-in-dialog behavior.
+ * FilePathLink — renders a `<span class="file-path-link">` that the global delegation in `file-path-preview.ts`
+ * automatically wires up with hover-to-preview and click-to-open-in-dialog behavior.
  */
 
 import React from 'react';

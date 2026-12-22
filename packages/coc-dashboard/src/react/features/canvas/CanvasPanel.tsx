@@ -1,31 +1,14 @@
 /**
  * CanvasPanel — side panel rendering a chat-linked canvas.
  *
- * This is a composition root: it owns the public props, the workspace-routed
- * client, fullscreen chrome, and layout. Everything else lives in kernels:
+ * This is a composition root: it owns the public props, the workspace-routed client, fullscreen chrome, and layout.
  *
- *  - `useCanvasRecord`   — load, live `canvas-updated` reconciliation, reload
- *                          nonce, debounced revision-checked autosave, conflicts
- *  - `useCanvasVersions` — per-revision browsing and restore-as-latest
- *  - `useCanvasComments` — selection anchoring, comment CRUD, send-to-AI batch
- *  - `useCanvasExport`   — copy / download / save-to-Notes / export-as-HTML
- *  - `useCreateKustoCanvas` — AC-07 blank Kusto canvas creation
- *
- * and in the presentational pieces under `components/` (header, banners, body
- * renderer, selection toolbar, comments panel).
- *
- * The AI edits the canvas through the canvas LLM tools (live updates arrive via
- * the `canvas-updated` SSE event surfaced by `useChatSSE`); the user edits it
- * directly here in Edit mode. A 409 save conflict or a remote AI update over
- * local unsaved edits shows a banner offering to load the latest server version.
- *
- * Canvas types: markdown, `code` (Monaco + fenced preview, SVG code rendered),
- * `excalidraw` (view-only scene), `extension` (sandboxed-iframe UI over JSON
- * shared state), `copilot-extension` (desktop-only guest), and `kusto`
+ * Canvas types: markdown, `code` (Monaco + fenced preview, SVG code rendered), `excalidraw` (view-only scene),
+ * `extension` (sandboxed-iframe UI over JSON shared state), `copilot-extension` (desktop-only guest), and `kusto`
  * (live query + table/chart).
  *
- * The routed client stays here — every kernel receives it explicitly, so remote
- * clone workspaces keep hitting the workspace-owning server (AC-07).
+ * The routed client stays here — every kernel receives it explicitly, so remote clone workspaces keep hitting the
+ * workspace-owning server.
  */
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
@@ -78,30 +61,27 @@ export interface CanvasPanelProps {
     onSelectCanvas?: (canvasId: string) => void;
     /** Host-provided control shown right after the title (e.g. the unified panel's canvas switcher). */
     titleAccessory?: ReactNode;
-    /** Notifies the host that a new canvas was created here (AC-07) so it can refresh its list. */
+    /** Notifies the host that a new canvas was created here so it can refresh its list. */
     onCanvasCreated?: (canvasId: string) => void;
     /** Bumping this value forces a reload from the server (used by the pop-out window on focus). */
     reloadNonce?: number;
     /** The saved title, once known, so a host can label its tab. */
     onTitleChange?: (title: string) => void;
     /**
-     * Reports unsaved-edit state to the host, so a panel that hides this canvas
-     * behind another tab can still show that it holds unwritten work. Reports
-     * clean on unmount.
+     * Reports unsaved-edit state to the host, so a panel that hides this canvas behind another tab can still show
+     * that it holds unwritten work.
      */
     onDirtyChange?: (dirty: boolean) => void;
     /**
-     * Publishes a way to flush the autosave debounce and write the draft now,
-     * so a host closing this canvas can save without the user coming back to it.
-     * Registers `null` on unmount.
+     * Publishes a way to flush the autosave debounce and write the draft now, so a host closing this canvas can save
+     * without the user coming back to it. Registers `null` on unmount.
      */
     onRegisterSave?: (save: (() => Promise<boolean>) | null) => void;
 }
 
 /**
- * A `remote:` routing reference whose server is not registered yet shows a wait
- * state: the routed client would fall back to this machine and answer 404 for a
- * workspace it does not have.
+ * A `remote:` routing reference whose server is not registered yet shows a wait state: the routed client would fall
+ * back to this machine and answer 404 for a workspace it does not have.
  */
 export function CanvasPanel(props: CanvasPanelProps) {
     const target = props.routingRef === null ? null : props.routingRef ?? props.workspaceId;
@@ -115,7 +95,7 @@ function CanvasPanelBody({
     onPopOut, availableCanvases = [], onSelectCanvas, titleAccessory, onCanvasCreated, reloadNonce, onTitleChange,
     onDirtyChange, onRegisterSave, allowDesktopGuest = false,
 }: CanvasPanelProps) {
-    // AC-07: canvas get/save/versions/comments + save-to-notes target the clone.
+    // Canvas get/save/versions/comments + save-to-notes target the clone.
     const [extensionReload, setExtensionReload] = useState<{ run: () => void; disabled: boolean } | null>(null);
     const registerExtensionReload = useCallback((run: (() => void) | null, options?: { disabled?: boolean }) => {
         setExtensionReload(run ? { run, disabled: !!options?.disabled } : null);
@@ -150,9 +130,8 @@ function CanvasPanelBody({
         client, workspaceId, canvasRef, availableCanvases, onCanvasCreated, onSelectCanvas, notify,
     });
 
-    // Host seams (unified right panel): the same contract `PreviewPane` offers —
-    // report dirtiness whenever it flips plus clean on unmount, and publish one
-    // stable save entry point for the life of the mount.
+    // Host seams (unified right panel): the same contract `PreviewPane` offers — report dirtiness whenever it flips
+    // plus clean on unmount, and publish one stable save entry point for the life of the mount.
     const dirty = record.dirty;
     useEffect(() => {
         onDirtyChange?.(dirty);

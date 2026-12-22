@@ -1,48 +1,33 @@
 /**
- * Monaco providers over one live language document (AC-03).
- *
- * This is where the feature finally asks the language server a question.
- * `monacoBridge.ts` keeps the buffer in step, `languageFeatures.ts` converts the
- * answers, and this module owns the registration: which Monaco provider exists
- * for which model, when it may run, and what happens to a superseded request.
+ * Monaco providers over one live language document.
  *
  * The rules that shape it:
- *   - Registration is per document, but Monaco only registers per *language*.
- *     Every provider therefore starts by comparing the model it was handed with
- *     the model it was registered for and returns nothing for anyone else. That
- *     is what keeps a second Monaco instance showing a diff, a search buffer or
- *     a canvas snippet in the same language from being answered out of this
- *     document's buffer.
- *   - Except for completion's document-word fallback, providers only exist while
- *     the server advertises the matching capability. Capabilities arrive with
- *     the attach, and a restart or configuration change can change them.
- *     Registration is recomputed whenever the advertised set changes. Before
- *     capabilities arrive we register optimistically: an unsupported request
- *     answers empty, whereas a missing provider would answer nothing at all
+ *   - Registration is per document, but Monaco only registers per *language*. Every provider therefore starts by
+ *     comparing the model it was handed with the model it was registered for and returns nothing for anyone else.
+ *     That is what keeps a second Monaco instance showing a diff, a search buffer or a canvas snippet in the same
+ *     language from being answered out of this document's buffer.
+ *   - Except for completion's document-word fallback, providers only exist while the server advertises the matching
+ *     capability. Capabilities arrive with the attach, and a restart or configuration change can change them.
+ *     Registration is recomputed whenever the advertised set changes. Before capabilities arrive we register
+ *     optimistically: an unsupported request answers empty, whereas a missing provider would answer nothing at all
  *     even after the server turns out to support the feature.
- *   - Monaco's `CancellationToken` becomes an `AbortSignal`, so a superseded
- *     hover or completion sends `$/cancelRequest` instead of tying up the
- *     server behind work nobody will read.
- *   - A request that fails is an empty answer, never a thrown error: a language
- *     server going away must not break typing in the editor.
- *   - The default URI resolver drops results outside this workspace. A
- *     repo-group host supplies an owner-aware resolver that accepts live members
- *     and represents rejected targets with an unavailable in-memory model.
- *   - Semantic tokens come from exactly one server per document: the first in
- *     host preference order that advertises them. Its data is re-encoded
- *     against CoC's own legend (`semanticTokens.ts`). The full-document request
- *     is preferred; the range request is used when it is the only mode. A
- *     server refresh request or a replay re-fetches; a failure while the
- *     server is still attached keeps the colors already shown, and losing the
- *     server removes the provider, which clears them.
- *   - The preferred semantic server is authoritative for definitions. The
- *     `coc-symbols` attachment is queried alongside it, but its answer is used
- *     only when the semantic server has no locations. Mixing the two is what
+ *   - Monaco's `CancellationToken` becomes an `AbortSignal`, so a superseded hover or completion sends
+ *     `$/cancelRequest` instead of tying up the server behind work nobody will read.
+ *   - A request that fails is an empty answer, never a thrown error: a language server going away must not break
+ *     typing in the editor.
+ *   - The default URI resolver drops results outside this workspace. A repo-group host supplies an owner-aware
+ *     resolver that accepts live members and represents rejected targets with an unavailable in-memory model.
+ *   - Semantic tokens come from exactly one server per document: the first in host preference order that advertises
+ *     them. Its data is re-encoded against CoC's own legend (`semanticTokens.ts`). The full-document request is
+ *     preferred; the range request is used when it is the only mode. A server refresh request or a replay re-fetches;
+ *     a failure while the server is still attached keeps the colors already shown, and losing the server removes the
+ *     provider, which clears them.
+ *   - The preferred semantic server is authoritative for definitions. The `coc-symbols` attachment is queried
+ *     alongside it, but its answer is used only when the semantic server has no locations. Mixing the two is what
  *     made a C++ jump land on a call site that merely shares the token's spelling.
  *
- * Runtime-Monaco-free like its neighbours: the `monaco` namespace arrives as an
- * argument, described structurally, so the tests drive real provider code
- * without a real editor.
+ * Runtime-Monaco-free like its neighbours: the `monaco` namespace arrives as an argument, described structurally, so
+ * the tests drive real provider code without a real editor.
  */
 
 import type { LanguageDocumentView } from './documentStore';
@@ -69,9 +54,7 @@ import {
     type MonacoSignatureHelp,
 } from './languageFeatures';
 
-// ============================================================================
-// The slice of Monaco this module needs, described structurally
-// ============================================================================
+// ── The slice of Monaco this module needs, described structurally ──
 
 export interface ProviderDisposable {
     dispose(): void;
@@ -225,9 +208,7 @@ export interface MonacoLike {
     Uri: { parse(value: string): ProviderUri };
 }
 
-// ============================================================================
-// Capabilities
-// ============================================================================
+// ── Capabilities ──
 
 export type LanguageFeature = 'hover' | 'definition' | 'references' | 'completion' | 'signatureHelp';
 
@@ -257,10 +238,9 @@ function readCapabilities(state: LanguageServerSessionStateView | null | undefin
 }
 
 /**
- * Whether a feature may be registered. `true` and an options object both mean
- * supported; `false`, `null` and a missing key mean not. Unknown capabilities —
- * no session yet — enable everything, so the first hover after the attach is
- * not silently dropped.
+ * Whether a feature may be registered. `true` and an options object both mean supported; `false`, `null` and a
+ * missing key mean not. Unknown capabilities — no session yet — enable everything, so the first hover after the
+ * attach is not silently dropped.
  */
 export function supportsFeature(
     state: LanguageServerSessionStateView | null | undefined,
@@ -296,9 +276,8 @@ function triggerCharacters(
 }
 
 /**
- * Everything a registration depends on, flattened to a string. When this
- * changes the providers are torn down and rebuilt; when it does not, a status
- * update (a reconnect, a diagnostic, a version bump) leaves them alone.
+ * Everything a registration depends on, flattened to a string. When this changes the providers are torn down and
+ * rebuilt; when it does not, a status update (a reconnect, a diagnostic, a version bump) leaves them alone.
  */
 export function capabilityFingerprint(state: LanguageServerSessionStateView | null | undefined): string {
     const parts: string[] = [];
@@ -311,9 +290,7 @@ export function capabilityFingerprint(state: LanguageServerSessionStateView | nu
     return parts.join('|');
 }
 
-// ============================================================================
-// Registration
-// ============================================================================
+// ── Registration ──
 
 export interface RegisterLanguageProvidersOptions {
     monaco: MonacoLike;
@@ -421,11 +398,7 @@ async function runTargetedRequest<T>(
 
 const SYMBOLS_DEFINITION_ID = 'coc-symbols';
 
-/**
- * A single result navigates straight through, so its content has to exist
- * first. That matters for an external source in particular: confirming it tears
- * down the pane whose attachment holds the capability to read it.
- */
+/** A single result navigates straight through, so its content has to exist first. */
 function waitsForContent(uri: string, resultCount: number): boolean {
     return resultCount > 1 || uri.startsWith(`${EXTERNAL_URI_SCHEME}:`);
 }
@@ -458,9 +431,8 @@ interface SemanticTokensClaimant {
 }
 
 /**
- * Two diff viewers can share one Monaco model, and each mounts its own
- * providers. Only the oldest live registration for a model URI answers
- * semantic tokens, so a shared model costs one request, not one per viewer.
+ * Two diff viewers can share one Monaco model, and each mounts its own providers. Only the oldest live registration
+ * for a model URI answers semantic tokens, so a shared model costs one request, not one per viewer.
  */
 const semanticTokenClaims = new Map<string, SemanticTokensClaimant[]>();
 
@@ -497,11 +469,7 @@ function semanticTokensBusy(): Error {
     return new Error('Semantic tokens busy');
 }
 
-/**
- * Registers the selected language features for one model and returns a single
- * disposable. Dispose it with the document: a provider outliving its buffer
- * would answer out of a document the host has already closed.
- */
+/** Registers the selected language features for one model and returns a single disposable. */
 export function registerLanguageProviders(options: RegisterLanguageProvidersOptions): ProviderDisposable {
     const { monaco, model, view, languageId } = options;
     const modelUri = model.uri.toString();
@@ -526,9 +494,8 @@ export function registerLanguageProviders(options: RegisterLanguageProvidersOpti
     };
 
     /**
-     * Exact targets, kept whole. A target the surface cannot load stays in the
-     * list wearing its own URI: the server said this is the definition, and
-     * reporting it as unavailable is honest where dropping it would leave the
+     * Exact targets, kept whole. A target the surface cannot load stays in the list wearing its own URI: the server
+     * said this is the definition, and reporting it as unavailable is honest where dropping it would leave the
      * request looking semantically empty and hand the list to the symbol index.
      */
     const resolveExactLinks = async (
@@ -547,9 +514,8 @@ export function registerLanguageProviders(options: RegisterLanguageProvidersOpti
     let registrations: ProviderDisposable[] = [];
     let disposed = false;
 
-    // Monaco re-fetches tokens when the provider fires `onDidChange`. Listeners
-    // live for the whole registration, so a refresh reaches whichever provider
-    // is current.
+    // Monaco re-fetches tokens when the provider fires `onDidChange`. Listeners live for the whole registration, so a
+    // refresh reaches whichever provider is current.
     const semanticListeners = new Set<() => void>();
     const onSemanticTokensChange: ProviderEvent = (listener) => {
         semanticListeners.add(listener);
@@ -561,8 +527,7 @@ export function registerLanguageProviders(options: RegisterLanguageProvidersOpti
         }
     };
     const semanticClaim = claimSemanticTokens(modelUri, { promote: fireSemanticTokensChange });
-    // Bumped on every re-registration, so an answer from a replaced server is
-    // never painted onto the model.
+    // Bumped on every re-registration, so an answer from a replaced server is never painted onto the model.
     let semanticGeneration = 0;
 
     const requestSemanticTokens = async (
@@ -676,9 +641,8 @@ export function registerLanguageProviders(options: RegisterLanguageProvidersOpti
                         return null;
                     }
                     const controller = new AbortController();
-                    // The symbols request is speculative and gets its own signal,
-                    // so a semantic answer can abandon it without cancelling
-                    // the target resolution that is still running on `token`.
+                    // The symbols request is speculative and gets its own signal, so a semantic answer can abandon it
+                    // without cancelling the target resolution that is still running on `token`.
                     const speculative = new AbortController();
                     const subscription = token.onCancellationRequested(() => {
                         controller.abort();
@@ -701,9 +665,8 @@ export function registerLanguageProviders(options: RegisterLanguageProvidersOpti
                             : symbolServer
                                 ? Promise.resolve(null)
                                 : runRequest(view, 'textDocument/definition', params, token);
-                        // Started alongside the semantic request, not after it,
-                        // so the fallback costs no extra latency when clangd has
-                        // nothing to say. Its result is dropped when it does.
+                        // Started alongside the semantic request, not after it, so the fallback costs no extra
+                        // latency when clangd has nothing to say. Its result is dropped when it does.
                         const candidatePromise = symbolServer
                             ? runTargetedRequest(
                                 view,

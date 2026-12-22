@@ -1,7 +1,6 @@
 /**
- * A chat's references (its plan file plus pinned created files) as card rows,
- * listed in the chat header's Artifacts menu, plus the fixed-popover placement
- * that menu uses.
+ * A chat's references (its plan file plus pinned created files) as card rows, listed in the chat header's Artifacts
+ * menu, plus the fixed-popover placement that menu uses.
  */
 import { toForwardSlashes } from '@plusplusoneplusplus/coc-shared/path-utils';
 import { cn } from './cn';
@@ -35,10 +34,7 @@ export function normalizeRefPath(p: string): string {
     return p.replace(/\\/g, '/').toLowerCase();
 }
 
-/**
- * Return the subset of `files` that are not duplicates of `planPath` or each
- * other.  Comparison is case-insensitive with separator normalization.
- */
+/** Return the subset of `files` that are not duplicates of `planPath` or each other. */
 export function deduplicateReferenceFiles(
     planPath: string | undefined,
     files: { filePath: string }[] | undefined,
@@ -71,13 +67,11 @@ function getRefExt(filePath: string): string {
 }
 
 /**
- * Renders a single reference row as a card. The outer span carries
- * `.file-path-link` + `data-full-path` so the global hover-preview /
- * click-to-open delegation in `file-path-preview.ts` resolves the entire
- * row as a single link target.
+ * Renders a single reference row as a card. The outer span carries `.file-path-link` + `data-full-path` so the global
+ * hover-preview / click-to-open delegation in `file-path-preview.ts` resolves the entire row as a single link target.
  *
- * Tailwind `!`-prefixed utilities override the legacy `.file-path-link`
- * defaults (color/decoration/padding/hover-bg) so the card chrome wins.
+ * Tailwind `!`-prefixed utilities override the legacy `.file-path-link` defaults (color/decoration/padding/hover-bg)
+ * so the card chrome wins.
  */
 function ReferenceItem({ filePath, kind }: { filePath: string; kind: 'plan' | 'pinned' }) {
     const normalized = toForwardSlashes(filePath);
@@ -134,9 +128,8 @@ function ReferenceItem({ filePath, kind }: { filePath: string; kind: 'plan' | 'p
 }
 
 /**
- * Flat list of card-style reference rows. Exported so other surfaces
- * (e.g. ChatHeader's standalone mobile BottomSheet) can reuse the same
- * markup without bringing the dropdown chrome along.
+ * Flat list of card-style reference rows. Exported so other surfaces (e.g. ChatHeader's standalone mobile
+ * BottomSheet) can reuse the same markup without bringing the dropdown chrome along.
  */
 export function ReferenceList({ planPath, files }: { planPath?: string; files?: { filePath: string }[] }) {
     const uniqueFiles = deduplicateReferenceFiles(planPath, files);

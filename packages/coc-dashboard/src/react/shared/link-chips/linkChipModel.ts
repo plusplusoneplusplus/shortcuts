@@ -1,11 +1,4 @@
-/**
- * Link chips — pure model.
- *
- * Message links to another CoC chat or to a GitHub / Azure DevOps pull request
- * render as "chips": a small state icon before the link text and a hover card
- * (see {@link ./LinkChips}). This module recognizes those links and maps the
- * fetched chat / PR data to what the chip shows. No I/O.
- */
+/** Link chips — pure model. */
 import { THREAD_STAGE_LABELS, threadStage, type ThreadResolution, type ThreadStage } from '../../features/projects-shell/projectsModel';
 
 // ── Chat links ───────────────────────────────────────────────────────────────
@@ -27,9 +20,8 @@ function decode(segment: string): string | null {
 }
 
 /**
- * Recognizes a chat deep link: `#repos/{selectionId}/chats/{id}` (what the
- * server's `buildChatOpenLink` and the Projects look write) and the older
- * `#/process/{id}` / `#/processes/{id}` / `#/session/{id}` forms.
+ * Recognizes a chat deep link: `#repos/{selectionId}/chats/{id}` (what the server's `buildChatOpenLink` and the
+ * Projects look write) and the older `#/process/{id}` / `#/processes/{id}` / `#/session/{id}` forms.
  */
 export function parseChatLinkHref(href: string | null | undefined): ChatLinkRef | null {
     if (!href) {return null;}

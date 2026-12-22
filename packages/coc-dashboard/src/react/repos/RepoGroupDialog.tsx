@@ -1,27 +1,20 @@
 /**
- * RepoGroupDialog — create or edit a repo group (a named virtual workspace
- * that references a set of already-registered repo workspaces).
+ * RepoGroupDialog — create or edit a repo group (a named virtual workspace that references a set of
+ * already-registered repo workspaces).
  *
- * A group lives in exactly ONE server's registry: the local dashboard's, or an
- * online remote (ssh/devtunnel) CoC server's. The "Server" dropdown picks which,
- * and every request the dialog makes — load, create, save — is routed to that
- * server's base URL. Membership is therefore scoped to that same server's repo
- * workspaces, so a group can never span two servers. The server is fixed once
- * the group exists, so the dropdown is disabled in edit mode.
+ * A group lives in exactly ONE server's registry: the local dashboard's, or an online remote (ssh/devtunnel) CoC
+ * server's. The "Server" dropdown picks which, and every request the dialog makes — load, create, save — is routed to
+ * that server's base URL. Membership is therefore scoped to that same server's repo workspaces, so a group can never
+ * span two servers. The server is fixed once the group exists, so the dropdown is disabled in edit mode.
  *
- * Membership is a checkbox multi-select drawn ONLY from registered repo
- * workspaces — there is no free-form path entry, so arbitrary/unregistered paths
- * cannot become members. In edit mode the current membership is loaded from
- * `GET /api/repo-groups/:id`; stale members (root path missing on disk, or
- * workspace no longer registered) are badged so the user can drop them. Keeping
- * saved stale memberships editable under exclusive-writer policy lets users
- * revoke access without first repairing registration.
+ * Membership is a checkbox multi-select drawn ONLY from registered repo workspaces — there is no free-form path
+ * entry, so arbitrary/unregistered paths cannot become members. In edit mode the current membership is loaded from
+ * `GET /api/repo-groups/:id`; stale members (root path missing on disk, or workspace no longer registered) are badged
+ * so the user can drop them. Keeping saved stale memberships editable under exclusive-writer policy lets users revoke
+ * access without first repairing registration.
  *
- * Each checked member also carries an optional free-form description saying what
- * that repo is for inside this group, and a read-only policy provider tools
- * enforce on every group-chat turn. Both are edited here as pending state and sent with
- * the rest of the form on Save — unlike the group page's list, which PATCHes a
- * single member as soon as its field changes.
+ * Each checked member also carries an optional free-form description saying what that repo is for inside this group,
+ * and a read-only policy provider tools enforce on every group-chat turn.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -86,9 +79,8 @@ function repoServerId(repo: RepoData): string {
 export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, repos, onClose, onSaved }: RepoGroupDialogProps) {
     const [name, setName] = useState('');
     const [checked, setChecked] = useState<Set<string>>(new Set());
-    // Pending descriptions keyed by workspace id. Only the checked members' entries
-    // are sent on save, so leftovers from a member the user unchecked are ignored
-    // rather than resurrected.
+    // Pending descriptions keyed by workspace id. Only the checked members' entries are sent on save, so leftovers
+    // from a member the user unchecked are ignored rather than resurrected.
     const [descriptions, setDescriptions] = useState<Record<string, string>>({});
     // Pending read-only flags, same keying and same checked-only submission rule.
     const [readOnly, setReadOnly] = useState<Record<string, boolean>>({});
@@ -166,10 +158,9 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
         return () => { cancelled = true; };
     }, [open, groupId, groupBaseUrl]);
 
-    // Eligible members: the SELECTED server's registered repo workspaces, deduped
-    // by id. Repos from any other server live in another registry, so that server
-    // would reject them — they are not offered, which is what keeps a group's
-    // members single-server.
+    // Eligible members: the SELECTED server's registered repo workspaces, deduped by id. Repos from any other server
+    // live in another registry, so that server would reject them — they are not offered, which is what keeps a
+    // group's members single-server.
     const options = useMemo<MemberOption[]>(() => {
         const staleById = new Map(staleMembers.map(m => [m.id, m]));
         const seen = new Set<string>();
@@ -214,9 +205,8 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
         });
     }, []);
 
-    // Switching servers drops the previous server's picks outright: their ids mean
-    // nothing in the new server's registry, so carrying them over could only
-    // produce a cross-server group.
+    // Switching servers drops the previous server's picks outright: their ids mean nothing in the new server's
+    // registry, so carrying them over could only produce a cross-server group.
     const changeServer = useCallback((nextServerId: string) => {
         setServerId(nextServerId);
         setChecked(new Set());
@@ -329,9 +319,8 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
                         data-testid="repo-group-member-list"
                     >
                         {options.map(option => (
-                            // A div, not a label wrapper: the description input has to
-                            // sit inside the row without every keystroke's click
-                            // toggling the checkbox.
+                            // A div, not a label wrapper: the description input has to sit inside the row without
+                            // every keystroke's click toggling the checkbox.
                             <div
                                 key={option.workspaceId}
                                 className="flex flex-col gap-0.5 px-3 py-1.5 hover:bg-[#f5f5f5] dark:hover:bg-[#2a2a2a] text-xs"

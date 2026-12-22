@@ -1,18 +1,15 @@
 /**
  * ContentSearchOverlayHost — the one piece a page mounts to get the shortcut.
  *
- * It keeps the three things the overlay itself must not own: whether the dialog
- * is up, which element to hand focus back to when it closes, and the focus
- * token that makes a repeated Ctrl/Cmd+Shift+F re-focus the open dialog instead
+ * It keeps the three things the overlay itself must not own: whether the dialog is up, which element to hand focus
+ * back to when it closes, and the focus token that makes a repeated Ctrl/Cmd+Shift+F re-focus the open dialog instead
  * of stacking a second one.
  *
- * Focus restoration is captured at open time from `document.activeElement` —
- * the sub-tab button, tree row or editor the user came from — because by the
- * time the dialog closes the overlay has long since taken focus away.
+ * Focus restoration is captured at open time from `document.activeElement` — the sub-tab button, tree row or editor
+ * the user came from — because by the time the dialog closes the overlay has long since taken focus away.
  *
- * The query and results are local to this host: it owns the request hook and
- * hands it the scope, so the same dialog serves a single repo and a repo-group
- * fan-out. Match opening (AC-04) plugs in through `onOpenMatch`.
+ * The query and results are local to this host: it owns the request hook and hands it the scope, so the same dialog
+ * serves a single repo and a repo-group fan-out.
  */
 import { useCallback, useRef, useState } from 'react';
 import {
@@ -33,10 +30,7 @@ import { routingRefForPanelOwner } from '../unified-right-panel/unifiedPanelOwne
 export interface ContentSearchOverlayHostProps {
     /** Selected repo or repo-group workspace. Decides whether we claim the key. */
     workspaceId: string | null | undefined;
-    /**
-     * Concrete clone owner for the active scope: the repo's clone key, or the
-     * group owner's for a repo group.
-     */
+    /** Concrete clone owner for the active scope: the repo's clone key, or the group owner's for a repo group. */
     routingRef?: string | null;
     /** Group owner's base URL. Only a repo-group scope uses it. */
     baseUrl?: string;

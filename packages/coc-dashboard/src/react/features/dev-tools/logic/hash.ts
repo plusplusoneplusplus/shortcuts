@@ -1,13 +1,12 @@
 /**
  * SHA-1 / SHA-256 / SHA-512 hex digests over the UTF-8 bytes of a string.
  *
- * Hashing goes through WebCrypto (`crypto.subtle.digest`) rather than a
- * hand-rolled implementation. That rules MD5 out: `subtle` does not offer it,
- * and a hand-rolled MD5 would be ~150 lines of bit twiddling for an algorithm
- * nobody should be using — the card says so instead.
+ * Hashing goes through WebCrypto (`crypto.subtle.digest`) rather than a hand-rolled implementation. That rules MD5
+ * out: `subtle` does not offer it, and a hand-rolled MD5 would be ~150 lines of bit twiddling for an algorithm nobody
+ * should be using — the card says so instead.
  *
- * The `SubtleLike` parameter is injected so tests can run against Node's
- * WebCrypto without depending on what jsdom happens to expose.
+ * The `SubtleLike` parameter is injected so tests can run against Node's WebCrypto without depending on what jsdom
+ * happens to expose.
  *
  * React-free; a missing WebCrypto comes back as an error, never a throw.
  */

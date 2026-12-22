@@ -1,8 +1,6 @@
 /**
- * Banner for a chat whose turn a server restart cut off. The server records
- * the plan as `metadata.restartResume` and sends a "continue" turn a few
- * seconds after startup; this shows it with Resume now and Cancel. Sending a
- * message yourself also cancels it (server side).
+ * Banner for a chat whose turn a server restart cut off. The server records the plan as `metadata.restartResume` and
+ * sends a "continue" turn a few seconds after startup; this shows it with Resume now and Cancel.
  */
 import { useState } from 'react';
 import type { RestartResumeState } from '@plusplusoneplusplus/coc-shared/coc';

@@ -1,12 +1,8 @@
 /**
- * ralph-title — pure helpers that derive a concise, human-readable display
- * title from a Ralph goal/spec string.
+ * ralph-title — pure helpers that derive a concise, human-readable display title from a Ralph goal/spec string.
  *
- * No React, no side effects. Shared by `ralph-session-grouping`,
- * `RalphSessionRow`, and `sessionContextDrag` so row rendering, grouping, and
- * drag/drop reuse one parsing implementation instead of duplicating goal-spec
- * parsing logic. No new persistent title state is introduced — titles are
- * derived on the fly from existing goal text.
+ * No React, no side effects. Shared by `ralph-session-grouping`, `RalphSessionRow`, and `sessionContextDrag` so row
+ * rendering, grouping, and drag/drop reuse one parsing implementation instead of duplicating goal-spec parsing logic.
  */
 
 /** Shown when a goal is missing or yields no usable title. */
@@ -51,11 +47,7 @@ function stripFrontmatter(text: string): string {
     return match ? text.slice(match[0].length) : text;
 }
 
-/**
- * Strip leading Markdown/structural markers and decision tags from a single
- * line, returning the inner text. Handles headings, blockquotes, list bullets,
- * `[decision]`/`[assumption]`/`[open]` tags, and bold/emphasis/code wrappers.
- */
+/** Strip leading Markdown/structural markers and decision tags from a single line, returning the inner text. */
 function stripLeadingMarkers(line: string): string {
     let s = line.trim();
     s = s.replace(/^#{1,6}\s+/, '');
@@ -82,9 +74,8 @@ function isSectionLabel(text: string): boolean {
 }
 
 /**
- * Extract the first sentence from a line. Falls back to the full line when no
- * clear sentence terminator is found or the candidate is implausibly short
- * (guards against abbreviations like "e.g.").
+ * Extract the first sentence from a line. Falls back to the full line when no clear sentence terminator is found or
+ * the candidate is implausibly short (guards against abbreviations like "e.g.").
  */
 function firstSentence(text: string): string {
     const match = /^([\s\S]*?[.!?])(\s|$)/.exec(text);
@@ -97,14 +88,7 @@ function truncate(text: string, maxLength: number): string {
     return text.slice(0, maxLength - 1).trimEnd() + '…';
 }
 
-/**
- * Derive a concise display title from a Ralph goal/spec string.
- *
- * Returns the first meaningful heading or sentence with frontmatter, section
- * labels, decision tags, and excess whitespace removed. Returns
- * {@link RALPH_FALLBACK_TITLE} when the goal is empty, missing, or yields no
- * usable text.
- */
+/** Derive a concise display title from a Ralph goal/spec string. */
 export function deriveRalphTitle(
     goal: string | null | undefined,
     maxLength: number = DEFAULT_MAX_LENGTH,

@@ -1,10 +1,9 @@
 /**
  * Caret resolution for a file-path drop onto a composer.
  *
- * A drop can land on a composer that is not focused, so the tracked cursor
- * offset is often stale or 0. When the browser can tell us which character the
- * pointer was over we prefer that; jsdom implements neither API, so the caller
- * falls back to the tracked offset.
+ * A drop can land on a composer that is not focused, so the tracked cursor offset is often stale or 0. When the
+ * browser can tell us which character the pointer was over we prefer that; jsdom implements neither API, so the
+ * caller falls back to the tracked offset.
  */
 
 type CaretDocument = Document & {
@@ -36,9 +35,8 @@ function textLengthBefore(root: Node, node: Node): number | null {
 }
 
 /**
- * Convert a DOM (node, offset) caret position into a flat text offset relative
- * to `root`. Only text nodes contribute length, matching how RichTextInput's
- * `setValue` walks the tree when it restores a caret.
+ * Convert a DOM (node, offset) caret position into a flat text offset relative to `root`. Only text nodes contribute
+ * length, matching how RichTextInput's `setValue` walks the tree when it restores a caret.
  */
 export function textOffsetOfCaret(root: HTMLElement, node: Node, offset: number): number | null {
     const before = textLengthBefore(root, node);
@@ -57,9 +55,8 @@ export function textOffsetOfCaret(root: HTMLElement, node: Node, offset: number)
 }
 
 /**
- * Text offset inside `editable` for a pointer at viewport (clientX, clientY),
- * or null when the browser cannot resolve it or the point falls outside the
- * editor.
+ * Text offset inside `editable` for a pointer at viewport (clientX, clientY), or null when the browser cannot resolve
+ * it or the point falls outside the editor.
  */
 export function textOffsetFromPoint(
     editable: HTMLElement | null | undefined,

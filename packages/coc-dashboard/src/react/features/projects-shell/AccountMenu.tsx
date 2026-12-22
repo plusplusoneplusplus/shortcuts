@@ -1,17 +1,11 @@
 /**
  * AccountMenu — the Projects look's sidebar footer.
  *
- * CoC has no user account, so the footer row stands for this machine: its
- * name (version in its tooltip), a connection dot and a ring for the tightest provider
- * quota. Clicking the row opens a menu
- * upward with one compact row per provider (details in tooltips), Settings
- * beside an icon theme switch. It brings back the
- * status cluster (quota, theme, connection) the classic look's dock shows. Admin
- * tools (Skills, Logs, Usage & Costs, ...) live in Settings' sidebar, and
- * switching back to the classic look is the "New look: Projects" setting there.
+ * CoC has no user account, so the footer row stands for this machine: its name (version in its tooltip), a connection
+ * dot and a ring for the tightest provider quota.
  *
- * `AccountMenuView` is pure (props only) so it can be tested without the app's
- * providers; `AccountMenu` wires it to them.
+ * `AccountMenuView` is pure (props only) so it can be tested without the app's providers; `AccountMenu` wires it to
+ * them.
  */
 
 import { useMemo, useRef, useState } from 'react';
@@ -61,10 +55,7 @@ export function usageErrorReason(message: string): string {
     return AUTH_ERROR.test(message) ? 'Not signed in' : 'Unavailable';
 }
 
-/**
- * Turn the quota response into one row per provider (pure, for tests). A
- * provider that reports no usage at all is left out; Usage details lists it.
- */
+/** Turn the quota response into one row per provider (pure, for tests). */
 export function buildUsageRows(quota: ProviderQuotaList | null, now: number = Date.now()): UsageRow[] {
     if (!quota) return [];
     return providerQuotas(quota).flatMap(({ id, quota: { snapshots, error } }): UsageRow[] => {

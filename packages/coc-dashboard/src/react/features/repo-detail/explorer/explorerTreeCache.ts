@@ -1,28 +1,25 @@
 /**
- * explorerTreeCache — in-memory, per-owner cache of the File Explorer's
- * fetched tree data (root entries + lazily-loaded directory children).
+ * explorerTreeCache — in-memory, per-owner cache of the File Explorer's fetched tree data (root entries +
+ * lazily-loaded directory children).
  *
- * ExplorerPanel is remounted with its clone-owner key at both mount sites
- * (RepoDetail, unified right panel), so every owner switch fully remounts it and wipes all
- * of its `useState`. Persisting the fetched tree here — module-level, keyed per
- * owner — lets a switch-back reuse already-loaded directory listings instead
- * of re-fetching them (AC-02 of preserve-explorer-state).
+ * ExplorerPanel is remounted with its clone-owner key at both mount sites (RepoDetail, unified right panel), so every
+ * owner switch fully remounts it and wipes all of its `useState`. Persisting the fetched tree here — module-level,
+ * keyed per owner — lets a switch-back reuse already-loaded directory listings instead of re-fetching them (AC-02 of
+ * preserve-explorer-state).
  *
  * Storage split (matching the feature decision):
  *  - expanded paths + selected/open file → localStorage (see explorerStateStore)
  *  - fetched tree data (rootEntries / childrenMap) → in-memory only (this module)
  *
- * Unlike the localStorage-backed UI state, this cache is deliberately in-memory
- * only: a page reload starts empty and re-fetches. `rootLoaded` records whether
- * the root listing has already been fetched this session so the mount effect can
- * skip the root request on a switch-back.
+ * Unlike the localStorage-backed UI state, this cache is deliberately in-memory only: a page reload starts empty and
+ * re-fetches. `rootLoaded` records whether the root listing has already been fetched this session so the mount effect
+ * can skip the root request on a switch-back.
  *
- * Each field is exposed through a `useState`-compatible hook backed by a tiny
- * module-level pub/sub, surfaced via `useSyncExternalStore` — the same shape as
- * explorerStateStore, but with the value living in memory rather than in
- * localStorage. Because the cache object per workspace is a stable reference,
- * `getSnapshot` returns a referentially-stable value when the underlying field is
- * unchanged, which `useSyncExternalStore` requires to avoid infinite re-renders.
+ * Each field is exposed through a `useState`-compatible hook backed by a tiny module-level pub/sub, surfaced via
+ * `useSyncExternalStore` — the same shape as explorerStateStore, but with the value living in memory rather than in
+ * localStorage. Because the cache object per workspace is a stable reference, `getSnapshot` returns a
+ * referentially-stable value when the underlying field is unchanged, which `useSyncExternalStore` requires to avoid
+ * infinite re-renders.
  */
 
 import { useCallback, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react';
@@ -41,9 +38,7 @@ interface WorkspaceTreeCache {
 
 type CacheField = keyof WorkspaceTreeCache;
 
-// ---------------------------------------------------------------------------
-// Module-level per-workspace cache + pub/sub.
-// ---------------------------------------------------------------------------
+// ── Module-level per-workspace cache + pub/sub. ──
 
 const caches = new Map<string, WorkspaceTreeCache>();
 const listeners = new Map<string, Set<() => void>>();
@@ -81,11 +76,9 @@ function notify(key: string): void {
 }
 
 /**
- * A `useState`-compatible hook whose value is a single field of a workspace's
- * in-memory tree cache, shared across every consumer of that workspace. Because
- * the cache object is stable, `getSnapshot` returns the same reference until a
- * setter replaces the field, satisfying `useSyncExternalStore`'s stability
- * requirement.
+ * A `useState`-compatible hook whose value is a single field of a workspace's in-memory tree cache, shared across
+ * every consumer of that workspace. Because the cache object is stable, `getSnapshot` returns the same reference
+ * until a setter replaces the field, satisfying `useSyncExternalStore`'s stability requirement.
  */
 function useCacheField<K extends CacheField>(
     workspaceId: string,
@@ -137,12 +130,7 @@ export function useExplorerRootLoaded(
     return useCacheField(workspaceId, 'rootLoaded');
 }
 
-/**
- * Resets the in-memory tree cache. With a `workspaceId`, resets just that
- * workspace (used by the explorer's Refresh action to force a full re-fetch);
- * with no argument, clears every workspace (used to isolate tests). Subscribers
- * are notified so mounted panels re-render against the emptied cache.
- */
+/** Resets the in-memory tree cache. */
 export function clearExplorerTreeCache(workspaceId?: string): void {
     const targets = workspaceId === undefined ? [...caches.keys()] : [workspaceId];
     for (const ws of targets) {

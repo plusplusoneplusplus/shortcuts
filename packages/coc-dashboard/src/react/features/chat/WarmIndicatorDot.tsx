@@ -9,27 +9,21 @@ export interface WarmIndicatorDotProps {
 }
 
 /**
- * Tiny (~6px) conversation-warm indicator shown next to the send button (AC-02).
- * It is a cosmetic signal fed solely by {@link useWarmClientStatus}'s SSE-pushed
- * status, which mirrors the backend `WarmClientRegistry`:
- *  - `cold`            → a transparent spacer that reserves the dot's footprint
- *    so the send button never shifts as warmth comes and goes. Providers that
- *    never stay warm (e.g. Claude) stay permanently cold, so their indicator is
- *    always this invisible spacer — no false promise;
+ * Tiny (~6px) conversation-warm indicator shown next to the send button. It is a cosmetic signal fed solely by {@link
+ * useWarmClientStatus}'s SSE-pushed status, which mirrors the backend `WarmClientRegistry`:
+ *  - `cold` → a transparent spacer that reserves the dot's footprint so the send button never shifts as warmth comes
+ *    and goes. Providers that never stay warm (e.g. Claude) stay permanently cold, so their indicator is always this
+ *    invisible spacer — no false promise;
  *  - `warm` / `active` → a solid green "ready" dot.
  *
- * The wrapper is fixed-size and the coloured dot itself is `aria-hidden`, so the
- * indicator can neither relayout the toolbar nor steal the send button's hit
- * target (it is a separate, non-overlapping sibling). The `warm`/`active`
- * states expose an accessible label + native hover tooltip, so the
- * visible dot opts back into pointer events (`pointer-events-auto`) — otherwise
- * the browser skips hit-testing it and the `title` tooltip never shows. `cold`
- * is a silent, `pointer-events-none` spacer (nothing to announce or hover).
+ * The wrapper is fixed-size and the coloured dot itself is `aria-hidden`, so the indicator can neither relayout the
+ * toolbar nor steal the send button's hit target (it is a separate, non-overlapping sibling). The `warm`/`active`
+ * states expose an accessible label + native hover tooltip, so the visible dot opts back into pointer events
+ * (`pointer-events-auto`) — otherwise the browser skips hit-testing it and the `title` tooltip never shows.
  */
 export function WarmIndicatorDot({ status, className }: WarmIndicatorDotProps) {
-    // Cold is a quiet, transparent spacer. Keeping its footprint means the send
-    // button does not jump left/right when the dot appears (warm/active)
-    // or fades back to cold. Permanently-cold providers (Claude) live here too.
+    // Cold is a quiet, transparent spacer. Keeping its footprint means the send button does not jump left/right when
+    // the dot appears (warm/active) or fades back to cold. Permanently-cold providers (Claude) live here too.
     if (status === 'cold') {
         return (
             <span

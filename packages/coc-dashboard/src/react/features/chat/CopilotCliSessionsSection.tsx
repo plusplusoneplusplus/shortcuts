@@ -1,9 +1,8 @@
 /**
- * Copilot CLI sessions in a repo's chat list: sessions started with the
- * Copilot CLI in this repo's folder (or, with "All folders", anywhere on the
- * server's machine). Clicking one imports it into the repo as a normal chat
- * (ChatService.ImportCopilotCliSession) and opens it; the row then leaves
- * this section because the server hides imported sessions.
+ * Copilot CLI sessions in a repo's chat list: sessions started with the Copilot CLI in this repo's folder (or, with
+ * "All folders", anywhere on the server's machine). Clicking one imports it into the repo as a normal chat
+ * (ChatService.ImportCopilotCliSession) and opens it; the row then leaves this section because the server hides
+ * imported sessions.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { timestampDate } from '@bufbuild/protobuf/wkt';

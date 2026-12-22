@@ -26,10 +26,9 @@ export function useQueuedTaskPoll({ taskId, task, setTask, setProcessDetails, se
     const owner = useWorkspaceOwner(workspaceId);
     useEffect(() => {
         if (!taskId || task?.status !== 'queued') return;
-        // The queue endpoint expects a bare task id. The taskId received here
-        // may be a processId-form `queue_<id>` (when this hook is mounted by
-        // ChatDetail through `/activity/queue_<id>`); strip the prefix so the
-        // server can locate the in-memory queued task.
+        // The queue endpoint expects a bare task id. The taskId received here may be a processId-form `queue_<id>`
+        // (when this hook is mounted by ChatDetail through `/activity/queue_<id>`); strip the prefix so the server
+        // can locate the in-memory queued task.
         const bareTaskId = isQueueProcessId(taskId) ? toTaskId(taskId) : taskId;
         let cancelled = false;
         const interval = setInterval(async () => {
@@ -39,11 +38,10 @@ export function useQueuedTaskPoll({ taskId, task, setTask, setProcessDetails, se
                 const t = data?.task;
                 if (t && t.status !== 'queued') {
                     setTask(t);
-                    // Always refresh processDetails when the task transitions out of
-                    // `queued`. The previous gate (`t.processId || t.status === 'running'`)
-                    // missed `queued → completed` short hops, leaving the stale
-                    // synthesised `queued` processDetails in place and keeping the
-                    // PendingTaskInfoPanel visible after task completion.
+                    // Always refresh processDetails when the task transitions out of `queued`. The previous gate
+                    // (`t.processId || t.status === 'running'`) missed `queued → completed` short hops, leaving the
+                    // stale synthesised `queued` processDetails in place and keeping the PendingTaskInfoPanel visible
+                    // after task completion.
                     const pid = t.processId ?? (isQueueProcessId(taskId) ? taskId : toQueueProcessId(bareTaskId));
                     const procData = readProcess ? await readProcess(pid) : workspaceId
                         ? await chatReads(client).get(pid, owner ? { workspace: owner.workspaceId } : undefined)

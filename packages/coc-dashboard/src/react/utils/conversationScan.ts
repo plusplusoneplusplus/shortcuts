@@ -51,10 +51,7 @@ function buildToolStartArgsMap(
     return map;
 }
 
-/**
- * Build a map from toolCallId → raw string args from tool-start entries.
- * Used for tools like apply_patch where args is a string (patch text).
- */
+/** Build a map from toolCallId → raw string args from tool-start entries. */
 function buildToolStartStringArgsMap(
     timeline: ClientConversationTurn['timeline']
 ): Map<string, string> {
@@ -245,20 +242,14 @@ function extractApplyPatchPaths(
 }
 
 /**
- * Scan all turns for completed create/write_file/create_file/apply_patch tool calls.
- * Uses turn.timeline (has status) with fallback to turn.toolCalls
- * for historical turns loaded without timeline data.
+ * Scan all turns for completed create/write_file/create_file/apply_patch tool calls. Uses turn.timeline (has status)
+ * with fallback to turn.toolCalls for historical turns loaded without timeline data.
  *
  * Handles three data-shape variations:
  * 1. Normal: toolName + args.path present on tool-complete
  * 2. Persisted: name (not toolName) field, args may be empty
  * 3. Live SSE: toolName='unknown', args={} — resolved via tool-start or result parsing
  * 4. apply_patch: string args with "*** Add File:" lines, result "Added N file(s): ..."
- *
- * Tool names and args are run through normalizeToolName/normalizeToolArgs so
- * provider-specific shapes are recognised — e.g. Claude Code's PascalCase
- * Write/Edit/MultiEdit (with a `file_path` arg) map to the canonical
- * create/edit tools used by FILE_WRITE_TOOLS.
  */
 export function scanTurnsForCreatedFiles(
     turns: ClientConversationTurn[]
@@ -302,9 +293,8 @@ export function scanTurnsForCreatedFiles(
                 ? resolveToolName(tc)
                 : (tc.id && toolStartNames.get(tc.id)) || resolveToolName(tc);
 
-            // Normalize provider-specific names to canonical ones so detection
-            // works across providers — e.g. Claude Code's PascalCase
-            // Write/Edit/MultiEdit map to create/edit and Bash maps to bash.
+            // Normalize provider-specific names to canonical ones so detection works across providers — e.g. Claude
+            // Code's PascalCase Write/Edit/MultiEdit map to create/edit and Bash maps to bash.
             const effectiveName = normalizeToolName(rawName);
 
             if (SHELL_MOVE_TOOLS.has(effectiveName)) {
@@ -457,9 +447,8 @@ export function scanTurnsForPlanCanvas(
 }
 
 /**
- * A CoC LLM tool name without the MCP bridge prefix providers add
- * (`mcp__coc_llm_tools__write_artifact` from Claude/Codex,
- * `coc_llm_tools-write_artifact` from Copilot).
+ * A CoC LLM tool name without the MCP bridge prefix providers add (`mcp__coc_llm_tools__write_artifact` from
+ * Claude/Codex, `coc_llm_tools-write_artifact` from Copilot).
  */
 export function bareCocToolName(name: string): string {
     return name.replace(/^mcp__coc_llm_tools__/, '').replace(/^coc_llm_tools-/, '');

@@ -13,11 +13,7 @@ export interface UseFileAttachmentsResult {
     addFromPaste: (e: React.ClipboardEvent) => void;
     /** Add files from a file input element */
     addFromFileInput: (files: FileList | File[]) => void;
-    /**
-     * Add a screenshot pushed from the desktop shell (AC-04 chat-attach sink).
-     * The PNG data URL becomes an `image` ChatAttachment, enforcing the same
-     * MAX_ATTACHMENTS / MAX_FILE_SIZE limits as paste/file input.
-     */
+    /** Add a screenshot pushed from the desktop shell (AC-04 chat-attach sink). */
     addScreenshotDataUrl: (dataUrl: string) => void;
     /** Remove an attachment by id */
     removeAttachment: (id: string) => void;
@@ -34,11 +30,7 @@ export interface UseFileAttachmentsResult {
     toPayload: () => AttachmentPayload[];
 }
 
-/**
- * Unified file attachment hook for chat input.
- * Replaces `useImagePaste` with support for arbitrary file types.
- * Backward-compatible: exposes `images` (data URLs) for existing consumers.
- */
+/** Unified file attachment hook for chat input. */
 export function useFileAttachments(maxAttachments: number = MAX_ATTACHMENTS): UseFileAttachmentsResult {
     const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
     const [error, setError] = useState<string | null>(null);
@@ -142,11 +134,9 @@ export function useFileAttachments(maxAttachments: number = MAX_ATTACHMENTS): Us
         addFiles(Array.from(files));
     }, [addFiles]);
 
-    // Desktop screenshot sink: the flattened PNG is already a data URL, so it
-    // skips the FileReader path and goes straight through the shared limit gate.
-    // `countRef` (not a functional updater) supplies the live count without
-    // making this callback depend on `attachments`, keeping it stable so the
-    // desktop subscription never re-binds.
+    // Desktop screenshot sink: the flattened PNG is already a data URL, so it skips the FileReader path and goes
+    // straight through the shared limit gate. `countRef` (not a functional updater) supplies the live count without
+    // making this callback depend on `attachments`, keeping it stable so the desktop subscription never re-binds.
     const addScreenshotDataUrl = useCallback((dataUrl: string) => {
         const { attachment, error: buildError } = buildScreenshotAttachment(
             dataUrl,

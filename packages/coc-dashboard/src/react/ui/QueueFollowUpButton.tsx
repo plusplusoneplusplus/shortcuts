@@ -13,10 +13,8 @@ export interface QueueFollowUpButtonProps {
     /** Use a 32px mobile/tablet hit area while preserving the compact desktop size. */
     mobileTapTarget?: boolean;
     /**
-     * Render icon-only at every viewport: drops the text label and the ⌘↵
-     * shortcut hint, keeping the label as the accessible name. Driven by the
-     * composer's container-width signal for very narrow panes (unlike
-     * `mobileTapTarget`, whose label hiding is viewport-gated via `sm:`).
+     * Render icon-only at every viewport: drops the text label and the ⌘↵ shortcut hint, keeping the label as the
+     * accessible name.
      */
     iconOnly?: boolean;
     /** data-testid for the button. Default: "activity-chat-send-btn". */
@@ -24,14 +22,11 @@ export interface QueueFollowUpButtonProps {
 }
 
 /**
- * Outlined "Send" button with an inline chat-bubble icon and an
- * optional keyboard shortcut hint. Holding Ctrl/Cmd switches the button into
- * the orange "Steer" state, sending with `'immediate'` delivery instead of
- * enqueueing.
+ * Outlined "Send" button with an inline chat-bubble icon and an optional keyboard shortcut hint. Holding Ctrl/Cmd
+ * switches the button into the orange "Steer" state, sending with `'immediate'` delivery instead of enqueueing.
  *
- * Visual style mirrors the OpenDesign chats.html reference's `.send-btn.queue`
- * — a 28px-tall outlined chip with the keyboard shortcut hint inline,
- * separated from the label by a thin vertical divider rather than a boxed kbd.
+ * Visual style mirrors the OpenDesign chats.html reference's `.send-btn.queue` — a 28px-tall outlined chip with the
+ * keyboard shortcut hint inline, separated from the label by a thin vertical divider rather than a boxed kbd.
  */
 export function QueueFollowUpButton(props: QueueFollowUpButtonProps) {
     const { disabled, ctrlHeld, onSend, label = 'Send', showShortcutHint = true, mobileTapTarget = false, iconOnly = false } = props;

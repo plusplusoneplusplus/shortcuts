@@ -105,18 +105,9 @@ export interface CloneGroupLike<T extends RepoSelectionLike> {
 }
 
 /**
- * THE rule for "which clone of this remote cluster do I open?" — the remembered
- * clone when it still exists in the cluster, else the cluster's primary
- * (`repos[0]`, which `sortClonesLocalFirst` pins to a local checkout when there
+ * THE rule for "which clone of this remote cluster do I open?" — the remembered clone when it still exists in the
+ * cluster, else the cluster's primary (`repos[0]`, which `sortClonesLocalFirst` pins to a local checkout when there
  * is one), else nothing because the cluster is empty.
- *
- * This lives in one function on purpose: the picker (`WorkspaceIdentityChip`)
- * and the pin segments (`resolvePinnedScopes`) once each carried their own copy
- * and drifted, so clicking a pin snapped you back to `repos[0]` while the picker
- * returned you to the machine you were last on.
- *
- * `remembered` and the return value are both repo *selection ids*
- * (`getRepoSelectionId`) — the same space `selectClone` accepts.
  */
 export function pickCloneForGroup<T extends RepoSelectionLike>(
     group: CloneGroupLike<T>,

@@ -160,9 +160,8 @@ function removeUnsafeReferences(root: SVGSVGElement): void {
 /**
  * Validates and sanitizes an SVG for inline client-side rendering.
  *
- * DOMPurify's SVG profile is the primary allow-list. The second pass only
- * tightens that output by removing network-capable references and unsafe CSS;
- * it never restores anything DOMPurify removed.
+ * DOMPurify's SVG profile is the primary allow-list. The second pass only tightens that output by removing
+ * network-capable references and unsafe CSS; it never restores anything DOMPurify removed.
  */
 export function sanitizeSvg(source: string): SvgSanitizationResult {
     const root = parseSvg(source);

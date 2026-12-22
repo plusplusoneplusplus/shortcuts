@@ -15,11 +15,10 @@ export function unreadRailTaskVisible(task: any, tab: RailPinnedTab, excluded: S
 }
 
 /**
- * Collect the full native unread scope before using the same completion-stamped batch API as the list.
- * `unseen` asks the owner for unread rows only, so the read is one short request instead of a walk
- * over the whole history; servers without the filter return every row and the seen-stamp check
- * below keeps the result identical. Reads and the write share the owner client, so a remote scope
- * never falls back to the page origin.
+ * Collect the full native unread scope before using the same completion-stamped batch API as the list. `unseen` asks
+ * the owner for unread rows only, so the read is one short request instead of a walk over the whole history; servers
+ * without the filter return every row and the seen-stamp check below keeps the result identical. Reads and the write
+ * share the owner client, so a remote scope never falls back to the page origin.
  */
 export async function markNativeUnreadRead({ client, workspaceId, tab, excluded, archived, signal }: {
     client: CocClient; workspaceId: string; tab: RailPinnedTab; excluded: Set<string>;

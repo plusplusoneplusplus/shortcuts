@@ -1,11 +1,10 @@
 /**
- * VirtualWorkspaceHeaderActionsMenu — the mobile `⋯` collapse of the virtual
- * workspace header actions (a header config's `actions`).
+ * VirtualWorkspaceHeaderActionsMenu — the mobile `⋯` collapse of the virtual workspace header actions (a header
+ * config's `actions`).
  *
- * At 375px the two labelled action buttons plus the sub-tab strip cannot share
- * one row, so on mobile `VirtualWorkspaceInlineHeader` swaps them for this
- * single trigger. The menu rows carry the same `data-testid`s as the desktop
- * buttons, so anything that drives an action by test id works at either size.
+ * At 375px the two labelled action buttons plus the sub-tab strip cannot share one row, so on mobile
+ * `VirtualWorkspaceInlineHeader` swaps them for this single trigger. The menu rows carry the same `data-testid`s as
+ * the desktop buttons, so anything that drives an action by test id works at either size.
  */
 import { useCallback, useRef, useState } from 'react';
 import { cn } from '../../ui';

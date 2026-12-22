@@ -1,6 +1,4 @@
-/**
- * PromptCard — read-only card displaying a built-in prompt.
- */
+/** PromptCard — read-only card displaying a built-in prompt. */
 
 interface PromptCardProps {
     title: string;

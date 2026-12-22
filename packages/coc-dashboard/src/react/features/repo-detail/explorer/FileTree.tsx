@@ -1,14 +1,8 @@
 /**
  * FileTree — the File Explorer's tree, laid out like VS Code's Explorer.
  *
- * The visible tree is flattened into rows ({@link flattenTreeRows}) and drawn
- * flat; past {@link TREE_VIRTUALIZE_THRESHOLD} rows only the rows on screen are
- * mounted, so huge folders stay fast. Chains of single-child folders collapse
- * into one compact row (`src / react / features`), as VS Code does.
- *
- * Keyboard: ↑/↓ move, Home/End jump, → expands or steps into a folder, ← collapses
- * or steps out to the parent, Enter/Space preview, Ctrl/Cmd+Enter pin, and typing
- * letters jumps to the next row whose name starts with them.
+ * The visible tree is flattened into rows ({@link flattenTreeRows}) and drawn flat; past {@link
+ * TREE_VIRTUALIZE_THRESHOLD} rows only the rows on screen are mounted, so huge folders stay fast.
  */
 
 import { useState, useCallback, useEffect, useMemo, useRef, type Ref } from 'react';
@@ -34,9 +28,8 @@ export interface FileTreeProps {
     filterQuery?: string;
     hideUnfetchedDirs?: boolean;
     /**
-     * Handed down so the panel can drive the tree's own scroll position — the
-     * Reveal Open File button centres a row inside this container. The tree
-     * never scrolls itself through it.
+     * Handed down so the panel can drive the tree's own scroll position — the Reveal Open File button centres a row
+     * inside this container. The tree never scrolls itself through it.
      */
     scrollRef?: Ref<HTMLDivElement>;
     /** Git status colours and letters. */
@@ -82,10 +75,8 @@ export function flattenVisibleNodes(
 }
 
 /**
- * The visible rows, in order. A folder whose only (loaded) child is a folder
- * absorbs it into a compact row, unless a filter is active — matches are
- * easier to read one folder per row. A compact row is expanded when its first
- * folder is, and lists its last folder's children.
+ * The visible rows, in order. A folder whose only (loaded) child is a folder absorbs it into a compact row, unless a
+ * filter is active — matches are easier to read one folder per row.
  */
 export function flattenTreeRows(
     entries: TreeEntry[],
@@ -162,9 +153,8 @@ function rowName(row: TreeRow): string {
 }
 
 /**
- * Index of the next row (after `from`, wrapping) whose name starts with
- * `prefix`; a prefix of one repeated letter cycles through rows with that
- * letter, as in VS Code. -1 when nothing matches.
+ * Index of the next row (after `from`, wrapping) whose name starts with `prefix`; a prefix of one repeated letter
+ * cycles through rows with that letter, as in VS Code. -1 when nothing matches.
  */
 export function findTypeAheadMatch(rows: TreeRow[], from: number, prefix: string): number {
     if (!prefix || rows.length === 0) return -1;
@@ -284,9 +274,8 @@ export function FileTree({
                     if (row.entry.type === 'dir') {
                         onToggle(row.chain[0].path);
                     } else if ((e.ctrlKey || e.metaKey) && onFilePin) {
-                        // Plain Enter is the keyboard's single click — a preview.
-                        // Ctrl/Cmd+Enter is its double click, the permanent open, so
-                        // keeping a file never requires a mouse (AC-04).
+                        // Plain Enter is the keyboard's single click — a preview. Ctrl/Cmd+Enter is its double click,
+                        // the permanent open, so keeping a file never requires a mouse.
                         onFilePin(row.entry);
                     } else {
                         onFileOpen?.(row.entry);

@@ -30,16 +30,11 @@ export type FileBannerStatus = 'modified' | 'new' | 'deleted' | 'renamed';
 
 /** One file section of a multi-file diff, as summarized by its banner row. */
 export interface FileBanner {
-    /**
-     * Diff-line index of the `diff --git` line. This row is *replaced* by the
-     * banner, so line indices of every other row are unchanged — find-match
-     * ranges (`matchRangesByLine`) keep lining up with no offset math.
-     */
+    /** Diff-line index of the `diff --git` line. */
     startIdx: number;
     /**
-     * Exclusive end of the suppressed preamble: the index of the first `@@`
-     * hunk header of this file, or the start of the next file / end of the diff
-     * when the file has no hunks (binary).
+     * Exclusive end of the suppressed preamble: the index of the first `@@` hunk header of this file, or the start of
+     * the next file / end of the diff when the file has no hunks (binary).
      */
     preambleEndIdx: number;
     /** Current path (the `b/` side), kept whole so the banner stays greppable. */
@@ -195,10 +190,9 @@ export function parseFileBanners(lines: string[]): FileBanner[] {
 /**
  * Index the banners for O(1) row rendering.
  *
- * `bannerByStart` maps the `diff --git` row index → its banner (that row renders
- * the banner). `suppressed` holds every *other* preamble row index, which the
- * viewers skip. Row indices are never renumbered, so downstream line-index
- * consumers (find match ranges, comment anchors, hunk ranges) are unaffected.
+ * `bannerByStart` maps the `diff --git` row index → its banner (that row renders the banner). `suppressed` holds
+ * every *other* preamble row index, which the viewers skip. Row indices are never renumbered, so downstream
+ * line-index consumers (find match ranges, comment anchors, hunk ranges) are unaffected.
  */
 export function buildBannerIndex(banners: FileBanner[]): {
     bannerByStart: Map<number, FileBanner>;
@@ -216,9 +210,8 @@ export function buildBannerIndex(banners: FileBanner[]): {
 /**
  * Every preamble row index, *including* the `diff --git` line.
  *
- * Used by surfaces whose own chrome already shows the file name (the
- * single-file diff panel): the whole block is dropped rather than replaced by a
- * banner row. Unlike a per-line-prefix filter this also covers `old mode`,
+ * Used by surfaces whose own chrome already shows the file name (the single-file diff panel): the whole block is
+ * dropped rather than replaced by a banner row. Unlike a per-line-prefix filter this also covers `old mode`,
  * `similarity index`, and `Binary files … differ`, which git does not prefix.
  */
 export function buildPreambleIndex(banners: FileBanner[]): Set<number> {
@@ -230,9 +223,8 @@ export function buildPreambleIndex(banners: FileBanner[]): Set<number> {
 }
 
 /**
- * The banner owning a given diff-line index — i.e. the last file section that
- * starts at or before it. Drives the pinned banner in the windowed row list,
- * where the in-flow sticky row is not in the DOM.
+ * The banner owning a given diff-line index — i.e. the last file section that starts at or before it. Drives the
+ * pinned banner in the windowed row list, where the in-flow sticky row is not in the DOM.
  */
 export function bannerForLineIndex(banners: FileBanner[], lineIndex: number): FileBanner | undefined {
     let found: FileBanner | undefined;
@@ -244,17 +236,15 @@ export function bannerForLineIndex(banners: FileBanner[], lineIndex: number): Fi
 }
 
 /**
- * The banner to dock at the top edge of the scrollport for a given topmost row,
- * plus whether an overlay copy is needed to show it.
+ * The banner to dock at the top edge of the scrollport for a given topmost row, plus whether an overlay copy is
+ * needed to show it.
  *
- * In the windowed row list the `diff --git` row still renders a banner in flow,
- * so an overlay must be rendered *iff* that in-flow row has already scrolled
- * above the top edge — otherwise the same file gets two banners (the bug this
+ * In the windowed row list the `diff --git` row still renders a banner in flow, so an overlay must be rendered *iff*
+ * that in-flow row has already scrolled above the top edge — otherwise the same file gets two banners (the bug this
  * exists to prevent) and at scroll top the first file shows a duplicate.
  *
- * `entries` must be ascending by `rowIndex`. The index space is viewer-specific
- * — unified passes diff-line indices, split passes `sxsLines` row indices —
- * hence the generic index rather than reusing {@link bannerForLineIndex}.
+ * `entries` must be ascending by `rowIndex`. The index space is viewer-specific — unified passes diff-line indices,
+ * split passes `sxsLines` row indices — hence the generic index rather than reusing {@link bannerForLineIndex}.
  */
 export function pinnedBannerForTopRow<T>(
     entries: { rowIndex: number; banner: T }[],
@@ -273,13 +263,12 @@ export function pinnedBannerForTopRow<T>(
 const EDGE_EPSILON_PX = 0.5;
 
 /**
- * The banner to dock for a measured (non-windowed) row list: the last file whose
- * own banner row has scrolled strictly above the top edge of the scrollport.
+ * The banner to dock for a measured (non-windowed) row list: the last file whose own banner row has scrolled strictly
+ * above the top edge of the scrollport.
  *
- * Every row is mounted on this path, so geometry is read from the DOM instead of
- * the virtualizer. Returning nothing while the first file's row is still on
- * screen keeps the rule the windowed path follows — the top edge carries exactly
- * one banner, never zero and never two for the same file.
+ * Every row is mounted on this path, so geometry is read from the DOM instead of the virtualizer. Returning nothing
+ * while the first file's row is still on screen keeps the rule the windowed path follows — the top edge carries
+ * exactly one banner, never zero and never two for the same file.
  *
  * `entries` must be in document order, with `top` in viewport coordinates.
  */

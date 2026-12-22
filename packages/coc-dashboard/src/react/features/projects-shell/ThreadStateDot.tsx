@@ -78,9 +78,8 @@ const HOST_DOT: Record<ThreadHostState, string> = {
 const LIVE_STAGES: ReadonlySet<ThreadStage> = new Set(['working']);
 
 /**
- * The dot for a thread's stage, so it always matches the stage's words; a
- * failed run stays red. A working thread whose machine is offline or
- * (re)connecting (`host`) shows that machine's red or yellow dot instead.
+ * The dot for a thread's stage, so it always matches the stage's words; a failed run stays red. A working thread
+ * whose machine is offline or (re)connecting (`host`) shows that machine's red or yellow dot instead.
  */
 export function ThreadStageDot({ stage, failed = false, host, className }: { stage: ThreadStage; failed?: boolean; host?: ThreadHostState; className?: string }) {
     const hostDot = !failed && host && LIVE_STAGES.has(stage) ? host : undefined;

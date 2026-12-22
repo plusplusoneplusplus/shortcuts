@@ -1,8 +1,7 @@
 /**
- * Client for a project's shared files (FileService's PROJECT_FILES root; raw
- * bytes from `/api/raw?root=project-files`): the
- * project's `files/` folder that every chat can read and write, and the files
- * pinned into every chat's context. Remote projects go to their own server.
+ * Client for a project's shared files (FileService's PROJECT_FILES root; raw bytes from
+ * `/api/raw?root=project-files`): the project's `files/` folder that every chat can read and write, and the files
+ * pinned into every chat's context.
  */
 import { FileService, RootKind, type File as ProjectFile, type FileStorage } from '@plusplusoneplusplus/coc-api';
 import { rawFilePath } from '@plusplusoneplusplus/coc-shared/coc';

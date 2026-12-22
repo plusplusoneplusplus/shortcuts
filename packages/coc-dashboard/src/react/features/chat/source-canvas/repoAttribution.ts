@@ -1,17 +1,12 @@
 /**
- * Repo attribution for the source canvas — which member repo a previewed file
- * came from, in a repo-group chat.
+ * Repo attribution for the source canvas — which member repo a previewed file came from, in a repo-group chat.
  *
- * A repo-group chat (`wsId` = `group-…`) previews files from several member
- * repos through one panel, so `core.py` alone is ambiguous and two members can
- * contribute the same file name. The header chip and the grouped file switcher
- * both label a file with its owning member repo plus a stable per-repo color.
+ * A repo-group chat (`wsId` = `group-…`) previews files from several member repos through one panel, so `core.py`
+ * alone is ambiguous and two members can contribute the same file name.
  *
- * The preview endpoint reports the owning member (`resolvedWorkspaceId`) only for
- * files that have actually been opened, so callers fill in a per-file cache as
- * that happens. Files never opened are attributed up front by matching their
- * path against the member repo roots; only paths outside every root fall into
- * the "Other" bucket.
+ * The preview endpoint reports the owning member (`resolvedWorkspaceId`) only for files that have actually been
+ * opened, so callers fill in a per-file cache as that happens. Files never opened are attributed up front by matching
+ * their path against the member repo roots; only paths outside every root fall into the "Other" bucket.
  */
 import type { ResolvableWorkspace } from '../../../repos/workspacesWithRemote';
 import {
@@ -21,11 +16,7 @@ import {
 } from './conversationSourceFiles';
 import { getSourceCanvasDisplayPath } from './resolve';
 
-/**
- * VS Code-ish accents, picked to stay legible on both the light (`#f8f8f8`) and
- * dark (`#252526`) panel chrome. Small on purpose: repeats read as "some other
- * repo", which is better than a wide palette of near-identical hues.
- */
+/** VS Code-ish accents, picked to stay legible on both the light (`#f8f8f8`) and dark (`#252526`) panel chrome. */
 export const REPO_ACCENT_COLORS = [
     '#3794ff',
     '#c586c0',
@@ -48,11 +39,7 @@ function basename(p: string): string {
     return normalized.split('/').pop() || p;
 }
 
-/**
- * Stable color for a workspace id (FNV-1a over the normalized id). Same repo →
- * same color for the life of the id, with no palette state to keep in sync
- * between the header chip and the switcher.
- */
+/** Stable color for a workspace id (FNV-1a over the normalized id). */
 export function getRepoAccentColor(wsId: string): string {
     const key = wsId.trim().toLowerCase();
     let hash = 0x811c9dc5;
@@ -80,9 +67,8 @@ export function isRepoGroupWorkspaceId(wsId?: string | null): boolean {
 }
 
 /**
- * Repo attribution shown for the currently previewed file, or `null` when the
- * chat is a plain single-repo chat (no chip — the repo is never in doubt) or
- * when the owning member has not been reported yet.
+ * Repo attribution shown for the currently previewed file, or `null` when the chat is a plain single-repo chat (no
+ * chip — the repo is never in doubt) or when the owning member has not been reported yet.
  */
 export function getActiveRepoAttribution(
     chatWsId: string | null | undefined,
@@ -122,9 +108,8 @@ function getRepoRootCandidates(
 }
 
 /**
- * Owning member for a path, by root prefix. The match stops at a directory
- * boundary so `/repos/foo` does not claim `/repos/foobar`. Relative paths (the
- * common shape of a conversation link) match nothing and stay unattributed.
+ * Owning member for a path, by root prefix. The match stops at a directory boundary so `/repos/foo` does not claim
+ * `/repos/foobar`.
  */
 function findRepoOwnerByPath(
     fullPath: string,
@@ -141,10 +126,9 @@ function findRepoOwnerByPath(
 }
 
 /**
- * Owning member as *reported by the server* for an opened file, or `null` when
- * the file has not been opened (or the answer was the group itself, which names
- * no member). This is the authoritative answer, so it also stays the basis for
- * the row's display path — a path-inferred owner must not change rendered text.
+ * Owning member as *reported by the server* for an opened file, or `null` when the file has not been opened (or the
+ * answer was the group itself, which names no member). This is the authoritative answer, so it also stays the basis
+ * for the row's display path — a path-inferred owner must not change rendered text.
  */
 export function getExplicitRepoOwner(
     sourceFile: ConversationSourceFile,
@@ -165,9 +149,8 @@ export interface SourceFileRepoGroup {
 }
 
 /**
- * Bucket switcher entries by owning member repo, keeping each repo's files in
- * their original (most-recent-first) order. Groups appear in first-appearance
- * order; the unresolved bucket always sorts last.
+ * Bucket switcher entries by owning member repo, keeping each repo's files in their original (most-recent-first)
+ * order. Groups appear in first-appearance order; the unresolved bucket always sorts last.
  */
 export function groupSourceFilesByRepo(
     sourceFiles: readonly ConversationSourceFile[],

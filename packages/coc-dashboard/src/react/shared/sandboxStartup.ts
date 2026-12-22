@@ -1,7 +1,6 @@
 /**
- * Sandbox startup timings, as the thread hover card and Admin > Sandboxes show
- * them: each preparation step (measured on the sandbox's host) and, for a
- * project thread, when its first message was queued and its first run started.
+ * Sandbox startup timings, as the thread hover card and Admin > Sandboxes show them: each preparation step (measured
+ * on the sandbox's host) and, for a project thread, when its first message was queued and its first run started.
  */
 
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
@@ -65,9 +64,8 @@ export function startupSteps(startup: SandboxStartup | undefined): { steps: Star
 const millis = (t?: Timestamp): number | undefined => (t ? timestampDate(t).getTime() : undefined);
 
 /**
- * A project thread's startup: its sandbox's steps, and how long after the
- * thread was recorded the sandbox was ready, its first message was queued and
- * its first run started. Undefined when nothing was timed (older threads).
+ * A project thread's startup: its sandbox's steps, and how long after the thread was recorded the sandbox was ready,
+ * its first message was queued and its first run started. Undefined when nothing was timed (older threads).
  */
 export function threadStartupTimes(
     thread: Pick<SandboxThread, 'startup' | 'recordMs' | 'createdAt' | 'chatQueuedAt' | 'chatStartedAt'>,

@@ -88,23 +88,6 @@
       "hasDefault": true
     },
     {
-      "key": "showPlanDepTab",
-      "default": false,
-      "runtime": "live",
-      "runtimeFlag": "showPlanDepTab",
-      "ui": {
-        "group": "devTools",
-        "hint": "Show the deprecated Plans/Tasks sub-tab in the repo view. The tab and its data model are deprecated.",
-        "label": "Show Plans (Dep.) tab",
-        "order": 70,
-        "testId": "toggle-show-plan-dep-tab"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
       "key": "toolCompactness",
       "default": 3,
       "runtime": "live",

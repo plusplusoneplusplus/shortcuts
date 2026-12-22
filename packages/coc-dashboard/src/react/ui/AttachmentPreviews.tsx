@@ -13,10 +13,7 @@ export interface AttachmentPreviewsProps {
     'data-testid'?: string;
 }
 
-/**
- * Unified preview strip for all attachment types.
- * Shows thumbnails for images, file-type icons + filename for non-image files.
- */
+/** Unified preview strip for all attachment types. */
 export function AttachmentPreviews({ attachments, onRemove, className, ...props }: AttachmentPreviewsProps) {
     const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
 

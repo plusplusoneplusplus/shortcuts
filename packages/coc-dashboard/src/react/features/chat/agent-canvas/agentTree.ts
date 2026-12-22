@@ -1,6 +1,5 @@
-// Tree projections for the agent-run navigator and sub-agent breadcrumb.
-// Separate from layout.ts (which is spatial): these resolve nodes/paths by id
-// and flatten only the rows currently visible in the tree popover.
+// Tree projections for the agent-run navigator and sub-agent breadcrumb. Separate from layout.ts (which is spatial):
+// these resolve nodes/paths by id and flatten only the rows currently visible in the tree popover.
 
 import { countRuns } from './buildAgentRunTree';
 import type { AgentRunNode } from './types';

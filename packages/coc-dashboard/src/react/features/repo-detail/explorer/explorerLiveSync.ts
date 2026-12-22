@@ -1,19 +1,14 @@
 /**
  * explorerLiveSync — the File Explorer's live-update channel.
  *
- * One channel per (owning server, workspace), shared by every mounted Explorer
- * for that workspace. The channel holds an EventService.Watch `files`
- * subscription: the server answers `synced` once its native watcher runs for
- * the repo, then sends `filesChanged` naming the directories whose listings
- * changed. A server that cannot watch the repo ends the subscription, and the
- * channel stays `live: false`. That workspace's Git operations arrive as the
- * server's `git` change signal.
+ * One channel per (owning server, workspace), shared by every mounted Explorer for that workspace. The channel holds
+ * an EventService.Watch `files` subscription: the server answers `synced` once its native watcher runs for the repo,
+ * then sends `filesChanged` naming the directories whose listings changed. A server that cannot watch the repo ends
+ * the subscription, and the channel stays `live: false`.
  *
- * Listeners see `{ kind: 'status', live }` whenever liveness changes — a
- * dropped stream is `live: false` — and must then fall back to polling. The
- * channel reconnects with backoff; a reconnect that comes back live is
- * reported as a `rescan`, because changes made while disconnected were never
- * seen.
+ * Listeners see `{ kind: 'status', live }` whenever liveness changes — a dropped stream is `live: false` — and must
+ * then fall back to polling. The channel reconnects with backoff; a reconnect that comes back live is reported as a
+ * `rescan`, because changes made while disconnected were never seen.
  */
 
 import type { CocClient } from '../../../api/coc-client';
@@ -122,11 +117,9 @@ class Channel {
 const channels = new Map<string, Channel>();
 
 /**
- * Listen for live changes to a workspace's file tree on the server that owns
- * it (`routingRef`, as the explorer API uses it). Returns an unsubscribe
- * function. An owner whose server cannot be resolved never connects and stays
- * `live: false`, so the caller polls (and its polls fail the same way its
- * explicit reads would).
+ * Listen for live changes to a workspace's file tree on the server that owns it (`routingRef`, as the explorer API
+ * uses it). Returns an unsubscribe function. An owner whose server cannot be resolved never connects and stays `live:
+ * false`, so the caller polls (and its polls fail the same way its explicit reads would).
  */
 export function subscribeExplorerLive(
     workspaceId: string,

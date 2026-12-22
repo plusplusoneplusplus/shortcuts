@@ -1,14 +1,13 @@
 /**
  * useGitSkillActions — running a skill, or an AI task, against git targets.
  *
- * Covers the whole "pick a skill → confirm context → enqueue" path plus the
- * direct Ask AI / Queue Task launches and the multi-commit squash request. The
- * skills list, the MRU usage map that ranks it, the pending run, and the skill
- * browser overflow dialog all live here so the context menu only has to name a
- * skill — it never builds a prompt or touches the queue.
+ * Covers the whole "pick a skill → confirm context → enqueue" path plus the direct Ask AI / Queue Task launches and
+ * the multi-commit squash request. The skills list, the MRU usage map that ranks it, the pending run, and the skill
+ * browser overflow dialog all live here so the context menu only has to name a skill — it never builds a prompt or
+ * touches the queue.
  *
- * The browse dialog outlives the context menu, so a run captures its target
- * when it starts rather than reading menu state at confirm time.
+ * The browse dialog outlives the context menu, so a run captures its target when it starts rather than reading menu
+ * state at confirm time.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -75,7 +74,7 @@ export function useGitSkillActions({
     workspaceId, workspaceRootPath, commits, unpushedCount, branchRangeData,
     branchName, resolvedBaseRef, repoState, showToast,
 }: UseGitSkillActionsOptions): UseGitSkillActionsReturn {
-    // AC-07: skills, prefs and enqueue all target the selected clone's server.
+    // skills, prefs and enqueue all target the selected clone's server.
     const cloneClient = useCocClient(workspaceId);
     const { dispatch: queueDispatch } = useQueue();
 

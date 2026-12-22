@@ -1,11 +1,10 @@
 /**
  * Display-side helpers for quoted conversation-turn references.
  *
- * `formatAttachedContext` prepends each attached turn snippet to the sent
- * message as `<context from="user|assistant" turn="N">\n…\n</context>`. The
- * stored content (and so the model payload and raw view) keeps that markup;
- * these helpers only turn the leading blocks into quote cards for normal
- * rendering and verify a jump target before navigating to it.
+ * `formatAttachedContext` prepends each attached turn snippet to the sent message as `<context from="user|assistant"
+ * turn="N">\n…\n</context>`. The stored content (and so the model payload and raw view) keeps that markup; these
+ * helpers only turn the leading blocks into quote cards for normal rendering and verify a jump target before
+ * navigating to it.
  */
 import type { ClientConversationTurn } from '../../../types/dashboard';
 
@@ -68,9 +67,8 @@ function turnText(turn: ClientConversationTurn): string {
 const MATCH_PREFIX = 48;
 
 /**
- * True when `turn` is plausibly the quoted message: same role and its text
- * contains the start of the snippet (compared letters/digits only, so the
- * rendered-text vs. Markdown difference of a selection does not matter).
+ * True when `turn` is plausibly the quoted message: same role and its text contains the start of the snippet
+ * (compared letters/digits only, so the rendered-text vs. Markdown difference of a selection does not matter).
  */
 export function turnMatchesReference(turn: ClientConversationTurn | undefined, reference: TurnReference): boolean {
     if (!turn || turn.role !== reference.role) return false;

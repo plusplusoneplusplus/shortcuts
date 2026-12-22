@@ -1,9 +1,4 @@
-/**
- * MarkdownPopOutContext — tracks markdown files currently popped out into separate browser windows.
- *
- * Components check `poppedOutFiles` to know if a given filePath is already open in a pop-out.
- * Uses BroadcastChannel (via usePopOutChannel pattern) for cross-window communication.
- */
+/** MarkdownPopOutContext — tracks markdown files currently popped out into separate browser windows. */
 
 import { createContext, useContext, useReducer, useCallback, useMemo, useEffect, useRef, type ReactNode } from 'react';
 

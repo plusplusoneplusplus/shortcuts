@@ -1,9 +1,8 @@
 /**
  * Derived, presentation-only data for a commit row.
  *
- * `buildCommitRowViewModel` is the single place that turns list-level inputs
- * (selection sets, unpushed count, fixup groups, comment totals) into the flags
- * a row renders. Keeping it pure means badge and layout changes never have to
+ * `buildCommitRowViewModel` is the single place that turns list-level inputs (selection sets, unpushed count, fixup
+ * groups, comment totals) into the flags a row renders. Keeping it pure means badge and layout changes never have to
  * touch the gesture or fetching code paths.
  */
 

@@ -267,51 +267,6 @@ describe('MarkdownReviewEditor – task status dropdown', () => {
         expect(mockAddToast).toHaveBeenCalledWith('Failed to update status', 'error');
     });
 
-    it('dispatches tasks-changed event on successful update', async () => {
-        setupFetch('---\nstatus: pending\n---\n# Task');
-
-        render(
-            <MarkdownReviewEditor wsId="ws1" filePath="task.md" fetchMode="tasks" />
-        );
-
-        await waitFor(() => {
-            expect(screen.getByTestId('task-status-select')).toBeTruthy();
-        });
-
-        const eventSpy = vi.fn();
-        window.addEventListener('tasks-changed', eventSpy);
-
-        // Make the PATCH succeed
-        fetchSpy.mockImplementation((input: RequestInfo | URL, opts?: RequestInit) => {
-            const url = String(input);
-            if (opts?.method === 'PATCH' && url.includes('/workspaces/') && !url.includes('/tasks/content')) {
-                return Promise.resolve(mockJsonResponse({ path: 'task.md', status: 'done' }));
-            }
-            if (url.includes('/tasks/content?')) {
-                return Promise.resolve(mockJsonResponse({ content: '---\nstatus: pending\n---\n# Task' }));
-            }
-            if (url.includes('/comment-counts/')) {
-                return Promise.resolve(mockJsonResponse({ counts: {} }));
-            }
-            if (url.includes('/comments/')) {
-                return Promise.resolve(mockJsonResponse({ comments: [] }));
-            }
-            return Promise.resolve(mockJsonResponse({}));
-        });
-
-        const select = screen.getByTestId('task-status-select') as HTMLSelectElement;
-
-        await act(async () => {
-            fireEvent.change(select, { target: { value: 'done' } });
-        });
-
-        await waitFor(() => {
-            expect(eventSpy).toHaveBeenCalled();
-        });
-
-        window.removeEventListener('tasks-changed', eventSpy);
-    });
-
     it('syncs status when rawContent changes', async () => {
         setupFetch('---\nstatus: pending\n---\n# Task');
 

@@ -1,9 +1,8 @@
 /**
  * CronIcon — shared SVG glyph for cron/repeat indicators.
  *
- * Uses `stroke="currentColor"` so the rendered color follows the wrapping
- * element's `text-…` class. This avoids the cross-platform color-emoji
- * problem where 🔁 ignores CSS `color` on most operating systems.
+ * Uses `stroke="currentColor"` so the rendered color follows the wrapping element's `text-…` class. This avoids the
+ * cross-platform color-emoji problem where 🔁 ignores CSS `color` on most operating systems.
  */
 import React from 'react';
 

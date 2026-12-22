@@ -1,7 +1,6 @@
 /**
- * Pure-ish helpers for capturing a Quick Ask selection inside an assistant
- * turn. The DOM-reading entry point (`getQuickAskSelection`) is thin; the
- * context-derivation logic is factored into pure functions for unit testing.
+ * Pure-ish helpers for capturing a Quick Ask selection inside an assistant turn. The DOM-reading entry point
+ * (`getQuickAskSelection`) is thin; the context-derivation logic is factored into pure functions for unit testing.
  */
 
 import type { QuickAskSelection } from './types';
@@ -19,10 +18,9 @@ export function isSelectableText(text: string): boolean {
 }
 
 /**
- * Derive surrounding context from the container's full text and the selected
- * substring. Returns empty context when the selection can't be located
- * (e.g. whitespace normalization differences) — the lookup still works, just
- * with less grounding.
+ * Derive surrounding context from the container's full text and the selected substring. Returns empty context when
+ * the selection can't be located (e.g. whitespace normalization differences) — the lookup still works, just with less
+ * grounding.
  */
 export function deriveContext(
     fullText: string,

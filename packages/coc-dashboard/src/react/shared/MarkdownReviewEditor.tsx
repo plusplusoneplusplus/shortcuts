@@ -1,9 +1,4 @@
-/**
- * MarkdownReviewEditor — shared markdown review surface with inline comments.
- *
- * Used by the Tasks tab preview and process-conversation markdown dialog
- * so both surfaces share the same commenting and rendering behavior.
- */
+/** MarkdownReviewEditor — shared markdown review surface with inline comments. */
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useMarkdownPreview } from '../hooks/ui/useMarkdownPreview';
@@ -13,8 +8,6 @@ import { Spinner } from '../ui/Spinner';
 import { SourceEditor } from './SourceEditor';
 import { ModeToggleToolbar } from '../ui/ModeToggleToolbar';
 import type { ModeOption } from '../ui/ModeToggleToolbar';
-import { Button } from '../ui/Button';
-import { UpdateDocumentDialog } from './UpdateDocumentDialog';
 import { ResolveContextDialog, shouldSkipResolveDialog } from './ResolveContextDialog';
 import { CommentSidebar } from '../tasks/comments/CommentSidebar';
 import { ContextMenu } from '../tasks/comments/ContextMenu';
@@ -90,8 +83,6 @@ export interface MarkdownReviewEditorProps {
     initialViewMode?: 'review' | 'source';
     /** Called when the user switches view mode. */
     onViewModeChange?: (mode: 'review' | 'source') => void;
-    /** When true, renders Run Skill + Update Document AI buttons in the toolbar. */
-    showAiButtons?: boolean;
     /** When true, adds a Rich mode button (Tiptap WYSIWYG) between Preview and Source. */
     showRichMode?: boolean;
     /** Scroll position to restore after content loads (used for minimize/restore). */
@@ -128,7 +119,6 @@ export function MarkdownReviewEditor({
     toolbarRight,
     initialViewMode = 'review',
     onViewModeChange,
-    showAiButtons = false,
     showRichMode = false,
     initialScrollTop,
     onScrollTopChange,
@@ -153,7 +143,6 @@ export function MarkdownReviewEditor({
     const [viewMode, setViewModeRaw] = useState<ReviewViewMode>(initialViewMode);
     const [editedContent, setEditedContent] = useState('');
     const [saveError, setSaveError] = useState<string | null>(null);
-    const [aiDialogType, setAiDialogType] = useState<'update-document' | null>(null);
     const [resolveDialogState, setResolveDialogState] = useState<{
         open: boolean;
         mode: 'custom-ask';
@@ -161,7 +150,6 @@ export function MarkdownReviewEditor({
         title?: string;
     }>({ open: false, mode: 'custom-ask' });
     const [taskStatus, setTaskStatus] = useState<string | undefined>(undefined);
-    const taskName = filePath.split('/').pop()?.replace(/\.[^.]+$/, '') ?? filePath;
 
     // Rich-mode state
     const [richEditor, setRichEditor] = useState<Editor | null>(null);
@@ -227,7 +215,6 @@ export function MarkdownReviewEditor({
         setTaskStatus(newStatus);
         try {
             await tasksFiles(getSpaCocClient()).updateStatus(wsId, filePath, newStatus);
-            window.dispatchEvent(new CustomEvent('tasks-changed', { detail: { wsId } }));
         } catch {
             setTaskStatus(prev);
             addToast('Failed to update status', 'error');
@@ -257,7 +244,6 @@ export function MarkdownReviewEditor({
     const [activePopoverComment, setActivePopoverComment] = useState<TaskComment | null>(null);
     const [popoverPos, setPopoverPos] = useState({ top: 0, left: 0 });
 
-    // Mobile state
     const { isMobile } = useBreakpoint();
     const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
     const [mobileActionBarVisible, setMobileActionBarVisible] = useState(false);
@@ -358,11 +344,10 @@ export function MarkdownReviewEditor({
             await documentSession.saveNow(contentToSave);
             setEditedContent(contentToSave);
             if (viewMode === 'rich') setRichDirty(false);
-            window.dispatchEvent(new CustomEvent('tasks-changed', { detail: { wsId } }));
         } catch (err) {
             setSaveError(getSpaCocClientErrorMessage(err, 'Failed to save'));
         }
-    }, [isDirty, saving, editedContent, viewMode, documentSession, wsId]);
+    }, [isDirty, saving, editedContent, viewMode, documentSession]);
 
     const handleRefresh = useCallback(() => {
         documentSession.refresh();
@@ -786,35 +771,8 @@ export function MarkdownReviewEditor({
                                     ))}
                                 </select>
                             )}
-                            {(showAiButtons || toolbarRight) && (
+                            {toolbarRight && (
                                 <div className="ml-auto flex items-center">
-                                    {showAiButtons && (
-                                        <>
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                data-testid="task-preview-follow-prompt"
-                                                title="Run Skill"
-                                                onClick={() => {
-                                                    const absPath = resolveAbsolutePath(filePath);
-                                                    queueDispatch({
-                                                        type: 'OPEN_DIALOG',
-                                                        workspaceId: wsId,
-                                                        contextFiles: [absPath],
-                                                        contextTaskName: taskName,
-                                                    });
-                                                }}
-                                            >⚡</Button>
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                data-testid="task-preview-update-document"
-                                                title="Update Document"
-                                                onClick={() => setAiDialogType('update-document')}
-                                            >✏️</Button>
-                                            <span className="w-px h-4 bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center" aria-hidden="true" />
-                                        </>
-                                    )}
                                     {toolbarRight}
                                 </div>
                             )}
@@ -924,7 +882,6 @@ export function MarkdownReviewEditor({
                 />
             )}
 
-            {/* Mobile selection action bar */}
             {mobileActionBarVisible && savedSelection && (
                 <div
                     className="fixed z-[10004] flex items-center gap-1 bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] shadow-lg rounded-lg px-2 py-1.5"
@@ -981,14 +938,6 @@ export function MarkdownReviewEditor({
                     onFixWithAI={handleFixWithAI}
                     isResolving={resolvingIds.has(activePopoverComment.id)}
                     isDeleting={deletingIds.has(activePopoverComment.id)}
-                />
-            )}
-            {showAiButtons && aiDialogType === 'update-document' && (
-                <UpdateDocumentDialog
-                    wsId={wsId}
-                    taskPath={filePath}
-                    taskName={taskName}
-                    onClose={() => setAiDialogType(null)}
                 />
             )}
             <ResolveContextDialog

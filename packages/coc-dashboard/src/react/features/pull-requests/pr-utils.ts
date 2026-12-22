@@ -1,6 +1,4 @@
-/**
- * Shared utilities for pull request list and detail views.
- */
+/** Shared utilities for pull request list and detail views. */
 
 import { AttentionGroup } from './pr-attention-groups';
 
@@ -53,9 +51,7 @@ export interface CommentThread {
 }
 
 /**
- * Provider-agnostic check status as returned by
- * the dashboard's PullRequestService checks adapter (api/pullRequests). Mirrors `CheckStatus` in
- * `@plusplusoneplusplus/forge`'s provider abstraction.
+ * Provider-agnostic check status as returned by the dashboard's PullRequestService checks adapter (api/pullRequests).
  */
 export type PullRequestCheckStatus =
     | 'pending'
@@ -274,10 +270,7 @@ export function reviewVoteIcon(vote?: string | null): { icon: string; label: str
     }
 }
 
-/**
- * Returns an exact, human-readable timestamp string such as "Jan 2, 2024, 02:00 PM".
- * No external dependencies.
- */
+/** Returns an exact, human-readable timestamp string such as "Jan 2, 2024, 02:00 PM". */
 export function formatTimestamp(iso: string | null | undefined): string {
     if (!iso) return '';
     const d = new Date(iso);
@@ -299,10 +292,7 @@ export function formatRelativeTime(iso: string | null | undefined): string {
     return formatTimestamp(iso);
 }
 
-/**
- * Deterministic queue risk heuristic from real PR diff stats.
- * Risk is based on changed lines and may be bumped once by real blocking signals.
- */
+/** Deterministic queue risk heuristic from real PR diff stats. */
 export function deriveQueueRisk(
     diffStats: PullRequestDiffStats | null | undefined,
     signals: QueueRiskSignals = {},

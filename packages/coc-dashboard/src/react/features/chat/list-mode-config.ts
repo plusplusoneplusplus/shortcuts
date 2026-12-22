@@ -1,13 +1,7 @@
 /**
- * list-mode-config — declarative configuration for the three `ChatListPane`
- * variants (Activity / Chats / Tasks).
+ * list-mode-config — declarative configuration for the three `ChatListPane` variants (Activity / Chats / Tasks).
  *
- * The 001 refactor introduces this config so the giant `activeTab === 'chats'`
- * and `!activeTab` JSX branches inside `ChatListPane` can collapse into a
- * single config-driven renderer. Only the grouping flags are wired up so far;
- * the section list and the other knobs are declared ahead of that work.
- *
- * No React, no DOM, no side effects — pure data.
+ * Only the grouping flags are wired up so far; the section list and the other knobs are declared ahead of that work.
  */
 
 import type { ActivityTabMode } from './ChatListPane';
@@ -53,10 +47,7 @@ export interface SectionDef {
     defaultCollapsed?: boolean;
 }
 
-/**
- * Behavioral knobs for a single list mode. The renderer reads this object
- * instead of branching on `activeTab`.
- */
+/** Behavioral knobs for a single list mode. The renderer reads this object instead of branching on `activeTab`. */
 export interface ListModeConfig {
     mode: ListMode;
     scope: ListScopeMode;
@@ -82,8 +73,7 @@ export interface ListModeConfig {
 /**
  * Resolve the {@link ListMode} from the legacy `activeTab` prop.
  *
- * `activeTab === undefined` corresponds to the original mixed Activity tab;
- * named tabs map 1:1.
+ * `activeTab === undefined` corresponds to the original mixed Activity tab; named tabs map 1:1.
  */
 export function resolveListMode(activeTab: ActivityTabMode | undefined): ListMode {
     if (activeTab === 'chats') return 'chats';
@@ -91,10 +81,7 @@ export function resolveListMode(activeTab: ActivityTabMode | undefined): ListMod
     return 'activity';
 }
 
-/**
- * Build the {@link ListModeConfig} for a given mode. Pure: no state, no
- * window/document access. The returned object is safe to memoise on `mode`.
- */
+/** Build the {@link ListModeConfig} for a given mode. The returned object is safe to memoise on `mode`. */
 export function getListModeConfig(mode: ListMode | ActivityTabMode | undefined): ListModeConfig {
     const resolved: ListMode = (mode === 'chats' || mode === 'tasks' || mode === 'activity')
         ? mode
@@ -158,10 +145,8 @@ export function getListModeConfig(mode: ListMode | ActivityTabMode | undefined):
         showFilterChips: false,
         showSearchInput: 'toolbar',
         historyLayout: 'pinned-completed-archived',
-        // Plan 002: collapse consecutive ralph iterations into a single
-        // session row in Activity, mirroring the Chats tab. Plan-file
-        // grouping still applies to non-ralph entries (ralph wins when
-        // both could apply).
+        // Plan 002: collapse consecutive ralph iterations into a single session row in Activity, mirroring the Chats
+        // tab. Plan-file grouping still applies to non-ralph entries (ralph wins when both could apply).
         enableRalphGrouping: true,
         enablePlanGrouping: true,
         enableServerSearchPanel: false,

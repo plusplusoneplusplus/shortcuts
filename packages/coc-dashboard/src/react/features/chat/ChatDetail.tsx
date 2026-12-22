@@ -1,11 +1,4 @@
-/**
- * ChatDetail — unified detail surface for the Activity tab.
- *
- * Orchestrates data loading, SSE streaming, follow-up messaging, scroll
- * management, and draft persistence. Delegates rendering to ChatHeader,
- * ConversationArea, and FollowUpInputArea, and behaviour to useChatSSE,
- * useSendMessage, useQueuedTaskPoll, and useChatWindowActions.
- */
+/** ChatDetail — unified detail surface for the Activity tab. */
 
 import { visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { formatQuotedReply } from './quick-ask/quickReply';
@@ -21,7 +14,7 @@ import { useBotControlUpdates } from './hooks/useBotControlUpdates';
 import { plainChatFailure, type ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace, lookupCloneBaseUrl, resolveCloneRoute } from '../../repos/cloneRegistry';
 import { buildRemoteCloneKey, parseRemoteCloneKey } from '../../repos/cloneIdentity';
-import { answerDecision, chatTargetForClient, deleteQueuedMessage, forkChat, retryUsageLimitNow } from '../../api/chatUpdates';
+import { answerDecision, chatTargetForClient, deleteQueuedMessage, forkChat } from '../../api/chatUpdates';
 import { DecisionHostProvider, settledFromStored, settledFromTurns, type DecisionHost } from './conversation/tool-calls/DecisionCard';
 import { useBrowserControlScope } from '../../shared/file-path/browser-control-scope';
 import { isRemoteWorkspace } from '../../repos/remoteWorkspaceAggregation';
@@ -65,6 +58,7 @@ import { useSendMessage } from './hooks/useSendMessage';
 import { useQueuedTaskPoll } from '../../queue/hooks/useQueuedTaskPoll';
 import { useChatWindowActions } from './hooks/useChatWindowActions';
 import { useFollowUpComposerSettings } from './hooks/useFollowUpComposerSettings';
+import { useChatRestart } from './hooks/useChatRestart';
 import { useChatSidePanels } from './hooks/useChatSidePanels';
 import { usePublishChatToPanel } from './hooks/usePublishChatToPanel';
 import type { ModelInfo } from '../../hooks/useModels';
@@ -99,7 +93,6 @@ import { useDetectedPlanArtifacts } from './hooks/useDetectedPlanArtifacts';
 import { buildImplementTargets } from './implementTargets';
 import { getRalphContext } from '@plusplusoneplusplus/coc-shared/coc';
 import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-shared/coc';
-import { readPendingRestartResume, readUsageLimitRetryState, usageLimitWaitAt } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCrons } from './hooks/useCrons';
 import { CronManagementPanel } from './CronManagementPanel';
 import { RenameDialog } from '../../ui/RenameDialog';
@@ -111,20 +104,15 @@ import { InlineTurnEditor } from './conversation/InlineTurnEditor';
 import { useEditTurn } from './hooks/useEditTurn';
 import { useRewindTurn } from './hooks/useRewindTurn';
 import { EDIT_BUSY_TOOLTIP } from './hooks/rewindCapability';
-import { getProviderLabel, type ChatProvider } from './ProviderBadge';
+import type { ChatProvider } from './ProviderBadge';
 import type { ChatAttachment } from '../../types/attachments';
 import { useConversationRetrievalCapability } from './sessionContextDrop';
-import { isConcreteChatProvider, resolveActiveChatProvider, type ConcreteChatProvider } from '../../utils/providerSelection';
-import { RestartWithProviderButton } from './RestartWithProviderButton';
-import { isQuotaFailure } from '../../utils/quotaFailure';
-import { providerSwitchResendPrompt } from './providerSwitchResend';
-import { UsageLimitRetryBanner } from './UsageLimitRetryBanner';
-import { RestartResumeBanner } from './RestartResumeBanner';
+import { resolveActiveChatProvider } from '../../utils/providerSelection';
 import { useChatHistoryPagingEnabled } from './hooks/useChatHistoryPagingEnabled';
 import { ObsoleteChatReadError, scrollToTurnElement, useChatHistoryPaging } from './hooks/useChatHistoryPaging';
 import { useStickToBottom } from './hooks/useStickToBottom';
 import { listSkills } from '../skills/skillExtensions';
-import { readQueueTask, retryQueueTask } from '../../queue/queueRpc';
+import { readQueueTask } from '../../queue/queueRpc';
 import { chatRpc } from '../../api/chatRpc';
 import { plainNetworkMessage } from '../remote-shell/networkError';
 import { remoteServerLabelForUrl } from '../remote-shell/remoteConnectionStatus';
@@ -192,10 +180,7 @@ export interface ChatDetailProps {
     allowedModes?: ChatMode[];
     /** When true, hides the follow-up input area (read-only view). */
     readOnly?: boolean;
-    /**
-     * Text prefix to prepend to the next follow-up message (e.g. note reference text).
-     * Automatically prepended when the user sends and then cleared via onClearPendingPrefix.
-     */
+    /** Text prefix to prepend to the next follow-up message (e.g. note reference text). */
     pendingPrefix?: string;
     /** Called after pendingPrefix has been consumed (prepended and sent). */
     onClearPendingPrefix?: () => void;
@@ -205,41 +190,33 @@ export interface ChatDetailProps {
     onStartFreshSameContext?: () => Promise<boolean> | boolean | void;
     /** True while the embedding lens target is resetting its active chat binding. */
     startingFreshSameContext?: boolean;
-    /**
-     * Active chat-list search query (AC-04/AC-05). Threaded to ConversationArea
-     * to highlight matches across the rendered turns while the search box is open.
-     */
+    /** Active chat-list search query. */
     searchHighlightQuery?: string;
     targetTurnIndex?: number;
     /**
-     * When true, suppresses the built-in ChatHeader entirely. Use when the
-     * host surface (e.g. Notes Chat) renders its own compact header and would
-     * otherwise duplicate title/status/action chrome. Defaults to false so
-     * existing consumers are unchanged.
+     * When true, suppresses the built-in ChatHeader entirely. Use when the host surface (e.g. Notes Chat) renders its
+     * own compact header and would otherwise duplicate title/status/action chrome. Defaults to false so existing
+     * consumers are unchanged.
      */
     hideHeader?: boolean;
     /** The chat's workspace is closed (a parked sandbox): no workspace settings are read until it is back. */
     workspaceClosed?: boolean;
     /**
-     * Publishes the conversation metadata the built-in header would have
-     * rendered, so hosts that pass `hideHeader` can render the shared "i"
-     * button in their own header without re-deriving or re-fetching anything.
-     * Only fires while `hideHeader` is true; emits null on unmount and on
-     * taskId change so a stale bundle can't outlive its chat.
+     * Publishes the conversation metadata the built-in header would have rendered, so hosts that pass `hideHeader`
+     * can render the shared "i" button in their own header without re-deriving or re-fetching anything. Only fires
+     * while `hideHeader` is true; emits null on unmount and on taskId change so a stale bundle can't outlive its
+     * chat.
      */
     onHeaderMetadataChange?: (meta: ChatHeaderMetadata | null) => void;
     /**
-     * When true, suppresses the plan/Ralph launch banners in the conversation —
-     * both RalphStartPanel launch paths (grilling→start and goal.md direct) and
-     * the ImplementPlanCard "Implement this plan" handoff. Use in embedded chat
-     * surfaces (e.g. NoteChatPanel) where those launchers are out of place.
-     * Defaults to false so standalone/queue consumers keep both banners.
+     * When true, suppresses the plan/Ralph launch banners in the conversation — both RalphStartPanel launch paths
+     * (grilling→start and goal.md direct) and the ImplementPlanCard "Implement this plan" handoff. Defaults to false
+     * so standalone/queue consumers keep both banners.
      */
     hidePlanBanners?: boolean;
     /**
-     * Called when the chat itself cannot be found (the initial load got a 404).
-     * The owner decides whether that is a dead end to show or a stale route to
-     * leave; without it the read error stays on screen with a reload button.
+     * Called when the chat itself cannot be found (the initial load got a 404). The owner decides whether that is a
+     * dead end to show or a stale route to leave; without it the read error stays on screen with a reload button.
      */
     onNotFound?: (taskId: string) => void;
     /**
@@ -248,17 +225,15 @@ export interface ChatDetailProps {
      */
     onChatDeleted?: (taskId: string) => void;
     /**
-     * Open file links full width over the conversation (a narrow panel thread),
-     * with ‹ back to the same spot, instead of splitting off a side column.
-     * "Open beside" switches the open file to the side column.
+     * Open file links full width over the conversation (a narrow panel thread), with ‹ back to the same spot, instead
+     * of splitting off a side column.
      */
     fileLinksCover?: boolean;
 }
 
 export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, onOpenProcess, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, workspaceClosed = false, onHeaderMetadataChange, hidePlanBanners = false, onNotFound, onChatDeleted, fileLinksCover = false }: ChatDetailProps) {
-    // Per-clone REST client (AC-07): a remote clone's chat reads/writes go to its
-    // own server; a local clone keeps the default origin client. All process/
-    // queue/notes/canvas/skill calls below are scoped to this chat's workspace.
+    // Per-clone REST client: a remote clone's chat reads/writes go to its own server; a local clone keeps the default
+    // origin client. All process/queue/notes/canvas/skill calls below are scoped to this chat's workspace.
     const routedClient = useCocClient(workspaceId);
     const cloneBaseUrl = useCloneBaseUrl(workspaceId);
     const scopedOwner = useWorkspaceOwner(workspaceId);
@@ -280,11 +255,9 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (typeof v !== 'string') return false;
         return v.startsWith('/') || /^[A-Za-z]:[/\\]/.test(v);
     }
-    // A persisted planFilePath is only trusted when path-shaped: scheduled chats
-    // enqueue their raw instruction text in context.files[0] and the server
-    // copies that into metadata.planFilePath, so prompt text must never be
-    // treated as a readable plan file. `allowLabel` admits the canvas-title
-    // label persisted alongside planCanvasId for canvas-backed plans.
+    // A persisted planFilePath is only trusted when path-shaped: scheduled chats enqueue their raw instruction text
+    // in context.files[0] and the server copies that into metadata.planFilePath, so prompt text must never be treated
+    // as a readable plan file.
     function asPlanPath(v: unknown, allowLabel = false): string | undefined {
         if (isAbsolutePath(v)) return v;
         return allowLabel && typeof v === 'string' && v ? v : undefined;
@@ -304,9 +277,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const getDictationContext = useCallback(() => chatContextText(turnsRef.current), []);
     const [loading, setLoading] = useState(true);
     const [sending, setSending] = useState(false);
-    // Optimistic `/compact` in-progress state for the triggering tab (AC-02).
-    // The compact POST is blocking, so `processDetails.metadata.compaction`
-    // won't reflect 'running' here until it settles — this local flag drives the
+    // Optimistic `/compact` in-progress state for the triggering tab. The compact POST is blocking, so
+    // `processDetails.metadata.compaction` won't reflect 'running' here until it settles — this local flag drives the
     // synthetic bubble live; reloads / other tabs derive it from process state.
     const [compacting, setCompacting] = useState(false);
     const [localCompactInstructions, setLocalCompactInstructions] = useState<string | undefined>(undefined);
@@ -341,7 +313,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const [isScrolledUp, setIsScrolledUp] = useState(false);
     const [followUpInput, setFollowUpInput] = useState('');
     const [forking, setForking] = useState(false);
-    const [retryingTask, setRetryingTask] = useState(false);
     const [processDetails, setProcessDetails] = useState<any>(null);
     // True once the chat record request has answered (found, missing or failed).
     const [recordSettled, setRecordSettled] = useState(false);
@@ -369,18 +340,16 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const [pendingQueue, setPendingQueue] = useState<QueuedMessage[]>([]);
     const [backgroundTasks, setBackgroundTasks] = useState<import('./hooks/useChatSSE').BackgroundTasksState | null>(null);
     const [pendingAskUserBatch, setPendingAskUserBatch] = useState<import('./hooks/useChatSSE').AskUserBatch | null>(null);
-    // Thread / agent-detail / map navigation. In the main inline context this
-    // is deep-linked through legacy-compatible `?view=agents` and `?agent=<id>`
-    // hash params.
+    // Thread / agent-detail / map navigation. In the main inline context this is deep-linked through
+    // legacy-compatible `?view=agents` and `?agent=<id>` hash params.
     const hashViewSync = variant === 'inline' && !standalone;
     // Ref to capture latest followUpInput value for stale-closure-safe draft saves
     const followUpInputRef = useRef<string>('');
     const richTextRef = useRef<RichTextInputHandle>(null);
     const selectedModeRef = useRef<ChatMode>('ask');
-    // True once the mode selector has been synced from the loaded task (or the
-    // user has picked a mode). Lets the sync effect re-run across task
-    // snapshots — the first snapshot of a freshly enqueued chat can be a
-    // synthetic process without a mode — while never clobbering a user pick.
+    // True once the mode selector has been synced from the loaded task (or the user has picked a mode). Lets the sync
+    // effect re-run across task snapshots — the first snapshot of a freshly enqueued chat can be a synthetic process
+    // without a mode — while never clobbering a user pick.
     const modeSyncDoneRef = useRef(false);
     // True once the user (or a saved draft) chose the composer mode. Only that
     // keeps the first turn-mode sync from overriding the pick.
@@ -404,7 +373,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const whisperSkillBoundaryRef = useRef<HTMLDivElement>(null);
     const isInitialLoadRef = useRef(true);
     const { attachments, images, addFromPaste, addFromFileInput, addScreenshotDataUrl, removeAttachment, clearAttachments, restoreAttachments, appendRestoredAttachments, error: attachmentError, toPayload } = useFileAttachments();
-    // AC-04: receive desktop-shell screenshot pushes into this conversation's draft.
+    // Receive desktop-shell screenshot pushes into this conversation's draft.
     useDesktopScreenshotAttach(addScreenshotDataUrl);
     const { toasts, addToast, removeToast } = useToast();
     const textPaste = useTextPaste();
@@ -440,20 +409,18 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const metadataProcess = useMemo(() => buildMetadataProcess(task, processDetails, processId), [task, processId, processDetails]);
     const loadedConversationMode = resolveLoadedTaskMode(task);
     const isProjectOrchestrator = isProjectOrchestratorChat(task, metadataProcess);
-    // Persisted/live conversation identity wins over the original queue payload
-    // and the draft mode.
-    // Remote owners resolve from their hydrated process, never a local ID match.
+    // Persisted/live conversation identity wins over the original queue payload and the draft mode. Remote owners
+    // resolve from their hydrated process, never a local ID match.
     const liveConversation = scopedOwner || historyBaseUrl ? undefined : appState.processes.find(p => p.id === processId);
     const effectiveConversationMode = normalizeChatMode(liveConversation?.metadata?.mode)
         ?? normalizeChatMode(metadataProcess?.metadata?.mode)
         ?? loadedConversationMode
         ?? selectedMode;
-    // A chat mounted without a workspaceId (pop-out opened with no `?workspace=`,
-    // floated from a notification with none) still knows which repo it ran in:
-    // the process carries it in metadata. Without this the chat has no canonical
-    // origin, and every origin-scoped piece of chrome silently renders nothing.
-    // While `processDetails` is loading the id stays `undefined` — the documented
-    // "not known yet" state — and the origin-scoped effects re-run once it lands.
+    // A chat mounted without a workspaceId (pop-out opened with no `?workspace=`, floated from a notification with
+    // none) still knows which repo it ran in: the process carries it in metadata. Without this the chat has no
+    // canonical origin, and every origin-scoped piece of chrome silently renders nothing. While `processDetails` is
+    // loading the id stays `undefined` — the documented "not known yet" state — and the origin-scoped effects re-run
+    // once it lands.
     const effectiveWorkspaceId = resolveChatWorkspaceId(workspaceId, processDetails, task);
     const owningWorkspaceId = resolveChatWorkspaceId(undefined, processDetails, task) ?? effectiveWorkspaceId;
     const browserWorkspaceId = parseRemoteCloneKey(owningWorkspaceId)?.workspaceId ?? owningWorkspaceId;
@@ -465,14 +432,12 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const browserRoutingRef = browserWorkspaceId
         ? browserSourceClone ? buildRemoteCloneKey(browserSourceClone.serverId, browserWorkspaceId) : browserWorkspaceId
         : undefined;
-    // `/compact` in-progress state (AC-02). The triggering tab uses the optimistic
-    // local flag (the compact POST is blocking); reloads and other tabs derive it
-    // from the persisted process metadata fetched via processes.get.
+    // `/compact` in-progress state. The triggering tab uses the optimistic local flag (the compact POST is blocking);
+    // reloads and other tabs derive it from the persisted process metadata fetched via processes.get.
     const persistedCompaction = metadataProcess?.metadata?.compaction as
         { state?: string; customInstructions?: string; error?: string; taskId?: string; startedAt?: string; completedAt?: string } | undefined;
-    // A failed compaction leaves a quiet note until the user dismisses it or
-    // newer work finishes after it; the dismissal is remembered per attempt so
-    // it doesn't come back on reload. The metadata itself is left as is.
+    // A failed compaction leaves a quiet note until the user dismisses it or newer work finishes after it; the
+    // dismissal is remembered per attempt so it doesn't come back on reload. The metadata itself is left as is.
     const compactionFailureSuperseded = useMemo(
         () => isCompactionFailureSuperseded(persistedCompaction, turns, metadataProcess),
         [persistedCompaction, turns, metadataProcess],
@@ -553,9 +518,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         settled: { ...settledFromStored(processDetails?.decisions), ...settledFromTurns(turns) },
         ...(processId ? { answer: (id: string, _option: number, label: string) => answerDecision(client, processId, id, label) } : {}),
     }), [processDetails?.decisions, turns, processId, client]);
-    // Conversation identity used to key the per-chat open-view memory and the
-    // quick-ask sidenotes: `processId ?? bareTaskId`, so a chat is one identity
-    // whether or not its process has resolved yet.
+    // Conversation identity used to key the per-chat open-view memory and the quick-ask sidenotes: `processId ??
+    // bareTaskId`, so a chat is one identity whether or not its process has resolved yet.
     const canvasPid = processId ?? bareTaskId;
     const quickAsk = useQuickAskSidenotes(canvasPid ?? undefined, workspaceId);
     const workspaceRootPath = useMemo(() => {
@@ -565,12 +529,11 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // Repo list (local + aggregated REMOTE clones). Read here rather than at the
     // implement-targets block below because the remote-URL resolver needs it too.
     const reposCtx = useReposOptional();
-    // `undefined` while the remote identity is UNKNOWN, `null` once it is known
-    // this workspace has no remote. Origin-scoped consumers must not treat the
-    // unknown window as "no remote": that resolves to `local_<workspaceId>`, an
-    // origin no PR data lives under. `appState.workspaces` holds only the LOCAL
-    // server's workspaces, so a chat owned by a remote clone resolves through the
-    // repos list / a git-info probe instead — see `useWorkspaceRemoteUrl`.
+    // `undefined` while the remote identity is UNKNOWN, `null` once it is known this workspace has no remote.
+    // Origin-scoped consumers must not treat the unknown window as "no remote": that resolves to
+    // `local_<workspaceId>`, an origin no PR data lives under. `appState.workspaces` holds only the LOCAL server's
+    // workspaces, so a chat owned by a remote clone resolves through the repos list / a git-info probe instead — see
+    // `useWorkspaceRemoteUrl`.
     const workspaceRemoteUrl = useWorkspaceRemoteUrl(
         appState.workspaces,
         reposCtx?.repos,
@@ -587,12 +550,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         const workspace = appState.workspaces.find((ws: any) => ws.id === effectiveWorkspaceId);
         return typeof workspace?.name === 'string' ? workspace.name : undefined;
     }, [appState.workspaces, effectiveWorkspaceId]);
-    // Remote identity of the SOURCE workspace (where the plan file lives). The
-    // implement card must never treat a remote-sourced plan as local: its plan
-    // path only exists on the source machine. Resolution order: aggregated repo
-    // entry (authoritative remote marker + baseUrl) → clone registry (remote
-    // tabs register id→baseUrl without a ReposProvider) → membership in this
-    // server's own workspace list (an id this server does not own is not local).
+    // Remote identity of the SOURCE workspace (where the plan file lives). The implement card must never treat a
+    // remote-sourced plan as local: its plan path only exists on the source machine. Resolution order: aggregated
+    // repo entry (authoritative remote marker + baseUrl) → clone registry (remote tabs register id→baseUrl without a
+    // ReposProvider) → membership in this server's own workspace list (an id this server does not own is not local).
     const sourceRemoteInfo = useMemo(() => {
         const none = { isRemote: false, baseUrl: undefined as string | undefined, serverLabel: undefined as string | undefined };
         if (!workspaceId) return none;
@@ -648,12 +609,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     followUpInputRef.current = followUpInput;
     selectedModeRef.current = selectedMode;
 
-    // `processDetails` is typically authoritative because it can flip to
-    // terminal slightly ahead of `task` during SSE teardown. However, when a
-    // task transitions out of `queued` (running/completed/failed/cancelled),
-    // `processDetails` may still hold the initial synthesised `queued` snapshot
-    // from the queue route fallback if a refresh hasn't completed yet — in
-    // that window we prefer `task.status` so the pending panel can hide.
+    // `processDetails` is typically authoritative because it can flip to terminal slightly ahead of `task` during SSE
+    // teardown. However, when a task transitions out of `queued` (running/completed/failed/cancelled),
+    // `processDetails` may still hold the initial synthesised `queued` snapshot from the queue route fallback if a
+    // refresh hasn't completed yet — in that window we prefer `task.status` so the pending panel can hide.
     const TASK_PRIORITY_STATUSES = new Set(['running', 'cancelling', 'completed', 'failed', 'cancelled']);
     const effectiveStatus = (() => {
         const ps = processDetails?.status;
@@ -672,8 +631,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         client,
     });
     const chatPadView = useChatPadView(processId, chatPad.aiWriteSeq);
-    // The stream closes with the turn; re-read so late AI writes and edits made
-    // in another view still land.
+    // The stream closes with the turn; re-read so late AI writes and edits made in another view still land.
     const wasGeneratingRef = useRef(isActiveGeneration);
     useEffect(() => {
         if (wasGeneratingRef.current && !isActiveGeneration && chatPadEnabled) chatPad.reload();
@@ -702,24 +660,22 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         taskId,
         hashViewSync,
     });
-    // A terminal *failed* chat can always be re-run from its original payload via
-    // the queue retry endpoint, regardless of whether a resumable session was
-    // saved. This single flag drives every "Retry task" affordance: the
-    // no-session notice (state 1) and the otherwise dead-end inline error shown
-    // when the chat can't be continued (state 3, `nonRetryableFollowUpError`).
+    // A terminal *failed* chat can always be re-run from its original payload via the queue retry endpoint,
+    // regardless of whether a resumable session was saved. This single flag drives every "Retry task" affordance: the
+    // no-session notice (state 1) and the otherwise dead-end inline error shown when the chat can't be continued
+    // (state 3, `nonRetryableFollowUpError`).
     const canRetryFailedTask = effectiveStatus === 'failed'
         && processDetails !== null
         && !readOnly
         && effectiveNav.kind !== 'agent'
         && !isPending;
 
-    // Compute the follow-up mode pill set, optionally appending Ralph when
-    // the chat is eligible for in-place promotion. Eligibility:
+    // Compute the follow-up mode pill set, optionally appending Ralph when the chat is eligible for in-place
+    // promotion. Eligibility:
     //   - completed (no in-flight turn or queued follow-ups)
     //   - payload mode === 'ask' (autopilot/ralph already-Ralph excluded)
     //   - no existing Ralph context (already-Ralph chats hide the pill)
-    //   - not read-only
-    // The Ralph pill is also omitted when the consumer pinned `allowedModes`.
+    //   - not read-only The Ralph pill is also omitted when the consumer pinned `allowedModes`.
     const effectiveAllowedModes = useMemo<ChatMode[] | undefined>(() => {
         if (allowedModes) return allowedModes;
         const ralphCtx = getRalphContext(task);
@@ -743,7 +699,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         }
     }, [selectedMode, effectiveAllowedModes]);
 
-    // Plan and goal files detected in the conversation (AC-01).
+    // Plan and goal files detected in the conversation.
     const {
         detectedPlanFile, detectedPlanCanvas, effectivePlanPath, effectivePlanCanvasId, switchablePlanFiles, detectedGoalFile,
     } = useDetectedPlanArtifacts({ createdFiles, turns, planPath, explicitPlanPath, persistedPlanCanvasId: task?.metadata?.planCanvasId });
@@ -846,15 +802,13 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         });
     }, [processId, appState.processes, scopedOwner]);
 
-    // Tracks the previous `task.status` so a one-shot conversation refresh
-    // can fire when the task transitions out of `queued`. Declared here; the
-    // effect that uses it is defined below `refreshConversation`.
+    // Tracks the previous `task.status` so a one-shot conversation refresh can fire when the task transitions out of
+    // `queued`. Declared here; the effect that uses it is defined below `refreshConversation`.
     const prevStatusRef = useRef<string | undefined>(undefined);
 
-    // Seed tokenLimit from the session provider's model catalog as soon as
-    // sessionModel is known.
-    // Only runs when sessionTokenLimit is still undefined to avoid clobbering
-    // a value already received via SSE (conversation-snapshot / token-usage).
+    // Seed tokenLimit from the session provider's model catalog as soon as sessionModel is known. Only runs when
+    // sessionTokenLimit is still undefined to avoid clobbering a value already received via SSE
+    // (conversation-snapshot / token-usage).
     useEffect(() => {
         if (!sessionModel || sessionTokenLimit !== undefined) return;
         const info = activeProviderModels.find((m: ModelInfo) => m.id === sessionModel);
@@ -863,14 +817,11 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         }
     }, [activeProviderModels, sessionModel, sessionTokenLimit]);
 
-    // Seed session token state from a freshly-fetched process record so the
-    // ContextWindowIndicator shows real usage immediately on cold load —
-    // including completed / non-running chats that never open the SSE stream
-    // (the only other source of this data; `useChatSSE` gates on
-    // `task.status === 'running'`). Each setter is guarded by a numeric type
-    // check, mirroring the `conversation-snapshot` SSE handler, so absent
-    // fields never clobber existing/SSE values with `undefined`. The persisted
-    // AIProcess fields map to the `session*` aliases the indicator consumes.
+    // Seed session token state from a freshly-fetched process record so the ContextWindowIndicator shows real usage
+    // immediately on cold load — including completed / non-running chats that never open the SSE stream (the only
+    // other source of this data; `useChatSSE` gates on `task.status === 'running'`). Each setter is guarded by a
+    // numeric type check, mirroring the `conversation-snapshot` SSE handler, so absent fields never clobber
+    // existing/SSE values with `undefined`.
     const seedSessionTokensFromProcess = useCallback((loadedProcess: any) => {
         if (!loadedProcess) return;
         if (typeof loadedProcess.tokenLimit === 'number') setSessionTokenLimit(loadedProcess.tokenLimit);
@@ -974,9 +925,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         });
     }, [setTurnsAndRef]);
 
-    // Toggle the optimistic `/compact` in-progress state for this tab (AC-02).
-    // useSendMessage calls this `true` (with typed instructions) when compaction
-    // starts and `false` when it settles.
+    // Toggle the optimistic `/compact` in-progress state for this tab. useSendMessage calls this `true` (with typed
+    // instructions) when compaction starts and `false` when it settles.
     const handleCompactingChange = useCallback((running: boolean, instructions?: string) => {
         setCompacting(running);
         setLocalCompactInstructions(running ? instructions : undefined);
@@ -995,16 +945,13 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 customTitle: process.customTitle, metadata: process.metadata,
             }));
             setProcessDetails(data?.process || null);
-            // Re-seed the context-window meter from the refreshed record. This is
-            // the deterministic delivery channel for a post-`/compact` usage
-            // refresh: SSE only streams while the task is running, but the send
-            // path always refreshes here on settle. Idempotent elsewhere, and
-            // each setter is type-guarded so absent fields never clobber live
-            // SSE values.
+            // Re-seed the context-window meter from the refreshed record. This is the deterministic delivery channel
+            // for a post-`/compact` usage refresh: SSE only streams while the task is running, but the send path
+            // always refreshes here on settle. Idempotent elsewhere, and each setter is type-guarded so absent fields
+            // never clobber live SSE values.
             seedSessionTokensFromProcess(data?.process);
-            // A stored reply that is only the start of the one on screen (a
-            // streaming write that stopped early) must not shrink the page.
-            // After the last re-read the stored copy stands: the server rewrote it.
+            // A stored reply that is only the start of the one on screen (a streaming write that stopped early) must
+            // not shrink the page. After the last re-read the stored copy stands: the server rewrote it.
             const storedTurns = getConversationTurns(data);
             const { turns: refreshedTurns, stale } = staleReads < STALE_READ_RETRY_MS.length
                 ? keepLongerTurns(turnsRef.current, storedTurns)
@@ -1055,9 +1002,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         staleReadTimers.current.clear();
     }, []);
 
-    // A chat read while a Stop is still being saved gets no more stream
-    // events, so re-read it until the server has written the stopped turn;
-    // otherwise the reply stays missing or empty without the Stopped card.
+    // A chat read while a Stop is still being saved gets no more stream events, so re-read it until the server has
+    // written the stopped turn; otherwise the reply stays missing or empty without the Stopped card.
     const cancellingRefreshes = useRef(0);
     const stopSettling = isStopSettling(effectiveStatus, turns, processDetails?.endTime);
     useEffect(() => {
@@ -1096,9 +1042,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         return () => { active = false; stop(); };
     }, [scopedOwner, historyBaseUrl, workspaceId, processId, refreshConversation]);
 
-    // Auto-compact control in the context-usage popover, shared by every chat
-    // mode. The owning server persists the setting and runs every check and
-    // compaction.
+    // Auto-compact control in the context-usage popover, shared by every chat mode. The owning server persists the
+    // setting and runs every check and compaction.
     const handleAutoCompactState = useCallback((autoCompact: ProcessAutoCompactState) => {
         setProcessDetails((prev: any) => prev ? { ...prev, metadata: { ...prev.metadata, autoCompact } } : prev);
     }, []);
@@ -1109,23 +1054,20 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     }, [client, processId, owningWorkspaceId, refreshConversation]);
 
 
-    // When a task transitions out of `queued` (via WebSocket or polling), force
-    // a one-shot conversation refresh. Without this hook, a fast `queued →
-    // completed` (or `queued → running → completed`) jump can leave the UI
-    // stuck on the synthesised queued snapshot — SSE only opens while
-    // `task.status === 'running'` and `useQueuedTaskPoll`'s 2 s interval may
-    // not fire before the status flips, so neither the SSE finish() path nor
-    // the polling refresh ever runs. Refreshing here closes the gap.
+    // When a task transitions out of `queued` (via WebSocket or polling), force a one-shot conversation refresh.
+    // Without this hook, a fast `queued → completed` (or `queued → running → completed`) jump can leave the UI stuck
+    // on the synthesised queued snapshot — SSE only opens while `task.status === 'running'` and `useQueuedTaskPoll`'s
+    // 2 s interval may not fire before the status flips, so neither the SSE finish() path nor the polling refresh
+    // ever runs.
     useEffect(() => {
         const prev = prevStatusRef.current;
         const curr = task?.status as string | undefined;
         prevStatusRef.current = curr;
         if (!processId || !curr || curr === 'queued') return;
         if (prev === curr || prev === undefined) return;
-        // Refresh on any out-of-queued transition. Running → terminal is also
-        // covered (in case SSE never opened or was torn down before the
-        // conversation snapshot arrived). refreshConversation is idempotent,
-        // so an extra call alongside SSE finish() is harmless.
+        // Refresh on any out-of-queued transition. Running → terminal is also covered (in case SSE never opened or
+        // was torn down before the conversation snapshot arrived). refreshConversation is idempotent, so an extra
+        // call alongside SSE finish() is harmless.
         void refreshConversation(processId);
     }, [task?.status, processId, refreshConversation]);
 
@@ -1183,10 +1125,9 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         owningWorkspaceId,
         draftKey: conversationStateKey,
         conversationRetrievalAvailable: canRetrieveConversations,
-        // After a successful Ralph promotion the follow-up area's `allowedModes`
-        // recomputes (the chat now has a ralph context) and the Ralph pill
-        // disappears; reset the selector to a value that still exists so we
-        // don't show a "selected pill that no longer exists" UI glitch.
+        // After a successful Ralph promotion the follow-up area's `allowedModes` recomputes (the chat now has a ralph
+        // context) and the Ralph pill disappears; reset the selector to a value that still exists so we don't show a
+        // "selected pill that no longer exists" UI glitch.
         onPromotedToRalph: () => setSelectedModeFromUser('ask'),
         // `/compact` surfaces its result (or error) as a transient toast; the
         // displayed transcript is never rewritten.
@@ -1196,8 +1137,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         compactionPending: isCompacting || compactionQueued,
         notifyCompact: addToast,
         notify: addToast,
-        // Drive the synthetic in-progress compaction bubble + duplicate-send
-        // block from the compaction lifecycle (AC-02).
+        // Drive the synthetic in-progress compaction bubble + duplicate-send block from the compaction lifecycle.
         setCompacting: handleCompactingChange,
     });
 
@@ -1270,9 +1210,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         },
     }, historyBaseUrl);
 
-    // Selection pill "Reply": the quoted selection plus the reply go out as a
-    // normal follow-up in this chat (queued if the AI is busy). The composer's
-    // own draft and attached context stay put.
+    // Selection pill "Reply": the quoted selection plus the reply go out as a normal follow-up in this chat (queued
+    // if the AI is busy). The composer's own draft and attached context stay put.
     const replyToSelectionUnavailable = !historyOwnerAvailable || readOnly || noSessionForFollowUp
         || effectiveNav.kind === 'agent' || !processId || inputDisabled || selectedMode === 'ralph';
     const handleReplyToSelection = useCallback((selectedText: string, reply: string) => {
@@ -1294,16 +1233,13 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         });
     });
 
-    // A canvas tab in the shared right panel keeps two chat-directed actions:
-    // "Ask AI" prefills this chat's composer with a selection prompt (never
-    // sending; diff comment cards append to the draft via `insertDraft`), and
-    // "Send comments" submits through the normal follow-up path,
-    // so a busy AI receives the batch at the next turn boundary. The tab lives
-    // outside this subtree and may be showing THIS chat while another one is
-    // selected, so the handlers are published under this chat's id instead of
-    // being passed down. The published object is stable and reads the current
-    // closures through a ref — a re-render must not churn the tabs subscribed to
-    // it, and an action fired here always lands in this conversation.
+    // A canvas tab in the shared right panel keeps two chat-directed actions: "Ask AI" prefills this chat's composer
+    // with a selection prompt (never sending; diff comment cards append to the draft via `insertDraft`), and "Send
+    // comments" submits through the normal follow-up path, so a busy AI receives the batch at the next turn boundary.
+    // The tab lives outside this subtree and may be showing THIS chat while another one is selected, so the handlers
+    // are published under this chat's id instead of being passed down. The published object is stable and reads the
+    // current closures through a ref — a re-render must not churn the tabs subscribed to it, and an action fired here
+    // always lands in this conversation.
     const canvasChatActionsRef = useRef({ sendFollowUp, setFollowUpInput });
     canvasChatActionsRef.current = { sendFollowUp, setFollowUpInput };
     const canvasChatActions = useMemo<UnifiedChatCanvasActions>(() => ({
@@ -1363,15 +1299,12 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         onMcpOAuthCompleted: mcpOAuth.completed,
         onPadUpdated: chatPad.applyUpdate,
         onCanvasUpdated: (data) => {
-            // Document updates activate their shared-panel tab. Kusto result
-            // updates only reconcile mounted views, preserving selection and
-            // panel visibility. The chat never grows a canvas column from this.
+            // Document updates activate their shared-panel tab. Kusto result updates only reconcile mounted views,
+            // preserving selection and panel visibility. The chat never grows a canvas column from this.
             //
-            // The host is null for a background chat and for a chat with no
-            // panel at all (a pop-out, an embedded chat, a note-side chat). Both
-            // still publish the event, so a view of that canvas mounted
-            // elsewhere reconciles in place — but nothing is opened, and the
-            // visible panel's selection and tab are left alone.
+            // The host is null for a background chat and for a chat with no panel at all (a pop-out, an embedded
+            // chat, a note-side chat). Both still publish the event, so a view of that canvas mounted elsewhere
+            // reconciles in place — but nothing is opened, and the visible panel's selection and tab are left alone.
             const host = unifiedPanelHostRef.current;
             if (!host) {
                 if (workspaceId) publishUnifiedCanvasEvent(workspaceId, data);
@@ -1420,11 +1353,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         }
     }, [effectiveStatus, processId]);
 
-    // Hydrate pendingAskUserBatch from processDetails.pendingAskUser so that
-    // the ask-user widget appears on cold load (or page refresh) without
-    // depending on an in-flight SSE `ask-user` event. The executor is the
-    // single source of truth: it persists pendingAskUser when the AI asks
-    // and clears it on answer/skip/cancel, so we mirror that state directly.
+    // Hydrate pendingAskUserBatch from processDetails.pendingAskUser so that the ask-user widget appears on cold load
+    // (or page refresh) without depending on an in-flight SSE `ask-user` event. The executor is the single source of
+    // truth: it persists pendingAskUser when the AI asks and clears it on answer/skip/cancel, so we mirror that state
+    // directly.
     useEffect(() => {
         setPendingAskUserBatch(prev => hydrateAskUserBatch(processDetails?.pendingAskUser, prev));
     }, [processDetails?.pendingAskUser]);
@@ -1489,11 +1421,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 if (isQueueProcessId(taskId)) {
                     const pid = taskId;
 
-                    // Cache check: if we have a recent snapshot for this session,
-                    // paint immediately from the cache and always revalidate in
-                    // the background so re-visits (e.g. switching back to a repo)
-                    // feel instant. A paged owner caches its latest page only, so
-                    // the snapshot must match the owner's current paging mode.
+                    // Cache check: if we have a recent snapshot for this session, paint immediately from the cache
+                    // and always revalidate in the background so re-visits (e.g. switching back to a repo) feel
+                    // instant. A paged owner caches its latest page only, so the snapshot must match the owner's
+                    // current paging mode.
                     const cached = appState.conversationCache[conversationStateKey];
                     const cacheHit = cached && !!cached.paged === pagingEnabled && cached.turns.length > 0
                         && (Date.now() - cached.cachedAt < CACHE_TTL_MS);
@@ -1513,11 +1444,9 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                             setTurnsAndRef(turns);
                             setProcessDetails(loadedProcess);
                             seedSessionTokensFromProcess(loadedProcess);
-                            // Re-hydrate the queued follow-ups from the server.
-                            // The cache-hit path paints turns from cache and
-                            // returns early, so without this a still-running chat
-                            // with pending follow-ups would show an empty
-                            // "Queued · N" section after a switch-away/return.
+                            // Re-hydrate the queued follow-ups from the server. The cache-hit path paints turns from
+                            // cache and returns early, so without this a still-running chat with pending follow-ups
+                            // would show an empty "Queued · N" section after a switch-away/return.
                             setPendingQueue(queuedFollowUpsFromProcess(loadedProcess));
                         }).catch(() => {
                             /* best-effort revalidation */
@@ -1536,16 +1465,14 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         setTurnsAndRef(turns);
                         setProcessDetails(loadedProcess);
                         seedSessionTokensFromProcess(loadedProcess);
-                        // Re-hydrate the queued follow-ups so a cold processId
-                        // load of a still-running chat keeps its "Queued · N"
-                        // section instead of clearing it.
+                        // Re-hydrate the queued follow-ups so a cold processId load of a still-running chat keeps its
+                        // "Queued · N" section instead of clearing it.
                         setPendingQueue(queuedFollowUpsFromProcess(loadedProcess));
                         setLoading(false);
                         return;
                     }
-                    // Process not found — may be a pending queue task whose process
-                    // hasn't been created yet. Fall through to queue fetch using
-                    // the derived bare taskId.
+                    // Process not found — may be a pending queue task whose process hasn't been created yet. Fall
+                    // through to queue fetch using the derived bare taskId.
                 }
 
                 // Queue fetch path — taskId may be bare or a processId that fell through
@@ -1579,9 +1506,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                             const loadedProcess = data?.process ?? null;
                             setProcessDetails(loadedProcess);
                             seedSessionTokensFromProcess(loadedProcess);
-                            // Merge customTitle/title/lastMessagePreview into task so
-                            // the chat header reflects the persisted custom name even
-                            // on cached loads where loadedTask lacked these fields.
+                            // Merge customTitle/title/lastMessagePreview into task so the chat header reflects the
+                            // persisted custom name even on cached loads where loadedTask lacked these fields.
                             const proc = data?.process;
                             if (proc) {
                                 setTask((prev: any) => prev ? {
@@ -1669,12 +1595,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         return () => window.removeEventListener('pagehide', saveOnPageHide);
     }, [conversationStateKey]);
 
-    // Sync mode selector with the loaded task's mode. Depends on the task
-    // object (not just its id): a freshly enqueued chat's first snapshot may
-    // be a synthetic process with no mode yet, so the sync must retry when a
-    // later snapshot (real process / queue refresh) delivers the mode.
-    // `modeSyncDoneRef` makes the sync one-shot so it never overrides a mode
-    // the user picked in the composer.
+    // Sync mode selector with the loaded task's mode. Depends on the task object (not just its id): a freshly
+    // enqueued chat's first snapshot may be a synthetic process with no mode yet, so the sync must retry when a later
+    // snapshot (real process / queue refresh) delivers the mode. `modeSyncDoneRef` makes the sync one-shot so it
+    // never overrides a mode the user picked in the composer.
     useLayoutEffect(() => {
         if (!task || modeSyncDoneRef.current) {
             return;
@@ -1691,13 +1615,11 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         }
     }, [task]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Follow the conversation's actual mode. The queue payload keeps the
-    // first message's mode, so a later turn sent in another mode (from the
-    // orchestrator, `send_message`, another tab or a remote sandbox) left the
-    // composer on the stale mode while the transcript showed "Switched to
-    // Autopilot". The newest user turn's mode wins: on first sight unless the
-    // user or a draft already chose a mode, and on every later change, since a
-    // new turn in another mode means the conversation really switched.
+    // Follow the conversation's actual mode. The queue payload keeps the first message's mode, so a later turn sent
+    // in another mode (from the orchestrator, `send_message`, another tab or a remote sandbox) left the composer on
+    // the stale mode while the transcript showed "Switched to Autopilot". The newest user turn's mode wins: on first
+    // sight unless the user or a draft already chose a mode, and on every later change, since a new turn in another
+    // mode means the conversation really switched.
     const latestTurnMode = useMemo(() => latestUserTurnMode(turns), [turns]);
     const observedTurnModeRef = useRef<ChatMode | undefined>(undefined);
     useEffect(() => {
@@ -1710,9 +1632,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         setSelectedMode(latestTurnMode);
     }, [latestTurnMode]);
 
-    // Re-fetch conversation when user re-clicks the already-selected task
-    // (REFRESH_SELECTED_QUEUE_TASK bumps refreshVersion).
-    // NOTE: taskId is constant within a mount (parent uses key={taskId}).
+    // Re-fetch conversation when user re-clicks the already-selected task (REFRESH_SELECTED_QUEUE_TASK bumps
+    // refreshVersion). NOTE: taskId is constant within a mount (parent uses key={taskId}).
     useEffect(() => {
         const isRefresh = queueState.refreshVersion > 0 &&
             lastRefreshVersionRef.current !== queueState.refreshVersion;
@@ -1749,9 +1670,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 const procData = await getOwnerProcess(pid);
                 if (!active) return;
 
-                // Reconcile: process status is authoritative over queue status.
-                // Also propagate customTitle/lastMessagePreview/title from the
-                // process row — queue.getTask does not include them.
+                // Reconcile: process status is authoritative over queue status. Also propagate
+                // customTitle/lastMessagePreview/title from the process row — queue.getTask does not include them.
                 const proc = procData?.process;
                 const procStatus = proc?.status;
                 const effectiveTask = (procStatus && procStatus !== refreshedTask?.status) || proc
@@ -1946,17 +1866,14 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         refreshConversation,
         onError: handleRewindError,
     });
-    // Idle guard (AC-04 UX state): withhold the rewind action while the
-    // conversation is sending / generating / has queued messages, which hides
-    // the menu item.
+    // Idle guard (AC-04 UX state): withhold the rewind action while the conversation is sending / generating / has
+    // queued messages, which hides the menu item.
     //
-    // Codex is also withheld here (AC-07): it has no native rewind primitive, so
-    // the action is never offered. This uses `conversationProvider`, not
-    // `sessionProvider`, which collapses unrecognized providers onto the user's
-    // default and would mislabel a chat. Per-turn anchor eligibility is decided
-    // in the bubble (which gets the same value via
-    // `rewindProvider`); the backend stays the definitive gate and surfaces an
-    // error toast for anything it still rejects.
+    // Codex is also withheld here: it has no native rewind primitive, so the action is never offered. This uses
+    // `conversationProvider`, not `sessionProvider`, which collapses unrecognized providers onto the user's default
+    // and would mislabel a chat. Per-turn anchor eligibility is decided in the bubble (which gets the same value via
+    // `rewindProvider`); the backend stays the definitive gate and surfaces an error toast for anything it still
+    // rejects.
     const rewindUnsupportedProvider = conversationProvider === 'codex';
     const rewindAction = planChatBusy || rewindUnsupportedProvider ? undefined : rewind.requestRewind;
     // A project orchestrator runs in a fixed read-only mode but may still move
@@ -1982,19 +1899,17 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                                 ? 'Provider switching is unavailable for this conversation'
                                 : undefined;
 
-    // Inline "Edit message" editor: at most one turn is in edit mode at a time,
-    // so a single index is the whole state — opening a second editor implicitly
-    // discards the first. Unlike `rewindAction`, the handler is passed even while
-    // the conversation is busy: the bubble renders the pencil disabled with a
-    // tooltip rather than making the affordance disappear mid-stream.
+    // Inline "Edit message" editor: at most one turn is in edit mode at a time, so a single index is the whole state
+    // — opening a second editor implicitly discards the first. Unlike `rewindAction`, the handler is passed even
+    // while the conversation is busy: the bubble renders the pencil disabled with a tooltip rather than making the
+    // affordance disappear mid-stream.
     const editTurnDisabledReason = planChatBusy ? EDIT_BUSY_TOOLTIP : undefined;
     const edit = useEditTurn({
         client,
         processId,
         refreshConversation,
-        // `includeComposerContext: false` keeps the main composer's draft, paste
-        // buffer and attached context out of this send — the editor is the only
-        // source — while the editor's own attachments ride along explicitly.
+        // `includeComposerContext: false` keeps the main composer's draft, paste buffer and attached context out of
+        // this send — the editor is the only source — while the editor's own attachments ride along explicitly.
         sendEdited: useCallback(async (text: string, atts: ChatAttachment[]) => {
             lastFailedMessageRef.current = '';
             await sendFollowUp(text, 'enqueue', { includeComposerContext: false, attachmentsOverride: atts });
@@ -2059,130 +1974,12 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         }
     }, [processId, forking, workspaceId]);
 
-    const openChatProcess = useCallback((targetProcessId: string) => {
-        if (onOpenProcess) {
-            onOpenProcess(targetProcessId);
-            return;
-        }
-        if (!standalone) {
-            queueDispatch({ type: 'SELECT_QUEUE_TASK', id: targetProcessId, repoId: sourceSelectionId ?? workspaceId });
-        }
-        if (workspaceId) {
-            location.hash = '#repos/' + encodeURIComponent(sourceSelectionId ?? workspaceId) + '/activity/' + encodeURIComponent(targetProcessId);
-        }
-    }, [standalone, workspaceId, sourceSelectionId, onOpenProcess, queueDispatch]);
-
-    // Re-run a failed task from its original payload in a new chat, optionally
-    // on another provider. Enqueues a fresh copy server-side and navigates to it.
-    const handleRetryTask = useCallback(async (provider?: ConcreteChatProvider) => {
-        if (retryingTask) return;
-        setRetryingTask(true);
-        try {
-            const res = await retryQueueTask(client, bareTaskId, provider || undefined);
-            const newId = res?.task?.id;
-            if (newId) {
-                openChatProcess(toQueueProcessId(String(newId)));
-            }
-        } catch (err) {
-            setError(getSpaCocClientErrorMessage(err, 'Failed to retry task.'));
-        } finally {
-            setRetryingTask(false);
-        }
-    }, [retryingTask, bareTaskId, client, openChatProcess]);
-    const handleRetrySameTask = useCallback(() => { void handleRetryTask(); }, [handleRetryTask]);
-
-    // User follow-ups after the first message; a restart re-sends only the first.
-    const laterUserMessageCount = Math.max(0, turns.filter(t => t.role === 'user' && !t.deletedAt).length - 1);
-    const restartButton = (
-        <RestartWithProviderButton
-            currentProvider={conversationProvider}
-            error={plainChatFailure(processDetails?.error) ?? null}
-            laterMessageCount={laterUserMessageCount}
-            baseUrl={owningServerBaseUrl}
-            quotaTarget={owningServerBaseUrl ?? workspaceId}
-            busy={retryingTask}
-            onRestart={(provider) => { void handleRetryTask(provider); }}
-        />
-    );
-    const restartAction = canRetryFailedTask ? restartButton : undefined;
-
-    const usageLimitRetry = readUsageLimitRetryState(metadataProcess?.metadata as Record<string, unknown> | undefined);
-    // A known retry time: the banner stands in for the error text, the partial notice and the red box.
-    const waitingOnUsageLimit = !readOnly && !!usageLimitWaitAt(effectiveStatus, usageLimitRetry);
-    const usageLimitRetryBanner = usageLimitRetry && !readOnly ? (
-        <UsageLimitRetryBanner
-            state={usageLimitRetry}
-            actions={waitingOnUsageLimit && canRetryFailedTask ? restartButton : undefined}
-            onRetryNow={() => retryUsageLimitNow(processId, chatTargetForClient(client))}
-            onCancel={() => chatRpc(client).updateChat({ chat: { id: processId }, updateMask: { paths: ['usage_limit'] } })}
-        />
-    ) : null;
-
-    // Orchestrator out of quota: continue the same conversation on another
-    // provider (behind the follow-up provider switching flag). The failed turn
-    // is already in the transcript the new provider receives, so the resend is
-    // a short continue prompt rather than a duplicate of the user's message.
-    const orchestratorQuotaHit = !!usageLimitRetry
-        || (effectiveStatus === 'failed' && isQuotaFailure(processDetails?.error ?? null));
-    const orchestratorSwitchBanner = isProjectOrchestrator && orchestratorQuotaHit && !readOnly
-        && chatProviderSwitchingEnabled && !providerSwitchDisabledReason ? (
-        <div className="mt-2" data-testid="orchestrator-provider-switch">
-            <RestartWithProviderButton
-                variant="switch"
-                currentProvider={conversationProvider}
-                error={processDetails?.error ?? 'usage limit'}
-                laterMessageCount={0}
-                baseUrl={owningServerBaseUrl}
-                quotaTarget={owningServerBaseUrl ?? workspaceId}
-                busy={sending}
-                onRestart={(provider) => {
-                    setPendingProvider(null);
-                    void sendFollowUp(providerSwitchResendPrompt(conversationProvider), 'enqueue', {
-                        includeComposerContext: false,
-                        providerOverride: provider,
-                    });
-                }}
-            />
-        </div>
-    ) : null;
-
-    const restartResume = readPendingRestartResume(metadataProcess?.metadata as Record<string, unknown> | undefined, effectiveStatus);
-    const restartResumeBanner = restartResume && !readOnly ? (
-        <RestartResumeBanner
-            state={restartResume}
-            onResumeNow={() => chatRpc(client).retryNow({ chatId: processId })}
-            onCancel={() => chatRpc(client).updateChat({ chat: { id: processId }, updateMask: { paths: ['restart_resume'] } })}
-        />
-    ) : null;
-
-    const restartedAs = metadataProcess?.metadata?.restartedAs as { processId?: string; provider?: string } | undefined;
-    const restartedFrom = metadataProcess?.metadata?.restartedFrom as string | undefined;
-    const restartLinks = (restartedAs?.processId || restartedFrom) ? (
-        <div className="flex flex-wrap gap-3 text-xs" data-testid="restart-links">
-            {restartedFrom && (
-                <button
-                    type="button"
-                    className="text-[#5b4bdb] hover:underline"
-                    onClick={() => openChatProcess(restartedFrom)}
-                    data-testid="restarted-from-link"
-                >
-                    ← Restarted from previous chat
-                </button>
-            )}
-            {restartedAs?.processId && (
-                <button
-                    type="button"
-                    className="text-[#5b4bdb] hover:underline"
-                    onClick={() => openChatProcess(restartedAs.processId!)}
-                    data-testid="restarted-as-link"
-                >
-                    {isConcreteChatProvider(restartedAs.provider)
-                        ? `Restarted on ${getProviderLabel(restartedAs.provider)} →`
-                        : 'Restarted in a new chat →'}
-                </button>
-            )}
-        </div>
-    ) : null;
+    const { retryingTask, onRetryTask, restartAction, waitingOnUsageLimit, restartNotices, noSessionNotice } = useChatRestart({
+        client, processId, bareTaskId, workspaceId, sourceSelectionId, owningServerBaseUrl, standalone, readOnly, sending, turns,
+        effectiveStatus, processDetails, metadataProcess, conversationProvider, canRetryFailedTask,
+        canSwitchOrchestratorProvider: isProjectOrchestrator && chatProviderSwitchingEnabled && !providerSwitchDisabledReason,
+        setPendingProvider, sendFollowUp, setError, onOpenProcess,
+    });
 
     const scrollToBottom = () => {
         if (conversationContainerRef.current) {
@@ -2200,24 +1997,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             kind: 'note',
         });
     }, [openFileRef, workspaceId]);
-
-    // Notice shown when a terminal task has no resumable session. For *failed*
-    // tasks (e.g. the first message failed before a session existed), offer a
-    // one-click retry that re-runs the task from its original payload.
-    const noSessionNotice = (
-        <div className="border-t border-[#e0e0e0] dark:border-[#3c3c3c] p-3">
-            <div className="text-[#848484] text-sm text-center">
-                {effectiveStatus === 'failed'
-                    ? 'This task failed before a chat session was created.'
-                    : 'Follow-up chat is not available for this process type.'}
-            </div>
-            {effectiveStatus === 'failed' && (
-                <div className="mt-2 flex justify-center">
-                    {restartButton}
-                </div>
-            )}
-        </div>
-    );
 
     // One bundle feeding both the built-in header and `onHeaderMetadataChange`,
     // so the visible header and the published metadata can never diverge.
@@ -2413,7 +2192,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         onCopySidenote={(note, text) => { try { void navigator.clipboard?.writeText(text ?? note.answer); } catch { /* ignore */ } }}
                         onFollowUpSidenote={quickAsk.followUpSidenote}
                         onRetrySidenoteTurn={quickAsk.retrySidenoteTurn}
-                        postConversationContent={usageLimitRetryBanner || orchestratorSwitchBanner || restartResumeBanner || restartLinks ? <>{usageLimitRetryBanner}{orchestratorSwitchBanner}{restartResumeBanner}{restartLinks}</> : null}
+                        postConversationContent={restartNotices}
                         restartAction={restartAction}
                         waitingOnUsageLimit={waitingOnUsageLimit}
                         isCompacting={isCompacting}
@@ -2460,12 +2239,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         const ralphCtx = getRalphContext(task);
                         const goalPath = (task?.metadata?.ralphGoal as { path?: string } | undefined)?.path
                             || detectedGoalFile || (task?.metadata?.goalFilePath as string | undefined) || '';
-                        // Path 1: traditional grilling-phase → start
-                        // Prefer the goal file (authoritative spec) over
-                        // extracting from the last assistant turn, which is
-                        // often a short synthesis that drops detail.
-                        // Managed interviews always project `ralphGoal` (null until the
-                        // server validates readiness); unmanaged ones keep the legacy gate.
+                        // Path 1: traditional grilling-phase → start Prefer the goal file (authoritative spec) over
+                        // extracting from the last assistant turn, which is often a short synthesis that drops
+                        // detail. Managed interviews always project `ralphGoal` (null until the server validates
+                        // readiness); unmanaged ones keep the legacy gate.
                         const managedGoalReady = task?.metadata?.ralphGoal === undefined
                             || ((task.metadata.ralphGoal || task.metadata.ralphLaunchedSession) && !task.pendingAskUser);
                         if (ralphCtx && ralphCtx.phase === 'grilling' && task?.status === 'completed' && managedGoalReady) {
@@ -2528,9 +2305,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                             sourceProcessId={processId ?? undefined}
                             sourceMetadata={task?.metadata}
                             onViewRun={(runProcessId, targetWorkspaceId) => {
-                                // Open the run on the server it was dispatched to: a remote
-                                // run resolves to its target workspace/server, local runs to
-                                // the current repo (AC-05).
+                                // Open the run on the server it was dispatched to: a remote run resolves to its
+                                // target workspace/server, local runs to the current repo.
                                 queueDispatch({ type: 'SELECT_QUEUE_TASK', id: runProcessId, repoId: targetWorkspaceId ?? workspaceId });
                             }}
                             onRecordPersisted={(record) => {
@@ -2582,7 +2358,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     isCancelling={isCancelling}
                     error={displayedError}
                     nonRetryableError={nonRetryableFollowUpError}
-                    onRetryTask={canRetryFailedTask ? handleRetrySameTask : undefined}
+                    onRetryTask={onRetryTask}
                     retryingTask={retryingTask}
                     disabledPlaceholder={disabledPlaceholder ?? undefined}
                     suggestions={suggestions}

@@ -1,10 +1,4 @@
-/**
- * PopOutFilePanel — resizable left sidebar for the pop-out git review windows.
- *
- * Shows a flat or tree view of changed files with status badges,
- * comment counts, reviewed/visited indicators,
- * and a collapse/expand toggle.
- */
+/** PopOutFilePanel — resizable left sidebar for the pop-out git review windows. */
 
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { ReviewContentSearchPanel, type ReviewContentSearchPanelProps } from './ReviewContentSearchPanel';
@@ -148,7 +142,6 @@ export function PopOutFilePanel({
                     <ReviewContentSearchPanel key={identity} {...contentSearch!} inputRef={inputRef} />
                 </div>}
                 <div hidden={searching} style={{ display: searching ? 'none' : 'contents' }}>
-                {/* File list */}
                 <div className="flex-1 overflow-y-auto px-1 py-1" data-testid="popout-file-panel-list">
                     {mode === 'tree' ? (
                         <FileTreeView
@@ -176,7 +169,6 @@ export function PopOutFilePanel({
                 </div>
                 </div>
             </div>
-            {/* Resize handle */}
             <div
                 className={`hidden lg:flex items-center justify-center w-1 cursor-col-resize hover:bg-[#5b4bdb]/30 active:bg-[#5b4bdb]/50 shrink-0 ${isDragging ? 'bg-[#5b4bdb]/50' : 'bg-[#e0e0e0] dark:bg-[#3c3c3c]'}`}
                 onMouseDown={handleMouseDown}

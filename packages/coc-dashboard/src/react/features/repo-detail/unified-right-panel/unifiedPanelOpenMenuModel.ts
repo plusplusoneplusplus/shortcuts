@@ -1,29 +1,21 @@
 /**
- * unifiedPanelOpenMenuModel — the pure model behind the unified panel's
- * searchable "+" menu (AC-03).
+ * unifiedPanelOpenMenuModel — the pure model behind the unified panel's searchable "+" menu.
  *
- * The menu mixes three sources into one keyboard-navigable list: the resource
- * actions the current target actually offers, the canvases already linked to
- * the selected chat, and server-side file search results. Everything about
- * *which* entries exist, in what order, and which of them a cursor may land on
- * lives here; the component owns only the fetching and the DOM.
+ * Everything about *which* entries exist, in what order, and which of them a cursor may land on lives here; the
+ * component owns only the fetching and the DOM.
  *
  * Three rules this module encodes:
  *
- *  1. **Unavailable is hidden, unusable is disabled with a reason.** A repo
- *     group's own root has no file tree, so Explorer is not listed at all. A
- *     target that is offline or invalid still lists Terminal/Explorer,
- *     disabled, saying why — a missing item and a blocked item are different
- *     messages to the user.
- *  2. **Canvas needs a chat.** With no chat selected the action stays visible
- *     and disabled: creating an unowned canvas is not an option we offer.
- *  3. **Disabled entries are skipped by the keyboard**, not merely ignored on
- *     Enter, so arrowing through the list can never park on something that does
- *     nothing.
+ *  1. **Unavailable is hidden, unusable is disabled with a reason.** A repo group's own root has no file tree, so
+ *     Explorer is not listed at all. A target that is offline or invalid still lists Terminal/Explorer, disabled,
+ *     saying why — a missing item and a blocked item are different messages to the user.
+ *  2. **Canvas needs a chat.** With no chat selected the action stays visible and disabled: creating an unowned
+ *     canvas is not an option we offer.
+ *  3. **Disabled entries are skipped by the keyboard**, not merely ignored on Enter, so arrowing through the list can
+ *     never park on something that does nothing.
  *
- * Selection turns into an `OpenUnifiedTabInput` here too, so the identity a
- * search result opens with — normalized path, owning clone, chat scope — is
- * decided by testable code rather than by the click handler.
+ * Selection turns into an `OpenUnifiedTabInput` here too, so the identity a search result opens with — normalized
+ * path, owning clone, chat scope — is decided by testable code rather than by the click handler.
  */
 
 import { isRepoGroupWorkspaceId } from '../../../repos/virtualWorkspaceIds';
@@ -121,24 +113,21 @@ export interface OpenMenuActionsInput {
     /** The selected chat, or null when none is. Gates the Canvas action. */
     chatId: string | null;
     /**
-     * The selected chat has recorded at least one completed file change. Gates
-     * the Changes entry, which is omitted rather than disabled: a chat that
-     * edited nothing has no diff to explain, so an always-present dead row
-     * would be noise on every read-only conversation.
+     * The selected chat has recorded at least one completed file change. Gates the Changes entry, which is omitted
+     * rather than disabled: a chat that edited nothing has no diff to explain, so an always-present dead row would be
+     * noise on every read-only conversation.
      */
     chatHasChanges?: boolean;
     /**
-     * This panel can host the target's Git page: a concrete repo (opened on
-     * its branch changes) or a group's own root (opened on its remembered
-     * member). Gates the Git entry, which is omitted rather than disabled.
+     * This panel can host the target's Git page: a concrete repo (opened on its branch changes) or a group's own root
+     * (opened on its remembered member). Gates the Git entry, which is omitted rather than disabled.
      */
     gitAvailable?: boolean;
     /** The panel's workspace owns a Settings page (every repo and group dock host does). */
     settingsAvailable?: boolean;
     /**
-     * At least one Copilot canvas extension was discovered for the workspace.
-     * Gates the Extensions entry, which is omitted rather than disabled: with
-     * the feature off or nothing installed there is nothing to drill into.
+     * At least one Copilot canvas extension was discovered for the workspace. Gates the Extensions entry, which is
+     * omitted rather than disabled: with the feature off or nothing installed there is nothing to drill into.
      */
     extensionsAvailable?: boolean;
 }
@@ -146,18 +135,15 @@ export interface OpenMenuActionsInput {
 /**
  * The action rows for a target + chat selection, in menu order.
  *
- * Explorer is omitted (not disabled) when the target has no single file tree: a
- * repo group's own root is the synthetic `~/.coc/repos/group-<name>` directory,
- * so a tree there would be meaningless. Selecting it opens the panel's
- * file-tree column rather than opening a tab — the entry keeps its position and
- * label, but the Explorer is no longer a tab kind. Notes stays enabled even for
- * an unavailable target: notes belong to the panel's workspace, not to the repo
- * the terminal points at.
+ * Explorer is omitted (not disabled) when the target has no single file tree: a repo group's own root is the
+ * synthetic `~/.coc/repos/group-<name>` directory, so a tree there would be meaningless. Selecting it opens the
+ * panel's file-tree column rather than opening a tab — the entry keeps its position and label, but the Explorer is no
+ * longer a tab kind. Notes stays enabled even for an unavailable target: notes belong to the panel's workspace, not
+ * to the repo the terminal points at.
  *
- * Changes is the one entry that can be absent for a reason other than the
- * target: it opens the selected chat's own recorded edits, so it appears only
- * once that chat has some. It is not gated on the target's availability either
- * — the diff is replayed from the transcript, not read from the repo.
+ * Changes is the one entry that can be absent for a reason other than the target: it opens the selected chat's own
+ * recorded edits, so it appears only once that chat has some. It is not gated on the target's availability either —
+ * the diff is replayed from the transcript, not read from the repo.
  */
 export function openMenuActions(input: OpenMenuActionsInput): OpenMenuAction[] {
     const blocked = input.targetUnavailable === true;
@@ -179,9 +165,8 @@ export function openMenuActions(input: OpenMenuActionsInput): OpenMenuAction[] {
     actions.push({ id: 'pull-requests', label: 'Pull Requests', hint: 'Web', ...webGate });
     actions.push({ id: 'notes', label: 'Notes' });
     if (input.settingsAvailable) actions.push({ id: 'settings', label: 'Settings' });
-    // A blank browser tab. It belongs to the target's concrete workspace (its
-    // site-session identity) but loads nothing from the repo, so availability
-    // does not gate it.
+    // A blank browser tab. It belongs to the target's concrete workspace (its site-session identity) but loads
+    // nothing from the repo, so availability does not gate it.
     actions.push({ id: 'browser', label: 'Browser' });
     actions.push({
         id: 'canvas',
@@ -268,11 +253,8 @@ export function openMenuUrlCandidate(query: string): OpenMenuUrlCandidate | null
 /**
  * Flatten the three sources into the single list the cursor walks.
  *
- * With no query the menu is a plain action list (plus the chat's canvases):
- * opening it costs no network and shows what is openable. With a query, file
- * results come first — the top hit is what Enter should open — followed by the
- * actions and canvases whose labels still match, so "term" reaches New Terminal
- * without leaving the search box.
+ * With a query, file results come first — the top hit is what Enter should open — followed by the actions and
+ * canvases whose labels still match, so "term" reaches New Terminal without leaving the search box.
  */
 export function buildOpenMenuItems(input: BuildOpenMenuItemsInput): OpenMenuItem[] {
     const query = input.query.trim().toLowerCase();
@@ -291,14 +273,12 @@ export function buildOpenMenuItems(input: BuildOpenMenuItemsInput): OpenMenuItem
         ? []
         : input.files.map(file => ({ key: `file:${file.path}`, type: 'file', file }));
 
-    // With no query extensions stay in the Extensions flyout; a query that
-    // names one reaches it directly.
+    // With no query extensions stay in the Extensions flyout; a query that names one reaches it directly.
     if (query === '') return [...actionItems, ...canvasItems];
 
-    // A pasted URL with its scheme is unambiguous, so its row leads and Enter
-    // opens it. A bare domain (`notes.md` is one too) follows the file hits so
-    // file search keeps the top slot.
-    // A `coc://` query is a panel address, never a web address.
+    // A pasted URL with its scheme is unambiguous, so its row leads and Enter opens it. A bare domain (`notes.md` is
+    // one too) follows the file hits so file search keeps the top slot. A `coc://` query is a panel address, never a
+    // web address.
     if (isCocAddressText(input.query)) {
         const address = parseCocAddress(input.query);
         const cocItem: OpenMenuItem = 'error' in address
@@ -323,9 +303,8 @@ export function isOpenMenuItemEnabled(item: OpenMenuItem): boolean {
 }
 
 /**
- * The next selectable index walking `delta` from `from`, wrapping around.
- * Returns -1 when nothing in the list is selectable, so the caller can render a
- * cursor-less menu rather than a cursor on a dead row.
+ * The next selectable index walking `delta` from `from`, wrapping around. Returns -1 when nothing in the list is
+ * selectable, so the caller can render a cursor-less menu rather than a cursor on a dead row.
  */
 export function nextOpenMenuIndex(items: readonly OpenMenuItem[], from: number, delta: number): number {
     if (items.length === 0) return -1;
@@ -343,9 +322,8 @@ export function firstOpenMenuIndex(items: readonly OpenMenuItem[]): number {
 }
 
 /**
- * Canonical repo-relative path: no leading `./` or `/`, no duplicate or
- * trailing separators. Two entry points spelling the same file differently must
- * reach the same tab id, so normalization happens before identity is derived.
+ * Canonical repo-relative path: no leading `./` or `/`, no duplicate or trailing separators. Two entry points
+ * spelling the same file differently must reach the same tab id, so normalization happens before identity is derived.
  */
 export function normalizeResourcePath(path: string): string {
     return path
@@ -375,11 +353,7 @@ export interface OpenMenuTargetContext {
     chatId: string | null;
 }
 
-/**
- * The tab a file search hit opens. Files follow the selected chat (workspace
- * when none), carry the owning clone, and are editable: the "+" menu is an
- * authorized Explorer-equivalent entry point, unlike a chat source link.
- */
+/** The tab a file search hit opens. */
 export function fileOpenInput(path: string, context: OpenMenuTargetContext): OpenUnifiedTabInput {
     const resourceId = normalizeResourcePath(path);
     return {
@@ -394,10 +368,8 @@ export function fileOpenInput(path: string, context: OpenMenuTargetContext): Ope
 }
 
 /**
- * The web tab a chat-linked record opens: `coc://canvas/<id>`, or
- * `coc://artifact/<id>` for static output, inside the browser chrome. A canvas stays with the chat it is linked to, so this is
- * only ever called with a chat selected. The same canvas in that chat focuses
- * the existing page.
+ * The web tab a chat-linked record opens: `coc://canvas/<id>`, or `coc://artifact/<id>` for static output, inside the
+ * browser chrome. A canvas stays with the chat it is linked to, so this is only ever called with a chat selected.
  */
 export function canvasOpenInput(canvas: OpenMenuCanvasResult & { artifact?: boolean }, context: OpenMenuTargetContext): OpenUnifiedTabInput {
     const repoLabel = repoLabelFor(context)?.repoLabel;

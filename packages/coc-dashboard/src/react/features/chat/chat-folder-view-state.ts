@@ -1,15 +1,12 @@
 /**
- * chat-folder-view-state — localStorage-backed collapse state for the chat
- * folders section (AC-04).
+ * chat-folder-view-state — localStorage-backed collapse state for the chat folders section.
  *
- * Mirrors `spawned-tree-view-state`: a folder absent from the persisted set
- * renders expanded, so a folder the user has never touched defaults open. The
- * set is keyed per workspace, because folders themselves are per-workspace and
- * a repo group's virtual workspace gets its own folder set.
+ * Mirrors `spawned-tree-view-state`: a folder absent from the persisted set renders expanded, so a folder the user
+ * has never touched defaults open. The set is keyed per workspace, because folders themselves are per-workspace and a
+ * repo group's virtual workspace gets its own folder set.
  *
- * Collapse state is deliberately client-side: it is a view preference, not
- * folder data, and persisting it server-side would mean a write on every
- * chevron click.
+ * Collapse state is deliberately client-side: it is a view preference, not folder data, and persisting it server-side
+ * would mean a write on every chevron click.
  */
 
 const COLLAPSED_KEY_PREFIX = 'coc-chat-folder-collapsed:';

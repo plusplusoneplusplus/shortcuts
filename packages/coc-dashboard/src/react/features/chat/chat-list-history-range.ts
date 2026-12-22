@@ -10,10 +10,9 @@ export const RALPH_SESSION_RANGE_ID_PREFIX = 'ralph-session:';
 export type HistoryRangeRow =
     | { kind: 'task'; id: string; ralphSessionId?: string; ralphSessionSubIds?: string[] }
     | { kind: 'ralph-session'; id: string; sessionId: string; subIds: string[] }
-    // A collapsed spawned-conversation node (the tree root, or a collapsed inner
-    // node): its own row stands in for the whole hidden subtree, so `id` is the
-    // node's real chat id and `subIds` are that node + every descendant. Expanded
-    // spawned nodes are plain `task` rows instead (see buildHistoryRangeRows).
+    // A collapsed spawned-conversation node (the tree root, or a collapsed inner node): its own row stands in for the
+    // whole hidden subtree, so `id` is the node's real chat id and `subIds` are that node + every descendant.
+    // Expanded spawned nodes are plain `task` rows instead (see buildHistoryRangeRows).
     | { kind: 'spawned-tree'; id: string; rootProcessId: string; subIds: string[] };
 
 export type HistoryRangeInput = HistoryRangeRow | any;
@@ -27,16 +26,14 @@ function isRalphSessionEntry(entry: any): entry is RalphSession {
 function isHistoryRangeRow(entry: any): entry is HistoryRangeRow {
     return (entry?.kind === 'task' && typeof entry.id === 'string')
         || (entry?.kind === 'ralph-session' && typeof entry.id === 'string' && Array.isArray(entry.subIds))
-        // A spawned-tree range ROW carries `id` + `subIds`; a spawned-tree
-        // grouping ENTRY (below) carries `root`/`rootProcessId` instead, so the
-        // two never collide when a built row is re-normalized.
+        // A spawned-tree range ROW carries `id` + `subIds`; a spawned-tree grouping ENTRY (below) carries
+        // `root`/`rootProcessId` instead, so the two never collide when a built row is re-normalized.
         || (entry?.kind === 'spawned-tree' && typeof entry.id === 'string' && Array.isArray(entry.subIds));
 }
 
 /**
- * A spawned-tree GROUPING entry (from spawned-tree-grouping), as opposed to a
- * built spawned-tree range ROW. The grouping entry always carries a `root`
- * node; the range row never does. buildHistoryRangeRows must distinguish them
+ * A spawned-tree GROUPING entry (from spawned-tree-grouping), as opposed to a built spawned-tree range ROW. The
+ * grouping entry always carries a `root` node; the range row never does. buildHistoryRangeRows must distinguish them
  * because both share `kind === 'spawned-tree'`.
  */
 function isSpawnedTreeGroupEntry(entry: any): entry is SpawnedTreeEntry {
@@ -59,11 +56,9 @@ function collectSpawnedNodeSubtreeIds(node: SpawnedTreeNode): string[] {
 }
 
 /**
- * Emit range rows for a spawned-tree node, mirroring exactly what SpawnedTreeRow
- * renders: a node whose children are collapsed becomes a single `spawned-tree`
- * unit row standing in for its whole hidden subtree; an expanded (or leaf) node
- * becomes a plain `task` row and we recurse into any visible children. This keeps
- * the visible-row set === the range-row set at every collapse depth.
+ * Emit range rows for a spawned-tree node, mirroring exactly what SpawnedTreeRow renders: a node whose children are
+ * collapsed becomes a single `spawned-tree` unit row standing in for its whole hidden subtree; an expanded (or leaf)
+ * node becomes a plain `task` row and we recurse into any visible children.
  */
 function pushSpawnedTreeRangeRows(
     node: SpawnedTreeNode,
@@ -103,12 +98,10 @@ export interface GroupSelectionState {
 }
 
 /**
- * Resolve a group header's selection state from its child sub-ids and the
- * active history selection (AC-06). A group is *fully* selected when every
- * child is in the selection, *partially* selected when some — but not all —
- * are, and neither when the group is empty or has no selected children. The
- * two flags are mutually exclusive so a header can render at most one of the
- * full / partial indicators.
+ * Resolve a group header's selection state from its child sub-ids and the active history selection. A group is
+ * *fully* selected when every child is in the selection, *partially* selected when some — but not all — are, and
+ * neither when the group is empty or has no selected children. The two flags are mutually exclusive so a header can
+ * render at most one of the full / partial indicators.
  */
 export function resolveGroupSelectionState(
     subIds: string[],
@@ -183,10 +176,8 @@ export function addHistoryRangeRowSelectionIds(row: HistoryRangeRow, selected: S
 
 function getHistoryRangeRowGroupRangeId(row: HistoryRangeRow): string | null {
     if (row.kind === 'ralph-session') return row.id;
-    // Spawned-tree unit rows are self-contained endpoints: they carry their own
-    // subtree in `subIds` and never snap-expand an anchored sub-range to a whole
-    // group (unlike Ralph children), so they expose no group
-    // range id. Sub-conversations stay independently range-selectable.
+    // Spawned-tree unit rows are self-contained endpoints: they carry their own subtree in `subIds` and never
+    // snap-expand an anchored sub-range to a whole group (unlike Ralph children), so they expose no group range id.
     if (row.kind === 'spawned-tree') return null;
     if (row.ralphSessionId) return getRalphSessionRangeId(row.ralphSessionId);
     return null;

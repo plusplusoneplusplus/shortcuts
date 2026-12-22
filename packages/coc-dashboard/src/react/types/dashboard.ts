@@ -1,6 +1,4 @@
-/**
- * Canonical type definitions for all React code.
- */
+/** Canonical type definitions for all React code. */
 import type { BotControlPresentation, ChatProviderId } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** Token usage data for a single conversation turn (client-side representation) */
@@ -40,7 +38,7 @@ export interface ClientTokenUsage {
 export type DashboardTab = 'processes' | 'repos' | 'reports' | 'stats' | 'admin' | 'skills' | 'logs' | 'servers' | 'dreams-admin';
 
 export const REPO_SUB_TAB_VALUES = [
-    'chats', 'settings', 'tasks',
+    'chats', 'settings',
     'schedules', 'git', 'explorer', 'activity',
      'terminal', 'notes', 'dreams',
     'today',
@@ -75,9 +73,8 @@ export interface ClientToolCall {
     endTime?: string;
     parentToolCallId?: string;
     /**
-     * Latest provider progress message while the call is running. Only
-     * providers that report tool progress ever set it; shown only while the
-     * call is running.
+     * Latest provider progress message while the call is running. Only providers that report tool progress ever set
+     * it; shown only while the call is running.
      */
     progressMessage?: string;
     /** How an approval-gated CoC LLM tool call was settled (badge on the row). */
@@ -175,10 +172,8 @@ export interface ClientConversationTurn {
     /** Chat mode used for this turn (set on user turns when mode override was active) */
     mode?: string;
     /**
-     * Provider-native rewind anchor captured on user turns (copilot event id,
-     * claude transcript uuid). Absent on codex turns and
-     * on turns recorded before anchor capture existed — those are not
-     * rewindable. Drives the enabled/disabled state of "Rewind to here".
+     * Provider-native rewind anchor captured on user turns (copilot event id, claude transcript uuid). Absent on
+     * codex turns and on turns recorded before anchor capture existed — those are not rewindable.
      */
     sdkEventId?: string;
     /** ISO timestamp when this turn was soft-deleted (undefined = not deleted) */
@@ -260,12 +255,4 @@ export interface ClientTokenUsageStatsResponse {
     models: string[];                           // all models seen, sorted
     generatedAt: string;                        // ISO timestamp
     totalDays: number;
-}
-
-/** Navigation state for the Tasks (Plans) sub-tab, persisted in AppContext. */
-export interface TasksPanelNavState {
-    openFilePath: string | null;
-    selectedFilePaths: string[];
-    selectedFolderPath: string | null;
-    activeFolderPath: string | null;
 }

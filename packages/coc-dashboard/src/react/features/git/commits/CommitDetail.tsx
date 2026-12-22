@@ -1,8 +1,4 @@
-/**
- * CommitDetail — right-panel view for a selected commit.
- *
- * Shows metadata, review actions and one focused file diff with persistent navigation.
- */
+/** CommitDetail — right-panel view for a selected commit. */
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useCommitReviewFiles } from '../hooks/useCommitReviewFiles';

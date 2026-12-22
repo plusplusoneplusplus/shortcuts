@@ -1,8 +1,6 @@
 /**
- * Repos' git summaries (`RepoGit`: branch, dirty, ahead/behind, remote URL)
- * over ProjectService.ListRepos with `git`, on the server behind the
- * `CocClient` the caller holds (so a remote clone reads its own server).
- * Empty strings mean "none" (no branch when detached, no upstream, no remote).
+ * Repos' git summaries (`RepoGit`: branch, dirty, ahead/behind, remote URL) over ProjectService.ListRepos with `git`,
+ * on the server behind the `CocClient` the caller holds (so a remote clone reads its own server).
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
@@ -32,9 +30,8 @@ export async function listRepoGit(client: Target, ids: string[], options: RepoGi
     if (onResult) {
         const remaining = [...new Set(ids)];
         let next = 0;
-        // A server that takes BatchReads gets every repo's read at once: they leave
-        // together as one batch and each answer still arrives on its own. Elsewhere
-        // four at a time, so they don't take every browser connection.
+        // A server that takes BatchReads gets every repo's read at once: they leave together as one batch and each
+        // answer still arrives on its own. Elsewhere four at a time, so they don't take every browser connection.
         const together = batchReadsSupported(rpcBaseFromApiBase(rpcTargetOf(client).apiBase));
         await Promise.all(Array.from({ length: together ? remaining.length : Math.min(4, remaining.length) }, async () => {
             while (next < remaining.length) {

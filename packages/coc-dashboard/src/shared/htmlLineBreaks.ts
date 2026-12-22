@@ -14,10 +14,7 @@ export const htmlLineBreakMarkedExtension: MarkedExtension = {
     }],
 };
 
-/**
- * Protect parsed breaks while retaining the existing preview inline formatter.
- * Marked identifies code, escapes and HTML attributes before break protection.
- */
+/** Protect parsed breaks while retaining the existing preview inline formatter. */
 export function protectInlineHtmlLineBreaks(text: string): {
     text: string;
     restores: { token: string; html: string }[];

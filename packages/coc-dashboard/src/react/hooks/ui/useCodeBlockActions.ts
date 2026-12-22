@@ -1,10 +1,8 @@
 /**
- * useCodeBlockActions — attaches click handlers for the code-block copy,
- * collapse/expand, collapsed-indicator and table-copy buttons that
- * `diff/markdown-renderer.ts` emits.
+ * useCodeBlockActions — attaches click handlers for the code-block copy, collapse/expand, collapsed-indicator and
+ * table-copy buttons that `diff/markdown-renderer.ts` emits.
  *
- * Delegates to the container ref so it works with dangerouslySetInnerHTML
- * content that has no React event bindings.
+ * Delegates to the container ref so it works with dangerouslySetInnerHTML content that has no React event bindings.
  */
 
 import { useEffect } from 'react';

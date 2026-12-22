@@ -1,18 +1,7 @@
 /**
- * ScopeSlideSwitcher — single sliding segmented control owning scope identity in
- * the remote-first desktop header:
- * `[💼 My Work] [🏠 My Life] │ [pin] [pin] │ [● workspace ⧉N ▾]`.
- * An absolutely-positioned "thumb" slides under the active segment (measured via
- * refs + ResizeObserver; the pin set and the workspace chip are variable-width).
- * The workspace segment embeds `WorkspaceIdentityChip`, whose chevron/popover
- * still switches remote groups without leaving the workspace scope. Rendered by
- * `TopBar` behind `features.scopeSwitcher`; the scope-bound content clusters
- * (WI/PR tabs, clone tabs, virtual sub-tabs + actions) stay in their headers, to
- * the right.
- *
- * The pin segments between the virtual scopes and the chip are user-ordered, persisted
- * globally (`usePinnedScopes`), and toggled from the picker rows in
- * `WorkspaceIdentityChip`.
+ * ScopeSlideSwitcher — single sliding segmented control owning scope identity in the remote-first desktop header:
+ * `[💼 My Work] [🏠 My Life] │ [pin] [pin] │ [● workspace ⧉N ▾]`. The workspace segment embeds
+ * `WorkspaceIdentityChip`, whose chevron/popover still switches remote groups without leaving the workspace scope.
  */
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../contexts/AppContext';
@@ -45,11 +34,9 @@ export interface ScopeSlideSwitcherProps {
 /**
  * Segment identity for the ref map and the thumb.
  *
- * This started as the closed union `'work' | 'workspace'`, which N
- * user-defined pins cannot fit: a pin's key is only known at runtime. It is now
- * an open string, with pins keyed by their serialized `PinnedScopeRef` (already
- * unique and stable across reorders), and the accent lookup split off into
- * `ScopeAccent` below so it stays a closed set.
+ * This started as the closed union `'work' | 'workspace'`, which N user-defined pins cannot fit: a pin's key is only
+ * known at runtime. It is now an open string, with pins keyed by their serialized `PinnedScopeRef` (already unique
+ * and stable across reorders), and the accent lookup split off into `ScopeAccent` below so it stays a closed set.
  */
 type ScopeKey = string;
 type FixedScopeKey = 'work' | 'workspace';
@@ -85,17 +72,16 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
     const { pins, move: movePin, toggle: togglePin } = usePinnedScopes();
     const toast = useContext(ToastContext);
 
-    // Pop-out a scope into its own locked full-app window (AC-01). Repos, pins and
-    // the virtual scopes route through the identical path — no special-casing (AC-04).
+    // Pop-out a scope into its own locked full-app window. Repos, pins and the virtual scopes route through the
+    // identical path — no special-casing.
     const popOut = useCallback((workspaceId: string) => {
         openScopePopOut({ workspaceId, addToast: toast?.addToast });
     }, [toast]);
 
-    // Lightweight right-click menu. Pins additionally hang their reorder actions
-    // here (`pin` + the two direction flags): keeping `‹`/`›` as always-rendered
-    // hover controls reserved ~40px of invisible width on every pin, and both were
-    // permanently dead with a single pin. The pin fields stay optional so the
-    // virtual and workspace segments can keep calling `openScopeMenu` unchanged.
+    // Lightweight right-click menu. Pins additionally hang their reorder actions here (`pin` + the two direction
+    // flags): keeping `‹`/`›` as always-rendered hover controls reserved ~40px of invisible width on every pin, and
+    // both were permanently dead with a single pin. The pin fields stay optional so the virtual and workspace
+    // segments can keep calling `openScopeMenu` unchanged.
     type ScopeMenuState = {
         workspaceId: string;
         label: string;
@@ -161,9 +147,8 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
         const remote = ((remoteGroupWorkspaces ?? []) as { id?: unknown }[]).filter(ws => isRepoGroupWorkspaceId(String(ws?.id ?? '')));
         return remote.length > 0 ? [...local, ...remote] : local;
     }, [state.workspaces, remoteGroupWorkspaces]);
-    // Stale pins (repo removed, group deleted, server offline) drop out of the
-    // rendered set only — the stored list is never rewritten, so they come back
-    // when their target does.
+    // Stale pins (repo removed, group deleted, server offline) drop out of the rendered set only — the stored list is
+    // never rewritten, so they come back when their target does.
     const pinSegments = useMemo(
         () => resolvePinnedScopes(pins, {
             groups,
@@ -176,14 +161,12 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
         [pins, groups, groupWorkspaces, cloneStatus, unseenCounts, badgePartial, state.lastCloneByRemote],
     );
 
-    // A repo group is a virtual scope without its own segment: unless pinned it
-    // takes the workspace segment over, which shows the group's identity and
-    // reads as selected.
+    // A repo group is a virtual scope without its own segment: unless pinned it takes the workspace segment over,
+    // which shows the group's identity and reads as selected.
     const groupScopeActive = isOnReposTab && isRepoGroupWorkspaceId(state.selectedRepoId);
 
-    // The git-remote cluster the chip's repo belongs to — the key a `repo:` pin
-    // is matched against to decide whether the pin, not the chip, is the active
-    // segment.
+    // The git-remote cluster the chip's repo belongs to — the key a `repo:` pin is matched against to decide whether
+    // the pin, not the chip, is the active segment.
     const chipGroupKey = useMemo(() => {
         if (!repo) return null;
         const cloneId = getRepoSelectionId(repo);
@@ -194,10 +177,8 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
     const virtualScopeActive =
         myWorkEnabled && isOnReposTab && state.selectedRepoId === MY_WORK_WORKSPACE_ID;
 
-    // Care-point: a pinned scope that is currently selected must own the thumb,
-    // otherwise the workspace segment would light up for a scope it is not
-    // showing. A `group:` pin matches the selected virtual workspace id; a
-    // `repo:` pin matches the cluster the selected repo lives in.
+    // Care-point: a pinned scope that is currently selected must own the thumb, otherwise the workspace segment would
+    // light up for a scope it is not showing.
     const activePin = useMemo<ResolvedPinnedScope | null>(() => {
         if (!isOnReposTab || virtualScopeActive) return null;
         for (const pin of pinSegments) {
@@ -220,11 +201,9 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
         ? (activePin.ref.kind === 'group' ? 'group' : 'workspace')
         : (groupScopeActive ? 'group' : fixedScope);
 
-    // Care-point: once a repo group has its own pinned segment, the chip must
-    // stop claiming that identity or the group name renders twice in one bar.
-    // The pin wins (it is the segment the user asked for), and the chip falls
-    // back to the remembered repo in the inactive/switch-back state it already
-    // uses under My Work / My Life.
+    // Care-point: once a repo group has its own pinned segment, the chip must stop claiming that identity or the
+    // group name renders twice in one bar. The pin wins (it is the segment the user asked for), and the chip falls
+    // back to the remembered repo in the inactive/switch-back state it already uses under My Work / My Life.
     const groupIdentity = useMemo(() => {
         if (!groupScopeActive || activePin) return undefined;
         const id = state.selectedRepoId!;
@@ -232,13 +211,10 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
             unread: unseenCounts[id] ?? 0, partial: badgePartial?.[id] };
     }, [groupScopeActive, activePin, state.selectedRepoId, state.workspaces, remoteGroupWorkspaces, unseenCounts, badgePartial]);
 
-    // Whenever some *other* segment owns the active scope — a pinned repo, a
-    // pinned group, My Work or My Life — the chip must stop echoing a repo
-    // identity, or the bar reads two names for one scope. It collapses to the
-    // bare chevron picker trigger; the segment that is actually active carries
-    // the identity. The chip keeps its full identity only when the workspace
-    // segment itself is active: a plain workspace, or an unpinned repo group
-    // (which the segment borrows, showing 🗂️ + group name).
+    // Whenever some *other* segment owns the active scope — a pinned repo, a pinned group, My Work or My Life — the
+    // chip must stop echoing a repo identity, or the bar reads two names for one scope. The chip keeps its full
+    // identity only when the workspace segment itself is active: a plain workspace, or an unpinned repo group (which
+    // the segment borrows, showing 🗂️ + group name).
     const identitySuppressed = !workspaceSegmentActive;
 
     // Pop-out / right-click follow whatever identity the segment is showing, so a
@@ -260,13 +236,11 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
         setThumb({ left: el.offsetLeft, width: el.offsetWidth });
     }, [activeScope]);
 
-    // Re-measure on scope change / segment set change, and on any size change of
-    // the container or a segment (the workspace chip's width follows the remote
-    // name and popover state). `pinSignature` is in the dependency list because
-    // adding, removing OR reordering a pin shifts every segment to its right
-    // without changing any segment's own size — a ResizeObserver alone would
-    // never fire for a reorder. jsdom has neither ResizeObserver nor layout, so
-    // tests assert data-scope/aria-selected instead of thumb pixels.
+    // Re-measure on scope change / segment set change, and on any size change of the container or a segment (the
+    // workspace chip's width follows the remote name and popover state). `pinSignature` is in the dependency list
+    // because adding, removing OR reordering a pin shifts every segment to its right without changing any segment's
+    // own size — a ResizeObserver alone would never fire for a reorder. jsdom has neither ResizeObserver nor layout,
+    // so tests assert data-scope/aria-selected instead of thumb pixels.
     const pinSignature = pinSegments.map(p => p.id).join('|');
     useLayoutEffect(() => {
         measure();
@@ -469,10 +443,9 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
                     >
                         🪟 Open in new window
                     </button>
-                    {/* Reorder lives here rather than on the segment so an idle
-                        pin collapses to dot + label + badge. A direction that is
-                        unavailable (first / last pin) is omitted, not disabled —
-                        with a single pin the menu is just the pop-out entry. */}
+                    {/* Reorder lives here rather than on the segment so an idle pin collapses to dot + label + badge.
+                        A direction that is unavailable (first / last pin) is omitted, not disabled — with a single pin
+                        the menu is just the pop-out entry. */}
                     {menu.pin && (menu.canMoveLeft || menu.canMoveRight) && (
                         <div aria-hidden className="my-1 h-px bg-[#e0e0e0] dark:bg-[#3c3c3c]" />
                     )}
@@ -506,10 +479,8 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
                             › Move right
                         </button>
                     )}
-                    {/* Last, behind its own separator: unpin used to be an `✕` on
-                        the pill itself, which crowded a segment that already
-                        carries a dot, a label and an unseen badge. Plain styling
-                        and no confirm — re-pinning from the picker is one click. */}
+                    {/* Last, behind its own separator: unpin used to be an `✕` on the pill itself, which crowded a
+                        segment that already carries a dot, a label and an unseen badge. */}
                     {menu.pin && (
                         <>
                             <div aria-hidden className="my-1 h-px bg-[#e0e0e0] dark:bg-[#3c3c3c]" />

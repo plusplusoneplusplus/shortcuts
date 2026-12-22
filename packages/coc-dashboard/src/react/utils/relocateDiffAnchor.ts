@@ -1,15 +1,9 @@
 /**
- * relocateDiffAnchor — pure utility for re-matching a comment anchor
- * against a new DiffLine[] after the underlying diff changes.
+ * relocateDiffAnchor — pure utility for re-matching a comment anchor against a new DiffLine[] after the underlying
+ * diff changes.
  *
- * Three strategies are tried in order:
- *   1. Exact hash match (textHash)
- *   2. Substring match (selectedText)
- *   3. Context match (contextBefore on previous line AND contextAfter on next line)
- *
- * Returns the new 0-based line index, or null when no strategy succeeds
- * (meaning the comment should be marked orphaned).
- * Returns the existing diffLineStart unchanged when the comment has no anchor.
+ * Returns the new 0-based line index, or null when no strategy succeeds (meaning the comment should be marked
+ * orphaned).
  */
 
 import type { DiffLine } from '../features/git/diff/UnifiedDiffViewer';

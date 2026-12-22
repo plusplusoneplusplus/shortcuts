@@ -21,11 +21,7 @@ export interface ContentSearchModes {
     regex: boolean;
 }
 
-/**
- * How the result set is laid out — VS Code's "View as List" / "View as Tree"
- * toolbar toggle. `list` is a flat sequence of file groups; `tree` nests those
- * groups under their directories.
- */
+/** How the result set is laid out — VS Code's "View as List" / "View as Tree" toolbar toggle. */
 export type ContentSearchResultView = 'list' | 'tree';
 
 /** Default result layout: the flat, VS Code-default list. */
@@ -49,30 +45,23 @@ export const DEFAULT_CONTENT_SEARCH_MODES: ContentSearchModes = {
 export type ContentSearchStatus = 'idle' | 'loading' | 'success' | 'empty' | 'error';
 
 /**
- * An invalid regex, and an invalid include/exclude glob, are both the caller's
- * own mistake: the route answers 400 and the engine's own parse message, which
- * belongs inline against the input that caused it. Anything else is a generic,
- * retryable request failure.
+ * An invalid regex, and an invalid include/exclude glob, are both the caller's own mistake: the route answers 400 and
+ * the engine's own parse message, which belongs inline against the input that caused it.
  */
 export type ContentSearchErrorKind = 'regex' | 'glob' | 'request';
 
 /**
  * The Search view's file filters — the `…` section under the query box.
  *
- * `include` / `exclude` are held verbatim as the user typed them (a
- * comma-separated glob list) rather than pre-split, so a half-typed glob round
- * trips through persistence unchanged. `parseGlobList` turns either into the
- * array the request wants.
+ * `include` / `exclude` are held verbatim as the user typed them (a comma-separated glob list) rather than pre-split,
+ * so a half-typed glob round trips through persistence unchanged.
  */
 export interface ContentSearchFilters {
     /** Comma-separated whitelist globs. Empty searches every file. */
     include: string;
     /** Comma-separated globs whose matches are skipped. */
     exclude: string;
-    /**
-     * VS Code's "Use Exclude Settings and Ignore Files" gear, on by default.
-     * Off sends `showIgnored: true`, so `.gitignore`d files are searched too.
-     */
+    /** VS Code's "Use Exclude Settings and Ignore Files" gear, on by default. */
     useIgnoreFiles: boolean;
 }
 
@@ -84,9 +73,8 @@ export const DEFAULT_CONTENT_SEARCH_FILTERS: ContentSearchFilters = {
 };
 
 /**
- * Split a comma-separated glob list into the array the search request takes.
- * Returns undefined for an empty list so the field is omitted entirely — the
- * route treats an empty array and an absent parameter the same, but omitting it
+ * Split a comma-separated glob list into the array the search request takes. Returns undefined for an empty list so
+ * the field is omitted entirely — the route treats an empty array and an absent parameter the same, but omitting it
  * keeps the query string clean.
  */
 export function parseGlobList(value: string): string[] | undefined {
@@ -105,13 +93,10 @@ export function contentSearchFiltersActive(filters: ContentSearchFilters): boole
 }
 
 /**
- * The Search view's replace row (§2.2) — the text that will be written over
- * each match, plus its one toggle.
+ * The Search view's replace row (§2.2) — the text that will be written over each match, plus its one toggle.
  *
- * Deliberately *not* folded into `ContentSearchModes`: the modes object is a
- * dependency of the panel's request effect, so a preserve-case toggle living
- * there would re-issue the search. Replace state changes nothing about what was
- * searched.
+ * Deliberately *not* folded into `ContentSearchModes`: the modes object is a dependency of the panel's request
+ * effect, so a preserve-case toggle living there would re-issue the search.
  */
 export interface ContentSearchReplaceState {
     /** Replacement text. `$1`-style backreferences expand only in regex mode. */

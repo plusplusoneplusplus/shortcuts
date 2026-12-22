@@ -1,7 +1,4 @@
-/**
- * useMermaid — lazy-loads mermaid.js from CDN and renders diagrams.
- * Ported from task-mermaid.ts for React usage.
- */
+/** useMermaid — lazy-loads mermaid.js from CDN and renders diagrams. */
 
 import { useEffect, useRef } from 'react';
 import { escapeHtmlText as escapeHtmlForMermaid } from '@plusplusoneplusplus/tiptap-kit/html';

@@ -23,7 +23,6 @@ import { AppProvider, useApp } from '../../../src/react/contexts/AppContext';
 import { QueueProvider, useQueue } from '../../../src/react/contexts/QueueContext';
 import { ToastProvider } from '../../../src/react/contexts/ToastContext';
 import { NotificationProvider } from '../../../src/react/contexts/NotificationContext';
-import { TaskProvider } from '../../../src/react/contexts/TaskContext';
 import { STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE, STOPPED_CHAT_STRICT_RESUME_FAILED_REASON } from '@plusplusoneplusplus/coc-shared/coc';
 
 import { attachSelectionToChat, hasActiveChatAttachSubscriber, resetActiveChatAttach } from '../../../src/react/features/chat/activeChatAttach';
@@ -427,11 +426,9 @@ function Wrap({ children }: { children: ReactNode }) {
         <AppProvider>
             <QueueProvider>
                 <NotificationProvider>
-                    <TaskProvider>
-                        <ToastProvider value={{ addToast: vi.fn(), removeToast: vi.fn(), toasts: [] }}>
-                            {children}
-                        </ToastProvider>
-                    </TaskProvider>
+                    <ToastProvider value={{ addToast: vi.fn(), removeToast: vi.fn(), toasts: [] }}>
+                        {children}
+                    </ToastProvider>
                 </NotificationProvider>
             </QueueProvider>
         </AppProvider>

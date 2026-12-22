@@ -1,18 +1,15 @@
 /**
- * useServerSelection — the "Server" dropdown state shared by the add-repository
- * dialogs (`AddRepoDialog`, `AddFolderDialog`).
+ * useServerSelection — the "Server" dropdown state shared by the add-repository dialogs (`AddRepoDialog`,
+ * `AddFolderDialog`).
  *
- * A dialog can target the dashboard's own registry ("Local") or any ONLINE
- * remote CoC server. The option list is the same one repo groups use
- * (`listRepoGroupServerOptions`) so there is a single source of truth for what
- * "a server you can add repos to" means; a failing `/api/servers` degrades to
- * Local-only rather than blocking the dialog.
+ * A dialog can target the dashboard's own registry ("Local") or any ONLINE remote CoC server. The option list is the
+ * same one repo groups use (`listRepoGroupServerOptions`) so there is a single source of truth for what "a server you
+ * can add repos to" means; a failing `/api/servers` degrades to Local-only rather than blocking the dialog.
  *
- * The selected option's `baseUrl` is the routing key: `undefined` for Local
- * (page origin), the remote's `effectiveUrl` otherwise. It is passed straight
- * to `browseWorkspaceFolders` / `discoverWorkspaces` / `registerWorkspace`, so
- * browsing, scanning, and registering all happen on the selected box's own
- * filesystem and registry.
+ * The selected option's `baseUrl` is the routing key: `undefined` for Local (page origin), the remote's
+ * `effectiveUrl` otherwise. It is passed straight to `browseWorkspaceFolders` / `discoverWorkspaces` /
+ * `registerWorkspace`, so browsing, scanning, and registering all happen on the selected box's own filesystem and
+ * registry.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -37,12 +34,11 @@ export interface ServerSelection {
 }
 
 /**
- * @param open           dialog visibility — the list is refetched per open so a
- *                       server that went offline meanwhile is not offered.
- * @param preferredServerId  server to pre-select (e.g. the remote the picker was
- *                       opened from); falsy means Local.
- * @param preferredBaseUrl   that server's base URL, used until the fetched list
- *                       arrives and if the server is missing from it.
+ * @param open dialog visibility — the list is refetched per open so a server that went offline meanwhile is not
+ *   offered.
+ * @param preferredServerId server to pre-select (e.g. the remote the picker was opened from); falsy means Local.
+ * @param preferredBaseUrl that server's base URL, used until the fetched list arrives and if the server is missing
+ *   from it.
  */
 export function useServerSelection(
     open: boolean,
@@ -68,9 +64,8 @@ export function useServerSelection(
         setServerId(preferredServerId || LOCAL_REPO_GROUP_SERVER_ID);
     }, [open, preferredServerId]);
 
-    // The preferred server may be missing from the fetched list (still loading,
-    // or it went offline). Offer it anyway rather than silently falling back to
-    // Local, which would register the repo on the wrong box.
+    // The preferred server may be missing from the fetched list (still loading, or it went offline). Offer it anyway
+    // rather than silently falling back to Local, which would register the repo on the wrong box.
     const choices = useMemo<RepoGroupServerOption[]>(() => {
         if (!preferredServerId || preferredServerId === LOCAL_REPO_GROUP_SERVER_ID) return servers;
         if (servers.some(s => s.id === preferredServerId)) return servers;
@@ -91,10 +86,7 @@ export function useServerSelection(
     };
 }
 
-/**
- * Name the server in a failure message when it is a remote one, so a remote
- * failure is never read as a local one. Local messages stay verbatim.
- */
+/** Name the server in a failure message when it is a remote one, so a remote failure is never read as a local one. */
 export function describeServerFailure(message: string, server: RepoGroupServerOption): string {
     return server.baseUrl ? `${message} on ${server.label}` : message;
 }

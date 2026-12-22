@@ -1,22 +1,18 @@
 /**
- * SourceCanvasTreeBody — read-only expandable file-tree body for the docked
- * source canvas. Renders a `SourceCanvasTreeState` (from `useSourceCanvasTree`):
- *  - `loading`  → spinner;
- *  - `error`    → "Couldn't load <path>" with the failure reason;
- *  - `success`  → the root folder's children as an expandable tree, an explicit
- *    empty state when there are none, and a small truncated indicator when the
- *    root listing was capped.
+ * SourceCanvasTreeBody — read-only expandable file-tree body for the docked source canvas. Renders a
+ * `SourceCanvasTreeState` (from `useSourceCanvasTree`):
+ *  - `loading` → spinner;
+ *  - `error` → "Couldn't load <path>" with the failure reason;
+ *  - `success` → the root folder's children as an expandable tree, an explicit empty state when there are none, and a
+ *    small truncated indicator when the root listing was capped.
  *
- * Folders expand/collapse in place (chevron → `tree.toggle`, lazily fetching
- * children), showing a per-folder spinner while loading and an inline message on
- * a per-folder failure. Files stay click-to-open: clicking a file calls
- * `onNavigate` with a `kind: 'code'` ref carrying the tree's workspace id, so it
- * opens in the existing read-only viewer resolved through the same workspace.
+ * Folders expand/collapse in place (chevron → `tree.toggle`, lazily fetching children), showing a per-folder spinner
+ * while loading and an inline message on a per-folder failure. Files stay click-to-open: clicking a file calls
+ * `onNavigate` with a `kind: 'code'` ref carrying the tree's workspace id, so it opens in the existing read-only
+ * viewer resolved through the same workspace.
  *
- * The root-level states reuse the flat listing's `data-testid`s
- * (`source-canvas-dir-loading` / `-error` / `-empty` / `-listing` / `-truncated`)
- * so surrounding host tests keep working; individual rows use
- * `source-canvas-tree-node`.
+ * The root-level states reuse the flat listing's `data-testid`s (`source-canvas-dir-loading` / `-error` / `-empty` /
+ * `-listing` / `-truncated`) so surrounding host tests keep working; individual rows use `source-canvas-tree-node`.
  */
 import { Spinner } from '../../../ui/Spinner';
 import { cn } from '../../../ui/cn';

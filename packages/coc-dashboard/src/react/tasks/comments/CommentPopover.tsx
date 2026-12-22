@@ -109,7 +109,6 @@ export function CommentPopover({
                 )}
             </div>
 
-            {/* Selected text blockquote */}
             {comment.selectedText && (
                 <blockquote className="border-l-2 border-[#5b4bdb] dark:border-[#8577f5] pl-2 text-[11px] text-[#848484] italic line-clamp-2">
                     {comment.selectedText.length > 200
@@ -140,7 +139,6 @@ export function CommentPopover({
                 </div>
             )}
 
-            {/* AI response */}
             {(comment.aiResponse || (aiLoading && !comment.aiResponse)) && (
                 <div className="p-1.5 rounded bg-[#5b4bdb]/5 dark:bg-[#8577f5]/5 border-l-2 border-[#5b4bdb] dark:border-[#8577f5]" data-testid="popover-ai-response">
                     <div className="text-[10px] text-[#5b4bdb] dark:text-[#8577f5] font-medium mb-0.5">🤖 AI</div>
@@ -154,7 +152,6 @@ export function CommentPopover({
                 </div>
             )}
 
-            {/* AI error */}
             {aiError && (
                 <div
                     className="flex items-start gap-1.5 p-1.5 rounded bg-red-500/10 border border-red-500/20 text-[11px] text-red-600 dark:text-red-400"

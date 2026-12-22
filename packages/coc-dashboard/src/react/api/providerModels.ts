@@ -1,10 +1,8 @@
 /**
- * A provider's model catalog and model settings over ExtensionService
- * (EXTENSION_KIND_PROVIDER, ids `provider:<id>`).
+ * A provider's model catalog and model settings over ExtensionService (EXTENSION_KIND_PROVIDER, ids `provider:<id>`).
  *
- * Answers keep the shapes the dashboard cached from the old
- * `/api/agent-providers/:provider/models*` routes, so the hooks' session
- * cache and their model mapping stay as they were.
+ * Answers keep the shapes the dashboard cached from the old `/api/agent-providers/:provider/models*` routes, so the
+ * hooks' session cache and their model mapping stay as they were.
  */
 
 import { ConnectError } from '@connectrpc/connect';

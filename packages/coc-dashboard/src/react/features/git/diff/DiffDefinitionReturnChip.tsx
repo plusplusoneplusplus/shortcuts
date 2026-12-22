@@ -1,6 +1,6 @@
 /**
- * DiffDefinitionReturnChip — "← Back to <ref> · <file>" above an Explorer file
- * tab that a diff's go to definition opened. Renders nothing for other tabs.
+ * DiffDefinitionReturnChip — "← Back to <ref> · <file>" above an Explorer file tab that a diff's go to definition
+ * opened.
  */
 
 import { useEffect } from 'react';

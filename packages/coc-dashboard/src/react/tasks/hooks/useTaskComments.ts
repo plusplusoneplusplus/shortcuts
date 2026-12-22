@@ -16,9 +16,7 @@ import type {
 import { commentsApi } from '../../api/comments';
 import type { DocumentContext } from '../../utils/document-context';
 
-// ============================================================================
-// Request/Response Types
-// ============================================================================
+// ── Request/Response Types ──
 
 export interface CreateCommentRequest {
     filePath: string;
@@ -65,9 +63,7 @@ export interface SelectionCapture {
     selectedText: string;
 }
 
-// ============================================================================
-// Hook
-// ============================================================================
+// ── Hook ──
 
 export interface UseTaskCommentsReturn {
     comments: TaskComment[];

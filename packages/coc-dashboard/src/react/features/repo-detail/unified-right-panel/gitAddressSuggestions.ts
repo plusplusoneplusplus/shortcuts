@@ -1,19 +1,11 @@
 /**
- * gitAddressSuggestions — what the `coc://git` page's address box suggests and
- * how it names repo group members.
+ * gitAddressSuggestions — what the `coc://git` page's address box suggests and how it names repo group members.
  *
- * The address box of a Git page offers, as you type: the group's repositories
- * (by name), the current repository's Branch changes and Uncommitted changes,
- * and its loaded commits. A member is shown by its friendly name
- * (`coc://git/member/shortcuts/...`); a typed name resolves back to the
- * member's workspace id when exactly one healthy member has it, so tab state
- * and links keep the stable id form.
+ * A member is shown by its friendly name (`coc://git/member/shortcuts/...`); a typed name resolves back to the
+ * member's workspace id when exactly one healthy member has it, so tab state and links keep the stable id form.
  *
- * The suggestion data has two owners in unrelated subtrees: the panel knows the
- * group's members, while the commit list and branch range live in the
- * `RepoGitTab` that hosts the Git detail. That tab publishes its data here,
- * keyed by the git workspace id it shows, through a tiny cross-tree store (the
- * same pattern as `unifiedGitTabHost`).
+ * The suggestion data has two owners in unrelated subtrees: the panel knows the group's members, while the commit
+ * list and branch range live in the `RepoGitTab` that hosts the Git detail.
  */
 
 import { useSyncExternalStore } from 'react';
@@ -91,9 +83,8 @@ function memberName(member: Repo): string | undefined {
 }
 
 /**
- * The healthy member a typed `gitMemberId` names: an exact id, else the one
- * healthy member whose name matches case-insensitively. Undefined when nothing
- * or more than one member matches.
+ * The healthy member a typed `gitMemberId` names: an exact id, else the one healthy member whose name matches
+ * case-insensitively. Undefined when nothing or more than one member matches.
  */
 export function resolveGitMemberRef(ref: string, members: readonly Repo[] | undefined): string | undefined {
     if (!members) return undefined;
@@ -120,11 +111,7 @@ export function formatGitAddressForDisplay(address: GitAddress, members: readonl
     return formatCocAddress({ ...address, gitMemberId: gitMemberDisplayRef(address.gitMemberId, members) });
 }
 
-/**
- * Typed address text with a member name replaced by its workspace id, so the
- * page resolves the stable id form. Anything else (web URLs, other pages, an
- * id, an unknown name) passes through unchanged.
- */
+/** Typed address text with a member name replaced by its workspace id, so the page resolves the stable id form. */
 export function resolveGitAddressText(text: string, members: readonly Repo[] | undefined): string {
     if (!members || !isCocAddressText(text)) return text;
     const address = parseCocAddress(text);
@@ -152,13 +139,7 @@ function viewAddress(memberId: string | undefined, view: PersistedGitView, membe
     return formatGitAddressForDisplay({ kind: 'git', ...(memberId ? { gitMemberId: memberId } : {}), view }, members);
 }
 
-/**
- * The address box's rows for `query`: repositories, then the current repo's
- * views, then its commits; at most 8. An empty query lists everything. A query
- * that is a `coc://` address matches rows whose address starts with it; any
- * other query matches names, labels, subjects and hash prefixes,
- * case-insensitively, by every word.
- */
+/** The address box's rows for `query`: repositories, then the current repo's views, then its commits; at most 8. */
 export function gitAddressSuggestions(query: string, input: GitAddressSuggestionInput): AddressSuggestion[] {
     const { members, currentMemberId, data } = input;
     const rows: (AddressSuggestion & { search: string; hash?: string })[] = [];

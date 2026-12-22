@@ -1,12 +1,8 @@
 /**
- * Artifact cards: the artifacts a chat wrote, shown under the assistant turn
- * that wrote them and listed in the chat header's "Artifacts (N)" menu.
+ * Artifact cards: the artifacts a chat wrote, shown under the assistant turn that wrote them and listed in the chat
+ * header's "Artifacts (N)" menu.
  *
- * Opening one files an Artifact tab against this chat in the unified right
- * panel, the same tab an `artifact://` link or the inline embed opens. A thread
- * shown in a project's Threads panel opens it in that panel's viewer instead
- * (`ChatArtifactOpenerProvider`). With neither, the turn's card opens the
- * Artifacts page at the document.
+ * A thread shown in a project's Threads panel opens it in that panel's viewer instead (`ChatArtifactOpenerProvider`).
  */
 
 import { createContext, useCallback, useContext, useMemo } from 'react';
@@ -37,10 +33,7 @@ export function artifactKindLabel(kind: string): string {
 
 type OpenableArtifact = Pick<ChatArtifactRef, 'artifactId' | 'title'> & { kind?: string };
 
-/**
- * Opens an artifact stored in `workspaceId` in the viewer around a thread, and says whether it did.
- * It declines a workspace that is neither the thread's nor its project's.
- */
+/** Opens an artifact stored in `workspaceId` in the viewer around a thread, and says whether it did. */
 export type ChatArtifactOpener = (ref: OpenableArtifact, workspaceId: string) => boolean;
 
 const ChatArtifactOpenerContext = createContext<ChatArtifactOpener | null>(null);
@@ -114,9 +107,8 @@ function artifactOfHref(href: string, chatWorkspaceId: string): { workspaceId: s
 }
 
 /**
- * A click handler for a chat's turns that opens a link to one of its artifacts in the viewer.
- * The raw link is matched by workspace and artifact id, never by its host name. Modified clicks
- * and links to any other workspace keep their normal behavior.
+ * A click handler for a chat's turns that opens a link to one of its artifacts in the viewer. The raw link is matched
+ * by workspace and artifact id, never by its host name.
  */
 export function useChatArtifactLinkClick(workspaceId: string | undefined, chatId: string | undefined): (event: MouseEvent) => void {
     const viewer = useChatArtifactViewer(workspaceId, chatId);

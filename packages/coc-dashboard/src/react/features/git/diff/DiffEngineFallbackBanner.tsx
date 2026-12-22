@@ -1,6 +1,4 @@
-/**
- * Banner above the classic viewer saying why the editor view is not shown.
- */
+/** Banner above the classic viewer saying why the editor view is not shown. */
 
 import {
     FALLBACK_REASON_MESSAGE,

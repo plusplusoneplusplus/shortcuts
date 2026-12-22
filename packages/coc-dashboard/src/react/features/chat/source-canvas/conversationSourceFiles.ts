@@ -1,10 +1,9 @@
 /**
  * Conversation-scoped source-code references for the source-canvas switcher.
  *
- * The collector renders assistant content through the same chat markdown pipeline
- * that creates clickable links, then reads the resulting link metadata. This
- * keeps candidate parsing aligned with the open-on-click path without recording
- * any event history or persistent state.
+ * The collector renders assistant content through the same chat markdown pipeline that creates clickable links, then
+ * reads the resulting link metadata. This keeps candidate parsing aligned with the open-on-click path without
+ * recording any event history or persistent state.
  */
 import { useMemo } from 'react';
 import { toForwardSlashes } from '@plusplusoneplusplus/coc-shared/path-utils';
@@ -99,12 +98,7 @@ function collectTurnFiles(turn: ClientConversationTurn, wsId: string): Conversat
     return candidates;
 }
 
-/**
- * Collect assistant code-link candidates from one loaded conversation.
- *
- * Each later mention replaces an earlier reference for the same normalized
- * workspace/path, retaining its line range and placing it first in the result.
- */
+/** Collect assistant code-link candidates from one loaded conversation. */
 export function collectConversationSourceFiles(
     turns: ReadonlyArray<ClientConversationTurn>,
     wsId?: string,

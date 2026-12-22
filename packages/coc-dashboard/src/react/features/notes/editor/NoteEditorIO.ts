@@ -1,10 +1,4 @@
-/**
- * NoteEditorIO — notes-era compatibility alias for MarkdownDocumentIO.
- *
- * Decouples loading/saving markdown, uploading images, and resolving image
- * URLs from the notes-specific REST API. New markdown editor surfaces should
- * depend on the generic shared MarkdownDocumentIO contract directly.
- */
+/** NoteEditorIO — notes-era compatibility alias for MarkdownDocumentIO. */
 
 import { rawFilePath } from '@plusplusoneplusplus/coc-shared/coc';
 import { notesApi } from '../notesApi';
@@ -45,11 +39,8 @@ export const defaultNoteEditorIO: NoteEditorIO = {
 // ── HTML image-src rewriter ─────────────────────────────────────────────────
 
 /**
- * Rewrite relative `.attachments/…` image paths and absolute local file paths
- * inside HTML to backend-provided API URLs.
- *
- * Called after markdown→HTML conversion when loading content into the
- * rich-text editor.
+ * Rewrite relative `.attachments/…` image paths and absolute local file paths inside HTML to backend-provided API
+ * URLs.
  */
 export function rewriteHtmlImageSrc(html: string, io: NoteEditorIO, workspaceId: string, root?: string): string {
     if (!html) return html;

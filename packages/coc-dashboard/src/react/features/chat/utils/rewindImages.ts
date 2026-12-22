@@ -18,14 +18,11 @@ function estimateDataUrlBytes(dataUrl: string): number {
 }
 
 /**
- * Reconstruct composer attachments from the base64 image data URLs returned by
- * a rewind (`TurnRewindResponse.restored.images`).
+ * Reconstruct composer attachments from the base64 image data URLs returned by a rewind
+ * (`TurnRewindResponse.restored.images`).
  *
- * The rewind payload only carries the raw data URLs — the original file name
- * and size are not persisted on the turn — so we synthesize a file name and
- * derive the MIME type from the data-URL prefix. Non-string / non-data-URL
- * entries are skipped defensively. The result is suitable for
- * `useFileAttachments().restoreAttachments(...)`.
+ * The rewind payload only carries the raw data URLs — the original file name and size are not persisted on the turn —
+ * so we synthesize a file name and derive the MIME type from the data-URL prefix.
  */
 export function rewindImagesToAttachments(images: string[] | undefined): ChatAttachment[] {
     if (!images || images.length === 0) return [];

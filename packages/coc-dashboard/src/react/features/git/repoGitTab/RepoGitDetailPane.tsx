@@ -1,14 +1,4 @@
-/**
- * RepoGitDetailPane — the Git tab's right-hand detail surface.
- *
- * A pure switch over `RightPanelView`: commit detail, a commit's file diff, the
- * branch-range overview, a branch-range file diff, all working changes
- * (optionally on one file),
- * either all-comments view, a multi-commit summary, or the empty state.
- *
- * Commit review keeps one chat host across overview/file navigation. The same
- * subtree renders inline and portaled into the split-workspace detail region.
- */
+/** RepoGitDetailPane — the Git tab's right-hand detail surface. */
 
 import type { ReactNode } from 'react';
 import { CommitReviewChat } from '../commits/CommitReviewChat';
@@ -103,9 +93,8 @@ export function RepoGitDetailPane({
         />;
     }
 
-    // A restored branch view can outlive its branch range (the user has since
-    // switched to the default branch): say so instead of rendering a range
-    // that is not there.
+    // A restored branch view can outlive its branch range (the user has since switched to the default branch): say so
+    // instead of rendering a range that is not there.
     if ((view?.type === 'branch-range' || view?.type === 'branch-range-comments' || view?.type === 'branch-file') && !branchRangeData) {
         return (
             <div className="flex-1 flex items-center justify-center text-sm text-[#848484]" data-testid="git-detail-no-branch-range">

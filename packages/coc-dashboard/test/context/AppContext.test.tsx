@@ -50,7 +50,6 @@ function makeState(overrides: Partial<AppContextState> = {}): AppContextState {
         repoTabState: {},
         repoRouteState: {},
         notePathState: {},
-        repoSubTabNavState: {},
         settingsSection: 'info',
         hasSeenWelcome: false,
         onboardingProgress: { hasRunWorkflow: false, hasUsedChat: false },

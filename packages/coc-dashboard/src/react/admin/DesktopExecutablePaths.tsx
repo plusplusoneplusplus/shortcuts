@@ -1,13 +1,10 @@
 /**
- * Admin → Server: installation-wide executable search paths of the CoC
- * desktop app.
+ * Admin → Server: installation-wide executable search paths of the CoC desktop app.
  *
- * A Finder/Dock-launched desktop app inherits a short PATH, so the local server
- * it starts cannot find tools such as Homebrew's `gh`. These folders are added
- * after the inherited PATH of that server and every process it runs. They are
- * saved by the desktop main process (never on a server or per workspace) and
- * apply the next time the app starts its own server. Attached external servers
- * and remote servers keep their own environment.
+ * A Finder/Dock-launched desktop app inherits a short PATH, so the local server it starts cannot find tools such as
+ * Homebrew's `gh`. These folders are added after the inherited PATH of that server and every process it runs. They
+ * are saved by the desktop main process (never on a server or per workspace) and apply the next time the app starts
+ * its own server.
  */
 import { useEffect, useRef, useState } from 'react';
 import { SettingsCard } from './SettingsCard';

@@ -1,16 +1,14 @@
 /**
- * whisperReviewModel — adapts a chat's captured file changes to the shared
- * review navigator (`ReviewFiles`) and the Monaco diff viewer.
+ * whisperReviewModel — adapts a chat's captured file changes to the shared review navigator (`ReviewFiles`) and the
+ * Monaco diff viewer.
  *
- * The changes come from replayed tool calls (`useWhisperDiffState`), not from
- * Git, so each file carries exactly what the agent's calls recorded:
+ * The changes come from replayed tool calls (`useWhisperDiffState`), not from Git, so each file carries exactly what
+ * the agent's calls recorded:
  *
- *  - `whole` — the change is one complete new file (a single all-added hunk of
- *    a new-file diff), so both sides are known in full: an empty original and
- *    the created text.
- *  - `patch` — the calls carried only the edited snippets. Its Monaco sides
- *    (`buildSnippetSides`) hold just those snippets, one block per captured
- *    hunk, and are never expanded into made-up full files.
+ *  - `whole` — the change is one complete new file (a single all-added hunk of a new-file diff), so both sides are
+ *    known in full: an empty original and the created text.
+ *  - `patch` — the calls carried only the edited snippets. Its Monaco sides (`buildSnippetSides`) hold just those
+ *    snippets, one block per captured hunk, and are never expanded into made-up full files.
  *  - `deleted` / `unavailable` — no diff body was captured.
  */
 import type { ReviewFile } from '../../git/diff/ReviewFiles';
@@ -53,12 +51,7 @@ function hash32(input: string): string {
     return h.toString(36);
 }
 
-/**
- * The created text when `diff` is one complete new file, else null. A new-file
- * diff with a single hunk whose every body line is an addition holds the whole
- * file; anything else (edits, several operations, no-newline markers) is a
- * partial patch.
- */
+/** The created text when `diff` is one complete new file, else null. */
 export function wholeNewFileText(diff: string): string | null {
     const lines = diff.split('\n');
     const start = lines.findIndex(line => line.startsWith('@@'));
@@ -76,14 +69,12 @@ const ANCHOR_RE = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
 /**
  * The captured snippets as an original and a modified text for Monaco.
  *
- * Each block — a replayed operation, split again at every `@@` anchor the
- * agent wrote — starts with one row on both sides: the anchor itself, or
- * `SNIPPET_GAP` when the position is unknown. Blocks never merge, so disjoint
- * hunks stay apart and Monaco aligns on those shared rows.
+ * Each block — a replayed operation, split again at every `@@` anchor the agent wrote — starts with one row on both
+ * sides: the anchor itself, or `SNIPPET_GAP` when the position is unknown. Blocks never merge, so disjoint hunks stay
+ * apart and Monaco aligns on those shared rows.
  *
- * Line labels are the file's line numbers only where a captured
- * `@@ -a,b +c,d @@` anchor gives them; synthesized headers (edits, creates,
- * unanchored patch bodies) and the separator rows get blank labels.
+ * Line labels are the file's line numbers only where a captured `@@ -a,b +c,d @@` anchor gives them; synthesized
+ * headers (edits, creates, unanchored patch bodies) and the separator rows get blank labels.
  */
 export function buildSnippetSides(hunks: readonly WhisperFileHunk[]): WhisperSnippetSides {
     const original: string[] = [];

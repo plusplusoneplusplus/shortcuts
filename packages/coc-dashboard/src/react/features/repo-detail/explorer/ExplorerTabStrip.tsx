@@ -1,21 +1,16 @@
 /**
- * ExplorerTabStrip — the VS Code-style tab strip above the Explorer's editor
- * area.
+ * ExplorerTabStrip — the VS Code-style tab strip above the Explorer's editor area.
  *
- * Purely presentational: it renders the tab session that `useExplorerTabs`
- * owns and reports what the user did. It holds exactly one piece of local
- * state, the open context menu, because that is a property of this widget
- * rather than of the persisted session.
+ * Purely presentational: it renders the tab session that `useExplorerTabs` owns and reports what the user did. It
+ * holds exactly one piece of local state, the open context menu, because that is a property of this widget rather
+ * than of the persisted session.
  *
  * Two things it does own that are easy to miss:
- *  - **Reveal on activate.** The strip scrolls horizontally when there are more
- *    tabs than fit, so activating a tab that is off-screen (via Ctrl+Tab, or a
- *    file opened from the tree) has to scroll it back into view.
- *  - **State without color.** Every state a tab can be in is carried by a glyph
- *    or by type as well as by color — italic for preview, a dot for dirty, a
- *    warning sign for a failed load, an underline plus `aria-selected` for the
- *    active tab — so the strip stays readable to anyone who cannot separate the
- *    accents.
+ *  - **Reveal on activate.** The strip scrolls horizontally when there are more tabs than fit, so activating a tab
+ *    that is off-screen (via Ctrl+Tab, or a file opened from the tree) has to scroll it back into view.
+ *  - **State without color.** Every state a tab can be in is carried by a glyph or by type as well as by color —
+ *    italic for preview, a dot for dirty, a warning sign for a failed load, an underline plus `aria-selected` for the
+ *    active tab — so the strip stays readable to anyone who cannot separate the accents.
  */
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
@@ -256,11 +251,8 @@ export function ExplorerTabStrip({
                                 {isLoading ? ' (loading)' : ''}
                                 {hasError ? ' (failed to load)' : ''}
                             </span>
-                            {/*
-                              * The dirty dot sits where the close button goes and swaps with it on
-                              * hover or keyboard focus, so a dirty tab never loses its close
-                              * affordance and the strip never jumps width.
-                              */}
+                            {/* The dirty dot sits where the close button goes and swaps with it on hover or keyboard
+                                focus, so a dirty tab never loses its close affordance and the strip never jumps width. */}
                             {isDirty && (
                                 <span
                                     aria-hidden="true"

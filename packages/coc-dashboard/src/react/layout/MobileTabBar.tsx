@@ -1,6 +1,6 @@
 /**
  * MobileTabBar — replaces the horizontal top tab strip on mobile.
- * Renders in normal document flow (not fixed) with pinned tabs (Plans, Activity, Git)
+ * Renders in normal document flow (not fixed) with pinned tabs
  * + a "···" More button. Tapping More opens a BottomSheet listing the remaining tabs.
  */
 
@@ -11,7 +11,7 @@ import { cn } from '../ui';
 import type { RepoSubTab } from '../types/dashboard';
 
 const DEFAULT_PINNED: RepoSubTab[] = ['chats', 'schedules'];
-const CLASSIC_PINNED: RepoSubTab[] = ['activity', 'tasks', 'git'];
+const CLASSIC_PINNED: RepoSubTab[] = ['activity', 'git'];
 
 export interface MobileTabBarAction {
     label: string;
@@ -24,7 +24,6 @@ export interface MobileTabBarProps {
     onTabChange: (tab: RepoSubTab) => void;
     tabs: { key: RepoSubTab; label: string }[];
     pinnedTabs?: RepoSubTab[];
-    taskCount?: number;
     activityCount?: number;
     gitPendingCount?: number;
     actions?: MobileTabBarAction[];
@@ -37,7 +36,6 @@ export function MobileTabBar({
     onTabChange,
     tabs,
     pinnedTabs = DEFAULT_PINNED,
-    taskCount = 0,
     activityCount = 0,
     gitPendingCount = 0,
     actions = [],
@@ -50,7 +48,6 @@ export function MobileTabBar({
     const isMoreActive = moreTabItems.some(t => t.key === activeTab);
 
     const getBadgeCount = (key: RepoSubTab): number => {
-        if (key === 'tasks') return taskCount;
         if (key === 'chats' || key === 'activity') return activityCount;
         if (key === 'git') return gitPendingCount;
         return 0;

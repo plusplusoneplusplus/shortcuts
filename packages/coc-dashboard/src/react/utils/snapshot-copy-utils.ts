@@ -1,7 +1,6 @@
 /**
- * DOM Snapshot Copy — clones the rendered conversation DOM, strips interactive
- * elements, inlines computed styles, and produces a self-contained HTML string
- * suitable for pasting into Teams, Outlook, or other rich-text contexts.
+ * DOM Snapshot Copy — clones the rendered conversation DOM, strips interactive elements, inlines computed styles, and
+ * produces a self-contained HTML string suitable for pasting into Teams, Outlook, or other rich-text contexts.
  */
 
 import { getExportKatexCss } from '../../shared/math/katexCssExtract';
@@ -81,10 +80,9 @@ export function snapshotConversation(
     try {
         const clone = sourceContainer.cloneNode(true) as HTMLElement;
 
-        // Inline computed styles BEFORE any DOM mutations.
-        // inlineComputedStyles walks source and clone in lockstep; removing nodes
-        // from the clone first causes the walkers to fall out of sync, resulting in
-        // button styles (e.g. opacity:0) being applied to the wrong elements.
+        // Inline computed styles BEFORE any DOM mutations. inlineComputedStyles walks source and clone in lockstep;
+        // removing nodes from the clone first causes the walkers to fall out of sync, resulting in button styles
+        // (e.g. opacity:0) being applied to the wrong elements.
         inlineComputedStyles(clone, sourceContainer);
 
         if (selectedIndices) {
@@ -131,9 +129,8 @@ export function stripInteractiveElements(clone: HTMLElement): void {
 
 /** Expand collapsed tool call groups so their content is visible. */
 export function expandCollapsedGroups(clone: HTMLElement): void {
-    // Remove 'collapsed' and 'hidden' classes from tool call bodies.
-    // Also clear any inlined display:none that was baked in by inlineComputedStyles
-    // before this function is called.
+    // Remove 'collapsed' and 'hidden' classes from tool call bodies. Also clear any inlined display:none that was
+    // baked in by inlineComputedStyles before this function is called.
     clone.querySelectorAll('.tool-call-body.collapsed, .tool-call-body.hidden').forEach(el => {
         el.classList.remove('collapsed', 'hidden');
         (el as HTMLElement).style.display = '';
@@ -156,11 +153,10 @@ export function expandCollapsedGroups(clone: HTMLElement): void {
 }
 
 /**
- * Walk the source and clone trees in parallel, copying computed styles from
- * source elements onto the clone elements as inline `style` attributes.
+ * Walk the source and clone trees in parallel, copying computed styles from source elements onto the clone elements
+ * as inline `style` attributes.
  *
- * Skips elements that already have inline styles from highlight.js to avoid
- * double-inlining conflicts.
+ * Skips elements that already have inline styles from highlight.js to avoid double-inlining conflicts.
  */
 export function inlineComputedStyles(clone: HTMLElement, source: HTMLElement): void {
     const sourceWalker = source.ownerDocument.createTreeWalker(source, NodeFilter.SHOW_ELEMENT);
@@ -194,10 +190,7 @@ export function inlineComputedStyles(clone: HTMLElement, source: HTMLElement): v
     }
 }
 
-/**
- * Rewrite relative URLs (images, links) to absolute ones so they work when
- * pasted into external contexts.
- */
+/** Rewrite relative URLs (images, links) to absolute ones so they work when pasted into external contexts. */
 export function rewriteRelativeUrls(clone: HTMLElement, baseUrl: string): void {
     if (!baseUrl) return;
 
@@ -228,10 +221,9 @@ function filterToSelectedTurns(clone: HTMLElement, indices: Set<number>): void {
 }
 
 /**
- * Strip inlined absolute pixel `width` and `max-width` values that would
- * overflow a print page. Called as a safety net when `forPrint` is true —
- * the CSS `!important` rules in `buildPrintDocument` are the primary fix,
- * but stripping inline values ensures no edge cases leak through.
+ * Strip inlined absolute pixel `width` and `max-width` values that would overflow a print page. Called as a safety
+ * net when `forPrint` is true — the CSS `!important` rules in `buildPrintDocument` are the primary fix, but stripping
+ * inline values ensures no edge cases leak through.
  */
 export function stripAbsoluteWidths(root: HTMLElement): void {
     const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
@@ -261,41 +253,34 @@ function wrapInContainer(innerHtml: string): string {
 }
 
 /**
- * Print-scoped layout override for embedded KaTeX math. The extracted KaTeX
- * stylesheet handles glyphs and positioning; this only forces long display
- * equations to scroll horizontally instead of overflowing a narrow printed
+ * Print-scoped layout override for embedded KaTeX math. The extracted KaTeX stylesheet handles glyphs and
+ * positioning; this only forces long display equations to scroll horizontally instead of overflowing a narrow printed
  * page, so the PDF stays contained. Emitted only when math CSS is present.
  */
 const KATEX_PRINT_OVERRIDES_CSS = `.katex-display { overflow-x: auto; overflow-y: hidden; max-width: 100%; }
 .katex { max-width: 100%; }`;
 
 /**
- * Build a full standalone HTML document from snapshot HTML, optimized for
- * printing / "Save as PDF". Removes max-height constraints so scrollable
- * containers expand to show their full content.
+ * Build a full standalone HTML document from snapshot HTML, optimized for printing / "Save as PDF".
  *
- * Note: `overflow` is intentionally NOT overridden globally because it breaks
- * flex layouts (text renders one-char-per-line). Since `overflow` is not in
- * the snapshot STYLE_ALLOWLIST, it naturally defaults to `visible` in the
- * print document — no override needed.
+ * Note: `overflow` is intentionally NOT overridden globally because it breaks flex layouts (text renders
+ * one-char-per-line). Since `overflow` is not in the snapshot STYLE_ALLOWLIST, it naturally defaults to `visible` in
+ * the print document — no override needed.
  *
- * `mathCss` (from `getExportKatexCss()`) is the self-contained KaTeX stylesheet
- * — its `KaTeX_*` fonts are already inlined as `data:` URIs, so the printed math
- * needs no network. It is only embedded when the conversation actually contains
- * rendered math; the default (math-free) document is byte-for-byte unchanged.
+ * `mathCss` (from `getExportKatexCss()`) is the self-contained KaTeX stylesheet — its `KaTeX_*` fonts are already
+ * inlined as `data:` URIs, so the printed math needs no network. It is only embedded when the conversation actually
+ * contains rendered math; the default (math-free) document is byte-for-byte unchanged.
  */
 export function buildPrintDocument(snapshotHtml: string, title?: string, mathCss?: string): string {
     const safeTitle = escapeHtmlText(title || 'Chat Conversation');
     const trimmedMath = (mathCss || '').trim();
     const hasMath = trimmedMath.length > 0;
 
-    // Height/size reset. The default is a single universal rule. When the
-    // conversation carries rendered KaTeX, exclude the math subtrees from the
-    // height reset only — KaTeX relies on exact inline strut/vlist heights, and a
-    // blanket `height:auto` collapses fractions, scripts, and delimiters. The
-    // `:not()` variant is emitted ONLY in the math path so the default document
-    // is unchanged (and any older engine that drops the complex `:not()` still
-    // has no math to protect in that path).
+    // Height/size reset. The default is a single universal rule. When the conversation carries rendered KaTeX,
+    // exclude the math subtrees from the height reset only — KaTeX relies on exact inline strut/vlist heights, and a
+    // blanket `height:auto` collapses fractions, scripts, and delimiters. The `:not()` variant is emitted ONLY in the
+    // math path so the default document is unchanged (and any older engine that drops the complex `:not()` still has
+    // no math to protect in that path).
     const sizeReset = hasMath
         ? `*:not(.katex):not(.katex *) {
     max-height: none !important;
@@ -388,10 +373,8 @@ function escapeHtmlText(s: string): string {
 }
 
 /**
- * Extract the self-contained KaTeX stylesheet for a derived output (print doc
- * or rich-HTML clipboard flavor). Never throws (a missing document or
- * cross-origin sheet degrades to unstyled math markup rather than failing the
- * export).
+ * Extract the self-contained KaTeX stylesheet for a derived output (print doc or rich-HTML clipboard flavor). Never
+ * throws (a missing document or cross-origin sheet degrades to unstyled math markup rather than failing the export).
  */
 function safeGetExportKatexCss(): string {
     try {
@@ -402,24 +385,20 @@ function safeGetExportKatexCss(): string {
 }
 
 /**
- * Copy-scoped layout override for embedded KaTeX math. Mirrors the print/export
- * overrides: long display equations scroll horizontally instead of overflowing
- * the paste target. Emitted only alongside real math CSS.
+ * Copy-scoped layout override for embedded KaTeX math. Mirrors the print/export overrides: long display equations
+ * scroll horizontally instead of overflowing the paste target. Emitted only alongside real math CSS.
  */
 const KATEX_COPY_OVERRIDES_CSS = `.katex-display { overflow-x: auto; overflow-y: hidden; max-width: 100%; }
 .katex { max-width: 100%; }`;
 
 /**
- * Prepend a self-contained KaTeX `<style>` block to snapshot HTML for the
- * rich-HTML clipboard flavor, so pasted equations keep their glyph positioning
- * and fonts in rich-text targets that honor an embedded `<style>`. The KaTeX
- * `@font-face` fonts are already inlined as `data:` URIs (no network, no CDN).
+ * Prepend a self-contained KaTeX `<style>` block to snapshot HTML for the rich-HTML clipboard flavor, so pasted
+ * equations keep their glyph positioning and fonts in rich-text targets that honor an embedded `<style>`.
  *
- * Returns the HTML unchanged when it carries no rendered math or when no math
- * CSS is available, so the math-free copy stays byte-for-byte identical.
+ * Returns the HTML unchanged when it carries no rendered math or when no math CSS is available, so the math-free copy
+ * stays byte-for-byte identical.
  *
- * `mathCss` defaults to the live app's extracted KaTeX stylesheet; callers (and
- * tests) may pass it explicitly.
+ * `mathCss` defaults to the live app's extracted KaTeX stylesheet; callers (and tests) may pass it explicitly.
  */
 export function embedMathCssForCopy(snapshotHtml: string, mathCss?: string): string {
     if (!snapshotHtml.includes('katex')) return snapshotHtml;
@@ -429,13 +408,10 @@ export function embedMathCssForCopy(snapshotHtml: string, mathCss?: string): str
 }
 
 /**
- * Open a print-preview window with the full conversation snapshot and trigger
- * the browser's Print dialog (which offers "Save as PDF").
+ * Open a print-preview window with the full conversation snapshot and trigger the browser's Print dialog (which
+ * offers "Save as PDF").
  *
- * `mathCss` defaults to the live app's extracted KaTeX stylesheet; callers
- * (and tests) may pass it explicitly.
- *
- * Returns `true` on success, or throws with a user-facing message on failure.
+ * `mathCss` defaults to the live app's extracted KaTeX stylesheet; callers (and tests) may pass it explicitly.
  */
 export function openPrintPreview(snapshotHtml: string, title?: string, mathCss?: string): boolean {
     const css = mathCss ?? safeGetExportKatexCss();

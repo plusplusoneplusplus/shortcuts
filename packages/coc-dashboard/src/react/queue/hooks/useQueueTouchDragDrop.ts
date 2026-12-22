@@ -1,9 +1,8 @@
 /**
  * useQueueTouchDragDrop — touch-based drag-and-drop for reordering queued tasks on mobile.
  *
- * Uses a long-press gesture to initiate drag, then tracks the finger position
- * via document.elementFromPoint to determine drop target. Prevents scrolling
- * only once drag is active (via a non-passive touchmove listener).
+ * Uses a long-press gesture to initiate drag, then tracks the finger position via document.elementFromPoint to
+ * determine drop target. Prevents scrolling only once drag is active (via a non-passive touchmove listener).
  *
  * Drop target elements must carry a `data-queue-index` attribute.
  */

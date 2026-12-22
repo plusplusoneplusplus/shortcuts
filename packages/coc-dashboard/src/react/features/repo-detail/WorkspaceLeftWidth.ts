@@ -19,8 +19,7 @@ const liveWidths = new Map<string, number>();
 const listeners = new Map<string, Set<() => void>>();
 
 function readPersistedWidth(workspaceId: string): number | undefined {
-    // Stored by useResizablePanel as a fraction of the window width (legacy px
-    // values are still honoured).
+    // Stored by useResizablePanel as a fraction of the window width (legacy px values are still honoured).
     const viewport = typeof window !== 'undefined' ? window.innerWidth : 0;
     const px = readPersistedPanelSize(splitWorkspaceWidthStorageKey(workspaceId), viewport);
     return px === undefined

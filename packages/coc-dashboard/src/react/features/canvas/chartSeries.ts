@@ -1,10 +1,7 @@
 /**
  * Pure data helpers behind the Kusto chart surface.
  *
- * These are deliberately library-independent: they turn Kusto columns+rows plus
- * a chart config into labelled series, and answer "is this column numeric?" for
- * the Y-column picker. `KustoChart.tsx` re-exports every name here, so callers
- * (and tests) can keep importing from either module.
+ * `KustoChart.tsx` re-exports every name here, so callers (and tests) can keep importing from either module.
  */
 
 import type { KustoCellValue, KustoChartConfig, KustoColumn } from '@plusplusoneplusplus/coc-shared/coc';
@@ -25,9 +22,8 @@ export function cellToNumber(value: KustoCellValue): number | null {
 }
 
 /**
- * Whether a column holds numeric data. Trusts the Kusto column `type` first,
- * then falls back to sampling up to 20 non-null cells (so string-typed columns
- * that actually carry numbers still qualify, and text columns are rejected).
+ * Whether a column holds numeric data. Trusts the Kusto column `type` first, then falls back to sampling up to 20
+ * non-null cells (so string-typed columns that actually carry numbers still qualify, and text columns are rejected).
  */
 export function isNumericColumn(
     column: KustoColumn,
@@ -73,10 +69,8 @@ function cellLabel(value: KustoCellValue): string {
 
 /**
  * Reduce columns+rows into labelled series per the chart config. Two modes:
- *  - `series` column set → one series per distinct series value, valued by the
- *    first y column.
- *  - otherwise → one series per selected y column.
- * Labels come from the x column (or the row index when x is unset).
+ *  - `series` column set → one series per distinct series value, valued by the first y column.
+ *  - otherwise → one series per selected y column. Labels come from the x column (or the row index when x is unset).
  */
 export function buildChartSeries(
     columns: KustoColumn[],

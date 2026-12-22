@@ -7,9 +7,8 @@ export interface FileBlob {
     encoding: 'utf-8' | 'base64';
     mimeType: string;
     /**
-     * Optional language hint from the transport, when it reports one. Purely
-     * additive — hosts whose transport says nothing about language leave it
-     * unset and derive the language from the file name instead.
+     * Optional language hint from the transport, when it reports one. Purely additive — hosts whose transport says
+     * nothing about language leave it unset and derive the language from the file name instead.
      */
     language?: string;
 }
