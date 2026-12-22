@@ -1,5 +1,5 @@
 import { loadNativeGit, type NativeGitPatchStore, type NativeGitRemotePatchSource } from '@plusplusoneplusplus/coc-native';
-import { loadSuppliedPatch, openRemotePatchStore } from '@plusplusoneplusplus/forge';
+import { loadSuppliedPatch, openRemotePatchStore } from '@plusplusoneplusplus/coc-native';
 import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
 import { ProviderFactory } from '@plusplusoneplusplus/coc-native';
 import type { ProvidersFileConfig } from '../providers/providers-config';
