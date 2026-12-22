@@ -447,6 +447,36 @@ describe('ScheduleForm — edit mode', () => {
         expect(mockSchedulesClient.create).not.toHaveBeenCalled();
     });
 
+    it('keeps unsaved edits and reports an error when the server rejects an update', async () => {
+        const user = userEvent.setup();
+        const { onCreated } = await renderPromptForm({
+            mode: 'edit',
+            scheduleId: 'sched-offline',
+            baseUrl: 'https://remote.test',
+            initialValues: {
+                name: 'Existing',
+                target: 'Original prompt',
+                cron: '0 9 * * *',
+            },
+        });
+        const instructions = screen.getByTestId('prompt-instructions-input');
+        await user.clear(instructions);
+        await user.type(instructions, 'Keep this unsaved prompt');
+        mockRemoteSchedulesClient.update.mockRejectedValueOnce(new Error('Server offline'));
+
+        await user.click(screen.getByRole('button', { name: /save/i }));
+
+        await waitFor(() => expect(mockRemoteSchedulesClient.update).toHaveBeenCalledWith(
+            'ws-test',
+            'sched-offline',
+            expect.objectContaining({ target: 'Keep this unsaved prompt' }),
+        ));
+        await waitFor(() => expect(screen.getByTestId('prompt-form-error').textContent).toBe('Server offline'));
+        expect(instructions).toHaveProperty('value', 'Keep this unsaved prompt');
+        expect(onCreated).not.toHaveBeenCalled();
+        expect(mockSchedulesClient.update).not.toHaveBeenCalled();
+    });
+
     it('saves an edit through the schedule owner server', async () => {
         const user = userEvent.setup();
         const { onCreated } = await renderPromptForm({

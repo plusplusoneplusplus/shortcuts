@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Schedule, ScheduleRunRecord } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ArtifactSource } from '../../../../src/react/features/projects-shell/ArtifactsView';
 import { parseShellRoute, scheduleHash } from '../../../../src/react/features/projects-shell/projectsModel';
@@ -7,16 +7,20 @@ import { parseShellRoute, scheduleHash } from '../../../../src/react/features/pr
 interface DetailMockProps {
     schedule: Schedule;
     history: ScheduleRunRecord[];
+    editingId: string | null;
+    onEdit: (scheduleId: string) => void;
+    onRunNow: (scheduleId: string) => void;
     onDelete: (scheduleId: string) => void;
 }
 
-const { localClient, remoteClients } = vi.hoisted(() => ({
+const { localClient, remoteClients, liveReads } = vi.hoisted(() => ({
     localClient: {
         schedules: { list: vi.fn(), history: vi.fn(), delete: vi.fn(), run: vi.fn(), disable: vi.fn(), enable: vi.fn() },
         wakeups: { list: vi.fn() },
         crons: { list: vi.fn() },
     },
     remoteClients: new Map<string, unknown>(),
+    liveReads: [] as Array<() => Promise<unknown>>,
 }));
 
 vi.mock('../../../../src/react/api/cocClient', () => ({
@@ -29,12 +33,24 @@ vi.mock('../../../../src/react/api/automations', () => ({
     schedulesApi: (client: { schedules: unknown }) => client.schedules,
 }));
 
+vi.mock('../../../../src/react/api/liveRead', () => ({
+    startLiveRead: ({ read, readNow }: { read: () => Promise<unknown>; readNow?: boolean }) => {
+        liveReads.push(read);
+        if (readNow !== false) void read();
+        return { stop: () => undefined };
+    },
+}));
+
 vi.mock('../../../../src/react/features/schedules/ScheduleDetail', () => ({
-    ScheduleDetail: ({ schedule, history, onDelete }: DetailMockProps) => (
+    ScheduleDetail: ({ schedule, history, editingId, onEdit, onRunNow, onDelete }: DetailMockProps) => (
         <div data-testid="mock-schedule-detail">
             <h2>{schedule.name}</h2>
             <p>{schedule.target}</p>
             {history.map(run => <span key={run.id} data-testid={`detail-run-${run.id}`}>{run.status}</span>)}
+            {editingId === schedule.id
+                ? <input aria-label="Schedule prompt draft" defaultValue={schedule.target} />
+                : <button type="button" onClick={() => onEdit(schedule.id)}>Edit</button>}
+            <button type="button" onClick={() => onRunNow(schedule.id)}>Run now</button>
             <button type="button" onClick={() => onDelete(schedule.id)}>Delete</button>
         </div>
     ),
@@ -82,6 +98,7 @@ describe('ScheduledView schedule details', () => {
         location.hash = '';
         for (const operation of Object.values(localClient.schedules)) operation.mockReset();
         remoteClients.clear();
+        liveReads.length = 0;
         localClient.schedules.list.mockResolvedValue([localSchedule]);
         localClient.schedules.history.mockResolvedValue([]);
         localClient.schedules.delete.mockResolvedValue({ deleted: true });
@@ -128,6 +145,52 @@ describe('ScheduledView schedule details', () => {
         expect(confirm).toHaveBeenCalledWith('Delete this schedule?');
         expect(localClient.schedules.delete).not.toHaveBeenCalled();
         confirm.mockRestore();
+    });
+
+    it('keeps existing run history until the refreshed answer arrives', async () => {
+        const remote = remoteClients.get(remoteSource.baseUrl!) as ReturnType<typeof remoteClient>;
+        const firstSchedule = { ...remoteSchedule, lastRun: remoteRun };
+        const nextRun = { ...remoteRun, id: 'run-4', startedAt: '2026-12-22T02:00:00.000Z' };
+        const refreshedSchedule = { ...remoteSchedule, lastRun: nextRun };
+        const oldRuns = [
+            remoteRun,
+            { ...remoteRun, id: 'run-2' },
+            { ...remoteRun, id: 'run-3' },
+        ];
+        let resolveHistory!: (runs: ScheduleRunRecord[]) => void;
+        const nextHistory = new Promise<ScheduleRunRecord[]>(resolve => { resolveHistory = resolve; });
+        remote.schedules.list.mockResolvedValueOnce([firstSchedule]).mockResolvedValue([refreshedSchedule]);
+        remote.schedules.history.mockResolvedValueOnce(oldRuns).mockReturnValueOnce(nextHistory);
+        const route = parseShellRoute(scheduleHash(remoteSource.selectionId, remoteSchedule.id));
+        if (route.kind !== 'scheduled') throw new Error('Expected scheduled route');
+        render(<ScheduledView sources={[remoteSource]} open={route.open} />);
+
+        await screen.findByTestId('detail-run-run-3');
+        fireEvent.click(screen.getByRole('button', { name: 'Run now' }));
+        await waitFor(() => expect(remote.schedules.history).toHaveBeenCalledTimes(2));
+        expect(screen.getByTestId('detail-run-run-1')).toBeTruthy();
+        expect(screen.getByTestId('detail-run-run-2')).toBeTruthy();
+        expect(screen.getByTestId('detail-run-run-3')).toBeTruthy();
+        expect(screen.queryByTestId('detail-run-run-4')).toBeNull();
+
+        resolveHistory([...oldRuns, nextRun]);
+        await screen.findByTestId('detail-run-run-4');
+    });
+
+    it('keeps an edited schedule mounted when its remote list read fails', async () => {
+        const remote = remoteClients.get(remoteSource.baseUrl!) as ReturnType<typeof remoteClient>;
+        const route = parseShellRoute(scheduleHash(remoteSource.selectionId, remoteSchedule.id));
+        if (route.kind !== 'scheduled') throw new Error('Expected scheduled route');
+        render(<ScheduledView sources={[remoteSource]} open={route.open} />);
+        await screen.findByTestId('mock-schedule-detail');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+        fireEvent.change(screen.getByRole('textbox', { name: 'Schedule prompt draft' }), { target: { value: 'Keep this unsaved prompt' } });
+        remote.schedules.list.mockRejectedValue(new Error('offline'));
+        await act(async () => { await liveReads[0](); });
+
+        expect(screen.getByTestId('projects-unreadable-servers').textContent).toBe('Could not read ubuntu-arm. Showing the rest.');
+        expect(screen.getByRole('textbox', { name: 'Schedule prompt draft' })).toHaveProperty('value', 'Keep this unsaved prompt');
     });
 
     it('keeps an unavailable remote address useful when its server cannot be read', async () => {

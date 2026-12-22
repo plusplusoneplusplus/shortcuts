@@ -194,6 +194,7 @@ describe('ScheduledView', () => {
     it('runs, pauses and resumes from a row, and reloads', async () => {
         list.mockImplementation(async (ws: string) => ws === 'ws-a' ? [schedule('s1', {
             name: 'Nightly',
+            nextRun: new Date(Date.now() + 22 * 60 * 60_000).toISOString(),
             lastRun: { id: 'run-1', scheduleId: 's1', startedAt: new Date(Date.now() - 2 * 60 * 60_000).toISOString(), status: 'failed', trigger: 'cron' },
         })] : []);
         run.mockResolvedValue({});
@@ -202,7 +203,7 @@ describe('ScheduledView', () => {
         await waitFor(() => expect(screen.getAllByTestId('projects-scheduled-row')).toHaveLength(1));
         expect(screen.getByText('Every day at 9:00 AM · web-app')).toBeTruthy();
         expect(screen.getByTestId('projects-scheduled-open-detail').getAttribute('href')).toBe('#scheduled/ws-a/s1');
-        expect(screen.getByTestId('projects-scheduled-row').textContent).toContain('failed');
+        expect(screen.getByTestId('projects-scheduled-run-summary').textContent).toMatch(/^in 22h · failed 2h ago$/);
         fireEvent.click(screen.getByTestId('projects-scheduled-run'));
         await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Started "Nightly".'));
         expect(run).toHaveBeenCalledWith('ws-a', 's1');
