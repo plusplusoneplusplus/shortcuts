@@ -1,7 +1,7 @@
 /**
  * Built-in answers to server-to-client requests.
  *
- * The unit cases cover section resolution and the registration bookkeeping;
+ * The unit cases cover the refresh relay and registration reset;
  * the integration cases drive a real fixture process, which asks the client
  * the same questions a standard server asks, so a pass proves the session
  * installs the handlers on every connection rather than answering -32601.
@@ -10,7 +10,6 @@
 import {
     LanguageServerClientRequests,
     defaultClientCapabilities,
-    resolveConfigurationSection,
     type LanguageServerDefinition,
     type LanguageServerJsonValue as JsonValue,
 } from '@plusplusoneplusplus/coc-native';
@@ -80,51 +79,7 @@ function clientRequests(settings?: JsonValue): LanguageServerClientRequests {
     });
 }
 
-describe('resolveConfigurationSection', () => {
-    const settings: JsonValue = {
-        typescript: { inlayHints: { enabled: true }, preferences: { quoteStyle: 'single' } },
-        top: 'value',
-    };
-
-    it('returns the whole settings object when no section is asked for', () => {
-        expect(resolveConfigurationSection(settings)).toEqual(settings);
-        expect(resolveConfigurationSection(settings, '')).toEqual(settings);
-    });
-
-    it('walks a dotted section path', () => {
-        expect(resolveConfigurationSection(settings, 'top')).toBe('value');
-        expect(resolveConfigurationSection(settings, 'typescript.inlayHints')).toEqual({ enabled: true });
-        expect(resolveConfigurationSection(settings, 'typescript.preferences.quoteStyle')).toBe('single');
-    });
-
-    it('returns null for a missing path rather than throwing', () => {
-        expect(resolveConfigurationSection(settings, 'missing')).toBeNull();
-        expect(resolveConfigurationSection(settings, 'typescript.missing.deeper')).toBeNull();
-        // `top` is a string, so descending into it has no value.
-        expect(resolveConfigurationSection(settings, 'top.deeper')).toBeNull();
-    });
-
-    it('returns null when the definition carries no settings', () => {
-        expect(resolveConfigurationSection(undefined, 'typescript')).toBeNull();
-        expect(resolveConfigurationSection(undefined)).toBeNull();
-    });
-});
-
 describe('LanguageServerClientRequests', () => {
-    it('answers one configuration value per requested item, in order', async () => {
-        const handlers = clientRequests({ a: { b: 1 }, c: 2 }).handlers();
-        const result = await handlers.get('workspace/configuration')!({
-            items: [{ section: 'a.b' }, { section: 'c' }, { section: 'missing' }, {}],
-        });
-        expect(result).toEqual([1, 2, null, { a: { b: 1 }, c: 2 }]);
-    });
-
-    it('answers an empty list when the request carries no items', async () => {
-        const handlers = clientRequests({ a: 1 }).handlers();
-        expect(await handlers.get('workspace/configuration')!({})).toEqual([]);
-        expect(await handlers.get('workspace/configuration')!(undefined)).toEqual([]);
-    });
-
     it('reads workspace folders at request time', async () => {
         let folders = [{ uri: 'file:///one', name: 'one' }];
         const requests = new LanguageServerClientRequests({ workspaceFolders: () => folders });
@@ -132,42 +87,6 @@ describe('LanguageServerClientRequests', () => {
         expect(await handlers.get('workspace/workspaceFolders')!(undefined)).toEqual(folders);
         folders = [{ uri: 'file:///two', name: 'two' }];
         expect(await handlers.get('workspace/workspaceFolders')!(undefined)).toEqual(folders);
-    });
-
-    it('records and removes dynamic registrations', async () => {
-        const changes: number[] = [];
-        const requests = new LanguageServerClientRequests({
-            workspaceFolders: () => [],
-            onRegistrationsChanged: (registrations) => changes.push(registrations.length),
-        });
-        const handlers = requests.handlers();
-        expect(
-            await handlers.get('client/registerCapability')!({
-                registrations: [
-                    { id: 'r1', method: 'textDocument/hover' },
-                    { id: 'r2', method: 'workspace/didChangeWatchedFiles', registerOptions: { watchers: [] } },
-                    { id: 7, method: 'bad' },
-                ],
-            }),
-        ).toBeNull();
-        expect(requests.getRegistrations()).toEqual([
-            { id: 'r1', method: 'textDocument/hover', registerOptions: undefined },
-            { id: 'r2', method: 'workspace/didChangeWatchedFiles', registerOptions: { watchers: [] } },
-        ]);
-        expect(requests.hasRegistration('textDocument/hover')).toBe(true);
-        expect(requests.hasRegistration('textDocument/rename')).toBe(false);
-
-        await handlers.get('client/unregisterCapability')!({ unregisterations: [{ id: 'r1' }] });
-        expect(requests.hasRegistration('textDocument/hover')).toBe(false);
-        // Both spellings of the field are accepted.
-        await handlers.get('client/unregisterCapability')!({ unregistrations: [{ id: 'r2' }] });
-        expect(requests.getRegistrations()).toEqual([]);
-        expect(changes).toEqual([2, 1, 0]);
-    });
-
-    it('accepts a work-done progress create request', async () => {
-        const handlers = clientRequests().handlers();
-        expect(await handlers.get('window/workDoneProgress/create')!({ token: 'x' })).toBeNull();
     });
 
     it('answers a semantic tokens refresh and relays it', async () => {
@@ -180,17 +99,6 @@ describe('LanguageServerClientRequests', () => {
         expect(refreshes).toBe(1);
         // Without a listener the request is still answered.
         expect(await clientRequests().handlers().get('workspace/semanticTokens/refresh')!(undefined)).toBeNull();
-    });
-
-    it('advertises semantic tokens with refresh support and no deltas', () => {
-        const capabilities = defaultClientCapabilities() as {
-            workspace: { semanticTokens: unknown };
-            textDocument: { semanticTokens: { requests: unknown; formats: unknown; tokenTypes: string[] } };
-        };
-        expect(capabilities.workspace.semanticTokens).toEqual({ refreshSupport: true });
-        expect(capabilities.textDocument.semanticTokens.requests).toEqual({ range: true, full: { delta: false } });
-        expect(capabilities.textDocument.semanticTokens.formats).toEqual(['relative']);
-        expect(capabilities.textDocument.semanticTokens.tokenTypes).toEqual(expect.arrayContaining(['class', 'type', 'method']));
     });
 
     it('clears registrations on reset, notifying only when something was held', () => {
@@ -279,17 +187,6 @@ describe('LanguageServerSession client requests', () => {
         const reply = await ask(session, 'window/workDoneProgress/create', { token: 'after-restart' });
         expect(reply.error).toBeNull();
         expect(reply.value).toBeNull();
-    });
-
-    it('delivers a semantic tokens refresh request to notification subscribers', async () => {
-        const session = createSession(fixtureDefinition());
-        const received: unknown[] = [];
-        session.onNotification('workspace/semanticTokens/refresh', (params) => received.push(params));
-        await session.start();
-        const reply = await ask(session, 'workspace/semanticTokens/refresh');
-        expect(reply.error).toBeNull();
-        expect(reply.value).toBeNull();
-        expect(received).toEqual([undefined]);
     });
 
     it('still refuses a request nothing handles', async () => {

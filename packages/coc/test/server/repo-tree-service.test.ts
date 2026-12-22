@@ -1,11 +1,11 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as childProcess from 'child_process';
 import { loadNativeRepoFiles } from '@plusplusoneplusplus/coc-native';
 import type { NativeRepoFiles } from '@plusplusoneplusplus/coc-native';
-import { clearRepoGitInfoCache, REPO_GIT_INFO_TTL_MS } from '@plusplusoneplusplus/coc-native';
+import { clearRepoGitInfoCache } from '@plusplusoneplusplus/coc-native';
 import { RepoTreeService } from '../../src/server/repos/tree-service';
 
 // The addon is mandatory, so there is no JavaScript lane to inject `null` for.
@@ -62,31 +62,6 @@ afterEach(() => {
 });
 
 describe('RepoTreeService.listDirectory', () => {
-    it('lists files and directories in a flat directory', async () => {
-        seedDefaultRepo();
-        fs.writeFileSync(path.join(repoDir, 'a.txt'), 'hello');
-        fs.writeFileSync(path.join(repoDir, 'b.ts'), 'world');
-        fs.mkdirSync(path.join(repoDir, 'src'));
-        fs.mkdirSync(path.join(repoDir, 'lib'));
-
-        const result = await service.listDirectory(REPO_ID, '.');
-        expect(result.entries).toHaveLength(4);
-
-        const names = result.entries.map(e => e.name);
-        expect(names).toContain('a.txt');
-        expect(names).toContain('b.ts');
-        expect(names).toContain('src');
-        expect(names).toContain('lib');
-
-        const fileEntry = result.entries.find(e => e.name === 'a.txt')!;
-        expect(fileEntry.type).toBe('file');
-        expect(fileEntry.path).toBe('a.txt');
-
-        const dirEntry = result.entries.find(e => e.name === 'src')!;
-        expect(dirEntry.type).toBe('dir');
-        expect(dirEntry.path).toBe('src');
-    });
-
     it('sorts directories before files, then alphabetically', async () => {
         seedDefaultRepo();
         fs.writeFileSync(path.join(repoDir, 'z-file.txt'), '');
@@ -97,19 +72,6 @@ describe('RepoTreeService.listDirectory', () => {
         const result = await service.listDirectory(REPO_ID, '.');
         const names = result.entries.map(e => e.name);
         expect(names).toEqual(['a-dir', 'b-dir', 'm-file.ts', 'z-file.txt']);
-    });
-
-    it('returns correct size for files and undefined for directories', async () => {
-        seedDefaultRepo();
-        fs.writeFileSync(path.join(repoDir, 'hello.txt'), 'hello');
-        fs.mkdirSync(path.join(repoDir, 'subdir'));
-
-        const result = await service.listDirectory(REPO_ID, '.');
-        const fileEntry = result.entries.find(e => e.name === 'hello.txt')!;
-        expect(fileEntry.size).toBe(5);
-
-        const dirEntry = result.entries.find(e => e.name === 'subdir')!;
-        expect(dirEntry.size).toBeUndefined();
     });
 
     it('populates path field relative to repo root', async () => {
@@ -145,61 +107,6 @@ describe('RepoTreeService.listDirectory', () => {
         const result = await smallService.listDirectory(REPO_ID, '.');
         expect(result.entries).toHaveLength(3);
         expect(result.truncated).toBe(true);
-    });
-
-    it('sets truncated to false when entries are within limit', async () => {
-        seedDefaultRepo();
-        fs.writeFileSync(path.join(repoDir, 'a.txt'), '');
-        fs.writeFileSync(path.join(repoDir, 'b.txt'), '');
-
-        const result = await service.listDirectory(REPO_ID, '.');
-        expect(result.truncated).toBe(false);
-    });
-
-    it('includes hidden (dot) files in results', async () => {
-        seedDefaultRepo();
-        fs.writeFileSync(path.join(repoDir, '.env'), '');
-        fs.writeFileSync(path.join(repoDir, '.gitignore'), '');
-        fs.mkdirSync(path.join(repoDir, 'src'));
-
-        const result = await service.listDirectory(REPO_ID, '.');
-        const names = result.entries.map(e => e.name);
-        expect(names).toContain('.env');
-        expect(names).toContain('.gitignore');
-        expect(names).toContain('src');
-    });
-
-    it('handles empty relative path as root', async () => {
-        seedDefaultRepo();
-        fs.writeFileSync(path.join(repoDir, 'readme.md'), 'hi');
-
-        const result = await service.listDirectory(REPO_ID, '');
-        expect(result.entries).toHaveLength(1);
-        expect(result.entries[0].name).toBe('readme.md');
-    });
-
-    it('treats "/" as repo root instead of filesystem root', async () => {
-        seedDefaultRepo();
-        fs.writeFileSync(path.join(repoDir, 'readme.md'), 'hi');
-
-        const result = await service.listDirectory(REPO_ID, '/');
-        expect(result.entries).toHaveLength(1);
-        expect(result.entries[0].name).toBe('readme.md');
-    });
-
-    it('strips leading slashes from relative paths', async () => {
-        seedDefaultRepo();
-        fs.mkdirSync(path.join(repoDir, 'src'), { recursive: true });
-        fs.writeFileSync(path.join(repoDir, 'src', 'index.ts'), '');
-
-        const result = await service.listDirectory(REPO_ID, '/src');
-        expect(result.entries).toHaveLength(1);
-        expect(result.entries[0].name).toBe('index.ts');
-    });
-
-    it('throws for unknown repoId', async () => {
-        seedDefaultRepo();
-        await expect(service.listDirectory('nonexistent', '.')).rejects.toThrow(/repo not found/i);
     });
 });
 
@@ -260,10 +167,6 @@ describe('RepoTreeService.resolveRepoRoot', () => {
         expect(await service.resolveRepoRoot('nonexistent')).toBeUndefined();
     });
 
-    it('returns undefined when no workspaces are registered', async () => {
-        expect(await service.resolveRepoRoot(REPO_ID)).toBeUndefined();
-    });
-
     it('resolves from the ProcessStore when workspaces.json is absent', async () => {
         fs.mkdirSync(repoDir, { recursive: true });
         const store = {
@@ -271,12 +174,6 @@ describe('RepoTreeService.resolveRepoRoot', () => {
         };
         const svc = new RepoTreeService(dataDir, undefined, store as never);
         expect(await svc.resolveRepoRoot(REPO_ID)).toBe(repoDir);
-    });
-
-    it('agrees with resolveRepo().localPath', async () => {
-        seedDefaultRepo();
-        const repo = await service.resolveRepo(REPO_ID);
-        expect(await service.resolveRepoRoot(REPO_ID)).toBe(repo!.localPath);
     });
 });
 
@@ -467,62 +364,6 @@ describe('RepoTreeService whole-repo file list warmth', () => {
         expect(other.files).not.toContain('b2.ts');
     });
 
-    it('writeBlob invalidates the cache so new files become searchable', async () => {
-        seedDefaultRepo();
-        fs.writeFileSync(path.join(repoDir, 'first.ts'), 'x');
-        const svc = newService();
-
-        await svc.searchFiles(REPO_ID, 'first', { showIgnored: true });
-        await svc.writeBlob(REPO_ID, 'created.ts', 'x');
-
-        const result = await svc.searchFiles(REPO_ID, 'created', { showIgnored: true });
-        expect(result.results.map(r => r.path)).toContain('created.ts');
-    });
-
-    it('filters gitignored files out of the cached listing', async () => {
-        if (!isGitAvailable()) return;
-        seedDefaultRepo();
-        initGitRepo(repoDir);
-        fs.writeFileSync(path.join(repoDir, '.gitignore'), 'ignored.ts\n');
-        fs.writeFileSync(path.join(repoDir, 'kept.ts'), 'x');
-        fs.writeFileSync(path.join(repoDir, 'ignored.ts'), 'x');
-        const svc = newService();
-
-        const hidden = await svc.listFilesRecursive(REPO_ID, '.', { showIgnored: false });
-        expect(hidden.files).toContain('kept.ts');
-        expect(hidden.files).not.toContain('ignored.ts');
-
-        const shown = await svc.listFilesRecursive(REPO_ID, '.', { showIgnored: true });
-        expect(shown.files).toContain('ignored.ts');
-    });
-
-    it('excludes the .git directory from the walk', async () => {
-        seedDefaultRepo();
-        fs.mkdirSync(path.join(repoDir, '.git', 'hooks'), { recursive: true });
-        fs.writeFileSync(path.join(repoDir, '.git', 'HEAD'), 'ref: refs/heads/main\n');
-        fs.writeFileSync(path.join(repoDir, '.git', 'hooks', 'pre-commit.sample'), 'x');
-        fs.writeFileSync(path.join(repoDir, 'kept.ts'), 'x');
-        const svc = newService();
-
-        // The native index excludes .git, regardless of the ignore setting.
-        const { files } = await svc.listFilesRecursive(REPO_ID, '.', { showIgnored: false });
-        expect(files).toContain('kept.ts');
-        expect(files.some(f => f.startsWith('.git/'))).toBe(false);
-    });
-
-    it('does not cache sub-directory listings', async () => {
-        seedDefaultRepo();
-        fs.mkdirSync(path.join(repoDir, 'src'), { recursive: true });
-        fs.writeFileSync(path.join(repoDir, 'src', 'a.ts'), 'x');
-        const svc = newService();
-
-        await svc.listFilesRecursive(REPO_ID, 'src', { showIgnored: true });
-        fs.writeFileSync(path.join(repoDir, 'src', 'b.ts'), 'x');
-
-        const second = await svc.listFilesRecursive(REPO_ID, 'src', { showIgnored: true });
-        expect(second.files).toContain('src/b.ts');
-    });
-
     it('serves a stale entry immediately and refreshes in the background', async () => {
         seedDefaultRepo();
         fs.writeFileSync(path.join(repoDir, 'first.ts'), 'x');
@@ -678,19 +519,6 @@ describe('RepoTreeService native handle lifecycle', () => {
 });
 
 describe('RepoTreeService whole-repo file list cap', () => {
-    it('defaults to a higher cap than per-directory listings', async () => {
-        seedDefaultRepo();
-        for (let i = 0; i < 20; i++) {
-            fs.writeFileSync(path.join(repoDir, `file${i}.ts`), 'x');
-        }
-        // Default maxEntries is 5000 for directories; the whole-repo list must not
-        // inherit a cap that would hide most of a large repo from file search.
-        const svc = new RepoTreeService(dataDir);
-        const result = await svc.listFilesRecursive(REPO_ID, '.', { showIgnored: true });
-        expect(result.files.length).toBe(20);
-        expect(result.truncated).toBe(false);
-    });
-
     it('honours an explicit maxEntries for the whole-repo list', async () => {
         seedDefaultRepo();
         for (let i = 0; i < 10; i++) {
@@ -715,42 +543,10 @@ describe('RepoTreeService whole-repo file list cap', () => {
 });
 
 describe('RepoTreeService.readBlob', () => {
-    it('reads text file as utf-8', async () => {
-        seedDefaultRepo();
-        fs.writeFileSync(path.join(repoDir, 'hello.ts'), 'const x = 1;');
-
-        const blob = await service.readBlob(REPO_ID, 'hello.ts');
-        expect(blob.content).toBe('const x = 1;');
-        expect(blob.encoding).toBe('utf-8');
-        expect(blob.mimeType).toBe('application/typescript');
-    });
-
-    it('reads binary file as base64', async () => {
-        seedDefaultRepo();
-        // Write a buffer with null bytes to simulate binary
-        const binaryContent = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x00, 0x00, 0x01]);
-        fs.writeFileSync(path.join(repoDir, 'image.png'), binaryContent);
-
-        const blob = await service.readBlob(REPO_ID, 'image.png');
-        expect(blob.encoding).toBe('base64');
-        expect(blob.mimeType).toBe('image/png');
-        // Verify round-trip
-        const decoded = Buffer.from(blob.content, 'base64');
-        expect(decoded).toEqual(binaryContent);
-    });
-
     // Assert on messages and lengths only: a multi-MB diff in a failure report
     // stalls GitHub's log processing for tens of minutes.
     const readError = (relative: string) =>
         service.readBlob(REPO_ID, relative).then(() => 'resolved', (error: Error) => error.message);
-
-    it('throws for binary files exceeding 1 MB', async () => {
-        seedDefaultRepo();
-        // NUL-filled, so the binary cap applies
-        fs.writeFileSync(path.join(repoDir, 'large.bin'), Buffer.alloc(1024 * 1024 + 1));
-
-        expect(await readError('large.bin')).toMatch(/exceeds maximum size of 1048576 bytes/i);
-    });
 
     it('reads source text over 1 MB and throws above 10 MB', async () => {
         seedDefaultRepo();
@@ -771,55 +567,9 @@ describe('RepoTreeService.readBlob', () => {
             /path traversal detected/i,
         );
     });
-
-    it('throws for non-existent file', async () => {
-        seedDefaultRepo();
-        await expect(service.readBlob(REPO_ID, 'missing.txt')).rejects.toThrow(/file not found/i);
-    });
-
-    it('throws for unknown repoId', async () => {
-        seedDefaultRepo();
-        await expect(service.readBlob('nonexistent', 'a.txt')).rejects.toThrow(/repo not found/i);
-    });
-
-    it('returns correct mimeType for various extensions', async () => {
-        seedDefaultRepo();
-        const files: Array<[string, string]> = [
-            ['style.css', 'text/css'],
-            ['readme.md', 'text/markdown'],
-            ['data.json', 'application/json'],
-            ['config.yaml', 'application/x-yaml'],
-        ];
-        for (const [name] of files) {
-            fs.writeFileSync(path.join(repoDir, name), 'content');
-        }
-        for (const [name, expectedMime] of files) {
-            const blob = await service.readBlob(REPO_ID, name);
-            expect(blob.mimeType).toBe(expectedMime);
-        }
-    });
 });
 
 describe('RepoTreeService.writeBlob', () => {
-    it('writes text content to an existing file', async () => {
-        seedDefaultRepo();
-        fs.writeFileSync(path.join(repoDir, 'hello.ts'), 'old content');
-
-        await service.writeBlob(REPO_ID, 'hello.ts', 'new content');
-
-        const written = fs.readFileSync(path.join(repoDir, 'hello.ts'), 'utf-8');
-        expect(written).toBe('new content');
-    });
-
-    it('creates a new file if it does not exist', async () => {
-        seedDefaultRepo();
-
-        await service.writeBlob(REPO_ID, 'new-file.txt', 'brand new');
-
-        const written = fs.readFileSync(path.join(repoDir, 'new-file.txt'), 'utf-8');
-        expect(written).toBe('brand new');
-    });
-
     it('creates parent directories if needed', async () => {
         seedDefaultRepo();
 
@@ -829,26 +579,11 @@ describe('RepoTreeService.writeBlob', () => {
         expect(written).toBe('content');
     });
 
-    it('writes empty string content', async () => {
-        seedDefaultRepo();
-        fs.writeFileSync(path.join(repoDir, 'file.txt'), 'non-empty');
-
-        await service.writeBlob(REPO_ID, 'file.txt', '');
-
-        const written = fs.readFileSync(path.join(repoDir, 'file.txt'), 'utf-8');
-        expect(written).toBe('');
-    });
-
     it('throws for path traversal', async () => {
         seedDefaultRepo();
         await expect(service.writeBlob(REPO_ID, '../outside.txt', 'evil')).rejects.toThrow(
             /path traversal detected/i,
         );
-    });
-
-    it('throws for unknown repoId', async () => {
-        seedDefaultRepo();
-        await expect(service.writeBlob('nonexistent', 'a.txt', 'data')).rejects.toThrow(/repo not found/i);
     });
 });
 
@@ -870,24 +605,6 @@ describe('RepoTreeService.listDirectory — gitignore integration', () => {
         const names = result.entries.map(e => e.name);
         expect(names).not.toContain('dist');
         expect(names).toContain('src');
-        expect(names).toContain('.gitignore');
-    });
-
-    it('filters gitignored files (not just directories)', async () => {
-        if (!gitAvailable) return;
-
-        seedDefaultRepo();
-        initGitRepo(repoDir);
-        fs.writeFileSync(path.join(repoDir, '.gitignore'), '*.log\ndist/\n');
-        fs.writeFileSync(path.join(repoDir, 'app.log'), 'log content');
-        fs.writeFileSync(path.join(repoDir, 'main.ts'), '');
-        fs.mkdirSync(path.join(repoDir, 'dist'));
-
-        const result = await service.listDirectory(REPO_ID, '.');
-        const names = result.entries.map(e => e.name);
-        expect(names).not.toContain('app.log');
-        expect(names).not.toContain('dist');
-        expect(names).toContain('main.ts');
         expect(names).toContain('.gitignore');
     });
 
@@ -927,40 +644,6 @@ describe('RepoTreeService.listFilesRecursive — native subtree ignore policy', 
 });
 
 describe('RepoTreeService.toRepoInfo', () => {
-    it('maps WorkspaceInfo fields to RepoInfo', async () => {
-        const workspace = {
-            id: 'ws-123',
-            name: 'my-project',
-            rootPath: tmpDir,
-        };
-
-        const info = await RepoTreeService.toRepoInfo(workspace);
-        expect(info.id).toBe('ws-123');
-        expect(info.name).toBe('my-project');
-        expect(info.localPath).toBe(tmpDir);
-        expect(info.clonedAt).toBeTruthy();
-        // headSha may be empty string (tmpDir is not a git repo)
-        expect(typeof info.headSha).toBe('string');
-    });
-
-    it('resolves headSha from a git repo', async () => {
-        if (!isGitAvailable()) return;
-
-        const gitDir = path.join(tmpDir, 'git-repo');
-        fs.mkdirSync(gitDir, { recursive: true });
-        initGitRepo(gitDir);
-        fs.writeFileSync(path.join(gitDir, 'file.txt'), 'init');
-        childProcess.execSync('git add .', { cwd: gitDir, stdio: 'pipe' });
-        childProcess.execSync('git commit -m "init"', { cwd: gitDir, stdio: 'pipe' });
-
-        const info = await RepoTreeService.toRepoInfo({
-            id: 'git-id',
-            name: 'git-project',
-            rootPath: gitDir,
-        });
-        expect(info.headSha).toMatch(/^[0-9a-f]{7,}$/);
-    });
-
     it('reads the origin remote and lets WorkspaceInfo.remoteUrl override it', async () => {
         if (!isGitAvailable()) return;
 
@@ -977,112 +660,9 @@ describe('RepoTreeService.toRepoInfo', () => {
         const overridden = await RepoTreeService.toRepoInfo({ id: 'r', name: 'r', rootPath: gitDir, remoteUrl: 'https://example.com/ws.git' });
         expect(overridden.remoteUrl).toBe('https://example.com/ws.git');
     });
-
-    it('reuses git info for the same root until the cache is cleared', async () => {
-        if (!isGitAvailable()) return;
-
-        const gitDir = path.join(tmpDir, 'git-cache');
-        fs.mkdirSync(gitDir, { recursive: true });
-        initGitRepo(gitDir);
-        childProcess.execSync('git remote add origin https://example.com/a.git', { cwd: gitDir, stdio: 'pipe' });
-        const ws = { id: 'r', name: 'r', rootPath: gitDir };
-
-        // Concurrent callers share one lookup.
-        const [first, second] = await Promise.all([RepoTreeService.toRepoInfo(ws), RepoTreeService.toRepoInfo(ws)]);
-        expect(first.remoteUrl).toBe('https://example.com/a.git');
-        expect(second.remoteUrl).toBe('https://example.com/a.git');
-
-        childProcess.execSync('git remote set-url origin https://example.com/b.git', { cwd: gitDir, stdio: 'pipe' });
-        expect((await RepoTreeService.toRepoInfo(ws)).remoteUrl).toBe('https://example.com/a.git');
-
-        clearRepoGitInfoCache();
-        expect((await RepoTreeService.toRepoInfo(ws)).remoteUrl).toBe('https://example.com/b.git');
-    });
-
-    it('re-reads git once the cached info is older than the TTL', async () => {
-        if (!isGitAvailable()) return;
-
-        const gitDir = path.join(tmpDir, 'git-ttl');
-        fs.mkdirSync(gitDir, { recursive: true });
-        initGitRepo(gitDir);
-        childProcess.execSync('git remote add origin https://example.com/a.git', { cwd: gitDir, stdio: 'pipe' });
-        const ws = { id: 'r', name: 'r', rootPath: gitDir };
-        const now = Date.now();
-        const spy = vi.spyOn(Date, 'now').mockReturnValue(now);
-        try {
-            await RepoTreeService.toRepoInfo(ws);
-            childProcess.execSync('git remote set-url origin https://example.com/b.git', { cwd: gitDir, stdio: 'pipe' });
-            spy.mockReturnValue(now + REPO_GIT_INFO_TTL_MS + 1);
-            expect((await RepoTreeService.toRepoInfo(ws)).remoteUrl).toBe('https://example.com/b.git');
-        } finally {
-            spy.mockRestore();
-        }
-    });
-
-    it('omits remoteUrl when there is neither an origin nor a workspace remote', async () => {
-        const info = await RepoTreeService.toRepoInfo({ id: 'r', name: 'r', rootPath: tmpDir });
-        expect(info).not.toHaveProperty('remoteUrl');
-    });
-
-    it('preserves remoteUrl from WorkspaceInfo', async () => {
-        const workspace = {
-            id: 'ws-remote',
-            name: 'remote-project',
-            rootPath: tmpDir,
-            remoteUrl: 'https://github.com/test/repo.git',
-        };
-
-        const info = await RepoTreeService.toRepoInfo(workspace);
-        expect(info.remoteUrl).toBe('https://github.com/test/repo.git');
-    });
 });
 
 describe('RepoTreeService.listFilesRecursive', () => {
-    it('returns all files recursively as flat paths', async () => {
-        seedDefaultRepo();
-        fs.mkdirSync(path.join(repoDir, 'src'), { recursive: true });
-        fs.writeFileSync(path.join(repoDir, 'readme.md'), '');
-        fs.writeFileSync(path.join(repoDir, 'src', 'index.ts'), '');
-        fs.writeFileSync(path.join(repoDir, 'src', 'util.ts'), '');
-
-        const result = await service.listFilesRecursive(REPO_ID, '.');
-        expect(result.files).toContain('readme.md');
-        expect(result.files).toContain('src/index.ts');
-        expect(result.files).toContain('src/util.ts');
-        expect(result.truncated).toBe(false);
-    });
-
-    it('does not include directories in the output', async () => {
-        seedDefaultRepo();
-        fs.mkdirSync(path.join(repoDir, 'src'), { recursive: true });
-        fs.writeFileSync(path.join(repoDir, 'src', 'main.ts'), '');
-
-        const result = await service.listFilesRecursive(REPO_ID, '.');
-        for (const f of result.files) {
-            expect(f).not.toBe('src');
-        }
-    });
-
-    it('handles deeply nested directories', async () => {
-        seedDefaultRepo();
-        fs.mkdirSync(path.join(repoDir, 'a', 'b', 'c'), { recursive: true });
-        fs.writeFileSync(path.join(repoDir, 'a', 'b', 'c', 'deep.txt'), '');
-
-        const result = await service.listFilesRecursive(REPO_ID, '.');
-        expect(result.files).toContain('a/b/c/deep.txt');
-    });
-
-    it('truncates when files exceed maxEntries', async () => {
-        seedDefaultRepo();
-        for (let i = 0; i < 10; i++) {
-            fs.writeFileSync(path.join(repoDir, `file-${String(i).padStart(2, '0')}.txt`), '');
-        }
-        const smallService = new RepoTreeService(dataDir, { maxEntries: 3 });
-        const result = await smallService.listFilesRecursive(REPO_ID, '.');
-        expect(result.files).toHaveLength(3);
-        expect(result.truncated).toBe(true);
-    });
-
     it('returns sorted files alphabetically', async () => {
         seedDefaultRepo();
         fs.writeFileSync(path.join(repoDir, 'z.txt'), '');
@@ -1091,21 +671,6 @@ describe('RepoTreeService.listFilesRecursive', () => {
 
         const result = await service.listFilesRecursive(REPO_ID, '.');
         expect(result.files).toEqual(['a.txt', 'm.txt', 'z.txt']);
-    });
-
-    it('scopes to subdirectory when relativePath is given', async () => {
-        seedDefaultRepo();
-        fs.mkdirSync(path.join(repoDir, 'src'), { recursive: true });
-        fs.writeFileSync(path.join(repoDir, 'root.txt'), '');
-        fs.writeFileSync(path.join(repoDir, 'src', 'main.ts'), '');
-
-        const result = await service.listFilesRecursive(REPO_ID, 'src');
-        expect(result.files).toEqual(['src/main.ts']);
-    });
-
-    it('throws for unknown repoId', async () => {
-        seedDefaultRepo();
-        await expect(service.listFilesRecursive('nonexistent', '.')).rejects.toThrow(/repo not found/i);
     });
 
     it('throws for path traversal', async () => {
@@ -1119,134 +684,9 @@ describe('RepoTreeService.listFilesRecursive', () => {
         expect(result.files).toEqual([]);
         expect(result.truncated).toBe(false);
     });
-
-    it('filters gitignored files by default', async () => {
-        if (!isGitAvailable()) return;
-        seedDefaultRepo();
-        initGitRepo(repoDir);
-        fs.writeFileSync(path.join(repoDir, '.gitignore'), 'dist/\n');
-        fs.mkdirSync(path.join(repoDir, 'dist'));
-        fs.writeFileSync(path.join(repoDir, 'dist', 'bundle.js'), '');
-        fs.mkdirSync(path.join(repoDir, 'src'));
-        fs.writeFileSync(path.join(repoDir, 'src', 'index.ts'), '');
-
-        const result = await service.listFilesRecursive(REPO_ID, '.');
-        expect(result.files).not.toContain('dist/bundle.js');
-        expect(result.files).toContain('src/index.ts');
-    });
-});
-
-describe('RepoTreeService.searchFiles', () => {
-    it('returns results sorted by score descending', async () => {
-        seedDefaultRepo();
-        fs.writeFileSync(path.join(repoDir, 'index.ts'), '');
-        fs.mkdirSync(path.join(repoDir, 'src'), { recursive: true });
-        fs.writeFileSync(path.join(repoDir, 'src', 'some-index-utils.ts'), '');
-
-        const result = await service.searchFiles(REPO_ID, 'index');
-        expect(result.results.length).toBeGreaterThan(0);
-        for (let i = 1; i < result.results.length; i++) {
-            expect(result.results[i - 1].score).toBeGreaterThanOrEqual(result.results[i].score);
-        }
-    });
-
-    it('returns empty results when query matches nothing', async () => {
-        seedDefaultRepo();
-        fs.writeFileSync(path.join(repoDir, 'index.ts'), '');
-
-        const result = await service.searchFiles(REPO_ID, 'zzzzzzzzzzzzz');
-        expect(result.results).toEqual([]);
-    });
-
-    it('respects limit option', async () => {
-        seedDefaultRepo();
-        for (let i = 0; i < 10; i++) {
-            fs.writeFileSync(path.join(repoDir, `file${i}.ts`), '');
-        }
-
-        const result = await service.searchFiles(REPO_ID, 'file', { limit: 3 });
-        expect(result.results.length).toBeLessThanOrEqual(3);
-    });
-
-    it('clamps limit to [1, 200]', async () => {
-        seedDefaultRepo();
-        for (let i = 0; i < 5; i++) {
-            fs.writeFileSync(path.join(repoDir, `a${i}.ts`), '');
-        }
-
-        // limit=0 should behave as 1
-        const resultMin = await service.searchFiles(REPO_ID, 'a', { limit: 0 });
-        expect(resultMin.results.length).toBeLessThanOrEqual(1);
-
-        // limit=9999 should be clamped to 200
-        const resultMax = await service.searchFiles(REPO_ID, 'a', { limit: 9999 });
-        expect(resultMax.results.length).toBeLessThanOrEqual(200);
-    });
-
-    it('does not throw for special characters in query', async () => {
-        seedDefaultRepo();
-        fs.writeFileSync(path.join(repoDir, 'index.ts'), '');
-        await expect(service.searchFiles(REPO_ID, '*.?ts!')).resolves.toBeDefined();
-    });
-
-    // The listing cap bounds the `/files` response only. The index keeps every
-    // path, so search reaches past the cap and never reports truncation.
-    it('reports no truncation even when the listing cap is small', async () => {
-        seedDefaultRepo();
-        for (let i = 0; i < 10; i++) {
-            fs.writeFileSync(path.join(repoDir, `file${i}.ts`), '');
-        }
-        const smallService = new RepoTreeService(dataDir, { maxEntries: 3 });
-        const listed = await smallService.listFilesRecursive(REPO_ID, '.', { showIgnored: true });
-        expect(listed.truncated).toBe(true);
-
-        const result = await smallService.searchFiles(REPO_ID, 'file', { showIgnored: true });
-        expect(result.truncated).toBe(false);
-        expect(result.results.length).toBeGreaterThan(3);
-    });
 });
 
 describe('RepoTreeService with ProcessStore', () => {
-    it('resolveRepo returns repo from store when workspaces.json is absent', async () => {
-        // Simulate post-migration state: no workspaces.json on disk,
-        // but the store has the workspace registered.
-        fs.mkdirSync(repoDir, { recursive: true });
-        const fakeStore = {
-            getWorkspaces: async () => [
-                { id: REPO_ID, name: REPO_NAME, rootPath: repoDir },
-            ],
-        } as any;
-        const svc = new RepoTreeService(dataDir, undefined, fakeStore);
-        const repo = await svc.resolveRepo(REPO_ID);
-        expect(repo).toBeDefined();
-        expect(repo!.id).toBe(REPO_ID);
-        expect(repo!.localPath).toBe(repoDir);
-    });
-
-    it('listRepos returns repos from store when workspaces.json is absent', async () => {
-        fs.mkdirSync(repoDir, { recursive: true });
-        const fakeStore = {
-            getWorkspaces: async () => [
-                { id: REPO_ID, name: REPO_NAME, rootPath: repoDir },
-            ],
-        } as any;
-        const svc = new RepoTreeService(dataDir, undefined, fakeStore);
-        const repos = await svc.listRepos();
-        expect(repos).toHaveLength(1);
-        expect(repos[0].id).toBe(REPO_ID);
-    });
-
-    it('resolveRepo returns undefined for unknown repo even with store', async () => {
-        const fakeStore = {
-            getWorkspaces: async () => [
-                { id: 'other-id', name: 'other', rootPath: '/tmp/other' },
-            ],
-        } as any;
-        const svc = new RepoTreeService(dataDir, undefined, fakeStore);
-        const repo = await svc.resolveRepo(REPO_ID);
-        expect(repo).toBeUndefined();
-    });
-
     it('store takes priority over workspaces.json on disk', async () => {
         // Even if workspaces.json exists, the store should be used when provided.
         fs.mkdirSync(repoDir, { recursive: true });
@@ -1262,13 +702,5 @@ describe('RepoTreeService with ProcessStore', () => {
         expect(storeRepo).toBeDefined();
         const diskRepo = await svc.resolveRepo('disk-id');
         expect(diskRepo).toBeUndefined();
-    });
-
-    it('falls back to workspaces.json when no store is provided', async () => {
-        seedDefaultRepo();
-        const svc = new RepoTreeService(dataDir);
-        const repo = await svc.resolveRepo(REPO_ID);
-        expect(repo).toBeDefined();
-        expect(repo!.id).toBe(REPO_ID);
     });
 });

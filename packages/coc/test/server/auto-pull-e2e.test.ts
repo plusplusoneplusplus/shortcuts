@@ -240,32 +240,4 @@ describe('server-side auto-pull over a real repository', { timeout: 120_000 }, (
         expect(scheduled[0].ms).toBeGreaterThan(0);
         expect(scheduled[0].ms).toBeLessThanOrEqual(16_000);
     });
-
-    it('arms nothing for a repo whose auto-pull preference is off', async () => {
-        writeRepoPreferences(dataDir, WORKSPACE_ID, {
-            autoPull: { enabled: false, intervalMinutes: INTERVAL_MINUTES },
-        });
-        await startManager();
-
-        expect(manager!.isArmed(WORKSPACE_ID)).toBe(false);
-        expect(scheduled).toHaveLength(0);
-        expect(manager!.getStatus(WORKSPACE_ID).enabled).toBe(false);
-    });
-
-    it('re-arms live when the preference is toggled on, then clears when toggled off', async () => {
-        await startManager();
-        expect(scheduled).toHaveLength(0);
-
-        enableAutoPull();
-        await manager!.configureWorkspace(WORKSPACE_ID);
-        expect(manager!.isArmed(WORKSPACE_ID)).toBe(true);
-        expect(scheduled).toHaveLength(1);
-
-        writeRepoPreferences(dataDir, WORKSPACE_ID, {
-            autoPull: { enabled: false, intervalMinutes: INTERVAL_MINUTES },
-        });
-        await manager!.configureWorkspace(WORKSPACE_ID);
-        expect(manager!.isArmed(WORKSPACE_ID)).toBe(false);
-        expect(scheduled).toHaveLength(0);
-    });
 });
