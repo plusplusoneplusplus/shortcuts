@@ -478,11 +478,23 @@ function Invoke-PrebuildNative {
         }
         if ($LASTEXITCODE -ne 0) {
             Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
-            Write-Log "Native prebuild failed with exit code $LASTEXITCODE. The running server was not touched." -Color Red
+            Write-Log "Native prebuild FAILED at step: build (exit $LASTEXITCODE; the 'native build step' line above names it). The running server was not touched." -Color Red
             return $false
         }
-        New-Item -ItemType Directory -Force -Path $stage | Out-Null
-        New-Item -ItemType File -Force -Path (Join-Path $stage '.complete') | Out-Null
+        node (Join-Path $repoRoot 'packages/coc-native/scripts/check-staged.mjs') $stage
+        if ($LASTEXITCODE -ne 0) {
+            Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+            Write-Log 'Native prebuild FAILED at step: verify staged binaries. Do not restart on this result.' -Color Red
+            return $false
+        }
+        try {
+            New-Item -ItemType Directory -Force -Path $stage | Out-Null
+            New-Item -ItemType File -Force -Path (Join-Path $stage '.complete') | Out-Null
+        } catch {
+            Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+            Write-Log 'Native prebuild FAILED at step: write the .complete marker. Do not restart on this result.' -Color Red
+            return $false
+        }
         Write-Log 'Native prebuild succeeded. It goes live at the next restart.' -Color Green
         return $true
     } finally {

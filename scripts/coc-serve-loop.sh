@@ -120,11 +120,22 @@ prebuild_native() {
     COC_NATIVE_STAGE_DIR="$stage" COC_ENSURE_NATIVE_STRICT=1 npm run ensure:native || {
         status=$?
         rm -rf "$stage"
-        echo -e "\033[31mNative prebuild failed with exit code $status. The running server was not touched. If dependencies changed, restart normally (e.g. systemctl restart) to build with the server stopped.\033[0m"
+        echo -e "\033[31mNative prebuild FAILED at step: build (exit $status; the \"native build step ...\" line above names it). The running server was not touched. If dependencies changed, restart normally (e.g. systemctl restart) to build with the server stopped.\033[0m"
         popd > /dev/null
         return 1
     }
-    mkdir -p "$stage" && : > "$stage/.complete"
+    node "$REPO_ROOT/packages/coc-native/scripts/check-staged.mjs" "$stage" || {
+        rm -rf "$stage"
+        echo -e "\033[31mNative prebuild FAILED at step: verify staged binaries. The running server was not touched. Do not restart on this result.\033[0m"
+        popd > /dev/null
+        return 1
+    }
+    { mkdir -p "$stage" && : > "$stage/.complete"; } || {
+        rm -rf "$stage"
+        echo -e "\033[31mNative prebuild FAILED at step: write the .complete marker. The running server was not touched. Do not restart on this result.\033[0m"
+        popd > /dev/null
+        return 1
+    }
     echo -e "\033[32mNative prebuild succeeded. It goes live at the next restart.\033[0m"
     popd > /dev/null
 }
