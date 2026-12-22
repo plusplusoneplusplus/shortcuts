@@ -73,7 +73,7 @@ describe('Config', () => {
                 resolvedThreadArchive: { enabled: false, days: 30 },
             });
             expect(DEFAULT_CONFIG.terminal).toEqual({ enabled: true });
-            expect(DEFAULT_CONFIG.browserControl).toEqual({ enabled: false, framesEnabled: true, richPasteEnabled: true, backgroundEnabled: true, navigationApprovalEnabled: true, humanTakeoverEnabled: false, cursorOverlayEnabled: true, demoRecordingEnabled: false, annotationEnabled: true, serverBrowserEnabled: false });
+            expect(DEFAULT_CONFIG.browserControl).toEqual({ enabled: false, framesEnabled: true, richPasteEnabled: true, backgroundEnabled: true, navigationApprovalEnabled: true, humanTakeoverEnabled: false, cursorOverlayEnabled: true, demoRecordingEnabled: false, annotationEnabled: true, serverBrowserEnabled: false, shareSignInEnabled: false, openPagesEnabled: true });
             expect(DEFAULT_CONFIG).not.toHaveProperty('sentinel');
             expect(DEFAULT_CONFIG.canvasExtensions).toEqual({ enabled: false, singletonPerSession: true });
             expect(DEFAULT_CONFIG.dreams).toEqual({
@@ -1149,6 +1149,8 @@ timeout: 300
                 '  demoRecordingEnabled: true',
                 '  annotationEnabled: false',
                 '  serverBrowserEnabled: true',
+                '  shareSignInEnabled: true',
+                '  openPagesEnabled: false',
                 'teamsIc3OwnCommands:',
                 '  workspaceId: ws-fixture',
                 'teamsReactionDelegation:',
@@ -1549,8 +1551,10 @@ timeout: 300
                     "framesEnabled": true,
                     "humanTakeoverEnabled": false,
                     "navigationApprovalEnabled": true,
+                    "openPagesEnabled": true,
                     "richPasteEnabled": true,
                     "serverBrowserEnabled": false,
+                    "shareSignInEnabled": false,
                   },
                   "canvas": {
                     "enabled": true,
@@ -1821,8 +1825,10 @@ timeout: 300
                   "browserControl.framesEnabled": "default",
                   "browserControl.humanTakeoverEnabled": "default",
                   "browserControl.navigationApprovalEnabled": "default",
+                  "browserControl.openPagesEnabled": "default",
                   "browserControl.richPasteEnabled": "default",
                   "browserControl.serverBrowserEnabled": "default",
+                  "browserControl.shareSignInEnabled": "default",
                   "canvas.enabled": "default",
                   "canvasExtensions.enabled": "default",
                   "canvasExtensions.singletonPerSession": "default",

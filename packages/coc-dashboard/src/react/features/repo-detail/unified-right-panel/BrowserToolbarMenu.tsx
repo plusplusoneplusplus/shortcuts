@@ -5,7 +5,7 @@ import { useDismiss } from '../../../hooks/ui/useDismiss';
 import { useAnchoredPanelPosition } from '../../../shared/useAnchoredPanelPosition';
 import { NativeViewIcon, nativeViewIconButton, nativeViewToolbarButton } from './NativeViewTab';
 
-export function BrowserToolbarMenu({ open, onOpenChange, engine, canOpenExternal, onOpenExternal, onImportCookies, onHistory, onDownloads, bridge, gitZoom }: {
+export function BrowserToolbarMenu({ open, onOpenChange, engine, canOpenExternal, onOpenExternal, onImportCookies, onShareSignIn, onHistory, onDownloads, bridge, gitZoom }: {
     /** Undefined uses shared URL-guest zoom; null hides zoom for other CoC pages. */
     gitZoom?: { percent: number; onChange(percent: number): void } | null;
     open: boolean;
@@ -14,6 +14,7 @@ export function BrowserToolbarMenu({ open, onOpenChange, engine, canOpenExternal
     canOpenExternal: boolean;
     onOpenExternal(): void;
     onImportCookies?: () => void;
+    onShareSignIn?: () => void;
     onHistory?(): void;
     onDownloads?(): void;
     bridge?: DesktopBrowserBridge;
@@ -178,6 +179,8 @@ export function BrowserToolbarMenu({ open, onOpenChange, engine, canOpenExternal
                 >Open in system browser</button>
                 {onImportCookies && <button type="button" role="menuitem" className={`w-full text-left ${nativeViewToolbarButton}`}
                     onClick={() => { onOpenChange(false); onImportCookies(); }} data-testid="browser-import-cookies">Import cookies…</button>}
+                {onShareSignIn && <button type="button" role="menuitem" className={`w-full text-left ${nativeViewToolbarButton}`}
+                    onClick={() => { onOpenChange(false); triggerRef.current?.focus(); onShareSignIn(); }} data-testid="browser-share-sign-in">Share sign-in with server…</button>}
             </div>, document.body)}
     </>;
 }

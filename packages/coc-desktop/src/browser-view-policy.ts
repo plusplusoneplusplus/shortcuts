@@ -180,6 +180,8 @@ export const BROWSER_PAGE_ZOOM_SET_CHANNEL = 'coc-desktop:browser-page-zoom-set'
 export const BROWSER_CLICKONCE_SET_CHANNEL = 'coc-desktop:browser-clickonce-set';
 export const BROWSER_PREFERENCES_CHANGED_CHANNEL = 'coc-desktop:browser-preferences-changed';
 export const BROWSER_IMPORT_COOKIES_CHANNEL = 'coc-desktop:browser-import-cookies';
+/** SPA → main: ask the user, then read the shown site's cookies for one of their servers `(viewId, sessionKey, serverName)`. */
+export const BROWSER_SHARE_SIGN_IN_CHANNEL = 'coc-desktop:browser-share-sign-in';
 export const BROWSER_CLEAR_DATA_CHANNEL = 'coc-desktop:browser-clear-data';
 /** SPA → main: read-only site information for one owned view `(viewId, sessionKey)`. */
 export const BROWSER_SITE_INFO_CHANNEL = 'coc-desktop:browser-site-info';

@@ -1,5 +1,7 @@
+import { browserApprovalSite } from '@plusplusoneplusplus/coc-shared/coc';
 import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { useCocClient } from '../../../repos/cloneRouting';
+import { desktopBrowserBridge } from '../../../shared/file-path/browser-bridge';
 import { BrowserAnnotationButton } from '../../../shared/file-path/BrowserAnnotationButton';
 import { useBrowserPageComments } from '../../../shared/file-path/useBrowserPageComments';
 import { getBrowserSearchEngine } from '../../../utils/config';
@@ -7,7 +9,7 @@ import { isMacPlatform } from '../../../utils/composerKeyboardShortcuts';
 import { BrowserAddressBar } from './BrowserAddressBar';
 import { NativeViewNavButtons, nativeViewToolbar, nativeViewToolbarButton } from './NativeViewTab';
 import { ServerBrowserView } from './ServerBrowserView';
-import { acquireServerBrowser, bindServerBrowserPage, boundServerBrowserChat, closeServerBrowserPage, shownServerBrowserChat, subscribeShownServerBrowserChats, type ServerBrowserChat, type ServerBrowserConnection } from './serverBrowser';
+import { acquireServerBrowser, bindServerBrowserPage, boundServerBrowserChat, closeServerBrowserPage, shownServerBrowserChat, signInServerName, subscribeShownServerBrowserChats, type ServerBrowserChat, type ServerBrowserConnection } from './serverBrowser';
 import { serverBrowserAnnotation } from './serverBrowserAnnotation';
 import { UnifiedBrowserTab, type UnifiedBrowserTabProps } from './UnifiedBrowserTab';
 import { isLoopbackUrl, resolveTypedBrowserAddress } from './unifiedBrowserTabs';
@@ -21,7 +23,7 @@ export function BrowserTab({ panelScope, ...props }: UnifiedBrowserTabProps & { 
     const { viewId, tabId, url, onNavigate } = props;
     const shown = useSyncExternalStore(subscribeShownServerBrowserChats, () => shownServerBrowserChat(panelScope));
     // Follows addresses the user or the agent opened, not where a page on this computer redirected.
-    const [local, setLocal] = useState(() => isLoopbackUrl(url));
+    const [local, setLocal] = useState(() => isLoopbackUrl(url) || boundServerBrowserChat(viewId) !== undefined);
     const chat = boundServerBrowserChat(viewId) ?? (local && shown?.state === 'on' ? shown.chat : undefined);
     useEffect(() => { if (local && chat) bindServerBrowserPage(viewId, chat); }, [local, chat, viewId]);
 
@@ -30,7 +32,18 @@ export function BrowserTab({ panelScope, ...props }: UnifiedBrowserTabProps & { 
     }
     // Loading the address here first would reach this computer's own local server.
     if (local && shown?.state === 'unknown') return <div className="min-h-0 flex-1" data-testid="server-browser-pending" />;
-    return <UnifiedBrowserTab {...props} openElsewhere={address => {
+    const bridge = desktopBrowserBridge();
+    const shareSignIn = shown?.signIns && bridge?.shareSignIn && (async () => {
+        const reply = await bridge.shareSignIn!(viewId, props.sessionKey, await signInServerName(shown.chat));
+        if (!reply.ok) {
+            if (reply.reason === 'cancelled') return;
+            throw new Error(reply.message ?? `Could not share the sign-in: ${reply.reason}.`);
+        }
+        const { connection, release } = acquireServerBrowser(shown.chat);
+        // The page shows up in the chat's tab list, which opens its panel tab.
+        try { await connection.share(viewId, reply.url, reply.cookies); } finally { release(); }
+    });
+    return <UnifiedBrowserTab {...props} shareSignIn={shareSignIn || undefined} openElsewhere={address => {
         if (!shown || !isLoopbackUrl(address)) return false;
         setLocal(true);
         onNavigate(tabId, address);
@@ -103,7 +116,8 @@ function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageS
         if (isCocAddressText(typed)) { onLeave(typed); return; }
         const result = resolveTypedBrowserAddress(typed, getBrowserSearchEngine());
         if (!result.ok) { setError(result.reason); return; }
-        if (isLoopbackUrl(result.url)) go(result.url);
+        const site = browserApprovalSite(result.url);
+        if (isLoopbackUrl(result.url) || site && tab?.signedIn?.includes(site)) go(result.url);
         else onLeave(result.url);
         return result.url;
     };
@@ -121,7 +135,9 @@ function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageS
         navigate: go,
     });
 
-    const message = error ?? (seen && !tab && connected ? 'This page was closed.' : null);
+    const signedIn = useRef(tab?.signedIn);
+    signedIn.current = tab ? tab.signedIn : signedIn.current;
+    const message = !tab && connected && signedIn.current ? 'Sign-in sharing ended.' : error ?? (seen && !tab && connected ? 'This page was closed.' : null);
     return (
         <div
             className="flex min-h-0 flex-1 flex-col bg-white text-[#1f1f1f] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
@@ -160,6 +176,12 @@ function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageS
                     documentKey={pageUrl ?? ''} chatOwner={chat} onComment={pageComments.onComment} />}
                 {pageComments.toggle}
             </div>
+            {tab?.signedIn && (
+                <div className="flex items-center gap-2 px-3 py-1 text-[11px] text-[#616161] dark:text-[#9d9d9d]" data-testid="server-browser-signed-in">
+                    <span className="min-w-0 flex-1 truncate">Shared sign-in: {tab.signedIn.join(', ')}</span>
+                    <button className={nativeViewToolbarButton} type="button" disabled={!connected} onClick={() => connection.stopSharing()}>Stop sharing</button>
+                </div>
+            )}
             {!connected && (off || tabs) && (
                 <div role="status" className="px-3 py-1.5 text-[11px] text-[#616161] dark:text-[#9d9d9d]">
                     {off ? "The browser on the chat's server is turned off." : 'Reconnecting…'}
@@ -168,7 +190,7 @@ function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageS
             {message && (
                 <div role="alert" className="flex items-center gap-2 px-3 py-1.5 text-[11px] text-[#a1260d] dark:text-[#f48771]" data-testid="server-browser-error">
                     <span className="min-w-0 break-words">{message}</span>
-                    {!tab && connected && wanted.current && <button className={nativeViewToolbarButton} type="button" onClick={() => go(wanted.current!)}>Open again</button>}
+                    {!tab && connected && wanted.current && !signedIn.current && <button className={nativeViewToolbarButton} type="button" onClick={() => go(wanted.current!)}>Open again</button>}
                 </div>
             )}
             {tab && (

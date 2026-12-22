@@ -969,3 +969,11 @@ describe('WKWebView managed native downloads', () => {
         } finally { await fixture.cleanup(); }
     });
 });
+
+it('reads the cookies of one site from the helper in the form servers take', async () => {
+    const { view } = await open();
+    const cookie = { name: 'sid', value: 'v', domain: '.example.com', path: '/', secure: true, httpOnly: true };
+    mocks.request.mockResolvedValueOnce({ cookies: [{ ...cookie, sameSite: 'lax', expirationDate: 9e9 }, { ...cookie, sameSite: null, expirationDate: null }] });
+    expect(await view.siteCookies!('example.com')).toEqual([{ ...cookie, sameSite: 'Lax', expires: 9e9 }, cookie]);
+    expect(mocks.request).toHaveBeenLastCalledWith('site-cookies', { url: 'https://example.com/' });
+});
