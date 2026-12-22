@@ -35,7 +35,7 @@ export * from './shared-git';
 export * from './shared-editor';
 export * from './shared-models';
 export * from './forge-utils';
-export * from './forge-connectors';
+export * from './remote-connectors';
 export * from './forge-git';
 export * from './branch-service';
 export * from './forge-git-repo';

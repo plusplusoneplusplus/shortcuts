@@ -29,7 +29,7 @@
 pub mod cli;
 pub mod config;
 pub mod host;
-mod js;
+pub(crate) mod js;
 pub mod manager;
 pub mod recovery;
 pub mod run;

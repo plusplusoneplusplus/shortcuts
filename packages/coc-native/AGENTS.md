@@ -21,7 +21,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - **Files:** repo listing, content search, symbol index, watching, notes files and sync planning, skill discovery and installs, task folder scans, large pasted prompts moved to `paste-context` files and their stale-file cleanup.
 - **Git and hosting:** Git reads and commands, GitHub and Azure DevOps clients and providers.
 - **Agents:** turn state, stdio protocols for Copilot, Claude, Codex and ACP, transcripts, the tool bridge, warm-client bookkeeping.
-- **Platform:** terminals, process trees, Dev Tunnels, sandbox rules, MCP sign-in stores, webview helpers.
+- **Platform:** terminals, process trees, Dev Tunnels, remote-server tunnel supervisors, sandbox rules, MCP sign-in stores, webview helpers.
 - **Shared rules:** config registry, model selection, cron, parsing. TypeScript types for these are generated.
 
 ## Rules
@@ -32,6 +32,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - Filesystem and network work runs off the Node thread and supports cancellation.
 - Golden fixtures (`rust/core/tests/fixtures/**/golden.json`) pin behavior that callers depend on. Regenerate them only for a deliberate change.
 - `rust/core/src/child_process.rs` is the only place that spawns and kills supervised children. Kills reach the whole process tree.
+- `rust/core/src/remote_connectors/` is sans-IO: the SSH and Dev Tunnel connectors in `packages/coc/src/server/servers/` spawn, poll health and own timers, and apply the ordered effects the cores return. Their parity golden is the virtual-clock trace in `packages/coc/test/fixtures/remote-connectors/`.
 - Bump `INDEX_SCHEMA_VERSION` when symbol extraction or its tables change.
 
 ### Git

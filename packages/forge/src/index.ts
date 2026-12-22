@@ -1,5 +1,5 @@
 /**
- * Forge: queue and process stores, Git, diff, map-reduce and connectors.
+ * Forge: queue and process stores, Git, diff, and map-reduce.
  * Agent SDK, workflow and memory APIs are imported from their own packages.
  */
 

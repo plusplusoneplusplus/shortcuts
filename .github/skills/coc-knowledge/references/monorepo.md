@@ -11,7 +11,7 @@ npm workspaces under `packages/`. Node.js 24 or newer.
 | `coc-desktop` | Electron host, browser integration, installers; [rules](../../../../packages/coc-desktop/AGENTS.md) |
 | `coc-api` | Protobuf contracts, generated Connect clients, mock server; [API](rest-api.md) |
 | `coc-shared` | Browser-safe contracts, config types and helpers |
-| `forge` | Process and queue stores, Git adapters, skills, connectors, utilities |
+| `forge` | Process and queue stores, Git adapters, skills, utilities |
 | `coc-core` | Logger, errors, cancellation, process execution |
 | `coc-native` | Rust capabilities behind N-API, SDK bindings, helper binaries; [rules](../../../../packages/coc-native/AGENTS.md) |
 | `monaco-kit` | Shared Monaco setup and workers |
