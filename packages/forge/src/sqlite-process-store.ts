@@ -53,7 +53,7 @@ const WAL_WATCH_MS = 5 * 60 * 1000;
 const CHECKPOINT_EVERY_BATCHES = 20;
 import { getLogger } from '@plusplusoneplusplus/coc-core/logger';
 import { computeMessagePreview, computeReplyPreview } from './utils/message-preview';
-import { finalReplyText, latestNoteText } from './utils/final-reply';
+import { finalReplyText, latestNoteText } from '@plusplusoneplusplus/coc-native';
 import { buildPromptPreview, INJECTED_PROMPT_BLOCK_TAGS, PAGE_TURNS } from '@plusplusoneplusplus/coc-native';
 
 const logger = getLogger();

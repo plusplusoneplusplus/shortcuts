@@ -3,7 +3,7 @@
  * with cancel support. Kept with the tests; forge does not export it.
  */
 
-import { CancellationError } from '../../src/runtime/cancellation-error';
+import { CancellationError } from '@plusplusoneplusplus/coc-core/runtime/cancellation';
 import type { QueuedTask, TaskExecutionResult, TaskExecutor } from '../../src/queue';
 
 export class SimpleTaskExecutor implements TaskExecutor {

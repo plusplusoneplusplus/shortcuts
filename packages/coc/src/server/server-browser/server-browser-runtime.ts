@@ -35,7 +35,7 @@ export class ServerBrowserRuntime implements BrowserControlRuntime {
         if (!this.getEnabled()) throw new Error('Browser control is disabled');
         if (command.action === 'request_human' || command.action === 'paste_html') throw new Error(`${command.action} is not available in the server's browser`);
         signal?.throwIfAborted();
-        return this.run(serverBrowserChatKey(workspaceId, processId), command, selectedTab, signal);
+        return this.browser.use(() => this.run(serverBrowserChatKey(workspaceId, processId), command, selectedTab, signal));
     }
 
     private async run(chat: string, command: BrowserCommand, selectedTab: string | undefined, signal: AbortSignal | undefined): Promise<BrowserCommandResult> {

@@ -10,7 +10,7 @@ import {
     TaskExecutionResult,
     TaskPriority,
 } from '../../src/queue';
-import { CancellationError } from '../../src/runtime/cancellation-error';
+import { CancellationError } from '@plusplusoneplusplus/coc-core/runtime/cancellation';
 import { SimpleTaskExecutor, createSimpleTaskExecutor } from './simple-task-executor';
 
 describe('QueueExecutor', () => {

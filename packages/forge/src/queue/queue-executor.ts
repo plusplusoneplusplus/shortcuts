@@ -17,7 +17,7 @@ import {
     forgeQueueMarkerPauseUntil,
     forgeQueueTaskTimeout,
 } from '@plusplusoneplusplus/coc-native';
-import { CancellationError } from '../runtime/cancellation-error';
+import { CancellationError } from '@plusplusoneplusplus/coc-core/runtime/cancellation';
 import { TaskQueueManager } from './task-queue-manager';
 import {
     QueuedTask,

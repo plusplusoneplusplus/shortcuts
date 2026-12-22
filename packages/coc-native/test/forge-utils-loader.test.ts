@@ -16,7 +16,7 @@ describe('forge utils capability loading', () => {
     it('rejects an old addon with no TypeScript fallback', () => {
         expect(() => native.compareVersions('1', '2')).toThrow(/forge utils capability/);
         expect(() => native.computeMessagePreview('x')).toThrow(/forge utils capability/);
-        expect(() => native.sniffContentExtension('x')).toThrow(/forge utils capability/);
+        expect(() => native.pasteThreshold()).toThrow(/forge utils capability/);
         expect(native.nativeForgeUtilsStatus()).toMatchObject({
             loaded: false, reason: 'Missing forge utils capability',
         });

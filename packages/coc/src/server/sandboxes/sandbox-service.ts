@@ -523,6 +523,15 @@ export class SandboxService {
      * snapshot commit, the worktrees and folder go, the branch stays. Its
      * chats keep their history; sending one a message restores the sandbox.
      */
+    /**
+     * Resolves once every background delete of a closed sandbox's checkout has
+     * finished. Until then the sandboxes folder has open handles, which on
+     * Windows refuses a rename or delete of it (tests, shutdown).
+     */
+    settleDeletes(): Promise<void> {
+        return this.manager.settleDeletes();
+    }
+
     async park(id: string, options: { stopChats?: boolean } = {}): Promise<SandboxInfo> {
         const record = this.manager.get(id);
         this.assertEnabled(record);
