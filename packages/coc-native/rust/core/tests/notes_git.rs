@@ -273,6 +273,8 @@ fn normalize(mut record: Value, root: &str, hashes: &mut Vec<String>) -> Value {
             for r in &roots {
                 t = t.replace(r.as_str(), "<root>");
             }
+            // Git's %aI writes UTC as `+00:00` or, in newer releases, `Z`.
+            let t = t.replace("2026-01-02T03:04:05Z", "2026-01-02T03:04:05+00:00");
             replace_iso_now(&t)
         },
         None,

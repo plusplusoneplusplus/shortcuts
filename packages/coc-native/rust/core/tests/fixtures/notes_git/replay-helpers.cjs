@@ -141,6 +141,8 @@ function normalize(record, root, hashes) {
     let value = mapStrings(record, s => {
         let t = s;
         for (const r of roots) t = t.split(r).join('<root>');
+        // Git's %aI writes UTC as `+00:00` or, in newer releases, `Z`.
+        t = t.split('2026-01-02T03:04:05Z').join('2026-01-02T03:04:05+00:00');
         return t.replace(ISO_NOW, '<now>');
     });
     if (value.err && typeof value.err.message === 'string') {
