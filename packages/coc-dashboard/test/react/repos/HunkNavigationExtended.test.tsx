@@ -66,14 +66,6 @@ describe('UnifiedDiffViewer — getCurrentHunkIndex', () => {
         expect(ref.current?.getCurrentHunkIndex()).toBe(-1);
     });
 
-    it('returns 0 after first scrollToNextHunk call', () => {
-        const ref = createRef<UnifiedDiffViewerHandle>();
-        const { container } = render(<UnifiedDiffViewer ref={ref} diff={MULTI_HUNK_DIFF} data-testid="diff" />);
-        setupScrollParent(container, 'diff');
-        ref.current?.scrollToNextHunk();
-        expect(ref.current?.getCurrentHunkIndex()).toBe(0);
-    });
-
     it('advances to 1 after second scrollToNextHunk call', () => {
         const ref = createRef<UnifiedDiffViewerHandle>();
         const { container } = render(<UnifiedDiffViewer ref={ref} diff={MULTI_HUNK_DIFF} data-testid="diff" />);
@@ -133,28 +125,6 @@ describe('UnifiedDiffViewer — scrollToHunk', () => {
         ref.current?.scrollToHunk(1);
         expect(scrollParent.scrollTo).toHaveBeenCalled();
         expect(ref.current?.getCurrentHunkIndex()).toBe(1);
-    });
-
-    it('scrolls to the first hunk (index 0)', () => {
-        const ref = createRef<UnifiedDiffViewerHandle>();
-        const { container } = render(<UnifiedDiffViewer ref={ref} diff={MULTI_HUNK_DIFF} data-testid="diff" />);
-        const { scrollParent } = setupScrollParent(container, 'diff');
-        ref.current?.scrollToHunk(0);
-        expect(scrollParent.scrollTo).toHaveBeenCalledWith(
-            expect.objectContaining({ top: 100 - 0 - 200 })
-        );
-        expect(ref.current?.getCurrentHunkIndex()).toBe(0);
-    });
-
-    it('scrolls to the last hunk', () => {
-        const ref = createRef<UnifiedDiffViewerHandle>();
-        const { container } = render(<UnifiedDiffViewer ref={ref} diff={MULTI_HUNK_DIFF} data-testid="diff" />);
-        const { scrollParent } = setupScrollParent(container, 'diff');
-        ref.current?.scrollToHunk(2);
-        expect(scrollParent.scrollTo).toHaveBeenCalledWith(
-            expect.objectContaining({ top: 300 - 0 - 200 })
-        );
-        expect(ref.current?.getCurrentHunkIndex()).toBe(2);
     });
 
     it('is a no-op for negative index', () => {

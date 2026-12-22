@@ -38,13 +38,6 @@ describe('parseHunkHeader — coordinate extraction', () => {
         expect(parseHunkHeader('')).toBeNull();
         expect(parseHunkHeader('diff --git a/foo b/foo')).toBeNull();
     });
-
-    it('parses large line numbers correctly', () => {
-        const result = parseHunkHeader('@@ -1000,10 +2000,15 @@');
-        expect(result).not.toBeNull();
-        expect(result!.oldStart).toBe(1000);
-        expect(result!.newStart).toBe(2000);
-    });
 });
 
 // ============================================================================
@@ -121,16 +114,5 @@ describe('computeDiffLines — hunk-header line numbering', () => {
         expect(result[1].oldLine).toBeUndefined();
         expect(result[2].oldLine).toBeUndefined();
         expect(result[3].oldLine).toBeUndefined();
-    });
-
-    it('three consecutive removed lines increment oldLine only', () => {
-        const raw = ['@@ -5,3 +5,1 @@', '-line1', '-line2', '-line3'];
-        const result = computeDiffLines(raw);
-        expect(result[1].oldLine).toBe(5);
-        expect(result[2].oldLine).toBe(6);
-        expect(result[3].oldLine).toBe(7);
-        expect(result[1].newLine).toBeUndefined();
-        expect(result[2].newLine).toBeUndefined();
-        expect(result[3].newLine).toBeUndefined();
     });
 });

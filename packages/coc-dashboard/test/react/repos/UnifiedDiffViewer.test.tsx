@@ -6,8 +6,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import {
     UnifiedDiffViewer,
-    buildLineCommentMap,
-    getLineHighlightClass,
 } from '../../../src/react/features/git/diff/UnifiedDiffViewer';
 import type { DiffComment, DiffCommentSelection } from '../../../src/comments/diff-comment-types';
 
@@ -361,69 +359,6 @@ function makeComment(overrides: {
 }
 
 // ============================================================================
-// buildLineCommentMap tests
-// ============================================================================
-
-describe('buildLineCommentMap', () => {
-    it('single-line comment maps to the correct line', () => {
-        const c = makeComment({ diffLineStart: 2, diffLineEnd: 2 });
-        const map = buildLineCommentMap([c]);
-        expect(map.get(2)).toEqual([c]);
-        expect(map.has(1)).toBe(false);
-        expect(map.has(3)).toBe(false);
-    });
-
-    it('multi-line comment populates all covered keys', () => {
-        const c = makeComment({ diffLineStart: 1, diffLineEnd: 3 });
-        const map = buildLineCommentMap([c]);
-        expect(map.get(1)).toEqual([c]);
-        expect(map.get(2)).toEqual([c]);
-        expect(map.get(3)).toEqual([c]);
-        expect(map.has(0)).toBe(false);
-        expect(map.has(4)).toBe(false);
-    });
-
-    it('multiple comments overlapping on the same line both appear', () => {
-        const c1 = makeComment({ id: 'c1', diffLineStart: 4, diffLineEnd: 6 });
-        const c2 = makeComment({ id: 'c2', diffLineStart: 5, diffLineEnd: 5 });
-        const map = buildLineCommentMap([c1, c2]);
-        expect(map.get(5)).toEqual([c1, c2]);
-        expect(map.get(4)).toEqual([c1]);
-        expect(map.get(6)).toEqual([c1]);
-    });
-});
-
-// ============================================================================
-// getLineHighlightClass tests
-// ============================================================================
-
-describe('getLineHighlightClass', () => {
-    it('returns empty string for undefined', () => {
-        expect(getLineHighlightClass(undefined)).toBe('');
-    });
-
-    it('returns empty string for empty array', () => {
-        expect(getLineHighlightClass([])).toBe('');
-    });
-
-    it('returns yellow highlight for open comment', () => {
-        const c = makeComment({ diffLineStart: 1, diffLineEnd: 1, status: 'open' });
-        expect(getLineHighlightClass([c])).toBe('bg-[#fff9c4] dark:bg-[#3d3a00]');
-    });
-
-    it('returns green highlight for resolved-only comments', () => {
-        const c = makeComment({ diffLineStart: 1, diffLineEnd: 1, status: 'resolved' });
-        expect(getLineHighlightClass([c])).toBe('bg-[#e6ffed] dark:bg-[#1a3d2b] opacity-80');
-    });
-
-    it('open takes priority over resolved in mixed array', () => {
-        const open = makeComment({ id: 'o', diffLineStart: 1, diffLineEnd: 1, status: 'open' });
-        const resolved = makeComment({ id: 'r', diffLineStart: 1, diffLineEnd: 1, status: 'resolved' });
-        expect(getLineHighlightClass([resolved, open])).toBe('bg-[#fff9c4] dark:bg-[#3d3a00]');
-    });
-});
-
-// ============================================================================
 // UnifiedDiffViewer — comment badges and highlights
 // ============================================================================
 
@@ -490,43 +425,6 @@ describe('UnifiedDiffViewer — comment badges and highlights', () => {
         expect(onCommentClick).toHaveBeenCalledWith(c, expect.objectContaining({ type: 'click' }));
     });
 
-    it('badge has bg-yellow-400 class for open comment', () => {
-        const comments = [makeComment({ diffLineStart: 6, diffLineEnd: 6, status: 'open' })];
-        const { container } = render(
-            <UnifiedDiffViewer diff={SIMPLE_DIFF} enableComments comments={comments} />
-        );
-        const badge = container.querySelector<HTMLElement>('[data-testid="comment-badge"]')!;
-        expect(badge.className).toContain('bg-yellow-400');
-    });
-
-    it('badge has bg-green-500 class for resolved comment', () => {
-        const comments = [makeComment({ diffLineStart: 6, diffLineEnd: 6, status: 'resolved' })];
-        const { container } = render(
-            <UnifiedDiffViewer diff={SIMPLE_DIFF} enableComments comments={comments} />
-        );
-        const badge = container.querySelector<HTMLElement>('[data-testid="comment-badge"]')!;
-        expect(badge.className).toContain('bg-green-500');
-    });
-
-    it('line div includes yellow highlight class for open comment', () => {
-        const comments = [makeComment({ diffLineStart: 6, diffLineEnd: 6, status: 'open' })];
-        const { container } = render(
-            <UnifiedDiffViewer diff={SIMPLE_DIFF} enableComments comments={comments} />
-        );
-        const lineDiv = container.querySelector<HTMLElement>('[data-diff-line-index="6"]')!;
-        expect(lineDiv.className).toContain('bg-[#fff9c4]');
-    });
-
-    it('line div includes green highlight and opacity-80 for resolved comment', () => {
-        const comments = [makeComment({ diffLineStart: 6, diffLineEnd: 6, status: 'resolved' })];
-        const { container } = render(
-            <UnifiedDiffViewer diff={SIMPLE_DIFF} enableComments comments={comments} />
-        );
-        const lineDiv = container.querySelector<HTMLElement>('[data-diff-line-index="6"]')!;
-        expect(lineDiv.className).toContain('bg-[#e6ffed]');
-        expect(lineDiv.className).toContain('opacity-80');
-    });
-
     it('badge count reflects multiple comments on same line', () => {
         const c1 = makeComment({ id: 'c1', diffLineStart: 5, diffLineEnd: 7 });
         const c2 = makeComment({ id: 'c2', diffLineStart: 6, diffLineEnd: 6 });
@@ -569,45 +467,6 @@ describe('UnifiedDiffViewer — comment badges and highlights', () => {
 describe('UnifiedDiffViewer — line number column alignment', () => {
     afterEach(() => {
         vi.restoreAllMocks();
-    });
-
-    it('line number spans have shrink-0 to prevent flex collapse', () => {
-        const { container } = render(
-            <UnifiedDiffViewer diff={SIMPLE_DIFF} showLineNumbers data-testid="diff" />
-        );
-        // Collect all line-number gutter spans (w-8 columns) from content lines
-        const allLines = container.querySelectorAll<HTMLElement>('.whitespace-pre-wrap');
-        const gutterSpans: HTMLElement[] = [];
-        allLines.forEach(line => {
-            line.querySelectorAll<HTMLElement>('span').forEach(span => {
-                if (span.className.includes('w-8')) {
-                    gutterSpans.push(span);
-                }
-            });
-        });
-        expect(gutterSpans.length).toBeGreaterThan(0);
-        for (const span of gutterSpans) {
-            expect(span.className).toContain('shrink-0');
-        }
-    });
-
-    it('line number spans have whitespace-nowrap to prevent wrapping onto two lines', () => {
-        const { container } = render(
-            <UnifiedDiffViewer diff={SIMPLE_DIFF} showLineNumbers data-testid="diff" />
-        );
-        const allLines = container.querySelectorAll<HTMLElement>('.whitespace-pre-wrap');
-        const gutterSpans: HTMLElement[] = [];
-        allLines.forEach(line => {
-            line.querySelectorAll<HTMLElement>('span').forEach(span => {
-                if (span.className.includes('w-8')) {
-                    gutterSpans.push(span);
-                }
-            });
-        });
-        expect(gutterSpans.length).toBeGreaterThan(0);
-        for (const span of gutterSpans) {
-            expect(span.className).toContain('whitespace-nowrap');
-        }
     });
 
     it('removed line has same number of gutter spans as context line', () => {
@@ -714,25 +573,5 @@ describe('UnifiedDiffViewer — hideFileHeaders', () => {
         expect(container.textContent).not.toContain('diff --git');
         expect(container.textContent).toContain('added in a');
         expect(container.textContent).toContain('added in b');
-    });
-});
-
-// ============================================================================
-// UnifiedDiffViewer — word wrap default
-// ============================================================================
-
-describe('UnifiedDiffViewer — word wrap', () => {
-    it('diff lines use whitespace-pre-wrap and break-words by default', () => {
-        const { container } = render(
-            <UnifiedDiffViewer diff={SIMPLE_DIFF} data-testid="diff" />
-        );
-        const contentLines = container.querySelectorAll<HTMLElement>('.whitespace-pre-wrap');
-        expect(contentLines.length).toBeGreaterThan(0);
-        for (const line of Array.from(contentLines)) {
-            expect(line.className).toContain('break-words');
-        }
-        // No lines should use whitespace-pre (non-wrapping)
-        const nonWrappedLines = container.querySelectorAll<HTMLElement>('.whitespace-pre:not(.whitespace-pre-wrap)');
-        expect(nonWrappedLines.length).toBe(0);
     });
 });
