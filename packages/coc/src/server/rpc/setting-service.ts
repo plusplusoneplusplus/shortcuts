@@ -5,9 +5,17 @@ import { SettingScopeKind, SettingService, SettingSource, type SettingScope } fr
 import { ADMIN_SETTING_DEFINITIONS, getConfigValueAtPath, validateCustomSetting } from '@plusplusoneplusplus/coc-native';
 import type { RuntimeConfigService, RuntimeConfigSnapshot } from '../../config/runtime-config-service';
 import { applyRepoPreferencesLiveEffects, type RepoPreferencesLiveEffectsOptions } from '../preferences/live-effects';
-import { applyGlobalPreferencesPatch, applyRepoPreferencesPatch } from '../preferences/merge-policy';
-import { readGlobalPreferences, readPreferences, readRepoPreferences, writePreferences, writeRepoPreferences } from '../preferences/repository';
-import type { GlobalPreferences, PerRepoPreferences } from '../preferences/schema';
+import {
+    applyGlobalPreferencesPatch,
+    applyRepoPreferencesPatch,
+    readGlobalPreferences,
+    readPreferences,
+    readRepoPreferences,
+    writePreferences,
+    writeRepoPreferences,
+    type GlobalPreferences,
+    type PerRepoPreferences,
+} from '../preferences-handler';
 import { tasksCall } from './task-files';
 import { createAccountRpcs } from './account-settings';
 import { createSettingKeys } from './setting-keys';

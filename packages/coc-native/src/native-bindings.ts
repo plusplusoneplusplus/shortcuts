@@ -294,6 +294,36 @@ export declare class NativeAutopilotProgress {
   observe(eventType: string, subAgent: boolean, continuation: boolean, toolRequests: boolean): 'repeat-continuation' | 'text-only-continuation' | null
 }
 
+/** The canvas and artifact record store over one data directory. */
+export declare class NativeCanvasStore {
+  constructor(dataDir: string)
+  /** The new record as JSON text; `now` is `new Date().toISOString()`. */
+  createCanvas(inputJson: string, now: string): string
+  /** `{ ok, ... }` as JSON text; `now` is `new Date().toISOString()`. */
+  updateCanvas(workspaceId: string, canvasId: string, inputJson: string, now: string): string
+  getCanvas(workspaceId: string, canvasId: string): string | null
+  retireUnsupportedCanvas(workspaceId: string, canvasId: string): void
+  listCanvases(workspaceId: string, processId?: string | undefined | null): string
+  listArtifacts(workspaceId: string, processId?: string | undefined | null): string
+  /** Artifact descriptors off the Node thread, without the legacy repairs. */
+  listArtifactsAsync(workspaceId: string, processId?: string | undefined | null): Promise<string>
+  findWorkspaceIds(canvasId: string): Array<string>
+  moveProcessRecords(fromWorkspaceId: string, toWorkspaceId: string, processIds: Array<string>): number
+  deleteCanvas(workspaceId: string, canvasId: string): void
+  listVersions(workspaceId: string, canvasId: string): string
+  getVersion(workspaceId: string, canvasId: string, revision: number): string | null
+  readComments(workspaceId: string, canvasId: string): string | null
+  /**
+   * Under the record's lock: `change` gets the comments as JSON text and
+   * answers the next ones as JSON text, or null for "no change".
+   */
+  updateComments(workspaceId: string, canvasId: string, change: (arg: string) => string | null): boolean
+  /** True while this store is inside a record's critical section. */
+  isHeld(workspaceId: string, canvasId: string): boolean
+  /** Reports recorded since the last call, oldest first. */
+  takeCorruptionReports(): Array<CanvasCorruptionReport>
+}
+
 /**
  * One `EventService.Watch` changes subscription's pending scopes, a pair per
  * topic (by index). Each signal merges in with the proved `merge_scope`: no
@@ -770,6 +800,96 @@ export declare class NativeLanguageServerConnection {
   stderrTail(): string
 }
 
+/** The dynamic registrations of one connection. */
+export declare class NativeLanguageServerRegistrations {
+  constructor()
+  /** `client/registerCapability` (params as JSON text); true when changed. */
+  register(params?: string | undefined | null): boolean
+  /** `client/unregisterCapability`; true when changed. */
+  unregister(params?: string | undefined | null): boolean
+  /** Drops every registration; true when there were any. */
+  reset(): boolean
+  has(method: string): boolean
+  /** The registrations as JSON text, in registration order. */
+  list(): string
+}
+
+/**
+ * One session's lifecycle. Every transition that changes what a user sees
+ * answers the new state as JSON text, for the wrapper to publish.
+ */
+export declare class NativeLanguageServerSessionLifecycle {
+  constructor(options: LanguageServerLifecycleOptions)
+  /** The current state as JSON text. */
+  currentState(): string
+  get status(): string
+  get references(): number
+  /** Ready or indexing. */
+  get liveStatus(): boolean
+  attach(): void
+  /** True when nothing holds the session any more. */
+  release(): boolean
+  restartDue(): boolean
+  idleDue(): boolean
+  resetRestarts(): void
+  /** The registrations changed (JSON text); answers the new state. */
+  setRegistrations(registrations: string): string
+  /** The launch was re-prepared. Silent. */
+  prepared(command: string, runtimeLabel?: string | undefined | null, commandLabel?: string | undefined | null, unavailableDetail?: string | undefined | null, recoveryCommand?: string | undefined | null): void
+  /** A start is attempted at `now` (ISO time); answers the new state. */
+  beginLaunch(now: string): string
+  /** The spawn failed; answers the new state. */
+  spawnFailed(code: string | undefined | null, message: string, stderr: string): string
+  /**
+   * `initialize` answered (`result` as JSON text, undefined for
+   * `undefined`); answers the new state.
+   */
+  handshakeSucceeded(result: string | undefined | null, registrations: string): string
+  /** `initialize` failed; the new state, or undefined when it stands. */
+  handshakeFailed(timeout: boolean, message: string | undefined | null, stderr: string): string | null
+  /** The process exited on its own. */
+  processExited(how: string, stderr: string): LanguageServerExitOutcome
+  /** The process was stopped on purpose; answers the new state. */
+  stopped(detail?: string | undefined | null): string
+  /** A `$/progress` notification (params as JSON text). */
+  progress(params: string | undefined | null, live: boolean, current: boolean): LanguageServerProgressOutcome
+  /**
+   * A notification is about to go out; the priming document to close
+   * first, if any.
+   */
+  noteNotification(method: string, uri?: string | undefined | null): string | null
+  wantsPrime(method: string): boolean
+  primed(uri: string): void
+}
+
+/** Every live language-server session on the host. */
+export declare class NativeLanguageServerSessionRegistry {
+  constructor()
+  get size(): number
+  /**
+   * Finds or creates the session for one definition and attaches a
+   * document to it.
+   */
+  acquire(input: LanguageServerAcquireInput): LanguageServerAcquireOutcome
+  /** Detaches one document. */
+  release(handle: number): void
+  serialForKey(key: string): number | null
+  findPublic(workspaceId: string, publicId: string): number | null
+  /** Live sessions of one workspace (or all), most recently used first. */
+  list(workspaceId?: string | undefined | null): Array<LanguageServerSessionRow>
+  /** Closes one session, if still live. */
+  close(serial: number, reason: string): LanguageServerClosedSession | null
+  /** Closes every session of a workspace (or all). */
+  closeWorkspace(workspaceId: string | undefined | null, reason: string): Array<LanguageServerClosedSession>
+  /** One browser editing session ended. */
+  editingSessionEnded(workspaceId: string, editingSessionId: string): LanguageServerEditingSessionEnd
+  /**
+   * A workspace's configuration changed: closes the sessions whose
+   * definition disappeared or changed (`startable` as JSON text).
+   */
+  configChanged(workspaceId: string, startable: string, searchPaths: Array<string>): Array<LanguageServerClosedSession>
+}
+
 /** One result per config file path, kept until invalidated. */
 export declare class NativeMcpConfigCache {
   constructor()
@@ -957,6 +1077,25 @@ export declare class NativeProcessStoreHandle {
   promptCompletion(prefix: string, minPrefixLen: number): NativePromptCompletion | null
   /** forge's `PromptAutocompleteContext` as JSON.  */
   promptAutocompleteContextJson(prefix: string, options?: NativeAutocompleteOptions | undefined | null): string
+}
+
+/**
+ * Review progress and "Recently opened" records in the `documents` table.
+ * Every call is synchronous on the writer connection.
+ */
+export declare class NativePrReviewStateHandle {
+  /** Opens the collections, creating the `documents` table when missing. */
+  constructor(database: NativeDatabaseHandle)
+  /** The record's JSON text (the empty record's when the head moved). */
+  readReviewProgress(workspaceId: string, repoId: string, prId: string, headSha: string, scope?: string | NativePrStorageScope | undefined | null): string
+  /** Store a PR's progress; answers the stored record's JSON text. */
+  writeReviewProgress(workspaceId: string, repoId: string, prId: string, record: NativeReviewProgressWrite, updatedAt: string | undefined | null, nowMs: number, scope?: string | NativePrStorageScope | undefined | null): string
+  /** The scope's newest entries as a JSON array text. */
+  listRecentOpened(workspaceId: string, repoId: string, scope?: string | NativePrStorageScope | undefined | null): string
+  /** Record a PR (newest first, capped); answers the list as JSON text. */
+  recordRecentOpened(workspaceId: string, repoId: string, entry: NativeRecentOpenedWrite, openedAt: string | undefined | null, nowMs: number, scope?: string | NativePrStorageScope | undefined | null): string
+  /** Remove a PR's entry; answers the list as JSON text. */
+  removeRecentOpened(workspaceId: string, repoId: string, number: number, scope?: string | NativePrStorageScope | undefined | null): string
 }
 
 export declare class NativePty {
@@ -1917,6 +2056,10 @@ export declare function applyDictationEdits(text: string, edits: Array<VoiceDict
 /** Learned fixes, then code-like terms split into words or cased differently. */
 export declare function applyDictationFixes(text: string, terms: Array<string>, fixes: Array<VoiceLearnedFix>): string
 
+export declare function applyGlobalPreferencesPatchJson(existingJson: string, rawPatchJson: string): PreferencesPatchJson
+
+export declare function applyRepoPreferencesPatchJson(existingJson: string, rawPatchJson: string, policyIn: PreferencesToolPolicy): PreferencesPatchJson
+
 /** One file appended to a stored user prompt. */
 export interface AttachedFileBlock {
   name: string
@@ -2130,6 +2273,12 @@ export declare function buildConflictHeadsUp(args: NativeConflictHeadsUpArgs): s
 /** The AI pass's prompt for `text`. */
 export declare function buildDictationFixPrompt(text: string, context: string | undefined | null, terms: Array<string>): string
 
+/** Address comments on code changes across files; `""` when none has one. */
+export declare function buildDiffResolvePrompt(files: Array<ResolveCommentFile>, oldRef: string, newRef: string, userContext?: string | undefined | null): string
+
+/** Revise one document; the model outputs the whole revised document. */
+export declare function buildDocumentResolvePrompt(displayPath: string, absolutePath: string | undefined | null, documentContent: string | undefined | null, items: Array<ResolveCommentItem>, userContext?: string | undefined | null): string
+
 export declare function buildInfraRerunNote(jobs: Array<NativeCiInfraFailedJob>): string
 
 /** Recursively build a complete immutable snapshot for one resolved Notes root. */
@@ -2171,6 +2320,16 @@ export interface CanonicalOriginIdentity {
 export interface CanonicalOriginInput {
   remoteUrl?: string | null
   workspaceId?: string | null
+}
+
+/** One file the store skipped (`reportCanvasCorruption`'s fields). */
+export interface CanvasCorruptionReport {
+  workspaceId: string
+  canvasId?: string
+  role: string
+  file?: string
+  errorClass: string
+  errorCode?: string
 }
 
 export interface CanvasReference {
@@ -2510,6 +2669,9 @@ export declare function cleanWhisperOutput(stdout: string): string
 
 /** Delete every metadata/token file pair for `serverUrl`; whether any went. */
 export declare function clearCopilotMcpServerAuth(cacheDir: string, serverUrl: string): boolean
+
+/** Forget every root's cached git reads (tests). */
+export declare function clearRepoGitInfoCache(): void
 
 /** `clearWorkspaceExecutionCaches`. */
 export declare function clearWorkspaceExecutionCaches(): void
@@ -3009,6 +3171,9 @@ export declare function countScheduleRuns(database: NativeDatabaseHandle): numbe
 
 export declare function createAnchorData(content: string, startLine: number, endLine: number, startColumn: number, endColumn: number, options?: AnchorMatchConfig | undefined | null): BaseAnchorData
 
+/** `createEmptyKustoState`: the blank state as JSON text. */
+export declare function createEmptyKustoState(seedJson?: string | undefined | null): string
+
 /**
  * Create a notebook, section, or page. `kind` is `notebook`, `section` or
  * `page`; a page gets `.md` appended when it is missing.
@@ -3302,6 +3467,9 @@ export interface EffectiveSkillsFolder {
   shadowedPluginSkills: Array<string>
 }
 
+/** `emptyReviewProgress` as JSON text. */
+export declare function emptyReviewProgressJson(repoId: string, prId: string, headSha: string): string
+
 /**
  * Add `folder` to `trusted_folders` unless it is listed. Throws when the
  * file cannot be written.
@@ -3326,6 +3494,13 @@ export declare function evaluateCiFailure(input: NativeCiEvaluationInput): Nativ
  * all.
  */
 export declare function evaluateClaudeImageFile(filePath: string): ClaudeImageFileEvaluation | null
+
+/** `normaliseExcalidrawScene`: the pretty-printed scene, or an error. */
+export interface ExcalidrawSceneResult {
+  ok: boolean
+  content?: string
+  error?: string
+}
 
 /**
  * Run `git -C <repoRoot> <args>` and resolve with its trimmed stdout.
@@ -3386,6 +3561,12 @@ export interface FileMatchRanking {
 
 /** An approval-required list without non-gateable, removed or repeated names. */
 export declare function filterApprovalRequiredLlmToolNames(toolNames: Array<string>): Array<string>
+
+/**
+ * The installable ids whose effective definition still runs the preset's
+ * own command.
+ */
+export declare function filterInstallableLanguageServers(installable: Array<string>, effective: Array<LanguageServerEffectiveCommand>): Array<string>
 
 /** `toolNames` without removed tools. */
 export declare function filterRemovedLlmToolNames(toolNames: Array<string>): Array<string>
@@ -3722,6 +3903,9 @@ export interface FuzzyMatch {
   offset: number
   similarity: number
 }
+
+/** `generateCanvasId`: the title's slug plus a random suffix. */
+export declare function generateCanvasId(title: string): string
 
 export declare function getCharOffset(lines: Array<string>, line: number, column: number): number
 
@@ -4369,6 +4553,9 @@ export interface GitUpstreamConfig {
  */
 export declare function gitValidateRef(repoRoot: string, rev: string): Promise<string | null>
 
+/** `hasEncodedPathEscape`. */
+export declare function hasEncodedPathEscape(rawPath: string): boolean
+
 export declare function hashText(text: string): string
 
 export declare function hasMermaidBlocks(content: string): boolean
@@ -4444,6 +4631,9 @@ export declare function isRasterImageMimeType(mimeType: string): boolean
 /** Whether the tool no longer exists. */
 export declare function isRemovedLlmToolName(toolName: string): boolean
 
+/** `isSafeCanvasFilePath` for a string. */
+export declare function isSafeCanvasFilePath(relativePath: string): boolean
+
 export declare function isSameNormalizedOrigin(a?: string | undefined | null, b?: string | undefined | null): boolean
 
 export declare function isSameRepoClone(source: RepoIdentity, target: RepoIdentity): boolean
@@ -4464,6 +4654,9 @@ export declare function isUnorderedListItem(line: string): boolean
 
 export declare function isUserComment(comment: MarkdownComment): boolean
 
+/** `isValidCanvasId` for a string. */
+export declare function isValidCanvasId(id: string): boolean
+
 export declare function isWav(bytes: Buffer): boolean
 
 export declare function isWindowsDrivePath(p: string): boolean
@@ -4481,8 +4674,51 @@ export declare function jobFailureExcerpt(log: string, maxLines: number): string
 
 export declare function knownReasoningEfforts(): Array<ReasoningEffort>
 
+/** One acquire. */
+export interface LanguageServerAcquireInput {
+  workspaceId: string
+  workspaceRoot: string
+  editingSessionId: string
+  relativePath: string
+  rootPath: string
+  /** The definition as JSON text. */
+  definition: string
+  searchPaths: Array<string>
+  maxSessionsPerWorkspace: number
+  maxSessions: number
+}
+
+/**
+ * The answer to an acquire: the sessions closed on the way, then either the
+ * attached session or the capacity failure text.
+ */
+export interface LanguageServerAcquireOutcome {
+  closed: Array<LanguageServerClosedSession>
+  serial?: number
+  key?: string
+  created: boolean
+  handle?: number
+  capacityDetail?: string
+}
+
 /** Built-in definitions as a JSON array, in preset order. */
 export declare function languageServerBuiltInDefinitions(): string
+
+/** A session the registry dropped. */
+export interface LanguageServerClosedSession {
+  serial: number
+  key: string
+  workspaceId: string
+  editingSessionIds: Array<string>
+  definitionId: string
+  reason: string
+}
+
+/** The answer to a `workspace/configuration` request, as JSON text. */
+export declare function languageServerConfigurationResponse(settings?: string | undefined | null, params?: string | undefined | null): string
+
+/** The default client capabilities, as JSON text. */
+export declare function languageServerDefaultClientCapabilities(): string
 
 /** The parts of a definition detection reads. */
 export interface LanguageServerDetectionCandidate {
@@ -4499,6 +4735,18 @@ export interface LanguageServerDetectionLimits {
   excludedDirectories: Array<string>
   maxDepth: number
   maxEntries: number
+}
+
+/** The handles and sessions an ended editing session leaves behind. */
+export interface LanguageServerEditingSessionEnd {
+  releases: Array<number>
+  doomed: Array<number>
+}
+
+/** One effective definition's id and command. */
+export interface LanguageServerEffectiveCommand {
+  id: string
+  command?: string
 }
 
 /** One inherited environment variable, in key order. */
@@ -4533,6 +4781,16 @@ export interface LanguageServerEvent {
   how?: string
 }
 
+/**
+ * What a process exit leads to: `disabled`, `restart` after `delayMs`, or
+ * `failed`; `state` is the new state (JSON text).
+ */
+export interface LanguageServerExitOutcome {
+  action: string
+  delayMs?: number
+  state: string
+}
+
 /** Lowercase extension with its dot, or `""`. */
 export declare function languageServerFileExtension(filePath: string): string
 
@@ -4549,6 +4807,20 @@ export interface LanguageServerLaunch {
   requestTimeoutMs: number
 }
 
+/** What a session starts with. */
+export interface LanguageServerLifecycleOptions {
+  definitionId: string
+  displayName: string
+  runtimeLabel?: string
+  rootPath: string
+  command: string
+  commandLabel?: string
+  unavailableDetail?: string
+  recoveryCommand?: string
+  maxRestarts?: number
+  restartBackoffMs?: number
+}
+
 /**
  * The `PATH` entry a server environment sets, or undefined when the
  * workspace adds no folders.
@@ -4563,6 +4835,42 @@ export interface LanguageServerPathEntry {
 
 /** Literal (non-wildcard) UTF-16 units in a pattern. */
 export declare function languageServerPatternSpecificity(pattern: string): number
+
+export declare function languageServerPrimeDefaults(): LanguageServerPrimeDefaults
+
+/** The priming search's default bounds. */
+export interface LanguageServerPrimeDefaults {
+  maxDepth: number
+  maxEntries: number
+  maxBytes: number
+}
+
+/** What priming reads from a definition. */
+export interface LanguageServerPrimeDefinition {
+  filePatterns: Array<string>
+  languageIds: Array<string>
+  extensionLanguageIds?: Record<string, string>
+}
+
+export interface LanguageServerPrimeDocument {
+  uri: string
+  languageId?: string
+  text: string
+}
+
+export interface LanguageServerPrimeLimits {
+  maxDepth?: number
+  maxEntries?: number
+  maxBytes?: number
+}
+
+/** What a `$/progress` notification changed. */
+export interface LanguageServerProgressOutcome {
+  /** The request-timeout suspension to apply, when it changed. */
+  suspend?: boolean
+  /** The new state (JSON text), when it changed. */
+  state?: string
+}
 
 /** One existence check of the project-root walk. */
 export interface LanguageServerRootProbe {
@@ -4599,6 +4907,15 @@ export interface LanguageServerSelectionCandidate {
   priority?: number
 }
 
+/** A live session's row. */
+export interface LanguageServerSessionRow {
+  serial: number
+  key: string
+  publicId: string
+  workspaceId: string
+  projectRoot: string
+}
+
 /** Ids of the presets whose server is found on the host. */
 export declare function languageServerToolchainPresetIds(): Array<string>
 
@@ -4608,6 +4925,12 @@ export interface LineColumn {
   line: number
   column: number
 }
+
+/**
+ * `{ description?, parameters }` of a tool as JSON; undefined when the addon
+ * has none. `optionsJson` fills in the parts that depend on the turn.
+ */
+export declare function llmToolDefinitionJson(tool: string, optionsJson: string): string | null
 
 /**
  * For each tool name, whether it stays enabled under `disabled` (the default
@@ -5460,6 +5783,11 @@ export interface NativePrStatusSnapshot {
   mergedAt?: string
 }
 
+/** `{ storageOriginId }` of a `PullRequestStorageScopeInput`. */
+export interface NativePrStorageScope {
+  storageOriginId?: string
+}
+
 /**
  * One PTY event. `kind` is `"data"` (with `data`) or `"exit"` (with
  * `exitCode`, and `signal` on Unix, `0` for a normal exit).
@@ -5489,6 +5817,13 @@ export interface NativeQueueControlState {
   autopilotPausedUntil?: number
   taskDelayMinutes?: number
   autopilotTaskDelayMinutes?: number
+}
+
+/** A "Recently opened" entry to record. */
+export interface NativeRecentOpenedWrite {
+  number: number
+  title: string
+  webUrl?: string
 }
 
 export interface NativeRecentProcessFilter {
@@ -5521,6 +5856,19 @@ export interface NativeRepoEventSnapshotLimits {
 }
 
 /**
+ * The REST `RepoInfo` (`remoteUrl` absent when neither the workspace nor
+ * git's origin has one).
+ */
+export interface NativeRepoInfo {
+  id: string
+  name?: string
+  localPath: string
+  headSha: string
+  clonedAt: string
+  remoteUrl?: string
+}
+
+/**
  * `kind` is `entry` (with `entryJson`), `ignored`, `top-level-triggers` or
  * `invalid-on` (with `error`).
  */
@@ -5530,10 +5878,27 @@ export interface NativeRepoScheduleFile {
   error?: string
 }
 
+/** The workspace fields `toRepoInfo` reads. */
+export interface NativeRepoWorkspace {
+  id: string
+  /** Carried through as given (older registries may lack it). */
+  name?: string
+  rootPath: string
+  remoteUrl?: string
+}
+
 export interface NativeResetStart {
   provider: string
   model?: string
   reasoningEffort?: string
+}
+
+/** A review progress write (`lastSelectedFile: null` clears it). */
+export interface NativeReviewProgressWrite {
+  headSha: string
+  reviewedFiles: Array<string>
+  visitedFiles: Array<string>
+  lastSelectedFile?: string
 }
 
 export interface NativeRunResult {
@@ -6038,6 +6403,15 @@ export declare function nextCronTimeMs(expr: string, afterMs: number, timeZone: 
  */
 export declare function nextPendingToDrain(obsolete: Array<boolean>, cancelled: boolean): number | null
 
+/**
+ * `normaliseExcalidrawScene` of JSON text (`isText`: the raw string the
+ * tool received) or of a parsed value serialized to JSON.
+ */
+export declare function normaliseExcalidrawScene(raw: string, isText: boolean): ExcalidrawSceneResult
+
+/** `normalizeCanvasLanguage`. */
+export declare function normalizeCanvasLanguage(raw: string): string | null
+
 /** The price-table id for a model name. */
 export declare function normalizeCopilotModelId(modelId: string): string
 
@@ -6049,6 +6423,8 @@ export declare function normalizeExecutionPath(pathLike: string): string
 
 /** `normalizeExecutionPathAsync`. */
 export declare function normalizeExecutionPathAsync(pathLike: string): Promise<string>
+
+export declare function normalizeGlobalPreferencesForReadJson(globalJson: string): string
 
 /** The POSIX workspace-relative form used for matching. */
 export declare function normalizeLanguageServerPath(filePath: string): string
@@ -6423,6 +6799,9 @@ export declare function parseGitPatch(raw: string): Promise<PatchFile[]>
  */
 export declare function parseGitStatusPorcelain(output: string): Promise<GitStatusEntry[]>
 
+/** `parseKustoState`: the validated state as JSON text. */
+export declare function parseKustoState(content?: string | undefined | null): string
+
 export declare function parseMermaidBlocks(content: string): Array<CodeBlock>
 
 /**
@@ -6506,6 +6885,86 @@ export declare function planSyncUnionMerge(local: Array<SyncTreeFile>, remote: A
 
 /** The chat's live CI monitor for the candidate's PR, and what reusing it changes. */
 export declare function planTriggerMonitorReuse(candidateJson: string, existingJson: Array<string>, now: number, watch: boolean): NativeTriggerMonitorReuse | null
+
+export declare function pluginsAddsRisk(beforeJson: string, afterJson: string): boolean
+
+export declare function pluginsBrowse(stateJson: string, marketplace?: string | undefined | null): string
+
+export declare function pluginsCacheDir(root: string, marketplace: string, name: string, version?: string | undefined | null): string
+
+export declare function pluginsClassifySpec(spec: string, cwd: string, home: string): string
+
+export declare function pluginsDataDir(root: string, id: string): string
+
+export declare function pluginsDataKey(id: string): string
+
+export declare function pluginsDropEnablement(enablementJson: string, id: string): string
+
+export declare function pluginsEntryDir(root: string, marketplaceJson: string, name: string, rel: string, cwd: string): string
+
+/** `{ ok: { files, skipped } } | { error }` as JSON text. */
+export declare function pluginsExtractTarball(gz: Buffer, destDir: string, subdir: string | undefined | null, cwd: string): Promise<string>
+
+export declare function pluginsIsEnabled(enablementJson: string, id: string, projectId?: string | undefined | null, chatId?: string | undefined | null): boolean
+
+export declare function pluginsIsLocalSpec(spec: string): boolean
+
+export declare function pluginsIsValidName(name: string): boolean
+
+export declare function pluginsNormalizeRepoPath(path: string): string
+
+/** `{ owner, repo }` as JSON text, or null. */
+export declare function pluginsParseGithubRepo(value: string): string | null
+
+/** `{ host, owner, repo, ref?, path? }` as JSON text, or null. */
+export declare function pluginsParseGithubSpec(spec: string): string | null
+
+export declare function pluginsParseMarketplaceSpec(spec: string, cwd: string, home: string): string
+
+/**
+ * A catalog entry's normalized source as JSON text. `source_json` is the
+ * raw `source` value (`null` when absent).
+ */
+export declare function pluginsParseSource(sourceJson: string, pluginRoot: string): string
+
+export declare function pluginsReadManifest(dir: string, fallbackName?: string | undefined | null): Promise<string>
+
+export declare function pluginsReadMarketplace(root: string): Promise<string>
+
+/** The normalized state as JSON text. */
+export declare function pluginsReadState(root: string): Promise<string>
+
+export declare function pluginsRecord(name: string, marketplace: string, sourceJson: string, dir: string, manifestJson: string, entryVersion: string | undefined | null, now: string): string
+
+/** The changed enablement as `{ ok } | { error }` JSON text. */
+export declare function pluginsSetEnabled(enablementJson: string, id: string, scope: string, enabled: boolean | undefined | null, key: string | undefined | null, installed: boolean, allowUninstalled: boolean): string
+
+/** Skill folders of `[{ dir, hasSkills }]` (JSON text). */
+export declare function pluginsSkillDirectories(pluginsJson: string): Promise<string[]>
+
+export declare function pluginsSourceUrl(sourceJson: string, marketplaceJson?: string | undefined | null): string | null
+
+/** `{ ok: null | [repoPath, localPath][] } | { error }` as JSON text. */
+export declare function pluginsStageOutline(treeJson: string, subdir: string | undefined | null, dest: string): Promise<string>
+
+export declare function pluginsUpdatePlan(pluginJson: string, freshJson: string, autoUpdate: boolean, manual: boolean): string
+
+/** `{ ok: null } | { error }` as JSON text. */
+export declare function pluginsWriteState(root: string, stateJson: string): Promise<string>
+
+/** A merge result: the merged preferences and the validated patch, as JSON. */
+export interface PreferencesPatchJson {
+  preferencesJson: string
+  patchJson: string
+}
+
+/** The LLM tool registry lists and notes-root limit validation filters with. */
+export interface PreferencesToolPolicy {
+  removedLlmTools: Array<string>
+  nonGateableLlmTools: Array<string>
+  defaultApprovalRequiredLlmTools: Array<string>
+  maxAdditionalNotesRoots: number
+}
 
 /** Metadata batch for WSL, sharing the host plan. */
 export declare function prepareGitCommitFiles(commit: string): Promise<string[][]>
@@ -6943,6 +7402,9 @@ export interface RankedFileMatch {
   ranking: FileMatchRanking
 }
 
+/** `readVersionMeta`: a snapshot's metadata as JSON text. */
+export declare function readCanvasVersionMeta(file: string): string
+
 /** The latest context usage of `threadId`, with the rollout path it came from. */
 export declare function readCodexRolloutContextUsage(threadId: string, sessionsRoot: string, cachedPath?: string | undefined | null): Promise<CodexRolloutContextUsage | null>
 
@@ -6981,6 +7443,9 @@ export declare function readFreehandJournalCompactions(path: string, start: numb
  */
 export declare function readFreehandJournalUsage(path: string, start: number, tokenLimit?: number | undefined | null): Promise<FreehandJournalUsage | null>
 
+/** The file's global preferences, normalized for read. */
+export declare function readGlobalPreferencesFile(filePath: string): string
+
 /** Read one note's text and mtime. Rejects with a 404 when it is missing. */
 export declare function readNote(root: string, path: string, options: NotesContentOptions): Promise<NotesFileContent>
 
@@ -6990,6 +7455,12 @@ export declare function readNote(root: string, path: string, options: NotesConte
  * `service` and `username` attributes, nothing elsewhere. Never throws.
  */
 export declare function readOsSecret(service: string, account: string): string | null
+
+/** `{ global? }` from the global preferences file, `{}` when missing or bad. */
+export declare function readPreferencesFile(filePath: string): string
+
+/** A repo's validated preferences, `{}` when missing or bad. */
+export declare function readRepoPreferencesFile(filePath: string, policyIn: PreferencesToolPolicy): string
 
 /**
  * One skill directory, `skillDir` named `name`, as the JSON text of one
@@ -7188,6 +7659,48 @@ export interface RepoGateUpdateRecord {
   reason?: string
 }
 
+/** True for a project icon or color key (a short lowercase slug). */
+export declare function repoGroupIsAppearanceKey(value: string): boolean
+
+/** True for a saved environment's id (`env_` and hex). */
+export declare function repoGroupIsEnvironmentId(value: string): boolean
+
+/** True for a well-formed group workspace id (`group-<slug>`). */
+export declare function repoGroupIsId(id: string): boolean
+
+/** True for a branch name git accepts and cannot read as an option. */
+export declare function repoGroupIsSafeBranchName(value: string): boolean
+
+/**
+ * A project file path with forward slashes; null when it is not a plain
+ * relative path.
+ */
+export declare function repoGroupNormalizeFilePath(value: string): string | null
+
+/** A model choice (JSON) read tolerantly; null when it picks nothing. */
+export declare function repoGroupParseModelChoice(valueJson: string): string | null
+
+/** One member's sandbox setup (JSON) read tolerantly; null when it sets nothing. */
+export declare function repoGroupParseSandboxSetup(valueJson: string): string | null
+
+/** `text` with the user name and password of every URL replaced by `***`. */
+export declare function repoGroupRedactUrlCredentials(text: string): string
+
+/**
+ * True when two folders are the same or one holds the other, by the path
+ * rules of `platform` (a `process.platform`; default this host's).
+ */
+export declare function repoGroupRootsOverlap(left: string, right: string, platform?: string | undefined | null): boolean
+
+/**
+ * Runs one group operation (`op` names it; see `repo_groups::ops::run`).
+ * `now_iso` is the time a change is stamped with.
+ */
+export declare function repoGroupRun(dataDir: string, opJson: string, nowIso: string): string
+
+/** True when a repo URL carries a password or a personal user name. */
+export declare function repoGroupUrlHasCredentials(url: string): boolean
+
 export interface RepoIdentity {
   normalizedOrigin: string | null
   repoName: string
@@ -7198,6 +7711,12 @@ export interface RepoIdentityInput {
   name?: string | null
   rootPath?: string | null
 }
+
+/**
+ * `RepoTreeService.toRepoInfo`: head sha and origin URL from git (shared
+ * by concurrent callers and reused for 15 s per root from `nowMs`).
+ */
+export declare function repoInfoFromWorkspace(workspace: NativeRepoWorkspace, nowMs: number): Promise<NativeRepoInfo>
 
 /** Listing options; `maxEntries` caps each directory (or the file walk). */
 export interface RepoListOptions {
@@ -7251,6 +7770,37 @@ export declare function resolveCanonicalOrigin(input: CanonicalOriginInput): Can
 
 export declare function resolveCanonicalOriginId(input: CanonicalOriginInput): string
 
+/** One file's comments for a diff resolve prompt. */
+export interface ResolveCommentFile {
+  filePath: string
+  items: Array<ResolveCommentItem>
+}
+
+/** A comment ready to be written into a resolve prompt. */
+export interface ResolveCommentItem {
+  /** The id the model passes to `resolve_comment`. */
+  id: string
+  /** Where the comment sits, e.g. `Line 12`, `Diff line 3`, `Whole file`. */
+  location?: string
+  selectedText?: string
+  contextBefore?: string
+  contextAfter?: string
+  comment: string
+  author?: string
+  category?: string
+  tags?: Array<string>
+  previousAiResponse?: string
+  replies: Array<ResolveCommentReply>
+  /** Sort key within its file; lower first. */
+  order: number
+}
+
+/** One reply in a comment's thread. */
+export interface ResolveCommentReply {
+  author?: string
+  text?: string
+}
+
 /**
  * A duration in milliseconds from its environment variable's raw value.
  * `setting` is `cli-timeout`, `url-timeout`, `restart-interval` or
@@ -7258,8 +7808,23 @@ export declare function resolveCanonicalOriginId(input: CanonicalOriginInput): s
  */
 export declare function resolveDevTunnelDurationMs(setting: string, raw?: string | undefined | null): number
 
+/**
+ * One `workspace/configuration` section of `settings`, as JSON text
+ * (`settings` and `section` are JSON text; undefined for absent).
+ */
+export declare function resolveLanguageServerConfigurationSection(settings?: string | undefined | null, section?: string | undefined | null): string
+
+/** The directory spelling of a workspace file; throws with the reason. */
+export declare function resolveLanguageServerFileIdentity(root: string, relative: string): string
+
 /** LSP language id from the extension map, else the first language id. */
 export declare function resolveLanguageServerLanguageId(languageIds: Array<string>, extensionLanguageIds: Record<string, string> | undefined | null, relativePath: string): string | null
+
+/**
+ * The first file under `rootPath` the definition claims, read for a
+ * `didOpen`, or undefined.
+ */
+export declare function resolveLanguageServerPrimeDocument(definition: LanguageServerPrimeDefinition, rootPath: string, limits?: LanguageServerPrimeLimits | undefined | null): LanguageServerPrimeDocument | null
 
 /**
  * Nearest directory from the file up to the workspace root holding a root
@@ -7279,6 +7844,9 @@ export declare function resolvePathInExecutionContext(basePath: string, segments
 export declare function resolveReasoningEffort(options: ResolveReasoningEffortOptions): ReasoningEffort | null
 
 export declare function resolveReasoningSelection(options: ResolveReasoningEffortOptions): ResolvedReasoningSelection
+
+/** The per-mode default model, else the repo-wide one, from the repo's file. */
+export declare function resolveRepoDefaultModel(filePath: string, mode: string | undefined | null, policyIn: PreferencesToolPolicy): string | null
 
 export declare function resolveRepoIdentity(input?: RepoIdentityInput | undefined | null): RepoIdentity
 
@@ -7329,6 +7897,15 @@ export declare function routeFollowUp(facts: NativeFollowUpFacts): string
  * a missing binary, a timeout or a non-zero exit is in the result.
  */
 export declare function runDevTunnelCli(cliPath: string, args: Array<string>, timeoutMs: number): Promise<DevTunnelCliResult>
+
+/** Run one tool call; the host function may answer later. */
+export declare function runLlmTool(tool: string, argsJson: string, contextJson: string, host: (request: string) => Promise<string>): Promise<string>
+
+/**
+ * Run one tool call to its end on the calling thread; every host operation
+ * answers at once, so nothing else runs between a read and its write.
+ */
+export declare function runLlmToolSync(tool: string, argsJson: string, contextJson: string, host: (request: string) => string): string
 
 export declare function runMcpOauthMaintenancePass(cacheDir: string, nowMs: number, expiryWindowSeconds: number, skipServerUrls?: Array<string> | undefined | null): Promise<MaintenancePassResult>
 
@@ -8338,6 +8915,8 @@ export declare function validateCreateTriggerBodyJson(bodyJson: string): string 
  */
 export declare function validateCronExpression(expr: string): void
 
+export declare function validateGlobalPreferencesJson(rawJson: string): string
+
 /** Validate one definition given as JSON; `{ok, definition}` or `{ok, errors}` JSON. */
 export declare function validateLanguageServerDefinitionJson(rawJson: string): string
 
@@ -8349,6 +8928,17 @@ export declare function validateLanguageServerDefinitionsJson(rawJson: string): 
  * `{searchPaths, errors}` JSON.
  */
 export declare function validateLanguageServerSearchPaths(rawJson: string, win32: boolean): string
+
+export declare function validatePerRepoPreferencesJson(rawJson: string, policyIn: PreferencesToolPolicy): string
+
+/** `validateRecentOpenedPullRequestInput` over `JSON.stringify(input)`. */
+export declare function validateRecentOpenedPullRequestInput(inputJson: string): string
+
+/**
+ * `validateReviewProgressInput` over `JSON.stringify(input)`; answers the
+ * result's JSON text.
+ */
+export declare function validateReviewProgressInput(inputJson: string): string
 
 /**
  * `invalid` or `size-limit` for an outbound attachment that must not be
@@ -8581,6 +9171,9 @@ export declare function withCiInfraSection(promptText: string, section: string):
  */
 export declare function withoutShadowedPluginSkills(pluginDirectories: Array<string>, folder: EffectiveSkillsFolder): Array<string>
 
+/** `writeFileAtomic`: one file through a temp and a rename. */
+export declare function writeCanvasFileAtomic(filePath: string, data: string | Buffer): void
+
 /**
  * Autosave one note through a `.tmp` sibling and a rename, so no reader ever
  * observes a half-written file. Resolves with a `conflict` result rather than
@@ -8593,6 +9186,12 @@ export declare function writeNote(root: string, path: string, content: string, e
  * the root itself.
  */
 export declare function writeNotesOrder(root: string, parentPath: string, order: Array<string>, options: NotesEntryOptions): Promise<void>
+
+/** Writes the data as given, pretty-printed, through a temp file. */
+export declare function writePreferencesFile(filePath: string, dataJson: string): void
+
+/** Validates and writes a repo's preferences; returns what was written. */
+export declare function writeRepoPreferencesFile(filePath: string, dataJson: string, policyIn: PreferencesToolPolicy): string
 
 /**
  * Write a repo schedule's `.github/schedules/<stem>.yaml` into

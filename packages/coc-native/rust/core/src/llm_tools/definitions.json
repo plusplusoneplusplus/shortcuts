@@ -1,0 +1,553 @@
+{
+  "ask_user": {
+    "description": "Post one or more questions to the user as a card. The call returns at once without the answers; when the user answers, their answers arrive later as a new user message. Use when you need clarification, confirmation, or choices. After asking, continue with work that does not depend on the answer, or end your turn. Use textarea for multi-line drafts the user may edit; use the returned answer as the final text, not the original draft. Drafts and answers are limited to 32 KiB UTF-8. Do NOT use it for a simple yes/no that can be inferred from context. To recommend an option, set `recommended` to its index; never write \"(recommended)\" in a label. If the user answers an open question by typing in the chat instead of on the card, close it: call ask_user with only `close`: [{ questionId, answer }] (the user's answer, in their words), so the card stops waiting. Never close a question the user has not answered, even if it seems to no longer matter; leave it open for the user to answer or dismiss on the card. If an answer is marked as needing more context, explain and re-ask the question if still needed instead of treating it as skipped. Only use when a human is present to answer; never in unattended or automated runs (cron ticks, headless queue runs, background loops).",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "questions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "question": {
+                "type": "string",
+                "description": "Question text shown to the user."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "select",
+                  "multi-select",
+                  "yes-no",
+                  "confirm",
+                  "text",
+                  "textarea"
+                ],
+                "description": "Question type: select (single choice), multi-select (multiple choices), yes-no, confirm (Confirm/Cancel), text (one-line input), textarea (editable multi-line draft)."
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "string",
+                      "description": "The option value returned when selected."
+                    },
+                    "label": {
+                      "type": "string",
+                      "description": "Display label for the option."
+                    },
+                    "description": {
+                      "type": "string",
+                      "description": "Optional help text shown below the label."
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "label"
+                  ]
+                },
+                "description": "Options for select/multi-select. Required when type is select or multi-select."
+              },
+              "recommended": {
+                "type": "number",
+                "description": "select/multi-select only: index (from 0) of the option you recommend; the card highlights it. Mark a recommendation only here, never by writing \"(recommended)\" or similar in an option label."
+              },
+              "defaultValue": {
+                "description": "Pre-selected default value(s); textarea defaults must be strings of at most 32 KiB UTF-8."
+              }
+            },
+            "required": [
+              "question",
+              "type"
+            ]
+          },
+          "description": "Questions to ask together — batch related ones in one call. Omit when closing questions."
+        },
+        "close": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "questionId": {
+                "type": "string",
+                "description": "Id of an open question (from the posted result or the open-questions note)."
+              },
+              "answer": {
+                "type": "string",
+                "description": "The answer the user gave in chat, in their words. Required: a close without it is refused."
+              }
+            },
+            "required": [
+              "questionId",
+              "answer"
+            ]
+          },
+          "description": "Close open questions the user answered in chat instead of on the card. Use without `questions`."
+        }
+      }
+    },
+    "sensitive": {
+      "description": " For a secret the user must provide (sink \"browser.cookies\": browser login cookies for sinkArgs.domain), use type \"sensitive-input\" — never ask for secrets with a text question. A sensitive-input call waits for the user. They paste the value in the CoC desktop dashboard and it goes straight to the sink; you only get a receipt: { ok: true, sink, domain, count } or { ok: false, sink, domain, reason }.",
+      "questionProperties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "select",
+            "multi-select",
+            "yes-no",
+            "confirm",
+            "text",
+            "textarea",
+            "sensitive-input"
+          ],
+          "description": "Question type: select (single choice), multi-select (multiple choices), yes-no, confirm (Confirm/Cancel), text (one-line input), textarea (editable multi-line draft), sensitive-input (masked secret delivered to `sink`; requires sink and sinkArgs)."
+        },
+        "sink": {
+          "type": "string",
+          "enum": [
+            "browser.cookies"
+          ],
+          "description": "sensitive-input only: where the secret goes. browser.cookies imports pasted cookies into the desktop browser."
+        },
+        "sinkArgs": {
+          "type": "object",
+          "properties": {
+            "domain": {
+              "type": "string",
+              "description": "Cookie domain, e.g. example.com."
+            },
+            "viewId": {
+              "type": "string",
+              "description": "Optional browser view id to import into."
+            }
+          },
+          "required": [
+            "domain"
+          ],
+          "description": "sensitive-input only: non-secret sink parameters."
+        }
+      }
+    }
+  },
+  "react": {
+    "description": "React to the user message you are answering with one emoji, shown under their message. Use it rarely, for moments like thanks, good news or finished work (e.g. 🎉). It never replaces your reply.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "emoji": {
+          "type": "string",
+          "description": "A single emoji, e.g. 🎉"
+        }
+      },
+      "required": [
+        "emoji"
+      ]
+    }
+  },
+  "suggest_follow_ups": {
+    "description": "At the end of your response, call this to suggest exactly 3 follow-up actions. Write your full answer as normal visible text before calling this tool — never leave the answer only in your reasoning. The tool shows the suggestions to the user directly, so never mention them in your text: no lead-in such as \"Here are some suggestions\", no list or recap of them, and no comment after the call such as \"I suggested three follow-ups\". If the suggestions are all you have to add, call the tool with no filler text. This covers only the suggestions; keep task details the user needs in your answer. Each suggestion is a short imperative action phrase, not a question.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "suggestions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "3 short follow-up action phrases the user might take next (imperative, not questions)"
+        }
+      },
+      "required": [
+        "suggestions"
+      ]
+    }
+  },
+  "update_checklist": {
+    "description": "Show the user a progress checklist for multi-step work. Post it when you start (every step pending, the first in_progress), then call again with the whole list each time a step finishes or starts. Steps run in order and name only your own work. Skip it for a quick answer or a one-step change.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "A short header for the list, e.g. \"Fix Safari export\""
+        },
+        "steps": {
+          "type": "array",
+          "description": "Every step, in order",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "description": "What the step does, under 200 characters"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "done",
+                  "in_progress",
+                  "pending"
+                ]
+              }
+            },
+            "required": [
+              "text",
+              "status"
+            ]
+          }
+        }
+      },
+      "required": [
+        "steps"
+      ]
+    }
+  },
+  "resolve_comment": {
+    "description": "Mark a comment resolved after addressing it in the revised document. Call once per comment you actually fix.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "commentId": {
+          "type": "string",
+          "description": "The comment ID from the prompt"
+        },
+        "summary": {
+          "type": "string",
+          "description": "Brief description of what was changed"
+        }
+      },
+      "required": [
+        "commentId",
+        "summary"
+      ]
+    }
+  },
+  "reply_page_comment": {
+    "description": "Reply to a comment the user pinned to a web page in CoC's browser; the reply shows under the comment. Set fixed once the change it asked for is made. Only the user resolves comments.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "commentId": {
+          "type": "string",
+          "description": "Comment ID from the comments message."
+        },
+        "text": {
+          "type": "string",
+          "description": "Your reply, short."
+        },
+        "fixed": {
+          "type": "boolean",
+          "description": "The requested change is made."
+        }
+      },
+      "required": [
+        "commentId",
+        "text"
+      ]
+    }
+  },
+  "pad_set": {
+    "description": "Save one short, reusable fact to the chat's pad — a sticky note the user keeps beside the chat. Use it for identifiers you see or find: account or tenant names, request/correlation/trace IDs, incident numbers, time windows, regions, resource IDs and key links. Do not save long text, secrets, tokens or passwords. Reuse the same key name to update a fact (keys match ignoring case, spaces, \"_\" and \"-\"); an empty value deletes the row. You cannot read the pad back.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "description": "Short label, e.g. \"Request ID\" (max 64 chars)."
+        },
+        "value": {
+          "type": "string",
+          "description": "Plain-text value (max 2000 chars). Empty deletes the row."
+        }
+      },
+      "required": [
+        "key",
+        "value"
+      ]
+    }
+  },
+  "request_decision": {
+    "description": "Put a multiple-choice decision in front of the user as a card in this chat: one question, two to four options, one recommended. Use it when a choice would change the user's goal or involves a step that cannot be undone. It does not wait: keep working on the option you recommend unless that step cannot be undone. The user's pick arrives later as a message \"Decision: <question> → <option>\". Ask once, and do not repeat the question in your reply. When the user answers in words instead, or the question stops mattering, call close_decision.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "question": {
+          "type": "string",
+          "description": "The question, verb first, about twelve words (max 300 characters)."
+        },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 4,
+          "description": "Two to four options.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "description": "Option name (max 60 characters)."
+              },
+              "consequence": {
+                "type": "string",
+                "description": "One sentence on what happens if it is picked."
+              }
+            },
+            "required": [
+              "label",
+              "consequence"
+            ]
+          }
+        },
+        "recommended": {
+          "type": "number",
+          "description": "Index of the option you recommend, from 0."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why you recommend it, one sentence."
+        }
+      },
+      "required": [
+        "question",
+        "options",
+        "recommended"
+      ]
+    }
+  },
+  "close_decision": {
+    "description": "Close a decision card you posted with request_decision, without a tap. When the user answered its question in words, pass chose with the option index you are going with: the card collapses to show it. Without chose, the card is withdrawn and greys out as \"Closed\" (the question no longer needs an answer). A card the user already answered stays as it is.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "decision_id": {
+          "type": "string",
+          "description": "The card's id, as request_decision returned it."
+        },
+        "chose": {
+          "type": "number",
+          "description": "Index of the option the user's words picked. Leave out to withdraw the card."
+        }
+      },
+      "required": [
+        "decision_id"
+      ]
+    }
+  },
+  "cron": {
+    "description": "Manage recurring crons that send a follow-up prompt into this conversation at a fixed interval. action \"create\" makes a new cron (requires `description`, `interval`, `prompt`; the first tick fires after one full interval — the current turn is the implicit first run), \"cancel\" permanently stops a cron by `cronId`, and \"list\" shows this conversation's crons (optional `status` filter).",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "create",
+            "cancel",
+            "list"
+          ],
+          "description": "The cron operation to perform."
+        },
+        "description": {
+          "type": "string",
+          "description": "create: what the cron monitors or does."
+        },
+        "interval": {
+          "type": [
+            "string",
+            "number"
+          ],
+          "description": "create: interval between ticks. String like \"30s\", \"5m\", \"1h\" or milliseconds."
+        },
+        "prompt": {
+          "type": "string",
+          "description": "create: the follow-up prompt to send on each tick."
+        },
+        "model": {
+          "type": "string",
+          "description": "create: optional model override for cron ticks."
+        },
+        "ttl": {
+          "type": "string",
+          "description": "create: optional TTL (e.g. \"3d\", \"12h\"). Defaults to 3 days."
+        },
+        "cronId": {
+          "type": "string",
+          "description": "cancel: the cron ID to cancel."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "paused",
+            "cancelled",
+            "expired"
+          ],
+          "description": "list: optional status filter."
+        }
+      },
+      "required": [
+        "action"
+      ]
+    }
+  },
+  "scheduleWakeup": {
+    "description": "Schedule a one-shot delayed follow-up: after the delay, the prompt is sent into this conversation as a new message. Minimum delay is 1 second.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "prompt": {
+          "type": "string",
+          "description": "The follow-up prompt to send after the delay."
+        },
+        "delay": {
+          "type": [
+            "string",
+            "number"
+          ],
+          "description": "Delay before sending. String like \"5s\", \"30s\", \"5m\" or number of milliseconds."
+        },
+        "model": {
+          "type": "string",
+          "description": "Optional model override for the follow-up."
+        }
+      },
+      "required": [
+        "prompt",
+        "delay"
+      ]
+    }
+  },
+  "list_remote_servers": {
+    "parameters": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  "update_remote_server": {
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "server": {
+          "type": "string",
+          "description": "A remote server id from list_remote_servers."
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "reconnect"
+          ]
+        }
+      },
+      "required": [
+        "server",
+        "action"
+      ]
+    }
+  },
+  "manage_sandbox": {
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "server": {
+          "type": "string",
+          "description": "`local` (default) or a remote server id from list_remote_servers."
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "list",
+            "close",
+            "delete"
+          ]
+        },
+        "sandbox": {
+          "type": "string",
+          "description": "Sandbox id (from list or project_threads); required for close and delete."
+        },
+        "force": {
+          "type": "boolean",
+          "description": "close: stop running chats first. delete: skip the lost-work check."
+        }
+      },
+      "required": [
+        "action"
+      ]
+    }
+  },
+  "add_sandbox_repo": {
+    "description": "Check out another of this project's repos into the sandbox, next to the ones already here, on the same branch (read-only repos are checked out detached), and run its setup command. Call it only when the task needs to read or change that repo; it then gets a pull request like the others. Repos you can add: {repos}.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "type": "string",
+          "enum": [],
+          "description": "Folder name of the repo to add."
+        }
+      },
+      "required": [
+        "repo"
+      ]
+    }
+  },
+  "update_project_instructions": {
+    "description": "Replace this project's instructions: the standing rules every chat and thread in the project reads on each turn. Use it when the user asks you to add, change or remove a standing rule. Pass the COMPLETE new text: start from the current instructions (shown in your project context), keep everything the user did not ask to change, and edit only what they asked. Only lasting rules every thread needs belong here; task queues, item specs and progress go in a project file. At most 16,000 characters. An empty string clears them.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "instructions": {
+          "type": "string",
+          "description": "The full new project instructions."
+        }
+      },
+      "required": [
+        "instructions"
+      ]
+    }
+  },
+  "set_thread_reminder": {
+    "description": "Set one of this project's threads aside until a number of days pass, when the user asks to park it or be reminded later. It leaves its group for \"Reminder set\" and comes back unread when due; new activity in it also brings it back. days: 1 to 30; 0 cancels the reminder. thread_id is a processId from `project_threads` (or a sandbox thread's id).",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "thread_id": {
+          "type": "string",
+          "description": "The thread to set aside."
+        },
+        "days": {
+          "type": "number",
+          "description": "Days until it comes back (0 cancels, max 30)."
+        }
+      },
+      "required": [
+        "thread_id",
+        "days"
+      ]
+    }
+  },
+  "set_thread_resolved": {
+    "description": "Resolve one of this project's threads (or reopen it with resolved: false), when the user asks or its work has clearly ended. A resolved thread leaves the open threads; new activity in it reopens it. thread_id is a processId or sandbox threadId from `project_threads`.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "thread_id": {
+          "type": "string",
+          "description": "The thread to resolve or reopen."
+        },
+        "resolved": {
+          "type": "boolean",
+          "description": "true (default) resolves, false reopens."
+        }
+      },
+      "required": [
+        "thread_id"
+      ]
+    }
+  }
+}

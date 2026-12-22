@@ -1,4 +1,3 @@
-export type { LanguageServerPrimeDocument } from './types';
 export type {
     LanguageServerConfig,
     LanguageServerConfigChangedEvent,
@@ -21,17 +20,7 @@ export type { PreparedDefinition, PrepareDefinitionDeps } from './adapters';
 export { prepareDefinitionForRoot, resolveDefinitionRoot } from './adapters';
 export { createLanguageServerOps, LanguageServerOpError } from './config-ops';
 export type { LanguageServerOps, LanguageServerConfigResponse, LanguageServerConfigPatch } from './config-ops';
-export type { ClientRequestOptions, DynamicRegistration, WorkspaceFolder } from './client-requests';
-export {
-    DEFAULT_CLIENT_CAPABILITIES,
-    LanguageServerClientRequests,
-    resolveConfigurationSection,
-} from './client-requests';
-export type {
-    LanguageServerSessionOptions,
-    LanguageServerSessionState,
-    LanguageServerStatus,
-} from './session';
+export type { LanguageServerSessionOptions } from './session';
 export { LanguageServerSession } from './session';
 export type {
     AcquireRequest,

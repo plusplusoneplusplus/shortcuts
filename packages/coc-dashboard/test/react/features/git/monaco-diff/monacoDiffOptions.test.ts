@@ -251,4 +251,12 @@ describe('source assertions', () => {
             'features/git/working-tree/WorkingTreeFileDiff.tsx',
         ]);
     });
+
+    it('has no diff-engine preference field and adds no TODOs', () => {
+        const preferencesSchema = readFileSync(join(SRC, '../../../coc-native/rust/core/src/preferences/schema.rs'), 'utf8');
+        expect(preferencesSchema).not.toMatch(/"diffEngine"/);
+        for (const file of ['features/git/diff/DiffViewToggle.tsx', 'features/git/diff/FileDiffPanel.tsx', 'features/git/working-tree/WorkingTreeFileDiff.tsx']) {
+            expect(readFileSync(join(SRC, file), 'utf8'), file).not.toMatch(/TODO|FIXME/);
+        }
+    });
 });

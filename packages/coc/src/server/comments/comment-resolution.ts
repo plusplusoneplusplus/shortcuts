@@ -4,12 +4,12 @@
  * Task, note, diff and work item comments store different records, but a
  * resolve run needs the same thing from each: where the comment sits, what it
  * says, and its thread. Adapters turn each record into a
- * {@link ResolveCommentItem}; one renderer writes every item, and two prompt
- * shapes cover the two kinds of run:
+ * {@link ResolveCommentItem}; coc-native renders them into one of two prompt
+ * shapes (`rust/core/src/comment_resolution.rs`):
  *
- * - {@link buildDocumentResolvePrompt}: revise one document (task file, note,
+ * - `buildDocumentResolvePrompt`: revise one document (task file, note,
  *   work item plan) and output it whole.
- * - {@link buildDiffResolvePrompt}: address comments on code changes across
+ * - `buildDiffResolvePrompt`: address comments on code changes across
  *   files, reading the diff with tools.
  *
  * Every run gets the `resolve-comments` tool and is enqueued through
@@ -19,28 +19,13 @@
 import * as path from 'path';
 import type { CreateTaskInput } from '@plusplusoneplusplus/forge';
 import type { DiffComment } from '@plusplusoneplusplus/coc-shared';
+import type { ResolveCommentItem } from '@plusplusoneplusplus/coc-native';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { TaskComment } from '../tasks/comments/task-comments-manager';
 import type { NoteComment } from '../notes/notes-comments-types';
 
-/** A comment ready to be written into a resolve prompt. */
-export interface ResolveCommentItem {
-    /** The id the model passes to `resolve_comment`. */
-    id: string;
-    /** Where the comment sits, e.g. `Line 12`, `Diff line 3`, `Whole file`. */
-    location?: string;
-    selectedText?: string;
-    contextBefore?: string;
-    contextAfter?: string;
-    comment: string;
-    author?: string;
-    category?: string;
-    tags?: string[];
-    previousAiResponse?: string;
-    replies: Array<{ author?: string; text: string }>;
-    /** Sort key within its file; lower first. */
-    order: number;
-}
+export { buildDiffResolvePrompt, buildDocumentResolvePrompt } from '@plusplusoneplusplus/coc-native';
+export type { ResolveCommentItem };
 
 // ============================================================================
 // Adapters
@@ -87,95 +72,6 @@ export function noteCommentResolveItem(c: NoteComment): ResolveCommentItem {
         replies: (c.replies ?? []).map(r => ({ author: r.author, text: r.text })),
         order: new Date(c.createdAt).getTime(),
     };
-}
-
-// ============================================================================
-// Rendering
-// ============================================================================
-
-function renderItem(item: ResolveCommentItem, index: number, heading: string): string {
-    let block = `${heading} Comment ${index + 1}${item.location ? ` (${item.location})` : ''}\n\n`;
-    block += `**ID:** \`${item.id}\`\n\n`;
-    if (item.selectedText) block += '**Selected Text:**\n```\n' + item.selectedText + '\n```\n\n';
-    if (item.contextBefore) block += `**Context before:** …${item.contextBefore}\n\n`;
-    if (item.contextAfter) block += `**Context after:** ${item.contextAfter}…\n\n`;
-    // Empty bodies exist in records written before a body was required.
-    if (item.comment.trim()) block += `**Comment:** ${item.comment}\n\n`;
-    if (item.author?.trim()) block += `**Author:** ${item.author.trim()}\n\n`;
-    if (item.category?.trim()) block += `**Category:** ${item.category.trim()}\n\n`;
-    const tags = (item.tags ?? []).map(t => t.trim()).filter(Boolean);
-    if (tags.length) block += `**Tags:** ${tags.join(', ')}\n\n`;
-    if (item.previousAiResponse?.trim()) block += `**Previous AI Response:**\n${item.previousAiResponse}\n\n`;
-    const replies = item.replies.filter(r => r.text?.trim()).map(r => `> ${r.author ? `${r.author}: ` : ''}${r.text}`);
-    if (replies.length) block += `**Replies:**\n${replies.join('\n')}\n\n`;
-    return block;
-}
-
-function userContextSection(userContext?: string): string {
-    return userContext?.trim() ? `\n## Additional Context from User\n\n${userContext.trim()}\n` : '';
-}
-
-const RESOLVE_TOOL_RULES =
-    '- Call `resolve_comment` with the comment\'s ID and a brief summary of the change for each comment you address.\n'
-    + '- Do NOT call `resolve_comment` for comments you cannot address (ambiguous, need clarification, out of scope).\n';
-
-/** Revise one document; the model outputs the whole revised document. */
-export function buildDocumentResolvePrompt(input: {
-    displayPath: string;
-    absolutePath?: string;
-    documentContent?: string;
-    items: ResolveCommentItem[];
-    userContext?: string;
-}): string {
-    const items = [...input.items].sort((a, b) => a.order - b.order);
-    let prompt = '# Document Revision Request\n\n';
-    prompt += 'Please review and address the following comments in the document.\n';
-    prompt += 'For each comment, make the necessary changes to the document.\n\n';
-    prompt += '---\n\n';
-    prompt += `## File: ${input.displayPath}\n\n`;
-    if (input.absolutePath) prompt += `The document is located at: ${input.absolutePath}\n`;
-    if (input.documentContent) {
-        prompt += '\n### Current Document Content\n\n```markdown\n' + input.documentContent + '\n```\n\n';
-    } else {
-        prompt += 'Read it using your tools before making changes.\n\n';
-    }
-    items.forEach((item, i) => {
-        prompt += renderItem(item, i, '###');
-        prompt += '**Requested Action:** Revise this section to address the comment.\n\n';
-    });
-    prompt += '---\n\n# Instructions\n\n';
-    prompt += '- For each comment above, modify the corresponding section in the document.\n';
-    prompt += '- Preserve the overall document structure and formatting.\n';
-    prompt += '- Output the COMPLETE revised document content, with no markdown fencing or explanation.\n';
-    prompt += RESOLVE_TOOL_RULES;
-    return prompt + userContextSection(input.userContext);
-}
-
-/**
- * Address comments on code changes across files. Returns `''` when no file
- * has a comment.
- */
-export function buildDiffResolvePrompt(input: {
-    files: Array<{ filePath: string; items: ResolveCommentItem[] }>;
-    oldRef: string;
-    newRef: string;
-    userContext?: string;
-}): string {
-    const files = input.files.filter(f => f.items.length > 0);
-    if (files.length === 0) return '';
-    let prompt = '# Code Review Comment Resolution\n\n';
-    prompt += `You are addressing review comments on code changes from \`${input.oldRef}\` to \`${input.newRef}\`.\n`;
-    prompt += 'Use your tools to examine the actual code changes for each file listed below.\n\n';
-    prompt += '## Files with Open Comments\n\n';
-    files.forEach((file, fileIdx) => {
-        prompt += `### File ${fileIdx + 1}: \`${file.filePath}\`\n\n`;
-        [...file.items].sort((a, b) => a.order - b.order).forEach((item, i) => { prompt += renderItem(item, i, '####'); });
-    });
-    prompt += '## Instructions\n\n';
-    prompt += `- For each file, examine the diff between \`${input.oldRef}\` and \`${input.newRef}\` with your tools.\n`;
-    prompt += '- Address each comment in the context of the actual code changes; comments can span files.\n';
-    prompt += RESOLVE_TOOL_RULES;
-    return prompt + userContextSection(input.userContext);
 }
 
 // ============================================================================

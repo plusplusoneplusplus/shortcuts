@@ -32,8 +32,13 @@ import { registerRepoFolder, removeRepoFolder } from '../workspaces/repo-registr
 import { readRepoGitSummaries, type GitInfoReader } from '../workspaces/repo-git-summary';
 import { DiscoverReposError, discoverRepos, hasGitDirectory, listWorkspaceEntries, updateWorkspace, type WorkspaceListEntry } from '../workspaces/workspace-ops';
 import type { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
-import { readSavedProjectOrder, writeSavedProjectOrder } from '../workspaces/project-order-store';
-import { getRepoGroupAccess, withRepoGroupMutation, type RepoGroupWriterConflict } from '../workspaces/repo-group-exclusive-writer';
+import {
+    getRepoGroupAccess,
+    readSavedProjectOrder,
+    withRepoGroupMutation,
+    writeSavedProjectOrder,
+    type RepoGroupWriterConflict,
+} from '@plusplusoneplusplus/coc-native';
 import { APIError } from '../errors';
 import type { TasksFileOps } from '../tasks/tasks-file-ops';
 import {
