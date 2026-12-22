@@ -84,6 +84,7 @@ mod sqlite;
 mod task;
 mod task_group_store;
 mod transcripts;
+mod trigger_lifecycle;
 mod trigger_store;
 mod triggers;
 mod usage_cost;
