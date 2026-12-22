@@ -46,6 +46,8 @@ globalThis.read = read;
 Object.defineProperty(globalThis, 'host', { get: () => host });
 
 const STUBS = {
+    '../logging/server-logger': 'export const getServerLogger = () => ({ info() {}, warn() {} });',
+    '../decisions/decision-backend': 'export const DecisionBackendError = globalThis.DecisionBackendError ??= class extends Error {};',
     '../../agents': `
         export const defineTool = (name, config) => ({ name, ...config });
         export const mergeEffortTiersWithDefaults = provider => new Proxy({}, { get: (_, tier) => read('providers.tier', tier) });
@@ -155,7 +157,7 @@ async function load(file) {
     return createRequire(import.meta.url)(out);
 }
 
-const [react, followUps, checklist, resolveComment, pageComment, pad, decisions, cron, serverList, serverUpdate, sandbox, addRepo, instructions, threads, ask, askValidation, askClose, askResume, askAnswers, searchChats, getChat, workspaceList, sending, messaging, projects, threadList, canvas, kusto, tavily, diffComment, diffLines] =
+const [react, followUps, checklist, resolveComment, pageComment, pad, decisions, cron, serverList, serverUpdate, sandbox, addRepo, instructions, threads, ask, askValidation, askClose, askResume, askAnswers, searchChats, getChat, workspaceList, sending, messaging, projects, threadList, canvas, kusto, tavily, diffComment, diffLines, browser, systemOne] =
     await Promise.all([
         'react-tool', 'suggest-follow-ups-tool', 'checklist-tool', 'resolve-comment-tool', 'page-comment-tools', 'pad-tools', 'decision-tools',
         'cron-tools', 'list-remote-servers-tool', 'update-remote-server-tool', 'manage-sandbox-tool', 'add-sandbox-repo-tool',
@@ -164,6 +166,7 @@ const [react, followUps, checklist, resolveComment, pageComment, pad, decisions,
         'search-conversations-tool', 'get-conversation-tool', 'list-workspaces-tool',
         'send-to-conversation-tool', 'send-message-tool', 'project-messages', 'project-threads-tool',
         'canvas-tools', 'kusto-tools', 'tavily-web-search-tool', 'add-diff-comment-tool', 'diff-line-mapper',
+        'browser-tools', 'system-one-tool',
     ].map(name => load(`${name}.ts`)));
 
 const processId = 'chat-1';
@@ -284,6 +287,28 @@ Object.assign(ADAPTERS, {
     },
     'askUser.answeredQuestions': ({ questions, result }) => askAnswers.answeredQuestionsOf({ name: 'ask_user', args: { questions }, result }),
 });
+
+const browserStates = new browser.BrowserToolStateStore('');
+browserStates.saveScreenshot = (ws, id, image) => h('browser.saveScreenshot', image);
+ADAPTERS.browser = (args, { browserKey }) => run(browser.createBrowserTool({
+    workspaceId: 'ws', processId: browserKey, stateStore: browserStates,
+    runtime: {
+        getEnabled: () => h('browser.start') ?? true,
+        getHumanTakeoverRevision: () => 1,
+        execute: async (ws, id, command, tab, signal, turn, revision) => h('browser.execute', command, tab, revision === 1),
+    },
+}))(args);
+ADAPTERS['browser.forget'] = (args, { browserKey }) => { browserStates.states.delete(JSON.stringify(['ws', browserKey])); };
+ADAPTERS.system_one = (args, { workingDirectory, toolCallId }) => systemOne.createSystemOneTool({
+    workspaceId: 'ws', workingDirectory, getLedger: () => ({ list: async query => h('ledger.list', query) }),
+    service: {
+        evaluate: async ({ state, questions }) => {
+            const response = h('decisions.evaluate', state, questions);
+            if (response?.refused) throw Object.assign(new DecisionBackendError(response.refused.message), response.refused);
+            return response;
+        },
+    },
+}).tool.handler(args, { toolCallId });
 
 const canvasStore = {
     getCanvas: (ws, id) => h('canvas.get', id),
@@ -976,7 +1001,94 @@ const DIFF_CASES = [
     review({}, ''), review({}, DIFF, { 'diffComments.add': fail('disk full') }), review({}, DIFF, { 'diffComments.add': fail('') }),
 ];
 
+const button = (ref, name = 'Save', more = {}) => ({ ref, role: 'button', name, depth: 0, ...more });
+const buttons = (count, name, more) => Array.from({ length: count }, (_, i) => button(`e${i + 1}`, name, more));
+const page = { tab: 't1', title: ' A\n title ', url: 'https://fixture.test/', elements: [button('e1'), button('e2', 'a "b"\tc', { checked: true, depth: 2 }), button('e3', '', { checked: false, depth: 12 })] };
+const mainFrame = { id: 'f1', origin: 'https://fixture.test', name: '', document: 'd1', status: 'ready', depth: 0 };
+const childFrame = { id: 'f2', parent: 'f1', origin: 'opaque', name: 'editor\nlabel', document: 'd2', status: 'ready', depth: 1 };
+const framed = { ...page, frame: 'f1', document: 'd1', frames: [mainFrame, childFrame], elements: [button('e1', 'Host', { frame: 'f1' }), button('e2', 'Child', { frame: 'f2', depth: 3 })] };
+/** The commands of one chat in order, each `[command, what the browser answers]`. */
+const browserChat = (browserKey, commands) => commands.map(([command, answer]) => ['browser', command, { 'browser.execute': answer, 'browser.saveScreenshot': '/data/a.png' }, { browserKey }]);
+const browserCases = [
+    ...browserChat('b1', [
+        ...[null, 5, [], {}, { action: 'fly' }, { action: 'click' }, { action: 'snapshot', ref: 5 }, { action: 'snapshot', extra: 1 }].map(command => [command, page]),
+        [{ action: 'request_human', text: 'Sign in' }, page],
+        [{ action: 'snapshot' }, page], [{ action: 'snapshot', all: true }, page], [{ action: 'click', ref: 'e1' }, page],
+        [{ action: 'click', ref: 'e1' }, { ...page, elements: [page.elements[1], button('e1', 'Saved'), button('e9')] }],
+        [{ action: 'press', key: 'Enter' }, { ...page, elements: [button('e1')], interactiveElements: page.elements }],
+        [{ action: 'click', ref: 'e1' }, { ...page, truncated: 'node-limit;\n inspected 5' }], [{ action: 'click', ref: 'e1' }, page],
+        [{ action: 'request_human', text: 'Sign in' }, { ...page, tab: 't2', handoffNote: 'Done.' }],
+        [{ action: 'request_human', text: 'Sign in' }, { tab: 't3' }], [{ action: 'request_human', text: 'Sign in' }, fail('nobody there')],
+        [{ action: 'scroll', direction: 'down' }, { ...page, tab: undefined }],
+        [{ action: 'tabs' }, { tabs: [{ id: 't1', title: 'One\n1', url: 'https://one.test/', engine: 'electron' }, { id: 't2', title: '', url: '', engine: 'cdp' }] }],
+        [{ action: 'tabs' }, { tabs: [] }], [{ action: 'tabs' }, {}],
+        [{ action: 'tabs' }, { tabs: Array.from({ length: 80 }, (_, i) => ({ id: `t${i}`, title: 'x'.repeat(90), url: 'u', engine: 'cdp' })) }],
+        [{ action: 'click', ref: 'e1' }, fail('stale ref, re-snapshot')], [{ action: 'click', ref: 'e1' }, fail('x'.repeat(5000))], [{ action: 'click', ref: 'e1' }, {}],
+        [{ action: 'click', ref: 'e1' }, { ...page, handoffNote: 'Paid.', lateBlock: `Blocked:\n${'x'.repeat(2000)}` }],
+        [{ action: 'wait', ms: 5 }, { tab: 't2', title: 'T' }], [{ action: 'wait', ms: 5 }, { ...framed, truncated: 'x' }], [{ action: 'wait', text: 'hi' }, {}],
+        ...['image/jpeg', 'image/png', 'image/gif', undefined].map(mimeType => [{ action: 'screenshot', view: true }, { ...page, image: { data: 'anBlZw==', mimeType } }]),
+        [{ action: 'screenshot' }, { ...page, lateBlock: 'Blocked', image: { data: 'anBlZw==', mimeType: 'image/png' } }], [{ action: 'screenshot' }, {}],
+    ]),
+    ['browser', { action: 'screenshot', view: true }, { 'browser.execute': { image: { data: 'AA==', mimeType: 'image/png' } }, 'browser.saveScreenshot': 'C:\\data\\a.png' }, { browserKey: 'b1' }],
+    ['browser', { action: 'screenshot' }, { 'browser.execute': { image: { data: 'AA==', mimeType: 'image/png' } }, 'browser.saveScreenshot': fail('disk full') }, { browserKey: 'b1' }],
+    ['browser', { action: 'tabs' }, { 'browser.start': fail('Browser control is disabled') }, { browserKey: 'b1' }],
+    ['browser.forget', {}, {}, { browserKey: 'b1' }],
+    ...browserChat('b1', [[{ action: 'click', ref: 'e1' }, page]]),
+    // Long pages.
+    ...browserChat('b2', [
+        ...[buttons(70, 'Name '.repeat(20)), [button('e1', 'x'.repeat(10000))], buttons(70, 'é😀 '.repeat(9), { depth: 3 }), []].flatMap(elements =>
+            [false, true].map(all => [{ action: 'snapshot', all }, { tab: 't1', elements }])),
+        [{ action: 'open', url: 'https://fixture.test/' }, { tab: 't2', title: 'x'.repeat(999), url: 'x'.repeat(999), elements: buttons(100) }],
+        [{ action: 'open', url: 'https://fixture.test/' }, { tab: 't3', title: 'x'.repeat(999), url: 'x'.repeat(999), elements: buttons(30, 'x'.repeat(400)) }],
+        [{ action: 'click', ref: 'e1' }, { tab: 't3', elements: [] }],
+        ...[{ text: '' , textTotal: 0 }, { text: 'page', textTotal: 4 }, { text: 'page', textTotal: 9000 }, { text: 'x'.repeat(8000), textTotal: 20000 }, { text: 'x'.repeat(8001), textTotal: 20000 }, { text: 'page' }, { text: 'page', textTotal: 1.5 }, { textTotal: 5 }]
+            .flatMap(answer => [{ action: 'read' }, { action: 'read', ref: 'e1', offset: 100 }].map(command => [command, answer])),
+        ...[['{"a":1}', false], ['x'.repeat(4000), true], ['x'.repeat(4000), false], ['x'.repeat(4001), false], ['1'], [undefined, false]].flatMap(([valueJson, valueTruncated]) =>
+            [{}, { frame: 'f2', document: 'd2' }, { frame: 'f2', document: 'd2', truncated: 'late' }].map(more => [{ action: 'eval', js: '1' }, { valueJson, valueTruncated, ...more }])),
+    ]),
+    // Frames.
+    ...browserChat('b3', [
+        ...[framed, { ...framed, elements: [] }, { ...framed, elements: undefined }, { ...framed, frames: [] }, { ...framed, truncated: 'frame-limit' },
+            { ...framed, frames: [childFrame, { ...mainFrame, status: 'blocked' }], elements: [] },
+            { ...framed, frames: [{ ...mainFrame, parent: 'f2' }, childFrame] },
+            { ...framed, elements: buttons(100, 'x'.repeat(300), { frame: 'f2' }), truncated: 'frame-limit; inspected 32 frames' },
+            { ...framed, elements: [...buttons(100, 'x'.repeat(300), { frame: 'f1' }), ...framed.elements] },
+        ].flatMap(answer => [false, true].map(all => [{ action: 'snapshot', all }, answer])),
+        [{ action: 'press', key: 'Enter' }, framed], [{ action: 'press', key: 'Enter' }, { ...framed, elements: [framed.elements[0]] }],
+        [{ action: 'press', key: 'Enter' }, { ...framed, document: 'd9' }], [{ action: 'press', key: 'Enter' }, { ...framed, document: 'd9', frames: [mainFrame, { ...childFrame, document: 'd8' }], truncated: 'late' }],
+        [{ action: 'press', key: 'Enter' }, { ...framed, elements: buttons(39, 'x'.repeat(200), { frame: 'f1' }), truncated: 'late' }],
+        ...[[mainFrame, childFrame], [], undefined, Array.from({ length: 32 }, (_, i) => ({ ...childFrame, id: `f-${i}`, name: 'x'.repeat(160), origin: 'x'.repeat(300), document: 'x'.repeat(240) }))]
+            .flatMap(frames => [undefined, 'frame-limit'].map(truncated => [{ action: 'frames', offset: 32 }, { ...framed, frames, truncated }])),
+        ...['short', `[frame f2 | origin opaque]\n${'x'.repeat(7900)}\n[/frame f2]`, `[frame f2]\nin\n[/frame f2]\n${'line\n'.repeat(1590)}`, 'long '.repeat(1600), `${'x'.repeat(7600)}\n[frame f2]\n${'x'.repeat(300)}`]
+            .flatMap(text => [[{ action: 'read', frame: 'f1' }, {}], [{ action: 'read', ref: 'e1', offset: 5 }, {}], [{ action: 'read' }, { truncated: 'node-limit' }]]
+                .map(([command, more]) => [command, { ...framed, text, textTotal: 20000, ...more }])),
+    ]),
+    // Leave nothing for the next run in the same process.
+    ...['b1', 'b2', 'b3'].map(browserKey => ['browser.forget', {}, {}, { browserKey }]),
+];
+
+const toolCall = (id, name, more) => ({ id, name, status: 'completed', result: `result of ${id}`, current: false, ...more });
+const ledger = [toolCall('c1', 'bash'), toolCall('c2', 'mcp__coc_llm_tools__Bash'), toolCall('c3', 'view', { status: 'failed', error: 'no file' }), toolCall('c4', 'grep', { status: 'failed' }),
+    toolCall('c5', 'bash', { result: undefined }), toolCall('c6', 'edit', { status: 'running' }), toolCall('c7', 'show', { result: 'data:image/png;base64,AA' }), toolCall('c8', 'raw', { result: 'a\0b' }),];
+// Cut inside a character at both ends.
+const big = toolCall('c9', 'big', { result: `HEAD${'x'.repeat(32763)}é${'x'.repeat(20000)}é${'x'.repeat(32763)}TAIL` });
+const judgment = { model: 'm', backend: 'copilot', answers: { q: { type: 'noul', value: 0.1 } }, usage: { inputTokens: 1 }, metadata: { durationMs: 5 } };
+const judge = (sources, answers) => ['system_one', { sources, questions: { q: { type: 'noul', instructions: 'Is it?' } } }, { 'ledger.list': ledger, 'decisions.evaluate': judgment, ...answers }, { workingDirectory: '/no/such/repo', toolCallId: 'self' }];
+const systemOneCases = [
+    ...[undefined, 'x', {}, [], Array(9).fill({ text: 'x' }), [5], [null], [{}], [{ url: 'x' }], [{ text: 'fact é' }], [{ text: 'x'.repeat(4097) }], [{ text: 'a' }, { tool: 'nope' }]].map(sources => judge(sources)),
+    ...['bash', 'BASH', 'mcp__a__b__bash', 'view', 'grep', 'edit', 'show', 'raw', ''].map(tool => judge([{ tool }])),
+    ...[1, 2, 3, 4, -2, -3, -4, 0, 1.5, '1', null].map(nth => judge([{ tool: 'bash', nth }])),
+    ...['current', 'any', 'last', null].map(turn => judge([{ tool: 'bash', turn, nth: 9 }])),
+    ...[1, 2, 5, 0, 6, 1.5, '1', null].map(last => judge([{ last }], { 'ledger.list': ledger.slice(0, 6) })), judge([{ last: 2 }]), judge([{ last: 1 }], { 'ledger.list': [] }),
+    ...[{ file: 'a.ts' }, { file: '../a.ts' }, { file: '/etc/a.ts' }, { file: 'a.ts', lines: 5 }, ...['5-2', '0', 'x', '', '1-', ' 2 - 3 '].map(lines => ({ file: 'a.ts', lines }))].map(source => judge([source])),
+    ...[1, 4].map(count => judge(Array(count).fill({ tool: 'big' }), { 'ledger.list': [big] })), judge([{ tool: 'bash' }, { last: 1 }, { text: 'x' }], { 'ledger.list': ledger.slice(0, 1) }), judge([{ tool: 'bash' }], { 'ledger.list': fail('store closed') }),
+    judge([{ text: 'x' }], { 'decisions.evaluate': fail('socket closed') }),
+    ...[undefined, { limit: 3 }].map(details => judge([{ text: 'x' }], { 'decisions.evaluate': { refused: { code: 'DECISION_BACKEND_UNAVAILABLE', message: 'Copilot is not configured.', details } } })),
+];
+
 const CASES = [
+    ...browserCases,
+    ...systemOneCases,
     ...ARTIFACT_CASES, ...KUSTO_CASES, ...TAVILY_CASES, ...DIFF_CASES,
     ...CHAT_CASES,
     ...SEND_CASES,
@@ -1127,6 +1239,6 @@ const lines = cases => cases.map(entry => ` ${JSON.stringify(entry)}`).join(',\n
 const text = `${JSON.stringify({ now: NOW, processId, maxCommentLength: 40, reads: READS }).slice(0, -1)},"cases":[\n${lines(golden)}\n]}`
     .replace(/\b(dec_|cron_|wakeup_)[0-9a-f]{12,16}\b/g, '$1<id>')
     .replace(/\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g, '<id>')
-    .replace(/x{1000,}/g, run => `<x*${run.length}>`);
+    .replace(/x{60,}/g, run => `<x*${run.length}>`);
 fs.writeFileSync(path.join(here, 'golden.json'), `${text}\n`);
 console.log(`${golden.length} cases`);

@@ -22,7 +22,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import { readMcpServerAccessToken } from '@plusplusoneplusplus/coc-native';
+import { llmToolDefinition, readMcpServerAccessToken } from '@plusplusoneplusplus/coc-native';
 import { withSdkMcpSession, isSdkToolArguments } from './sdk-mcp-client';
 
 export const MCP_LIST_TOOLS_TOOL_NAME = 'mcp_list_tools';
@@ -268,28 +268,14 @@ export class McpScriptScope {
 /** The script-facing tools of a scope. Approval and filtering wrap these at the call site. */
 export function createMcpScriptTools(scope: McpScriptScope): Tool<any>[] {
     const listTools = defineTool<{ server?: string }>(MCP_LIST_TOOLS_TOOL_NAME, {
-        description: 'List the tools of one connected MCP server.',
-        parameters: {
-            type: 'object',
-            properties: { server: { type: 'string', description: 'MCP server name.' } },
-            required: ['server'],
-        },
+        ...llmToolDefinition(MCP_LIST_TOOLS_TOOL_NAME),
         handler: async (args, invocation) => {
             const server = args?.server as string;
             return JSON.stringify({ server, tools: await scope.listTools(server, invocation?.signal) });
         },
     });
     const call = defineTool<{ server?: string; tool?: string; args?: Record<string, unknown> }>(MCP_CALL_TOOL_NAME, {
-        description: 'Call one tool on a connected MCP server.',
-        parameters: {
-            type: 'object',
-            properties: {
-                server: { type: 'string', description: 'MCP server name.' },
-                tool: { type: 'string', description: 'Tool name on that server.' },
-                args: { type: 'object', description: 'Tool arguments.' },
-            },
-            required: ['server', 'tool'],
-        },
+        ...llmToolDefinition(MCP_CALL_TOOL_NAME),
         handler: async (args, invocation) =>
             scope.callTool(args?.server as string, args?.tool as string, args?.args, invocation?.signal),
     });
