@@ -1,8 +1,14 @@
 import { EventEmitter } from 'events';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { SshConnector, killLiveSshChildren } from '../../src/server/servers/ssh-connector';
+import { SshConnector as RealSshConnector, killLiveSshChildren, type SshConnectorOptions } from '../../src/server/servers/ssh-connector';
 import type { SshRemoteServer, ManagedChildProcess } from '../../src/server/servers/remote-server-types';
 import * as loggerModule from '@plusplusoneplusplus/coc-core';
+
+class SshConnector extends RealSshConnector {
+    constructor(options: SshConnectorOptions = {}) {
+        super({ requireForwardConfirmation: false, ...options });
+    }
+}
 
 function makeServer(overrides?: Partial<SshRemoteServer>): SshRemoteServer {
     return {
@@ -42,7 +48,7 @@ describe('SshConnector', () => {
         const server = makeServer();
         const state = await connector.connect(server);
 
-        expect(processStarter).toHaveBeenCalledWith('ssh', ['-N', '-o', 'ExitOnForwardFailure=yes', 'ubuntu-arm']);
+        expect(processStarter).toHaveBeenCalledWith('ssh', ['-v', '-N', '-o', 'ExitOnForwardFailure=yes', 'ubuntu-arm']);
         expect(state.status).toBe('online');
         expect(state.effectiveUrl).toBe('http://127.0.0.1:4000');
         expect(state.serverId).toBe('srv-1');

@@ -88,3 +88,4 @@ mod voice;
 mod warm_scopes;
 mod watch;
 mod workspace_execution;
+mod workspace_id;

@@ -10,7 +10,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { Code } from '@connectrpc/connect';
 import { ChatService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
-import { SqliteProcessStore, SqliteTaskGroupStore, CHAT_FOLDER_GROUP_TYPE } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteTaskGroupStore, CHAT_FOLDER_GROUP_TYPE } from '@plusplusoneplusplus/coc-native';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
 import {

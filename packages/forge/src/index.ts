@@ -133,18 +133,7 @@ export type {
 export { createProcessEventBus, type ProcessEventBus } from './process-event-bus';
 
 export { SqliteProcessStore, SqliteProcessStoreOptions, ToolOutputCompactionResult } from './sqlite-process-store';
-export { SqliteQueueStore, SqliteQueueStoreOptions } from './sqlite-queue-store';
-export {
-    SqliteTaskGroupStore,
-    TaskGroupRecord,
-    TaskGroupSummaryRecord,
-    TaskGroupChildLink,
-    TaskGroupStatus,
-    ListTaskGroupsOptions,
-    TASK_GROUP_STATUSES,
-    CHAT_FOLDER_GROUP_TYPE,
-    isTaskGroupStatus,
-} from './task-group-store';
+export { SqliteQueueStore } from './sqlite-queue-store';
 export { initializeDatabase, checkpointWal, type WalCheckpointResult, SCHEMA_VERSION, MIN_SUPPORTED_SCHEMA_VERSION, UnsupportedSchemaVersionError, getSchemaVersion } from './sqlite-schema';
 
 // ============================================================================
@@ -226,17 +215,3 @@ export * from './skills';
 
 export { getRepoDataPath } from './paths';
 
-// ============================================================================
-// Workspace Identity (machine-scoped physical workspace IDs)
-// ============================================================================
-
-export {
-    computeWorkspaceId,
-    normalizeWorkspaceRootPath,
-    normalizeWorkspaceHostname,
-    isV2WorkspaceId,
-    isLegacyPhysicalWorkspaceId,
-    isPhysicalWorkspaceId,
-    WORKSPACE_ID_V2_PREFIX,
-    PHYSICAL_WORKSPACE_ID_PREFIX,
-} from './workspace-id';
