@@ -90,7 +90,7 @@ export interface ProjectSidebarProps {
     onReorderProjects?: (projects: ShellProject[], newOrder: string[]) => void;
     onNewProject: () => void;
     /** Reload the project lists (Retry on a remote server whose list failed to load). */
-    onRetryProjects?: () => void | Promise<void>;
+    onRetryProjects?: (serverId?: string, fallbackStatus?: ProjectSection['connection']) => void | Promise<void>;
     /** Archived projects, listed under a collapsed Archived section. */
     archived?: ShellProject[];
     /**

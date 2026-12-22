@@ -9,21 +9,27 @@ import { plainNetworkMessage } from '../../../../src/react/features/remote-shell
 import { resetRemoteConnectionStoreForTests, setRemoteServerStatuses } from '../../../../src/react/features/remote-shell/remoteConnectionStatus';
 
 const project = { serverId: 'arm', serverLabel: 'ubuntu-arm', baseUrl: 'http://arm', connection: 'online' as const };
-const status = (s: 'online' | 'offline') => setRemoteServerStatuses([{ serverId: 'arm', label: 'ubuntu-arm', status: s, baseUrl: 'http://arm' }]);
+const status = (s: 'online' | 'offline', lastError?: string) => setRemoteServerStatuses([{
+    serverId: 'arm', label: 'ubuntu-arm', status: s, baseUrl: 'http://arm', kind: 'ssh', ...(lastError ? { lastError } : {}),
+}]);
 
 beforeEach(() => { resetRemoteConnectionStoreForTests(); vi.useFakeTimers(); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('ProjectServerOfflineBanner', () => {
-    it('says the server is offline and the page shows what was loaded before, with Try again', () => {
+    it('says the server is offline and the page shows what was loaded before, with Try again', async () => {
         status('offline');
-        const onRetry = vi.fn();
+        let finishRetry!: () => void;
+        const pendingRetry = new Promise<void>(resolve => { finishRetry = resolve; });
+        const onRetry = vi.fn(() => pendingRetry);
         render(<ProjectServerOfflineBanner project={project} onRetry={onRetry} />);
         expect(screen.getByRole('alert').textContent).toContain("Can't reach ubuntu-arm");
         expect(screen.getByRole('alert').textContent).toContain('what was loaded before');
-        fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+        act(() => fireEvent.click(screen.getByRole('button', { name: 'Try again' })));
         expect(onRetry).toHaveBeenCalledOnce();
+        expect(onRetry).toHaveBeenCalledWith('arm', 'online');
         expect(screen.getByRole('alert').textContent).toContain('Reconnecting…');
+        await act(async () => { finishRetry(); await pendingRetry; });
     });
 
     it('shows nothing for a local project, a reachable server, or an outage under 5 seconds', () => {
@@ -39,6 +45,16 @@ describe('ProjectServerOfflineBanner', () => {
         expect(screen.queryByRole('alert')).toBeNull();
         view.rerender(<ProjectServerOfflineBanner project={{ serverLabel: 'x' }} />);
         expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('shows the failed reconnect reason and a link to the Servers page', async () => {
+        status('offline', 'SSH connection refused');
+        const onRetry = vi.fn().mockRejectedValue(new Error('SSH handshake failed'));
+        render(<ProjectServerOfflineBanner project={project} onRetry={onRetry} />);
+        expect(screen.getByRole('alert').textContent).toContain('SSH connection refused');
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Try again' })); await Promise.resolve(); });
+        expect(screen.getByRole('alert').textContent).toContain('SSH handshake failed');
+        expect(screen.getByRole('link', { name: 'Servers page' }).getAttribute('href')).toBe('#servers');
     });
 });
 

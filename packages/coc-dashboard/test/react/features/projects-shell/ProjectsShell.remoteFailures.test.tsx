@@ -7,12 +7,14 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { resetRemoteConnectionStoreForTests, setRemoteServerStatuses } from '../../../../src/react/features/remote-shell/remoteConnectionStatus';
 
 const repos = vi.hoisted(() => ({
     remoteFailures: [] as unknown[],
     fetchRepos: vi.fn(async () => {}),
 }));
+const registry = vi.hoisted(() => ({ reconnectServer: vi.fn() }));
 vi.mock('../../../../src/react/contexts/AppContext', () => ({
     useApp: () => ({ state: { workspaces: [] }, dispatch: vi.fn() }),
 }));
@@ -41,17 +43,27 @@ vi.mock('../../../../src/react/features/remote-shell/RemoteStatusDot', () => ({
 vi.mock('../../../../src/react/features/remote-shell/RemoteConnectionPoller', () => ({
     RemoteConnectionPoller: () => null,
 }));
+vi.mock('../../../../src/react/utils/serverRegistry', async importOriginal => {
+    const actual = await importOriginal<typeof import('../../../../src/react/utils/serverRegistry')>();
+    return { ...actual, reconnectServer: registry.reconnectServer };
+});
 
 import { ProjectsShell } from '../../../../src/react/features/projects-shell/ProjectsShell';
 import { OUTDATED_SERVER_MESSAGE } from '../../../../src/react/repos/remoteWorkspaceAggregation';
 
 const failure = (message: string, outdated: boolean) => ({ serverId: 'arm', serverLabel: 'ubuntu-arm', baseUrl: 'http://arm', message, outdated });
+const offlineFailure = (serverId: string, serverLabel: string) => ({
+    serverId, serverLabel, baseUrl: `http://${serverId}`, message: 'server is offline', outdated: false, unreachable: true,
+});
 
 describe('ProjectsShell — remote server whose project list failed', () => {
     afterEach(() => {
         window.location.hash = '';
         repos.remoteFailures = [];
         repos.fetchRepos.mockClear();
+        registry.reconnectServer.mockReset().mockResolvedValue({ serverId: 'arm', kind: 'ssh', status: 'online' });
+        resetRemoteConnectionStoreForTests();
+        vi.useRealTimers();
     });
 
     it('keeps the server in the sidebar and on the Projects page with the error and a Retry', () => {
@@ -90,5 +102,64 @@ describe('ProjectsShell — remote server whose project list failed', () => {
         render(<ProjectsShell onAdminOpen={vi.fn()} />);
         expect(screen.queryByTestId('projects-section-error')).toBeNull();
         expect(screen.getByTestId('projects-list-empty')).toBeTruthy();
+    });
+
+    it('reconnects the selected SSH server by id', async () => {
+        repos.remoteFailures = [offlineFailure('arm', 'ubuntu-arm'), offlineFailure('yt', 'yt-dt')];
+        setRemoteServerStatuses([
+            { serverId: 'arm', label: 'ubuntu-arm', status: 'offline', kind: 'ssh', lastError: 'SSH connection failed' },
+            { serverId: 'yt', label: 'yt-dt', status: 'offline', kind: 'devtunnel' },
+        ]);
+        window.location.hash = '#projects';
+        render(<ProjectsShell onAdminOpen={vi.fn()} />);
+        fireEvent.click(screen.getAllByTestId('projects-section-retry')[0]);
+        await waitFor(() => expect(registry.reconnectServer).toHaveBeenCalledOnce());
+        expect(registry.reconnectServer).toHaveBeenCalledWith('arm');
+        expect(repos.fetchRepos).toHaveBeenCalledOnce();
+    });
+
+    it('does not reconnect URL servers', async () => {
+        repos.remoteFailures = [offlineFailure('url-server', 'URL server')];
+        setRemoteServerStatuses([{ serverId: 'url-server', label: 'URL server', status: 'offline', kind: 'url' }]);
+        window.location.hash = '#projects';
+        render(<ProjectsShell onAdminOpen={vi.fn()} />);
+        fireEvent.click(screen.getAllByTestId('projects-section-retry')[0]);
+        await waitFor(() => expect(repos.fetchRepos).toHaveBeenCalledOnce());
+        expect(registry.reconnectServer).not.toHaveBeenCalled();
+    });
+
+    it('does not restart a server that is already connecting', async () => {
+        repos.remoteFailures = [offlineFailure('arm', 'ubuntu-arm')];
+        setRemoteServerStatuses([{ serverId: 'arm', label: 'ubuntu-arm', status: 'connecting', kind: 'ssh' }]);
+        window.location.hash = '#projects';
+        render(<ProjectsShell onAdminOpen={vi.fn()} />);
+        fireEvent.click(screen.getAllByTestId('projects-section-retry')[0]);
+        await waitFor(() => expect(repos.fetchRepos).toHaveBeenCalledOnce());
+        expect(registry.reconnectServer).not.toHaveBeenCalled();
+    });
+
+    it('shares one in-flight reconnect between duplicate notes and keeps both pending', async () => {
+        let resolveReconnect!: (result: { serverId: string; kind: 'ssh'; status: 'online' }) => void;
+        const reconnecting = new Promise<{ serverId: string; kind: 'ssh'; status: 'online' }>(resolve => { resolveReconnect = resolve; });
+        registry.reconnectServer.mockReturnValue(reconnecting);
+        repos.remoteFailures = [offlineFailure('arm', 'ubuntu-arm')];
+        setRemoteServerStatuses([{ serverId: 'arm', label: 'ubuntu-arm', status: 'offline', kind: 'ssh' }]);
+        window.location.hash = '#projects';
+        render(<ProjectsShell onAdminOpen={vi.fn()} />);
+
+        const retry = screen.getAllByTestId('projects-section-retry')[0];
+        act(() => {
+            fireEvent.click(retry);
+            fireEvent.click(retry);
+        });
+        await waitFor(() => expect(registry.reconnectServer).toHaveBeenCalledOnce());
+        expect(screen.getAllByText('Reconnecting…')).toHaveLength(2);
+        expect(repos.fetchRepos).not.toHaveBeenCalled();
+
+        await act(async () => {
+            resolveReconnect({ serverId: 'arm', kind: 'ssh', status: 'online' });
+            await reconnecting;
+        });
+        expect(repos.fetchRepos).toHaveBeenCalledOnce();
     });
 });

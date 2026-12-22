@@ -71,6 +71,9 @@ import {
     type ShellRoute,
 } from './projectsModel';
 import { isAdminShellHash } from '../../admin/adminDialogRoute';
+import { reconnectServer } from '../../utils/serverRegistry';
+import { getRemoteServerEntry } from '../remote-shell/remoteConnectionStatus';
+import type { RemoteServerRuntimeStatus } from '@plusplusoneplusplus/coc-shared/coc';
 
 /**
  * The shell's route. Admin is an overlay over the current view, so an admin hash keeps the route underneath: the open
@@ -100,7 +103,18 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const { state } = useApp();
     const { repos, loading: reposLoading, loadError: reposLoadError = false, remoteGroupWorkspaces, remoteFailures = NO_REMOTE_FAILURES, fetchRepos } = useRepos();
     const listState = projectListState(reposLoading, reposLoadError);
-    const listStatus = useMemo(() => ({ state: listState, retry: () => { void fetchRepos(); } }), [listState, fetchRepos]);
+    const retryProjectServer = useCallback(async (serverId?: string, fallbackStatus?: RemoteServerRuntimeStatus) => {
+        const server = getRemoteServerEntry(serverId);
+        try {
+            const alreadyConnecting = server?.status === 'connecting' || fallbackStatus === 'connecting';
+            if (serverId && server && server.kind !== 'url' && !alreadyConnecting) {
+                await reconnectServer(serverId);
+            }
+        } finally {
+            await fetchRepos();
+        }
+    }, [fetchRepos]);
+    const listStatus = useMemo(() => ({ state: listState, retry: retryProjectServer }), [listState, retryProjectServer]);
     const route = useShellRoute();
     const [newProjectOpen, setNewProjectOpen] = useState(false);
     const { isMobile } = useBreakpoint();
@@ -348,7 +362,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     } else if (route.kind === 'scheduled') {
         main = <ScheduledView sources={pageSources} unreachable={unreachable} unreadable={unreadable} targets={scheduleTargets} />;
     } else if (route.kind === 'projects') {
-        main = <ProjectsListView projectSections={projectSections} statuses={projectStatuses} statusesReady={inboxReadSettled(inboxRead, allProjects, reposLoading)} loading={reposLoading} loadError={reposLoadError} onNewProject={() => setNewProjectOpen(true)} onRetry={() => fetchRepos()} />;
+        main = <ProjectsListView projectSections={projectSections} statuses={projectStatuses} statusesReady={inboxReadSettled(inboxRead, allProjects, reposLoading)} loading={reposLoading} loadError={reposLoadError} onNewProject={() => setNewProjectOpen(true)} onRetry={retryProjectServer} />;
     } else if (route.kind === 'process-link') {
         main = <ProcessLinkRoute key={route.hash} hash={route.hash} resolveHref={resolveProcessHref} />;
     } else if (route.kind === 'chat-reference') {
@@ -382,6 +396,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         <ProjectSidebar
             projectSections={projectSections}
             projectsState={listState}
+            onRetryProjects={retryProjectServer}
             repos={singleRepos}
             recents={recents}
             route={route}
@@ -396,7 +411,6 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             onUnpinThread={unpinThread}
             onReorderProjects={onReorderProjects}
             onNewProject={() => setNewProjectOpen(true)}
-            onRetryProjects={() => fetchRepos()}
             archived={archivedProjects}
             onProjectAction={onProjectAction}
             onRenameProject={onRenameProject}
