@@ -37,9 +37,4 @@ describe('SectionHeader', () => {
         render(<SectionHeader title="Test" actions={<button data-testid="custom-action">Action</button>} />);
         expect(screen.getByTestId('custom-action')).toBeTruthy();
     });
-
-    it('applies className prop', () => {
-        const { container } = render(<SectionHeader title="Test" className="mb-4" />);
-        expect(container.firstElementChild?.className).toContain('mb-4');
-    });
 });

@@ -267,7 +267,12 @@ export function createBrowserTool(deps: BrowserToolDeps): Tool<BrowserCommand> {
                     if (state.deleted) throw new Error('Browser process was removed');
                     if (result.tab) state.selectedTab = result.tab;
                     const tab = result.tab ?? state.selectedTab;
-                    const respond = (text: string) => success(result.handoffNote ? `Handoff note: ${result.handoffNote}\n${text}` : text);
+                    const notes = [
+                        result.handoffNote && `Handoff note: ${result.handoffNote}`,
+                        // The page chose the address in it.
+                        result.lateBlock && `Before this command, the page tried to leave. ${bounded(clean(result.lateBlock), 1000, '…')}`,
+                    ].filter(Boolean);
+                    const respond = (text: string) => success([...notes, text].join('\n'));
                     if (command.action === 'tabs') {
                         if (!Array.isArray(result.tabs)) throw new Error('Browser returned no tab list');
                         return respond(bounded(result.tabs.map(tab =>

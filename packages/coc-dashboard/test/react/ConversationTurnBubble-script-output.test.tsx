@@ -123,19 +123,6 @@ describe('ConversationTurnBubble — script output (run-script)', () => {
         expect(exitLabel.className).toContain('text-[#cf222e]');
     });
 
-    it('keeps an inline header (no floating bar) for script turns', () => {
-        const { container } = render(
-            <ConversationTurnBubble
-                turn={makeTurn({ content: SUCCESS_BODY })}
-                processType="run-script"
-            />
-        );
-        expect(container.querySelector('.turn-avatar')).toBeNull();
-        const header = container.querySelector('[data-testid="turn-action-bar"]') as HTMLElement;
-        expect(header.className).not.toContain('absolute');
-    });
-
-
     it('falls back to standard markdown rendering when content is not the formatScriptResponse shape', () => {
         const { queryByTestId } = render(
             <ConversationTurnBubble

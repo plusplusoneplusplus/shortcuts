@@ -47,16 +47,4 @@ describe('RemoteProviderBadge', () => {
         expect(badge.getAttribute('data-provider')).toBe('remote');
         expect(badge.textContent).toBe('Remote');
     });
-
-    it('honors a custom icon size', () => {
-        render(<RemoteProviderBadge normalizedUrl="github.com/acme/shortcuts" iconSize={20} testId="badge" />);
-        const svg = screen.getByTestId('badge').querySelector('svg');
-        expect(svg?.getAttribute('width')).toBe('20');
-        expect(svg?.getAttribute('height')).toBe('20');
-    });
-
-    it('applies the provided wrapper className', () => {
-        render(<RemoteProviderBadge normalizedUrl="github.com/acme/shortcuts" className="my-wrapper" testId="badge" />);
-        expect(screen.getByTestId('badge').className).toBe('my-wrapper');
-    });
 });

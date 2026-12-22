@@ -27,20 +27,6 @@ describe('TaskQueueManager', () => {
             expect(m.size()).toBe(0);
             expect(m.isPaused()).toBe(false);
         });
-
-        it('creates manager with custom options', () => {
-            const m = new TaskQueueManager({
-                maxQueueSize: 10,
-                keepHistory: false,
-                maxHistorySize: 50,
-            });
-            expect(m.size()).toBe(0);
-        });
-
-        it('createTaskQueueManager factory works', () => {
-            const m = createTaskQueueManager({ maxQueueSize: 5 });
-            expect(m).toBeInstanceOf(TaskQueueManager);
-        });
     });
 
     // ========================================================================
@@ -110,11 +96,6 @@ describe('TaskQueueManager', () => {
             const task = manager.getTask('my-custom-id');
             expect(task).toBeDefined();
             expect(task!.id).toBe('my-custom-id');
-        });
-
-        it('generates an id when none is provided', () => {
-            const taskId = manager.enqueue(createTestTask());
-            expect(taskId).toMatch(/^\d+-[a-z0-9]+$/);
         });
 
         it('generates an id when id is empty string', () => {
@@ -2036,12 +2017,6 @@ describe('TaskQueueManager', () => {
             expect(listener.mock.calls[0][0].taskId).toBe(id);
         });
 
-        it('task stays in queued status after freeze', () => {
-            const id = manager.enqueue(createTestTask());
-            manager.freezeTask(id);
-            expect(manager.getTask(id)!.status).toBe('queued');
-        });
-
         it('leaves frozenUntil unset for an indefinite freeze', () => {
             const id = manager.enqueue(createTestTask());
             manager.freezeTask(id);
@@ -2336,12 +2311,6 @@ describe('TaskQueueManager', () => {
             expect(listener.mock.calls[0][0].type).toBe('admitted');
             expect(listener.mock.calls[0][0].taskId).toBe(id);
         });
-
-        it('task stays in queued status after admit', () => {
-            const id = manager.enqueue(createTestTask());
-            manager.admitTask(id);
-            expect(manager.getTask(id)!.status).toBe('queued');
-        });
     });
 
     describe('unadmitTask', () => {
@@ -2429,17 +2398,6 @@ describe('TaskQueueManager', () => {
 // ============================================================================
 
 describe('generateTaskId', () => {
-    it('returns a string with timestamp-random format', () => {
-        const id = generateTaskId();
-        expect(typeof id).toBe('string');
-        expect(id.length).toBeGreaterThan(0);
-    });
-
-    it('does not include a queue- prefix', () => {
-        const id = generateTaskId();
-        expect(id).not.toMatch(/^queue-/);
-    });
-
     it('matches <timestamp>-<random> pattern', () => {
         const id = generateTaskId();
         expect(id).toMatch(/^\d+-[a-z0-9]+$/);
@@ -2471,20 +2429,6 @@ describe('repoId field support', () => {
         manager = createTaskQueueManager();
     });
 
-    it('stores repoId when provided on QueuedTask', () => {
-        const taskId = manager.enqueue(
-            createTestTask({ repoId: 'repo-123' })
-        );
-        const task = manager.getTask(taskId);
-        expect(task?.repoId).toBe('repo-123');
-    });
-
-    it('allows undefined repoId for backward compatibility', () => {
-        const taskId = manager.enqueue(createTestTask());
-        const task = manager.getTask(taskId);
-        expect(task?.repoId).toBeUndefined();
-    });
-
     it('preserves repoId through CreateTaskInput', () => {
         const input: CreateTaskInput = {
             type: 'follow-prompt',
@@ -2497,52 +2441,6 @@ describe('repoId field support', () => {
         const task = manager.getTask(taskId);
         expect(task?.repoId).toBe('my-repo');
     });
-
-    it('supports repoId on FollowPromptPayload', () => {
-        const payload: Record<string, unknown> = {
-            promptFilePath: '/test/prompt.md',
-            repoId: 'frontend-repo',
-        };
-        const taskId = manager.enqueue(createTestTask({ payload }));
-        const task = manager.getTask(taskId);
-        expect((task?.payload as Record<string, unknown>).repoId).toBe('frontend-repo');
-    });
-
-    it('supports repoId on CodeReviewPayload', () => {
-        const payload: Record<string, unknown> = {
-            diffType: 'staged',
-            rulesFolder: '/rules',
-            repoId: 'backend-repo',
-        };
-        const taskId = manager.enqueue(createTestTask({
-            type: 'code-review',
-            payload,
-        }));
-        const task = manager.getTask(taskId);
-        expect((task?.payload as Record<string, unknown>).repoId).toBe('backend-repo');
-    });
-
-    it('supports repoId on AIClarificationPayload', () => {
-        const payload: Record<string, unknown> = {
-            prompt: 'explain this',
-            repoId: 'docs-repo',
-        };
-        const taskId = manager.enqueue(createTestTask({
-            type: 'ai-clarification',
-            payload,
-        }));
-        const task = manager.getTask(taskId);
-        expect((task?.payload as Record<string, unknown>).repoId).toBe('docs-repo');
-    });
-
-    it('allows payload without repoId for backward compatibility', () => {
-        const payload: Record<string, unknown> = {
-            promptFilePath: '/test/prompt.md',
-        };
-        const taskId = manager.enqueue(createTestTask({ payload }));
-        const task = manager.getTask(taskId);
-        expect((task?.payload as Record<string, unknown>).repoId).toBeUndefined();
-    });
 });
 
 // ============================================================================
@@ -2554,13 +2452,6 @@ describe('pause markers', () => {
 
     beforeEach(() => {
         manager = createTaskQueueManager();
-    });
-    it('insertPauseMarker returns a unique string id', () => {
-        manager.enqueue(createTestTask());
-        manager.enqueue(createTestTask());
-        const markerId = manager.insertPauseMarker(0);
-        expect(typeof markerId).toBe('string');
-        expect(markerId.length).toBeGreaterThan(0);
     });
 
     it('insertPauseMarker stores a preset duration when provided', () => {

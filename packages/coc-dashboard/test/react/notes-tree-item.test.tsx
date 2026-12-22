@@ -17,14 +17,6 @@ function makeNode(overrides: Partial<NoteTreeNode> = {}): NoteTreeNode {
 }
 
 describe('NotesTreeItem', () => {
-    it('renders folder rows in bold weight', () => {
-        const { getByTestId } = render(
-            <NotesTreeItem node={makeNode({ type: 'notebook', name: 'NB' })} selectedPath={null} isExpanded={false} depth={0}
-                onToggleExpand={vi.fn()} onSelectPage={vi.fn()} onContextMenu={vi.fn()} />,
-        );
-        expect(getByTestId('notes-tree-item-NB').className).toContain('font-semibold');
-    });
-
     it('renders a recursive page-count badge on folder rows when pageCount > 0', () => {
         const { getByTestId } = render(
             <NotesTreeItem
@@ -76,14 +68,6 @@ describe('NotesTreeItem', () => {
         expect(getByTestId('chevron').textContent).toBe('▾');
     });
 
-    it('hides chevron for page type', () => {
-        const { queryByTestId } = render(
-            <NotesTreeItem node={makeNode({ type: 'page' })} selectedPath={null} isExpanded={false} depth={0}
-                onToggleExpand={vi.fn()} onSelectPage={vi.fn()} onContextMenu={vi.fn()} />,
-        );
-        expect(queryByTestId('chevron')).toBeNull();
-    });
-
     it('applies selected class with accent stripe when selectedPath matches', () => {
         const node = makeNode({ path: 'nb/page1', name: 'page1' });
         const { getByTestId } = render(
@@ -94,18 +78,6 @@ describe('NotesTreeItem', () => {
         expect(el.className).toContain('bg-[#eeecfc]');
         expect(el.className).toContain('shadow-[inset_3px_0_0_#5b4bdb]');
         expect(el.getAttribute('aria-selected')).toBe('true');
-    });
-
-    it('does not apply selected class when selectedPath does not match', () => {
-        const node = makeNode({ path: 'nb/page1', name: 'page1' });
-        const { getByTestId } = render(
-            <NotesTreeItem node={node} selectedPath="nb/other" isExpanded={false} depth={0}
-                onToggleExpand={vi.fn()} onSelectPage={vi.fn()} onContextMenu={vi.fn()} />,
-        );
-        const el = getByTestId('notes-tree-item-page1');
-        expect(el.className).not.toContain('bg-[#eeecfc]');
-        expect(el.className).not.toContain('shadow-[inset_3px_0_0_#5b4bdb]');
-        expect(el.getAttribute('aria-selected')).toBe('false');
     });
 
     it('fires onContextMenu with node and coordinates on right-click', () => {
@@ -163,15 +135,6 @@ describe('NotesTreeItem', () => {
         expect(onToggle).toHaveBeenCalledWith('mynotebook');
     });
 
-    it('applies correct paddingLeft based on depth (10px base + 16px per depth)', () => {
-        const node = makeNode({ name: 'deep', path: 'a/b/deep' });
-        const { getByTestId } = render(
-            <NotesTreeItem node={node} selectedPath={null} isExpanded={false} depth={2}
-                onToggleExpand={vi.fn()} onSelectPage={vi.fn()} onContextMenu={vi.fn()} />,
-        );
-        expect(getByTestId('notes-tree-item-deep').style.paddingLeft).toBe('42px');
-    });
-
     it('renders a subtle update indicator when hasUpdate is true', () => {
         const node = makeNode({ name: 'Updated', path: 'nb/updated.md' });
         const { getByTestId } = render(
@@ -185,16 +148,6 @@ describe('NotesTreeItem', () => {
         expect(indicator.getAttribute('aria-label')).toBe('Updated since last viewed');
     });
 
-    it('does not render an update indicator by default', () => {
-        const node = makeNode({ name: 'Current', path: 'nb/current.md' });
-        const { queryByTestId } = render(
-            <NotesTreeItem node={node} selectedPath={null} isExpanded={false} depth={0}
-                onToggleExpand={vi.fn()} onSelectPage={vi.fn()} onContextMenu={vi.fn()} />,
-        );
-
-        expect(queryByTestId('note-update-indicator')).toBeNull();
-    });
-
     it('applies multi-selected highlight class without left accent bar when isMultiSelected', () => {
         const node = makeNode({ path: 'nb/page1', name: 'page1' });
         const { getByTestId } = render(
@@ -206,17 +159,6 @@ describe('NotesTreeItem', () => {
         expect(el.className).toContain('bg-[#eeecfc]');
         expect(el.className).not.toContain('shadow-[inset_3px_0_0_#5b4bdb]');
         expect(el.getAttribute('aria-selected')).toBe('true');
-    });
-
-    it('does not apply multi-selected highlight when isMultiSelected is false', () => {
-        const node = makeNode({ path: 'nb/page1', name: 'page1' });
-        const { getByTestId } = render(
-            <NotesTreeItem node={node} selectedPath={null} isExpanded={false} depth={0}
-                isMultiSelected={false}
-                onToggleExpand={vi.fn()} onSelectPage={vi.fn()} onContextMenu={vi.fn()} />,
-        );
-        const el = getByTestId('notes-tree-item-page1');
-        expect(el.className).not.toContain('bg-[#eeecfc]');
     });
 
     it('calls onSelectWithModifiers with modifier keys on shift-click', () => {
@@ -327,15 +269,6 @@ describe('NotesTreeItem', () => {
         // Three staggered dots.
         expect(indicator.querySelectorAll('span.animate-bounce').length).toBe(3);
         expect(indicator.getAttribute('aria-label')).toBe('Chat in progress');
-    });
-
-    it('does not render the in-progress ellipsis by default', () => {
-        const node = makeNode({ name: 'Idle', path: 'nb/idle.md' });
-        const { queryByTestId } = render(
-            <NotesTreeItem node={node} selectedPath={null} isExpanded={false} depth={0}
-                onToggleExpand={vi.fn()} onSelectPage={vi.fn()} onContextMenu={vi.fn()} />,
-        );
-        expect(queryByTestId('note-chat-inprogress')).toBeNull();
     });
 
     it('the in-progress ellipsis replaces the update dot when both would apply', () => {

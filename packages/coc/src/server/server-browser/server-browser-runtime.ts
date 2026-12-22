@@ -54,8 +54,11 @@ export class ServerBrowserRuntime implements BrowserControlRuntime {
         return selected.queue.run(async (page, activeSignal) => {
             await page.configureFrames(true);
             await selected.refresh();
+            // Something blocked since the last command, such as a page's own delayed redirect, is not this command's failure.
+            const lateBlock = selected.takeBlocked();
             if (command.action === 'open') await selected.navigate(command.url!);
-            return runBrowserPageCommand(page, selected, selected.id, command, activeSignal);
+            const result = await runBrowserPageCommand(page, selected, selected.id, command, activeSignal);
+            return lateBlock ? { ...result, lateBlock } : result;
         }, signal);
     }
 }

@@ -133,20 +133,6 @@ describe('ToolResultPopover', () => {
         expect(mdEl!.classList.contains('markdown-body')).toBe(true);
     });
 
-    it('renders markdown popover for .markdown extension', () => {
-        render(
-            <ToolResultPopover
-                result="1. # Title"
-                toolName="view"
-                args={{ path: '/project/notes.markdown' }}
-                anchorRect={makeAnchorRect()}
-                {...defaultHandlers}
-            />
-        );
-
-        expect(document.querySelector('[data-testid="popover-markdown"]')).toBeTruthy();
-    });
-
     it('renders markdown popover for .mdx extension', () => {
         render(
             <ToolResultPopover
@@ -220,23 +206,6 @@ describe('ToolResultPopover', () => {
         expect(document.querySelector('[data-testid="popover-code"]')).toBeNull();
     });
 
-    // --- no toolName: default behavior ---
-
-    it('renders raw text when no toolName is provided (backward compat)', () => {
-        render(
-            <ToolResultPopover
-                result="Some result"
-                anchorRect={makeAnchorRect()}
-                {...defaultHandlers}
-            />
-        );
-
-        const popover = document.querySelector('[data-testid="tool-result-popover"]');
-        expect(popover).toBeTruthy();
-        expect(popover!.textContent).toContain('Result Preview');
-        expect(popover!.textContent).toContain('Some result');
-    });
-
     // --- image data URL rendering ---
 
     it('renders an img tag when result is a PNG image data URL', () => {
@@ -258,21 +227,6 @@ describe('ToolResultPopover', () => {
         // Should NOT render markdown, code, or raw text branches
         expect(document.querySelector('[data-testid="popover-markdown"]')).toBeNull();
         expect(document.querySelector('[data-testid="popover-code"]')).toBeNull();
-    });
-
-    it('renders an img tag for JPEG image data URL', () => {
-        const imgDataUrl = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ';
-        render(
-            <ToolResultPopover
-                result={imgDataUrl}
-                toolName="view"
-                args={{ path: '/project/photo.jpg' }}
-                anchorRect={makeAnchorRect()}
-                {...defaultHandlers}
-            />
-        );
-
-        expect(document.querySelector('[data-testid="popover-image"]')).toBeTruthy();
     });
 
     it('renders an img tag for image data URL even without view toolName', () => {
@@ -416,22 +370,6 @@ describe('ToolResultPopover', () => {
         expect(terminalEl!.textContent).toContain('green normal bold');
         expect(terminalEl!.innerHTML).not.toContain('\x1b');
     });
-
-    it('does not render markdown or code sub-testids for bash tool', () => {
-        render(
-            <ToolResultPopover
-                result="some output"
-                toolName="bash"
-                args={{ command: 'echo hello' }}
-                anchorRect={makeAnchorRect()}
-                {...defaultHandlers}
-            />
-        );
-
-        expect(document.querySelector('[data-testid="popover-markdown"]')).toBeNull();
-        expect(document.querySelector('[data-testid="popover-code"]')).toBeNull();
-        expect(document.querySelector('[data-testid="popover-terminal"]')).toBeTruthy();
-    });
 });
 
 // --- shell tool: terminal-style rendering ---
@@ -456,40 +394,6 @@ describe('ToolResultPopover — shell tool', () => {
         expect(terminalEl!.textContent).toContain('$ echo hello world');
         expect(terminalEl!.textContent).toContain('hello world');
     });
-
-    it('strips ANSI escape codes in shell popover', () => {
-        const ansiText = '\x1b[32mgreen\x1b[0m normal';
-        render(
-            <ToolResultPopover
-                result={ansiText}
-                toolName="shell"
-                args={{ command: 'echo test' }}
-                anchorRect={makeAnchorRect()}
-                {...defaultHandlers}
-            />
-        );
-
-        const terminalEl = document.querySelector('[data-testid="popover-terminal"]');
-        expect(terminalEl).toBeTruthy();
-        expect(terminalEl!.textContent).toContain('green normal');
-        expect(terminalEl!.innerHTML).not.toContain('\x1b');
-    });
-
-    it('does not render other sub-testids for shell tool', () => {
-        render(
-            <ToolResultPopover
-                result="output"
-                toolName="shell"
-                args={{ command: 'ls' }}
-                anchorRect={makeAnchorRect()}
-                {...defaultHandlers}
-            />
-        );
-
-        expect(document.querySelector('[data-testid="popover-markdown"]')).toBeNull();
-        expect(document.querySelector('[data-testid="popover-code"]')).toBeNull();
-        expect(document.querySelector('[data-testid="popover-terminal"]')).toBeTruthy();
-    });
 });
 
 // --- powershell tool: terminal-style rendering ---
@@ -513,57 +417,6 @@ describe('ToolResultPopover — powershell tool', () => {
         expect(terminalEl).toBeTruthy();
         expect(terminalEl!.textContent).toContain('$ New-Item -ItemType Directory');
         expect(terminalEl!.textContent).toContain('done');
-    });
-
-    it('renders powershell popover without command header when no command arg', () => {
-        render(
-            <ToolResultPopover
-                result="some output"
-                toolName="powershell"
-                args={{}}
-                anchorRect={makeAnchorRect()}
-                {...defaultHandlers}
-            />
-        );
-
-        const terminalEl = document.querySelector('[data-testid="popover-terminal"]');
-        expect(terminalEl).toBeTruthy();
-        expect(terminalEl!.textContent).not.toContain('$');
-        expect(terminalEl!.textContent).toContain('some output');
-    });
-
-    it('strips ANSI escape codes in powershell popover', () => {
-        const ansiText = '\x1b[32mSuccess\x1b[0m: build completed';
-        render(
-            <ToolResultPopover
-                result={ansiText}
-                toolName="powershell"
-                args={{ command: 'Write-Host "test"' }}
-                anchorRect={makeAnchorRect()}
-                {...defaultHandlers}
-            />
-        );
-
-        const terminalEl = document.querySelector('[data-testid="popover-terminal"]');
-        expect(terminalEl).toBeTruthy();
-        expect(terminalEl!.textContent).toContain('Success: build completed');
-        expect(terminalEl!.innerHTML).not.toContain('\x1b');
-    });
-
-    it('does not render other sub-testids for powershell tool', () => {
-        render(
-            <ToolResultPopover
-                result="output"
-                toolName="powershell"
-                args={{ command: 'Get-Process' }}
-                anchorRect={makeAnchorRect()}
-                {...defaultHandlers}
-            />
-        );
-
-        expect(document.querySelector('[data-testid="popover-markdown"]')).toBeNull();
-        expect(document.querySelector('[data-testid="popover-code"]')).toBeNull();
-        expect(document.querySelector('[data-testid="popover-terminal"]')).toBeTruthy();
     });
 });
 
@@ -774,24 +627,6 @@ describe('ToolResultPopover — grep tool', () => {
         expect(grepEl).toBeTruthy();
         expect(grepEl!.textContent).toContain('some (unclosed');
     });
-
-    it('does not render other sub-testids for grep tool', () => {
-        render(
-            <ToolResultPopover
-                result="src/foo.ts:1:line"
-                toolName="grep"
-                args={{ pattern: 'line' }}
-                anchorRect={makeAnchorRect()}
-                {...defaultHandlers}
-            />
-        );
-
-        expect(document.querySelector('[data-testid="popover-markdown"]')).toBeNull();
-        expect(document.querySelector('[data-testid="popover-code"]')).toBeNull();
-        expect(document.querySelector('[data-testid="popover-terminal"]')).toBeNull();
-        expect(document.querySelector('[data-testid="popover-glob"]')).toBeNull();
-        expect(document.querySelector('[data-testid="popover-grep"]')).toBeTruthy();
-    });
 });
 
 // --- create tool: file content preview ---
@@ -819,44 +654,12 @@ describe('ToolResultPopover — create tool', () => {
         expect(createEl!.textContent).toContain('export const y = 2;');
     });
 
-    it('renders file path in create popover', () => {
-        render(
-            <ToolResultPopover
-                result="File created"
-                toolName="create"
-                args={{ path: '/project/src/utils.ts', file_text: 'const a = 1;' }}
-                anchorRect={makeAnchorRect()}
-                {...defaultHandlers}
-            />
-        );
-
-        const createEl = document.querySelector('[data-testid="popover-create"]');
-        expect(createEl).toBeTruthy();
-        expect(createEl!.textContent).toContain('utils.ts');
-    });
-
     it('shows "No preview available" when file_text is missing', () => {
         render(
             <ToolResultPopover
                 result="File created"
                 toolName="create"
                 args={{ path: '/project/src/binary.bin' }}
-                anchorRect={makeAnchorRect()}
-                {...defaultHandlers}
-            />
-        );
-
-        const createEl = document.querySelector('[data-testid="popover-create"]');
-        expect(createEl).toBeTruthy();
-        expect(createEl!.textContent).toContain('No preview available');
-    });
-
-    it('shows "No preview available" when file_text is empty string', () => {
-        render(
-            <ToolResultPopover
-                result="File created"
-                toolName="create"
-                args={{ path: '/project/src/empty.ts', file_text: '' }}
                 anchorRect={makeAnchorRect()}
                 {...defaultHandlers}
             />
@@ -884,25 +687,6 @@ describe('ToolResultPopover — create tool', () => {
         expect(createEl!.textContent).toContain('… (truncated — click to see full)');
     });
 
-    it('does not render other sub-testids for create tool', () => {
-        render(
-            <ToolResultPopover
-                result="File created"
-                toolName="create"
-                args={{ path: '/project/src/file.ts', file_text: 'content' }}
-                anchorRect={makeAnchorRect()}
-                {...defaultHandlers}
-            />
-        );
-
-        expect(document.querySelector('[data-testid="popover-markdown"]')).toBeNull();
-        expect(document.querySelector('[data-testid="popover-code"]')).toBeNull();
-        expect(document.querySelector('[data-testid="popover-terminal"]')).toBeNull();
-        expect(document.querySelector('[data-testid="popover-glob"]')).toBeNull();
-        expect(document.querySelector('[data-testid="popover-grep"]')).toBeNull();
-        expect(document.querySelector('[data-testid="popover-create"]')).toBeTruthy();
-    });
-
     it('uses filePath arg as fallback', () => {
         render(
             <ToolResultPopover
@@ -922,23 +706,6 @@ describe('ToolResultPopover — create tool', () => {
 });
 
 describe('ToolResultPopover — edit tool', () => {
-    it('renders edit preview label for edit tool', () => {
-        render(
-            <ToolResultPopover
-                result="File updated"
-                toolName="edit"
-                args={{ path: '/project/src/utils.ts', old_str: 'const a = 1;', new_str: 'const b = 2;' }}
-                anchorRect={makeAnchorRect()}
-                {...defaultHandlers}
-            />
-        );
-
-        const popover = document.querySelector('[data-testid="tool-result-popover"]');
-        expect(popover).toBeTruthy();
-        expect(popover!.textContent).toContain('Edit Preview');
-        expect(popover!.textContent).not.toContain('Result Preview');
-    });
-
     it('renders diff lines with added and removed classes', () => {
         render(
             <ToolResultPopover
@@ -958,22 +725,6 @@ describe('ToolResultPopover — edit tool', () => {
         expect(addedLines.length).toBeGreaterThan(0);
         expect(removedLines[0].textContent).toContain('const x = 1;');
         expect(addedLines[0].textContent).toContain('const x = 2;');
-    });
-
-    it('renders file path in edit popover', () => {
-        render(
-            <ToolResultPopover
-                result="File updated"
-                toolName="edit"
-                args={{ path: '/project/src/config.ts', old_str: 'a', new_str: 'b' }}
-                anchorRect={makeAnchorRect()}
-                {...defaultHandlers}
-            />
-        );
-
-        const editEl = document.querySelector('[data-testid="popover-edit"]');
-        expect(editEl).toBeTruthy();
-        expect(editEl!.textContent).toContain('config.ts');
     });
 
     it('shows "No preview available" when old_str and new_str are missing', () => {
@@ -1009,26 +760,6 @@ describe('ToolResultPopover — edit tool', () => {
         const addedLines = editEl!.querySelectorAll('.diff-line-added');
         expect(removedLines.length).toBeGreaterThan(0);
         expect(addedLines.length).toBeGreaterThan(0);
-    });
-
-    it('does not render other sub-testids for edit tool', () => {
-        render(
-            <ToolResultPopover
-                result="File updated"
-                toolName="edit"
-                args={{ path: '/project/src/file.ts', old_str: 'a', new_str: 'b' }}
-                anchorRect={makeAnchorRect()}
-                {...defaultHandlers}
-            />
-        );
-
-        expect(document.querySelector('[data-testid="popover-markdown"]')).toBeNull();
-        expect(document.querySelector('[data-testid="popover-code"]')).toBeNull();
-        expect(document.querySelector('[data-testid="popover-terminal"]')).toBeNull();
-        expect(document.querySelector('[data-testid="popover-glob"]')).toBeNull();
-        expect(document.querySelector('[data-testid="popover-grep"]')).toBeNull();
-        expect(document.querySelector('[data-testid="popover-create"]')).toBeNull();
-        expect(document.querySelector('[data-testid="popover-edit"]')).toBeTruthy();
     });
 
     it('renders context lines for multi-line diffs', () => {

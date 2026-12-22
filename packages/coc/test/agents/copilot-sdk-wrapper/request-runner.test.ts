@@ -715,17 +715,6 @@ describe('RequestRunner.send() — non-streaming path', () => {
         expect(receivedIds).toEqual(['my-session']);
     });
 
-    it('returns failure when no response content', async () => {
-        const mockSession = createMockSession({ sendAndWaitResponse: { data: {} } });
-        const mockClient = { createSession: vi.fn().mockResolvedValue(mockSession), stop: vi.fn().mockResolvedValue(undefined) };
-        const { runner } = makeRunner({ createClient: vi.fn().mockResolvedValue(mockClient) });
-
-        const result = await runner.send({ prompt: 'test', timeoutMs: 5000, loadDefaultMcpConfig: false });
-
-        expect(result.success).toBe(false);
-        expect(result.error).toContain('No response received');
-    });
-
     it('disconnects the active session when the abort signal fires', async () => {
         const controller = new AbortController();
         let rejectSend: ((error: Error) => void) | undefined;

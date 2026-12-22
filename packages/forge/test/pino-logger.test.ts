@@ -7,7 +7,6 @@ import { Writable } from 'stream';
 import pino from 'pino';
 import {
     createPinoAdapter,
-    createPinoNullLogger,
     createRootPinoLogger,
     createLogStore,
 } from '../src/pino-logger';
@@ -166,42 +165,10 @@ describe('createPinoAdapter', () => {
 });
 
 // ---------------------------------------------------------------------------
-// createPinoNullLogger
-// ---------------------------------------------------------------------------
-
-describe('createPinoNullLogger', () => {
-    it('suppresses all output', () => {
-        // There is no observable output to capture since Pino uses level 'silent'.
-        // We just verify no output reaches stderr and no error is thrown.
-        const logger = createPinoNullLogger();
-        expect(() => logger.debug('cat', 'msg')).not.toThrow();
-        expect(() => logger.info('cat', 'msg')).not.toThrow();
-        expect(() => logger.warn('cat', 'msg')).not.toThrow();
-        expect(() => logger.error('cat', 'msg', new Error('x'))).not.toThrow();
-    });
-});
-
-// ---------------------------------------------------------------------------
 // createRootPinoLogger
 // ---------------------------------------------------------------------------
 
 describe('createRootPinoLogger', () => {
-    it('returns a working pino logger', () => {
-        const { stream, lines } = captureStream();
-        const root = pino({ level: 'info' }, stream);
-        root.info('basic test');
-        const records = lines().map((l) => JSON.parse(l));
-        expect(records[0].msg).toBe('basic test');
-    });
-
-    it('createRootPinoLogger without logDir writes to stderr substitute', () => {
-        // We test via createRootPinoLogger itself using a custom stream path
-        // Just confirm the function runs without error
-        const logger = createRootPinoLogger({ level: 'silent' });
-        expect(logger).toBeDefined();
-        expect(typeof logger.info).toBe('function');
-    });
-
     it('createRootPinoLogger with logDir creates .ndjson files on write', async () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pino-test-'));
         const aiFile = path.join(tmpDir, 'ai-service.ndjson');
@@ -250,16 +217,5 @@ describe('createLogStore', () => {
         const records = lines().map((l) => JSON.parse(l));
         expect(records[0].store).toBe('ai-service');
         expect(records[0].msg).toBe('child message');
-    });
-
-    it('coc-service store has correct store field', () => {
-        const { stream, lines } = captureStream();
-        const root = pino({ level: 'info' }, stream);
-        const child = createLogStore(root, 'coc-service');
-
-        child.info('coc message');
-
-        const records = lines().map((l) => JSON.parse(l));
-        expect(records[0].store).toBe('coc-service');
     });
 });

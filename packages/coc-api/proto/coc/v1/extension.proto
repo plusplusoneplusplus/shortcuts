@@ -61,6 +61,9 @@ service ExtensionService {
   // `mcp_sources` filled; `refresh` re-reads the config files and
   // `discover_tools` connects to every enabled server and lists its tools.
   rpc ListExtensions(ListExtensionsRequest) returns (ListExtensionsResponse);
+  // GetExtension of a catalog plugin that is not installed reads its source
+  // and fills what it would add (skills, commands, agents, mcp_servers,
+  // hooks, lsp_servers, programs), without installing it.
   rpc GetExtension(GetExtensionRequest) returns (GetExtensionResponse);
   // InstallExtension installs from a source and returns what was installed:
   // EXTENSION_KIND_PLUGIN takes "plugin@marketplace", a GitHub URL or
@@ -321,6 +324,13 @@ message Extension {
   AgentProvider agent_provider = 51;
   // Skills: why SKILL.md cannot be read, empty when available.
   string skill_read_error = 52;
+
+  // Plugins, for display.
+  // The name to show; empty when it is just `name`.
+  string display_name = 53;
+  string author = 54;
+  // An https page about the plugin, else its source on GitHub; empty for a local folder.
+  string homepage = 55;
 }
 
 message LlmToolParam {

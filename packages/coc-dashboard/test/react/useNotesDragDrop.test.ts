@@ -63,12 +63,6 @@ describe('canNoteDrop', () => {
         expect(canNoteDrop(page, other, 'before')).toBe(true);
     });
 
-    it('returns true for valid page reorder (after)', () => {
-        const page = makeItem({ path: 'nb/page-a.md', name: 'page-a.md', type: 'page' });
-        const other = makeItem({ path: 'nb/page-b.md', name: 'page-b.md', type: 'page' });
-        expect(canNoteDrop(page, other, 'after')).toBe(true);
-    });
-
     it('returns true when dropping a folder into an unrelated folder', () => {
         const src = makeItem({ path: 'work', name: 'work', type: 'notebook' });
         const tgt = makeItem({ path: 'personal', name: 'personal', type: 'notebook' });

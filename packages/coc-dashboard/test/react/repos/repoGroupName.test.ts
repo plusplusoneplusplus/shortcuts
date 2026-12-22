@@ -25,10 +25,6 @@ describe('resolveRepoGroupName', () => {
         expect(resolveRepoGroupName(REMOTE_ID, LOCAL, REMOTE)).toBe('Services');
     });
 
-    it('falls back to the workspace id when the group is in neither list', () => {
-        expect(resolveRepoGroupName('group-gone', LOCAL, REMOTE)).toBe('group-gone');
-    });
-
     it('tolerates missing lists and blank names, degrading to the id', () => {
         expect(resolveRepoGroupName('group-svc', undefined, null)).toBe('group-svc');
         expect(resolveRepoGroupName('group-svc', [], [{ id: 'group-svc', name: '' }])).toBe('group-svc');

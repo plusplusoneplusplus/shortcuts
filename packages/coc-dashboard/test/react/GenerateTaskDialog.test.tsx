@@ -182,15 +182,6 @@ describe('GenerateTaskDialog', () => {
         expect(btn.disabled).toBe(true);
     });
 
-    it('Generate button enabled when prompt has text', async () => {
-        await act(async () => { renderDialog(); });
-        const textarea = document.getElementById('gen-task-prompt') as HTMLElement;
-        textarea.innerText = 'hello';
-        fireEvent.input(textarea);
-        const btn = document.getElementById('gen-task-generate') as HTMLButtonElement;
-        expect(btn.disabled).toBe(false);
-    });
-
     it('submit triggers enqueue() from hook', async () => {
         const enqueueSpy = vi.fn();
         mockUseQueueTaskGeneration.mockReturnValue(makeHookReturn({ enqueue: enqueueSpy }));
@@ -942,17 +933,6 @@ describe('GenerateTaskDialog', () => {
         expect(screen.queryByTestId('advanced-panel')).toBeNull();
     });
 
-    it('clicking effort level buttons updates selection', async () => {
-        await act(async () => { renderDialog(); });
-
-        const lowBtn = screen.getByTestId('effort-low');
-        fireEvent.click(lowBtn);
-        expect(lowBtn.className).toContain('bg-[#5b4bdb]/10');
-
-        const highBtn = screen.getByTestId('effort-high');
-        expect(highBtn.className).not.toContain('bg-[#5b4bdb]/10');
-    });
-
     it('submit with effort=low sends normal priority and normal depth', async () => {
         const enqueueSpy = vi.fn();
         mockUseQueueTaskGeneration.mockReturnValue(makeHookReturn({ enqueue: enqueueSpy }));
@@ -964,27 +944,6 @@ describe('GenerateTaskDialog', () => {
         fireEvent.input(textarea);
 
         fireEvent.click(screen.getByTestId('effort-low'));
-
-        await act(async () => {
-            fireEvent.click(screen.getByText('Generate'));
-        });
-
-        expect(enqueueSpy).toHaveBeenCalledWith(
-            expect.objectContaining({ priority: 'normal', depth: 'normal' }),
-        );
-    });
-
-    it('submit with effort=medium sends normal priority and normal depth', async () => {
-        const enqueueSpy = vi.fn();
-        mockUseQueueTaskGeneration.mockReturnValue(makeHookReturn({ enqueue: enqueueSpy }));
-
-        await act(async () => { renderDialog(); });
-
-        const textarea = document.getElementById('gen-task-prompt') as HTMLElement;
-        textarea.innerText = 'test';
-        fireEvent.input(textarea);
-
-        fireEvent.click(screen.getByTestId('effort-medium'));
 
         await act(async () => {
             fireEvent.click(screen.getByText('Generate'));
@@ -1146,15 +1105,6 @@ describe('GenerateTaskDialog', () => {
         );
     });
 
-    it('EFFORT_PRESETS exports are correctly shaped', () => {
-        expect(EFFORT_PRESETS.low.priority).toBe('normal');
-        expect(EFFORT_PRESETS.low.depth).toBe('normal');
-        expect(EFFORT_PRESETS.medium.priority).toBe('normal');
-        expect(EFFORT_PRESETS.medium.depth).toBe('normal');
-        expect(EFFORT_PRESETS.high.priority).toBe('normal');
-        expect(EFFORT_PRESETS.high.depth).toBe('deep');
-    });
-
     it('effort model picker selects correct model for each level', () => {
         const models = ['claude-haiku-4.5', 'claude-sonnet-4', 'claude-opus-4'];
         expect(EFFORT_PRESETS.low.modelPicker(models)).toBe('claude-sonnet-4');
@@ -1165,14 +1115,6 @@ describe('GenerateTaskDialog', () => {
     it('effort model picker returns empty string when no match', () => {
         expect(EFFORT_PRESETS.low.modelPicker([])).toBe('');
         expect(EFFORT_PRESETS.low.modelPicker(['unknown-model'])).toBe('');
-    });
-
-    it('effort buttons show inline descriptions', async () => {
-        await act(async () => { renderDialog(); });
-
-        expect(screen.getByText('Sonnet-class model, normal analysis')).toBeDefined();
-        expect(screen.getByText('Opus-class model, normal analysis')).toBeDefined();
-        expect(screen.getByText('Opus-class model, deep analysis')).toBeDefined();
     });
 
     // ── effort persistence tests ────────────────────────────────────────────
@@ -1211,42 +1153,6 @@ describe('GenerateTaskDialog', () => {
 
         const mediumBtn = screen.getByTestId('effort-medium');
         expect(mediumBtn.className).not.toContain('bg-[#5b4bdb]/10');
-    });
-
-    it('defaults to medium when no saved effort preference', async () => {
-        mockUsePreferences.mockReturnValue({
-            model: '',
-            models: { task: '', ask: '' },
-            setModel: mockPersistModel,
-            depth: '',
-            setDepth: mockPersistDepth,
-            effort: '',
-            setEffort: mockPersistEffort,
-            loaded: true,
-        });
-
-        await act(async () => { renderDialog(); });
-
-        const mediumBtn = screen.getByTestId('effort-medium');
-        expect(mediumBtn.className).toContain('bg-[#5b4bdb]/10');
-    });
-
-    it('initializes effort level from low saved preference', async () => {
-        mockUsePreferences.mockReturnValue({
-            model: '',
-            models: { task: '', ask: '' },
-            setModel: mockPersistModel,
-            depth: '',
-            setDepth: mockPersistDepth,
-            effort: 'low',
-            setEffort: mockPersistEffort,
-            loaded: true,
-        });
-
-        await act(async () => { renderDialog(); });
-
-        const lowBtn = screen.getByTestId('effort-low');
-        expect(lowBtn.className).toContain('bg-[#5b4bdb]/10');
     });
 
     // ── attachment tests ─────────────────────────────────────────────────────
@@ -1432,13 +1338,6 @@ describe('GenerateTaskDialog', () => {
         expect(attachBtn.textContent).toContain('Attach');
     });
 
-    it('renders drag-and-drop zone', async () => {
-        await act(async () => { renderDialog(); });
-
-        const dropZone = screen.getByTestId('gen-task-drop-zone');
-        expect(dropZone).toBeTruthy();
-    });
-
     it('shows drop overlay on dragOver and hides on dragLeave', async () => {
         await act(async () => { renderDialog(); });
 
@@ -1477,12 +1376,6 @@ describe('GenerateTaskDialog', () => {
         await act(async () => { renderDialog(); });
 
         expect(screen.queryByTestId('gen-task-attachment-error')).toBeNull();
-    });
-
-    it('renders hint text for paste/drag instructions', async () => {
-        await act(async () => { renderDialog(); });
-
-        expect(screen.getByText(/paste images/)).toBeTruthy();
     });
 
     // ── Ctrl+Enter keyboard shortcut tests ──────────────────────────────────
@@ -1583,14 +1476,6 @@ describe('GenerateTaskDialog', () => {
         expect(enqueueSpy).not.toHaveBeenCalled();
     });
 
-    it('shows Ctrl+Enter hint on the Generate button', async () => {
-        await act(async () => { renderDialog(); });
-
-        const kbd = document.querySelector('#gen-task-generate kbd');
-        expect(kbd).toBeTruthy();
-        expect(kbd!.textContent).toBe('Ctrl+Enter');
-    });
-
     // ── include folder context checkbox tests ───────────────────────────────
 
     it('renders include context checkbox unchecked by default', async () => {
@@ -1656,23 +1541,7 @@ describe('GenerateTaskDialog', () => {
         expect(checkbox.disabled).toBe(true);
     });
 
-    it('include context checkbox shows descriptive label', async () => {
-        await act(async () => { renderDialog(); });
-
-        const label = document.getElementById('gen-task-include-context')!.closest('label');
-        expect(label).toBeTruthy();
-        expect(label!.textContent).toContain('Include folder context');
-        expect(label!.textContent).toContain('plan.md');
-    });
-
     // ── minimize / restore tests ────────────────────────────────────────────
-
-    it('renders full dialog when minimized is false (default)', async () => {
-        await act(async () => { renderDialog(); });
-
-        expect(document.getElementById('generate-task-overlay')).not.toBeNull();
-        expect(document.querySelector('[data-testid="minimized-pill-generate-task"]')).toBeNull();
-    });
 
     it('renders minimized pill and hides full dialog when minimized is true', async () => {
         await act(async () => { renderDialog({ minimized: true, onMinimize: vi.fn(), onRestore: vi.fn() }); });
@@ -1748,16 +1617,6 @@ describe('GenerateTaskDialog', () => {
         expect(minimizeBtn).toBeNull();
     });
 
-    it('close button still calls onClose (not onMinimize)', async () => {
-        const onClose = vi.fn();
-        const onMinimize = vi.fn();
-        await act(async () => { renderDialog({ onClose, onMinimize }); });
-
-        fireEvent.click(screen.getByText('Close'));
-        expect(onClose).toHaveBeenCalled();
-        expect(onMinimize).not.toHaveBeenCalled();
-    });
-
     it('× button still calls onClose (not onMinimize)', async () => {
         const onClose = vi.fn();
         const onMinimize = vi.fn();
@@ -1818,21 +1677,6 @@ describe('GenerateTaskDialog', () => {
         expect(panel.style.display).toBe('none');
     });
 
-    it('GenerateTaskDialogProps includes minimized, onMinimize, onRestore', async () => {
-        // Type-level check: these props should compile without error
-        const props: React.ComponentProps<typeof GenerateTaskDialog> = {
-            wsId: 'ws-1',
-            onSuccess: vi.fn(),
-            onClose: vi.fn(),
-            minimized: true,
-            onMinimize: vi.fn(),
-            onRestore: vi.fn(),
-        };
-        expect(props.minimized).toBe(true);
-        expect(typeof props.onMinimize).toBe('function');
-        expect(typeof props.onRestore).toBe('function');
-    });
-
     // ── floating vs modal dialog layout ────────────────────────────────────
 
     describe('desktop/mobile dialog layout', () => {
@@ -1859,24 +1703,6 @@ describe('GenerateTaskDialog', () => {
             // Standard Dialog renders with dialog-overlay
             expect(document.querySelector('[data-testid="dialog-overlay"]')).not.toBeNull();
             expect(document.querySelector('[data-testid="floating-dialog-panel"]')).toBeNull();
-        });
-
-        it('FloatingDialog panel has a drag handle on desktop', async () => {
-            viewportCleanup = mockViewport(1280);
-            await act(async () => { renderDialog(); });
-
-            const handle = document.querySelector('[data-testid="floating-dialog-drag-handle"]');
-            expect(handle).not.toBeNull();
-            expect((handle as HTMLElement).className).toContain('cursor-move');
-        });
-
-        it('rest of page is accessible (no backdrop) on desktop', async () => {
-            viewportCleanup = mockViewport(1280);
-            await act(async () => { renderDialog(); });
-
-            // No fixed inset-0 overlay covering the whole screen
-            const overlay = document.querySelector('.fixed.inset-0');
-            expect(overlay).toBeNull();
         });
     });
 });

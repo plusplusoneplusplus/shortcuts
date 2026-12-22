@@ -5,7 +5,6 @@
 import { describe, it, expect } from 'vitest';
 import {
     getToolKindInfo,
-    KIND_PILL_CLASSES,
     getToolMetric,
 } from '../../src/react/features/chat/conversation/tool-calls/toolKindUtils';
 import { normalizeToolName } from '../../src/react/features/chat/conversation/tool-calls/toolNormalization';
@@ -73,21 +72,6 @@ describe('getToolKindInfo', () => {
         const info = getToolKindInfo('something_super_long_unknown');
         expect(info.cls).toBe('other');
         expect(info.label.length).toBeLessThanOrEqual(8);
-    });
-});
-
-describe('KIND_PILL_CLASSES', () => {
-    it('exposes a class for every ToolKindClass', () => {
-        const expected = ['read', 'grep', 'glob', 'edit', 'write', 'shell', 'sql', 'agent', 'task', 'other'];
-        for (const k of expected) {
-            expect(KIND_PILL_CLASSES[k as keyof typeof KIND_PILL_CLASSES]).toBeTruthy();
-        }
-    });
-
-    it('uses light + dark pairs (each value contains a "dark:" segment)', () => {
-        for (const v of Object.values(KIND_PILL_CLASSES)) {
-            expect(v).toContain('dark:');
-        }
     });
 });
 

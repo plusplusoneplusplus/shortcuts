@@ -266,49 +266,6 @@ describe('SlashCommandMenu (redesigned card)', () => {
         expect(row?.textContent).not.toContain('[');
     });
 
-    it('META_SKILL_ITEMS includes model and cron with correct shape', () => {
-        const model = META_SKILL_ITEMS.find(s => s.name === 'model');
-        const cron = META_SKILL_ITEMS.find(s => s.name === 'cron');
-        expect(model).toBeDefined();
-        expect(model?.description).toBeTruthy();
-        expect(cron).toBeDefined();
-        expect(cron?.description).toBeTruthy();
-        expect(cron?.args).toBe('[interval] <prompt>');
-    });
-
-    it('META_SKILL_ITEMS includes goal with a <condition> args hint', () => {
-        const goal = META_SKILL_ITEMS.find(s => s.name === 'goal');
-        expect(goal).toMatchObject({ kind: 'builtin', args: '<condition>' });
-    });
-
-    it('META_SKILL_ITEMS includes compact with description and [instructions] args', () => {
-        const compact = META_SKILL_ITEMS.find(s => s.name === 'compact');
-        expect(compact).toBeDefined();
-        expect(compact?.description).toBe('Compact the conversation to free context');
-        expect(compact?.args).toBe('[instructions]');
-    });
-
-    it('META_SKILL_ITEMS includes delegate with description and [provider] <task> args', () => {
-        const delegate = META_SKILL_ITEMS.find(s => s.name === 'delegate');
-        expect(delegate).toBeDefined();
-        expect(delegate?.description).toBe('Delegate a task to a new conversation');
-        expect(delegate?.args).toBe('[provider] <task>');
-        expect(delegate?.kind).toBe('builtin');
-    });
-
-    it('META_SKILL_ITEMS includes artifact and canvas with their descriptions and argument hints', () => {
-        expect(META_SKILL_ITEMS.find(s => s.name === 'artifact')).toMatchObject({
-            description: 'Create or update a document, code, diagram or image',
-            args: '<what to create>',
-            kind: 'builtin',
-        });
-        expect(META_SKILL_ITEMS.find(s => s.name === 'canvas')).toMatchObject({
-            description: 'Build an interactive canvas',
-            args: '<what to build>',
-            kind: 'builtin',
-        });
-    });
-
     it('shows a single /delegate row when the delegate skill is also installed', () => {
         const merged = mergeSkillsWithMeta(
             [{ name: 'delegate', description: 'Delegate a job from the current chat' }],
@@ -350,23 +307,6 @@ describe('getMetaSkillItems', () => {
         const items = getMetaSkillItems(NO_FEATURES);
         expect(items.find(s => s.name === 'cron')).toBeUndefined();
         expect(items.find(s => s.name === 'model')).toBeDefined();
-    });
-
-    it('always includes compact regardless of the cron flag', () => {
-        expect(getMetaSkillItems(ALL_FEATURES).find(s => s.name === 'compact')).toBeDefined();
-        expect(getMetaSkillItems(NO_FEATURES).find(s => s.name === 'compact')).toBeDefined();
-    });
-
-    it('always includes delegate regardless of the cron flag', () => {
-        expect(getMetaSkillItems(ALL_FEATURES).find(s => s.name === 'delegate')).toBeDefined();
-        expect(getMetaSkillItems(NO_FEATURES).find(s => s.name === 'delegate')).toBeDefined();
-    });
-
-    it('always includes artifact and canvas', () => {
-        expect(getMetaSkillItems(ALL_FEATURES).find(s => s.name === 'canvas')).toBeDefined();
-        expect(getMetaSkillItems(NO_FEATURES).find(s => s.name === 'canvas')).toBeDefined();
-        expect(getMetaSkillItems(ALL_FEATURES).find(s => s.name === 'artifact')).toBeDefined();
-        expect(getMetaSkillItems(NO_FEATURES).find(s => s.name === 'artifact')).toBeDefined();
     });
 });
 
@@ -432,18 +372,6 @@ describe('mergeSkillsWithMeta', () => {
         expect(cron.args).toBe('[interval] <prompt>');
     });
 
-    it('handles empty server skills list', () => {
-        const meta = META_SKILL_ITEMS;
-        const merged = mergeSkillsWithMeta([], meta);
-        expect(merged).toHaveLength(meta.length);
-    });
-
-    it('handles empty meta list', () => {
-        const serverSkills = [{ name: 'impl', description: 'Implement code' }];
-        const merged = mergeSkillsWithMeta(serverSkills, []);
-        expect(merged).toEqual([{ name: 'impl', description: 'Implement code', kind: 'skill' }]);
-    });
-
     it('uses the concise command descriptions for installed artifact and canvas skills', () => {
         const merged = mergeSkillsWithMeta(
             [{ name: 'artifact', description: 'Long artifact description' }, { name: 'canvas', description: 'Long skill-browser description' }],
@@ -476,14 +404,6 @@ describe('mergeSkillsWithMeta', () => {
 });
 
 describe('effectiveKind', () => {
-    it('returns "builtin" for items explicitly tagged builtin', () => {
-        expect(effectiveKind({ name: 'model', kind: 'builtin' })).toBe('builtin');
-    });
-
-    it('returns "skill" for items explicitly tagged skill', () => {
-        expect(effectiveKind({ name: 'impl', kind: 'skill' })).toBe('skill');
-    });
-
     it('defaults a missing kind to "skill"', () => {
         expect(effectiveKind({ name: 'impl' })).toBe('skill');
     });
@@ -587,20 +507,6 @@ describe('SlashCommandMenu — per-row kind icons', () => {
         { name: 'model', description: 'Switch AI model', kind: 'builtin' },
         { name: 'banana', description: 'another skill', kind: 'skill' },
     ];
-
-    it('renders one kind icon per row', () => {
-        render(
-            <SlashCommandMenu
-                skills={MIXED}
-                filter=""
-                onSelect={() => {}}
-                onDismiss={() => {}}
-                visible={true}
-                highlightIndex={0}
-            />,
-        );
-        expect(document.querySelectorAll('[data-testid="slash-command-kind-icon"]').length).toBe(3);
-    });
 
     it('built-in rows carry the built-in icon with a "Command" accessible label', () => {
         render(

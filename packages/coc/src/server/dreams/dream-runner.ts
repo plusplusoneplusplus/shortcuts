@@ -5,22 +5,28 @@ import type {
     ProcessStore,
     QueuedTask,
 } from '@plusplusoneplusplus/forge';
+import {
+    checkDreamIdleReadiness,
+    resolveDreamLimits,
+    type DreamAnalysisPolicy,
+    type DreamCard,
+    type DreamConversationSelection,
+    type DreamIdleCheckResult,
+    type DreamRelatedRecord,
+    type DreamRunRecord,
+    type DreamRunTrigger,
+    type DreamSourceRange,
+    type DreamStore,
+} from '@plusplusoneplusplus/coc-native';
 import type { ChatProvider, ReasoningEffort } from '../tasks/task-types';
 import {
     analyzeDreamConversations,
     DEFAULT_DREAM_ANALYSIS_TIMEOUT_MS,
-    type DreamAnalysisPolicy,
     type DreamAnalysisResult,
-    type DreamRelatedRecord,
     type DreamSystemPromptResolver,
 } from './dream-analyzer';
 import type { DreamInternalProcessPurpose, DreamInternalStepRunner } from './dream-internal-process';
-import { selectEligibleDreamConversations, type DreamConversationSelection } from './dream-source-selector';
-import type { DreamStore } from './dream-store';
-import type { DreamCard, DreamRunRecord, DreamRunTrigger, DreamSourceRange } from './types';
-
-export const DEFAULT_DREAM_MIN_IDLE_MS = 15 * 60 * 1000;
-export const DEFAULT_DREAM_CONVERSATION_LIMIT = 20;
+import { selectEligibleDreamConversations } from './dream-source-selector';
 
 export interface DreamRunPolicy extends DreamAnalysisPolicy {
     conversationLimit?: number;
@@ -59,17 +65,6 @@ export interface DreamRunExecutionResult {
     cards: DreamCard[];
 }
 
-export interface DreamIdleCheckResult {
-    isIdle: boolean;
-    reasons: string[];
-    queuedTaskCount: number;
-    runningTaskCount: number;
-    activeStreamingChatProcessIds: string[];
-    minIdleMs: number;
-    latestActivityAt?: string;
-    idleForMs?: number;
-}
-
 export type DreamIdleRunResult =
     | { started: true; result: DreamRunExecutionResult }
     | { started: false; reason: string; idle: DreamIdleCheckResult };
@@ -82,37 +77,12 @@ function normalizeWorkspaceId(workspaceId: string): string {
     return trimmed;
 }
 
-function normalizePositiveInteger(value: number | undefined, fallback: number): number {
-    if (value === undefined || !Number.isFinite(value)) return fallback;
-    return Math.max(1, Math.trunc(value));
-}
-
-function normalizeMinIdleMs(value: number | undefined, fallback: number): number {
-    if (value === undefined || !Number.isFinite(value)) return fallback;
-    return Math.max(0, Math.trunc(value));
-}
-
 function errorMessage(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
 function candidateSourceRanges(selection: DreamConversationSelection | undefined): DreamSourceRange[] {
     return selection?.conversations.flatMap(conversation => conversation.sourceRanges) ?? [];
-}
-
-function isQueuedOrRunning(task: QueuedTask): boolean {
-    return task.status === 'queued' || task.status === 'running';
-}
-
-function taskBelongsToWorkspace(task: QueuedTask, workspaceId: string): boolean {
-    const payloadWorkspaceId = typeof task.payload?.workspaceId === 'string' ? task.payload.workspaceId : undefined;
-    return task.repoId === workspaceId || payloadWorkspaceId === workspaceId;
-}
-
-function parseActivityTime(value: string | Date | undefined): number | undefined {
-    if (!value) return undefined;
-    const millis = value instanceof Date ? value.getTime() : Date.parse(value);
-    return Number.isFinite(millis) ? millis : undefined;
 }
 
 function processActivityAt(process: AIProcess): string | undefined {
@@ -271,42 +241,23 @@ export class DreamRunExecutor {
 
     async checkIdleReadiness(workspaceId: string, options: Pick<DreamRunRequestOptions, 'minIdleMs'> = {}): Promise<DreamIdleCheckResult> {
         const normalizedWorkspaceId = normalizeWorkspaceId(workspaceId);
-        const minIdleMs = normalizeMinIdleMs(options.minIdleMs, this.defaultMinIdleMs ?? DEFAULT_DREAM_MIN_IDLE_MS);
-        const nowMillis = this.now().getTime();
+        const nowMs = this.now().getTime();
         const tasks = this.listWorkspaceTasks ? await this.listWorkspaceTasks(normalizedWorkspaceId) : [];
-        const workspaceTasks = tasks.filter(task => taskBelongsToWorkspace(task, normalizedWorkspaceId) && isQueuedOrRunning(task));
-        const queuedTaskCount = workspaceTasks.filter(task => task.status === 'queued').length;
-        const runningTaskCount = workspaceTasks.filter(task => task.status === 'running').length;
-        const activeStreamingChatProcessIds = (await loadRunningChatProcesses(this.processStore, normalizedWorkspaceId))
-            .filter(process => process.turns.some(turn => turn.role === 'assistant' && turn.streaming))
-            .map(process => process.processId);
+        const runningChats = (await loadRunningChatProcesses(this.processStore, normalizedWorkspaceId))
+            .map(process => ({
+                processId: process.processId,
+                turns: process.turns.map(turn => ({ role: turn.role, streaming: !!turn.streaming })),
+            }));
         const latestActivityAt = await getLatestWorkspaceActivityAt(this.processStore, normalizedWorkspaceId);
-        const latestActivityMillis = parseActivityTime(latestActivityAt);
-        const idleForMs = latestActivityMillis === undefined
-            ? undefined
-            : Math.max(0, nowMillis - latestActivityMillis);
-
-        const reasons: string[] = [];
-        if (queuedTaskCount > 0 || runningTaskCount > 0) {
-            reasons.push(`workspace has ${queuedTaskCount} queued and ${runningTaskCount} running task(s)`);
-        }
-        if (activeStreamingChatProcessIds.length > 0) {
-            reasons.push(`workspace has active streaming chat process(es): ${activeStreamingChatProcessIds.join(', ')}`);
-        }
-        if (idleForMs !== undefined && idleForMs < minIdleMs) {
-            reasons.push(`workspace has been idle for ${idleForMs}ms, below required ${minIdleMs}ms`);
-        }
-
-        return {
-            isIdle: reasons.length === 0,
-            reasons,
-            queuedTaskCount,
-            runningTaskCount,
-            activeStreamingChatProcessIds,
-            minIdleMs,
+        return checkDreamIdleReadiness({
+            workspaceId: normalizedWorkspaceId,
+            ...(options.minIdleMs !== undefined ? { minIdleMs: options.minIdleMs } : {}),
+            ...(this.defaultMinIdleMs !== undefined ? { defaultMinIdleMs: this.defaultMinIdleMs } : {}),
+            nowMs,
+            tasks: tasks.map(task => ({ status: task.status, repoId: task.repoId, payloadWorkspaceId: task.payload?.workspaceId })),
+            runningChats,
             ...(latestActivityAt ? { latestActivityAt } : {}),
-            ...(idleForMs !== undefined ? { idleForMs } : {}),
-        };
+        });
     }
 
     private async executeRun(
@@ -344,10 +295,10 @@ export class DreamRunExecutor {
                 store: this.processStore,
                 workspaceId,
                 coveredRanges,
-                limit: normalizePositiveInteger(
-                    options.conversationLimit,
-                    this.defaultConversationLimit ?? DEFAULT_DREAM_CONVERSATION_LIMIT,
-                ),
+                limit: resolveDreamLimits({
+                    ...(options.conversationLimit !== undefined ? { conversationLimit: options.conversationLimit } : {}),
+                    ...(this.defaultConversationLimit !== undefined ? { defaultConversationLimit: this.defaultConversationLimit } : {}),
+                }).conversationLimit,
             });
             const existingCards = await this.store.listCards(workspaceId, { includeHidden: true });
             const relatedRecords = await this.getRelatedRecords?.(workspaceId) ?? [];

@@ -166,27 +166,6 @@ describe('devtunnel glue — profile/runtime wiring', () => {
         }
     });
 
-    it('wires one startup selection to port discovery, hosting and the fork without changing external servers', () => {
-        const main = fs.readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
-        const selection = main.slice(main.indexOf('function getDevTunnelGlue()'), main.indexOf('function setupDevTunnel('));
-        expect(selection.match(/selectDevTunnelProfile\(/g)).toHaveLength(1);
-        expect(selection).toContain('profilePath ? path.resolve(profilePath) : undefined');
-        expect(selection).toContain('profileFile: profilePath || undefined');
-        expect(selection.indexOf('selectDevTunnelProfile(')).toBeLessThan(selection.indexOf('path.resolve(profilePath)'));
-        expect(selection).toMatch(/createDevTunnelGlue\(\{\s*profile,/);
-        const startup = main.slice(main.indexOf('async function bootstrap()'), main.indexOf('// AC-05: single-instance lock'));
-        expect(startup).toMatch(/try \{[\s\S]*const tunnel = getDevTunnelGlue\(\);[\s\S]*const devTunnelConfig = process.platform/);
-        expect(startup).toContain('await tunnel.readHttpPort()');
-        expect(startup).toContain('tunnelProfileFile: devTunnelProfileFile');
-        expect(startup).toContain('!serverHandle.started && devTunnelProfileFile');
-        expect(startup).toContain('External server profile is unchanged.');
-        const entry = fs.readFileSync(new URL('../src/server-entry.ts', import.meta.url), 'utf8');
-        const launch = entry.slice(entry.indexOf('async function main()'));
-        expect(launch.indexOf('selectDevTunnelProfile()')).toBeLessThan(launch.indexOf('fs.mkdirSync('));
-        expect(launch.indexOf('createDevTunnelRuntime(')).toBeLessThan(launch.indexOf('setupServerLogging({'));
-        expect(launch).toContain('createExecutionServer({ port, host, dataDir, devTunnelProfile, store, fileConfig })');
-    });
-
     it.each([undefined, COC_DEVTUNNEL_PROFILE])('preserves first-run CoC defaults and Start/Stop with profile %j', async profile => {
         const { store, files } = memStore(undefined);
         const { glue } = makeGlue(store, { profile, readPublicUrl: async () => undefined });

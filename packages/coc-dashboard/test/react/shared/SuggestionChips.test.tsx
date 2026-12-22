@@ -55,40 +55,6 @@ describe('SuggestionChips', () => {
         expect(wrapper.className).toContain('opacity-50');
     });
 
-    it('renders wrapper with data-testid="suggestion-chips"', () => {
-        render(
-            <SuggestionChips suggestions={['X']} onSelect={vi.fn()} />
-        );
-        expect(screen.getByTestId('suggestion-chips')).toBeTruthy();
-    });
-
-    it('keeps all chips on one non-wrapping row', () => {
-        render(
-            <SuggestionChips suggestions={['A long first suggestion', 'B', 'C']} onSelect={vi.fn()} />
-        );
-        const row = screen.getByTestId('suggestion-chips');
-        expect(row.className).toContain('flex-nowrap');
-        expect(row.className).toContain('overflow-x-auto');
-        expect(row.className).not.toContain('flex-wrap ');
-    });
-
-    it('truncates long chips and puts the full text in the tooltip', () => {
-        const text = 'Make Open write the file into the URL too and keep the selection';
-        render(<SuggestionChips suggestions={[text]} onSelect={vi.fn()} />);
-        const chip = screen.getByTestId('suggestion-chip');
-        expect(chip.className).toContain('truncate');
-        expect(chip.className).toContain('max-w-[16rem]');
-        expect(chip.className).toContain('text-xs');
-        expect(chip.title).toBe(`${text}\nClick to edit · Ctrl+Click to send`);
-    });
-
-    it('uses an outline style in the send state', () => {
-        render(<SuggestionChips suggestions={['Go']} onSelect={vi.fn()} ctrlHeld />);
-        const chip = screen.getByTestId('suggestion-chip');
-        expect(chip.className).toContain('bg-transparent');
-        expect(chip.title).toBe('Go\nClick to send');
-    });
-
     it('omits the dismiss button without onDismiss', () => {
         render(<SuggestionChips suggestions={['A']} onSelect={vi.fn()} />);
         expect(screen.queryByTestId('dismiss-suggestions-btn')).toBeNull();

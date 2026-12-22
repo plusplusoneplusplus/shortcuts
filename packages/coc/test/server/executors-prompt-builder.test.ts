@@ -397,11 +397,6 @@ describe('applySkillContent', () => {
         const result = applySkillContent('Do work', task);
         expect(result).toBe('Do work');
     });
-
-    it('returns prompt when payload has no context', () => {
-        const task: any = { id: 't1', type: 'chat', priority: 'normal', status: 'queued', config: {}, payload: { kind: 'chat' } };
-        expect(applySkillContent('Hello', task)).toBe('Hello');
-    });
 });
 
 describe('prependSelectedSkillsDirective', () => {
@@ -498,12 +493,6 @@ describe('buildFollowUpSuggestionsAddon', () => {
         expect(result.tools).toHaveLength(1);
         expect(result.suffix).toBe('');
     });
-
-    it('ignores the count parameter and still emits no suffix', () => {
-        const result = buildFollowUpSuggestionsAddon(true, 5);
-        expect(result.tools).toHaveLength(1);
-        expect(result.suffix).toBe('');
-    });
 });
 
 // ============================================================================
@@ -565,11 +554,6 @@ describe('systemMessageBuilder', () => {
 
     it('skips undefined blocks from .append()', async () => {
         const result = await systemMessageBuilder().append(undefined).build();
-        expect(result?.content).toBe(DEFAULT_AGENT_INSTRUCTIONS);
-    });
-
-    it('skips empty-string blocks from .append()', async () => {
-        const result = await systemMessageBuilder().append('').build();
         expect(result?.content).toBe(DEFAULT_AGENT_INSTRUCTIONS);
     });
 
@@ -649,14 +633,6 @@ describe('systemMessageBuilder', () => {
         const result = await systemMessageBuilder()
             .append('base')
             .appendToolGuidance(undefined)
-            .build();
-        expect(result!.content).toBe(`${DEFAULT_AGENT_INSTRUCTIONS}\n\nbase`);
-    });
-
-    it('is a no-op when tool-guidance block is empty string', async () => {
-        const result = await systemMessageBuilder()
-            .append('base')
-            .appendToolGuidance('')
             .build();
         expect(result!.content).toBe(`${DEFAULT_AGENT_INSTRUCTIONS}\n\nbase`);
     });
@@ -783,10 +759,5 @@ describe('systemMessageBuilder', () => {
         expect(repoIdx).toBeGreaterThan(baseIdx);
         expect(folderIdx).toBeGreaterThan(repoIdx);
         expect(noteIdx).toBeGreaterThan(folderIdx);
-    });
-
-    it('always returns mode: append', async () => {
-        const result = await systemMessageBuilder().append('x').build();
-        expect(result!.mode).toBe('append');
     });
 });

@@ -11,7 +11,7 @@ import { createCache, type CacheHandle } from '../cache';
 
 /** The slice of {@link Ic3ChatClient} the runtime uses; tests inject a fake. */
 export type TeamsChatClient = Pick<Ic3ChatClient,
-    'account' | 'listChats' | 'readMessages' | 'send' | 'edit' | 'delete' | 'react' | 'typing'
+    'account' | 'listChats' | 'readMessages' | 'send' | 'edit' | 'delete' | 'react' | 'typing' | 'downloadImage'
     | 'markRead' | 'watch' | 'unwatch' | 'isWatching' | 'setNotifyPolicy' | 'setChatMuted' | 'chatViewed' | 'dispose'
     | 'attachStore' | 'syncStore' | 'backfill'>;
 

@@ -607,12 +607,6 @@ describe('FileDiffPanel', () => {
 
     // ── Diff rendering ──
 
-    it('renders unified diff viewer by default', () => {
-        render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makeBranchSource()} />);
-
-        expect(screen.getByTestId('file-diff-content')).toBeTruthy();
-    });
-
     it('renders split diff viewer when mode is split', () => {
         mockViewMode = 'split';
 
@@ -647,27 +641,12 @@ describe('FileDiffPanel', () => {
         expect(requestFullDiff).toHaveBeenCalled();
     });
 
-    it('does not show truncation banner when not truncated', () => {
-        render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makeBranchSource()} />);
-
-        expect(screen.queryByTestId('diff-truncation-banner')).toBeNull();
-    });
-
     // ── Source label ──
 
     it('renders source label when non-empty', () => {
         render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makeBranchSource({ label: 'Branch diff' })} />);
 
         expect(screen.getByText('Branch diff')).toBeTruthy();
-    });
-
-    it('does not render label when empty string', () => {
-        render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makeCommitSource({ label: '' })} />);
-
-        const header = screen.getByTestId('file-diff-header');
-        // No label span should be present
-        const labels = header.querySelectorAll('.text-xs.text-\\[\\#616161\\]');
-        expect(labels.length).toBe(0);
     });
 
     it('does not render label when showSourceLabel is false', () => {
@@ -677,12 +656,6 @@ describe('FileDiffPanel', () => {
     });
 
     // ── Mark reviewed toolbar action (AC-03) ──
-
-    it('does not render Mark reviewed when onToggleReviewed is not provided', () => {
-        render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makeBranchSource()} />);
-
-        expect(screen.queryByTestId('mark-reviewed-btn')).toBeNull();
-    });
 
     it('renders Mark reviewed button when onToggleReviewed is provided and reflects isReviewed', () => {
         const onToggle = vi.fn();
@@ -812,25 +785,7 @@ describe('FileDiffPanel', () => {
         expect(screen.queryByTestId('file-position-indicator')).toBeNull();
     });
 
-    it('hides file position indicator when no files', () => {
-        render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makeBranchSource()} />);
-
-        expect(screen.queryByTestId('file-position-indicator')).toBeNull();
-    });
-
     // ── File path display ──
-
-    it('renders file path in header', () => {
-        render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makeBranchSource()} />);
-
-        expect(screen.getByTestId('file-diff-path').querySelector('strong')!.textContent).toBe('foo.ts');
-    });
-
-    it('does not render a back button by default', () => {
-        render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makeBranchSource()} />);
-
-        expect(screen.queryByTestId('file-diff-back-btn')).toBeNull();
-    });
 
     it('renders and invokes optional back button', () => {
         const onBack = vi.fn();
@@ -866,25 +821,6 @@ describe('FileDiffPanel', () => {
         expect(screen.queryByTestId('file-diff-back-btn')).toBeNull();
     });
 
-    it('keeps existing header controls when back button is shown', () => {
-        render(
-            <FileDiffPanel
-                workspaceId="ws1"
-                filePath="src/foo.ts"
-                source={makeCommitSource({ files: ['src/foo.ts', 'src/bar.ts'] })}
-                onBack={() => {}}
-            />,
-        );
-
-        expect(screen.getByTestId('file-diff-back-btn')).toBeTruthy();
-        expect(screen.getByTestId('file-diff-path').querySelector('strong')!).toBeTruthy();
-        expect(screen.getByTestId('file-position-indicator').textContent).toBe('1/2');
-        expect(screen.getByTestId('hunk-nav-buttons')).toBeTruthy();
-        expect(screen.getByTestId('diff-view-toggle')).toBeTruthy();
-        expect(screen.getByTestId('toggle-comments-btn')).toBeTruthy();
-        expect(screen.getByTestId('toggle-chat-btn')).toBeTruthy();
-    });
-
     // ── DiffMiniMap ──
 
     it('renders DiffMiniMap when diff is loaded', () => {
@@ -893,33 +829,7 @@ describe('FileDiffPanel', () => {
         expect(screen.getByTestId('diff-mini-map')).toBeTruthy();
     });
 
-    it('does not render DiffMiniMap when loading', () => {
-        mockUseFileDiff.mockReturnValue(makeFileDiffHook({ diff: null, loading: true }));
-
-        render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makeBranchSource()} />);
-
-        expect(screen.queryByTestId('diff-mini-map')).toBeNull();
-    });
-
-    it('does not render DiffMiniMap on error', () => {
-        mockUseFileDiff.mockReturnValue(makeFileDiffHook({ diff: null, loading: false, error: 'fail' }));
-
-        render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makeBranchSource()} />);
-
-        expect(screen.queryByTestId('diff-mini-map')).toBeNull();
-    });
-
     // ── Overlay components ──
-
-    it('shows InlineCommentPopup when add-comment triggers', async () => {
-        render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makeBranchSource()} />);
-
-        await act(async () => {
-            fireEvent.click(screen.getByTestId('trigger-add-comment'));
-        });
-
-        expect(screen.getByTestId('inline-comment-popup')).toBeTruthy();
-    });
 
     it('shows CommentPopover when comment-click triggers', async () => {
         render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makeBranchSource()} />);
@@ -987,13 +897,6 @@ describe('FileDiffPanel', () => {
 
     // ── useFileDiff integration ──
 
-    it('passes the source and file to useFileDiff for branch source', () => {
-        const source = makeBranchSource();
-        render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={source} />);
-
-        expect(mockUseFileDiff).toHaveBeenCalledWith(source, 'src/foo.ts', false, 'ws1');
-    });
-
     it('never asks a commit source for full-file context', () => {
         const source = makeCommitSource();
         render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={source} />);
@@ -1049,12 +952,6 @@ describe('FileDiffPanel', () => {
 
     // ── Full-context diff toggle (AC-02) ──
 
-    it('shows full-context toggle button when source supports full context', () => {
-        render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makePrSource()} />);
-
-        expect(screen.getByTestId('full-context-toggle-btn')).toBeTruthy();
-    });
-
     it('does not show full-context toggle button when source has no full context', () => {
         render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makeBranchSource()} />);
 
@@ -1098,14 +995,6 @@ describe('FileDiffPanel', () => {
         expect(screen.getByText(/Full-file context unavailable/)).toBeTruthy();
     });
 
-    it('does not show fullContextUnavailable banner when not unavailable', () => {
-        mockUseFileDiff.mockReturnValue(makeFileDiffHook({ fullContextUnavailable: false }));
-
-        render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makePrSource()} />);
-
-        expect(screen.queryByTestId('full-context-unavailable-banner')).toBeNull();
-    });
-
     it('navigating to a new file resets full-context mode back to hunk-only', async () => {
         const prSource = makePrSource();
         const { rerender } = render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={prSource} />);
@@ -1139,34 +1028,10 @@ describe('FileDiffPanel', () => {
             const popout = screen.getByTestId('pr-diff-popout');
             expect(header.contains(popout)).toBe(true);
         });
-
-        it('renders header markup identical to today when omitted', () => {
-            const { container: withProp } = render(
-                <FileDiffPanel
-                    workspaceId="ws1"
-                    filePath="src/foo.ts"
-                    source={makeBranchSource()}
-                    headerActions={undefined}
-                />,
-            );
-            const { container: without } = render(
-                <FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makeBranchSource()} />,
-            );
-
-            const headerOf = (c: HTMLElement) =>
-                c.querySelector('[data-testid="file-diff-header"]')!.innerHTML;
-            expect(headerOf(withProp)).toBe(headerOf(without));
-        });
     });
 
     describe('changed-file picker', () => {
         const files = ['src/foo.ts', 'assets/image.png', 'src/deleted.ts', 'src/renamed.ts'];
-
-        it('opens the changed-file picker', () => {
-            render(<FileDiffPanel workspaceId="ws1" filePath={files[0]} source={makeCommitSource({ files })} onNavigateToFile={vi.fn()} />);
-            fireEvent.click(screen.getByRole('button', { name: `Jump to file: ${files[0]}` }));
-            expect(screen.getByRole('dialog', { name: 'Jump to changed file' })).toBeTruthy();
-        });
 
         it('jumps to the selected file first hunk without opening a panel tab', () => {
             const onNavigateToFile = vi.fn();

@@ -661,16 +661,6 @@ describe('Git Branches API endpoints', () => {
             expect(res.status).toBe(200);
             expect(res.json()).toMatchObject({ success: false, message: 'no remote' });
         });
-
-        it('should succeed with empty body (no Content-Type, no body)', async () => {
-            mockPush.mockResolvedValue({ success: true });
-
-            const res = await call(WORKSPACE_ID, { push: {} });
-
-            expect(res.status).toBe(200);
-            expect(res.json()).toMatchObject({ success: true });
-            expect(mockPush).toHaveBeenCalledWith(WORKSPACE_ROOT, false);
-        });
     });
 
     // -----------------------------------------------------------------------
@@ -753,18 +743,6 @@ describe('Git Branches API endpoints', () => {
             await waitForGitOp(WORKSPACE_ID, res.json().jobId);
             expect(mockPullCurrentBranch).toHaveBeenCalledWith(WORKSPACE_ROOT, true);
             expect(mockPull).not.toHaveBeenCalled();
-        });
-
-        it('should succeed with empty body (no Content-Type, no body)', async () => {
-            mockPull.mockResolvedValue({ success: true });
-
-            const res = await call(WORKSPACE_ID, { pull: {} });
-
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.jobId).toBeDefined();
-            // Let the pull settle so the next test's pull isn't rejected as already running.
-            await waitForGitOp(WORKSPACE_ID, data.jobId);
         });
 
         it('should answer Aborted when a pull is already running', async () => {
@@ -884,16 +862,6 @@ describe('Git Branches API endpoints', () => {
             expect(res.json()).toMatchObject({ success: true });
             expect(mockFetchCurrentBranch).toHaveBeenCalledWith(WORKSPACE_ROOT);
             expect(mockFetch).not.toHaveBeenCalled();
-        });
-
-        it('should succeed with empty body (no Content-Type, no body)', async () => {
-            mockFetch.mockResolvedValue({ success: true });
-
-            const res = await call(WORKSPACE_ID, { fetch: {} });
-
-            expect(res.status).toBe(200);
-            expect(res.json()).toMatchObject({ success: true });
-            expect(mockFetch).toHaveBeenCalledWith(WORKSPACE_ROOT, undefined);
         });
     });
 

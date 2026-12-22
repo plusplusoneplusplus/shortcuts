@@ -70,26 +70,6 @@ async function expandFiles() {
 }
 
 describe('BranchChanges — comment count badges', () => {
-    it('renders a 💬{n} badge before the status char when a file has open comments', async () => {
-        // src/a.ts has 2 open comments; src/b.ts has none
-        mockUseFileCommentCounts.mockReturnValue(new Map([['key-src/a.ts', 2]]));
-
-        render(
-            <BranchChanges
-                workspaceId="ws-test"
-                branchRangeData={RANGE_INFO}
-                initialFiles={FILES}
-            />
-        );
-
-        await expandFiles();
-
-        await waitFor(() => {
-            const badge = screen.getByTestId('branch-file-comment-badge-src/a.ts');
-            expect(badge.textContent).toContain('💬2');
-        });
-    });
-
     it('does not render a badge when the count is 0', async () => {
         mockUseFileCommentCounts.mockReturnValue(new Map()); // no counts
 

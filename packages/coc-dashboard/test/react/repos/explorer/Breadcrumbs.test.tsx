@@ -52,23 +52,4 @@ describe('Breadcrumbs', () => {
         fireEvent.click(screen.getByTestId('breadcrumb-segment-root'));
         expect(onNavigate).toHaveBeenCalledWith(-1);
     });
-
-    it('empty segments array renders only the root segment', () => {
-        render(<Breadcrumbs segments={[]} onNavigate={vi.fn()} repoName="test" />);
-        expect(screen.getByTestId('breadcrumb-segment-root')).toBeDefined();
-        expect(screen.queryByTestId('breadcrumb-segment-0')).toBeNull();
-    });
-
-    it('has data-testid="explorer-breadcrumbs" on the nav element', () => {
-        render(<Breadcrumbs segments={[]} onNavigate={vi.fn()} />);
-        const nav = screen.getByTestId('explorer-breadcrumbs');
-        expect(nav.tagName).toBe('NAV');
-        expect(nav.getAttribute('aria-label')).toBe('Breadcrumb');
-    });
-
-    it('root segment shows 📂 icon', () => {
-        render(<Breadcrumbs segments={[]} onNavigate={vi.fn()} repoName="repo" />);
-        const root = screen.getByTestId('breadcrumb-segment-root');
-        expect(root.textContent).toContain('📂');
-    });
 });

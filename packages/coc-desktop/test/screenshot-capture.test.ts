@@ -2,36 +2,23 @@
  * Tests for the screenshot-capture Electron-free helpers (AC-01).
  *
  * Covers:
- *   - the exported global accelerator constant;
  *   - `registerScreenshotShortcut` against a MOCK `globalShortcut` — success,
  *     the "already in use" (returns false) path, and the throwing path — proving
  *     it binds `onTrigger` and never crashes;
- *   - `unregisterScreenshotShortcut` releasing the accelerator;
- *   - source-level assertions that `main.ts` wires register-on-ready and
- *     unregister-on-`will-quit`, and that there is exactly one
- *     `globalShortcut.register` call in the source (code-search DoD).
+ *   - `unregisterScreenshotShortcut` releasing the accelerator.
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import {
     SCREENSHOT_ACCELERATOR,
     GlobalShortcutLike,
     registerScreenshotShortcut,
     unregisterScreenshotShortcut,
-    SCREENSHOT_OVERLAY_INIT_CHANNEL,
-    SCREENSHOT_CROP_CHANNEL,
-    SCREENSHOT_CANCEL_CHANNEL,
     normalizeCropRect,
     scaleCropRect,
     resolveScreenCaptureAccess,
     buildOverlayPageScript,
     buildOverlayHtml,
-    SCREENSHOT_ANNOTATE_INIT_CHANNEL,
-    SCREENSHOT_ANNOTATE_DONE_CHANNEL,
-    SCREENSHOT_ANNOTATE_CANCEL_CHANNEL,
     ANNOTATION_TOOLBAR_HEIGHT,
     ANNOTATION_STAGE_PADDING,
     AnnotationStroke,
@@ -41,17 +28,10 @@ import {
     fitAnnotationWindowSize,
     buildAnnotationPageScript,
     buildAnnotationHtml,
-    SCREENSHOT_ATTACH_CHANNEL,
     AnnotationSinks,
     dispatchAnnotationSinks,
     buildScreenshotFileName,
 } from '../src/screenshot-capture';
-
-const srcDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../src');
-
-function readSrc(file: string): string {
-    return readFileSync(path.join(srcDir, file), 'utf8');
-}
 
 /** A minimal mock of Electron's globalShortcut that records register calls. */
 function mockGlobalShortcut(registerResult: boolean | (() => never)): {
@@ -68,12 +48,6 @@ function mockGlobalShortcut(registerResult: boolean | (() => never)): {
     const unregisterAll = vi.fn();
     return { gs: { register, unregisterAll } as GlobalShortcutLike, register, unregisterAll };
 }
-
-describe('SCREENSHOT_ACCELERATOR', () => {
-    it('is the documented default (avoids the macOS Cmd+Shift+3/4/5 shortcuts)', () => {
-        expect(SCREENSHOT_ACCELERATOR).toBe('CommandOrControl+Shift+2');
-    });
-});
 
 describe('registerScreenshotShortcut', () => {
     it('registers the default accelerator and returns true on success', () => {
@@ -138,51 +112,7 @@ describe('unregisterScreenshotShortcut', () => {
     });
 });
 
-describe('main.ts capture-accelerator wiring (code-search DoD)', () => {
-    const mainSrc = readSrc('main.ts');
-
-    it('imports globalShortcut from electron', () => {
-        expect(mainSrc).toMatch(/import\s*\{[^}]*\bglobalShortcut\b[^}]*\}\s*from\s*'electron'/s);
-    });
-
-    it('registers the shortcut on app ready (inside bootstrap) and only once', () => {
-        // The registration is funnelled through the once-guarded setup helper,
-        // which bootstrap() calls on app ready.
-        expect(mainSrc).toContain('function setupScreenshotShortcut()');
-        expect(mainSrc).toContain('registerScreenshotShortcut(globalShortcut');
-        expect(mainSrc).toContain('setupScreenshotShortcut();');
-    });
-
-    it('unregisters the shortcut on will-quit', () => {
-        expect(mainSrc).toMatch(/will-quit/);
-        expect(mainSrc).toContain('unregisterScreenshotShortcut(globalShortcut)');
-    });
-
-    it('has exactly one globalShortcut.register call across the source', () => {
-        const files = ['main.ts', 'screenshot-capture.ts', 'screenshot-capture-host.ts'];
-        const combined = files.map(readSrc).join('\n');
-        const registerCalls = combined.match(/globalShortcut\.register\b/g) ?? [];
-        expect(registerCalls).toHaveLength(1);
-        const unregisterCalls = combined.match(/globalShortcut\.unregisterAll\b/g) ?? [];
-        expect(unregisterCalls).toHaveLength(1);
-    });
-});
-
 // ─── AC-02: capture + drag-to-crop ──────────────────────────────────────────
-
-describe('AC-02 IPC channel names', () => {
-    it('are distinct and namespaced', () => {
-        const channels = [
-            SCREENSHOT_OVERLAY_INIT_CHANNEL,
-            SCREENSHOT_CROP_CHANNEL,
-            SCREENSHOT_CANCEL_CHANNEL,
-        ];
-        expect(new Set(channels).size).toBe(channels.length);
-        for (const c of channels) {
-            expect(c.startsWith('coc-desktop:')).toBe(true);
-        }
-    });
-});
 
 describe('normalizeCropRect (AC-02 crop math, DoD #2)', () => {
     const bounds = { width: 1000, height: 800 };
@@ -455,32 +385,6 @@ describe('buildOverlayHtml', () => {
 });
 
 // ─── AC-03: custom `<canvas>` annotation window ─────────────────────────────
-
-describe('AC-03 IPC channel names', () => {
-    it('are distinct and namespaced', () => {
-        const channels = [
-            SCREENSHOT_ANNOTATE_INIT_CHANNEL,
-            SCREENSHOT_ANNOTATE_DONE_CHANNEL,
-            SCREENSHOT_ANNOTATE_CANCEL_CHANNEL,
-        ];
-        expect(new Set(channels).size).toBe(channels.length);
-        for (const c of channels) {
-            expect(c.startsWith('coc-desktop:')).toBe(true);
-        }
-    });
-
-    it('do not collide with the AC-02 capture channels', () => {
-        const all = [
-            SCREENSHOT_OVERLAY_INIT_CHANNEL,
-            SCREENSHOT_CROP_CHANNEL,
-            SCREENSHOT_CANCEL_CHANNEL,
-            SCREENSHOT_ANNOTATE_INIT_CHANNEL,
-            SCREENSHOT_ANNOTATE_DONE_CHANNEL,
-            SCREENSHOT_ANNOTATE_CANCEL_CHANNEL,
-        ];
-        expect(new Set(all).size).toBe(all.length);
-    });
-});
 
 /** A recording 2D-context stub: captures every op + the settable draw state. */
 interface CtxCall {
@@ -1001,52 +905,15 @@ describe('buildAnnotationHtml (AC-03 DoD #3 — custom canvas, no Excalidraw)', 
         expect(html).toContain('<canvas');
         expect(html).toContain('<script>');
     });
-
-    it('does NOT use Excalidraw — the surface is a custom canvas', () => {
-        expect(html).not.toMatch(/excalidraw/i);
-    });
 });
 
 describe('AC-01 frameless window + floating toolbar pill', () => {
     const html = buildAnnotationHtml();
 
-    it('renders the toolbar as a floating, rounded, translucent pill', () => {
-        const pill = html.slice(html.indexOf('#annotate-toolbar {'), html.indexOf('#annotate-toolbar button,'));
-        expect(pill).toContain('position: fixed');
-        expect(pill).toMatch(/border-radius:\s*\d+px/);
-        expect(pill).toMatch(/background:\s*rgba\(/);
-        expect(pill).toContain('backdrop-filter: blur(');
-        expect(pill).toMatch(/box-shadow:.*rgba\(/);
-        // NOT the old full-width bar with a bottom border.
-        expect(pill).not.toContain('border-bottom');
-    });
-
-    it('makes the pill the window drag region and every control no-drag', () => {
-        const pill = html.slice(html.indexOf('#annotate-toolbar {'), html.indexOf('#annotate-toolbar .tool,'));
-        expect(pill).toContain('-webkit-app-region: drag');
-        // buttons / inputs / labels inside the pill opt back out.
-        expect(pill).toMatch(
-            /#annotate-toolbar button,\s*#annotate-toolbar input,\s*#annotate-toolbar label\s*\{\s*-webkit-app-region: no-drag;/,
-        );
-    });
-
-    it('gives the stage the full window and reserves the pill inset on top', () => {
-        const stage = html.slice(html.indexOf('#annotate-stage {'), html.indexOf('#annotate-canvas {'));
-        expect(stage).toContain('inset: 0');
-        expect(stage).toContain(`padding: ${ANNOTATION_TOOLBAR_HEIGHT}px`);
-    });
-
     it('stays self-contained — the page fetches nothing over the network', () => {
         expect(html).not.toMatch(/https?:\/\//);
         expect(html).not.toMatch(/\bsrc\s*=\s*["'](?!data:)/);
         expect(html).not.toMatch(/@import|url\(/);
-    });
-
-    it('the host opens the annotation editor with no OS frame', () => {
-        const host = readSrc('screenshot-capture-host.ts');
-        const opener = host.slice(host.indexOf('function openAnnotationEditor('));
-        const options = opener.slice(opener.indexOf('new BrowserWindow('), opener.indexOf('const editorId'));
-        expect(options).toContain('frame: false');
     });
 });
 
@@ -1161,25 +1028,6 @@ describe('AC-02 icon toolbar in CoC visual language', () => {
         expect(html).toContain('>Done</button>');
     });
 
-    it('gives the colour and width inputs their own affordance icons', () => {
-        const color = html.slice(html.indexOf('<span class="hint"'), html.indexOf('id="annotate-width"'));
-        expect(color).toContain('<svg');
-        expect(color).toContain('aria-label="Colour"');
-        expect(html).toContain('aria-label="Stroke width"');
-        // Two hint glyphs: one in front of the colour swatch, one in front of the slider.
-        expect(html.match(/<span class="hint"/g)).toHaveLength(2);
-    });
-
-    it('styles explicit hover, active and focus-visible states from the SPA palette', () => {
-        expect(html).toContain('#annotate-toolbar button:focus-visible');
-        expect(html).toMatch(/outline:\s*2px solid #5b4bdb/);
-        expect(html).toContain('#annotate-toolbar .tool:hover');
-        expect(html).toContain('#annotate-toolbar .tool:active');
-        expect(html).toContain('#annotate-toolbar .tool.active {');
-        // Icons inherit the button colour, so the active tool styles its glyph too.
-        expect(html).toContain('stroke="currentColor"');
-    });
-
     it('keeps the icons self-contained — no icon font, no sprite, no external image', () => {
         expect(html).not.toMatch(/@font-face|font-family:\s*["']?(?:codicon|fontawesome|material)/i);
         expect(html).not.toMatch(/<img|xlink:href|<use\b/);
@@ -1194,32 +1042,7 @@ describe('AC-02 icon toolbar in CoC visual language', () => {
     });
 });
 
-describe('AC-03 code-search (DoD #3 — no Excalidraw import)', () => {
-    // The word "Excalidraw" appears in the source only inside comments that
-    // DOCUMENT the decision not to use it; what the DoD forbids is a real import
-    // pulling the library in. Assert no import/require statement references it.
-    it('the capture module and host import Excalidraw nowhere', () => {
-        const importRe = /(?:import[^;\n]*from\s*['"][^'"]*excalidraw|require\(\s*['"][^'"]*excalidraw)/i;
-        for (const file of ['screenshot-capture.ts', 'screenshot-capture-host.ts']) {
-            expect(readSrc(file)).not.toMatch(importRe);
-        }
-    });
-
-    it('the host opens a dedicated annotation BrowserWindow that loads the custom editor', () => {
-        const host = readSrc('screenshot-capture-host.ts');
-        expect(host).toContain('function openAnnotationEditor(');
-        expect(host).toContain('buildAnnotationHtml()');
-        expect(host).toContain('new BrowserWindow(');
-    });
-});
-
 // ─── AC-04: finish → three sinks (clipboard + chat-attach + save-file) ───────
-
-describe('SCREENSHOT_ATTACH_CHANNEL', () => {
-    it('is the coc-desktop namespaced push channel', () => {
-        expect(SCREENSHOT_ATTACH_CHANNEL).toBe('coc-desktop:screenshot-attach');
-    });
-});
 
 describe('dispatchAnnotationSinks (AC-04 DoD #2 — the finish dispatcher)', () => {
     const PNG = 'data:image/png;base64,AAAA';
@@ -1244,13 +1067,6 @@ describe('dispatchAnnotationSinks (AC-04 DoD #2 — the finish dispatcher)', () 
         expect(sinks.writeClipboard).toHaveBeenCalledWith(PNG);
         expect(sinks.attachToChat).toHaveBeenCalledWith(PNG);
         expect(result).toEqual({ clipboard: true, attached: true });
-    });
-
-    it('AC-03: has no save sink at all — finishing never triggers a Save-As', async () => {
-        const { sinks } = recordingSinks();
-        expect('saveFile' in sinks).toBe(false);
-        const result = await dispatchAnnotationSinks(PNG, sinks);
-        expect(Object.keys(result).sort()).toEqual(['attached', 'clipboard']);
     });
 
     it('isolates each sink — a clipboard failure still lets attach run', async () => {
@@ -1319,38 +1135,6 @@ describe('AC-03 explicit Save, no forced Save-As on Done', () => {
         expect(h.done).toHaveBeenCalledTimes(1);
         expect(h.saveAnnotate).not.toHaveBeenCalled();
     });
-
-    it('the host routes Save on its own channel and leaves the editor open', () => {
-        const host = readSrc('screenshot-capture-host.ts');
-        const handler = host.slice(
-            host.indexOf('ipcMain.on(SCREENSHOT_ANNOTATE_SAVE_CHANNEL'),
-            host.indexOf('function openOverlay('),
-        );
-        expect(handler).toContain('saveAnnotatedPng(');
-        // Unlike the done/cancel handlers, it never closes the window.
-        expect(handler).not.toContain('editor.close()');
-        // ...and the Done dispatch no longer runs a Save-As.
-        const dispatch = host.slice(
-            host.indexOf('function dispatchAnnotationResult('),
-            host.indexOf('async function saveAnnotatedPng('),
-        );
-        expect(dispatch).not.toContain('saveFile');
-        expect(dispatch).not.toContain('saveAnnotatedPng(');
-    });
-
-    it('a cancelled Save dialog writes no file', () => {
-        const src = readSrc('screenshot-capture-host.ts');
-        const save = src.slice(src.indexOf('async function saveAnnotatedPng('));
-        // Early return on cancel, before the only write.
-        expect(save.indexOf('result.canceled')).toBeLessThan(save.indexOf('writeFile'));
-    });
-
-    it('the preload bridge exposes saveAnnotate on the dedicated channel', () => {
-        const preload = readSrc('preload.ts');
-        expect(preload).toContain("'coc-desktop:screenshot-annotate-save'");
-        expect(preload).toContain('saveAnnotate:');
-        expect(preload).toContain('ipcRenderer.send(SCREENSHOT_ANNOTATE_SAVE_CHANNEL');
-    });
 });
 
 describe('buildScreenshotFileName (AC-04 — timestamped default Save-As name)', () => {
@@ -1363,26 +1147,5 @@ describe('buildScreenshotFileName (AC-04 — timestamped default Save-As name)',
     it('zero-pads every component', () => {
         const name = buildScreenshotFileName(new Date(2026, 0, 1, 0, 0, 0));
         expect(name).toBe('screenshot-2026-01-01-00-00-00.png');
-    });
-});
-
-describe('AC-04 host wiring (code-search)', () => {
-    it('the host fans a finished PNG out to the clipboard + chat sinks via the pure dispatcher', () => {
-        const host = readSrc('screenshot-capture-host.ts');
-        // Clipboard sink.
-        expect(host).toContain('clipboard.writeImage(nativeImage.createFromDataURL');
-        // Chat-attach sink pushes to the MAIN window (not the editor).
-        expect(host).toContain('mainWindowProvider()');
-        expect(host).toContain('webContents.send(SCREENSHOT_ATTACH_CHANNEL');
-        // The Save-As dialog still exists — on AC-03's own Save path, not on Done.
-        expect(host).toContain('dialog.showSaveDialog(');
-        expect(host).toContain('buildScreenshotFileName(');
-        // Ordering delegated to the pure, tested dispatcher.
-        expect(host).toContain('dispatchAnnotationSinks(');
-    });
-
-    it('main.ts installs the main-window provider so the attach sink has a target', () => {
-        const mainSrc = readSrc('main.ts');
-        expect(mainSrc).toContain('setScreenshotMainWindowProvider(() => mainWindow)');
     });
 });

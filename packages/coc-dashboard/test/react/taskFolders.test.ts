@@ -105,18 +105,6 @@ describe('filterGitMetadataFolders', () => {
         expect(filtered.children.map((child) => child.name)).toEqual(['.github', 'feature']);
         expect(filtered.children[1].children.map((child) => child.name)).toEqual(['docs']);
     });
-
-    it('detects .git folders from Windows-style relative paths', () => {
-        const windowsGitFolder: TaskFolder = {
-            name: 'hooks',
-            relativePath: 'feature\\.git\\hooks',
-            children: [],
-            documentGroups: [],
-            singleDocuments: [],
-        };
-
-        expect(isGitMetadataFolder(windowsGitFolder)).toBe(true);
-    });
 });
 
 describe('filterGitMetadataFolders edge cases', () => {

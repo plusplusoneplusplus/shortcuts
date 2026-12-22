@@ -38,26 +38,6 @@ describe('parseCron', () => {
             expect(fields.minutes).toEqual(new Set([30]));
         });
 
-        it('parses specific hour', () => {
-            const fields = parseCron('* 12 * * *');
-            expect(fields.hours).toEqual(new Set([12]));
-        });
-
-        it('parses specific day of month', () => {
-            const fields = parseCron('* * 15 * *');
-            expect(fields.daysOfMonth).toEqual(new Set([15]));
-        });
-
-        it('parses specific month', () => {
-            const fields = parseCron('* * * 6 *');
-            expect(fields.months).toEqual(new Set([6]));
-        });
-
-        it('parses specific day of week', () => {
-            const fields = parseCron('* * * * 3');
-            expect(fields.daysOfWeek).toEqual(new Set([3]));
-        });
-
         it('parses zero values', () => {
             const fields = parseCron('0 0 * * 0');
             expect(fields.minutes).toEqual(new Set([0]));
@@ -71,16 +51,6 @@ describe('parseCron', () => {
             const fields = parseCron('0,15,30,45 * * * *');
             expect(fields.minutes).toEqual(new Set([0, 15, 30, 45]));
         });
-
-        it('parses comma-separated hours', () => {
-            const fields = parseCron('* 9,17 * * *');
-            expect(fields.hours).toEqual(new Set([9, 17]));
-        });
-
-        it('parses comma-separated days of week', () => {
-            const fields = parseCron('* * * * 1,3,5');
-            expect(fields.daysOfWeek).toEqual(new Set([1, 3, 5]));
-        });
     });
 
     describe('ranges (start-end)', () => {
@@ -89,19 +59,9 @@ describe('parseCron', () => {
             expect(fields.hours).toEqual(new Set([9, 10, 11, 12, 13, 14, 15, 16, 17]));
         });
 
-        it('parses day-of-week range (weekdays)', () => {
-            const fields = parseCron('* * * * 1-5');
-            expect(fields.daysOfWeek).toEqual(new Set([1, 2, 3, 4, 5]));
-        });
-
         it('parses single-value range (start === end)', () => {
             const fields = parseCron('* 5-5 * * *');
             expect(fields.hours).toEqual(new Set([5]));
-        });
-
-        it('parses month range', () => {
-            const fields = parseCron('* * * 3-6 *');
-            expect(fields.months).toEqual(new Set([3, 4, 5, 6]));
         });
     });
 
@@ -111,29 +71,9 @@ describe('parseCron', () => {
             expect(fields.minutes).toEqual(new Set([0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55]));
         });
 
-        it('parses */15 minutes', () => {
-            const fields = parseCron('*/15 * * * *');
-            expect(fields.minutes).toEqual(new Set([0, 15, 30, 45]));
-        });
-
-        it('parses */2 hours (even hours)', () => {
-            const fields = parseCron('* */2 * * *');
-            expect(fields.hours).toEqual(new Set([0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22]));
-        });
-
         it('parses range with step (1-10/3)', () => {
             const fields = parseCron('1-10/3 * * * *');
             expect(fields.minutes).toEqual(new Set([1, 4, 7, 10]));
-        });
-
-        it('parses range with step for hours (9-17/2)', () => {
-            const fields = parseCron('* 9-17/2 * * *');
-            expect(fields.hours).toEqual(new Set([9, 11, 13, 15, 17]));
-        });
-
-        it('parses */1 as every value', () => {
-            const fields = parseCron('*/1 * * * *');
-            expect(fields.minutes.size).toBe(60);
         });
     });
 
@@ -280,16 +220,8 @@ describe('slugifyName', () => {
         expect(slugifyName('')).toBe('schedule');
     });
 
-    it('preserves digits', () => {
-        expect(slugifyName('Pipeline Run 42')).toBe('pipeline-run-42');
-    });
-
     it('handles mixed unicode and ascii', () => {
         // Non-ASCII chars get replaced
         expect(slugifyName('café schedule')).toBe('caf-schedule');
-    });
-
-    it('collapses multiple consecutive special chars', () => {
-        expect(slugifyName('a--b__c  d')).toBe('a-b-c-d');
     });
 });

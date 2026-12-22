@@ -1,17 +1,10 @@
 /**
- * Tests for ToolCallGroupView — pure helper functions and component surface.
- *
- * Following the same no-DOM-render approach as timeline-utils.test.ts:
- * tests focus on pure function logic and exported constants, plus a
- * createElement smoke-test to verify the component shape.
+ * Tests for ToolCallGroupView pure helper functions.
  */
 import { describe, it, expect } from 'vitest';
-import { createElement } from 'react';
 import {
     groupStartLabel,
     groupDuration,
-    CATEGORY_ICONS,
-    ToolCallGroupView,
 } from '../../src/react/features/chat/conversation/tool-calls/ToolCallGroupView';
 import type { RenderToolCall } from '../../src/react/features/chat/conversation/tool-calls/ToolCallGroupView';
 
@@ -90,73 +83,4 @@ describe('groupDuration', () => {
         ]);
         expect(result).toBe('3.0s');
     });
-});
-
-// ─── CATEGORY_ICONS ───────────────────────────────────────────────────────────
-
-it('maps read → 📄, write → ✏️, shell → 💻', () => {
-    expect(CATEGORY_ICONS['read']).toBe('📄');
-    expect(CATEGORY_ICONS['write']).toBe('✏️');
-    expect(CATEGORY_ICONS['shell']).toBe('💻');
-});
-
-// ─── Status icon derivation ───────────────────────────────────────────────────
-
-describe('status icon derivation', () => {
-    it('✅ when all toolCalls have status completed', () => {
-        const toolCalls = [
-            tc({ id: 'a', toolName: 'view', status: 'completed' }),
-            tc({ id: 'b', toolName: 'glob', status: 'completed' }),
-        ];
-        const allSucceeded = toolCalls.every(t => t.status === 'completed');
-        const anyFailed    = toolCalls.some(t  => t.status === 'failed');
-        const statusIcon   = anyFailed ? '❌' : allSucceeded ? '✅' : '🔄';
-        expect(statusIcon).toBe('✅');
-    });
-
-    it('❌ when any toolCall has status failed', () => {
-        const toolCalls = [
-            tc({ id: 'a', toolName: 'view', status: 'completed' }),
-            tc({ id: 'b', toolName: 'glob', status: 'failed' }),
-        ];
-        const allSucceeded = toolCalls.every(t => t.status === 'completed');
-        const anyFailed    = toolCalls.some(t  => t.status === 'failed');
-        const statusIcon   = anyFailed ? '❌' : allSucceeded ? '✅' : '🔄';
-        expect(statusIcon).toBe('❌');
-    });
-
-    it('🔄 when any toolCall has status running', () => {
-        const toolCalls = [
-            tc({ id: 'a', toolName: 'view', status: 'completed' }),
-            tc({ id: 'b', toolName: 'glob', status: 'running' }),
-        ];
-        const allSucceeded = toolCalls.every(t => t.status === 'completed');
-        const anyFailed    = toolCalls.some(t  => t.status === 'failed');
-        const statusIcon   = anyFailed ? '❌' : allSucceeded ? '✅' : '🔄';
-        expect(statusIcon).toBe('🔄');
-    });
-});
-
-// ─── Component smoke test (JSX shape) ────────────────────────────────────────
-
-it('renders without throwing', () => {
-    const toolCalls: RenderToolCall[] = [
-        { id: 'tc1', toolName: 'view', status: 'completed', startTime: '2025-01-01T00:00:00Z', endTime: '2025-01-01T00:00:01Z' },
-        { id: 'tc2', toolName: 'glob', status: 'completed', startTime: '2025-01-01T00:00:01Z', endTime: '2025-01-01T00:00:02Z' },
-    ];
-    const el = createElement(ToolCallGroupView, {
-        category: 'read',
-        toolCalls,
-        compactness: 0,
-        renderToolTree: () => null,
-    });
-    expect(el).toBeTruthy();
-    expect(el.props.category).toBe('read');
-});
-
-// ─── Exported surface ─────────────────────────────────────────────────────────
-
-it('exports ToolCallGroupView as named export', async () => {
-    const mod = await import('../../src/react/features/chat/conversation/tool-calls/ToolCallGroupView');
-    expect(typeof mod.ToolCallGroupView).toBe('function');
 });

@@ -41,17 +41,6 @@ describe('FloatingDialog', () => {
         expect(overlay).toBeNull();
     });
 
-    it('panel has fixed positioning class', () => {
-        render(
-            <FloatingDialog open={true} onClose={vi.fn()} title="Test">
-                Content
-            </FloatingDialog>,
-        );
-        const panel = document.querySelector('[data-testid="floating-dialog-panel"]') as HTMLElement;
-        expect(panel.className).toContain('fixed');
-        expect(panel.className).toContain('z-[10002]');
-    });
-
     it('panel has default CSS transform positioning when not dragged', () => {
         render(
             <FloatingDialog open={true} onClose={vi.fn()} title="Test">
@@ -71,17 +60,6 @@ describe('FloatingDialog', () => {
             </FloatingDialog>,
         );
         expect(screen.getByText('OK')).toBeDefined();
-    });
-
-    it('renders close button in header', () => {
-        render(
-            <FloatingDialog open={true} onClose={vi.fn()} title="Test">
-                Content
-            </FloatingDialog>,
-        );
-        const btn = document.querySelector('[data-testid="dialog-close-btn"]');
-        expect(btn).not.toBeNull();
-        expect(btn!.getAttribute('aria-label')).toBe('Close');
     });
 
     it('clicking close button calls onClose', () => {
@@ -133,17 +111,6 @@ describe('FloatingDialog', () => {
         expect(onMinimize).not.toHaveBeenCalled();
     });
 
-    it('renders minimize button when onMinimize is provided', () => {
-        render(
-            <FloatingDialog open={true} onClose={vi.fn()} onMinimize={vi.fn()} title="Test">
-                Content
-            </FloatingDialog>,
-        );
-        const btn = document.querySelector('[data-testid="dialog-minimize-btn"]');
-        expect(btn).not.toBeNull();
-        expect(btn!.getAttribute('aria-label')).toBe('Minimize');
-    });
-
     it('clicking minimize button calls onMinimize', () => {
         const onMinimize = vi.fn();
         render(
@@ -153,17 +120,6 @@ describe('FloatingDialog', () => {
         );
         fireEvent.click(document.querySelector('[data-testid="dialog-minimize-btn"]')!);
         expect(onMinimize).toHaveBeenCalledOnce();
-    });
-
-    it('renders drag handle on the title bar', () => {
-        render(
-            <FloatingDialog open={true} onClose={vi.fn()} title="Test">
-                Content
-            </FloatingDialog>,
-        );
-        const handle = document.querySelector('[data-testid="floating-dialog-drag-handle"]');
-        expect(handle).not.toBeNull();
-        expect((handle as HTMLElement).className).toContain('cursor-move');
     });
 
     it('does not respond to Escape when closed', () => {

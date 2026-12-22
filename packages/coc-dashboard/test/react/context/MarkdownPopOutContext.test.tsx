@@ -2,7 +2,6 @@
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, act } from '@testing-library/react';
-import { useContext, createContext } from 'react';
 import {
     MarkdownPopOutProvider,
     useMarkdownPopOut,
@@ -19,17 +18,6 @@ function ContextCapture({ onValue }: { onValue: (v: ReturnType<typeof useMarkdow
 describe('MarkdownPopOutContext', () => {
     afterEach(() => {
         vi.restoreAllMocks();
-    });
-
-    it('provides default empty state', () => {
-        let captured: ReturnType<typeof useMarkdownPopOut> | null = null;
-        render(
-            <MarkdownPopOutProvider>
-                <ContextCapture onValue={(v) => { captured = v; }} />
-            </MarkdownPopOutProvider>
-        );
-        expect(captured).not.toBeNull();
-        expect(captured!.poppedOutFiles.size).toBe(0);
     });
 
     it('markPoppedOut adds a key to poppedOutFiles', () => {

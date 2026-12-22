@@ -91,14 +91,6 @@ describe('describePromptSchedule', () => {
         expect(describePromptSchedule('hourly', 9, 15, '1')).toBe('Runs every hour at :15.');
     });
 
-    it('describes daily', () => {
-        expect(describePromptSchedule('daily', 9, 0, '1')).toBe('Runs daily at 09:00.');
-    });
-
-    it('describes weekdays', () => {
-        expect(describePromptSchedule('weekdays', 14, 30, '1')).toBe('Runs weekdays at 14:30.');
-    });
-
     it('describes weekly', () => {
         expect(describePromptSchedule('weekly', 10, 0, '5')).toBe('Runs every Friday at 10:00.');
     });

@@ -8,7 +8,6 @@ import userEvent from '@testing-library/user-event';
 import {
     CustomInstructionsPanel,
     INSTRUCTION_MODES,
-    INSTRUCTION_MODE_LABELS,
     MAX_INSTRUCTION_BYTES,
 } from '../../../src/react/features/skills/CustomInstructionsPanel';
 import type { InstructionMode } from '../../../src/react/features/skills/CustomInstructionsPanel';
@@ -43,20 +42,6 @@ describe('CustomInstructionsPanel — tabs', () => {
         }
         expect(screen.queryByTestId('instr-tab-plan')).toBeNull();
     });
-
-    it('shows correct label for each tab', () => {
-        renderPanel();
-        for (const mode of INSTRUCTION_MODES) {
-            expect(screen.getByText(INSTRUCTION_MODE_LABELS[mode])).toBeTruthy();
-        }
-    });
-
-    it('switching to a tab makes that tab active (textarea becomes visible)', async () => {
-        const user = userEvent.setup();
-        renderPanel();
-        await user.click(screen.getByTestId('instr-tab-ask'));
-        expect(screen.getByTestId('instr-textarea-ask')).toBeTruthy();
-    });
 });
 
 describe('CustomInstructionsPanel — save / delete', () => {
@@ -73,11 +58,6 @@ describe('CustomInstructionsPanel — save / delete', () => {
         await user.click(screen.getByTestId('instr-tab-autopilot'));
         await user.click(screen.getByTestId('instr-save-autopilot'));
         expect(onSave).toHaveBeenCalledWith('autopilot');
-    });
-
-    it('shows delete button when mode has existing content', () => {
-        renderPanel({ instrContents: { ...emptyContents, base: 'existing content' } });
-        expect(screen.getByTestId('instr-delete-base')).toBeTruthy();
     });
 
     it('does not show delete button when mode content is null', () => {

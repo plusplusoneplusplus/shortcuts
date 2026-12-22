@@ -29,6 +29,9 @@ vi.mock('@excalidraw/excalidraw', () => ({
     convertToExcalidrawElements: (elements: unknown) => (Array.isArray(elements) ? elements : []),
 }));
 
+// Never touch the developer's own keychain: tests keep GitHub tokens in their data dir.
+process.env.COC_SECRET_STORE = 'file';
+
 // Ensure `git commit` works in tests even when the host machine has no
 // git user.email / user.name configured (e.g. fresh CI runners). These
 // env vars are read by git directly and bypass the need for `git config`,

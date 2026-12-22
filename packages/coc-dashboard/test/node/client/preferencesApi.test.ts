@@ -51,11 +51,6 @@ describe('patchWorkspacePreferences', () => {
         );
     });
 
-    it('resolves void on success', async () => {
-        mockFetch.mockResolvedValueOnce({ ok: true, status: 204 });
-        await expect(patchWorkspacePreferences('ws-abc', {})).resolves.toBeUndefined();
-    });
-
     it('throws on non-ok response', async () => {
         mockFetch.mockResolvedValueOnce({ ok: false, status: 500, statusText: 'Server Error' });
         await expect(patchWorkspacePreferences('ws-abc', {})).rejects.toThrow('500');

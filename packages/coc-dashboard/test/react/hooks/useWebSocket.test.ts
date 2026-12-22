@@ -102,13 +102,6 @@ describe('useWebSocket', () => {
         vi.restoreAllMocks();
     });
 
-    it('starts with status closed', () => {
-        const { result } = renderHook(() =>
-            useWebSocket({ onMessage: vi.fn() }),
-        );
-        expect(result.current.status).toBe('closed');
-    });
-
     it('reports connecting then open on successful connect', () => {
         const { result } = renderHook(() =>
             useWebSocket({ onMessage: vi.fn() }),

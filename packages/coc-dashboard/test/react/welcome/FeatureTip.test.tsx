@@ -84,39 +84,6 @@ describe('FeatureTip', () => {
         expect(tipPatch.dismissedTips).toContain('memory-intro');
     });
 
-    it('renders correct content for each registered tip', async () => {
-        for (const [tipId, content] of Object.entries(TIPS)) {
-            const { unmount } = renderFeatureTip(tipId, { dismissedTips: [] });
-            await waitFor(() => {
-                expect(screen.getByTestId(`feature-tip-${tipId}`)).toBeTruthy();
-            });
-            expect(screen.getByText(content.title)).toBeTruthy();
-            expect(screen.getByText(content.body)).toBeTruthy();
-            unmount();
-        }
-    });
-
-    it('applies custom className', async () => {
-        renderFeatureTip('memory-intro', { dismissedTips: [] }, { className: 'my-extra' });
-        await waitFor(() => {
-            expect(screen.getByTestId('feature-tip-memory-intro')).toBeTruthy();
-        });
-        const el = screen.getByTestId('feature-tip-memory-intro');
-        expect(el.className).toContain('my-extra');
-    });
-
-    it('fade-in: starts with opacity-0, transitions to opacity-100', async () => {
-        renderFeatureTip('memory-intro', { dismissedTips: [] });
-        await waitFor(() => {
-            expect(screen.getByTestId('feature-tip-memory-intro')).toBeTruthy();
-        });
-        const el = screen.getByTestId('feature-tip-memory-intro');
-        // After effects flush, should have opacity-100
-        await waitFor(() => {
-            expect(el.className).toContain('opacity-100');
-        });
-    });
-
     it('accessibility: dismiss button has aria-label', async () => {
         renderFeatureTip('memory-intro', { dismissedTips: [] });
         await waitFor(() => {

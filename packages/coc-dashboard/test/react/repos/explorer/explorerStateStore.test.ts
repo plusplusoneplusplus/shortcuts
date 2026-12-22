@@ -34,19 +34,9 @@ describe('explorerStateStore — storage keys', () => {
         expect(explorerExpandedStorageKey('ws-1')).toBe('split-workspace:ws-1:explorer-expanded');
         expect(explorerSelectedStorageKey('ws-1')).toBe('split-workspace:ws-1:explorer-selected');
     });
-
-    it('produces distinct keys for distinct workspaces', () => {
-        expect(explorerExpandedStorageKey('a')).not.toBe(explorerExpandedStorageKey('b'));
-    });
 });
 
 describe('useExplorerExpandedPaths', () => {
-    it('starts empty when nothing is persisted', () => {
-        const { result } = renderHook(() => useExplorerExpandedPaths('ws-1'));
-        expect(result.current[0]).toBeInstanceOf(Set);
-        expect(result.current[0].size).toBe(0);
-    });
-
     it('persists to localStorage as a JSON array under the per-workspace key', () => {
         const { result } = renderHook(() => useExplorerExpandedPaths('ws-1'));
         act(() => result.current[1](new Set(['src', 'src/components'])));

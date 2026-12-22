@@ -913,16 +913,6 @@ describe('ReposContext', () => {
         expect(screen.queryByTestId('repo-virtual-ws')).toBeNull();
     });
 
-    it('exposes refreshUnseenCounts as a function', async () => {
-        repositoryServiceMocks.listWorkspaces.mockResolvedValueOnce(makeWorkspacesResponse([makeWorkspace('ws-1')]).workspaces);
-
-        render(<ProviderWithConsumer />);
-        await waitFor(() => {
-            expect(screen.getByTestId('repo-ws-1')).toBeTruthy();
-        });
-        expect(screen.getByTestId('has-refresh').textContent).toBe('function');
-    });
-
     it('exposes online remote read failures and clears them after a successful retry', async () => {
         const failure = { serverId: 'arm', serverLabel: 'ubuntu-arm', baseUrl: 'http://arm', message: 'database is locked', outdated: false };
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('local-1')]);

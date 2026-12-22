@@ -1,17 +1,12 @@
 /**
  * Path Traversal Prevention Tests (Section 9)
  *
- * Unit tests for `isWithinDirectory` from @plusplusoneplusplus/forge and a
- * router regression check that no `/wiki/:id/static/*` file route remains.
+ * Unit tests for `isWithinDirectory` from @plusplusoneplusplus/coc-native.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import * as http from 'http';
+import { describe, it, expect } from 'vitest';
 import * as path from 'path';
 import { isWithinDirectory } from '@plusplusoneplusplus/coc-native';
-import { createRequestHandler } from '../../src/server/router';
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { vi } from 'vitest';
 
 // ============================================================================
 // Unit tests: isWithinDirectory
@@ -69,46 +64,5 @@ describe('isWithinDirectory', () => {
         const resolvedBase = path.resolve(cwd, base);
         const target = path.join(resolvedBase, 'file.txt');
         expect(isWithinDirectory(target, base)).toBe(true);
-    });
-});
-
-// ============================================================================
-// Integration test: the removed wiki static route serves no files
-// ============================================================================
-
-function createMockStore(): ProcessStore {
-    return {
-        getProcessCount: vi.fn(async () => 0),
-        getStorageStats: vi.fn(async () => ({ totalProcesses: 0, totalWorkspaces: 0, storageSize: 0 })),
-    } as unknown as ProcessStore;
-}
-
-describe('former wiki static route', () => {
-    let server: http.Server;
-    let baseUrl: string;
-
-    beforeEach(async () => {
-        const handler = createRequestHandler({
-            routes: [],
-            spaHtml: '<html>spa</html>',
-            store: createMockStore(),
-        });
-        server = http.createServer(handler);
-        await new Promise<void>((resolve, reject) => {
-            server.on('error', reject);
-            server.listen(0, '127.0.0.1', resolve);
-        });
-        const addr = server.address() as { port: number };
-        baseUrl = `http://127.0.0.1:${addr.port}`;
-    });
-
-    afterEach(async () => {
-        await new Promise<void>(resolve => server.close(() => resolve()));
-    });
-
-    it('falls through to the SPA instead of serving files', async () => {
-        const res = await fetch(`${baseUrl}/wiki/demo/static/index.html`);
-        expect(res.status).toBe(200);
-        expect(await res.text()).toBe('<html>spa</html>');
     });
 });

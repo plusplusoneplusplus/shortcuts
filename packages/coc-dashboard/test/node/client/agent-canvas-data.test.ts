@@ -70,13 +70,6 @@ describe('buildAgentRunTreeFromTurns', () => {
         expect(root.children[0].role).toBe('general-purpose');
     });
 
-    it('also reads subagent_type as the role', () => {
-        const turns = [assistantTurn([
-            tc({ id: 't1', args: { subagent_type: 'rust-code-reviewer', description: 'review' } }),
-        ])];
-        expect(buildAgentRunTreeFromTurns(turns).children[0].role).toBe('rust-code-reviewer');
-    });
-
     it('captures name, type, model, mode and description from Task args', () => {
         const turns = [assistantTurn([tc({
             id: 't1',

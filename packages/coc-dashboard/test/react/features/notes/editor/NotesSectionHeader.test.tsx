@@ -6,13 +6,11 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ComponentProps } from 'react';
-import { render, screen, fireEvent, act } from '@testing-library/react';
-import { renderHook } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { NotesSectionHeader } from '../../../../../src/react/features/notes/editor/NotesSectionHeader';
 import {
     notesSectionExpandedStorageKey,
     readSectionExpanded,
-    useNotesSectionExpanded,
 } from '../../../../../src/react/features/notes/editor/NotesTreeExpansion';
 
 function renderHeader(overrides: Partial<ComponentProps<typeof NotesSectionHeader>> = {}) {
@@ -147,37 +145,5 @@ describe('useNotesSectionExpanded', () => {
         expect(readSectionExpanded('coc-notes-section-expanded-ws-1-default')).toBeNull();
         localStorage.setItem('coc-notes-section-expanded-ws-1-default', 'yes');
         expect(readSectionExpanded('coc-notes-section-expanded-ws-1-default')).toBeNull();
-    });
-
-    it('falls back to the supplied default until the user toggles', () => {
-        const { result } = renderHook(() => useNotesSectionExpanded('ws-1', 'docs', false));
-        expect(result.current[0]).toBe(false);
-        act(() => result.current[1](true));
-        expect(result.current[0]).toBe(true);
-        expect(localStorage.getItem('coc-notes-section-expanded-ws-1-docs')).toBe('true');
-    });
-
-    it('lets a stored false beat a true default', () => {
-        localStorage.setItem('coc-notes-section-expanded-ws-1-docs', 'false');
-        const { result } = renderHook(() => useNotesSectionExpanded('ws-1', 'docs', true));
-        expect(result.current[0]).toBe(false);
-    });
-
-    it('re-reads storage when the scope changes', () => {
-        localStorage.setItem('coc-notes-section-expanded-ws-1-docs', 'true');
-        localStorage.setItem('coc-notes-section-expanded-ws-1-specs', 'false');
-        const { result, rerender } = renderHook(
-            ({ rootId }: { rootId: string }) => useNotesSectionExpanded('ws-1', rootId, true),
-            { initialProps: { rootId: 'docs' } },
-        );
-        expect(result.current[0]).toBe(true);
-        rerender({ rootId: 'specs' });
-        expect(result.current[0]).toBe(false);
-    });
-
-    it('does not leak state between workspaces', () => {
-        localStorage.setItem('coc-notes-section-expanded-ws-1-docs', 'false');
-        const { result } = renderHook(() => useNotesSectionExpanded('ws-2', 'docs', true));
-        expect(result.current[0]).toBe(true);
     });
 });

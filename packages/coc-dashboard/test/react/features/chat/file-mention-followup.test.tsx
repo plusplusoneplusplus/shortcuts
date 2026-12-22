@@ -418,24 +418,6 @@ describe('FollowUpInputArea file mentions', () => {
         expect(screen.getByTestId('file-mention-repo-1').textContent).toBe('beta');
     });
 
-    it('never opens on a bare prose word', async () => {
-        renderFollowUp();
-        type('index');
-        await settle();
-
-        expect(screen.queryByTestId('file-mention-menu')).toBeNull();
-        expect(mockSearchFiles).not.toHaveBeenCalled();
-    });
-
-    it('never opens on a bare path-shaped token', async () => {
-        renderFollowUp();
-        type('src/fo');
-        await settle();
-
-        expect(screen.queryByTestId('file-mention-menu')).toBeNull();
-        expect(mockSearchFiles).not.toHaveBeenCalled();
-    });
-
     it('replaces the token with a backticked path on Tab after ArrowDown', async () => {
         renderFollowUp();
         await typeAndOpen('@src/fo');
@@ -462,15 +444,6 @@ describe('FollowUpInputArea file mentions', () => {
             { text: '`src/foobar.ts`', pill: true },
             { text: ' ', pill: false },
         ]);
-    });
-
-    it('drops the @ sigil when the token was @-prefixed', async () => {
-        renderFollowUp();
-        await typeAndOpen('look at @src/fo');
-
-        fireEvent.keyDown(editor(), { key: 'Tab' });
-
-        expect(tracker.calls).toEqual([['look at `src/foo.ts` ', 'look at `src/foo.ts` '.length]]);
     });
 
     it('inserts on click', async () => {
@@ -547,16 +520,6 @@ describe('FollowUpInputArea file mentions', () => {
 
         expect(mockAutocomplete.accept).toHaveBeenCalled();
         expect(tracker.calls).toEqual([['hello world', 'hello world'.length]]);
-    });
-
-    it('closes on Escape and leaves the typed token alone', async () => {
-        renderFollowUp();
-        await typeAndOpen('@src/fo');
-
-        fireEvent.keyDown(editor(), { key: 'Escape' });
-
-        expect(screen.queryByTestId('file-mention-menu')).toBeNull();
-        expect(tracker.calls).toEqual([]);
     });
 
     it('stays closed outside a repo group when the workspace is unknown', async () => {

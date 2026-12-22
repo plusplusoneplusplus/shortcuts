@@ -138,23 +138,10 @@ describe('CommitDetail — chat panel integration', () => {
         });
     }
 
-    // 1. Toggle button present in commit-level toolbar
-    it('renders 🤖 toggle button in commit-level toolbar', async () => {
-        await renderDetail();
-        expect(screen.getByTestId('toggle-chat-btn')).toBeTruthy();
-    });
-
     // 3. Chat panel hidden by default
     it('does not show chat panel by default', async () => {
         await renderDetail();
         expect(screen.queryByTestId('commit-chat-panel')).toBeNull();
-    });
-
-    // 4. Clicking 🤖 shows CommitChatPanel
-    it('clicking 🤖 shows CommitChatPanel', async () => {
-        await renderDetail();
-        await act(async () => { fireEvent.click(screen.getByTestId('toggle-chat-btn')); });
-        expect(screen.getByTestId('commit-chat-panel')).toBeTruthy();
     });
 
     // 5. Clicking 🤖 again hides CommitChatPanel

@@ -122,10 +122,11 @@ describe('Connect RPC: project context', () => {
     });
 
     it('lists GitHub repos for a connected account, with an exact owner/repo lookup', async () => {
-        await getAccountsService(dataDir).store.update((file, secrets) => {
+        const { store } = getAccountsService(dataDir);
+        await store.tokens.save('github:github.com:octo', 'github.com', 'gh-token');
+        await store.update(file => {
             file.accounts.push({ id: 'github:github.com:octo', provider: 'github', host: 'github.com', login: 'octo', source: 'device', addedAt: '2026-01-01T00:00:00Z' } as never);
             file.defaults['github.com'] = 'octo';
-            secrets['github:github.com:octo'] = 'gh-token';
         });
         fetchMock.mockImplementation(async (u: string) => {
             if (u.startsWith('https://api.github.com/user/repos')) {

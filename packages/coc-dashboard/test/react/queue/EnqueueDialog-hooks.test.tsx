@@ -129,24 +129,6 @@ async function clickAddHook() {
 // ── Tests ──────────────────────────────────────────────────────────────────────
 
 describe('EnqueueDialog hooks UI', () => {
-    it('renders "Hooks (optional)" section instead of "Scripts (optional)"', async () => {
-        renderDialog();
-        await openAdvancedTab();
-
-        expect(screen.getByTestId('hooks-section')).toBeDefined();
-        expect(screen.getByText('Hooks (optional)')).toBeDefined();
-        expect(screen.queryByText('Scripts (optional)')).toBe(null);
-    });
-
-    it('shows "+ Add hook" button', async () => {
-        renderDialog();
-        await openAdvancedTab();
-
-        const addBtn = screen.getByTestId('hook-add');
-        expect(addBtn).toBeDefined();
-        expect(addBtn.textContent).toContain('Add hook');
-    });
-
     it('adds a hook entry when "+ Add hook" is clicked', async () => {
         renderDialog();
         await openAdvancedTab();

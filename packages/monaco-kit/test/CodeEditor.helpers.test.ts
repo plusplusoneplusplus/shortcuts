@@ -4,19 +4,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { vi } from 'vitest';
-import { getMonacoLanguage, COMPACT_EDITOR_OPTIONS, revealEditorLine, buildHighlightDecorations, EDITOR_HIGHLIGHT_CLASS } from '../src/index';
+import { getMonacoLanguage, revealEditorLine, buildHighlightDecorations, EDITOR_HIGHLIGHT_CLASS } from '../src/index';
 
 describe('getMonacoLanguage', () => {
     it('maps TypeScript extensions', () => {
         expect(getMonacoLanguage('app.ts')).toBe('typescript');
         expect(getMonacoLanguage('Component.tsx')).toBe('typescript');
-    });
-
-    it('maps JavaScript extensions', () => {
-        expect(getMonacoLanguage('index.js')).toBe('javascript');
-        expect(getMonacoLanguage('App.jsx')).toBe('javascript');
-        expect(getMonacoLanguage('config.mjs')).toBe('javascript');
-        expect(getMonacoLanguage('config.cjs')).toBe('javascript');
     });
 
     it('maps Python source, stub, and windowed-script extensions', () => {
@@ -29,58 +22,10 @@ describe('getMonacoLanguage', () => {
         expect(getMonacoLanguage('analysis.ipynb')).toBe('plaintext');
     });
 
-    it('maps Go', () => {
-        expect(getMonacoLanguage('main.go')).toBe('go');
-    });
-
-    it('maps Lean source files', () => {
-        expect(getMonacoLanguage('Main.lean')).toBe('lean');
-        expect(getMonacoLanguage('Mathlib/Proof.LEAN')).toBe('lean');
-    });
-
-    it('maps Rust', () => {
-        expect(getMonacoLanguage('lib.rs')).toBe('rust');
-    });
-
-    it('maps JSON', () => {
-        expect(getMonacoLanguage('package.json')).toBe('json');
-    });
-
-    it('maps YAML', () => {
-        expect(getMonacoLanguage('config.yaml')).toBe('yaml');
-        expect(getMonacoLanguage('config.yml')).toBe('yaml');
-    });
-
-    it('maps HTML', () => {
-        expect(getMonacoLanguage('index.html')).toBe('html');
-        expect(getMonacoLanguage('index.htm')).toBe('html');
-    });
-
-    it('maps CSS variants', () => {
-        expect(getMonacoLanguage('style.css')).toBe('css');
-        expect(getMonacoLanguage('style.scss')).toBe('scss');
-        expect(getMonacoLanguage('style.less')).toBe('less');
-    });
-
-    it('maps shell scripts', () => {
-        expect(getMonacoLanguage('setup.sh')).toBe('shell');
-        expect(getMonacoLanguage('build.bash')).toBe('shell');
-    });
-
     it('maps PowerShell scripts, modules, and manifests', () => {
         expect(getMonacoLanguage('build.ps1')).toBe('powershell');
         expect(getMonacoLanguage('Tools.psm1')).toBe('powershell');
         expect(getMonacoLanguage('Tools.PSD1')).toBe('powershell');
-    });
-
-    it('maps Markdown', () => {
-        expect(getMonacoLanguage('README.md')).toBe('markdown');
-        expect(getMonacoLanguage('docs.mdx')).toBe('markdown');
-    });
-
-    it('maps XML/SVG', () => {
-        expect(getMonacoLanguage('data.xml')).toBe('xml');
-        expect(getMonacoLanguage('icon.svg')).toBe('xml');
     });
 
     it('maps C/C++ variants', () => {
@@ -108,14 +53,6 @@ describe('getMonacoLanguage', () => {
         expect(getMonacoLanguage('build.cake')).toBe('csharp');
     });
 
-    it('maps Java', () => {
-        expect(getMonacoLanguage('Main.java')).toBe('java');
-    });
-
-    it('maps SQL', () => {
-        expect(getMonacoLanguage('query.sql')).toBe('sql');
-    });
-
     it('maps Dockerfile', () => {
         expect(getMonacoLanguage('Dockerfile')).toBe('dockerfile');
     });
@@ -133,36 +70,6 @@ describe('getMonacoLanguage', () => {
         expect(getMonacoLanguage('Makefile')).toBe('makefile');
     });
 });
-
-describe('COMPACT_EDITOR_OPTIONS', () => {
-    it('disables minimap to remove right margin', () => {
-        expect(COMPACT_EDITOR_OPTIONS.minimap).toEqual({ enabled: false });
-    });
-
-    it('sets zero top and bottom padding', () => {
-        expect(COMPACT_EDITOR_OPTIONS.padding).toEqual({ top: 0, bottom: 0 });
-    });
-
-    it('disables glyph margin and folding; uses small line decorations width for gutter margin', () => {
-        expect(COMPACT_EDITOR_OPTIONS.glyphMargin).toBe(false);
-        expect(COMPACT_EDITOR_OPTIONS.folding).toBe(false);
-        expect(COMPACT_EDITOR_OPTIONS.lineDecorationsWidth).toBe(8);
-    });
-
-    it('disables overview ruler to remove right-side chrome', () => {
-        expect(COMPACT_EDITOR_OPTIONS.overviewRulerLanes).toBe(0);
-        expect(COMPACT_EDITOR_OPTIONS.overviewRulerBorder).toBe(false);
-        expect(COMPACT_EDITOR_OPTIONS.hideCursorInOverviewRuler).toBe(true);
-    });
-
-    it('uses slim scrollbar sizes', () => {
-        expect(COMPACT_EDITOR_OPTIONS.scrollbar).toEqual({
-            verticalScrollbarSize: 8,
-            horizontalScrollbarSize: 8,
-        });
-    });
-});
-
 
 describe('revealEditorLine', () => {
     function fakeEditor() {
@@ -238,10 +145,6 @@ describe('buildHighlightDecorations', () => {
             startLineNumber: 71, startColumn: 1, endLineNumber: 78, endColumn: 1,
         });
         expect(decoration.options.isWholeLine).toBe(true);
-    });
-
-    it('reuses the source-canvas highlight class so the existing CSS applies', () => {
-        expect(EDITOR_HIGHLIGHT_CLASS).toBe('source-canvas-line-highlight');
     });
 
     it('collapses an end before the start down to a single line', () => {

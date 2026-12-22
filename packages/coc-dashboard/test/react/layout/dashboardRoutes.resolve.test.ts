@@ -327,22 +327,6 @@ describe('resolveDashboardRoute — process deep-links', () => {
     });
 });
 
-// ── Retired wiki + admin top-level routes ─────────────────────────────────────
-
-describe('resolveDashboardRoute — retired wiki + admin', () => {
-    it('#wiki/w1/component/c1 dispatches no wiki actions', () => {
-        const r = resolveDashboardRoute('#wiki/w1/component/c1', makeCtx());
-        const types = appActions({ effects: r.effects }).map(a => a.type);
-        expect(types.some(t => t.includes('WIKI'))).toBe(false);
-    });
-
-    it('#repos/:id/wiki/w1 dispatches no wiki actions', () => {
-        const r = resolveDashboardRoute('#repos/ws-1/wiki/w1/admin/seeds', makeCtx());
-        const types = appActions({ effects: r.effects }).map(a => a.type);
-        expect(types.some(t => t.includes('WIKI'))).toBe(false);
-    });
-
-});
 
 // ── applyRouteEffects ─────────────────────────────────────────────────────────
 

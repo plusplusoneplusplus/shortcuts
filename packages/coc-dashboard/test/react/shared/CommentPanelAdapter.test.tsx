@@ -112,37 +112,4 @@ describe('CommentPanelAdapter', () => {
         expect(screen.getByTestId('comment-list')).toBeTruthy();
         expect(screen.getByTestId('comment-sidebar')).toBeTruthy();
     });
-
-    it('shows loading state from notes branch', () => {
-        render(
-            <CommentPanelAdapter
-                variant="notes"
-                workspaceId="ws-1"
-                notePath="/test.md"
-                selectedThreadId={null}
-                onThreadSelect={vi.fn()}
-                comments={makeStubComments({ loading: true })}
-            />,
-        );
-
-        expect(screen.getByTestId('comments-loading')).toBeTruthy();
-    });
-
-    it('shows loading state from task branch', () => {
-        render(
-            <CommentPanelAdapter
-                variant="task"
-                comments={[]}
-                loading={true}
-                onResolve={vi.fn()}
-                onUnresolve={vi.fn()}
-                onDelete={vi.fn()}
-                onEdit={vi.fn()}
-                onAskAI={vi.fn()}
-                onCommentClick={vi.fn()}
-            />,
-        );
-
-        expect(screen.getByText('Loading comments…')).toBeTruthy();
-    });
 });

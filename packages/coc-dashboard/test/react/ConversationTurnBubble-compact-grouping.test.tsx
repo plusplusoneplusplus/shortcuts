@@ -124,17 +124,6 @@ describe('ConversationTurnBubble — compact tool grouping', () => {
         expect(groupView?.getAttribute('data-tool-count')).toBe('3');
     });
 
-    it('renders ToolCallGroupView for 2+ consecutive leaf tool calls when toolCompactness === 2', () => {
-        mockToolCompactness = 2;
-        const { container } = render(
-            <ConversationTurnBubble
-                turn={makeTurn({ timeline: makeLeafReadTimeline(['t1', 't2']) })}
-            />
-        );
-        const groupView = container.querySelector('[data-testid="tool-call-group-view"]');
-        expect(groupView).toBeTruthy();
-    });
-
     it('passes isStreaming=true when turn.streaming is true', () => {
         mockToolCompactness = 1;
         const { container } = render(

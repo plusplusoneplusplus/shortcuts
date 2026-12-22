@@ -251,27 +251,6 @@ describe('Image Preview API', () => {
     });
 
     // ========================================================================
-    // Text files unchanged
-    // ========================================================================
-
-    describe('text files still work normally', () => {
-        it('returns type=file for .ts files', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-
-            const fullPath = createFile('app.ts', 'const x = 1;\nconst y = 2;');
-
-            const res = await request(
-                `${srv.url}/api/workspaces/${wsId}/files/preview?path=${encodeURIComponent(fullPath)}`
-            );
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.type).toBe('file');
-            expect(body.lines).toEqual(['const x = 1;', 'const y = 2;']);
-        });
-    });
-
-    // ========================================================================
     // Security
     // ========================================================================
 

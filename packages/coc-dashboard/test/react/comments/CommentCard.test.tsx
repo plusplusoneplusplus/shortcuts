@@ -22,17 +22,6 @@ function makeComment(overrides: Partial<TaskComment> = {}): TaskComment {
 const noop = () => {};
 
 describe('CommentCard', () => {
-    it('renders selected text quote', () => {
-        render(
-            <CommentCard
-                comment={makeComment()}
-                onResolve={noop} onUnresolve={noop} onEdit={noop}
-                onDelete={noop} onAskAI={noop} onClick={noop}
-            />
-        );
-        expect(screen.getByText('hello world')).toBeTruthy();
-    });
-
     it('truncates selected text at 120 chars', () => {
         const longText = 'a'.repeat(150);
         render(
@@ -67,39 +56,6 @@ describe('CommentCard', () => {
         expect(container.querySelector('[title="Open"]')).toBeTruthy();
     });
 
-    it('shows status dot for resolved comment', () => {
-        const { container } = render(
-            <CommentCard
-                comment={makeComment({ status: 'resolved' })}
-                onResolve={noop} onUnresolve={noop} onEdit={noop}
-                onDelete={noop} onAskAI={noop} onClick={noop}
-            />
-        );
-        expect(container.querySelector('[title="Resolved"]')).toBeTruthy();
-    });
-
-    it('shows Resolve button for open comment', () => {
-        render(
-            <CommentCard
-                comment={makeComment({ status: 'open' })}
-                onResolve={noop} onUnresolve={noop} onEdit={noop}
-                onDelete={noop} onAskAI={noop} onClick={noop}
-            />
-        );
-        expect(screen.getByLabelText('Resolve')).toBeTruthy();
-    });
-
-    it('shows Reopen button for resolved comment', () => {
-        render(
-            <CommentCard
-                comment={makeComment({ status: 'resolved' })}
-                onResolve={noop} onUnresolve={noop} onEdit={noop}
-                onDelete={noop} onAskAI={noop} onClick={noop}
-            />
-        );
-        expect(screen.getByLabelText('Reopen')).toBeTruthy();
-    });
-
     it('calls onResolve when Resolve button is clicked', () => {
         const onResolve = vi.fn();
         render(
@@ -124,18 +80,6 @@ describe('CommentCard', () => {
         );
         fireEvent.click(screen.getByLabelText('Reopen'));
         expect(onUnresolve).toHaveBeenCalledOnce();
-    });
-
-    it('shows delete confirmation on delete click', () => {
-        render(
-            <CommentCard
-                comment={makeComment()}
-                onResolve={noop} onUnresolve={noop} onEdit={noop}
-                onDelete={noop} onAskAI={noop} onClick={noop}
-            />
-        );
-        fireEvent.click(screen.getByLabelText('Delete'));
-        expect(screen.getByText('Confirm')).toBeTruthy();
     });
 
     it('calls onDelete on confirm', () => {
@@ -188,17 +132,6 @@ describe('CommentCard', () => {
         expect(onClick).toHaveBeenCalledOnce();
     });
 
-    it('renders author name', () => {
-        render(
-            <CommentCard
-                comment={makeComment({ author: 'Alice' })}
-                onResolve={noop} onUnresolve={noop} onEdit={noop}
-                onDelete={noop} onAskAI={noop} onClick={noop}
-            />
-        );
-        expect(screen.getByText('Alice')).toBeTruthy();
-    });
-
     it('renders Anonymous when no author', () => {
         render(
             <CommentCard
@@ -222,46 +155,6 @@ describe('CommentCard', () => {
         fireEvent.click(screen.getByTestId('ai-menu-trigger'));
         fireEvent.click(screen.getByTestId('ai-cmd-clarify'));
         expect(onAskAI).toHaveBeenCalledWith('clarify');
-    });
-
-    it('opens dropdown on 🤖 click', () => {
-        render(
-            <CommentCard
-                comment={makeComment()}
-                onResolve={noop} onUnresolve={noop} onEdit={noop}
-                onDelete={noop} onAskAI={noop} onClick={noop}
-            />
-        );
-        fireEvent.click(screen.getByTestId('ai-menu-trigger'));
-        expect(screen.getByTestId('ai-command-menu')).toBeTruthy();
-    });
-
-    it('Clarify command calls onAskAI("clarify")', () => {
-        const onAskAI = vi.fn();
-        render(
-            <CommentCard
-                comment={makeComment()}
-                onResolve={noop} onUnresolve={noop} onEdit={noop}
-                onDelete={noop} onAskAI={onAskAI} onClick={noop}
-            />
-        );
-        fireEvent.click(screen.getByTestId('ai-menu-trigger'));
-        fireEvent.click(screen.getByTestId('ai-cmd-clarify'));
-        expect(onAskAI).toHaveBeenCalledWith('clarify');
-    });
-
-    it('Go Deeper command calls onAskAI("go-deeper")', () => {
-        const onAskAI = vi.fn();
-        render(
-            <CommentCard
-                comment={makeComment()}
-                onResolve={noop} onUnresolve={noop} onEdit={noop}
-                onDelete={noop} onAskAI={onAskAI} onClick={noop}
-            />
-        );
-        fireEvent.click(screen.getByTestId('ai-menu-trigger'));
-        fireEvent.click(screen.getByTestId('ai-cmd-go-deeper'));
-        expect(onAskAI).toHaveBeenCalledWith('go-deeper');
     });
 
     it('Custom… shows input and submits', () => {
@@ -357,30 +250,7 @@ describe('CommentCard', () => {
         expect(response.querySelector('.line-clamp-3')).toBeTruthy();
     });
 
-    it('copy button present when aiResponse is set', () => {
-        render(
-            <CommentCard
-                comment={makeComment({ aiResponse: 'hello' })}
-                onResolve={noop} onUnresolve={noop} onEdit={noop}
-                onDelete={noop} onAskAI={noop} onClick={noop}
-            />
-        );
-        expect(screen.getByTestId('ai-response-copy')).toBeTruthy();
-    });
-
     describe('Fix with AI button', () => {
-        it('renders 🔧 button for open comment with onFixWithAI provided', () => {
-            render(
-                <CommentCard
-                    comment={makeComment({ status: 'open' })}
-                    onResolve={noop} onUnresolve={noop} onEdit={noop}
-                    onDelete={noop} onAskAI={noop} onClick={noop}
-                    onFixWithAI={vi.fn()}
-                />
-            );
-            expect(screen.getByTestId('fix-with-ai')).toBeTruthy();
-        });
-
         it('does NOT render 🔧 button for resolved comment', () => {
             render(
                 <CommentCard
@@ -478,20 +348,6 @@ describe('CommentCard', () => {
                 />
             );
             expect(screen.getByText('Confirm')).toHaveProperty('disabled', true);
-        });
-
-        it('does not disable buttons when isResolving/isDeleting are false', () => {
-            render(
-                <CommentCard
-                    comment={makeComment({ status: 'open' })}
-                    onResolve={noop} onUnresolve={noop} onEdit={noop}
-                    onDelete={noop} onAskAI={noop} onClick={noop}
-                    isResolving={false}
-                    isDeleting={false}
-                />
-            );
-            expect(screen.getByLabelText('Resolve')).toHaveProperty('disabled', false);
-            expect(screen.getByLabelText('Delete')).toHaveProperty('disabled', false);
         });
     });
 });

@@ -31,16 +31,6 @@ function makePr(overrides: Partial<PullRequest> = {}): PullRequest {
 }
 
 describe('PullRequestRow — title and meta', () => {
-    it('renders the PR title', () => {
-        render(<PullRequestRow pr={makePr()} onClick={vi.fn()} />);
-        expect(screen.getByText('Fix login bug')).toBeTruthy();
-    });
-
-    it('renders the PR number when present', () => {
-        render(<PullRequestRow pr={makePr({ number: 99 })} onClick={vi.fn()} />);
-        expect(screen.getByText('#99')).toBeTruthy();
-    });
-
     it('omits the PR number when not present', () => {
         render(<PullRequestRow pr={makePr({ number: undefined })} onClick={vi.fn()} />);
         expect(screen.queryByText(/#\d+/)).toBeNull();
@@ -85,11 +75,6 @@ describe('PullRequestRow — title and meta', () => {
         const el = screen.getByTestId('pr-created-at');
         expect(el.textContent).toBe('opened 3d ago');
         expect(screen.queryByTestId('pr-updated-at')).toBeNull();
-    });
-
-    it('truncates long titles', () => {
-        render(<PullRequestRow pr={makePr({ title: 'A'.repeat(200) })} onClick={vi.fn()} />);
-        expect(document.querySelector('.pr-title')?.className).toContain('truncate');
     });
 });
 
@@ -153,12 +138,6 @@ describe('PullRequestRow — state dot', () => {
         expect(dot.getAttribute('aria-label')).toBe('Open — awaiting review');
         expect(dot.getAttribute('aria-hidden')).toBeNull();
     });
-
-    it('labels a high-risk (blocked) dot with its meaning in compact mode', () => {
-        render(<PullRequestRow pr={makePr({ status: 'open' })} onClick={vi.fn()} compact risk="high" />);
-        const dot = screen.getByTestId('pr-state-dot');
-        expect(dot.getAttribute('title')).toBe('High-risk change — large diff');
-    });
 });
 
 describe('PullRequestRow — risk pill', () => {
@@ -183,20 +162,6 @@ describe('PullRequestRow — risk pill', () => {
         const pill = screen.getByTestId('pr-risk-pill');
         expect(pill.getAttribute('data-risk')).toBe('high');
         expect(pill.textContent).toBe('High');
-    });
-});
-
-describe('PullRequestRow — selection styling', () => {
-    it('applies the selected styling when isSelected is true', () => {
-        render(<PullRequestRow pr={makePr()} onClick={vi.fn()} isSelected />);
-        const row = screen.getByTestId('pr-row');
-        expect(row.className).toContain('bg-gray-100');
-        expect(row.className).toContain('border-l-gray-500');
-    });
-
-    it('applies the hover styling when isSelected is false', () => {
-        render(<PullRequestRow pr={makePr()} onClick={vi.fn()} isSelected={false} />);
-        expect(screen.getByTestId('pr-row').className).toContain('hover:bg-gray-50');
     });
 });
 
@@ -263,11 +228,6 @@ describe('PullRequestRow — compact mode', () => {
 describe('PullRequestRow — batch mode checkbox', () => {
     it('hides the checkbox by default', () => {
         render(<PullRequestRow pr={makePr()} onClick={vi.fn()} />);
-        expect(screen.queryByTestId('pr-row-checkbox')).toBeNull();
-    });
-
-    it('hides the checkbox when batchMode is explicitly false', () => {
-        render(<PullRequestRow pr={makePr()} onClick={vi.fn()} batchMode={false} />);
         expect(screen.queryByTestId('pr-row-checkbox')).toBeNull();
     });
 

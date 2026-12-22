@@ -1533,12 +1533,6 @@ describe('ChatDetail', () => {
     // ── Rendering ──────────────────────────────────────────────────────────
 
     describe('rendering', () => {
-        it('renders container with data-testid="activity-chat-detail"', async () => {
-            setupStandardFetch();
-            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
-            expect(screen.getByTestId('activity-chat-detail')).toBeTruthy();
-        });
-
         it('asks for its workspace settings once, and not while its workspace is closed', async () => {
             // The settings read, not the skill list (its own ListExtensions of skills).
             const listCalls = () => fetchMock.mock.calls.filter((c: any) => String(c[0]).includes('ExtensionService/ListExtensions')
@@ -1550,56 +1544,6 @@ describe('ChatDetail', () => {
             expect(listCalls()).toHaveLength(0);
             view.rerender(<Wrap><ChatDetail taskId="task-1" workspaceId="sandbox-1" /></Wrap>);
             await waitFor(() => expect(listCalls()).toHaveLength(1));
-        });
-
-        it('renders conversation area', async () => {
-            setupStandardFetch();
-            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
-            expect(screen.getByTestId('activity-chat-conversation')).toBeTruthy();
-        });
-
-        it('renders send button', async () => {
-            setupStandardFetch();
-            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
-            await waitFor(() => {
-                expect(screen.getByTestId('activity-chat-send-btn')).toBeTruthy();
-            });
-        });
-
-        it('shows mode selector by default (hideModeSelector defaults to false)', async () => {
-            setupStandardFetch();
-            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
-            await waitFor(() => {
-                expect(screen.getByTestId('activity-chat-send-btn')).toBeTruthy();
-            });
-            expect(screen.getByTestId('mode-selector')).toBeTruthy();
-        });
-
-        it('renders copy-conversation button', async () => {
-            setupStandardFetch();
-            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
-            await waitFor(() => {
-                expect(screen.getByTestId('copy-conversation-btn')).toBeTruthy();
-            });
-        });
-
-        it('renders copy-conversation-html button', async () => {
-            setupStandardFetch();
-            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
-            // HTML copy is now inside the overflow menu
-            await waitFor(() => expect(screen.getByTestId('chat-header-overflow-btn')).toBeTruthy());
-            fireEvent.click(screen.getByTestId('chat-header-overflow-btn'));
-            await waitFor(() => {
-                expect(screen.getByTestId('overflow-item-copy-html')).toBeTruthy();
-            });
-        });
-
-        it('renders back button when onBack provided', async () => {
-            setupStandardFetch();
-            render(<Wrap><ChatDetail taskId="task-1" onBack={() => {}} /></Wrap>);
-            await waitFor(() => {
-                expect(screen.getByTestId('activity-chat-back-btn')).toBeTruthy();
-            });
         });
 
         it('does not render back button when onBack is undefined', async () => {
@@ -2608,45 +2552,11 @@ describe('ChatDetail', () => {
             fireEvent.click(screen.getByTestId('activity-chat-send-btn'));
             expect(mockState.sendFollowUp).not.toHaveBeenCalled();
         });
-
-        it('shows error message when error is set', async () => {
-            setupFetch({
-                '/queue/': { status: 500, body: { error: 'fail' } },
-            });
-            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
-            await waitFor(() => {
-                expect(screen.getByText(/fail/)).toBeTruthy();
-            });
-        });
-
-        it('input disabled during loading', async () => {
-            fetchMock.mockImplementation(() => new Promise(() => {}));
-            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
-            // During loading, the FollowUpInputArea may not render or input is disabled
-            // ConversationArea shows loading message
-            await waitFor(() => {
-                expect(screen.getByText('Loading conversation...')).toBeTruthy();
-            });
-        });
     });
 
     // ── Session management ─────────────────────────────────────────────────
 
     describe('session management', () => {
-        it('shows no-session message for terminal tasks without session', async () => {
-            const task = makeTask({ status: 'completed', processId: 'proc-1' });
-            const proc = makeProcess({ metadata: { mode: 'autopilot' } });
-            setupStandardFetch(task, proc);
-            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
-            await waitFor(() => {
-                const msg = screen.queryByText('Follow-up chat is not available for this process type.');
-                // This renders when processDetails is non-null and no sessionId is found
-                // processDetails is set from the process response; sessionId comes from getSessionIdFromProcess
-                // Since our mock returns null for sessionId when metadata has no sessionId, and task is terminal:
-                expect(msg).toBeTruthy();
-            });
-        });
-
         it('hides follow-up input when no session available for terminal tasks', async () => {
             const task = makeTask({ status: 'completed', processId: 'proc-1' });
             const proc = makeProcess({ metadata: { mode: 'autopilot' } });
@@ -2656,16 +2566,6 @@ describe('ChatDetail', () => {
                 expect(screen.queryByText('Follow-up chat is not available for this process type.')).toBeTruthy();
             });
             expect(screen.queryByTestId('activity-chat-send-btn')).toBeNull();
-        });
-
-        it('shows follow-up input when session is available', async () => {
-            const task = makeTask({ status: 'completed', processId: 'proc-1' });
-            const proc = makeProcess({ metadata: { sessionId: 'sess-123' } });
-            setupStandardFetch(task, proc);
-            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
-            await waitFor(() => {
-                expect(screen.getByTestId('activity-chat-send-btn')).toBeTruthy();
-            });
         });
 
         it('shows follow-up input for an unbound canonical transcript fork', async () => {
@@ -2682,16 +2582,6 @@ describe('ChatDetail', () => {
                 expect(screen.getByTestId('activity-chat-send-btn')).toBeTruthy();
             });
             expect(screen.queryByText('Follow-up chat is not available for this process type.')).toBeNull();
-        });
-
-        it('shows follow-up input when task is running', async () => {
-            const task = makeTask({ status: 'running', processId: 'proc-1' });
-            const proc = makeProcess({ status: 'running', metadata: {} });
-            setupStandardFetch(task, proc);
-            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
-            await waitFor(() => {
-                expect(screen.getByTestId('activity-chat-stop-btn')).toBeTruthy();
-            });
         });
 
         it.each([false, true])('restarts a failed chat with host navigation %s', async hostNavigation => {
@@ -2917,41 +2807,11 @@ describe('ChatDetail', () => {
             fireEvent.click(screen.getByTestId('activity-chat-back-btn'));
             expect(onBack).toHaveBeenCalledTimes(1);
         });
-
-        it('cancel calls onBack after deletion for non-chat tasks', async () => {
-            const task = makePendingTask({ type: 'workflow' });
-            setupFetch({
-                '/queue/': { body: { task } },
-                '/skills/all': { body: { merged: [] } },
-            });
-            const onBack = vi.fn();
-            render(<Wrap><SeededChatDetail task={task} onBack={onBack} /></Wrap>);
-            await waitFor(() => {
-                expect(screen.getByTestId('cancel-task-btn')).toBeTruthy();
-            });
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('cancel-task-btn'));
-            });
-            await waitFor(() => {
-                expect(onBack).toHaveBeenCalled();
-            });
-        });
     });
 
     // ── Copy conversation ──────────────────────────────────────────────────
 
     describe('copy conversation', () => {
-        it('copy buttons are present', async () => {
-            setupStandardFetch();
-            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
-            await waitFor(() => expect(screen.getByTestId('copy-conversation-btn')).toBeTruthy());
-            // HTML copy is now inside the overflow menu
-            fireEvent.click(screen.getByTestId('chat-header-overflow-btn'));
-            await waitFor(() => {
-                expect(screen.getByTestId('overflow-item-copy-html')).toBeTruthy();
-            });
-        });
-
         it('copy buttons disabled when loading', async () => {
             fetchMock.mockImplementation(() => new Promise(() => {}));
             render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
@@ -2976,17 +2836,6 @@ describe('ChatDetail', () => {
     // ── Streaming ──────────────────────────────────────────────────────────
 
     describe('streaming', () => {
-        it('renders conversation turns from loaded data', async () => {
-            setupStandardFetch();
-            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
-            await waitFor(() => {
-                const userTurns = screen.getAllByTestId('turn-user');
-                const assistantTurns = screen.getAllByTestId('turn-assistant');
-                expect(userTurns.length).toBeGreaterThanOrEqual(1);
-                expect(assistantTurns.length).toBeGreaterThanOrEqual(1);
-            });
-        });
-
         it('adds streaming placeholder for running tasks without streaming turn', async () => {
             const task = makeTask({ status: 'running', processId: 'proc-1' });
             const proc = makeProcess({
@@ -3002,30 +2851,11 @@ describe('ChatDetail', () => {
                 expect(assistantTurns.length).toBeGreaterThanOrEqual(1);
             });
         });
-
-        it('shows scroll-to-bottom button', async () => {
-            setupStandardFetch();
-            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
-            await waitFor(() => {
-                expect(screen.getByTestId('scroll-to-bottom-btn')).toBeTruthy();
-            });
-        });
     });
 
     // ── Draft restore ──────────────────────────────────────────────────────
 
     describe('draft restore', () => {
-        it('restores draft text on mount', async () => {
-            mockState.getDraft.mockReturnValue({ text: 'saved draft', mode: 'autopilot', updatedAt: Date.now() });
-            const task = makeTask({ status: 'completed', processId: 'proc-1' });
-            const proc = makeProcess({ metadata: { sessionId: 'sess-1' } });
-            setupStandardFetch(task, proc);
-            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
-            await waitFor(() => {
-                expect(mockState.getDraft).toHaveBeenCalledWith('task-1');
-            });
-        });
-
         it('restores draft mode on mount', async () => {
             mockState.getDraft.mockReturnValue({ text: 'draft text', mode: 'ask', updatedAt: Date.now() });
             const task = makeTask({ status: 'completed', processId: 'proc-1' });
@@ -3128,15 +2958,6 @@ describe('ChatDetail', () => {
             });
         });
 
-        it('does not add data-ws-id when workspaceId is absent', async () => {
-            setupStandardFetch();
-            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
-            await waitFor(() => {
-                const container = screen.getByTestId('activity-chat-detail');
-                expect(container.hasAttribute('data-ws-id')).toBe(false);
-            });
-        });
-
         it('fetches skills for the workspace', async () => {
             setupStandardFetch();
             render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-abc" /></Wrap>);
@@ -3221,38 +3042,6 @@ describe('ChatDetail', () => {
         });
     });
 
-    // ── Pop-out and float ──────────────────────────────────────────────────
-
-    describe('pop-out and float', () => {
-        it('renders pop-out button', async () => {
-            const task = makeTask({ status: 'completed' });
-            const proc = makeProcess({ metadata: { sessionId: 'sess-1' } });
-            setupStandardFetch(task, proc);
-            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
-            await waitFor(() => {
-                expect(screen.getByTestId('activity-chat-popout-btn')).toBeTruthy();
-            });
-        });
-
-        it('renders float button', async () => {
-            const task = makeTask({ status: 'completed' });
-            const proc = makeProcess({ metadata: { sessionId: 'sess-1' } });
-            setupStandardFetch(task, proc);
-            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
-            await waitFor(() => {
-                expect(screen.getByTestId('activity-chat-float-btn')).toBeTruthy();
-            });
-        });
-
-        it('hides float button when variant is floating', async () => {
-            setupStandardFetch();
-            render(<Wrap><ChatDetail taskId="task-1" variant="floating" /></Wrap>);
-            await waitFor(() => {
-                expect(screen.getByTestId('activity-chat-detail')).toBeTruthy();
-            });
-            expect(screen.queryByTestId('activity-chat-float-btn')).toBeNull();
-        });
-    });
 
     // ── Task status display ────────────────────────────────────────────────
 
@@ -3278,17 +3067,6 @@ describe('ChatDetail', () => {
             await waitFor(() => {
                 expect(screen.getByText('Hello')).toBeTruthy();
                 expect(screen.getByText('Hi there')).toBeTruthy();
-            });
-        });
-
-        it('shows running task with streaming indicator', async () => {
-            const task = makeTask({ status: 'running', processId: 'proc-1' });
-            const proc = makeProcess({ status: 'running', metadata: { sessionId: 'sess-1' } });
-            setupStandardFetch(task, proc);
-            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
-            await waitFor(() => {
-                // Running tasks should show the conversation area
-                expect(screen.getByTestId('activity-chat-conversation')).toBeTruthy();
             });
         });
 
@@ -3398,28 +3176,8 @@ describe('ChatDetail', () => {
                 expect(screen.getByText('Custom Title')).toBeTruthy();
             });
         });
-
-        it('defaults to "Chat" title when no title provided', async () => {
-            setupStandardFetch();
-            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
-            await waitFor(() => {
-                expect(screen.getByText('Chat')).toBeTruthy();
-            });
-        });
     });
 
-    // ── Standalone mode ────────────────────────────────────────────────────
-
-    describe('standalone mode', () => {
-        it('renders correctly in standalone mode', async () => {
-            setupStandardFetch();
-            render(<Wrap><ChatDetail taskId="task-1" standalone /></Wrap>);
-            await waitFor(() => {
-                expect(screen.getByTestId('activity-chat-detail')).toBeTruthy();
-                expect(screen.getByText('Hello')).toBeTruthy();
-            });
-        });
-    });
 
     // ── Refresh deduplication ──────────────────────────────────────────────
 

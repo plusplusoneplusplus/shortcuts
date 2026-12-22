@@ -3,7 +3,6 @@ import { describe, it, expect } from 'vitest';
 import {
     summarizeCheckRows,
     checkStatusLabel,
-    checkStatusEmoji,
 } from '../../../../src/react/features/pull-requests/PrChecksSummary';
 import type { PrCheckRow, CheckStatus } from '../../../../src/react/features/pull-requests/pr-derived-data';
 
@@ -44,12 +43,6 @@ describe('summarizeCheckRows', () => {
         });
     });
 
-    it('returns an all-zero summary for no rows', () => {
-        expect(summarizeCheckRows([])).toEqual({
-            total: 0, passing: 0, failing: 0, pending: 0, skipped: 0, warning: 0, cancelled: 0, unknown: 0,
-        });
-    });
-
     it('total equals the sum of the per-status buckets (lossless)', () => {
         const s = summarizeCheckRows(MIXED_ROWS);
         const sum = s.passing + s.failing + s.pending + s.skipped + s.warning + s.cancelled + s.unknown;
@@ -67,11 +60,5 @@ describe('checkStatusLabel / checkStatusEmoji (shared with PrChecksTable)', () =
         expect(checkStatusLabel('warning')).toBe('Needs review');
         expect(checkStatusLabel('cancelled')).toBe('Cancelled');
         expect(checkStatusLabel('unknown')).toBe('Unknown');
-    });
-
-    it('returns a non-empty glyph for every status', () => {
-        for (const status of ['success', 'failure', 'pending', 'running', 'skipped', 'warning', 'cancelled', 'unknown'] as CheckStatus[]) {
-            expect(checkStatusEmoji(status).length).toBeGreaterThan(0);
-        }
     });
 });

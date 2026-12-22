@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, fireEvent } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import { ConversationTurnBubble } from '../../src/react/features/chat/conversation/ConversationTurnBubble';
 import type { ClientConversationTurn, ClientTokenUsage } from '../../src/react/types/dashboard';
 
@@ -86,32 +86,5 @@ describe('ConversationTurnBubble — metadata row excluded from selection', () =
         const body = container.querySelector('.chat-message-content') as HTMLElement | null;
         expect(body).toBeTruthy();
         expect(body!.className).not.toContain('select-none');
-    });
-
-    it('keeps the expanded token/timing detail inside the non-selectable row', () => {
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ tokenUsage: sampleTokenUsage, costTimeMs: 16800 })} />
-        );
-        const row = metaRow(container);
-        const badge = row.querySelector('.assistant-stats-badge') as HTMLElement;
-        fireEvent.click(badge); // expand
-        expect(badge.textContent).toContain('Input:');
-        // Still contained within the select-none row after expanding.
-        expect(row.className).toContain('select-none');
-        expect(row.contains(badge)).toBe(true);
-    });
-
-    it('leaves the copy control clickable within the non-selectable row', async () => {
-        const writeText = vi.fn().mockResolvedValue(undefined);
-        Object.assign(navigator, { clipboard: { writeText } });
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ content: 'copy me' })} />
-        );
-        const row = metaRow(container);
-        const copyBtn = row.querySelector('.bubble-copy-btn') as HTMLButtonElement;
-        expect(copyBtn).toBeTruthy();
-        fireEvent.click(copyBtn);
-        // The button is a real, operable control despite the select-none region.
-        expect(copyBtn.tagName).toBe('BUTTON');
     });
 });

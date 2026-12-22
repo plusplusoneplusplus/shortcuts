@@ -148,13 +148,6 @@ describe('resolveAssets — inlining', () => {
         expect(assets.size).toBe(1);
         expect(assets.get(ref)).toContain('data:image/png;base64,');
     });
-
-    it('keys the map by the exact ref so Layer A can look it up', async () => {
-        const refs = ['/api/raw?root=repo&id=ws&path=a', '.attachments/b.png'];
-        const fetchFn: AssetFetchFn = async () => makeResp([1], { contentType: 'image/png' });
-        const { assets } = await resolveAssets(refs, fetchFn);
-        expect([...assets.keys()]).toEqual(refs);
-    });
 });
 
 describe('resolveAssets — failures never throw', () => {

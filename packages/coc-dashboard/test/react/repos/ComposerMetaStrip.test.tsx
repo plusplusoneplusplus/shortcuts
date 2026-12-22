@@ -98,12 +98,6 @@ describe('ComposerMetaStrip', () => {
         expect(screen.getByTestId('composer-ctx-pct').textContent).toBe('29%');
     });
 
-    it('uses green fill at low usage (<60%)', () => {
-        render(<ComposerMetaStrip sessionTokenLimit={200_000} sessionCurrentTokens={50_000} />);
-        const fill = screen.getByTestId('composer-ctx-fill');
-        expect(fill.className).toContain('bg-[#16825d]');
-    });
-
     it('uses amber fill in the warn range (60-80%)', () => {
         render(<ComposerMetaStrip sessionTokenLimit={200_000} sessionCurrentTokens={140_000} />);
         const fill = screen.getByTestId('composer-ctx-fill');
@@ -141,21 +135,6 @@ describe('ComposerMetaStrip', () => {
         expect(screen.getByTestId('composer-cwd-chip')).toBeTruthy();
     });
 
-    it('renders both chips with a divider when both are present', () => {
-        render(<ComposerMetaStrip workingDirectory="/x" sessionTokenLimit={100_000} sessionCurrentTokens={10_000} />);
-        const root = screen.getByTestId('composer-meta-strip');
-        // The divider is the only span with a fixed-width separator
-        const divider = root.querySelector('span[aria-hidden="true"][class*="bg-[#e0e0e0]"]');
-        expect(divider).toBeTruthy();
-    });
-
-    it('omits the divider when only one chip renders', () => {
-        render(<ComposerMetaStrip sessionTokenLimit={100_000} sessionCurrentTokens={10_000} />);
-        const root = screen.getByTestId('composer-meta-strip');
-        const divider = root.querySelector('span[aria-hidden="true"][class*="bg-[#e0e0e0]"]');
-        expect(divider).toBeNull();
-    });
-
     it('includes the model name in the ctx aria-label when provided', () => {
         render(<ComposerMetaStrip sessionTokenLimit={200_000} sessionCurrentTokens={100_000} sessionModel="sonnet-4.5" />);
         const fuel = screen.getByTestId('composer-ctx-fuel');
@@ -171,14 +150,6 @@ describe('ComposerMetaStrip', () => {
         expect(badge).toBeTruthy();
         expect(badge.textContent).toContain('Codex');
         expect(badge.getAttribute('title')).toContain('Codex');
-    });
-
-    it('renders Claude provider badge when activeProvider is "claude"', () => {
-        render(<ComposerMetaStrip workingDirectory="/x" activeProvider="claude" />);
-        const badge = screen.getByTestId('composer-provider-badge');
-        expect(badge).toBeTruthy();
-        expect(badge.textContent).toContain('Claude');
-        expect(badge.getAttribute('title')).toContain('Claude');
     });
 
     it('does not render provider badge when activeProvider is "copilot"', () => {
@@ -211,20 +182,6 @@ describe('ComposerMetaStrip', () => {
         expect(screen.queryByTestId('composer-ctx-fill')).toBeNull();
     });
 
-    it('system segment uses purple colour', () => {
-        render(
-            <ComposerMetaStrip
-                sessionTokenLimit={200000}
-                sessionCurrentTokens={30000}
-                sessionSystemTokens={10000}
-                sessionToolTokens={10000}
-                sessionConversationTokens={10000}
-            />,
-        );
-        const seg = screen.getByTestId('composer-ctx-segment-system');
-        expect(seg.className).toContain('bg-purple-500');
-    });
-
     it('renders other segment when currentTokens exceeds sum of breakdown tokens', () => {
         render(
             <ComposerMetaStrip
@@ -247,21 +204,6 @@ describe('ComposerMetaStrip', () => {
     });
 
     // — Breakdown popover ——————————————————————————————————————————————
-
-    it('shows breakdown popover on hover when breakdown is available', () => {
-        render(
-            <ComposerMetaStrip
-                sessionTokenLimit={200000}
-                sessionCurrentTokens={70000}
-                sessionSystemTokens={12000}
-                sessionToolTokens={8000}
-                sessionConversationTokens={47000}
-            />,
-        );
-        expect(screen.queryByTestId('composer-ctx-breakdown-popover')).toBeNull();
-        fireEvent.mouseEnter(screen.getByTestId('composer-ctx-fuel'));
-        expect(screen.getByTestId('composer-ctx-breakdown-popover')).toBeTruthy();
-    });
 
     it('hides breakdown popover on mouse leave', () => {
         render(

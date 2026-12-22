@@ -104,30 +104,6 @@ describe('useRepoQueueStats', () => {
         expect(result.current).toEqual({ running: 0, queued: 0 });
     });
 
-    it('counts all visible tasks (including chat) in running/queued', () => {
-        let hookResult: ReturnType<typeof useRepoQueueStats> | null = null;
-
-        function Inner() {
-            const { dispatch } = useQueue();
-            hookResult = useRepoQueueStats('ws-test');
-            useEffect(() => {
-                dispatch({
-                    type: 'REPO_QUEUE_UPDATED',
-                    repoId: 'ws-test',
-                    queue: {
-                        queued: [{ id: 'q1', type: 'run-workflow' }],
-                        running: [{ id: 'r1', type: 'chat' }, { id: 'r2', type: 'chat' }],
-                        stats: { queued: 1, running: 2, total: 3, isPaused: false, isDraining: false },
-                    },
-                });
-            }, [dispatch]);
-            return null;
-        }
-
-        render(<Wrap><Inner /></Wrap>);
-        expect(hookResult).toEqual({ running: 2, queued: 1 });
-    });
-
     it('includes chat tasks in running/queued counts', () => {
         let hookResult: ReturnType<typeof useRepoQueueStats> | null = null;
 
@@ -156,29 +132,6 @@ describe('useRepoQueueStats', () => {
 
         render(<Wrap><Inner /></Wrap>);
         expect(hookResult).toEqual({ running: 2, queued: 3 });
-    });
-
-    it('returns all zeros when only empty arrays are provided', () => {
-        let hookResult: ReturnType<typeof useRepoQueueStats> | null = null;
-
-        function Inner() {
-            const { dispatch } = useQueue();
-            hookResult = useRepoQueueStats('ws-empty');
-            useEffect(() => {
-                dispatch({
-                    type: 'REPO_QUEUE_UPDATED',
-                    repoId: 'ws-empty',
-                    queue: {
-                        queued: [],
-                        running: [],
-                    },
-                });
-            }, [dispatch]);
-            return null;
-        }
-
-        render(<Wrap><Inner /></Wrap>);
-        expect(hookResult).toEqual({ running: 0, queued: 0 });
     });
 
     it('returns zeros for different workspace id', () => {

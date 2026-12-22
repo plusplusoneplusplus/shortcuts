@@ -48,6 +48,7 @@ import type { BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc'
 import type { BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { processOperationAdmission } from '../processes/process-operation-admission';
 import { isProjectThreadWorkspace } from '../triggers/pr-auto-repair';
+import { THREAD_MESSAGE, type ThreadMessagePayload } from '../peers/thread-messages';
 
 // ============================================================================
 // Types
@@ -282,17 +283,39 @@ export const THREAD_TESTS_GUIDANCE = 'Tests: run the tests related to your chang
  * this server made for one of its own projects names it in its origin. A
  * sandbox hosted for another server's project has no project chat here.
  */
-function projectThreadOf(input: Pick<ChatTurnContextInput, 'workspaceId' | 'store' | 'dataDir'>): NonNullable<SendToConversationToolOptions['projectThread']> {
+function projectThreadOf(input: Pick<ChatTurnContextInput, 'workspaceId' | 'store' | 'dataDir' | 'processId' | 'sendToConversationRuntime'>): NonNullable<SendToConversationToolOptions['projectThread']> {
     const workspaceId = input.workspaceId!;
-    const projectId = isRepoGroupWorkspaceId(workspaceId) ? workspaceId : (() => {
-        const record = readSandboxRecordByWorkspace(input.store, workspaceId);
-        return record?.local ? record.origin?.project : undefined;
-    })();
+    const record = isRepoGroupWorkspaceId(workspaceId) ? undefined : readSandboxRecordByWorkspace(input.store, workspaceId);
+    const projectId = isRepoGroupWorkspaceId(workspaceId) ? workspaceId : record?.local ? record.origin?.project : undefined;
+    // A sandbox hosted here for another server's project: messages go to that server.
+    const origin = record && !record.local ? record.origin : undefined;
+    const peers = input.sendToConversationRuntime?.peers;
+    const toOrigin = origin?.server && peers && input.processId ? async (target: string, content: string) => {
+        const title = await threadTitle(input.store, input.processId!);
+        const payload: ThreadMessagePayload = {
+            ...(origin.project ? { project: origin.project } : {}),
+            sandboxId: record!.id,
+            target,
+            content,
+            from: { chatId: input.processId!, ...(title ? { title } : {}) },
+        };
+        peers.send(origin.server, THREAD_MESSAGE, payload);
+    } : undefined;
     return {
         projectChat: () => projectId && input.dataDir ? readRepoGroup(input.dataDir, projectId)?.orchestratorProcessId : undefined,
         // Its sibling threads are found, on any server, through this project's thread links.
         ...(projectId ? { projectId } : {}),
+        ...(toOrigin ? { toOrigin } : {}),
     };
+}
+
+async function threadTitle(store: ProcessStore, processId: string): Promise<string | undefined> {
+    try {
+        const proc = await store.getProcess(processId);
+        return proc?.title || undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 /**

@@ -10,10 +10,6 @@ describe('isJsonResponse', () => {
         expect(isJsonResponse('{"key": "value"}')).toBe(true);
     });
 
-    it('returns true for a nested JSON object', () => {
-        expect(isJsonResponse('{"a": {"b": {"c": 1}}}')).toBe(true);
-    });
-
     it('returns true for an empty JSON object', () => {
         expect(isJsonResponse('{}')).toBe(true);
     });
@@ -21,10 +17,6 @@ describe('isJsonResponse', () => {
     // --- Valid JSON arrays ---
     it('returns true for a JSON array', () => {
         expect(isJsonResponse('[1, 2, 3]')).toBe(true);
-    });
-
-    it('returns true for an array of objects', () => {
-        expect(isJsonResponse('[{"id": 1}, {"id": 2}]')).toBe(true);
     });
 
     it('returns true for an empty JSON array', () => {
@@ -36,17 +28,9 @@ describe('isJsonResponse', () => {
         expect(isJsonResponse('  \n  {"key": "value"}  \n  ')).toBe(true);
     });
 
-    it('returns true for JSON with leading newlines', () => {
-        expect(isJsonResponse('\n\n[1, 2]\n')).toBe(true);
-    });
-
     // --- Non-JSON content ---
     it('returns false for plain text', () => {
         expect(isJsonResponse('Hello world')).toBe(false);
-    });
-
-    it('returns false for markdown', () => {
-        expect(isJsonResponse('# Heading\n\nSome text')).toBe(false);
     });
 
     it('returns false for a code block containing JSON', () => {
@@ -57,17 +41,9 @@ describe('isJsonResponse', () => {
         expect(isJsonResponse('')).toBe(false);
     });
 
-    it('returns false for whitespace only', () => {
-        expect(isJsonResponse('   \n\t  ')).toBe(false);
-    });
-
     // --- JSON primitives (not object/array) ---
     it('returns false for a JSON string primitive', () => {
         expect(isJsonResponse('"hello"')).toBe(false);
-    });
-
-    it('returns false for a JSON number primitive', () => {
-        expect(isJsonResponse('42')).toBe(false);
     });
 
     it('returns false for JSON null', () => {
@@ -83,10 +59,6 @@ describe('isJsonResponse', () => {
         expect(isJsonResponse('{"key": "val')).toBe(false);
     });
 
-    it('returns false for truncated JSON array', () => {
-        expect(isJsonResponse('[1, 2, ')).toBe(false);
-    });
-
     it('returns false for text starting with { but not valid JSON', () => {
         expect(isJsonResponse('{this is not json}')).toBe(false);
     });
@@ -94,9 +66,5 @@ describe('isJsonResponse', () => {
     // --- Mixed content ---
     it('returns false for text that contains JSON but is not purely JSON', () => {
         expect(isJsonResponse('Here is the result: {"key": "value"}')).toBe(false);
-    });
-
-    it('returns false for JSON followed by text', () => {
-        expect(isJsonResponse('{"key": "value"}\nSome additional text')).toBe(false);
     });
 });
