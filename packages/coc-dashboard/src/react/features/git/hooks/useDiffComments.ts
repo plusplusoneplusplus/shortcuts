@@ -24,6 +24,7 @@ import { GIT_REVIEW_POPOUT_CHANNEL } from '../../../contexts/GitReviewPopOutCont
 import type { GitReviewPopOutMessage } from '../../../contexts/GitReviewPopOutContext';
 import { commentsApi } from '../../../api/comments';
 import { readQueueTask } from '../../../queue/queueRpc';
+import { tr } from '../../../../i18n';
 
 // ── Request/Response Types ──
 
@@ -86,20 +87,20 @@ async function pollTaskResult(
     const start = Date.now();
     let delay = 1000;
     while (Date.now() - start < 180_000) {
-        if (!isCurrent()) throw new Error('Diff context changed');
+        if (!isCurrent()) throw new Error(tr('git.diffContextChanged'));
         await wait(delay);
-        if (!isCurrent()) throw new Error('Diff context changed');
+        if (!isCurrent()) throw new Error(tr('git.diffContextChanged'));
         const { task } = await readQueueTask(client, taskId);
-        if (!isCurrent()) throw new Error('Diff context changed');
+        if (!isCurrent()) throw new Error(tr('git.diffContextChanged'));
         if (task.status === 'completed') {
             return task.result;
         }
         if (task.status === 'failed' || task.status === 'cancelled') {
-            throw new Error(String(task.error || `Task ${task.status}`));
+            throw new Error(String(task.error || tr('git.taskStatus', { status: task.status })));
         }
         delay = Math.min(delay * 1.5, 5000);
     }
-    throw new Error('Task timed out');
+    throw new Error(tr('git.taskTimedOut'));
 }
 
 /** True if a comment belongs to the given context. */
@@ -113,7 +114,7 @@ function contextMatches(comment: DiffComment, ctx: DiffCommentContext): boolean 
 }
 
 function commentLoadError(error: unknown): string {
-    return error instanceof Error ? error.message : 'Failed to load diff comments';
+    return error instanceof Error ? error.message : tr('git.failedToLoadDiffComments');
 }
 
 // ── Hook ──
@@ -138,12 +139,12 @@ export function useDiffComments(
         return () => { for (const cancel of pending) cancel(); };
     }, [isCurrent]);
     const waitForPoll = useCallback((delay: number) => new Promise<void>((resolve, reject) => {
-        if (!isCurrent()) { reject(new Error('Diff context changed')); return; }
+        if (!isCurrent()) { reject(new Error(tr('git.diffContextChanged'))); return; }
         const pending = pendingPolls.current;
         const cancel = () => {
             clearTimeout(timer);
             pending.delete(cancel);
-            reject(new Error('Diff context changed'));
+            reject(new Error(tr('git.diffContextChanged')));
         };
         const timer = setTimeout(() => {
             pending.delete(cancel);
@@ -189,9 +190,9 @@ export function useDiffComments(
         text: string,
         category?: string,
     ): Promise<DiffComment> => {
-        if (!isCurrent()) throw new Error('Diff context changed');
+        if (!isCurrent()) throw new Error(tr('git.diffContextChanged'));
         const ctx = contextRef.current;
-        if (!ctx) throw new Error('No diff context');
+        if (!ctx) throw new Error(tr('git.noDiffContext'));
         const created = await commentsApi(cloneClient).create(wsId, 'diff', undefined, {
             context: ctx,
             selection,
@@ -209,9 +210,9 @@ export function useDiffComments(
     // ── updateComment — PATCH /api/workspaces/:ws/comments/:id?kind=diff ──
 
     const updateCommentFn = useCallback(async (id: string, req: UpdateDiffCommentRequest): Promise<DiffComment> => {
-        if (!isCurrent()) throw new Error('Diff context changed');
+        if (!isCurrent()) throw new Error(tr('git.diffContextChanged'));
         const ctx = contextRef.current;
-        if (!ctx) throw new Error('No diff context');
+        if (!ctx) throw new Error(tr('git.noDiffContext'));
         const storageKey = await computeStorageKey(ctx);
         const comment = readDiffComment(await patchDiffComment(wsId, storageKey, id, req, cloneClient));
         if (isCurrent()) {
@@ -223,9 +224,9 @@ export function useDiffComments(
     // ── deleteComment — DELETE /api/workspaces/:ws/comments/:id?kind=diff ──
 
     const removeComment = useCallback(async (id: string): Promise<void> => {
-        if (!isCurrent()) throw new Error('Diff context changed');
+        if (!isCurrent()) throw new Error(tr('git.diffContextChanged'));
         const ctx = contextRef.current;
-        if (!ctx) throw new Error('No diff context');
+        if (!ctx) throw new Error(tr('git.noDiffContext'));
         const storageKey = await computeStorageKey(ctx);
         await deleteDiffCommentById(wsId, storageKey, id, cloneClient);
         if (isCurrent()) setComments(prev => prev.filter(c => c.id !== id));
@@ -255,7 +256,7 @@ export function useDiffComments(
             }
         } catch (err) {
             if (isCurrent()) {
-                const msg = err instanceof Error ? err.message : 'AI request failed';
+                const msg = err instanceof Error ? err.message : tr('git.aiRequestFailed');
                 setAiErrors(prev => new Map(prev).set(id, msg));
             }
         } finally {
@@ -322,9 +323,9 @@ export function useDiffComments(
     // ── resolveWithAI — batch resolve all open comments via AI ──
 
     const resolveWithAI = useCallback(async (userContext?: string, skills?: string[]): Promise<{ totalCount: number }> => {
-        if (!isCurrent()) throw new Error('Diff context changed');
+        if (!isCurrent()) throw new Error(tr('git.diffContextChanged'));
         const ctx = contextRef.current;
-        if (!ctx) throw new Error('No diff context');
+        if (!ctx) throw new Error(tr('git.noDiffContext'));
         setResolving(true);
         try {
             const data = await commentsApi(cloneClient).resolve(wsId, 'diff', undefined, {
@@ -366,7 +367,7 @@ export function useDiffComments(
             if (isCurrent()) await fetchComments();
         } catch (err) {
             if (isCurrent()) {
-                const msg = err instanceof Error ? err.message : 'Fix with AI failed';
+                const msg = err instanceof Error ? err.message : tr('git.fixWithAiFailed');
                 setAiErrors(prev => new Map(prev).set(id, msg));
             }
         } finally {

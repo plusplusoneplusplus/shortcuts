@@ -9,6 +9,7 @@ import type { RemoteWorkspaceMarker } from './remoteWorkspaceAggregation';
 import { useCocClient } from './cloneRouting';
 import { getRepoSelectionId } from './cloneIdentity';
 import { useHoverPrefetch } from './useHoverPrefetch';
+import { tr } from '../../i18n';
 
 interface RepoCardProps {
     repo: RepoData;
@@ -67,7 +68,7 @@ export function RepoCard({ repo, isSelected, inGroup, onClick }: RepoCardProps) 
                     <span
                         data-testid="git-info-loading"
                         className="text-[10px] px-1 py-px rounded bg-[#e0e0e0] dark:bg-[#3c3c3c] text-transparent animate-pulse flex-shrink-0 select-none"
-                        aria-label="Loading branch info"
+                        aria-label={tr('repos.loadingBranchInfo')}
                     >
                         {'···'}
                     </span>
@@ -85,8 +86,8 @@ export function RepoCard({ repo, isSelected, inGroup, onClick }: RepoCardProps) 
                         data-offline={isOffline ? 'true' : 'false'}
                         data-remote-status={remoteStatus ?? 'idle'}
                         title={isOffline
-                            ? `Remote · ${serverLabel} · offline (server unreachable)`
-                            : `Remote · ${serverLabel}`}
+                            ? tr('repos.remoteServerLabelOfflineServerUnreachable', { serverLabel })
+                            : tr('repos.remoteServerLabel', { serverLabel })}
                         style={isOffline ? undefined : { color: getServerHashColor(serverLabel), backgroundColor: `${getServerHashColor(serverLabel)}1f` }}
                         className={cn(
                             'ml-auto inline-flex items-center gap-1 max-w-[96px] min-w-0 text-[9px] font-bold uppercase tracking-[0.04em] px-1 py-px rounded',

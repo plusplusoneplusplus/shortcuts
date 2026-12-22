@@ -20,20 +20,21 @@ import { VirtualWorkspaceInlineHeader } from '../features/remote-shell/VirtualWo
 import { VirtualWorkspaceMobileTabBar } from '../features/remote-shell/VirtualWorkspaceMobileTabBar';
 import type { VirtualWorkspaceHeaderConfig } from '../features/remote-shell/virtualWorkspaceHeader';
 import { MY_WORK_WORKSPACE_ID } from './virtualWorkspaceIds';
+import { tr } from '../../i18n';
 
 export { MY_WORK_WORKSPACE_ID };
 
 const MY_WORK_TABS: VirtualWorkspaceHeaderConfig['tabs'] = [
-    { key: 'notes', label: 'Notes', shortcut: 'Alt+N' },
-    { key: 'activity', label: 'Activity', shortcut: 'Alt+A' },
-    { key: 'git', label: 'Git', shortcut: 'Alt+G' },
-    { key: 'settings', label: 'Settings', shortcut: 'Alt+C' },
+    { key: 'notes', label: tr('repos.notes'), shortcut: 'Alt+N' },
+    { key: 'activity', label: tr('repos.activity'), shortcut: 'Alt+A' },
+    { key: 'git', label: tr('repos.git2'), shortcut: 'Alt+G' },
+    { key: 'settings', label: tr('common.settings'), shortcut: 'Alt+C' },
 ];
 
 /** Today tab, prepended (as the default landing tab) only when the
  *  `myWork.todayView` flag is on. Kept off `MY_WORK_TABS` so the flag-off shape
  *  is byte-for-byte today's behavior. */
-const MY_WORK_TODAY_TAB: VirtualWorkspaceHeaderConfig['tabs'][number] = { key: 'today', label: 'Today', shortcut: 'Alt+T' };
+const MY_WORK_TODAY_TAB: VirtualWorkspaceHeaderConfig['tabs'][number] = { key: 'today', label: tr('repos.today'), shortcut: 'Alt+T' };
 
 /** Header identity + tabs + actions for the My Work virtual workspace, shared by
  *  the TopBar (`VirtualWorkspaceShellHeader`) and in-body (`VirtualWorkspaceInlineHeader`)
@@ -41,7 +42,7 @@ const MY_WORK_TODAY_TAB: VirtualWorkspaceHeaderConfig['tabs'][number] = { key: '
 export const MY_WORK_HEADER_CONFIG: VirtualWorkspaceHeaderConfig = {
     workspaceId: MY_WORK_WORKSPACE_ID,
     icon: '📋',
-    label: 'My Work',
+    label: tr('repos.myWork'),
     testIdPrefix: 'my-work',
     tabs: MY_WORK_TABS,
     actions: [],

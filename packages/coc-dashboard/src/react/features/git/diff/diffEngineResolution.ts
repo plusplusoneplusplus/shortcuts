@@ -5,6 +5,8 @@
  * itself failed; the result drives both the viewer choice and the fallback banner.
  */
 
+import { tr } from '../../../../i18n';
+
 /** Why the editor could be used but the classic viewer is shown. */
 export type DiffEngineFallbackReason = 'binary' | 'tooLarge' | 'loadFailed' | 'editorFailed';
 
@@ -20,10 +22,10 @@ export const FALLBACK_REASON_PRECEDENCE: readonly DiffEngineFallbackReason[] = [
 ];
 
 export const FALLBACK_REASON_MESSAGE: Record<DiffEngineFallbackReason, string> = {
-    binary: 'Binary file — showing the classic diff.',
-    tooLarge: 'File too large for the editor view — showing the classic diff.',
-    loadFailed: 'Could not load the file for the editor view — showing the classic diff.',
-    editorFailed: 'The editor view failed to start — showing the classic diff.',
+    binary: tr('git.binaryFileShowingTheClassicDiff'),
+    tooLarge: tr('git.fileTooLargeForTheEditor'),
+    loadFailed: tr('git.couldNotLoadTheFileFor'),
+    editorFailed: tr('git.theEditorViewFailedToStart'),
 };
 
 /** Reasons a fresh attempt could fix. */

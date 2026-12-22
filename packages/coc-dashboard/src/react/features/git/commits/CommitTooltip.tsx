@@ -6,6 +6,8 @@ import { Button } from '../../../ui';
 import { copyToClipboard } from '../../../utils/format';
 import type { GitCommitItem } from './CommitList';
 import type { FixupEntry, FixupGroupTarget } from '../fixup-utils';
+import { locale, tr } from '../../../../i18n';
+import { Tr } from '../../../../i18n/Tr';
 
 export interface CommitTooltipProps {
     commit: GitCommitItem;
@@ -55,7 +57,7 @@ export function CommitTooltip({ commit, anchorRect, onMouseEnter, onMouseLeave, 
     };
 
     const formattedDate = (() => {
-        try { return new Date(commit.date).toLocaleString(); } catch { return commit.date; }
+        try { return new Date(commit.date).toLocaleString(locale); } catch { return commit.date; }
     })();
 
     return createPortal(
@@ -77,16 +79,16 @@ export function CommitTooltip({ commit, anchorRect, onMouseEnter, onMouseLeave, 
             </div>
 
             <div className="flex flex-col gap-1 text-[11px] text-[#616161] dark:text-[#999] mb-2" data-testid="tooltip-metadata">
-                <div>Author: <strong className="text-[#1e1e1e] dark:text-[#ccc]">{commit.author}</strong>{commit.authorEmail && <span className="ml-1 text-[#616161] dark:text-[#999]">&lt;{commit.authorEmail}&gt;</span>}</div>
-                <div>Date: {formattedDate}</div>
+                <div><Tr k="git.authorAuthor" vars={{ author: commit.author }} tags={{ b: <strong className="text-[#1e1e1e] dark:text-[#ccc]" /> }} />{commit.authorEmail && <span className="ml-1 text-[#616161] dark:text-[#999]">&lt;{commit.authorEmail}&gt;</span>}</div>
+                <div>{tr('git.dateFormattedDate', { formattedDate })}</div>
                 <div className="flex items-center gap-1">
-                    Hash: <span className="font-mono text-[#5b4bdb] dark:text-[#8577f5]">{commit.hash.substring(0, 8)}</span>
+                    {tr('git.hash')}{' '}<span className="font-mono text-[#5b4bdb] dark:text-[#8577f5]">{commit.hash.substring(0, 8)}</span>
                     <Button variant="secondary" size="sm" onClick={handleCopyHash} data-testid="tooltip-copy-hash-btn">
-                        {copied ? 'Copied!' : 'Copy'}
+                        {copied ? tr('common.copiedExclaim') : tr('common.copy')}
                     </Button>
                 </div>
                 {commit.parentHashes.length > 0 && (
-                    <div>Parents: {commit.parentHashes.map(p => p.substring(0, 7)).join(', ')}</div>
+                    <div>{tr('git.parentsValue', { value: commit.parentHashes.map(p => p.substring(0, 7)).join(', ') })}</div>
                 )}
             </div>
 
@@ -98,7 +100,7 @@ export function CommitTooltip({ commit, anchorRect, onMouseEnter, onMouseLeave, 
                     data-testid="tooltip-fixup-info"
                 >
                     <span className="font-bold">{fixupEntry.pillLabel}</span>
-                    <span>for <span className="font-mono">{fixupEntry.targetHash.substring(0, 7)}</span> — {fixupEntry.displaySubject}</span>
+                    <span><Tr k="git.forValueDisplaySubject" vars={{ value: fixupEntry.targetHash.substring(0, 7), displaySubject: fixupEntry.displaySubject }} tags={{ span: <span className="font-mono" /> }} /></span>
                 </div>
             )}
             {targetGroup && (
@@ -107,8 +109,8 @@ export function CommitTooltip({ commit, anchorRect, onMouseEnter, onMouseLeave, 
                     style={{ backgroundColor: groupColor ? `${groupColor}18` : undefined, color: groupColor }}
                     data-testid="tooltip-fixup-target-info"
                 >
-                    <span className="font-bold">×{targetGroup.fixupHashes.length} fix</span>
-                    <span>Fixups: {targetGroup.fixupHashes.map(h => h.substring(0, 7)).join(', ')}</span>
+                    <span className="font-bold">{tr('git.countFix', { count: targetGroup.fixupHashes.length })}</span>
+                    <span>{tr('git.fixupsValue', { value: targetGroup.fixupHashes.map(h => h.substring(0, 7)).join(', ') })}</span>
                 </div>
             )}
 

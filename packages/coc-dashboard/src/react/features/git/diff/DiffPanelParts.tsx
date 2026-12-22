@@ -12,6 +12,7 @@ import { UnifiedDiffViewer, type UnifiedDiffViewerHandle } from './UnifiedDiffVi
 import { SideBySideDiffViewer } from './SideBySideDiffViewer';
 import type { useDiffComments } from '../hooks/useDiffComments';
 import type { useDiffPanelComments } from './useDiffPanelComments';
+import { locale, tr } from '../../../../i18n';
 
 type DiffCommentActions = ReturnType<typeof useDiffComments>;
 type DiffPanelCommentState = ReturnType<typeof useDiffPanelComments>;
@@ -34,13 +35,13 @@ const NOTICE = 'flex items-center gap-2 px-4 py-2 text-xs bg-[#fff3cd] dark:bg-[
 export function DiffTruncationBanner({ totalLines, onLoadFull }: { totalLines: number; onLoadFull: () => void }) {
     return (
         <div className={NOTICE} data-testid="diff-truncation-banner">
-            <span>Diff truncated (showing first 5,000 of {totalLines.toLocaleString()} lines).</span>
+            <span>{tr('git.diffTruncatedShowingFirst5000', { totalLines: totalLines.toLocaleString(locale) })}</span>
             <button
                 className="text-[#0366d6] dark:text-[#8577f5] underline hover:no-underline font-medium"
                 onClick={onLoadFull}
                 data-testid="load-full-diff-btn"
             >
-                Load full diff
+                {tr('git.loadFullDiff')}
             </button>
         </div>
     );
@@ -49,7 +50,7 @@ export function DiffTruncationBanner({ totalLines, onLoadFull }: { totalLines: n
 export function FullContextUnavailableBanner() {
     return (
         <div className={NOTICE} data-testid="full-context-unavailable-banner">
-            <span>Full-file context unavailable for this file after trying to load the PR commits. Showing hunk diff instead.</span>
+            <span>{tr('git.fullFileContextUnavailableForThis')}</span>
         </div>
     );
 }
@@ -62,10 +63,10 @@ export function SearchOutsidePatchNotice({ side, line, onOpenEditor }: {
 }) {
     return (
         <div className="flex items-center gap-2 px-4 py-2 text-xs" role="status" data-testid="search-outside-patch">
-            <span>{side.toUpperCase()} line {line} is outside the displayed diff.</span>
+            <span>{tr('git.sideLineLineIsOutsideThe', { side: side.toUpperCase(), line })}</span>
             {onOpenEditor && (
                 <Button variant="secondary" size="sm" onClick={onOpenEditor}>
-                    Open in Editor view
+                    {tr('git.openInEditorView')}
                 </Button>
             )}
         </div>

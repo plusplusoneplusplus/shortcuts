@@ -19,6 +19,7 @@ import {
     LOCAL_REPO_GROUP_SERVER_ID,
     type RepoGroupServerOption,
 } from './repoGroupService';
+import { tr } from '../../i18n';
 
 export interface ServerSelection {
     /** Options to render in the dropdown, in display order. */
@@ -88,5 +89,5 @@ export function useServerSelection(
 
 /** Name the server in a failure message when it is a remote one, so a remote failure is never read as a local one. */
 export function describeServerFailure(message: string, server: RepoGroupServerOption): string {
-    return server.baseUrl ? `${message} on ${server.label}` : message;
+    return server.baseUrl ? tr('repos.messageOnLabel', { message, label: server.label }) : message;
 }

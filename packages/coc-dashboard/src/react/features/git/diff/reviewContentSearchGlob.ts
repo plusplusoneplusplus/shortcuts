@@ -1,4 +1,5 @@
 import { parseGlobList } from '../../repo-detail/explorer/types';
+import { tr } from '../../../../i18n';
 
 export type ReviewContentInclude =
     | { error: null; includes: (path: string) => boolean }
@@ -37,17 +38,17 @@ function compileGlob(glob: string): RegExp {
             }
             while (++index < glob.length && glob[index] !== ']') {
                 if (glob[index] === '\\') {
-                    if (++index === glob.length) throw new Error('Trailing escape');
+                    if (++index === glob.length) throw new Error(tr('git.trailingEscape'));
                     body += `\\u{${glob.charCodeAt(index).toString(16)}}`;
                 } else {
                     body += glob[index] === '^' || glob[index] === '[' ? `\\${glob[index]}` : glob[index];
                 }
             }
-            if (index === glob.length || !body) throw new Error(`Invalid character class at ${start + 1}`);
+            if (index === glob.length || !body) throw new Error(tr('git.invalidCharacterClassAtStart', { start: start + 1 }));
             // Even a negated class cannot consume a path separator.
             source += `(?!/)[${negate ? '^' : ''}${body}]`;
         } else if (char === '\\') {
-            if (++index === glob.length) throw new Error('Trailing escape');
+            if (++index === glob.length) throw new Error(tr('git.trailingEscape'));
             source += escape(glob[index]);
         } else {
             source += escape(char);
@@ -66,6 +67,6 @@ export function compileReviewContentInclude(value: string): ReviewContentInclude
             includes: path => patterns.length === 0 || patterns.some(pattern => pattern.test(path.replace(/\\/g, '/'))),
         };
     } catch (error) {
-        return { error: `Invalid include glob: ${error instanceof Error ? error.message : String(error)}`, includes: null };
+        return { error: tr('git.invalidIncludeGlobMessage', { message: error instanceof Error ? error.message : String(error) }), includes: null };
     }
 }

@@ -38,6 +38,7 @@ import { useDockedFileBanner } from './useDockedFileBanner';
 import { observeOffsetUntilCleanup } from './observeOffsetUntilCleanup';
 import { writeDiffSelectionDragStart } from './diffSelectionContext';
 import type { DiffComment, DiffCommentSelection } from '../../../../comments/diff-comment-types';
+import { tr } from '../../../../i18n';
 
 /** Walk up the DOM tree to find the nearest ancestor that scrolls vertically. */
 function getScrollableAncestor(el: HTMLElement): HTMLElement {
@@ -555,7 +556,7 @@ export const SideBySideDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedD
                                         <button
                                             className={`w-4 h-4 rounded-full text-[10px] flex items-center justify-center ${getBadgeClass(lc)} leading-none`}
                                             onClick={e => { e.stopPropagation(); onCommentClick?.(lc[0], e); }}
-                                            title={`${lc.length} comment${lc.length > 1 ? 's' : ''}`}
+                                            title={tr('git.countComments', { count: lc.length })}
                                             data-testid="comment-badge"
                                         >
                                             {lc.length}
@@ -621,7 +622,7 @@ export const SideBySideDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedD
                                         <button
                                             className={`w-4 h-4 rounded-full text-[10px] flex items-center justify-center ${getBadgeClass(lc)} leading-none`}
                                             onClick={e => { e.stopPropagation(); onCommentClick?.(lc[0], e); }}
-                                            title={`${lc.length} comment${lc.length > 1 ? 's' : ''}`}
+                                            title={tr('git.countComments', { count: lc.length })}
                                             data-testid="comment-badge"
                                         >
                                             {lc.length}

@@ -19,6 +19,7 @@
 import { TRUSTED_PATH_PREFIX } from '../explorer/ExactOpen';
 import { cocPageKindOf } from './unifiedPanelAddresses';
 import type { UnifiedPanelTab, UnifiedTabKind } from './unifiedPanelTabsModel';
+import { tr } from '../../../../i18n';
 
 /**
  * Kinds whose close can discard unsaved work.
@@ -69,4 +70,4 @@ export function dirtyCloseLabel(tab: Pick<UnifiedPanelTab, 'resourceId' | 'label
 
 /** The error the prompt shows when the write fails and the tab stays open. */
 export const DIRTY_CLOSE_SAVE_FAILED =
-    'Failed to save. It is still open with unsaved changes.';
+    tr('repoDetail.failedToSaveItIsStill');

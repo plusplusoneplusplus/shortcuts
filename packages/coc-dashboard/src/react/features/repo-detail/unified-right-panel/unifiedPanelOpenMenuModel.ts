@@ -23,6 +23,7 @@ import { normalizeRemoteUrl } from '@plusplusoneplusplus/coc-shared/git/normaliz
 import type { OpenUnifiedTabInput } from './unifiedPanelTabsModel';
 import { canvasPageInput, hasExplicitUrlScheme, normalizeBrowserUrl } from './unifiedBrowserTabs';
 import { formatCocAddress, isCocAddressText, parseCocAddress, type CocAddress } from './unifiedPanelAddresses';
+import { tr } from '../../../../i18n';
 
 /** The non-search entries the menu offers. */
 export type OpenMenuActionId = 'terminal' | 'git' | 'work-items' | 'pull-requests' | 'coc-pull-requests' | 'explorer' | 'notes' | 'settings' | 'browser' | 'canvas' | 'extensions' | 'changes';
@@ -74,7 +75,7 @@ export function workResourceWebUrls(remoteUrl: string | null | undefined): Recor
     try {
         parts = normalized.slice(1).map(segment => {
             const decoded = decodeURIComponent(segment);
-            if (!decoded || decoded === '.' || decoded === '..' || /[\/\\?#\x00-\x1f]/.test(decoded)) throw new Error('Invalid segment');
+            if (!decoded || decoded === '.' || decoded === '..' || /[\/\\?#\x00-\x1f]/.test(decoded)) throw new Error(tr('repoDetail.invalidSegment'));
             return encodeURIComponent(decoded);
         });
     } catch {
@@ -147,50 +148,50 @@ export interface OpenMenuActionsInput {
  */
 export function openMenuActions(input: OpenMenuActionsInput): OpenMenuAction[] {
     const blocked = input.targetUnavailable === true;
-    const reason = input.targetUnavailableReason ?? 'This repository is unavailable.';
+    const reason = input.targetUnavailableReason ?? tr('repoDetail.thisRepositoryIsUnavailable');
     // Repository-bound actions are gated on the selected target.
     const repoGate = blocked ? { disabled: true, disabledReason: reason } : {};
     const webReason = blocked ? reason : isRepoGroupWorkspaceId(input.targetWorkspaceId)
-        ? 'Select a repository first.' : input.webUnavailableReason;
+        ? tr('repoDetail.selectARepositoryFirst') : input.webUnavailableReason;
     const webGate = webReason ? { disabled: true, disabledReason: webReason } : {};
 
     const actions: OpenMenuAction[] = [
-        { id: 'terminal', label: 'New Terminal', ...repoGate },
+        { id: 'terminal', label: tr('repoDetail.newTerminal'), ...repoGate },
     ];
     if (!isRepoGroupWorkspaceId(input.targetWorkspaceId)) {
-        actions.push({ id: 'explorer', label: 'Explorer', ...repoGate });
+        actions.push({ id: 'explorer', label: tr('repoDetail.explorer'), ...repoGate });
     }
-    if (input.gitAvailable === true) actions.push({ id: 'git', label: 'Git', ...repoGate });
-    actions.push({ id: 'work-items', label: 'Work Items', hint: 'Web', ...webGate });
-    actions.push({ id: 'pull-requests', label: 'Pull Requests', hint: 'Web', ...webGate });
-    actions.push({ id: 'notes', label: 'Notes' });
-    if (input.settingsAvailable) actions.push({ id: 'settings', label: 'Settings' });
+    if (input.gitAvailable === true) actions.push({ id: 'git', label: tr('repoDetail.git'), ...repoGate });
+    actions.push({ id: 'work-items', label: tr('repoDetail.workItems'), hint: tr('repoDetail.web'), ...webGate });
+    actions.push({ id: 'pull-requests', label: tr('repoDetail.pullRequests'), hint: tr('repoDetail.web'), ...webGate });
+    actions.push({ id: 'notes', label: tr('repoDetail.notes') });
+    if (input.settingsAvailable) actions.push({ id: 'settings', label: tr('common.settings') });
     // A blank browser tab. It belongs to the target's concrete workspace (its site-session identity) but loads
     // nothing from the repo, so availability does not gate it.
-    actions.push({ id: 'browser', label: 'Browser' });
+    actions.push({ id: 'browser', label: tr('repoDetail.browser') });
     actions.push({
         id: 'canvas',
-        label: 'New Artifact',
+        label: tr('repoDetail.newArtifact'),
         ...(input.chatId === null
-            ? { disabled: true, disabledReason: 'Select a chat first — an artifact belongs to a chat.' }
+            ? { disabled: true, disabledReason: tr('repoDetail.selectAChatFirstAnArtifact') }
             : {}),
     });
     // An extension opens as a canvas, so it needs a chat for the same reason.
     if (input.extensionsAvailable === true) {
         actions.push({
             id: 'extensions',
-            label: 'Extensions',
+            label: tr('repoDetail.extensions'),
             ...(input.chatId === null
-                ? { disabled: true, disabledReason: 'Select a chat first — an extension opens in a chat.' }
+                ? { disabled: true, disabledReason: tr('repoDetail.selectAChatFirstAnExtension') }
                 : {}),
         });
     }
     // Listed after New Artifact, and only for a chat that actually changed
     // files — with no chat selected there is nothing to show either.
     if (input.chatId !== null && input.chatHasChanges === true) {
-        actions.push({ id: 'changes', label: 'Changes' });
+        actions.push({ id: 'changes', label: tr('repoDetail.changes') });
     }
-    actions.push({ id: 'coc-pull-requests', label: 'CoC Pull Requests', ...repoGate });
+    actions.push({ id: 'coc-pull-requests', label: tr('repoDetail.coCPullRequests'), ...repoGate });
     return actions;
 }
 

@@ -55,6 +55,7 @@ import { useInitialDiffHunk } from '../diff/useInitialDiffHunk';
 import { useCopyChangedFilePath } from '../diff/copyChangedFilePath';
 import { diffPatchOf, readWorkingTreeFileSides } from '../gitModels';
 import { changeStageOf, gitService } from '../gitService';
+import { tr } from '../../../../i18n';
 
 export interface WorkingTreeFileDiffProps {
     workspaceId: string;
@@ -110,12 +111,12 @@ export function stagedDiskMatchesIndex(
     return staged.head.exists && disk.head.exists && disk.head.content === staged.head.content;
 }
 
-const CURRENT_CODE_FALLBACK_MESSAGE = 'Opened the current code: the definition could not be located in this diff\'s version.';
+const CURRENT_CODE_FALLBACK_MESSAGE = tr('git.openedTheCurrentCodeTheDefinition2');
 
 const STAGE_LABEL: Record<string, string> = {
-    staged: 'Staged diff',
-    unstaged: 'Unstaged diff',
-    untracked: 'Untracked file',
+    staged: tr('git.stagedDiff'),
+    unstaged: tr('git.unstagedDiff'),
+    untracked: tr('git.untrackedFile'),
 };
 
 /**
@@ -309,7 +310,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
         const { editedText: text, isDirty: dirty, workspaceId: ws, relativePath: path, routingRef } = saveStateRef.current;
         if (!dirty || text === null) return true;
         try {
-            if (routingRef && resolveCloneRoute(routingRef).kind === 'unresolved-remote') throw new Error('The owning server is unavailable. The file was not saved.');
+            if (routingRef && resolveCloneRoute(routingRef).kind === 'unresolved-remote') throw new Error(tr('git.theOwningServerIsUnavailableThe'));
             if (routingRef === undefined) await explorerApi.writeBlob(ws, path, text);
             else await explorerApi.writeBlob(ws, path, text, routingRef);
             setSavedText(text);
@@ -319,7 +320,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
             onSavedRef.current?.();
             return true;
         } catch (err) {
-            setSaveError(err instanceof Error && err.message ? err.message : 'Failed to save file');
+            setSaveError(err instanceof Error && err.message ? err.message : tr('git.failedToSaveFile'));
             return false;
         }
     }, []);
@@ -386,7 +387,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                 },
                 workspaceId, ownerRoutingRef: ownerRoute, panelHost,
                 returnTo: {
-                    label: `${stage === 'staged' ? 'Staged' : 'Unstaged'} · ${relativePath.split('/').pop()}`,
+                    label: `${stage === 'staged' ? tr('git.staged') : tr('git.unstaged')} · ${relativePath.split('/').pop()}`,
                     ...(currentCode ? { currentCode: true as const } : {}),
                     restore: () => { if (mountedRef.current && origin) { setDismissedSearchTarget(contentSearchTarget ?? null); setDefinitionReveal(origin); } },
                 },
@@ -477,7 +478,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
         }).catch(err => {
             if (generation !== patchGeneration.current) return;
             if (stage === 'untracked' && err.status === 404) handlePreviewNotFound();
-            setError(err.message || 'Failed to load diff');
+            setError(err.message || tr('git.failedToLoadDiff'));
         }).finally(() => { if (generation === patchGeneration.current) setLoading(false); });
     }, [workspaceId, filePath, stage, cloneClient, handlePreviewNotFound, patchContentKey]);
 
@@ -540,8 +541,8 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                     {canSave && isDirty && (
                         <span
                             className="text-xs text-[#5b4bdb] dark:text-[#8577f5] flex-shrink-0"
-                            title="Unsaved changes"
-                            aria-label="Unsaved changes"
+                            title={tr('git.unsavedChanges')}
+                            aria-label={tr('git.unsavedChanges')}
                             data-testid="working-tree-file-diff-dirty"
                         >
                             ●
@@ -551,22 +552,22 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                         <button
                             onClick={() => { void handleSaveEdits(); }}
                             disabled={!isDirty}
-                            title="Save (Ctrl/Cmd+S)"
+                            title={tr('git.saveCtrlCmdS')}
                             className="text-xs px-2 py-0.5 rounded hover:bg-black/[0.06] dark:hover:bg-white/[0.08] disabled:opacity-40 disabled:hover:bg-transparent"
                             data-testid="working-tree-file-diff-save-btn"
                         >
-                            Save
+                            {tr('common.save')}
                         </button>
                     )}
                     {backLabel && (
                         <button
                             type="button"
                             onClick={goBackFromDefinition}
-                            title="Back to where go to definition started (Alt+←)"
+                            title={tr('git.backToWhereGoToDefinition')}
                             className="text-xs px-2 py-0.5 rounded hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
                             data-testid="diff-definition-back-chip"
                         >
-                            ← Back to {backLabel}
+                            {tr('git.backToBackLabel', { backLabel })}
                         </button>
                     )}
                     <HunkNavButtons onPrev={handlePrev} onNext={handleNext} />
@@ -578,7 +579,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                     {stage !== 'untracked' && (
                         <button
                             onClick={() => setSidebarOpen(o => !o)}
-                            title="Toggle comments"
+                            title={tr('git.toggleComments')}
                             className="text-xs px-2 py-0.5 rounded hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
                             data-testid="toggle-comments-btn"
                         >
@@ -593,7 +594,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                 <div ref={scrollContainerRef} className="flex-1 overflow-auto px-1 py-1" data-testid="working-tree-file-diff-section">
                     {saveError && (
                         <div className="px-3 py-1 text-xs text-[#d32f2f] dark:text-[#f48771]" data-testid="working-tree-file-diff-save-error">
-                            Save failed: {saveError}
+                            {tr('git.saveFailedSaveError', { saveError })}
                         </div>
                     )}
                     {showDiskChangedBanner && (
@@ -601,28 +602,28 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                             className="flex items-center gap-2 px-3 py-1 text-xs bg-[#fff3cd] dark:bg-[#3a3000]"
                             data-testid="working-tree-file-diff-disk-changed"
                         >
-                            <span className="flex-1">File changed on disk.</span>
+                            <span className="flex-1">{tr('git.fileChangedOnDisk')}</span>
                             <button
                                 onClick={reloadFromDisk}
-                                title="Drop your edits and load the file from disk"
+                                title={tr('git.dropYourEditsAndLoadThe')}
                                 className="px-2 py-0.5 rounded hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
                                 data-testid="working-tree-file-diff-reload-btn"
                             >
-                                Reload
+                                {tr('git.reload')}
                             </button>
                             <button
                                 onClick={keepMine}
-                                title="Keep your edits; the next save overwrites the disk file"
+                                title={tr('git.keepYourEditsTheNextSave')}
                                 className="px-2 py-0.5 rounded hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
                                 data-testid="working-tree-file-diff-keep-mine-btn"
                             >
-                                Keep mine
+                                {tr('git.keepMine')}
                             </button>
                         </div>
                     )}
                     {stage === 'staged' && editorSides && !diskMatchesIndex && (
                         <div className="px-3 py-1 text-xs text-[#616161] dark:text-[#999]" data-testid="working-tree-file-diff-staged-readonly-note">
-                            File has unstaged changes — edit it in the Unstaged diff.
+                            {tr('git.fileHasUnstagedChangesEditIt')}
                         </div>
                     )}
                     <FileLevelComments comments={fileComments} renderCommentThread={renderCommentThread} />
@@ -638,10 +639,10 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                             data-testid="working-tree-file-diff-missing"
                         >
                             <span className="text-xs font-medium text-[#616161] dark:text-[#999]">
-                                This file no longer exists on disk.
+                                {tr('git.thisFileNoLongerExistsOn')}
                             </span>
                             <span className="text-xs text-[#848484]">
-                                The change list was out of date and has been refreshed.
+                                {tr('git.theChangeListWasOutOf')}
                             </span>
                         </div>
                     ) : stage === 'untracked' && untrackedPreviewFallback ? (
@@ -691,12 +692,12 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                         />
                     ) : loading || editorLoading ? (
                         <div className="flex items-center gap-2 text-xs text-[#848484]" data-testid="working-tree-file-diff-loading">
-                            <Spinner size="sm" /> Loading diff...
+                            <Spinner size="sm" />{' '}{tr('git.loadingDiff')}
                         </div>
                     ) : error ? (
                         <div className="flex items-center gap-2" data-testid="working-tree-file-diff-error">
                             <span className="text-xs text-[#d32f2f] dark:text-[#f48771]">{error}</span>
-                            <Button variant="secondary" size="sm" onClick={() => fetchDiff()} data-testid="working-tree-file-diff-retry-btn">Retry</Button>
+                            <Button variant="secondary" size="sm" onClick={() => fetchDiff()} data-testid="working-tree-file-diff-retry-btn">{tr('common.retry')}</Button>
                         </div>
                     ) : diff ? (
                         <>
@@ -720,7 +721,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                             {truncated && !fullRequested && <DiffTruncationBanner totalLines={totalLines} onLoadFull={() => setFullRequested(true)} />}
                         </>
                     ) : (
-                        <div className="text-xs text-[#848484]" data-testid="working-tree-file-diff-empty">(no changes)</div>
+                        <div className="text-xs text-[#848484]" data-testid="working-tree-file-diff-empty">{tr('git.noChanges')}</div>
                     )}
                 </div>
                 {diff && !loading && !error && classicActive && stage !== 'untracked' && (

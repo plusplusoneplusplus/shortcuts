@@ -3,6 +3,8 @@
  * count, and an overflow that opens the commit context menu for the selection.
  */
 
+import { tr } from '../../../../i18n';
+
 export function CommitMobileSelectionBar({ selectedCount, onClear, onActions }: {
     selectedCount: number;
     onClear: () => void;
@@ -16,14 +18,14 @@ export function CommitMobileSelectionBar({ selectedCount, onClear, onActions }: 
             <button
                 type="button"
                 className="w-7 h-7 rounded text-sm text-[#616161] dark:text-[#ccc] hover:bg-[#e5e2fb] dark:hover:bg-[#243447]"
-                aria-label="Clear commit selection"
+                aria-label={tr('git.clearCommitSelection')}
                 onClick={onClear}
                 data-testid="commit-mobile-selection-cancel"
             >
                 ✕
             </button>
             <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#ccc]" data-testid="commit-mobile-selection-count">
-                {selectedCount} selected
+                {tr('git.selectedCountSelected', { selectedCount })}
             </span>
             <button
                 type="button"
@@ -31,7 +33,7 @@ export function CommitMobileSelectionBar({ selectedCount, onClear, onActions }: 
                 onClick={onActions}
                 data-testid="commit-mobile-selection-actions"
             >
-                ⋮ Actions
+                {tr('git.actions')}
             </button>
         </div>
     );

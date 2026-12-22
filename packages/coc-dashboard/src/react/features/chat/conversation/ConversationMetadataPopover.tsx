@@ -571,7 +571,7 @@ export function buildCompactRows(rows: MetaRow[]): MetaRow[] {
             continue;
         }
 
-        if (row.label === 'Ralph · Goal') {
+        if (row.label === tr('chat.ralphGoal')) {
             compactRows.push({ ...row, label: tr('chat.goal') });
             continue;
         }

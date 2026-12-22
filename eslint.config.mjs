@@ -14,7 +14,12 @@ const NON_BLOCKING_REQUEST_IO_FILES = [
 const TRANSLATED_DASHBOARD_FILES = [
     'packages/coc-dashboard/src/react/admin/**/*.{ts,tsx}',
     'packages/coc-dashboard/src/react/features/chat/**/*.{ts,tsx}',
+    'packages/coc-dashboard/src/react/features/git/**/*.{ts,tsx}',
     'packages/coc-dashboard/src/react/features/projects-shell/**/*.{ts,tsx}',
+    'packages/coc-dashboard/src/react/features/pull-requests/**/*.{ts,tsx}',
+    'packages/coc-dashboard/src/react/features/repo-detail/**/*.{ts,tsx}',
+    'packages/coc-dashboard/src/react/features/repo-settings/**/*.{ts,tsx}',
+    'packages/coc-dashboard/src/react/repos/**/*.{ts,tsx}',
 ];
 const UI_TEXT_MESSAGE = "Text people read belongs in src/i18n/locales/<language>/<area>.json. Use tr('area.key') or <Tr>.";
 

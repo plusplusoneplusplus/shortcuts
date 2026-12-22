@@ -14,6 +14,7 @@ import { syncState } from './railGitModel';
 import { cn } from '../../ui';
 import { gitService } from '../git/gitService';
 import { commitItemOf } from '../git/gitModels';
+import { tr } from '../../../i18n';
 
 interface Props {
     client: CocClient;
@@ -36,13 +37,13 @@ export function RailOutgoingCommits(props: Props) {
     const unresolved = !!parseRemoteCloneKey(routingRef) && !client.options?.baseUrl;
     const key = JSON.stringify([routingRef, workspaceReadSource(client), workspaceId, info?.branch, info?.upstream, info?.ahead, info?.behind, readAt]);
     let message: string | undefined;
-    if (loading) message = 'Reading outgoing status...';
-    else if (failed || unresolved || sync.kind === 'unknown') message = 'Outgoing commits unavailable.';
-    else if (sync.kind === 'detached') message = 'Outgoing commits unavailable on detached HEAD.';
-    else if (sync.kind === 'no-upstream') message = 'No upstream; outgoing commits cannot be compared.';
+    if (loading) message = tr('repoDetail.readingOutgoingStatus');
+    else if (failed || unresolved || sync.kind === 'unknown') message = tr('repoDetail.outgoingCommitsUnavailable');
+    else if (sync.kind === 'detached') message = tr('repoDetail.outgoingCommitsUnavailableOnDetachedHead');
+    else if (sync.kind === 'no-upstream') message = tr('repoDetail.noUpstreamOutgoingCommitsCannotBe');
     if (compact && !message && sync.kind === 'compared' && info?.ahead === 0) return null;
-    return <section aria-label="Outgoing commits" className={cn('min-w-0', compact ? 'mt-1' : 'mt-2')} data-testid="rail-outgoing">
-        {(!compact || !message) && <div className={cn('text-[10px] font-semibold text-[#656d76] dark:text-[#aaa]', !compact && 'mb-1')}>Outgoing commits</div>}
+    return <section aria-label={tr('repoDetail.outgoingCommits')} className={cn('min-w-0', compact ? 'mt-1' : 'mt-2')} data-testid="rail-outgoing">
+        {(!compact || !message) && <div className={cn('text-[10px] font-semibold text-[#656d76] dark:text-[#aaa]', !compact && 'mb-1')}>{tr('repoDetail.outgoingCommits')}</div>}
         {message
             ? <div role="status" className="text-[11px] text-[#656d76] dark:text-[#aaa]">{message}</div>
             : <OutgoingHistory key={key} client={client} workspaceId={workspaceId} ahead={info?.ahead ?? 0} onOpen={props.onOpen} onRetry={onRetry} />}
@@ -76,7 +77,7 @@ function OutgoingHistory({ client, workspaceId, ahead, onOpen, onRetry }: {
             const rows = outgoingCommits(result.commits, Math.max(0, result.unpushedCount - skip));
             if (result.unpushedCount !== ahead || (skip < result.unpushedCount && rows.length === 0)) {
                 setCommits([]);
-                setError('Git status changed or history is unavailable. Retry read.');
+                setError(tr('repoDetail.gitStatusChangedOrHistoryIs'));
             } else {
                 setTotal(result.unpushedCount);
                 setCommits(previous => skip ? [...previous, ...rows] : rows);
@@ -84,7 +85,7 @@ function OutgoingHistory({ client, workspaceId, ahead, onOpen, onRetry }: {
             setLoading(false);
         }, (reason: unknown) => {
             if (cancelled) return;
-            setError(reason instanceof Error ? reason.message : 'Could not read outgoing commits.');
+            setError(reason instanceof Error ? reason.message : tr('repoDetail.couldNotReadOutgoingCommits'));
             setLoading(false);
         });
         return () => { cancelled = true; };
@@ -106,11 +107,11 @@ function OutgoingHistory({ client, workspaceId, ahead, onOpen, onRetry }: {
         focusWithin.current = null;
         gestures.handleRowMouseLeave();
     }}>
-        <ul aria-label="Outgoing commit history" aria-busy={loading} onScroll={gestures.dismissTooltip}
+        <ul aria-label={tr('repoDetail.outgoingCommitHistory')} aria-busy={loading} onScroll={gestures.dismissTooltip}
             className="max-h-48 overflow-y-auto overscroll-contain min-w-0" data-testid="rail-outgoing-list">
             {commits.map(commit => <li key={commit.hash}>
                 <button type="button" className="flex w-full min-w-0 items-center gap-1.5 rounded px-1 py-1 text-left hover:bg-[#f0f0f0] focus-visible:outline focus-visible:outline-[#5b4bdb] dark:hover:bg-[#2a2d2e]"
-                    aria-label={`Open commit ${commit.shortHash}: ${commit.subject}`}
+                    aria-label={tr('repoDetail.openCommitShortHashSubject', { shortHash: commit.shortHash, subject: commit.subject })}
                     onMouseEnter={isTouchOnly() ? undefined : event => gestures.handleRowMouseEnter(commit, event)}
                     onMouseLeave={() => { if (focusWithin.current !== document.activeElement) gestures.handleRowMouseLeave(); }}
                     onFocus={event => gestures.handleRowMouseEnter(commit, event)}
@@ -119,14 +120,14 @@ function OutgoingHistory({ client, workspaceId, ahead, onOpen, onRetry }: {
                 </button>
             </li>)}
         </ul>
-        {loading && <div role="status" className="text-[11px] text-[#656d76] dark:text-[#aaa]">Loading outgoing commits...</div>}
+        {loading && <div role="status" className="text-[11px] text-[#656d76] dark:text-[#aaa]">{tr('repoDetail.loadingOutgoingCommits')}</div>}
         {error && <div role="alert" className="break-words text-[11px] text-[#b42318] dark:text-[#f48771]">
-            {error} <button type="button" className="underline" onClick={onRetry}>Retry outgoing read</button>
+            {error} <button type="button" className="underline" onClick={onRetry}>{tr('repoDetail.retryOutgoingRead')}</button>
         </div>}
-        {!loading && !error && total === 0 && <div role="status" className="text-[11px] text-[#656d76] dark:text-[#aaa]">No outgoing commits.</div>}
+        {!loading && !error && total === 0 && <div role="status" className="text-[11px] text-[#656d76] dark:text-[#aaa]">{tr('repoDetail.noOutgoingCommits')}</div>}
         {!error && total !== undefined && commits.length < total && <button type="button" disabled={loading}
             className="mt-1 text-[11px] text-[#5b4bdb] focus-visible:outline dark:text-[#8577f5]"
-            onClick={() => setSkip(commits.length)}>Load more outgoing commits ({commits.length} of {total})</button>}
+            onClick={() => setSkip(commits.length)}>{tr('repoDetail.loadMoreOutgoingCommitsCountOf', { count: commits.length, total })}</button>}
         {hovered && gestures.tooltipAnchorRect && <CommitTooltip commit={hovered} anchorRect={gestures.tooltipAnchorRect}
             fixupEntry={fixupEntry} targetGroup={targetGroup} groupColor={colorSlot === undefined ? undefined : colors[colorSlot]}
             onMouseEnter={gestures.handleTooltipMouseEnter}

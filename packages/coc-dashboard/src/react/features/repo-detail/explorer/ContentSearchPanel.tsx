@@ -64,6 +64,8 @@ import {
     type ContentSearchErrorKind,
     type ContentSearchModes,
 } from './types';
+import { tr } from '../../../../i18n';
+import { Tr } from '../../../../i18n/Tr';
 
 /**
  * One testid per error kind, so a test can assert *which* input the message is blaming without parsing the message
@@ -79,7 +81,7 @@ const SEARCH_ERROR_TESTIDS: Record<ContentSearchErrorKind, string> = {
 export const REPLACE_CONFIRM_THRESHOLD = 2;
 
 /** Shown in place of the replace field for a query the endpoint would reject. */
-export const MULTILINE_REPLACE_NOTICE = 'Replace is not available for a multi-line query.';
+export const MULTILINE_REPLACE_NOTICE = tr('repoDetail.replaceIsNotAvailableForA');
 
 /** Quiet period after the last keystroke before a search request fires. */
 export const SEARCH_DEBOUNCE_MS = 250;
@@ -132,7 +134,7 @@ export function classifySearchError(error: unknown, regexMode: boolean): Content
         status: 'error',
         matches: [],
         truncated: false,
-        error: message || 'Search failed',
+        error: message || tr('repoDetail.searchFailed'),
         errorKind,
         query: '',
         collapsed: NO_COLLAPSED_GROUPS,
@@ -316,22 +318,22 @@ export function ContentSearchPanel({
     const toggles = useMemo<SearchBarToggle[]>(() => [
         {
             id: 'case',
-            label: 'Aa',
-            title: 'Match case',
+            label: tr('repoDetail.aa'),
+            title: tr('repoDetail.matchCase'),
             active: modes.caseSensitive,
             onToggle: () => toggleMode('caseSensitive'),
         },
         {
             id: 'word',
-            label: 'ab',
-            title: 'Match whole word',
+            label: tr('repoDetail.ab'),
+            title: tr('repoDetail.matchWholeWord'),
             active: modes.wholeWord,
             onToggle: () => toggleMode('wholeWord'),
         },
         {
             id: 'regex',
             label: '.*',
-            title: 'Use regular expression',
+            title: tr('repoDetail.useRegularExpression'),
             active: modes.regex,
             onToggle: () => toggleMode('regex'),
         },
@@ -436,7 +438,7 @@ export function ContentSearchPanel({
             setReplaceNotice(describeReplaceResult(response));
             setRefreshTick(tick => tick + 1);
         } catch (error) {
-            setReplaceNotice(error instanceof Error && error.message ? error.message : 'Replace failed');
+            setReplaceNotice(error instanceof Error && error.message ? error.message : tr('repoDetail.replaceFailed'));
         } finally {
             replacingRef.current = false;
         }
@@ -487,7 +489,7 @@ export function ContentSearchPanel({
                     value={query}
                     onChange={setQuery}
                     onClear={onClear}
-                    placeholder="Search in files…"
+                    placeholder={tr('repoDetail.searchInFiles')}
                     toggles={toggles}
                     togglePlacement={narrow ? 'below' : 'inside'}
                     leftGutter
@@ -522,7 +524,7 @@ export function ContentSearchPanel({
 
             {state.status === 'idle' && (
                 <p className="px-2 py-2 text-xs text-[#848484]" data-testid="content-search-idle">
-                    Search the text of every non-ignored file in this repository.
+                    {tr('repoDetail.searchTheTextOfEveryNon')}
                 </p>
             )}
 
@@ -531,7 +533,7 @@ export function ContentSearchPanel({
                     className="flex items-center gap-2 px-2 py-2 text-xs text-[#848484]"
                     data-testid="content-search-loading"
                 >
-                    <Spinner size="sm" /> Searching…
+                    <Spinner size="sm" />{' '}{tr('repoDetail.searching')}
                 </div>
             )}
 
@@ -546,7 +548,7 @@ export function ContentSearchPanel({
 
             {state.status === 'empty' && (
                 <p className="px-2 py-2 text-xs text-[#848484]" data-testid="content-search-empty">
-                    No results for “{state.query}”.
+                    {tr('repoDetail.noResultsForQuery', { query: state.query })}
                 </p>
             )}
 
@@ -556,15 +558,7 @@ export function ContentSearchPanel({
                         className="px-2 py-1.5 text-[11px] text-[#6b7280] dark:text-[#9ca3af] border-b border-[#e0e0e0] dark:border-[#3c3c3c]"
                         data-testid="content-search-summary"
                     >
-                        <strong className="font-semibold text-[#374151] dark:text-[#d1d5db]">
-                            {state.matches.length}
-                        </strong>{' '}
-                        {state.matches.length === 1 ? 'match' : 'matches'}
-                        {' in '}
-                        <strong className="font-semibold text-[#374151] dark:text-[#d1d5db]">
-                            {fileCount}
-                        </strong>{' '}
-                        {fileCount === 1 ? 'file' : 'files'}
+                        <Tr k="repoDetail.countMatchesInFileCountValue" vars={{ count: state.matches.length, fileCount, value: fileCount === 1 ? tr('repoDetail.file') : tr('repoDetail.files') }} tags={{ b: <strong className="font-semibold text-[#374151] dark:text-[#d1d5db]" /> }} />
                         {dismissedCount > 0 && (
                             <>
                                 {' · '}
@@ -574,7 +568,7 @@ export function ContentSearchPanel({
                                     className="text-[#5b4bdb] dark:text-[#8577f5] hover:underline bg-transparent border-none p-0 cursor-pointer"
                                     data-testid="content-search-dismissed-count"
                                 >
-                                    {dismissedCount} dismissed
+                                    {tr('repoDetail.dismissedCountDismissed', { dismissedCount })}
                                 </button>
                             </>
                         )}
@@ -589,10 +583,10 @@ export function ContentSearchPanel({
                             data-testid="content-search-truncated"
                         >
                             <strong className="block font-semibold">
-                                Results truncated — showing the first 500 matches
+                                {tr('repoDetail.resultsTruncatedShowingTheFirst500')}
                             </strong>
                             <span className="block opacity-80">
-                                20 matches per file · Files over 1 MB skipped
+                                {tr('repoDetail.n20MatchesPerFileFilesOver')}
                             </span>
                         </div>
                     )}

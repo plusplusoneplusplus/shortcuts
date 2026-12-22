@@ -21,6 +21,7 @@ import {
 } from './railGitModel';
 import { listRepoGit, type RepoGit } from '../../repos/repoGitRead';
 import { readWorkingTree } from '../git/gitModels';
+import { tr } from '../../../i18n';
 
 const IDLE: RailGitRead<never> = { loading: true, failed: false };
 const UNAVAILABLE: RailGitRead<never> = { loading: false, failed: true };
@@ -74,7 +75,7 @@ export function useRepoRailGit({ client, routingRef, enabled, workspaceId }: Own
 
     const read = useCallback(async (refresh: boolean, reportErrors = false) => {
         if (unresolved) {
-            if (reportErrors) throw new Error('The owning server is unavailable for Git status.');
+            if (reportErrors) throw new Error(tr('repoDetail.theOwningServerIsUnavailableFor'));
             return;
         }
         if (!enabled && !reportErrors) return;
@@ -99,7 +100,7 @@ export function useRepoRailGit({ client, routingRef, enabled, workspaceId }: Own
         }
         if (reportErrors) {
             const errors = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected');
-            if (errors.length) throw new Error(`Git status: ${errors.map(result => result.reason instanceof Error ? result.reason.message : String(result.reason)).join('; ')}`);
+            if (errors.length) throw new Error(tr('repoDetail.gitStatusValue', { value: errors.map(result => result.reason instanceof Error ? result.reason.message : String(result.reason)).join('; ') }));
         }
         // `initial` is rebuilt each render; its content is constant.
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -122,7 +123,7 @@ export function useGroupRailGit({ client, routingRef, enabled, members }: OwnerO
 
     const read = useCallback(async (reportErrors = false) => {
         if (unresolved || members === undefined) {
-            if (reportErrors) throw new Error('Git status: the owning server or project members are unavailable.');
+            if (reportErrors) throw new Error(tr('repoDetail.gitStatusTheOwningServerOr'));
             return;
         }
         if (!enabled && !reportErrors) return;
@@ -145,7 +146,7 @@ export function useGroupRailGit({ client, routingRef, enabled, members }: OwnerO
         }
         if (reportErrors) {
             if (batch.status === 'rejected') throw batch.reason;
-            if (failed.length) throw new Error(`Git status unavailable for ${failed.length} project member(s).`);
+            if (failed.length) throw new Error(tr('repoDetail.gitStatusUnavailableForCountProject', { count: failed.length }));
         }
     }, [enabled, unresolved, members, idsKey, ownerKey, client, generation, setState]);
 

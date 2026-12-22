@@ -191,6 +191,7 @@ import {
     unifiedPanelRelativeFilePath,
     type UnifiedPanelTabMenuAction,
 } from './unifiedPanelTabMenuModel';
+import { tr } from '../../../../i18n';
 
 export interface UnifiedRightPanelProps {
     /**
@@ -629,7 +630,7 @@ export function UnifiedRightPanel({
     const navigatorControls = useCallback(
         (placement: 'toolbar' | 'strip') => {
             const active = tree.state.open && mode === 'search';
-            const label = active ? 'Hide Search' : 'Show Search';
+            const label = active ? tr('repoDetail.hideSearch') : tr('repoDetail.showSearch');
             return (
                 <div className="flex flex-shrink-0 items-center" data-testid="unified-panel-navigator-controls">
                     <button
@@ -1073,7 +1074,7 @@ export function UnifiedRightPanel({
         if (action === 'duplicate') {
             const input = duplicateBrowserTabInput(tab, chatId);
             if (!input) {
-                addToast('This tab cannot be duplicated.', 'error');
+                addToast(tr('repoDetail.thisTabCannotBeDuplicated'), 'error');
                 return;
             }
             openBeside(input, tabId);
@@ -1083,12 +1084,12 @@ export function UnifiedRightPanel({
         if (action === 'copy-path') {
             const path = unifiedPanelAbsoluteFilePath(tab, rootPathForTab(tab));
             if (!path) {
-                addToast('File path is unavailable.', 'error');
+                addToast(tr('repoDetail.filePathIsUnavailable'), 'error');
                 return;
             }
             void copyToClipboard(path).then(
-                () => addToast('Path copied.', 'success'),
-                () => addToast('Failed to copy file path.', 'error'),
+                () => addToast(tr('repoDetail.pathCopied'), 'success'),
+                () => addToast(tr('repoDetail.failedToCopyFilePath'), 'error'),
             );
             return;
         }
@@ -1388,17 +1389,17 @@ export function UnifiedRightPanel({
         try {
             latest = await getRepoGroup(repoGroup.id, repoGroup.baseUrl);
         } catch {
-            return { error: 'This repository is no longer available.', retry: true };
+            return { error: tr('repoDetail.thisRepositoryIsNoLongerAvailable2'), retry: true };
         }
         const member = latest.repos.find(candidate => candidate.id === result.workspaceId);
         if (!member || member.missing) {
-            return { error: 'This repository is no longer available.', retry: true };
+            return { error: tr('repoDetail.thisRepositoryIsNoLongerAvailable2'), retry: true };
         }
         if (
             repoGroup.baseUrl &&
             !hasWorkspaceRouteForBaseUrl(result.workspaceId, repoGroup.baseUrl)
         ) {
-            return { error: 'This repository is no longer available.', retry: true };
+            return { error: tr('repoDetail.thisRepositoryIsNoLongerAvailable2'), retry: true };
         }
         if (result.workspaceId !== target && dock.setTarget(result.workspaceId) === false) {
             return false;
@@ -1651,7 +1652,7 @@ export function UnifiedRightPanel({
             .catch(err => {
                 console.error('Failed to terminate terminal session:', err);
                 setCloseBusy(false);
-                setCloseError('Could not terminate the terminal session. The tab is still open.');
+                setCloseError(tr('repoDetail.couldNotTerminateTheTerminalSession'));
             });
     }, [pendingClose, closeBusy, closeTabByUser, scheduleBulkCloseContinuation]);
 
@@ -1743,14 +1744,14 @@ export function UnifiedRightPanel({
     const settingsAvailable = settingsOwner === (routingRef ?? workspaceId);
     const resolveCocPage = useCallback((address: CocAddress, tab: { id?: string; ownerWorkspaceId: string; ownerRoutingRef?: string | null; browserChatId?: string; repoLabel?: string }): CocPage | string => {
         if (address.kind === 'settings') {
-            return settingsAvailable ? { kind: 'settings', ownerKey: routingRef ?? workspaceId } : 'Settings is not available for this workspace';
+            return settingsAvailable ? { kind: 'settings', ownerKey: routingRef ?? workspaceId } : tr('repoDetail.settingsIsNotAvailableForThis');
         }
         if (address.kind === 'terminal') {
             return { kind: 'terminal', ownerWorkspaceId: tab.ownerWorkspaceId, ownerRoutingRef: tab.ownerRoutingRef };
         }
         if (address.kind === 'canvas' || address.kind === 'artifact') {
             const pageChat = tab.browserChatId ?? chatId;
-            if (!pageChat) return address.kind === 'canvas' ? 'Open a chat to view a canvas' : 'Open a chat to view an artifact';
+            if (!pageChat) return address.kind === 'canvas' ? tr('repoDetail.openAChatToViewA') : tr('repoDetail.openAChatToViewAn');
             return {
                 kind: 'canvas', canvasId: address.kind === 'canvas' ? address.canvasId : address.artifactId, ownerWorkspaceId: tab.ownerWorkspaceId,
                 ownerRoutingRef: tab.ownerRoutingRef, scopeWorkspaceId: workspaceId, chatId: pageChat,
@@ -1768,7 +1769,7 @@ export function UnifiedRightPanel({
         }
         if (address.kind === 'automation') {
             const pageChat = tab.browserChatId ?? chatId;
-            return pageChat ? { kind: 'automation', chatId: pageChat } : 'Open a chat to see its automation';
+            return pageChat ? { kind: 'automation', chatId: pageChat } : tr('repoDetail.openAChatToSeeIts');
         }
         return {
             kind: 'git', ownerWorkspaceId: tab.ownerWorkspaceId, ownerRoutingRef: tab.ownerRoutingRef,
@@ -1789,7 +1790,7 @@ export function UnifiedRightPanel({
     const openCocPage = useCallback((address: CocAddress): string | void => {
         if (address.kind === 'automation') {
             // Every chat already shows its one Automation tab; focus it.
-            if (automationId === null) return 'Open a chat to see its automation';
+            if (automationId === null) return tr('repoDetail.openAChatToSeeIts');
             setMenuOpen(false);
             activate(automationId);
             return;
@@ -1808,7 +1809,7 @@ export function UnifiedRightPanel({
             return;
         }
         if (address.kind === 'canvas' || address.kind === 'artifact') {
-            if (chatId === null) return address.kind === 'canvas' ? 'Open a chat to view a canvas' : 'Open a chat to view an artifact';
+            if (chatId === null) return address.kind === 'canvas' ? tr('repoDetail.openAChatToViewA') : tr('repoDetail.openAChatToViewAn');
             setMenuOpen(false);
             const input = canvasPageInput(address.kind === 'canvas'
                 ? { id: address.canvasId }
@@ -1892,7 +1893,7 @@ export function UnifiedRightPanel({
                 data-testid="unified-panel-resize-handle"
                 role="separator"
                 aria-orientation="vertical"
-                aria-label="Resize right panel"
+                aria-label={tr('repoDetail.resizeRightPanel')}
                 aria-valuemin={DOCK_MIN_WIDTH}
                 aria-valuemax={maxWidth}
                 aria-valuenow={width}
@@ -1945,7 +1946,7 @@ export function UnifiedRightPanel({
                     trailing={onHide ? (
                         <>
                             {toolbar === null && hostActive === null ? navigatorControls('strip') : null}
-                            <button type="button" onClick={onHide} aria-label="Hide panel" title="Hide panel" data-testid="unified-panel-hide"
+                            <button type="button" onClick={onHide} aria-label={tr('repoDetail.hidePanel')} title={tr('repoDetail.hidePanel')} data-testid="unified-panel-hide"
                                 className="flex w-8 flex-shrink-0 cursor-pointer items-center justify-center border-none bg-transparent text-sm text-[#616161] hover:text-[#1f1f1f] dark:text-[#9d9d9d] dark:hover:text-white">
                                 ×
                             </button>
@@ -2066,12 +2067,12 @@ export function UnifiedRightPanel({
                                         >
                                             {paneTab?.label}
                                             {paneTab?.repoLabel ? <span className="sr-only"> — {paneTab.repoLabel}</span> : null}
-                                            {paneTab && dirtyIds.has(paneTab.id) ? <span aria-label="Unsaved changes"> ●</span> : null}
+                                            {paneTab && dirtyIds.has(paneTab.id) ? <span aria-label={tr('repoDetail.unsavedChanges')}> ●</span> : null}
                                         </button>
                                         <button
                                             type="button"
-                                            aria-label={`Close ${pane} pane`}
-                                            title={`Close ${pane} pane`}
+                                            aria-label={tr('repoDetail.closePanePane', { pane })}
+                                            title={tr('repoDetail.closePanePane', { pane })}
                                             className="flex h-4 w-4 flex-shrink-0 items-center justify-center rounded border-none bg-transparent p-0 text-[#616161] hover:bg-black/10 dark:text-[#9d9d9d] dark:hover:bg-white/10"
                                             onClick={() => closeSourcePane(pane)}
                                             data-testid={`unified-panel-split-close-${pane}`}
@@ -2094,7 +2095,7 @@ export function UnifiedRightPanel({
                             className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-4 text-center"
                             data-testid="unified-panel-empty"
                         >
-                            <p className="text-xs text-[#616161] dark:text-[#9d9d9d]">Nothing open in this panel.</p>
+                            <p className="text-xs text-[#616161] dark:text-[#9d9d9d]">{tr('repoDetail.nothingOpenInThisPanel')}</p>
                             <button
                                 type="button"
                                 data-testid="unified-panel-empty-open"
@@ -2105,7 +2106,7 @@ export function UnifiedRightPanel({
                                     'dark:border-[#3c3c3c] dark:text-[#cccccc] dark:hover:bg-[#37373d]',
                                 )}
                             >
-                                Open…
+                                {tr('repoDetail.open')}
                             </button>
                         </div>
                     ) : null}
@@ -2208,7 +2209,7 @@ export function UnifiedRightPanel({
                         <div
                             role="separator"
                             aria-orientation="vertical"
-                            aria-label="Resize source panes"
+                            aria-label={tr('repoDetail.resizeSourcePanes')}
                             aria-valuemin={0}
                             aria-valuemax={100}
                             aria-valuenow={Math.round(splitRatio * 100)}
@@ -2284,7 +2285,7 @@ export function UnifiedRightPanel({
                                 if (tabId !== null) openToSide(tabId);
                             }}
                         >
-                            Open to the right
+                            {tr('repoDetail.openToTheRight')}
                         </div>
                     )}
                     </div>
@@ -2311,7 +2312,7 @@ export function UnifiedRightPanel({
                                 data-testid="unified-panel-tree-resize-handle"
                                 role="separator"
                                 aria-orientation="vertical"
-                                aria-label="Resize file tree"
+                                aria-label={tr('repoDetail.resizeFileTree')}
                                 aria-valuemin={UNIFIED_TREE_MIN_WIDTH}
                                 aria-valuemax={maxUnifiedTreeWidth(width)}
                                 aria-valuenow={treeWidth}
@@ -2422,7 +2423,7 @@ export function UnifiedRightPanel({
                 {pendingClose !== null && (
                     <UnifiedPanelCloseConfirm
                         message={terminalCloseConfirmMessage(pendingClose.sessionIds.length)}
-                        confirmLabel="Terminate"
+                        confirmLabel={tr('repoDetail.terminate')}
                         error={closeError}
                         busy={closeBusy}
                         onCancel={cancelClose}

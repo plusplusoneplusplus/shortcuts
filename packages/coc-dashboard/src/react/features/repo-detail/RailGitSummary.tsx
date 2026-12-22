@@ -33,6 +33,7 @@ import { RailOutgoingCommits } from './RailOutgoingCommits';
 import { routingRefForPanelOwner } from './unified-right-panel/unifiedPanelOwnerRouting';
 import { openPanelGitBranchChanges, openPanelGitCommit, openPanelGitMember, openPanelGitWorkingChanges } from './unified-right-panel/panelGitCommit';
 import type { PersistedGitView } from '../git/repoGitTab/types';
+import { tr } from '../../../i18n';
 
 const TONE_CLASS: Record<RailGitTone, string> = {
     clean: 'text-[#16825d] dark:text-[#3fb950]',
@@ -90,8 +91,8 @@ function buildControls(tiles: Tiles, group: boolean, actions: Actions, body: (di
     const base = {
         count: 1,
         headingCount: false,
-        closeLabel: 'Close Git preview',
-        description: 'Focus to preview; click opens Git.',
+        closeLabel: tr('repoDetail.closeGitPreview'),
+        description: tr('repoDetail.focusToPreviewClickOpensGit'),
         badgeClassName: '',
         icon: null,
     };
@@ -107,12 +108,12 @@ function buildControls(tiles: Tiles, group: boolean, actions: Actions, body: (di
     });
     const syncText = tiles.sync.text;
     return [
-        tile('git-changes', tiles.changes, group ? 'Repository changes' : 'Working changes', actions.openChanges,
+        tile('git-changes', tiles.changes, group ? tr('repoDetail.repositoryChanges') : tr('repoDetail.workingChanges'), actions.openChanges,
             <span className="font-mono text-[10px] font-semibold leading-none" aria-hidden="true">{tiles.changes.text}</span>),
-        tile('git-sync', tiles.sync, group ? 'Repository sync' : 'Sync status', actions.openSync,
+        tile('git-sync', tiles.sync, group ? tr('repoDetail.repositorySync') : tr('repoDetail.syncStatus'), actions.openSync,
             <span className={cn('font-mono leading-none tracking-tighter', syncText.length > 4 ? 'text-[7px]' : 'text-[9px]')} aria-hidden="true">{syncText}</span>),
         {
-            ...tile('git-branch', tiles.branch, group ? 'Member repositories' : 'Branch', actions.openSync,
+            ...tile('git-branch', tiles.branch, group ? tr('repoDetail.memberRepositories') : tr('repoDetail.branch'), actions.openSync,
                 <span className="overflow-hidden text-ellipsis whitespace-nowrap font-mono text-[10px] leading-none" style={{ writingMode: 'vertical-rl' }} aria-hidden="true">{tiles.branch.text}</span>),
             sizeClassName: 'w-7 min-h-12 max-h-40 flex-shrink overflow-hidden py-1.5',
             className: cn(TILE_CLASS, TONE_CLASS.muted),
@@ -124,10 +125,10 @@ function Freshness({ readAt, failed, onRetry }: { readAt?: number; failed: boole
     return (
         <li className={ROW_CLASS}>
             <div className={META_CLASS}>
-                {readAt ? `Read ${formatRelativeTime(new Date(readAt).toISOString())}.` : 'Not read yet.'}
-                {failed && (readAt ? ' Latest read failed; showing last known status.' : ' Git status could not be read.')}
+                {readAt ? tr('repoDetail.readToISOString', { toISOString: formatRelativeTime(new Date(readAt).toISOString()) }) : tr('repoDetail.notReadYet')}
+                {failed && (readAt ? ` ${tr('repoDetail.latestReadFailedShowingLastKnown')}` : ` ${tr('repoDetail.gitStatusCouldNotBeRead')}`)}
             </div>
-            {failed && <button type="button" className={ACTION_CLASS} onClick={onRetry}>Retry read</button>}
+            {failed && <button type="button" className={ACTION_CLASS} onClick={onRetry}>{tr('repoDetail.retryRead')}</button>}
         </li>
     );
 }
@@ -195,36 +196,36 @@ function RepoPreviewBody({ workspaceId, routingRef, client, canSwitch, input, ti
     return <>
         <li className={ROW_CLASS}>
             <button ref={branchButton} type="button" className="w-full text-left break-all font-mono text-xs font-medium hover:text-[#5b4bdb] focus-visible:outline"
-                data-testid="rail-git-branch" aria-label={`Switch branch: ${tiles.branch.text}`} aria-expanded={pickerOpen} aria-haspopup="dialog"
+                data-testid="rail-git-branch" aria-label={tr('repoDetail.switchBranchText', { text: tiles.branch.text })} aria-expanded={pickerOpen} aria-haspopup="dialog"
                 disabled={!canSwitch} onClick={() => setPickerOpen(open => !open)}>{tiles.branch.text} ▾</button>
             {pickerOpen && <BranchPickerModal workspaceId={workspaceId} client={client} currentBranch={input.info.data?.branch ?? ''}
                 inline isOpen onClose={closePicker} onSwitched={onRetry} beforeSwitch={() => {
-                    if (isExplorerDirty(routingRef)) throw new Error('Save your editor changes before switching branches');
+                    if (isExplorerDirty(routingRef)) throw new Error(tr('repoDetail.saveYourEditorChangesBeforeSwitching'));
                 }} />}
         </li>
         <li className={ROW_CLASS} data-testid="rail-git-changes-detail">
             <div className={cn('font-medium', TONE_CLASS[tiles.changes.tone])}>{tiles.changes.label.replace(/^Working changes: /, '')}</div>
             {tree && tree.paths > 0 && (
                 <div className={cn(META_CLASS, 'mt-0.5 font-mono')}>
-                    {[tree.staged && `+${tree.staged} staged`, tree.modified && `~${tree.modified} modified`, tree.untracked && `?${tree.untracked} untracked`].filter(Boolean).join(' · ')}
+                    {[tree.staged && tr('repoDetail.stagedStaged', { staged: tree.staged }), tree.modified && tr('repoDetail.modifiedModified', { modified: tree.modified }), tree.untracked && tr('repoDetail.untrackedUntracked', { untracked: tree.untracked })].filter(Boolean).join(' · ')}
                 </div>
             )}
             {tree && tree.conflicts.length > 0 && (
                 <ul className="mt-0.5 font-mono text-[10px]">
                     {tree.conflicts.slice(0, 5).map(file => <li key={file} className="truncate" title={file}>{file}</li>)}
-                    {tree.conflicts.length > 5 && <li className={META_CLASS}>+{tree.conflicts.length - 5} more</li>}
+                    {tree.conflicts.length > 5 && <li className={META_CLASS}>{tr('repoDetail.countMore', { count: tree.conflicts.length - 5 })}</li>}
                 </ul>
             )}
-            <button type="button" className={ACTION_CLASS} onClick={go(onOpenWorkingTree)}>{tree?.conflicts.length ? 'Open conflicts' : 'Open working tree'}</button>
+            <button type="button" className={ACTION_CLASS} onClick={go(onOpenWorkingTree)}>{tree?.conflicts.length ? tr('repoDetail.openConflicts') : tr('repoDetail.openWorkingTree')}</button>
         </li>
         <li className={ROW_CLASS} data-testid="rail-git-sync-detail">
             <div className="font-medium">{tiles.sync.label.replace(/^Sync status: /, '')}</div>
             <div className={cn(META_CLASS, 'mt-0.5')}>
                 {sync.kind === 'compared'
-                    ? `Compared with upstream ${sync.upstream}, as of its last fetch.`
-                    : 'Ahead/behind needs an upstream comparison; none is shown.'}
+                    ? tr('repoDetail.comparedWithUpstreamUpstreamAsOf', { upstream: sync.upstream })
+                    : tr('repoDetail.aheadBehindNeedsAnUpstreamComparison')}
             </div>
-            <button type="button" className={ACTION_CLASS} onClick={go(actions.openSync)}>Open branch overview</button>
+            <button type="button" className={ACTION_CLASS} onClick={go(actions.openSync)}>{tr('repoDetail.openBranchOverview')}</button>
             {syncPreview && <RailOutgoingCommits client={client} routingRef={routingRef} workspaceId={workspaceId}
                 info={input.info.data} readAt={input.info.readAt} loading={input.info.loading} failed={input.info.failed}
                 onOpen={commit => { dismiss(); onOpenCommit(commit); }} onRetry={onRetry} />}
@@ -282,7 +283,7 @@ export function GroupRailGitView({ selectionId, routingRef, client, scopeLabel, 
 
 function GroupPreviewBody({ input, tiles, dismiss, onOpenMember, onRetry, client, routingRef, syncPreview }: { input: GroupRailGitInput; tiles: Tiles; dismiss: () => void; onOpenMember: (id: string, commit?: GitCommit) => void; onRetry: () => void; client: CocClient; routingRef: string; syncPreview: boolean }) {
     return <>
-        <li className={cn(GROUP_ROW_CLASS, META_CLASS, 'break-words')} title="Counts are repositories; each member keeps its own branch.">
+        <li className={cn(GROUP_ROW_CLASS, META_CLASS, 'break-words')} title={tr('repoDetail.countsAreRepositoriesEachMemberKeeps')}>
             <div>{tiles.changes.label.replace(/^Repository changes: /, '')}</div>
             <div>{tiles.sync.label.replace(/^Repository sync: /, '')}</div>
         </li>
@@ -296,7 +297,7 @@ function GroupPreviewBody({ input, tiles, dismiss, onOpenMember, onRetry, client
                             <span className={cn(META_CLASS, 'min-w-0 break-all font-mono')}>{line.branch}</span>
                         </div>
                         {!member.stale && member.info?.isGitRepo && (
-                            <button type="button" className={cn(COMPACT_ACTION_CLASS, 'inline-flex h-6 min-w-6 shrink-0 items-center justify-center leading-none')} aria-label={`Open ${member.name} Git`} title={`Open ${member.name} Git`} onClick={() => { dismiss(); onOpenMember(member.id); }}>Git</button>
+                            <button type="button" className={cn(COMPACT_ACTION_CLASS, 'inline-flex h-6 min-w-6 shrink-0 items-center justify-center leading-none')} aria-label={tr('repoDetail.openNameGit', { name: member.name })} title={tr('repoDetail.openNameGit', { name: member.name })} onClick={() => { dismiss(); onOpenMember(member.id); }}>{tr('repoDetail.git')}</button>
                         )}
                     </div>
                     <div className={cn(META_CLASS, 'break-all leading-tight')}>{[line.changes, line.sync].filter(Boolean).join(' · ')}</div>

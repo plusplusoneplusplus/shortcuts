@@ -8,6 +8,7 @@ import { getTaskTimestamp } from '../features/chat/task-group-grouping';
 import { isUnseenGroupChat } from './repoGroupChatRowLabels';
 import type { RepoGroupChatRow } from './repoGroupChatFeed';
 import type { RepoGroupChatContainer as Container } from './repoGroupChatHierarchy';
+import { tr } from '../../i18n';
 
 export interface RepoGroupChatRowOptions {
     isGroupChild?: boolean;
@@ -68,7 +69,7 @@ export function RepoGroupChatContainer({ container, prefix, ownerDetails, render
             testIdPrefix: descriptor?.entryKind ?? 'task-group-run',
             label: ownerTitle(descriptor?.label ?? container.label),
             badge: descriptor?.badge ?? (container.groupType ? 'TG' : 'F'),
-            groupNoun: descriptor ? `${descriptor.label} run` : container.groupType ? 'Task group' : 'Folder',
+            groupNoun: descriptor ? tr('repos.labelRun', { label: descriptor.label }) : container.groupType ? tr('repos.taskGroup') : tr('repos.folder'),
             badgeClassName: 'text-purple-600 dark:text-purple-400 border-purple-500/70 bg-purple-50/60 dark:bg-purple-500/10',
             selectedRingClassName: 'ring-[#5b4bdb]/40',
             statusDotClassName: status === 'running' ? 'bg-[#5b4bdb] animate-pulse'

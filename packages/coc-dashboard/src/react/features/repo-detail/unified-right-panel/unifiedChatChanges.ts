@@ -34,6 +34,7 @@ import { useCallback, useSyncExternalStore } from 'react';
 import type { WhisperDiffOpenContext } from '../../chat/conversation/tool-calls/WhisperCollapsedGroup';
 import { getUnifiedDiffSource, registerUnifiedDiffSource } from './unifiedDiffSources';
 import type { OpenUnifiedTabInput } from './unifiedPanelTabsModel';
+import { tr } from '../../../../i18n';
 
 /** What a chat publishes: the replayable context plus its display routing. */
 export interface UnifiedChatChanges {
@@ -216,7 +217,7 @@ export function chatChangesTabInput(input: {
         ownerWorkspaceId: input.ownerWorkspaceId,
         chatId: input.chatId,
         resourceId,
-        label: 'Changes',
+        label: tr('repoDetail.changes'),
         ...(input.repoLabel === undefined ? {} : { repoLabel: input.repoLabel }),
     };
 }

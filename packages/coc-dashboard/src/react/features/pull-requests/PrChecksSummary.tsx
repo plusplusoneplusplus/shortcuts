@@ -3,18 +3,19 @@
  * counts, for the PR detail page, the composer's PR chips and link chips.
  */
 import type { PrCheckRow, CheckStatus } from './pr-derived-data';
+import { tr } from '../../../i18n';
 
 /** Human label for a check status (shared with `PrChecksTable`). */
 export function checkStatusLabel(status: CheckStatus): string {
     switch (status) {
-        case 'success':   return 'Passed';
-        case 'warning':   return 'Needs review';
-        case 'failure':   return 'Failed';
-        case 'cancelled': return 'Cancelled';
-        case 'skipped':   return 'Skipped';
-        case 'pending':   return 'Pending';
-        case 'running':   return 'Running';
-        case 'unknown':   return 'Unknown';
+        case 'success':   return tr('pullRequests.passed');
+        case 'warning':   return tr('pullRequests.needsReview');
+        case 'failure':   return tr('pullRequests.failed');
+        case 'cancelled': return tr('pullRequests.cancelled');
+        case 'skipped':   return tr('pullRequests.skipped');
+        case 'pending':   return tr('pullRequests.pending');
+        case 'running':   return tr('pullRequests.running');
+        case 'unknown':   return tr('common.unknown');
     }
 }
 

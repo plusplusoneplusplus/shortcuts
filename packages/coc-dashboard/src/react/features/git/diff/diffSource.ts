@@ -5,6 +5,7 @@ import type { DiffSelectionRef } from '../../chat/sessionContextDrag';
 import { prReads } from '../../../api/pullRequests';
 import { gitService } from '../gitService';
 import { compareBaseOf, diffPatchOf, diffSidesOf, readCommitFiles } from '../gitModels';
+import { tr } from '../../../../i18n';
 
 /** Result of fetching a diff, including truncation metadata. */
 export interface DiffFetchResult {
@@ -39,7 +40,7 @@ export interface PrChatContext {
 /** Payload workspace stays raw; this optional target pins the concrete transport. */
 export function getGitReviewClient(workspaceId: string, routingTarget?: string | null) {
     const target = routingTarget === undefined ? workspaceId : routingTarget;
-    if (routingTarget !== undefined && resolveCloneRoute(target).kind === 'unresolved-remote') throw new Error('Git review owner is unavailable');
+    if (routingTarget !== undefined && resolveCloneRoute(target).kind === 'unresolved-remote') throw new Error(tr('git.gitReviewOwnerIsUnavailable'));
     return getCocClientForWorkspace(target);
 }
 
@@ -130,7 +131,7 @@ export function createCommitDiffSource(
         routingTarget: options?.routingTarget,
         supportsWorkingCopyLanguage: true,
         supportsCurrentCodeDefinitions: true,
-        label: `Commit ${shortHash}`,
+        label: tr('git.commitShortHash', { shortHash }),
         shortRef: shortHash,
 
         async fetchFileDiff(filePath: string, fetchOptions?: DiffFetchOptions): Promise<DiffFetchResult> {
@@ -206,7 +207,7 @@ export function createBranchRangeDiffSource(
         ...(range ? { fileContextRefs: { baseRef: range.mergeBase ?? range.baseSha ?? range.baseRef, headRef: range.headSha ?? range.headRef } } : {}),
         ...(range ? { diffSelectionRef: { type: 'range' as const, baseRef: range.baseRef, headRef: range.headRef } } : {}),
 
-        label: baseMode === 'upstream' ? 'Unpushed diff' : 'Branch diff',
+        label: baseMode === 'upstream' ? tr('git.unpushedDiff') : tr('git.branchDiff'),
         ...(range?.headSha ? { shortRef: range.headSha.slice(0, 7) } : {}),
 
         async fetchFileDiff(filePath: string, fetchOptions?: DiffFetchOptions): Promise<DiffFetchResult> {
@@ -318,7 +319,7 @@ export function createPrDiffSource(
     return {
         routingTarget: options.routingTarget,
         ...(options.baseSha && options.headSha ? { fileContextRefs: { baseRef: options.baseSha, headRef: options.headSha } } : {}),
-        label: options?.title ? `PR: ${options.title}` : `PR #${prId}`,
+        label: options?.title ? tr('git.prTitle', { title: options.title }) : tr('git.prPrId', { prId }),
 
         async fetchFileDiff(filePath: string, fetchOptions?: DiffFetchOptions): Promise<DiffFetchResult> {
             const result = await prReads(client()).getFileDiffForOrigin(options.originId, prId, filePath, {

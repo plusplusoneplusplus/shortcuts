@@ -1,6 +1,7 @@
 import type { BrowserPinsReport, BrowserStreamServerMessage } from '@plusplusoneplusplus/coc-shared/coc';
 import type { BrowserAnnotationIdentity, BrowserAnnotationNotification, DesktopBrowserAnnotation } from '../../../shared/file-path/browser-annotation';
 import type { ServerBrowserConnection } from './serverBrowser';
+import { tr } from '../../../../i18n';
 
 /** Commenting on the pages of a server's browser, with the calls of the desktop's own browser. */
 export function serverBrowserAnnotation(connection: ServerBrowserConnection): Required<DesktopBrowserAnnotation> {
@@ -14,7 +15,7 @@ export function serverBrowserAnnotation(connection: ServerBrowserConnection): Re
             const waiting = drawing.get(message.tab);
             drawing.delete(message.tab);
             if (message.report) waiting?.done(message.report);
-            else waiting?.failed(new Error('The page could not show its comments.'));
+            else waiting?.failed(new Error(tr('repoDetail.thePageCouldNotShowIts')));
         } else if (message.type === 'annotation') {
             const mode = modes.get(message.requestId);
             if (!mode) return;
