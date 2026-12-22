@@ -12,8 +12,7 @@ import { runScriptWithOwnerTools } from '../../../src/server/executors/owner-scr
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import { isExtensionScriptTool, validateExtensionScriptTools } from '../../../src/server/canvas-extensions/script-tools';
-import { LLM_TOOL_PARAMETER_SCHEMAS } from '../../../src/server/llm-tools/llm-tool-parameter-schemas';
-import { summarizeToolParameters } from '../../../src/server/llm-tools/llm-tool-parameters';
+import { llmToolParameterSchemas, summarizeToolParameters } from '@plusplusoneplusplus/coc-native';
 import type { AskUserSSEPayload } from '../../../src/server/llm-tools/ask-user-tool';
 
 const args = { clusterUrl: 'https://fixture.kusto.windows.net', database: 'DB', command: '.show tables' };
@@ -100,7 +99,7 @@ describe('Kusto management command execution', () => {
     it('validates the tool schema and excludes commands from the read-only canvas allowlist', () => {
         const f = fixture();
         const tool = createKustoTools({ dataDir, workspaceId: 'ws', ...f.runtime }).executeKustoCommand;
-        expect(summarizeToolParameters(tool.parameters)).toEqual(summarizeToolParameters(LLM_TOOL_PARAMETER_SCHEMAS.execute_kusto_command));
+        expect(summarizeToolParameters(tool.parameters)).toEqual(summarizeToolParameters(llmToolParameterSchemas().execute_kusto_command));
         expect(isExtensionScriptTool('execute_kusto_command')).toBe(false);
         expect(validateExtensionScriptTools(['execute_kusto_command']).ok).toBe(false);
     });
