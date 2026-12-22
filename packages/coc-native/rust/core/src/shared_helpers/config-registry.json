@@ -584,24 +584,6 @@
       "hasDefault": true
     },
     {
-      "key": "pullRequests.enabled",
-      "absentFallback": false,
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "pullRequestsEnabled",
-      "ui": {
-        "group": "devTools",
-        "hint": "Pull request list tab in repo view.",
-        "label": "Pull Requests Tab",
-        "order": 30,
-        "testId": "toggle-pull-requests-enabled"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
       "key": "pullRequests.autoRepairProjectThreads",
       "default": true,
       "runtime": "live",
@@ -611,25 +593,6 @@
         "label": "Auto-fix project thread PRs",
         "order": 31,
         "testId": "toggle-pull-requests-auto-repair-project-threads"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "servers.enabled",
-      "absentFallback": false,
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "serversEnabled",
-      "ui": {
-        "group": "devTools",
-        "hint": "Multi-server connection manager (devtunnel).",
-        "label": "Servers",
-        "order": 60,
-        "testId": "toggle-servers-enabled",
-        "advanced": true
       },
       "value": {
         "kind": "boolean"
@@ -1242,42 +1205,6 @@
       "hasDefault": true
     },
     {
-      "key": "excalidraw.enabled",
-      "default": false,
-      "runtime": "live",
-      "runtimeFlag": "excalidrawEnabled",
-      "ui": {
-        "group": "review",
-        "hint": "AI can generate and read Excalidraw diagrams during conversations.",
-        "label": "Excalidraw diagrams",
-        "order": 60,
-        "testId": "toggle-excalidraw-enabled"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "canvas.enabled",
-      "absentFallback": false,
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "canvasEnabled",
-      "ui": {
-        "badge": "experimental",
-        "group": "review",
-        "hint": "AI can write documents, code, diagrams, HTML pages and images that open beside the chat for you to review and edit.",
-        "label": "Artifacts",
-        "order": 61,
-        "testId": "toggle-canvas-enabled"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
       "key": "canvasExtensions.enabled",
       "default": false,
       "runtime": "live",
@@ -1288,25 +1215,6 @@
         "label": "Copilot canvas extensions",
         "order": 61.5,
         "testId": "toggle-canvas-extensions-enabled"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "canvasExtensions.singletonPerSession",
-      "default": true,
-      "runtime": "live",
-      "ui": {
-        "badge": "experimental",
-        "dependsOn": "canvasExtensions.enabled",
-        "group": "review",
-        "hint": "Opening an extension canvas reuses its saved instance in the same chat instead of creating another. Existing extra instances are kept.",
-        "label": "One canvas extension instance per chat",
-        "order": 61.6,
-        "testId": "toggle-canvas-extensions-singleton",
-        "advanced": true
       },
       "value": {
         "kind": "boolean"
@@ -1332,26 +1240,6 @@
       "hasDefault": true
     },
     {
-      "key": "plugins.unifiedSkills",
-      "default": true,
-      "runtime": "live",
-      "ui": {
-        "badge": "experimental",
-        "dependsOn": "plugins.enabled",
-        "group": "review",
-        "hint": "Resolve project skills, plugin skills and Global skills through one precedence chain. Project skills win, followed by plugins and Global.",
-        "label": "Unified skills",
-        "order": 61.8,
-        "testId": "toggle-plugins-unified-skills",
-        "advanced": true,
-        "tab": "ai"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
       "key": "browserControl.enabled",
       "default": false,
       "runtime": "live",
@@ -1364,69 +1252,6 @@
         "order": 10,
         "tab": "browser",
         "testId": "toggle-browser-control-enabled"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "browserControl.framesEnabled",
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "browserFrameControlEnabled",
-      "ui": {
-        "badge": "experimental",
-        "dependsOn": "browserControl.enabled",
-        "group": "browserAutomation",
-        "hint": "Include and target nested browser frames when browser control is enabled.",
-        "label": "Browser frame control",
-        "order": 11,
-        "tab": "browser",
-        "testId": "toggle-browser-frame-control-enabled",
-        "advanced": true
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "browserControl.richPasteEnabled",
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "browserRichPasteEnabled",
-      "ui": {
-        "badge": "experimental",
-        "dependsOn": "browserControl.framesEnabled",
-        "group": "browserAutomation",
-        "hint": "Allow bounded HTML and plain-text clipboard paste into an already focused editable selection. Requires frame control. Clipboard contents are not restored.",
-        "label": "Browser rich paste",
-        "order": 12,
-        "tab": "browser",
-        "testId": "toggle-browser-rich-paste-enabled",
-        "advanced": true
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "browserControl.backgroundEnabled",
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "browserBackgroundControlEnabled",
-      "ui": {
-        "badge": "experimental",
-        "dependsOn": "browserControl.enabled",
-        "group": "browserAutomation",
-        "hint": "Keep browser control working for a workspace while the desktop window shows another workspace. Actions run on the hidden tab without switching or taking focus.",
-        "label": "Background browser control",
-        "order": 13,
-        "tab": "browser",
-        "testId": "toggle-browser-background-control-enabled",
-        "advanced": true
       },
       "value": {
         "kind": "boolean"
@@ -1507,24 +1332,6 @@
         "order": 17,
         "tab": "browser",
         "testId": "toggle-browser-demo-recording-enabled"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "browserControl.annotationEnabled",
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "browserAnnotationEnabled",
-      "ui": {
-        "group": "browserAutomation",
-        "hint": "Pick elements or areas of a page in the browser and leave comments for the AI, with screenshots.",
-        "label": "Comment on web pages",
-        "order": 18,
-        "tab": "browser",
-        "testId": "toggle-browser-annotation-enabled"
       },
       "value": {
         "kind": "boolean"
@@ -1919,35 +1726,9 @@
       "hasDefault": true
     },
     {
-      "key": "features.autoMemoryPromotion",
-      "default": false,
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
       "key": "features.gitCommitLookup",
       "default": false,
       "sourceTracked": false,
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "features.diffContentSearch",
-      "default": false,
-      "runtime": "live",
-      "runtimeFlag": "diffContentSearchEnabled",
-      "ui": {
-        "group": "editorFiles",
-        "hint": "Search the old and new contents of changed files in commit, branch, pull request and working changes reviews.",
-        "label": "Diff content search",
-        "order": 55,
-        "tab": "appearance",
-        "testId": "toggle-diff-content-search-enabled"
-      },
       "value": {
         "kind": "boolean"
       },
@@ -2172,66 +1953,6 @@
       "hasDefault": true
     },
     {
-      "key": "features.toolScripting",
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "toolScriptingEnabled",
-      "ui": {
-        "badge": "experimental",
-        "group": "review",
-        "hint": "Chat AI can call `run_tool_script` to run a short JavaScript script that calls other enabled CoC tools in loops or in parallel, returning only the script result. Approval-gated tools still ask.",
-        "label": "Tool scripting",
-        "order": 64.5,
-        "testId": "toggle-tool-scripting-enabled",
-        "advanced": true,
-        "tab": "ai"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "features.toolScriptingMcp",
-      "default": true,
-      "runtime": "live",
-      "ui": {
-        "badge": "experimental",
-        "dependsOn": "features.toolScripting",
-        "group": "review",
-        "hint": "Allow chat and owner-bound tool scripts to list and call the workspace’s MCP tools, subject to server/tool allowlists and existing approval policy. Requires tool scripting.",
-        "label": "MCP in tool scripts",
-        "order": 64.55,
-        "testId": "toggle-tool-scripting-mcp-enabled",
-        "advanced": true,
-        "tab": "ai"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "features.queryPullRequestTool",
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "queryPullRequestToolEnabled",
-      "ui": {
-        "badge": "experimental",
-        "group": "review",
-        "hint": "Chat AI can call `query_pull_request` to read GitHub or Azure DevOps pull requests (list with filters, or get by ID) for a repository it names, using this server's credentials. Read-only.",
-        "label": "Query pull request tool",
-        "order": 64.6,
-        "testId": "toggle-query-pull-request-tool-enabled",
-        "advanced": true,
-        "tab": "ai"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
       "key": "features.botManagedConversations",
       "default": false,
       "runtime": "live",
@@ -2244,27 +1965,6 @@
         "order": 61.9,
         "tab": "teams",
         "testId": "toggle-bot-managed-conversations-enabled"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "features.scopeSwitcher",
-      "absentFallback": false,
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "scopeSwitcherEnabled",
-      "ui": {
-        "badge": "experimental",
-        "group": "uiGeneral",
-        "hint": "Replace the My Work / My Life toggles and the workspace identity chip with one sliding segmented switcher in the remote-first desktop header.",
-        "label": "Scope slide switcher",
-        "order": 66,
-        "tab": "appearance",
-        "testId": "toggle-scope-switcher-enabled",
-        "advanced": true
       },
       "value": {
         "kind": "boolean"
@@ -2304,45 +2004,6 @@
         "tab": "appearance",
         "testId": "toggle-repo-group-aggregated-chats-enabled",
         "advanced": true
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "features.schedulesInScheduledSlide",
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "schedulesInScheduledSlideEnabled",
-      "ui": {
-        "badge": "experimental",
-        "group": "uiGeneral",
-        "hint": "Moves schedule management (create/edit/run/pause/delete + run history) into the chat-list \"Scheduled\" slide, opening create and detail in the main pane and hiding the old Schedules tab.",
-        "label": "Schedules in Scheduled slide",
-        "order": 68,
-        "tab": "appearance",
-        "testId": "toggle-schedules-in-scheduled-slide-enabled",
-        "advanced": true
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "features.chatFolders",
-      "default": false,
-      "runtime": "live",
-      "runtimeFlag": "chatFoldersEnabled",
-      "ui": {
-        "badge": "experimental",
-        "group": "uiChat",
-        "hint": "Adds user-created folders to the chat list: name and color a folder, file chats and task rows into it by drag or context menu, and collapse it away. Filing is manual and reversible; nothing is auto-filed.",
-        "label": "Chat folders",
-        "order": 20,
-        "tab": "appearance",
-        "testId": "toggle-chat-folders-enabled"
       },
       "value": {
         "kind": "boolean"
@@ -2406,46 +2067,6 @@
       "hasDefault": true
     },
     {
-      "key": "features.explorerEditorTabs",
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "explorerEditorTabsEnabled",
-      "ui": {
-        "badge": "experimental",
-        "group": "editorFiles",
-        "hint": "VS Code-style editor tabs in the File Explorer: single-click opens a preview tab, double-click or editing pins it, drag to reorder, and tabs restore per workspace. Off keeps the single preview pane.",
-        "label": "Explorer editor tabs",
-        "order": 10,
-        "tab": "appearance",
-        "testId": "toggle-explorer-editor-tabs-enabled",
-        "advanced": true
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "features.explorerDelete",
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "explorerDeleteEnabled",
-      "ui": {
-        "badge": "experimental",
-        "group": "editorFiles",
-        "hint": "Allow confirmed permanent file and folder deletion in the owning workspace.",
-        "label": "Explorer deletion",
-        "order": 60,
-        "tab": "appearance",
-        "testId": "toggle-explorer-delete-enabled",
-        "advanced": true
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
       "key": "features.mcpServer",
       "default": true,
       "runtime": "live",
@@ -2456,82 +2077,6 @@
         "order": 40,
         "tab": "integrations",
         "testId": "toggle-mcp-server-enabled"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "features.fileHistory",
-      "default": false,
-      "runtime": "live",
-      "runtimeFlag": "fileHistoryEnabled",
-      "ui": {
-        "badge": "experimental",
-        "group": "editorFiles",
-        "hint": "Adds a History button to right-panel file tabs. It lists the commits on the current branch that changed the file, following renames, and shows each commit's diff for that file. Read-only.",
-        "label": "File history",
-        "order": 48,
-        "tab": "appearance",
-        "testId": "toggle-file-history-enabled"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "features.fileBlame",
-      "default": false,
-      "runtime": "live",
-      "runtimeFlag": "fileBlameEnabled",
-      "ui": {
-        "badge": "experimental",
-        "group": "editorFiles",
-        "hint": "Adds a Blame button to right-panel file tabs. It shows who last changed each line on the current branch; hover for the full commit and click to open it. Unsaved or changed lines show \"Not committed yet\". Read-only.",
-        "label": "File blame",
-        "order": 49,
-        "tab": "appearance",
-        "testId": "toggle-file-blame-enabled"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "features.chatScopedBrowserTabs",
-      "default": false,
-      "runtime": "live",
-      "runtimeFlag": "chatScopedBrowserTabsEnabled",
-      "ui": {
-        "badge": "experimental",
-        "group": "browserPages",
-        "hint": "Web pages opened in a conversation show in the right panel only while that conversation is selected. Switching away hides them without closing them; pages opened with no conversation selected stay visible everywhere.",
-        "label": "Conversation browser tabs",
-        "order": 30,
-        "tab": "browser",
-        "testId": "toggle-chat-scoped-browser-tabs-enabled"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "features.browserFavorites",
-      "default": false,
-      "runtime": "live",
-      "runtimeFlag": "browserFavoritesEnabled",
-      "ui": {
-        "badge": "experimental",
-        "group": "browserPages",
-        "hint": "Adds a star button to the desktop browser toolbar. It saves favorite pages for every workspace and lists your 10 most-visited sites from browser history. Clearing history clears most-visited sites but keeps favorites.",
-        "label": "Browser favorites",
-        "order": 40,
-        "tab": "browser",
-        "testId": "toggle-browser-favorites-enabled"
       },
       "value": {
         "kind": "boolean"
@@ -2585,46 +2130,6 @@
       "hasDefault": true
     },
     {
-      "key": "features.chatStyleSelector",
-      "absentFallback": false,
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "chatStyleSelectorEnabled",
-      "ui": {
-        "badge": "experimental",
-        "group": "aiModes",
-        "hint": "Adds a Style chip (Human / Direct / Terse / Structured) beside Effort in chat composers. Style changes how the response is written — not the model, effort, tools, or permissions.",
-        "label": "Chat style selector",
-        "order": 45,
-        "tab": "chat",
-        "testId": "toggle-chat-style-selector-enabled",
-        "advanced": true
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "features.chatProviderSwitching",
-      "default": false,
-      "runtime": "live",
-      "runtimeFlag": "chatProviderSwitchingEnabled",
-      "ui": {
-        "badge": "experimental",
-        "group": "aiModes",
-        "hint": "Allow idle Ask and Autopilot conversations to continue with a different concrete AI provider.",
-        "label": "Follow-up provider switching",
-        "order": 46,
-        "tab": "chat",
-        "testId": "toggle-chat-provider-switching-enabled"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
       "key": "features.defaultChatStyle",
       "default": "default",
       "runtime": "live",
@@ -2652,58 +2157,6 @@
       "hasDefault": true,
       "validator": "features.chatStylePrompts",
       "normalizer": "features.chatStylePrompts"
-    },
-    {
-      "key": "memoryPromotion.batchSize",
-      "default": 50,
-      "value": {
-        "gt": 0,
-        "integer": true,
-        "kind": "number"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "memoryPromotion.timeoutMs",
-      "default": 90000,
-      "value": {
-        "gt": 0,
-        "integer": true,
-        "kind": "number"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "memoryPromotion.model",
-      "value": {
-        "kind": "string"
-      },
-      "hasDefault": false
-    },
-    {
-      "key": "memoryPromotion.aiNormalization.enabled",
-      "default": false,
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "memoryPromotion.aiNormalization.timeoutMs",
-      "default": 60000,
-      "value": {
-        "gt": 0,
-        "integer": true,
-        "kind": "number"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "memoryPromotion.aiNormalization.model",
-      "value": {
-        "kind": "string"
-      },
-      "hasDefault": false
     },
     {
       "key": "store.backend",
@@ -2867,11 +2320,6 @@
       "testId": "feature-group-ui-chat"
     },
     {
-      "id": "editorFiles",
-      "heading": "Files & diffs",
-      "testId": "feature-group-editor-files"
-    },
-    {
       "id": "devTools",
       "heading": "Pull requests & terminal",
       "testId": "feature-group-dev-tools"
@@ -2979,7 +2427,7 @@
   ],
   "adminContracts": [
     "export type AdminSettingValueSpec =\n    | { kind: 'boolean' }\n    | {\n        kind: 'string';\n        nonEmpty?: boolean;\n        maxLength?: number;\n        /** Accept null/undefined; applying null clears the stored value. */\n        nullable?: boolean;\n        /** Applying '' also clears the stored value (requires nullable). */\n        clearOnEmpty?: boolean;\n        /** Validation error message override. */\n        message?: string;\n    }\n    | {\n        kind: 'number';\n        integer?: boolean;\n        /** Exclusive lower bound (value must be strictly greater). */\n        gt?: number;\n        min?: number;\n        max?: number;\n        /** Accept null; applying null clears the stored value. */\n        nullable?: boolean;\n        /** Validation error message override. */\n        message?: string;\n    }\n    | {\n        kind: 'enum';\n        values: readonly string[];\n        /** Accept null/undefined; applying null clears the stored value. */\n        nullable?: boolean;\n        /** Validation error message override. */\n        message?: string;\n    }\n    | {\n        kind: 'custom';\n        /** Required for admin-editable settings; file-only leaves may omit it. */\n        validate?: (value: unknown) => string | undefined;\n    };",
-    "export type FeatureGroupId = 'dashboard' | 'uiGeneral' | 'uiChat' | 'editorFiles' | 'devTools' | 'aiModes' | 'review' | 'infrastructure' | 'browserAutomation' | 'browserPages' | 'teamsMessages' | 'teamsBridge' | 'teamsOwnCommands' | 'teamsReactionDelegation' | 'teamsOutboundCompliance' | 'sandboxes' | 'voice';",
+    "export type FeatureGroupId = 'dashboard' | 'uiGeneral' | 'uiChat' | 'devTools' | 'aiModes' | 'review' | 'infrastructure' | 'browserAutomation' | 'browserPages' | 'teamsMessages' | 'teamsBridge' | 'teamsOwnCommands' | 'teamsReactionDelegation' | 'teamsOutboundCompliance' | 'sandboxes' | 'voice';",
     "export interface FeatureGroupSpec {\n    id: FeatureGroupId;\n    heading: string;\n    testId: string;\n}",
     "export type AdminSettingBadge = 'restart' | 'experimental' | 'preview';",
     "export type FeatureSettingTab = 'ai' | 'chat' | 'appearance' | 'features' | 'integrations' | 'teamsMessages' | 'teams' | 'browser' | 'server' | 'sandboxes' | 'voice';",

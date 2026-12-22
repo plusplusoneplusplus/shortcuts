@@ -21,7 +21,6 @@ export class ServerBrowserRuntime implements BrowserControlRuntime {
     constructor(private readonly desktop: BrowserControlRuntime, private readonly browser: ServerBrowser, private readonly useServerBrowser: () => boolean) {}
 
     getEnabled(): boolean { return this.desktop.getEnabled(); }
-    getFramesEnabled(): boolean { return this.desktop.getFramesEnabled?.() === true; }
     getGuidance(): string | undefined {
         return this.useServerBrowser() ? 'the browser on this machine. It opens only pages this machine serves, such as http://localhost:3000.' : undefined;
     }
@@ -53,7 +52,7 @@ export class ServerBrowserRuntime implements BrowserControlRuntime {
         if (tab.commenting) throw new Error('The user is commenting on this page. Go on without it, or try again later');
         const selected = tab;
         return selected.queue.run(async (page, activeSignal) => {
-            await page.configureFrames(this.getFramesEnabled());
+            await page.configureFrames(true);
             await selected.refresh();
             if (command.action === 'open') await selected.navigate(command.url!);
             return runBrowserPageCommand(page, selected, selected.id, command, activeSignal);

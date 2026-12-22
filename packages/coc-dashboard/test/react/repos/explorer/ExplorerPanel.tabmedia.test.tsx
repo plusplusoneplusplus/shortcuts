@@ -51,7 +51,6 @@ import { ExplorerPanel } from '../../../../src/react/features/repo-detail/explor
 import { clearExplorerTreeCache } from '../../../../src/react/features/repo-detail/explorer/explorerTreeCache';
 import { clearExplorerSearchBuffers } from '../../../../src/react/features/repo-detail/explorer/explorerStateStore';
 import { clearExplorerDirty } from '../../../../src/react/features/repo-detail/explorer/explorerDirtyStore';
-import { applyRuntimeConfigPatch } from '../../../../src/react/utils/config';
 import type { TreeEntry } from '../../../../src/react/features/repo-detail/explorer/types';
 
 const ROOT_ENTRIES: TreeEntry[] = [
@@ -104,12 +103,10 @@ beforeEach(() => {
     readBlobSpy.mockImplementation((_ws: string, path: string) => Promise.resolve(blobFor(path)));
     writeBlobSpy.mockReset();
     writeBlobSpy.mockResolvedValue({ success: true });
-    applyRuntimeConfigPatch({ explorerEditorTabsEnabled: true });
 });
 
 afterEach(() => {
     cleanup();
-    applyRuntimeConfigPatch({ explorerEditorTabsEnabled: false });
 });
 
 describe('ExplorerPanel — image and binary tabs', () => {

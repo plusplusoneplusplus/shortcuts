@@ -21,7 +21,7 @@ import { useApp } from '../contexts/AppContext';
 import { useVisibleDashboardTab } from './useVisibleDashboardTab';
 import { useQueue } from '../contexts/QueueContext';
 import { ReposView } from '../repos';
-import { isTerminalEnabled, isDreamsEnabled, isSchedulesInScheduledSlideEnabled } from '../utils/config';
+import { isTerminalEnabled, isDreamsEnabled } from '../utils/config';
 import { splitWorkspaceLeftCollapsedStorageKey, toggleLeftCollapsed } from '../features/repo-detail/WorkspaceLeftCollapse';
 import { toggleWorkspaceDockOpen } from '../features/repo-detail/WorkspaceDockToggle';
 import type { DashboardTab, RepoSubTab } from '../types/dashboard';
@@ -123,7 +123,6 @@ export function Router() {
                 repoRouteState: repoRouteStateRef.current,
                 repoTabState: repoTabStateRef.current,
 
-                isSchedulesInSlide: isSchedulesInScheduledSlideEnabled,
             };
             const resolution = resolveDashboardRoute(location.hash, ctx);
             setReferenceHash(resolution.chatReference !== undefined ? location.hash : null);

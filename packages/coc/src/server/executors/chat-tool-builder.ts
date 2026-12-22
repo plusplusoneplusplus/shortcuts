@@ -3,7 +3,7 @@ import type { OwnerScriptRunner } from './owner-script-runner';
 import * as path from 'path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { MCPServerConfig, Tool, ToolEvent } from '../../agents';
-import { CONFIG_FILE_NAME, DEFAULT_CONFIG, resolveConfig } from '../../config';
+import { CONFIG_FILE_NAME, resolveConfig } from '../../config';
 import type { EnqueueChatFn, SendMessageFn, SendToConversationRuntimeOptions, SendToConversationToolOptions } from '../llm-tools/send-to-conversation-tool';
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
 import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';
@@ -76,8 +76,6 @@ export interface ChatToolBundleOptions {
     includeTavilyWebSearch?: boolean;
     includeScheduleWakeup?: boolean;
     includeCanvasTools?: boolean;
-    /** Overrides the `canvas.enabled` config flag (used by tests). */
-    canvasToolsEnabled?: boolean;
     /** Owner-bound script runner behind canvas `host.runScript`. */
     ownerScriptRunner?: OwnerScriptRunner;
     includeKustoTools?: boolean;
@@ -96,8 +94,6 @@ export interface ChatToolBundleOptions {
     /** Overrides the `LLMToolSystemOne.enabled` config flag (used by tests). */
     systemOneToolEnabled?: boolean;
     includeQueryPullRequestTool?: boolean;
-    /** Overrides the `features.queryPullRequestTool` config flag (used by tests). */
-    queryPullRequestToolEnabled?: boolean;
     includePadTool?: boolean;
     /** Overrides the `features.chatPad` config flag (used by tests). */
     padToolEnabled?: boolean;
@@ -113,16 +109,12 @@ export interface ChatToolBundleOptions {
     onLlmToolApprovalDecision?: (record: LlmToolApprovalRecord) => void;
     /** False leaves out `run_tool_script` (browser-only bundles, Codex code mode). */
     includeToolScripting?: boolean;
-    /** Overrides the `features.toolScripting` config flag (used by tests). */
-    toolScriptingEnabled?: boolean;
     /** Receives `run_tool_script` inner-call events so the timeline nests them under the script. */
     onNestedToolEvent?: (event: ToolEvent) => void;
-    /** The turn's resolved MCP servers, offered to `run_tool_script` when `features.toolScriptingMcp` is on. */
+    /** The turn's resolved MCP servers, offered to `run_tool_script`. */
     mcpServers?: Record<string, MCPServerConfig>;
     completeMcpResults?: boolean;
     workingDirectory?: string;
-    /** Overrides the `features.toolScriptingMcp` config flag (used by tests). */
-    toolScriptingMcpEnabled?: boolean;
     /** The turn's provider `excludedTools`; matching MCP tools are hidden from scripts too. */
     mcpExcludedTools?: string[];
 }
@@ -237,15 +229,11 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
             options.store,
             options.workspaceId,
             options.processId,
-            {
-                ...(options.canvasToolsEnabled !== undefined ? { enabled: options.canvasToolsEnabled } : {}),
-            },
         ));
     }
 
     // Always offered, so a comment sent into a running turn can be answered in it.
-    if (options.includeCanvasTools !== false && options.dataDir && options.workspaceId && options.processId
-        && resolveConfig(path.join(options.dataDir, CONFIG_FILE_NAME)).browserControl.annotationEnabled !== false) {
+    if (options.includeCanvasTools !== false && options.dataDir && options.workspaceId && options.processId) {
         addons.push({ tools: [createReplyPageCommentTool({
             dataDir: options.dataDir, workspaceId: options.workspaceId, processId: options.processId,
         })], suffix: '' });
@@ -286,7 +274,6 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
             options.dataDir,
             options.workspaceId,
             options.processId,
-            options.queryPullRequestToolEnabled !== undefined ? { enabled: options.queryPullRequestToolEnabled } : undefined,
         ));
     }
 
@@ -335,9 +322,8 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
     let mcpScope: McpScriptScope | undefined;
     let scriptMcpTools: Tool<any>[] | undefined;
     if ((options.includeToolScripting !== false || options.unattendedScript)
-        && isToolScriptingEnabled(options)
         && filterDisabledLlmTools([{ name: 'run_tool_script' }], disabledWithContextExclusions).length > 0) {
-        if (options.mcpServers && (options.toolScriptingMcpEnabled ?? isToolScriptingMcpEnabled(options.dataDir))) {
+        if (options.mcpServers) {
             const scope = new McpScriptScope({
                 servers: options.mcpServers,
                 completeResults: options.completeMcpResults,
@@ -367,21 +353,6 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
     }
 
     return { tools, toolGuidance, askUser, mcpScope, scriptMcpTools };
-}
-
-function readFeatures(dataDir: string | undefined) {
-    return dataDir ? resolveConfig(path.join(dataDir, CONFIG_FILE_NAME)).features : DEFAULT_CONFIG.features;
-}
-
-function isToolScriptingEnabled(options: ChatToolBundleOptions): boolean {
-    if (options.toolScriptingEnabled !== undefined) return options.toolScriptingEnabled;
-    return readFeatures(options.dataDir).toolScripting !== false;
-}
-
-/** Both script flags default on; an explicit false on either disables MCP access. */
-export function isToolScriptingMcpEnabled(dataDir: string | undefined): boolean {
-    const features = readFeatures(dataDir);
-    return features.toolScripting !== false && features.toolScriptingMcp !== false;
 }
 
 function mergeDisabledTools(

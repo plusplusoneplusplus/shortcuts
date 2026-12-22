@@ -100,7 +100,7 @@ describe('useChatFolders clone routing', () => {
     it('lists a remote workspace’s folders from the remote server', async () => {
         remote().processes.listChatFolders.mockResolvedValue({ folders: [{ id: 'f1' }] });
 
-        const { result } = renderHook(() => useChatFolders(REMOTE_WS, true));
+        const { result } = renderHook(() => useChatFolders(REMOTE_WS));
 
         await waitFor(() => expect(result.current.folders).toHaveLength(1));
         expect(remote().processes.listChatFolders).toHaveBeenCalledWith(REMOTE_WS);
@@ -108,7 +108,7 @@ describe('useChatFolders clone routing', () => {
     });
 
     it('keeps a local workspace on the default SPA client', async () => {
-        renderHook(() => useChatFolders(LOCAL_WS, true));
+        renderHook(() => useChatFolders(LOCAL_WS));
 
         await waitFor(() => expect(LOCAL.processes.listChatFolders).toHaveBeenCalledWith(LOCAL_WS));
         expect(stubsByBaseUrl.size).toBe(0);
@@ -191,7 +191,7 @@ describe('useChatFolderMembership clone routing', () => {
     it('reads a remote workspace’s membership from the remote server only', async () => {
         remote().processes.summaries.mockResolvedValue({ summaries: [{ id: 'p1', folderId: 'f1' }] });
 
-        const { result } = renderHook(() => useChatFolderMembership(REMOTE_WS, true));
+        const { result } = renderHook(() => useChatFolderMembership(REMOTE_WS));
 
         await waitFor(() => expect(result.current.folderIdByProcess.get('p1')).toBe('f1'));
         expect(remote().processes.summaries).toHaveBeenCalledWith({ workspace: REMOTE_WS, limit: 5000 });
@@ -199,7 +199,7 @@ describe('useChatFolderMembership clone routing', () => {
     });
 
     it('keeps a local workspace on the default SPA client', async () => {
-        renderHook(() => useChatFolderMembership(LOCAL_WS, true));
+        renderHook(() => useChatFolderMembership(LOCAL_WS));
 
         await waitFor(() => expect(LOCAL.processes.summaries).toHaveBeenCalledWith({ workspace: LOCAL_WS, limit: 5000 }));
         expect(stubsByBaseUrl.size).toBe(0);

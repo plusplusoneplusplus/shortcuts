@@ -27,7 +27,6 @@ export const META_SKILL_ITEMS: SkillItem[] = [
 
 function isItemEnabled(item: SkillItem, features: SlashCommandFeatureState): boolean {
     return (item.name !== 'cron' || features.cronEnabled)
-        && ((item.name !== 'canvas' && item.name !== 'artifact') || features.canvasEnabled)
         && (item.name !== 'browser' || features.browserEnabled === true);
 }
 

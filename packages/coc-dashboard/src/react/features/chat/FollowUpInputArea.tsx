@@ -209,8 +209,7 @@ export interface FollowUpInputAreaProps {
     customModels?: readonly ModelInfo[];
     /**
      * Response style for this conversation. Rendered as a Style chip beside Effort only when both this and
-     * `onChatStyleChange` are set — the owner (ChatDetail) resolves the feature flag against the server that owns the
-     * process, so this component stays flag-agnostic.
+     * `onChatStyleChange` are set.
      */
     chatStyle?: ChatStyle;
     /** Called when the user picks a style. Required for the Style chip to render. */

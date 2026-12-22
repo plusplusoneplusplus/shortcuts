@@ -37,13 +37,10 @@ vi.mock('../../src/react/utils/config', () => ({
     isRalphEnabled: () => true,
     isCronEnabled: () => false,
     isEffortLevelsEnabled: () => false,
-    isChatStyleSelectorEnabled: () => false,
     getDefaultChatStyle: () => 'default',
     getDefaultProvider: () => 'copilot' as const,
     getActiveProvider: () => 'copilot' as const,
     isSessionContextAttachmentsEnabled: () => false,
-    isCanvasEnabled: () => false,
-    isChatProviderSwitchingEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
 }));
 

@@ -258,15 +258,6 @@ describe('AC-02 routing and ownership', () => {
         expect(calls.some(c => c.url.startsWith(A))).toBe(false);
     });
 
-    it('takes capability metadata from the selected server', async () => {
-        let serversEnabled: boolean | undefined;
-        function CapabilityProbe() { serversEnabled = useAdminServer().serversEnabled; return null; }
-        render(<Shell><ConfigProbe /><CapabilityProbe /></Shell>);
-        await selectMachine('server:b');
-        await screen.findByText('remote-b|remote');
-        expect(serversEnabled).toBe(false);
-    });
-
     it('never lets a delayed previous-target answer populate the new target view', async () => {
         let release!: () => void;
         routes[`GET ${A}/api/admin/config`] = () => new Promise(resolve => {

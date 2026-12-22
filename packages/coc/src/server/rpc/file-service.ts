@@ -38,7 +38,7 @@ export interface FileServiceDeps {
     /** Notes roots. */
     notes: NotesFileOps;
     /** Repo roots: the shared native file index and the Explorer delete switch. */
-    repos: { tree: RepoTreeService; isDeleteEnabled: () => boolean };
+    repos: { tree: RepoTreeService };
     /** Project files roots. */
     projectFiles: ProjectFileOps;
     /** Named notes roots (ListRoots / CreateRoot / DeleteRoot); without it they are Unimplemented. */
@@ -309,7 +309,6 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
                 throw new ConnectError('repo files can\'t be moved here; use GitService', Code.InvalidArgument);
             },
             async remove(path) {
-                if (!repos.isDeleteEnabled()) {throw new ConnectError('Explorer deletion is disabled on this server', Code.PermissionDenied);}
                 if (!await repos.tree.resolveDeletionRoot(id)) {throw new ConnectError('Unknown or non-physical workspace', Code.NotFound);}
                 await deleteCall(() => repos.tree.deleteEntry(id, path));
             },

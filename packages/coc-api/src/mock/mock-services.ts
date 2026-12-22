@@ -1,6 +1,6 @@
 import { clone, create } from '@bufbuild/protobuf';
 import { AttachmentSchema, type Attachment } from '../gen/coc/v1/common_pb';
-import { limitPartToolOutput, limitToolOutputs } from '../tool-output';
+import { limitPartToolOutput, limitToolOutputs, listedMessage } from '../tool-output';
 import { findAttachment, withAttachmentRefs } from '../attachments';
 import { timestampDate, timestampFromDate, type FieldMask } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
@@ -390,7 +390,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
             if (!served) {throw new ConnectError('the mock is still starting', Code.Unavailable);}
             yield* runBatchReads(served, req.reads, { signal: context.signal, header: context.requestHeader });
         },
-        getServer: (req) => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true, dataDir: '/mock/.coc', configFilePath: '/mock/.coc/config.yaml', dashboardBuild: 'mock-build', chatCount: BigInt(store.data.chats.length), commit: 'mock', features: { serversEnabled: true }, configRevision: 1n, bindAddress: '127.0.0.1', methods: served ? servedMethods(served) : [],
+        getServer: (req) => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true, dataDir: '/mock/.coc', configFilePath: '/mock/.coc/config.yaml', dashboardBuild: 'mock-build', chatCount: BigInt(store.data.chats.length), commit: 'mock', features: { terminalEnabled: true }, configRevision: 1n, bindAddress: '127.0.0.1', methods: served ? servedMethods(served) : [],
             dataStats: req.readMask?.paths.includes('data_stats') ? admin.dataStats() : undefined,
             voice: req.readMask?.paths.includes('voice') ? voiceMethods.voice() : undefined, timeZone: 'UTC' }) }),
         // The mock keeps no usage history: empty aggregates.
@@ -630,11 +630,11 @@ export function createMockServices(options: MockServiceOptions = {}) {
             if (req.pinnedOnly) {
                 const pinned = store.data.messages.filter(m => m.chatId === req.chatId && m.pinned)
                     .sort((a, b) => Number((b.pinnedAt?.seconds ?? 0n) - (a.pinnedAt?.seconds ?? 0n)));
-                return { messages: pinned.map(m => withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData)), nextPageToken: '' };
+                return { messages: pinned.map(m => withAttachmentRefs(listedMessage(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData)), nextPageToken: '' };
             }
             const newestFirst = store.data.messages.filter(m => m.chatId === req.chatId).reverse();
             const { items, next } = page(newestFirst, req.pageSize, req.pageToken);
-            return { messages: items.reverse().map(m => withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData)), nextPageToken: next };
+            return { messages: items.reverse().map(m => withAttachmentRefs(listedMessage(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData)), nextPageToken: next };
         },
         getAttachment: (req) => {
             store.chat(req.chatId);

@@ -8,7 +8,6 @@
 
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { Excalidraw } from '@excalidraw/excalidraw';
-import { isCanvasEnabled } from '../utils/config';
 import { canvasTypeOf, getCanvas, recordErrorMessage, type CanvasDoc } from '../features/canvas/canvasRecords';
 import { getSpaCocClient } from '../api/cocClient';
 import { SHOW_EXCALIDRAW_DIAGRAMS } from '../featureFlags';
@@ -47,7 +46,7 @@ const DEFAULT_HEIGHT = 400;
 // ── Component ──
 
 export function ExcalidrawPreview({ workspaceId, canvasId, canvas, height = DEFAULT_HEIGHT }: ExcalidrawPreviewProps) {
-    const enabled = SHOW_EXCALIDRAW_DIAGRAMS || isCanvasEnabled();
+    const enabled = SHOW_EXCALIDRAW_DIAGRAMS;
     const [state, setState] = useState<LoadState>('loading');
     const [sceneData, setSceneData] = useState<ExcalidrawScene | null>(null);
     const [title, setTitle] = useState('');

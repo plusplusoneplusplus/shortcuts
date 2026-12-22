@@ -276,7 +276,7 @@ describe.each([
         mockProcesses = [];
         mockPinnedChatIds = new Set(['proc-a', 'proc-b', 'proc-c']);
         listChatFolders.mockResolvedValue({ folders: FOLDERS });
-        applyRuntimeConfigPatch({ chatFoldersEnabled: true, sessionContextAttachmentsEnabled: true, ralphEnabled: false });
+        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: true, ralphEnabled: false });
     });
 
     afterEach(() => { cleanup(); });
@@ -420,7 +420,7 @@ describe.each([
     });
 
     it('a pinned Ralph group row is draggable and reorders with folders off', async () => {
-        applyRuntimeConfigPatch({ chatFoldersEnabled: false, sessionContextAttachmentsEnabled: false, ralphEnabled: true });
+        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: false, ralphEnabled: true });
         const ralph = {
             ...makeChat('ralph-1', 'Ralph iteration 1'),
             payload: { mode: 'ralph', context: { ralph: { sessionId: 'sess-1', phase: 'executing', currentIteration: 1 } } },

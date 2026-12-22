@@ -23,16 +23,11 @@ vi.mock('../../../src/react/api/cocClient', () => ({
 let cronEnabledValue = false;
 vi.mock('../../../src/react/utils/config', () => ({
     isFeatureEnabled: () => false,
-    isChatFoldersEnabled: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => false,
     isCronEnabled: () => cronEnabledValue,
     isSessionContextAttachmentsEnabled: () => false,
     isCommitChatLensEnabled: () => false,
-    // ChatListPane renders ScheduledSlideSchedules, whose flag hook imports both
-    // of these from utils/config — a full-replacement mock must include them or
-    // useSchedulesInScheduledSlideEnabled() throws at mount.
-    isSchedulesInScheduledSlideEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
 }));
 

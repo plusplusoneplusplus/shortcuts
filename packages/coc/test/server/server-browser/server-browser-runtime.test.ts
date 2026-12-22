@@ -7,7 +7,7 @@ import { ServerBrowser } from '../../../src/server/server-browser/server-browser
 import { ServerBrowserRuntime, serverBrowserChatKey } from '../../../src/server/server-browser/server-browser-runtime';
 
 const desktop = (): BrowserControlRuntime => ({
-    getEnabled: () => true, getFramesEnabled: () => true,
+    getEnabled: () => true,
     execute: vi.fn(async () => ({ title: 'desktop' })),
 });
 
@@ -79,7 +79,8 @@ describe.skipIf(!installedChromium())('ServerBrowserRuntime with Chromium', () =
                     <button onclick="document.cookie='seen=1'; alert('hi'); out.textContent='Alerted '+confirm('sure?')">Alert</button>`,
                 '/second': '<title>Second</title><h1>Second page</h1><p>cookies: <span id="c"></span></p><script>c.textContent=document.cookie||"none"</script>',
             };
-            if (request.url === '/redirect') { response.writeHead(302, { location: 'https://outside.invalid/' }).end(); return; }
+            // Slower than the wait for a navigation to begin.
+            if (request.url === '/redirect') { setTimeout(() => response.writeHead(302, { location: 'https://outside.invalid/' }).end(), 150); return; }
             response.writeHead(pages[request.url!] ? 200 : 404, { 'content-type': 'text/html' }).end(pages[request.url!] ?? 'missing');
         });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));

@@ -28,8 +28,7 @@ describe('process REST bot control boundary', () => {
     async function serve(getEnabled?: () => boolean): Promise<string> {
         const routes: Route[] = [];
         const getLiveFeatureFlags: ApiRouteContext['getLiveFeatureFlags'] = getEnabled && (() => ({
-            excalidrawEnabled: false, canvasEnabled: false, kustoEnabled: false,
-            chatStyleSelectorEnabled: false, chatProviderSwitchingEnabled: false,
+            kustoEnabled: false,
             defaultChatStyle: 'default', botManagedConversationsEnabled: getEnabled(),
         }));
         {

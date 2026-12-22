@@ -1,10 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useLayoutEffect } from 'react';
-import { useDiffContentSearchEnabled } from '../../../src/react/hooks/feature-flags/useDiffContentSearchEnabled';
 import { PrReviewContent } from '../../../src/react/layout/popoutGitReview/PrReviewContent';
-import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 import { registerCloneBaseUrls } from '../../../src/react/repos/cloneRegistry';
 import { ReviewContentSearchController } from '../../../src/react/features/git/diff/reviewContentSearchController';
 import type { FileDiffPanelProps } from '../../../src/react/features/git/diff/FileDiffPanel';
@@ -55,7 +52,6 @@ async function search() {
 async function settle() { await act(async () => { for (let n = 0; n < 30; n++) await Promise.resolve(); }); }
 beforeEach(() => {
     vi.clearAllMocks();
-    applyRuntimeConfigPatch({ diffContentSearchEnabled: false });
     mocks.detail.mockResolvedValue({ title: 'Review', headSha: 'head', baseSha: 'base' });
     mocks.diff.mockResolvedValue(patch);
     mocks.content.mockImplementation(async (_origin: string, _pr: string, path: string) => ({
@@ -65,28 +61,13 @@ beforeEach(() => {
     }));
     localStorage.clear();
 });
-afterEach(() => { cleanup(); act(() => applyRuntimeConfigPatch({ diffContentSearchEnabled: false })); registerCloneBaseUrls([]); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); registerCloneBaseUrls([]); vi.restoreAllMocks(); });
 
 describe('pop-out PR full-content search', () => {
-    it('observes a setting changed between render and the config subscription', () => {
-        function Setting() {
-            const enabled = useDiffContentSearchEnabled();
-            return <output data-testid="search-setting">{String(enabled)}</output>;
-        }
-        function EnableDuringCommit() {
-            useLayoutEffect(() => applyRuntimeConfigPatch({ diffContentSearchEnabled: true }), []);
-            return null;
-        }
-        render(<><Setting /><EnableDuringCommit /></>);
-        expect(screen.getByTestId('search-setting')).toHaveTextContent('true');
-    });
-
     it('keeps loading lazy and opens exact old/new targets without toggling off repeated selections', async () => {
         render(<PrReviewContent {...props} />);
         await waitFor(() => expect(screen.getByTestId('popout-file-panel')).toBeDefined());
         expect(mocks.content).not.toHaveBeenCalled();
-        expect(screen.queryByRole('button', { name: 'Search review contents' })).toBeNull();
-        act(() => applyRuntimeConfigPatch({ diffContentSearchEnabled: true }));
         await search(); await settle();
         expect(mocks.content).toHaveBeenCalledTimes(2);
         fireEvent.keyDown(screen.getByTestId('review-content-search-input'), { key: 'F3' });
@@ -119,7 +100,6 @@ describe('pop-out PR full-content search', () => {
     });
 
     it('replaces controllers on endpoint and PR changes and never loads a colliding clone', async () => {
-        act(() => applyRuntimeConfigPatch({ diffContentSearchEnabled: true }));
         const owner = 'remote:one:ws';
         registerCloneBaseUrls([
             { workspaceId: 'ws', cloneKey: owner, baseUrl: 'https://one.example' },

@@ -54,12 +54,6 @@ export interface CLIConfig {
     myWork?: {
         enabled?: boolean;
     };
-    pullRequests?: {
-        enabled?: boolean;
-    };
-    servers?: {
-        enabled?: boolean;
-    };
     ralph?: {
         enabled?: boolean;
     };
@@ -70,7 +64,6 @@ export interface CLIConfig {
         enabled?: boolean;
     };
     features?: {
-        autoMemoryPromotion?: boolean;
         commitChatLens?: boolean;
     };
     store?: {

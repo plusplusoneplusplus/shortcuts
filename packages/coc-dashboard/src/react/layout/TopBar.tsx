@@ -17,7 +17,6 @@ import { WorkspaceDockToggle } from '../features/repo-detail/WorkspaceDockToggle
 import { RemoteShellHeader } from '../features/remote-shell/RemoteShellHeader';
 import { ScopeSlideSwitcher } from '../features/remote-shell/ScopeSlideSwitcher';
 import { VirtualWorkspaceShellHeader } from '../features/remote-shell/VirtualWorkspaceShellHeader';
-import { useScopeSwitcherEnabled } from '../hooks/feature-flags/useScopeSwitcherEnabled';
 import { useScopeNavigation } from '../hooks/useScopeNavigation';
 import { MY_WORK_WORKSPACE_ID, getMyWorkHeaderConfig } from '../repos/MyWorkView';
 import { getRepoGroupHeaderConfig } from '../repos/RepoGroupView';
@@ -43,7 +42,6 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
     const { navigateToWorkspace } = useWorkspaceNavigation();
     const { breakpoint } = useBreakpoint();
     const isMobile = breakpoint === 'mobile';
-    const scopeSwitcherEnabled = useScopeSwitcherEnabled();
     const [popoverOpen, setPopoverOpen] = useState(false);
     const hostname = getHostname();
     // Keep the visible label short; the host name lives in the tooltip and
@@ -93,10 +91,10 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
     // rendered *inside* the header (full clusters vs. the unselected picker), not which header system is shown.
     const showRemoteHeader = !isMobile;
 
-    // Scope slide switcher (features.scopeSwitcher): one sliding segmented control (My Work · My Life · active
+    // Scope slide switcher: one sliding segmented control (My Work · My Life · active
     // workspace) that replaces the standalone 💼/🏠 toggles and the identity chips inside the header variants.
-    // Remote-first desktop shell only; classic shell and mobile keep the legacy controls regardless of the flag.
-    const showScopeSwitcher = scopeSwitcherEnabled && showRemoteHeader && !isWindowLocked;
+    // Mobile keeps its own scope controls.
+    const showScopeSwitcher = showRemoteHeader && !isWindowLocked;
     // Identity chip / picker is hidden either when the slide switcher owns identity
     // OR when the window is locked to a single scope (no cross-scope UI at all).
     const hideScopeIdentity = showScopeSwitcher || isWindowLocked;

@@ -2,7 +2,7 @@ import type { ProcessWebSocketConnection } from '../../api/coc-client';
 import type { BrowserCommandRequest, BrowserNavigationPrompt, BrowserTakeoverState } from '@plusplusoneplusplus/coc-shared/coc';
 import { desktopBrowserBridge, type BrowserControlReveal, type BrowserControlActivityEvent } from './browser-bridge';
 import { getSpaCocClient, getCocClientFor } from '../../api/cocClient';
-import { DASHBOARD_CONFIG_UPDATED_EVENT, isBrowserBackgroundControlEnabled, isBrowserControlEnabled } from '../../utils/config';
+import { DASHBOARD_CONFIG_UPDATED_EVENT, isBrowserControlEnabled } from '../../utils/config';
 import { parseRemoteCloneKey } from '../../repos/cloneIdentity';
 import { lookupCloneBaseUrl } from '../../repos/cloneRegistry';
 import { browserOpenInput } from '../../features/repo-detail/unified-right-panel/unifiedBrowserTabs';
@@ -94,7 +94,7 @@ export function createBrowserSocketRelay(connection: Pick<ProcessWebSocketConnec
         pending.delete(id);
         framePending.delete(id);
     };
-    const backgroundOn = () => !!control?.retainScope && isBrowserBackgroundControlEnabled();
+    const backgroundOn = () => !!control?.retainScope;
     const backgroundIds = () => [...retained].filter(([ref]) => ref !== routingRef).map(([, id]) => id);
     const track = (targetWorkspace: string, processId: string, ownerRef: string, tabId?: string, turnId?: string, routed?: boolean) => {
         const key = JSON.stringify([targetWorkspace, processId]);

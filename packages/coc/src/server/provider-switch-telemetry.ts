@@ -3,7 +3,6 @@ import { getServerLogger } from './logging/server-logger';
 
 export type ProviderSwitchServerAction = 'attempt' | 'session-created' | 'failed';
 export type ProviderSwitchFailureReason =
-    | 'feature-disabled'
     | 'conversation-busy'
     | 'enqueue-failed'
     | 'before-session-creation'

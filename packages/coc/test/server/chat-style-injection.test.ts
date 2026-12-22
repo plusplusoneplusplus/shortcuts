@@ -66,7 +66,7 @@ describe('chat style on the first turn of a conversation', () => {
         };
     }
 
-    async function runTask(task: QueuedTask, flagEnabled = true, configuredDefault?: ChatStyle, executionError?: Error) {
+    async function runTask(task: QueuedTask, configuredDefault?: ChatStyle, executionError?: Error) {
         const store = createMockProcessStore();
         let executedPrompt: string | undefined;
         const runner = new ProcessLifecycleRunner(
@@ -75,7 +75,6 @@ describe('chat style on the first turn of a conversation', () => {
             () => undefined,
             'claude',
             {
-                getChatStyleSelectorEnabled: () => flagEnabled,
                 ...(configuredDefault ? { getDefaultChatStyle: () => configuredDefault } : {}),
             },
         );
@@ -112,7 +111,7 @@ describe('chat style on the first turn of a conversation', () => {
     });
 
     it('does not establish context when initial execution fails', async () => {
-        const { result, process } = await runTask(chatTask('t-failed', 'human'), true, undefined, new Error('Delivery failed'));
+        const { result, process } = await runTask(chatTask('t-failed', 'human'), undefined, new Error('Delivery failed'));
         expect(result.success).toBe(false);
         expect(process?.metadata?.chatStyleContext).toBeUndefined();
     });
@@ -127,9 +126,7 @@ describe('chat style on the first turn of a conversation', () => {
                 { role: 'assistant', content: 'answer', timestamp: new Date(), turnIndex: 1, timeline: [] },
             ],
         });
-        const runner = new ProcessLifecycleRunner(store, undefined, () => undefined, 'copilot', {
-            getChatStyleSelectorEnabled: () => true,
-        });
+        const runner = new ProcessLifecycleRunner(store, undefined, () => undefined, 'copilot');
         const task = chatTask('cold-resume', 'human', { resumedFrom: 'history' });
         expect((await runner.run(task, {
             cancelledTasks: new Set(), executeFollowUpFn: async () => undefined,
@@ -192,7 +189,7 @@ describe('chat style on the first turn of a conversation', () => {
     // API callers and older clients send nothing and must still get the
     // admin's choice, block and all, on turn 1.
     it('applies the configured server default when the request carries no style', async () => {
-        const { process, executedPrompt } = await runTask(chatTask('t-cfg-direct', undefined), true, 'direct');
+        const { process, executedPrompt } = await runTask(chatTask('t-cfg-direct', undefined), 'direct');
 
         expect(process?.conversationTurns?.[0]?.content).toBe(asked('What broke the build?', DIRECT_BLOCK));
         expect(executedPrompt).toBe(`${DIRECT_BLOCK}\n\nWhat broke the build?`);
@@ -200,7 +197,7 @@ describe('chat style on the first turn of a conversation', () => {
     });
 
     it("lets an explicit 'default' beat a configured server default", async () => {
-        const { process, executedPrompt } = await runTask(chatTask('t-cfg-explicit', 'default'), true, 'direct');
+        const { process, executedPrompt } = await runTask(chatTask('t-cfg-explicit', 'default'), 'direct');
 
         expect(process?.conversationTurns?.[0]?.content).toBe(asked('What broke the build?'));
         expect(executedPrompt).not.toContain('<chat-style>');
@@ -208,17 +205,10 @@ describe('chat style on the first turn of a conversation', () => {
     });
 
     it('lets an explicit style beat a configured server default', async () => {
-        const { process } = await runTask(chatTask('t-cfg-human', 'human'), true, 'direct');
+        const { process } = await runTask(chatTask('t-cfg-human', 'human'), 'direct');
 
         expect(process?.conversationTurns?.[0]?.content).toBe(asked('What broke the build?', HUMAN_BLOCK));
         expect(process?.metadata?.chatStyle).toBe('human');
-    });
-
-    it('ignores the configured server default when the admin flag is off', async () => {
-        const { process, executedPrompt } = await runTask(chatTask('t-cfg-off', undefined), false, 'direct');
-
-        expect(executedPrompt).toBe('What broke the build?');
-        expect(process?.metadata?.chatStyle).toBeUndefined();
     });
 
     it('ignores the configured server default for an out-of-scope executor (Ralph)', async () => {
@@ -228,14 +218,6 @@ describe('chat style on the first turn of a conversation', () => {
             'direct',
         );
 
-        expect(executedPrompt).toBe('What broke the build?');
-        expect(process?.metadata?.chatStyle).toBeUndefined();
-    });
-
-    it('injects nothing and records nothing when the admin flag is off', async () => {
-        const { process, executedPrompt } = await runTask(chatTask('t-flag-off', 'human'), false);
-
-        expect(process?.conversationTurns?.[0]?.content).toBe(asked('What broke the build?'));
         expect(executedPrompt).toBe('What broke the build?');
         expect(process?.metadata?.chatStyle).toBeUndefined();
     });
@@ -310,7 +292,6 @@ describe('chat style on follow-up turns', () => {
     let store: SqliteProcessStore;
     let baseUrl: string;
     let mockBridge: QueueExecutorBridge;
-    let flagEnabled: boolean;
     let followUpDefaultChatStyle: ChatStyle;
 
     async function startServer() {
@@ -320,11 +301,7 @@ describe('chat style on follow-up turns', () => {
 
         const routes: Route[] = [];
         registerApiTestRoutes(routes, store, mockBridge, undefined, undefined, undefined, false, () => ({
-            excalidrawEnabled: false,
-            canvasEnabled: false,
             kustoEnabled: false,
-            chatStyleSelectorEnabled: flagEnabled,
-            chatProviderSwitchingEnabled: false,
             defaultChatStyle: followUpDefaultChatStyle,
         }));
 
@@ -391,7 +368,6 @@ describe('chat style on follow-up turns', () => {
     }
 
     beforeEach(() => {
-        flagEnabled = true;
         followUpDefaultChatStyle = 'default';
     });
 
@@ -451,17 +427,6 @@ describe('chat style on follow-up turns', () => {
         const turns = await userTurns('p-default');
         expect(turns).toEqual([asked('first'), asked('second'), asked('third')]);
         expect(turns.join('\n')).not.toContain('<chat-style>');
-    });
-
-    it('injects nothing and records nothing when the admin flag is off', async () => {
-        flagEnabled = false;
-        await startServer();
-        await seedProcess('p-off');
-
-        await sendTurn('p-off', 'hello', 'human');
-
-        expect(await userTurns('p-off')).toEqual([asked('hello')]);
-        expect((await store.getProcess('p-off'))?.metadata?.chatStyle).toBeUndefined();
     });
 
     it('never injects into a Ralph conversation', async () => {

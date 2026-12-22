@@ -104,11 +104,8 @@ vi.mock('../../../src/react/utils/config', async (importOriginal) => ({
     getDefaultProvider: () => 'copilot' as const,
     getActiveProvider: () => 'copilot' as const,
     isEffortLevelsEnabled: () => false,
-    isChatStyleSelectorEnabled: () => false,
     getDefaultChatStyle: () => 'default',
     isSessionContextAttachmentsEnabled: () => false,
-    isCanvasEnabled: () => true,
-    isChatProviderSwitchingEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
 }));
 

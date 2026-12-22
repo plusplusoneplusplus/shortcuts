@@ -38,7 +38,7 @@ import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';
 import type { WakeupToolDeps, CronToolDeps } from '../llm-tools/cron-tools';
 import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
 import type { SystemOneAddonDeps } from './prompt-builder';
-import { buildChatToolBundle, isToolScriptingMcpEnabled } from './chat-tool-builder';
+import { buildChatToolBundle } from './chat-tool-builder';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
 import type { LlmToolApprovalRecord } from './llm-tool-approval-gate';
 import type { ChatToolBundle } from './chat-tool-builder';
@@ -119,7 +119,7 @@ export interface ChatTurnContextInput {
     onNestedToolEvent?: (event: ToolEvent) => void;
     /**
      * Turn working directory, the fallback root when resolving the workspace's
-     * MCP servers for `run_tool_script` (`features.toolScriptingMcp`).
+     * MCP servers for `run_tool_script`.
      */
     workingDirectory?: string;
     /** Internal SDK extension dispatch; never supplied by tool arguments. */
@@ -355,8 +355,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
     // Scripts reach the same MCP servers the turn resolves for its workspace;
     // nothing is started until a script uses one.
     const orchestrator = await isOrchestratorProcess(input.store, input.processId, input.workspaceId);
-    const scriptsMayUseMcp = !orchestrator && (input.includeToolScripting !== false || input.unattendedScript === true) && !input.browserOnly
-        && isToolScriptingMcpEnabled(input.dataDir);
+    const scriptsMayUseMcp = !orchestrator && (input.includeToolScripting !== false || input.unattendedScript === true) && !input.browserOnly;
     const mcpServers = scriptsMayUseMcp
         ? await resolveChatMcpServersForWorkspace({
             store: input.store, dataDir: input.dataDir, workspaceId: input.workspaceId, workingDirectory: input.workingDirectory,
@@ -366,11 +365,10 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
     const excludedTools: string[] = orchestrator ? [...ORCHESTRATOR_EXCLUDED_BUILT_IN_TOOLS] : [];
 
     // Project threads and orchestrators publish their documents as artifacts, as Claude app threads do,
-    // whatever the global Artifacts setting says: their rows in the Threads list show them.
+    // since their rows in the Threads list show them.
     const projectChat = isProjectThreadWorkspace(input.workspaceId);
     const projectThread = projectChat && !orchestrator ? projectThreadOf(input) : undefined;
     const toolBundle = buildChatToolBundle({
-        ...(projectChat ? { canvasToolsEnabled: true } : {}),
         unattendedScript: input.unattendedScript,
         dataDir: input.dataDir,
         store: input.store,

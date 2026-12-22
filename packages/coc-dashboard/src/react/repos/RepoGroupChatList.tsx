@@ -14,7 +14,6 @@ import { RepoGroupChatContainer, type RepoGroupChatRowOptions } from './RepoGrou
 import { buildRepoGroupChatHash } from '../layout/dashboardRoutes';
 import { repoHashBase } from '../layout/routePath';
 import { buildRemoteCloneKey, parseRemoteCloneKey } from './cloneIdentity';
-import { useChatFoldersEnabled } from '../hooks/feature-flags/useChatFoldersEnabled';
 import { formatRelativeTime, statusLabel } from '../utils/format';
 import { getTaskModeKey, getTaskModeLabel } from '../features/chat/ChatListPane';
 import { getChatRowTitle } from '../features/chat/chatRowHelpers';
@@ -170,7 +169,6 @@ function GroupChatRow({ row, owner, serverLabel, selected, onSelect, snippet, un
 
 export function RepoGroupChatList({ feed, serverLabel, selectedKey, onSelect, filters, onFiltersChange, baseUrl, refresh, groupSelectionId }: RepoGroupChatListProps) {
     const { model, status, error, loadingMore, loadMore } = feed;
-    const foldersEnabled = useChatFoldersEnabled();
     const [collapsed, setCollapsed] = useState<Set<SectionKey>>(() => new Set());
     const hierarchy = useRepoGroupChatHierarchy(model, baseUrl, !!filters?.q?.trim());
     const expansion = useTaskGroupExpansion(model ? `${model.serverKey}|${model.groupId}` : undefined);
@@ -220,7 +218,7 @@ export function RepoGroupChatList({ feed, serverLabel, selectedKey, onSelect, fi
             }] : [];
         }
         const { pinned, rest } = partitionPinnedRows(model.history);
-        const containers = groupRepoGroupChatRows([...model.running, ...model.queued, ...pinned, ...rest], false, foldersEnabled, hierarchy.owners);
+        const containers = groupRepoGroupChatRows([...model.running, ...model.queued, ...pinned, ...rest], false, hierarchy.owners);
         for (const container of containers) {
             const runStatus = container.summary?.status;
             const key: SectionKey = container.rows.some(row => row.section === 'running') || runStatus === 'running' ? 'running'
@@ -234,7 +232,7 @@ export function RepoGroupChatList({ feed, serverLabel, selectedKey, onSelect, fi
             Date.parse(b.groupPinnedAt ?? b.rows[0].item.pinnedAt) - Date.parse(a.groupPinnedAt ?? a.rows[0].item.pinnedAt)
             || a.key.localeCompare(b.key));
         return sections.filter(section => section.rows.length);
-    }, [model, filters?.q, foldersEnabled, hierarchy.owners]);
+    }, [model, filters?.q, hierarchy.owners]);
     const unavailable = (model?.sources ?? []).filter(source => !source.available);
 
     const toggle = (key: SectionKey) => setCollapsed(prev => {

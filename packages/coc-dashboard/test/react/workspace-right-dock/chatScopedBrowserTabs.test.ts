@@ -1,11 +1,11 @@
 /**
- * Conversation-owned browser tabs (`features.chatScopedBrowserTabs`, default off):
+ * Conversation-owned browser tabs:
  * the pure model and open-input rules. Panel and webview-layer behaviour is
  * covered in `UnifiedPanelChatScopedBrowserTabs.test.tsx`.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-    activateTab, activeTabId, closeTab, EMPTY_UNIFIED_PANEL, findTab, openTab, releaseBrowserChatOwners,
+    activateTab, activeTabId, closeTab, EMPTY_UNIFIED_PANEL, findTab, openTab,
     serializeUnifiedPanelState, updateBrowserTab, visibleTabIds, visibleTabs,
     type UnifiedPanelState,
 } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
@@ -35,16 +35,7 @@ beforeEach(() => { _resetRuntimeConfig(); clearClosedBrowserTabs(); clearUnified
 afterEach(() => { _resetRuntimeConfig(); clearClosedBrowserTabs(); clearUnifiedPanelState(); });
 
 describe('browser tab conversation ownership', () => {
-    it('leaves every page workspace-global with the flag off (default)', () => {
-        const input = browserOpenInput({ ownerWorkspaceId: WS, chatId: 'chat-a' }, 'https://a.test/');
-        expect(input).not.toHaveProperty('browserChatId');
-        const state = openTab(EMPTY_UNIFIED_PANEL, input);
-        expect(labels(state, 'chat-b')).toEqual(['a.test']);
-        expect(labels(state, null)).toEqual(['a.test']);
-    });
-
     it('A -> Sentinel -> B -> A shows only the selected chat\'s pages and restores each chat\'s selection', () => {
-        applyRuntimeConfigPatch({ chatScopedBrowserTabsEnabled: true });
         let state = EMPTY_UNIFIED_PANEL;
         state = openTab(state, { kind: 'pull-requests', ownerWorkspaceId: WS, chatId: null, resourceId: 'term', label: 'Terminal' });
         const docs = page(state, 'chat-a', 'Docs'); state = docs.state;
@@ -70,7 +61,6 @@ describe('browser tab conversation ownership', () => {
     });
 
     it('cannot activate, bulk-close or order a page from another conversation', () => {
-        applyRuntimeConfigPatch({ chatScopedBrowserTabsEnabled: true });
         const a = page(EMPTY_UNIFIED_PANEL, 'chat-a', 'A');
         const b = page(a.state, 'chat-b', 'B');
         expect(activateTab(b.state, 'chat-b', a.id)).toBe(b.state);
@@ -80,7 +70,6 @@ describe('browser tab conversation ownership', () => {
     });
 
     it('keeps the owner when a tab is re-opened from another chat or follows its page', () => {
-        applyRuntimeConfigPatch({ chatScopedBrowserTabsEnabled: true });
         const a = page(EMPTY_UNIFIED_PANEL, 'chat-a', 'A');
         const tab = findTab(a.state, a.id)!;
         const reopened = openTab(a.state, { ...tab, chatId: 'chat-b', browserChatId: 'chat-b' });
@@ -91,23 +80,11 @@ describe('browser tab conversation ownership', () => {
     });
 
     it('never persists pages or owners', () => {
-        applyRuntimeConfigPatch({ chatScopedBrowserTabsEnabled: true });
         const a = page(EMPTY_UNIFIED_PANEL, 'chat-a', 'A');
         expect(serializeUnifiedPanelState(a.state)).not.toContain('chat-a');
     });
 
-    it('releases every owner when the flag turns off, keeping the reference when there is none', () => {
-        applyRuntimeConfigPatch({ chatScopedBrowserTabsEnabled: true });
-        const a = page(EMPTY_UNIFIED_PANEL, 'chat-a', 'A');
-        const released = releaseBrowserChatOwners(a.state);
-        expect(findTab(released, a.id)).not.toHaveProperty('browserChatId');
-        expect(labels(released, 'chat-b')).toEqual(['A']);
-        expect(releaseBrowserChatOwners(released)).toBe(released);
-        expect(releaseBrowserChatOwners(EMPTY_UNIFIED_PANEL)).toBe(EMPTY_UNIFIED_PANEL);
-    });
-
     it('duplicates and reopens with the source page\'s owner, global staying global', () => {
-        applyRuntimeConfigPatch({ chatScopedBrowserTabsEnabled: true });
         const a = page(EMPTY_UNIFIED_PANEL, 'chat-a', 'A');
         const g = page(a.state, null, 'G');
         const owned = findTab(g.state, a.id)!;
@@ -124,7 +101,6 @@ describe('browser tab conversation ownership', () => {
     });
 
     it('keeps equal chat ids and labels in different workspaces and servers apart', () => {
-        applyRuntimeConfigPatch({ chatScopedBrowserTabsEnabled: true });
         const remote = 'remote:srv-2:ws-1';
         openUnifiedPanelTab(WS, { ...browserOpenInput({ ownerWorkspaceId: WS, ownerRoutingRef: null, chatId: 'chat-a' }, 'https://same.test/'), label: 'Same' });
         openUnifiedPanelTab(remote, { ...browserOpenInput({ ownerWorkspaceId: WS, ownerRoutingRef: remote, chatId: 'chat-a' }, 'https://same.test/'), label: 'Same' });

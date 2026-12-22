@@ -53,7 +53,7 @@ import { DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplu
 import {
     isChatStyleEligiblePayload,
     buildChatStyleBlock,
-    persistChatStyleOnUserTurn,
+    recordChatStyle,
     prependChatStyleBlock,
 } from './chat-style-prompt';
 import {
@@ -429,12 +429,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
     private readonly onGenerateTitle: (processId: string, turns: ConversationTurn[]) => void;
     /** Active AI provider recorded on new processes for attribution. */
     private readonly provider: 'copilot' | 'codex' | 'claude' | 'freehand';
-    /**
-     * Late-bound capabilities this runner needs — currently only the live read
-     * of the `features.chatStyleSelector` admin flag, checked as each new
-     * conversation starts so turning the experiment off immediately stops style
-     * injection even for a client that still sends `chatStyle`.
-     */
+    /** Late-bound capabilities this runner needs, such as the server-wide default chat style. */
     private readonly runtime: LifecycleRuntime;
 
     constructor(
@@ -453,9 +448,8 @@ export class ProcessLifecycleRunner extends BaseExecutor {
     /**
      * Style to run (and record) for a brand-new conversation.
      *
-     * Returns `undefined` when the admin flag is off or the task is not one of
-     * the four in-scope chat executors — in both cases nothing is injected and
-     * `metadata.chatStyle` is left unwritten. Re-validated here because a
+     * Returns `undefined` when the task is not one of the four in-scope chat
+     * executors: nothing is injected and `metadata.chatStyle` is left unwritten. Re-validated here because a
      * buffered or restarted task can reach this point without passing through
      * queue validation again.
      *
@@ -466,9 +460,6 @@ export class ProcessLifecycleRunner extends BaseExecutor {
      * latter is an explicit `'default'` and still injects nothing.
      */
     private resolveNewChatStyle(payload: Record<string, unknown> | undefined): ChatStyle | undefined {
-        if (this.runtime.getChatStyleSelectorEnabled?.() !== true) {
-            return undefined;
-        }
         if (!isChatStyleEligiblePayload(payload)) {
             return undefined;
         }
@@ -953,7 +944,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             const result = await opts.executeByTypeFn(task, prompt);
             if (taskChatStyle !== undefined
                 && !(result && typeof result === 'object' && 'success' in result && result.success === false)) {
-                await persistChatStyleOnUserTurn(
+                await recordChatStyle(
                     this.store, processId, taskChatStyle, styleBlock, process.conversationTurns?.at(-1)?.turnIndex);
             }
             const duration = Date.now() - startTime;

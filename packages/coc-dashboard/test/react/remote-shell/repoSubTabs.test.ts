@@ -14,10 +14,9 @@ describe('Workspace tabs', () => {
     it('keeps classic order and labels while hiding standalone Git, Terminal and Explorer', () => {
         const tabs = computeVisibleSubTabs(allOn);
         expect(tabs.map(t => t.key)).toEqual([
-            'activity', 'dreams', 'schedules',
+            'activity', 'dreams',
         ]);
         expect(tabs[0].label).toBe('Workspace');
-        expect(tabs.find(t => t.key === 'schedules')?.label).toBe('Automations');
     });
     it('has no Notes or Settings page tab: both live only in the right panel', () => {
         expect(SUB_TABS.map(t => t.key)).not.toContain('notes');
@@ -32,11 +31,7 @@ describe('Workspace tabs', () => {
     });
     it('continues to gate optional feature tabs', () => {
         const tabs = computeVisibleSubTabs({ ...allOn, dreamsEnabled: false });
-        expect(tabs.map(t => t.key)).toEqual(['activity', 'schedules']);
-    });
-    it('moves schedules into the Scheduled slide when enabled', () => {
-        const tabs = computeVisibleSubTabs({ ...allOn, schedulesInScheduledSlideEnabled: true });
-        expect(tabs.map(t => t.key)).toEqual(['activity', 'dreams']);
+        expect(tabs.map(t => t.key)).toEqual(['activity']);
     });
     it('defines no wiki or CLI Sessions sub-tab', () => {
         expect(SUB_TABS.find(t => (t.key as string) === 'wiki')).toBeUndefined();
@@ -47,14 +42,14 @@ describe('Workspace tabs', () => {
 
 describe('desktop header tabs', () => {
     it('render no Workspace tab: the workspace is the repo main view', () => {
-        const { clone } = partitionShellTabs(computeVisibleSubTabs({ ...allOn, dreamsEnabled: false }));
-        expect(clone.map(t => t.key)).toEqual(['schedules']);
+        const { clone } = partitionShellTabs(computeVisibleSubTabs(allOn));
+        expect(clone.map(t => t.key)).toEqual(['dreams']);
         expect(clone.some(t => isWorkspaceSubTab(t.key) || t.label === 'Workspace')).toBe(false);
     });
     it('return to the workspace when the active tab is clicked again', () => {
         expect(subTabClickTarget('dreams', 'dreams')).toBe('activity');
         expect(subTabClickTarget('activity', 'dreams')).toBe('dreams');
-        expect(subTabClickTarget(null, 'schedules')).toBe('schedules');
+        expect(subTabClickTarget(null, 'dreams')).toBe('dreams');
     });
     it('treat both chat aliases as the workspace', () => {
         expect(isWorkspaceSubTab('chats')).toBe(true);

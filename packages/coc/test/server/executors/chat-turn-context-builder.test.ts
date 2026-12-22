@@ -206,7 +206,6 @@ describe('buildChatTurnContext', () => {
         mockBuildChatToolBundle.mockReturnValue(makeBundleResult({ tools: [{ name: 'write_artifact' }], toolGuidance: '' }));
         const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 't', metadata: {} }) };
         const ctx = await buildChatTurnContext({ store, workspaceId: 'sandbox-sb1', processId: 't' });
-        expect(mockBuildChatToolBundle.mock.calls[0][0].canvasToolsEnabled).toBe(true);
         expect(ctx.toolGuidance).toContain(PROJECT_ARTIFACT_GUIDANCE);
         // ...asks for a screenshot (or mock) of user-visible changes...
         expect(ctx.toolGuidance).toContain(UI_SCREENSHOT_GUIDANCE);
@@ -331,10 +330,9 @@ describe('buildChatTurnContext', () => {
         expect(mockBuildChatToolBundle.mock.calls[1][0]).not.toHaveProperty('projectThread');
     });
 
-    it('leaves the Artifacts setting in charge outside projects', async () => {
+    it('gives the project artifact guidance only to project chats', async () => {
         mockBuildChatToolBundle.mockReturnValue(makeBundleResult({ tools: [{ name: 'write_artifact' }], toolGuidance: '' }));
         const ctx = await buildChatTurnContext({ store: makeStore(), workspaceId: 'ws-repo', processId: 'c' });
-        expect(mockBuildChatToolBundle.mock.calls[0][0]).not.toHaveProperty('canvasToolsEnabled');
         expect(ctx.toolGuidance).not.toContain(PROJECT_ARTIFACT_GUIDANCE);
         expect(ctx.toolGuidance).not.toContain(UI_SCREENSHOT_GUIDANCE);
     });

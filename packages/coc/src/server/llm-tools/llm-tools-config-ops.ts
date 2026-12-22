@@ -62,13 +62,10 @@ export function createLlmToolsConfigOps(options: LlmToolsConfigOpsOptions): LlmT
         const flags = options.getLiveFeatureFlags?.();
         return buildSettingsToolList(getEffectiveLlmToolRegistry({
             cronEnabled: options.cronEnabled ?? false,
-            canvasEnabled: flags?.canvasEnabled ?? false,
             canvasExtensionsEnabled: flags?.canvasExtensionsEnabled ?? false,
             kustoEnabled: flags?.kustoEnabled ?? false,
             browserControlEnabled: flags?.browserControlEnabled,
             llmToolSystemOneEnabled: flags?.llmToolSystemOneEnabled ?? DEFAULT_CONFIG.LLMToolSystemOne.enabled,
-            toolScriptingEnabled: flags?.toolScriptingEnabled ?? DEFAULT_CONFIG.features.toolScripting,
-            queryPullRequestToolEnabled: flags?.queryPullRequestToolEnabled ?? DEFAULT_CONFIG.features.queryPullRequestTool,
             chatPadEnabled: flags?.chatPadEnabled === true,
         }));
     };

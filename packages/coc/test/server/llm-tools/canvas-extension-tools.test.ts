@@ -19,10 +19,10 @@ const owner = { workspaceId: 'workspace-1', processId: 'conversation-1' };
 const qualifiedId = 'workspace-1:counter/counter';
 
 describe('canvas extension tool factories and persistence', () => {
-    let root: string, repo: string, enabled: boolean, singleton: boolean | undefined;
+    let root: string, repo: string, enabled: boolean;
     let canvasStore: CanvasStore, processStore: ProcessStore, hosts: CanvasExtensionHostRegistry;
     let emitProcessEvent: ReturnType<typeof vi.fn>, broadcastProcessEvent: ReturnType<typeof vi.fn>, startHost: ReturnType<typeof vi.fn>;
-    const config = () => ({ canvasExtensions: { enabled, singletonPerSession: singleton } });
+    const config = () => ({ canvasExtensions: { enabled } });
     function registry() {
         return new CanvasExtensionHostRegistry({
             config, dataDir: root, store: processStore, log: vi.fn(), startHost,
@@ -45,8 +45,16 @@ describe('canvas extension tool factories and persistence', () => {
         expect(result.success).toBe(true);
         return result;
     }
+    /** A second instance of the counter, as chats saved before each canvas had one instance per chat. */
+    async function openDuplicate(count: number, instanceId: string) {
+        canvasStore.createCanvas({
+            ...owner, title: 'Counter', type: 'copilot-extension', editor: 'ai',
+            content: JSON.stringify({ extensionKey: 'workspace-1:counter', canvasId: 'counter', instanceId, title: 'Counter', closed: true }),
+        });
+        return open(count, instanceId);
+    }
     beforeEach(() => {
-        enabled = true; singleton = undefined;
+        enabled = true;
         root = fs.mkdtempSync(path.join(os.tmpdir(), 'coc canvas tools '));
         repo = path.join(root, 'repo');
         const folder = path.join(repo, '.github', 'extensions', 'counter');
@@ -110,7 +118,6 @@ describe('canvas extension tool factories and persistence', () => {
         expect(new CanvasStore(root).getCanvas(owner.workspaceId, canvas.id)).toEqual(canvas);
     });
     it('reloads local imports with unchanged entry bytes and notifies every open instance once', async () => {
-        singleton = false;
         const folder = path.join(repo, '.github', 'extensions', 'counter');
         const entry = path.join(folder, 'extension.mjs');
         fs.writeFileSync(path.join(folder, 'offset.mjs'), 'export const offset = 0;');
@@ -118,8 +125,8 @@ describe('canvas extension tool factories and persistence', () => {
             .replace('ctx.input?.count ?? 0', '(ctx.input?.count ?? 0) + offset');
         fs.writeFileSync(entry, source);
         const first = await open(5, 'one');
-        const second = await open(10, 'two');
-        const closed = await open(20, 'closed');
+        const second = await openDuplicate(10, 'two');
+        const closed = await openDuplicate(20, 'closed');
         await call('manage_canvas', { action: 'close', instanceId: 'closed' });
         await call('invoke_canvas_action', { instanceId: 'one', actionName: 'workspace-write', input: { value: 'kept' } });
         fs.writeFileSync(path.join(folder, 'offset.mjs'), 'export const offset = 30;');
@@ -308,8 +315,7 @@ describe('canvas extension tool factories and persistence', () => {
         expect(canvasStore.listCanvases(owner.workspaceId)).toHaveLength(1);
     });
     it('restores all saved open instances after registry restart before an action', async () => {
-        singleton = false;
-        await open(5, 'one'); await open(10, 'two');
+        await open(5, 'one'); await openDuplicate(10, 'two');
         await call('invoke_canvas_action', { instanceId: 'one', actionName: 'increment' });
         await hosts.dispose(); canvasStore = new CanvasStore(root); hosts = registry();
         expect(await call('invoke_canvas_action', { instanceId: 'two', actionName: 'increment' })).toEqual({ success: true, result: 11 });
@@ -334,16 +340,12 @@ describe('canvas extension tool factories and persistence', () => {
         await call('manage_canvas', { action: 'close', instanceId: opened.instanceId });
         expect(startHost).toHaveBeenCalledTimes(1);
     });
-    it('serializes concurrent opens across factories into one record and generates IDs when omitted', async () => {
-        singleton = false;
+    it('serializes concurrent opens across factories into one record', async () => {
         const args = { canvasId: qualifiedId, instanceId: 'same', input: { count: 3 } };
         const results = await Promise.all([call('manage_canvas', { action: 'open', ...args }), call('manage_canvas', { action: 'open', ...args })]);
         expect(results.every(result => result.success)).toBe(true);
         expect(results[0].canvasId).toBe(results[1].canvasId);
         expect(canvasStore.listCanvases(owner.workspaceId)).toHaveLength(1);
-        const a = await call('manage_canvas', { action: 'open', canvasId: qualifiedId });
-        const b = await call('manage_canvas', { action: 'open', canvasId: qualifiedId });
-        expect(a.success && b.success).toBe(true); expect(a.instanceId).not.toBe(b.instanceId);
         expect(startHost).toHaveBeenCalledTimes(1);
     });
     it('isolates instance records and runtimes by conversation and workspace', async () => {
@@ -502,10 +504,8 @@ describe('canvas extension tool factories and persistence', () => {
             expect(records()).toHaveLength(2); expect(records(sibling)).toHaveLength(1);
         });
         it('keeps pre-existing duplicates usable and reuses the most recent open one', async () => {
-            singleton = false;
-            await open(1, 'old'); await open(2, 'recent');
+            await open(1, 'old'); await openDuplicate(2, 'recent');
             await call('manage_canvas', { action: 'close', instanceId: 'recent' });
-            singleton = undefined;
             expect(await openCanvas()).toMatchObject({ reused: true, instanceId: 'old' });
             expect(await openCanvas({ instanceId: 'recent' })).toMatchObject({ reused: true, instanceId: 'recent' });
             expect(records()).toHaveLength(2);
@@ -513,11 +513,8 @@ describe('canvas extension tool factories and persistence', () => {
             expect(await call('invoke_canvas_action', { instanceId: 'old', actionName: 'increment' })).toEqual({ success: true, result: 2 });
             expect(await call('invoke_canvas_action', { instanceId: 'recent', actionName: 'increment' })).toEqual({ success: true, result: 3 });
         });
-        it('describes reuse to the model only while the flag is on', () => {
-            const description = () => tools().find(tool => tool.name === 'manage_canvas')!.description;
-            expect(description()).toContain('one instance per chat');
-            singleton = false;
-            expect(description()).not.toContain('one instance per chat');
+        it('describes reuse to the model', () => {
+            expect(tools().find(tool => tool.name === 'manage_canvas')!.description).toContain('one instance per chat');
         });
     });
 });

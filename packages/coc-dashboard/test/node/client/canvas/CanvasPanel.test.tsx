@@ -191,12 +191,12 @@ describe('CanvasPanel', () => {
         expect(mocks.save).not.toHaveBeenCalled();
     });
 
-    it('allows the unified desktop guest with canvas.enabled off and the independent extension gate on', async () => {
+    it('allows the unified desktop guest with the extension gate on', async () => {
         const open = vi.fn().mockResolvedValue({
             ok: true, embed: 'webview', src: 'http://127.0.0.1:3210/', partition: 'extension-memory',
         });
         const close = vi.fn();
-        (window as any).__DASHBOARD_CONFIG__ = { canvasEnabled: false, features: { canvasExtensionsEnabled: true } };
+        (window as any).__DASHBOARD_CONFIG__ = { features: { canvasExtensionsEnabled: true } };
         (window as any).cocDesktop = { extensionCanvas: {
             open, close, adopt: vi.fn().mockResolvedValue(undefined), onState: () => () => {},
         } };
@@ -300,9 +300,9 @@ describe('CanvasPanel', () => {
         }
     });
 
-    it('honors main-process extension denial even when canvas.enabled is on', async () => {
+    it('honors main-process extension denial', async () => {
         const open = vi.fn().mockResolvedValue({ ok: false, message: 'Canvas extensions are disabled' });
-        (window as any).__DASHBOARD_CONFIG__ = { canvasEnabled: true, features: { canvasExtensionsEnabled: false } };
+        (window as any).__DASHBOARD_CONFIG__ = { features: { canvasExtensionsEnabled: false } };
         (window as any).cocDesktop = { extensionCanvas: {
             open, close: vi.fn(), adopt: vi.fn(), onState: () => () => {},
         } };

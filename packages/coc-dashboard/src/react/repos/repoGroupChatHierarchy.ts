@@ -26,7 +26,7 @@ export interface RepoGroupChatContainer {
 }
 
 /** Containers never span owners, even when group ids or folder names coincide. */
-export function groupRepoGroupChatRows(rows: RepoGroupChatRow[], searching = false, foldersEnabled = false,
+export function groupRepoGroupChatRows(rows: RepoGroupChatRow[], searching = false,
     metadata: Record<string, RepoGroupChatOwnerHierarchy> = {}): RepoGroupChatContainer[] {
     if (searching) return rows.map(row => ({ key: row.key, label: '', rows: [row] }));
     const owners = new Map<string, RepoGroupChatRow[]>();
@@ -72,7 +72,7 @@ export function groupRepoGroupChatRows(rows: RepoGroupChatRow[], searching = fal
             if (!remainingItems.has(row.item)) continue;
             const ref = getTaskGroupRef(row.item);
             const ralph = getRalphSessionId(row.item);
-            const folder = foldersEnabled && row.section === 'history' && !row.item.pinnedAt
+            const folder = row.section === 'history' && !row.item.pinnedAt
                 ? row.item.folderId : undefined;
             const summary = ownerMetadata?.taskGroups.find(group => !group.hidden &&
                 (group.groupId === ref?.groupId || group.originProcessId === row.canonicalId ||

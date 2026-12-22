@@ -583,36 +583,24 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // post mode of `send_message` (posting into an existing conversation).
     opts.setSendMessage?.(createSendMessageCapability(store, bridge, prepareChatWorkspace));
 
-    // excalidrawEnabled uses a live getter via runtimeConfigService so admin
-    // changes take effect without restart. cronEnabled stays startup-captured
+    // Live getters via runtimeConfigService so admin changes take effect
+    // without restart. cronEnabled stays startup-captured
     // (restartRequired — cron executor infrastructure wires at startup).
     const getLiveFeatureFlags = opts.runtimeConfigService
         ? () => ({
-            excalidrawEnabled: opts.runtimeConfigService!.config.excalidraw?.enabled ?? false,
-            canvasEnabled: opts.runtimeConfigService!.config.canvas?.enabled ?? false,
             canvasExtensionsEnabled: opts.runtimeConfigService!.config.canvasExtensions?.enabled ?? false,
             kustoEnabled: opts.runtimeConfigService!.config.kusto?.enabled ?? false,
             browserControlEnabled: opts.runtimeConfigService!.config.browserControl?.enabled ?? false,
             llmToolSystemOneEnabled: (opts.runtimeConfigService!.config.LLMToolSystemOne?.enabled ?? DEFAULT_CONFIG.LLMToolSystemOne.enabled) === true,
-            toolScriptingEnabled: (opts.runtimeConfigService!.config.features?.toolScripting ?? DEFAULT_CONFIG.features.toolScripting) === true,
-            queryPullRequestToolEnabled: (opts.runtimeConfigService!.config.features?.queryPullRequestTool ?? DEFAULT_CONFIG.features.queryPullRequestTool) === true,
-            chatStyleSelectorEnabled: opts.runtimeConfigService!.config.features?.chatStyleSelector === true,
-            chatProviderSwitchingEnabled: opts.runtimeConfigService!.config.features?.chatProviderSwitching === true,
             botManagedConversationsEnabled: opts.runtimeConfigService!.config.features?.botManagedConversations === true,
             chatPadEnabled: opts.runtimeConfigService!.config.features?.chatPad === true,
             defaultChatStyle: coerceChatStyle(opts.runtimeConfigService!.config.features?.defaultChatStyle),
         })
         : () => ({
-            excalidrawEnabled: opts.resolvedConfig?.excalidraw?.enabled ?? false,
-            canvasEnabled: opts.resolvedConfig?.canvas?.enabled ?? false,
             canvasExtensionsEnabled: opts.resolvedConfig?.canvasExtensions?.enabled ?? false,
             kustoEnabled: opts.resolvedConfig?.kusto?.enabled ?? false,
             browserControlEnabled: opts.resolvedConfig?.browserControl?.enabled ?? false,
             llmToolSystemOneEnabled: (opts.resolvedConfig?.LLMToolSystemOne?.enabled ?? DEFAULT_CONFIG.LLMToolSystemOne.enabled) === true,
-            toolScriptingEnabled: (opts.resolvedConfig?.features?.toolScripting ?? DEFAULT_CONFIG.features.toolScripting) === true,
-            queryPullRequestToolEnabled: (opts.resolvedConfig?.features?.queryPullRequestTool ?? DEFAULT_CONFIG.features.queryPullRequestTool) === true,
-            chatStyleSelectorEnabled: opts.resolvedConfig?.features?.chatStyleSelector === true,
-            chatProviderSwitchingEnabled: opts.resolvedConfig?.features?.chatProviderSwitching === true,
             botManagedConversationsEnabled: opts.resolvedConfig?.features?.botManagedConversations === true,
             chatPadEnabled: opts.resolvedConfig?.features?.chatPad === true,
             defaultChatStyle: coerceChatStyle(opts.resolvedConfig?.features?.defaultChatStyle),
@@ -622,16 +610,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     opts.setBrowserControl?.(() => {
         const browserControl = getWsServer()?.browserControl;
         browserControl?.setEnabledGetter(isBrowserControlEnabled);
-        browserControl?.setFramesEnabledGetter(() => ((
-            opts.runtimeConfigService?.config ?? opts.resolvedConfig
-        )?.browserControl?.framesEnabled ?? DEFAULT_CONFIG.browserControl.framesEnabled) === true);
         browserControl?.setHumanTakeoverEnabledGetter(() => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.browserControl?.humanTakeoverEnabled === true);
-        browserControl?.setRichPasteEnabledGetter(() => ((
-            opts.runtimeConfigService?.config ?? opts.resolvedConfig
-        )?.browserControl?.richPasteEnabled ?? DEFAULT_CONFIG.browserControl.richPasteEnabled) === true);
-        browserControl?.setBackgroundEnabledGetter(() => ((
-            opts.runtimeConfigService?.config ?? opts.resolvedConfig
-        )?.browserControl?.backgroundEnabled ?? DEFAULT_CONFIG.browserControl.backgroundEnabled) === true);
         browserControl?.setCursorOverlayEnabledGetter(() => (
             opts.runtimeConfigService?.config ?? opts.resolvedConfig
         )?.browserControl?.cursorOverlayEnabled !== false);
@@ -1477,7 +1456,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             serverIdentity: getOrCreateServerIdentity(dataDir),
             pluginSnapshot: async projectId => {
                 const config = opts.runtimeConfigService?.config ?? opts.resolvedConfig ?? DEFAULT_CONFIG;
-                if (!config.plugins.enabled || !config.plugins.unifiedSkills) return undefined;
+                if (!config.plugins.enabled) return undefined;
                 const skipped: string[] = [];
                 const snapshot = await pluginSnapshotForSandbox(store, dataDir, projectId, config.skills, skipped);
                 return { snapshot, skipped };
@@ -1588,18 +1567,13 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const activeWorkspaceBackgroundRefresher = new ActiveWorkspaceBackgroundRefresher({
         tracker: activeWorkspaceTracker,
         refreshWorkspace: async (workspaceId) => {
-            const config = opts.runtimeConfigService?.config ?? opts.resolvedConfig;
-            await Promise.all([
-                config?.pullRequests?.enabled === true
-                    ? warmPullRequestWorkspaceCache({
-                        dataDir,
-                        workspaceId,
-                        repoId: workspaceId,
-                        store,
-                        service: repoTreeService,
-                    })
-                    : Promise.resolve(),
-            ]);
+            await warmPullRequestWorkspaceCache({
+                dataDir,
+                workspaceId,
+                repoId: workspaceId,
+                store,
+                service: repoTreeService,
+            });
         },
     });
 
@@ -1670,14 +1644,14 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             voice: voiceOps,
             queue: queueOps,
             chatGroups: taskGroupService,
-            repoFiles: { tree: repoTreeService, isDeleteEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.explorerDelete !== false },
+            repoFiles: { tree: repoTreeService },
             sandboxes: sandboxRpc,
             delegation: remoteDelegation,
             projectFiles: createProjectFileOps({
                 dataDir,
                 onPinsChanged: id => getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId: id, action: 'updated', timestamp: Date.now() }),
             }),
-            extensions: { dataDir, mcpAuthOps, languageServers: createLanguageServerOps(dataDir), isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, isUnifiedSkillsEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.unifiedSkills === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore })), llmTools: createLlmToolExtensions(createLlmToolsConfigOps({ store, dataDir, cronEnabled: opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags })) },
+            extensions: { dataDir, mcpAuthOps, languageServers: createLanguageServerOps(dataDir), isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore })), llmTools: createLlmToolExtensions(createLlmToolsConfigOps({ store, dataDir, cronEnabled: opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags })) },
             projects: {
                 dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime, chatList: chatListOps,
                 pause: projectPause,

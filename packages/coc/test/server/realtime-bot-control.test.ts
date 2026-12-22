@@ -38,8 +38,7 @@ describe('bot control realtime read boundary', () => {
             const readCtx: ApiRouteContext = {
             routes, store, dataDir: dir, gitOpsStore: new GitOpsStore({ dataDir: dir }),
             getLiveFeatureFlags: getEnabled && (() => ({
-                excalidrawEnabled: false, canvasEnabled: false, kustoEnabled: false,
-                chatStyleSelectorEnabled: false, chatProviderSwitchingEnabled: false,
+                kustoEnabled: false,
                 defaultChatStyle: 'default', botManagedConversationsEnabled: getEnabled(),
             })),
         };

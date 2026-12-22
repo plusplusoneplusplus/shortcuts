@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { runScriptWithOwnerTools } from '../../../src/server/executors/owner-script-runner';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
-import { CONFIG_FILE_NAME } from '../../../src/config';
 import { isExtensionScriptTool, validateExtensionScriptTools } from '../../../src/server/canvas-extensions/script-tools';
 import { summarizeToolParameters } from '../../../src/server/llm-tools/llm-tool-parameters';
 import { LLM_TOOL_PARAMETER_SCHEMAS } from '../../../src/server/llm-tools/llm-tool-parameter-schemas';
@@ -341,8 +340,6 @@ describe('kusto_query tool', () => {
                 disabledLlmTools: mode === 'disabled' ? ['execute_kusto_query'] : [],
                 approvalRequiredLlmTools: mode === 'approval-required' ? ['execute_kusto_query'] : [],
             });
-            fs.writeFileSync(path.join(dataDir, CONFIG_FILE_NAME),
-                'features:\n  toolScripting: false\n');
             const clientFactory = vi.fn(mockFactory([[1], [2]]));
             const emitProcessEvent = vi.fn();
             const result = await runScriptWithOwnerTools({

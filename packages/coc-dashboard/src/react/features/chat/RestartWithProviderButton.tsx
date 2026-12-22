@@ -1,6 +1,6 @@
 /**
- * "Restart with… ▾" split button for failed chats. Nothing is handed over between providers — only the original
- * message is re-sent — so this is not gated by `features.chatProviderSwitching`.
+ * "Restart with… ▾" split button for failed chats. Nothing is handed over between providers: only the original
+ * message is re-sent.
  */
 import { useMemo, useRef, useState } from 'react';
 import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';

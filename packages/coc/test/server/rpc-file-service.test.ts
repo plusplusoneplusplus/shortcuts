@@ -56,7 +56,7 @@ describe('Connect RPC: FileService', () => {
         }])) as unknown as NotesFileOps;
         const handleRpc = createRpcHandler(router => registerFileService(router, {
             notes,
-            repos: { tree: {} as RepoTreeService, isDeleteEnabled: () => true },
+            repos: { tree: {} as RepoTreeService },
             projectFiles: {} as ProjectFileOps,
         }));
         rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });

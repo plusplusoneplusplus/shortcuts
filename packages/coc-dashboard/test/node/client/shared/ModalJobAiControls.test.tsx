@@ -40,7 +40,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     getActiveProvider: () => mocks.defaultProvider,
     isAutoAgentProviderRoutingEnabled: () => mocks.autoProviderRoutingEnabled,
     isEffortLevelsEnabled: () => mocks.effortLevelsEnabled,
-    isChatStyleSelectorEnabled: () => false,
     getDefaultChatStyle: () => 'default',
     DASHBOARD_CONFIG_UPDATED_EVENT: 'dashboard-config-updated',
 }));

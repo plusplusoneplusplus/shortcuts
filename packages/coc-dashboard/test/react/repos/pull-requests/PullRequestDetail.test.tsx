@@ -15,7 +15,6 @@ const configMocks = vi.hoisted(() => ({
 
 vi.mock('../../../../src/react/utils/config', () => ({
     isVoiceDictationEnabled: () => false,
-    isDiffContentSearchEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     getApiBase: () => '',
     getWsPath: () => '/ws',
@@ -25,9 +24,7 @@ vi.mock('../../../../src/react/utils/config', () => ({
     getConfiguredDefaultProvider: () => 'copilot',
     isAutoAgentProviderRoutingEnabled: () => false,
     isCronEnabled: () => false,
-    isCanvasEnabled: () => false,
     isEffortLevelsEnabled: () => false,
-    isChatStyleSelectorEnabled: () => false,
     getDefaultChatStyle: () => 'default',
     isSessionContextAttachmentsEnabled: () => false,
     isCommitChatLensEnabled: configMocks.isCommitChatLensEnabled,

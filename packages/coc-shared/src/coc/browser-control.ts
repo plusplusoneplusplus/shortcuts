@@ -11,7 +11,6 @@ export type BrowserNavigationAnswer = 'once' | 'always' | 'deny';
 
 export interface BrowserControlRuntime {
     getEnabled(): boolean;
-    getFramesEnabled?(): boolean;
     /** Names a browser other than the desktop's and its limits, completing "browse and interact with …". */
     getGuidance?(): string | undefined;
     getHumanTakeoverRevision?(workspaceId: string, processId: string): number;

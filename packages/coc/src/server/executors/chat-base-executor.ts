@@ -276,8 +276,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     ): Promise<string[] | undefined> {
         const forwarded = await enabledSandboxPlugins(this.dataDir ?? path.join(os.homedir(), '.coc'), workspaceId, processId);
         if (forwarded) {
-            if (!this.queueConfig.getPlugins().enabled || !this.queueConfig.getPlugins().unifiedSkills) {
-                throw new Error('Remote sandbox plugins require plugins.enabled and plugins.unifiedSkills on this server');
+            if (!this.queueConfig.getPlugins().enabled) {
+                throw new Error('Remote sandbox plugins require plugins.enabled on this server');
             }
             if (provider !== 'claude' && provider !== 'copilot') return undefined;
             return forwarded.plugins.filter(plugin => plugin.manifest.providers.includes(provider)).map(plugin => plugin.dir);

@@ -154,7 +154,6 @@ describe('SPA browser socket relay', () => {
         h.control.execute.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
         h.relay.onMessage({ type: 'browser-command', request });
         h.relay.onMessage({ type: 'config-changed' });
-        applyRuntimeConfigPatch({ browserFrameControlEnabled: false });
         expect(h.control.cancel).not.toHaveBeenCalled();
         expect(h.control.releaseFrames).not.toHaveBeenCalled();
         resolve({ tabs: [] }); await tick();
@@ -203,7 +202,7 @@ describe('SPA browser socket relay', () => {
     it('forwards source-server frame policy unchanged, independent of page-origin config', async () => {
         const baseUrl = 'http://127.0.0.1:4500';
         registerCloneBaseUrls([{ workspaceId: 'w', serverId: 'server', baseUrl }]);
-        applyRuntimeConfigPatch({ browserControlEnabled: false, browserFrameControlEnabled: false });
+        applyRuntimeConfigPatch({ browserControlEnabled: false });
         const h = harness(baseUrl, true);
         await h.relay.update('remote:server:w'); h.relay.onOpen();
         const frames = [{ id: 'f-one', origin: 'opaque', name: '', document: 'd-one', status: 'ready' as const, depth: 0 }];
@@ -519,20 +518,16 @@ describe('SPA browser socket relay', () => {
         expect(readUnifiedPanelState('other').workspaceTabs).toHaveLength(0);
         h.relay.dispose();
     });
-    it('files an agent-opened page under its conversation only with chat-scoped tabs on, and keeps that owner on re-reveal', async () => {
+    it('files an agent-opened page under its conversation, and keeps that owner on re-reveal', async () => {
         const h = harness();
         await h.relay.update('w'); h.relay.onOpen();
-        h.reveal({ workspaceId: 'w', processId: 'p', viewId: 'browser-global', url: 'https://fixture.test/' });
-        expect(readUnifiedPanelState('w').workspaceTabs[0]).not.toHaveProperty('browserChatId');
-
-        applyRuntimeConfigPatch({ chatScopedBrowserTabsEnabled: true });
         h.reveal({ workspaceId: 'w', processId: 'p', viewId: 'browser-agent', url: 'https://fixture.test/' });
         const owned = () => readUnifiedPanelState('w').workspaceTabs.find(tab => tab.resourceId === 'browser-agent');
         expect(owned()).toMatchObject({ browserChatId: 'p', ownerWorkspaceId: 'w' });
         expect(readUnifiedPanelState('w').activeByScope.p).toBe(owned()!.id);
         h.reveal({ workspaceId: 'w', processId: 'q', viewId: 'browser-agent', url: 'https://fixture.test/next' });
         expect(owned()?.browserChatId).toBe('p');
-        expect(readUnifiedPanelState('w').workspaceTabs).toHaveLength(2);
+        expect(readUnifiedPanelState('w').workspaceTabs).toHaveLength(1);
         h.relay.dispose();
     });
     describe('background control', () => {
@@ -548,7 +543,6 @@ describe('SPA browser socket relay', () => {
         };
 
         it('keeps an active turn bound and served after the window switches workspace', async () => {
-            applyRuntimeConfigPatch({ browserBackgroundControlEnabled: true });
             const h = harness(undefined, true);
             const retainScope = withRetain(h);
             await h.relay.update('w'); h.relay.onOpen();
@@ -588,7 +582,6 @@ describe('SPA browser socket relay', () => {
         });
 
         it('creates the Electron guest for a background reveal and keeps it laid out only while the turn drives it in the background', async () => {
-            applyRuntimeConfigPatch({ browserBackgroundControlEnabled: true });
             const h = harness(undefined, true);
             withRetain(h);
             const open = vi.fn(async () => ({ ok: true, engine: 'electron', embed: 'webview', src: 'https://fixture.test/', partition: 'token' }));
@@ -617,7 +610,6 @@ describe('SPA browser socket relay', () => {
         });
 
         it('never routes a command to a workspace without a retained scope', async () => {
-            applyRuntimeConfigPatch({ browserBackgroundControlEnabled: true });
             const h = harness(undefined, true);
             withRetain(h);
             await h.relay.update('w'); h.relay.onOpen();
@@ -627,49 +619,23 @@ describe('SPA browser socket relay', () => {
             h.relay.dispose();
         });
 
-        it('cancels on switch and never retains with the flag off', async () => {
-            applyRuntimeConfigPatch({ browserBackgroundControlEnabled: false });
+        it('drops retained scopes and cancels their work when the socket closes', async () => {
             const h = harness(undefined, true);
             const retainScope = withRetain(h);
             await h.relay.update('w'); h.relay.onOpen();
             hold(h);
             h.relay.onMessage({ type: 'browser-command', request: { ...request, turnId: 't1' } });
-            expect(h.control.execute).toHaveBeenLastCalledWith({ ...request, turnId: 't1' });
-            await h.relay.update('other');
-            expect(retainScope).not.toHaveBeenCalled();
-            expect(h.control.cancel).toHaveBeenCalledWith('r');
-            expect(h.send).toHaveBeenCalledWith({ type: 'browser-capability-clear' });
-            expect(h.send).toHaveBeenLastCalledWith({ type: 'browser-capability', workspaceId: 'other', focused: expect.any(Boolean) });
-            h.relay.dispose();
-        });
-
-        it('drops retained scopes and cancels their work when the flag turns off or the socket closes', async () => {
-            applyRuntimeConfigPatch({ browserBackgroundControlEnabled: true });
-            const h = harness(undefined, true);
-            const retainScope = withRetain(h);
-            await h.relay.update('w'); h.relay.onOpen();
-            hold(h);
-            h.relay.onMessage({ type: 'browser-command', request: { ...request, turnId: 't1' } });
-            await h.relay.update('other');
-            applyRuntimeConfigPatch({ browserBackgroundControlEnabled: false });
-            expect(retainScope).toHaveBeenLastCalledWith('w', null);
-            expect(h.control.cancel).toHaveBeenCalledWith('r');
-            expect(h.send).toHaveBeenLastCalledWith({ type: 'browser-capability', workspaceId: 'other', focused: expect.any(Boolean) });
-
-            applyRuntimeConfigPatch({ browserBackgroundControlEnabled: true });
-            await h.relay.update('w');
-            h.relay.onMessage({ type: 'browser-command', request: { ...request, id: 'r2', turnId: 't2' } });
             await h.relay.update('other');
             expect(retainScope).toHaveBeenLastCalledWith('w', 'w');
             h.relay.onClose();
             expect(retainScope).toHaveBeenLastCalledWith('w', null);
+            expect(h.control.cancel).toHaveBeenCalledWith('r');
             h.relay.dispose();
         });
 
         it('retains remote clone turns under the clone ref on that clone socket only', async () => {
             const baseUrl = 'http://127.0.0.1:4500';
             registerCloneBaseUrls([{ workspaceId: 'w', serverId: 'server', baseUrl }]);
-            applyRuntimeConfigPatch({ browserBackgroundControlEnabled: true });
             const h = harness(baseUrl, true);
             const retainScope = withRetain(h);
             await h.relay.update('remote:server:w'); h.relay.onOpen();
@@ -686,7 +652,6 @@ describe('SPA browser socket relay', () => {
         it('retains a local turn before the remote clone socket rebinds on a switch to that clone', async () => {
             const baseUrl = 'http://127.0.0.1:4500', cloneRef = 'remote:server:other';
             registerCloneBaseUrls([{ workspaceId: 'other', serverId: 'server', baseUrl }]);
-            applyRuntimeConfigPatch({ browserBackgroundControlEnabled: true });
             const local = harness(undefined, true);
             const retainScope = withRetain(local);
             const remoteSend = vi.fn(() => true);
@@ -716,7 +681,6 @@ describe('SPA browser socket relay', () => {
             const foregroundRequired = new Error("Error invoking remote method 'coc-desktop:browser-control': Error: foreground-required: rich paste needs the workspace on screen");
             const paste = { ...request, id: 'r-paste', turnId: 't1', framesEnabled: true, richPasteEnabled: true, command: { action: 'paste_html', ref: 'e1', html: '<b>x</b>' } };
             const backgroundTurn = async (baseUrl?: string, ref = 'w') => {
-                applyRuntimeConfigPatch({ browserBackgroundControlEnabled: true });
                 const h = harness(baseUrl, true);
                 const retainScope = withRetain(h);
                 window.location.hash = `#repos/${ref}`;
@@ -774,7 +738,6 @@ describe('SPA browser socket relay', () => {
             it.each([
                 ['turn finished', (h: any) => h.relay.onMessage({ type: 'browser-turn-finished', workspaceId: 'w', processId: 'p', turnId: 't1' }), 'Browser conversation turn has finished'],
                 ['tab closed', (h: any) => h.activity({ workspaceId: 'w', processId: 'p', turnId: 't1', routingRef: 'w', viewId: 'v', active: false, finished: false }), 'Browser tab closed'],
-                ['flag off', () => applyRuntimeConfigPatch({ browserBackgroundControlEnabled: false }), 'Browser workspace scope changed'],
             ])('rejects the waiting action and clears its notice when the %s', async (_label, trigger, error) => {
                 const h = await backgroundTurn();
                 h.control.execute.mockRejectedValueOnce(foregroundRequired);
@@ -843,22 +806,7 @@ describe('SPA browser socket relay', () => {
                 h.relay.dispose();
             });
 
-            it('returns foreground-required unchanged with background control off', async () => {
-                applyRuntimeConfigPatch({ browserBackgroundControlEnabled: false });
-                const h = harness(undefined, true);
-                withRetain(h);
-                await h.relay.update('w'); h.relay.onOpen();
-                h.control.execute.mockRejectedValueOnce(foregroundRequired);
-                h.relay.onMessage({ type: 'browser-command', request: paste });
-                await tick();
-                expect(h.control.execute).toHaveBeenLastCalledWith(paste);
-                expect(results(h)).toEqual([{ type: 'browser-command-result', reply: { id: 'r-paste', ok: false, error: foregroundRequired.message } }]);
-                expect(getBrowserControlNotices()).toEqual([]);
-                h.relay.dispose();
-            });
-
             it('opens the repo-group scope the turn was started from', async () => {
-                applyRuntimeConfigPatch({ browserBackgroundControlEnabled: true });
                 const h = harness(undefined, true);
                 withRetain(h);
                 await h.relay.update('group-1'); h.relay.onOpen();

@@ -19,7 +19,6 @@ vi.mock('../../../src/react/api/chatUpdates', async importOriginal => ({
     setChatsFolder,
 }));
 import { render, screen, act, fireEvent, cleanup } from '@testing-library/react';
-import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 
 function makeFolder(id: string, name: string, sortIndex: number): any {
     return {
@@ -280,7 +279,6 @@ describe('ChatListPane — Move to folder context menu (AC-06)', () => {
         localStorage.clear();
         mockProcesses = [];
         listChatFolders.mockResolvedValue({ folders: FOLDERS });
-        applyRuntimeConfigPatch({ chatFoldersEnabled: true });
     });
 
     // ── Placement and gating ────────────────────────────────────────────────
@@ -297,14 +295,6 @@ describe('ChatListPane — Move to folder context menu (AC-06)', () => {
         expect(pin).toBeGreaterThanOrEqual(0);
         expect(move).toBeGreaterThan(pin);
         expect(archive).toBeGreaterThan(move);
-    });
-
-    it('omits every folder item when the flag is off', async () => {
-        applyRuntimeConfigPatch({ chatFoldersEnabled: false });
-        await renderPane({ history: [makeChat({ id: 'proc-a', title: 'alpha chat' })] });
-        const menu = await openRowMenu('alpha chat');
-        expect(menu.textContent).not.toContain('Move to folder');
-        expect(menu.textContent).not.toContain('Remove from folder');
     });
 
     // ── Single move ─────────────────────────────────────────────────────────

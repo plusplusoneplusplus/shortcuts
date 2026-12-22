@@ -73,9 +73,9 @@ describe('Config', () => {
                 resolvedThreadArchive: { enabled: false, days: 30 },
             });
             expect(DEFAULT_CONFIG.terminal).toEqual({ enabled: true });
-            expect(DEFAULT_CONFIG.browserControl).toEqual({ enabled: false, framesEnabled: true, richPasteEnabled: true, backgroundEnabled: true, navigationApprovalEnabled: true, humanTakeoverEnabled: false, cursorOverlayEnabled: true, demoRecordingEnabled: false, annotationEnabled: true, serverBrowserEnabled: false, shareSignInEnabled: false, openPagesEnabled: true });
+            expect(DEFAULT_CONFIG.browserControl).toEqual({ enabled: false, navigationApprovalEnabled: true, humanTakeoverEnabled: false, cursorOverlayEnabled: true, demoRecordingEnabled: false, serverBrowserEnabled: false, shareSignInEnabled: false, openPagesEnabled: true });
             expect(DEFAULT_CONFIG).not.toHaveProperty('sentinel');
-            expect(DEFAULT_CONFIG.canvasExtensions).toEqual({ enabled: false, singletonPerSession: true });
+            expect(DEFAULT_CONFIG.canvasExtensions).toEqual({ enabled: false });
             expect(DEFAULT_CONFIG.dreams).toEqual({
                 enabled: false,
                 idleCheckIntervalMs: 300_000,
@@ -87,7 +87,6 @@ describe('Config', () => {
             });
             expect(DEFAULT_CONFIG.features.commitChatLens).toBe(true);
             expect(DEFAULT_CONFIG.features.autoAgentProviderRouting).toBe(false);
-            expect(DEFAULT_CONFIG.features.scopeSwitcher).toBe(true);
             expect(DEFAULT_CONFIG.defaultProvider).toBe('copilot');
             expect(DEFAULT_CONFIG.agentProviderRouting.auto.rules.map(rule => rule.provider)).toEqual(['claude', 'codex', 'copilot']);
             expect(DEFAULT_CONFIG.agentProviderRouting.auto.rules.map(rule => rule.minimumRemainingPercent)).toEqual([33, 33, 10]);
@@ -172,18 +171,18 @@ timeout: 300
             const configPath = path.join(tmpDir, 'legacy-feature-flag.yaml');
             fs.writeFileSync(configPath, [
                 'features:',
-                '  scopeSwitcher: true',
+                '  commitChatLens: true',
                 `  ${legacyKey}: true`,
             ].join('\n') + '\n');
             const result = loadConfigFile(configPath);
             expect(result).toBeDefined();
-            expect(result!.features!.scopeSwitcher).toBe(true);
+            expect(result!.features!.commitChatLens).toBe(true);
             expect((result!.features as Record<string, unknown>)[legacyKey]).toBe(true);
 
             // Fully resolved config keeps the live flag and never tracks the unknown
             // key as a config source.
             const resolved = getResolvedConfigWithSource(configPath);
-            expect(resolved.resolved.features.scopeSwitcher).toBe(true);
+            expect(resolved.resolved.features.commitChatLens).toBe(true);
             expect(Object.keys(resolved.sources)).not.toContain(`features.${legacyKey}`);
         });
 
@@ -231,8 +230,8 @@ timeout: 300
             const configPath = path.join(tmpDir, 'duplicate-feature.yaml');
             fs.writeFileSync(configPath, [
                 'features:',
-                '  diffContentSearch: true',
-                `  diffContentSearch: ${value}`,
+                '  commitChatLens: true',
+                `  commitChatLens: ${value}`,
             ].join('\n'));
 
             expect(() => loadConfigFile(configPath)).toThrow('duplicated mapping key');
@@ -542,8 +541,6 @@ timeout: 300
                 chat: { followUpSuggestions: { enabled: true, count: 3 }, askUser: { enabled: true } },
                 terminal: { enabled: false },
                 myWork: { enabled: false },
-                pullRequests: { enabled: false },
-                servers: { enabled: false },
                 ralph: { enabled: false },
                 store: { backend: 'sqlite' },
             };
@@ -655,16 +652,6 @@ timeout: 300
             });
         });
 
-        it('should preserve servers.enabled default when not overridden', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, { model: 'x' });
-            expect(result.servers.enabled).toBe(true);
-        });
-
-        it('should override servers.enabled from file', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, { servers: { enabled: true } });
-            expect(result.servers.enabled).toBe(true);
-        });
-
         it('should override store.backend from file', () => {
             const result = mergeConfig(DEFAULT_CONFIG, { store: { backend: 'sqlite' } });
             expect(result.store.backend).toBe('sqlite');
@@ -705,29 +692,9 @@ timeout: 300
             expect(result.effortLevels.enabled).toBe(false);
         });
 
-        it('should default excalidraw.enabled to false', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, {});
-            expect(result.excalidraw.enabled).toBe(false);
-        });
-
-        it('should override excalidraw.enabled from file', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, { excalidraw: { enabled: true } });
-            expect(result.excalidraw.enabled).toBe(true);
-        });
-
         it.each([undefined, false, true])('resolves canvasExtensions.enabled (%s)', enabled => {
             const result = mergeConfig(DEFAULT_CONFIG, { canvasExtensions: { enabled } });
             expect(result.canvasExtensions.enabled).toBe(enabled ?? false);
-        });
-
-        it('should default canvas.enabled to true', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, {});
-            expect(result.canvas.enabled).toBe(true);
-        });
-
-        it('should override canvas.enabled from file', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, { canvas: { enabled: true } });
-            expect(result.canvas.enabled).toBe(true);
         });
 
         it('should default kusto.enabled to false', () => {
@@ -786,24 +753,6 @@ timeout: 300
             expect(result.agentProviderRouting.auto.fallbackProvider).toBe('copilot');
         });
 
-        it('should default memory promotion AI normalization to disabled', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, {});
-            expect(result.memoryPromotion.aiNormalization.enabled).toBe(false);
-            expect(result.memoryPromotion.batchSize).toBe(50);
-            expect(result.memoryPromotion.aiNormalization.timeoutMs).toBe(60000);
-        });
-
-        it('should merge memory promotion AI normalization independently', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, {
-                memoryPromotion: {
-                    aiNormalization: { enabled: true, model: 'gpt-test' },
-                },
-            });
-            expect(result.memoryPromotion.aiNormalization.enabled).toBe(true);
-            expect(result.memoryPromotion.aiNormalization.model).toBe('gpt-test');
-            expect(result.memoryPromotion.aiNormalization.timeoutMs).toBe(60000);
-            expect(result.memoryPromotion.batchSize).toBe(50);
-        });
     });
 
     // ========================================================================
@@ -920,23 +869,6 @@ timeout: 300
             expect(notDefault).toEqual([]);
         });
 
-        it.each([
-            ['unset', 'features: {}\n', true, true, 'default'],
-            ['enabled', 'features:\n  toolScriptingMcp: true\n', true, true, 'file'],
-            ['opted out', 'features:\n  toolScriptingMcp: false\n', true, false, 'file'],
-            ['parent disabled', 'features:\n  toolScripting: false\n', false, true, 'default'],
-        ])('resolves MCP scripting defaults and sources with %s', (_label, yaml, scripting, mcp, source) => {
-            const configPath = path.join(tmpDir, CONFIG_FILE_NAME);
-            fs.writeFileSync(configPath, yaml);
-            const result = getResolvedConfigWithSource(configPath);
-            expect(result.resolved.features.toolScripting).toBe(scripting);
-            expect(result.resolved.features.toolScriptingMcp).toBe(mcp);
-            expect(result.sources['features.toolScriptingMcp']).toBe(source);
-            expect(resolveConfig(configPath).features).toMatchObject({
-                toolScripting: scripting, toolScriptingMcp: mcp,
-            });
-        });
-
         it('should mark overridden top-level fields as file', () => {
             const configPath = path.join(tmpDir, 'config.yaml');
             fs.writeFileSync(configPath, 'model: gpt-4\nparallel: 10\noutput: json\n');
@@ -1027,22 +959,6 @@ timeout: 300
             expect(DEFAULT_CONFIG).not.toHaveProperty('workflows');
         });
 
-        it('should report file source for servers.enabled when set', () => {
-            const configPath = path.join(tmpDir, 'servers.yaml');
-            fs.writeFileSync(configPath, 'servers:\n  enabled: true\n');
-            const result = getResolvedConfigWithSource(configPath);
-            expect(result.resolved.servers.enabled).toBe(true);
-            expect(result.sources['servers.enabled']).toBe('file');
-        });
-
-        it('should report default source for servers.enabled when not set', () => {
-            const configPath = path.join(tmpDir, 'no-servers.yaml');
-            fs.writeFileSync(configPath, 'model: gpt-4\n');
-            const result = getResolvedConfigWithSource(configPath);
-            expect(result.resolved.servers.enabled).toBe(true);
-            expect(result.sources['servers.enabled']).toBe('default');
-        });
-
         it('should return resolved config with defaults applied', () => {
             const configPath = path.join(tmpDir, 'config.yaml');
             fs.writeFileSync(configPath, 'model: claude\n');
@@ -1105,10 +1021,7 @@ timeout: 300
                 '  enabled: true',
                 '  todayView: true',
                 'pullRequests:',
-                '  enabled: true',
                 '  autoRepairProjectThreads: false',
-                'servers:',
-                '  enabled: true',
                 'sandboxes:',
                 '  location: /srv/sandboxes',
                 '  hostEnabled: true',
@@ -1140,14 +1053,10 @@ timeout: 300
                 '  foundryModel: whisper-medium',
                 'browserControl:',
                 '  enabled: true',
-                '  framesEnabled: false',
-                '  richPasteEnabled: false',
-                '  backgroundEnabled: false',
                 '  navigationApprovalEnabled: false',
                 '  humanTakeoverEnabled: true',
                 '  cursorOverlayEnabled: false',
                 '  demoRecordingEnabled: true',
-                '  annotationEnabled: false',
                 '  serverBrowserEnabled: true',
                 '  shareSignInEnabled: true',
                 '  openPagesEnabled: false',
@@ -1180,16 +1089,10 @@ timeout: 300
                 '  enabled: true',
                 '  autoRefresh:',
                 '    enabled: true',
-                'excalidraw:',
-                '  enabled: true',
-                'canvas:',
-                '  enabled: true',
                 'canvasExtensions:',
                 '  enabled: true',
-                '  singletonPerSession: false',
                 'plugins:',
                 '  enabled: true',
-                '  unifiedSkills: true',
                 'kusto:',
                 '  enabled: true',
                 '  azureCli:',
@@ -1230,10 +1133,8 @@ timeout: 300
                 '  enabled: true',
                 'defaultProvider: codex',
                 'features:',
-                '  autoMemoryPromotion: true',
                 '  botManagedConversations: true',
                 '  chatPad: true',
-                '  diffContentSearch: true',
                 '  gitWorktreeExecution: true',
                 '  teamsAiAnswerRelay: true',
                 '  teamsBridgeObservability: true',
@@ -1253,40 +1154,18 @@ timeout: 300
                 '  sentinelTodoExternalReferences: true',
                 '  sentinelTodoJobs: true',
                 '  sentinelTodoScrubber: true',
-                '  toolScripting: true',
-                '  toolScriptingMcp: true',
-                '  queryPullRequestTool: true',
                 '  commitChatLens: true',
                 '  commitChatLensDormantMode: pill',
                 '  autoAgentProviderRouting: true',
                 '  repoGroupExclusiveWriter: true',
                 '  repoGroupAggregatedChats: true',
-                '  scopeSwitcher: true',
-                '  schedulesInScheduledSlide: true',
-                '  chatFolders: true',
                 '  projectsShell: true',
-                '  chatProviderSwitching: true',
                 '  sensitiveInput: true',
-                '  explorerEditorTabs: false',
-                '  explorerDelete: true',
                 '  mcpServer: true',
-                '  fileHistory: true',
-                '  fileBlame: true',
-                '  chatScopedBrowserTabs: true',
-                '  browserFavorites: true',
                 '  browserSearchEngine: bing',
-                '  chatStyleSelector: true',
                 '  defaultChatStyle: direct',
                 '  chatStylePrompts:',
                 '    human: overridden human prompt',
-                'memoryPromotion:',
-                '  batchSize: 25',
-                '  timeoutMs: 80000',
-                '  model: gpt-test',
-                '  aiNormalization:',
-                '    enabled: true',
-                '    timeoutMs: 30000',
-                '    model: gpt-normalize',
                 'effortLevels:',
                 '  enabled: true',
                 'copilot:',
@@ -1301,33 +1180,19 @@ timeout: 300
             const notFromFile = CONFIG_SOURCE_KEYS.filter((key) => result.sources[key] !== 'file');
             expect(notFromFile).toEqual([]);
             expect(result.resolved.serve.devTunnelPhonePortEnabled).toBe(false);
-            expect(result.resolved.features.diffContentSearch).toBe(true);
             expect(result.resolved.features.chatPad).toBe(true);
-            expect(result.resolved.canvasExtensions).toEqual({ enabled: true, singletonPerSession: false });
-            expect(result.resolved.plugins).toEqual({ enabled: true, unifiedSkills: true });
+            expect(result.resolved.canvasExtensions).toEqual({ enabled: true });
+            expect(result.resolved.plugins).toEqual({ enabled: true });
             expect(result.resolved.browserControl.enabled).toBe(true);
-            // Saved false overrides the default-on frame, rich paste and background flags.
-            expect(result.resolved.browserControl.framesEnabled).toBe(false);
-            expect(result.resolved.browserControl.richPasteEnabled).toBe(false);
-            expect(result.resolved.browserControl.backgroundEnabled).toBe(false);
-            expect(result.resolved.features.chatScopedBrowserTabs).toBe(true);
-            expect(result.resolved.features.browserFavorites).toBe(true);
             expect(result.resolved.features.browserSearchEngine).toBe('bing');
-            expect(result.resolved.features.fileHistory).toBe(true);
-            expect(result.resolved.features.fileBlame).toBe(true);
             expect(result.resolved.browserControl.navigationApprovalEnabled).toBe(false);
             expect(result.resolved.browserControl.humanTakeoverEnabled).toBe(true);
             expect(result.resolved.browserControl.demoRecordingEnabled).toBe(true);
-            expect(result.resolved.browserControl.annotationEnabled).toBe(false);
-            expect(result.sources['browserControl.annotationEnabled']).toBe('file');
             expect(result.resolved.features.teamsOutboundCompliance).toBe(true);
             expect(result.resolved.teamsOutboundCompliance.prompt).toBe('Block secrets in replies.');
         });
 
-        describe.each([
-            'explorerDelete', 'chatScopedBrowserTabs',
-            'fileHistory', 'fileBlame', 'browserFavorites', 'mcpServer',
-        ] as const)('%s', feature => {
+        describe.each(['mcpServer', 'commitChatLens'] as const)('%s', feature => {
             it.each([undefined, false, true])('resolves its value and source (%s)', value => {
                 const configPath = path.join(tmpDir, `${feature}.yaml`);
                 fs.writeFileSync(configPath, value === undefined
@@ -1342,13 +1207,13 @@ timeout: 300
 
         it('ignores a persisted panel address bar flag; coc:// pages are always on', () => {
             const configPath = path.join(tmpDir, 'stale-panel-address-bar.yaml');
-            const yaml = 'features:\n  panelAddressBar: false\n  fileBlame: true\n';
+            const yaml = 'features:\n  panelAddressBar: false\n  chatPad: true\n';
             fs.writeFileSync(configPath, yaml);
 
             const result = getResolvedConfigWithSource(configPath);
             expect(result.resolved.features).not.toHaveProperty('panelAddressBar');
             expect(result.sources).not.toHaveProperty('features.panelAddressBar');
-            expect(result.resolved.features.fileBlame).toBe(true);
+            expect(result.resolved.features.chatPad).toBe(true);
             expect(fs.readFileSync(configPath, 'utf-8')).toBe(yaml);
         });
 
@@ -1452,10 +1317,7 @@ timeout: 300
                 '  enabled: true',
                 '  todayView: true',
                 'pullRequests:',
-                '  enabled: true',
                 '  autoRepairProjectThreads: false',
-                'servers:',
-                '  enabled: true',
                 'ralph:',
                 '  enabled: true',
                 'sentinel:',
@@ -1467,20 +1329,11 @@ timeout: 300
                 'cron:',
                 '  enabled: true',
                 'features:',
-                '  autoMemoryPromotion: true',
                 '  gitWorktreeExecution: true',
                 '  teamsAiAnswerRelay: true',
                 '  teamsBridgeObservability: false',
                 '  teamsMessageReaction: true',
                 '  teamsMessages: false',
-                'memoryPromotion:',
-                '  batchSize: 10',
-                '  timeoutMs: 70000',
-                '  model: gpt-memory',
-                '  aiNormalization:',
-                '    enabled: true',
-                '    timeoutMs: 45000',
-                '    model: gpt-normalizer',
                 'store:',
                 '  backend: file',
                 'monitoring:',
@@ -1543,25 +1396,17 @@ timeout: 300
                   },
                   "approvePermissions": true,
                   "browserControl": {
-                    "annotationEnabled": true,
-                    "backgroundEnabled": true,
                     "cursorOverlayEnabled": true,
                     "demoRecordingEnabled": false,
                     "enabled": false,
-                    "framesEnabled": true,
                     "humanTakeoverEnabled": false,
                     "navigationApprovalEnabled": true,
                     "openPagesEnabled": true,
-                    "richPasteEnabled": true,
                     "serverBrowserEnabled": false,
                     "shareSignInEnabled": false,
                   },
-                  "canvas": {
-                    "enabled": true,
-                  },
                   "canvasExtensions": {
                     "enabled": false,
-                    "singletonPerSession": true,
                   },
                   "chat": {
                     "askUser": {
@@ -1615,38 +1460,21 @@ timeout: 300
                   "effortLevels": {
                     "enabled": true,
                   },
-                  "excalidraw": {
-                    "enabled": false,
-                  },
                   "features": {
                     "autoAgentProviderRouting": false,
-                    "autoMemoryPromotion": true,
                     "botManagedConversations": false,
-                    "browserFavorites": false,
                     "browserSearchEngine": "off",
-                    "chatFolders": false,
                     "chatPad": false,
-                    "chatProviderSwitching": false,
-                    "chatScopedBrowserTabs": false,
                     "chatStylePrompts": {},
-                    "chatStyleSelector": true,
                     "commitChatLens": true,
                     "commitChatLensDormantMode": "ghost",
                     "defaultChatStyle": "default",
-                    "diffContentSearch": false,
-                    "explorerDelete": true,
-                    "explorerEditorTabs": true,
-                    "fileBlame": false,
-                    "fileHistory": false,
                     "gitCommitLookup": false,
                     "gitWorktreeExecution": true,
                     "mcpServer": true,
                     "projectsShell": false,
-                    "queryPullRequestTool": true,
                     "repoGroupAggregatedChats": false,
                     "repoGroupExclusiveWriter": false,
-                    "schedulesInScheduledSlide": true,
-                    "scopeSwitcher": true,
                     "sensitiveInput": false,
                     "teamsAiAnswerRelay": true,
                     "teamsBridgeObservability": false,
@@ -1655,8 +1483,6 @@ timeout: 300
                     "teamsMessages": false,
                     "teamsOutboundCompliance": false,
                     "teamsReactionDelegation": false,
-                    "toolScripting": true,
-                    "toolScriptingMcp": true,
                   },
                   "freehand": {
                     "enabled": false,
@@ -1693,16 +1519,6 @@ timeout: 300
                     },
                     "enabled": false,
                   },
-                  "memoryPromotion": {
-                    "aiNormalization": {
-                      "enabled": true,
-                      "model": "gpt-normalizer",
-                      "timeoutMs": 45000,
-                    },
-                    "batchSize": 10,
-                    "model": "gpt-memory",
-                    "timeoutMs": 70000,
-                  },
                   "model": "gpt-4.1",
                   "models": {
                     "enabled": [
@@ -1727,11 +1543,9 @@ timeout: 300
                   "persist": false,
                   "plugins": {
                     "enabled": true,
-                    "unifiedSkills": true,
                   },
                   "pullRequests": {
                     "autoRepairProjectThreads": false,
-                    "enabled": true,
                   },
                   "queue": {
                     "historyLimit": 25,
@@ -1763,9 +1577,6 @@ timeout: 300
                     "port": 8081,
                     "serverName": "local-dev",
                     "theme": "dark",
-                  },
-                  "servers": {
-                    "enabled": true,
                   },
                   "showReportIntent": true,
                   "skills": {
@@ -1817,21 +1628,15 @@ timeout: 300
                   "LLMToolSystemOne.enabled": "default",
                   "agentProviderRouting.auto": "default",
                   "approvePermissions": "file",
-                  "browserControl.annotationEnabled": "default",
-                  "browserControl.backgroundEnabled": "default",
                   "browserControl.cursorOverlayEnabled": "default",
                   "browserControl.demoRecordingEnabled": "default",
                   "browserControl.enabled": "default",
-                  "browserControl.framesEnabled": "default",
                   "browserControl.humanTakeoverEnabled": "default",
                   "browserControl.navigationApprovalEnabled": "default",
                   "browserControl.openPagesEnabled": "default",
-                  "browserControl.richPasteEnabled": "default",
                   "browserControl.serverBrowserEnabled": "default",
                   "browserControl.shareSignInEnabled": "default",
-                  "canvas.enabled": "default",
                   "canvasExtensions.enabled": "default",
-                  "canvasExtensions.singletonPerSession": "default",
                   "chat.askUser.enabled": "file",
                   "chat.followUpSuggestions.count": "file",
                   "chat.followUpSuggestions.enabled": "file",
@@ -1863,34 +1668,19 @@ timeout: 300
                   "dreams.provider": "default",
                   "dreams.timeoutMs": "default",
                   "effortLevels.enabled": "default",
-                  "excalidraw.enabled": "default",
                   "features.autoAgentProviderRouting": "default",
-                  "features.autoMemoryPromotion": "file",
                   "features.botManagedConversations": "default",
-                  "features.browserFavorites": "default",
                   "features.browserSearchEngine": "default",
-                  "features.chatFolders": "default",
                   "features.chatPad": "default",
-                  "features.chatProviderSwitching": "default",
-                  "features.chatScopedBrowserTabs": "default",
                   "features.chatStylePrompts": "default",
-                  "features.chatStyleSelector": "default",
                   "features.commitChatLens": "default",
                   "features.commitChatLensDormantMode": "default",
                   "features.defaultChatStyle": "default",
-                  "features.diffContentSearch": "default",
-                  "features.explorerDelete": "default",
-                  "features.explorerEditorTabs": "default",
-                  "features.fileBlame": "default",
-                  "features.fileHistory": "default",
                   "features.gitWorktreeExecution": "file",
                   "features.mcpServer": "default",
                   "features.projectsShell": "default",
-                  "features.queryPullRequestTool": "default",
                   "features.repoGroupAggregatedChats": "default",
                   "features.repoGroupExclusiveWriter": "default",
-                  "features.schedulesInScheduledSlide": "default",
-                  "features.scopeSwitcher": "default",
                   "features.sensitiveInput": "default",
                   "features.teamsAiAnswerRelay": "file",
                   "features.teamsBridgeObservability": "file",
@@ -1899,8 +1689,6 @@ timeout: 300
                   "features.teamsMessages": "file",
                   "features.teamsOutboundCompliance": "default",
                   "features.teamsReactionDelegation": "default",
-                  "features.toolScripting": "default",
-                  "features.toolScriptingMcp": "default",
                   "freehand.enabled": "default",
                   "groupSingleLineMessages": "file",
                   "idleTimeout": "file",
@@ -1913,12 +1701,6 @@ timeout: 300
                   "mcpConfig": "file",
                   "mcpOauth.autoRefresh.enabled": "default",
                   "mcpOauth.enabled": "default",
-                  "memoryPromotion.aiNormalization.enabled": "file",
-                  "memoryPromotion.aiNormalization.model": "file",
-                  "memoryPromotion.aiNormalization.timeoutMs": "file",
-                  "memoryPromotion.batchSize": "file",
-                  "memoryPromotion.model": "file",
-                  "memoryPromotion.timeoutMs": "file",
                   "model": "file",
                   "myWork.enabled": "file",
                   "myWork.todayView": "file",
@@ -1926,9 +1708,7 @@ timeout: 300
                   "parallel": "file",
                   "persist": "file",
                   "plugins.enabled": "default",
-                  "plugins.unifiedSkills": "default",
                   "pullRequests.autoRepairProjectThreads": "file",
-                  "pullRequests.enabled": "file",
                   "ralph.enabled": "file",
                   "ralph.finalCheck.maxGapFixLoops": "default",
                   "sandboxes.hostEnabled": "default",
@@ -1947,7 +1727,6 @@ timeout: 300
                   "serve.port": "file",
                   "serve.serverName": "file",
                   "serve.theme": "file",
-                  "servers.enabled": "file",
                   "showReportIntent": "file",
                   "taskCardDensity": "file",
                   "teamsIc3OwnCommands.workspaceId": "default",
@@ -2016,7 +1795,6 @@ timeout: 300
         it('should return correct default for nested boolean feature flags', () => {
             const defaults = getDefaultValues();
             expect(defaults['terminal.enabled']).toBe(DEFAULT_CONFIG.terminal.enabled);
-            expect(defaults['excalidraw.enabled']).toBe(DEFAULT_CONFIG.excalidraw.enabled);
             expect(defaults['cron.enabled']).toBe(DEFAULT_CONFIG.cron.enabled);
             expect(defaults['dreams.enabled']).toBe(DEFAULT_CONFIG.dreams.enabled);
             expect(defaults['dreams.provider']).toBe(DEFAULT_CONFIG.dreams.provider);
