@@ -20,7 +20,7 @@ import { noteCommentsFromSidecar, type NoteComment, type NoteCommentsFile } from
 import { buildDocumentResolvePrompt, enqueueCommentResolution, noteCommentResolveItem } from '../comments/comment-resolution';
 import { CommentRequestError, type CommentKindHandler, type CommentTarget } from '../comments/comment-ops';
 import { buildAIPrompt, buildEnrichedPrompt, DEFAULT_AI_COMMANDS } from '../tasks/comments/task-comments-ai';
-import { resolveNotesRoot, isRootResolveError } from './notes-root-resolver';
+import { resolveNotesRoot, isRootResolveError } from '@plusplusoneplusplus/coc-native';
 import { resolveNoteSidecarPath } from './notes-sidecar-resolver';
 
 const COMMENTS_SUFFIX = '.comments.json';

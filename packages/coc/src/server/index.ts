@@ -1418,8 +1418,6 @@ export type { CronInfrastructure, CronInfrastructureOptions } from './infrastruc
 // Tasks
 export type { ChatPayload } from './tasks/task-types';
 export { isChatPayload, hasTaskGenerationContext } from './tasks/task-types';
-export { resolveTaskRoot, ensureTaskRoot, resolveAllTaskRoots } from './tasks/task-root-resolver';
-export type { TaskRootInfo, TaskRootOptions } from './tasks/task-root-resolver';
 export { createTaskCommentKind, TaskCommentsManager } from './tasks/comments/task-comments-handler';
 export type { TaskComment, CommentAnchor } from './tasks/comments/task-comments-handler';
 export { createDiffCommentKind, DiffCommentsManager } from './tasks/comments/diff-comments-handler';
@@ -1468,4 +1466,3 @@ export type { HeapSnapshot, HeapMonitorConfig } from './admin/heap-monitor';
 /** @internal */ export { registerQueueRoutes } from './queue/queue-handler';
 /** @internal */ export { registerTaskRoutes } from './tasks/tasks-handler';
 /** @internal */ export { registerScheduleRoutes } from './schedule/schedule-handler';
-/** @internal */ export { createNotesRootOps } from './notes/notes-roots-ops';

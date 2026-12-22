@@ -20,7 +20,7 @@ import { ProcessWebSocketServer, toProcessSummary } from '@plusplusoneplusplus/c
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
-import { resolveTaskRoot } from '../../src/server/tasks/task-root-resolver';
+import { resolveTaskRoot } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Helpers

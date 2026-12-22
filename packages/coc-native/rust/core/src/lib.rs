@@ -47,6 +47,7 @@ pub mod messaging;
 pub mod notes_fs;
 pub mod notes_git;
 pub mod notes_index;
+pub mod notes_roots;
 pub mod notes_sync;
 pub mod peer_channel;
 pub mod plugins;

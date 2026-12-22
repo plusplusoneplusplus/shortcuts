@@ -6,7 +6,7 @@ import { isImageDataUrl as serverImageDataUrl } from '../../src/server/core/imag
 import { isDisplayImageDataUrl } from '@plusplusoneplusplus/coc-shared/coc';
 import { isImageDataUrl as renderedImageDataUrl } from '../../../coc-dashboard/src/react/features/chat/conversation/tool-calls/toolCallRenderModel';
 import { getNotesRoot } from '../../src/server/notes/notes-paths';
-import { resolveNotesRoot } from '../../src/server/notes/notes-root-resolver';
+import { resolveNotesRoot } from '@plusplusoneplusplus/coc-native';
 
 describe('clampIntegerLimit', () => {
     it.each([undefined, null, '', '12', false, {}, [], NaN, Infinity, -Infinity])(

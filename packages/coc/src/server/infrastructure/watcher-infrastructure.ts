@@ -9,7 +9,7 @@
 
 import { TaskWatcher } from '../tasks/task-watcher';
 import { NotesWatcher } from '../notes/notes-watcher';
-import { resolveTaskRoot } from '../tasks/task-root-resolver';
+import { resolveTaskRoot } from '@plusplusoneplusplus/coc-native';
 import { taskCache } from '../tasks/task-cache';
 import { getNotesRoot } from '../notes/notes-paths';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
