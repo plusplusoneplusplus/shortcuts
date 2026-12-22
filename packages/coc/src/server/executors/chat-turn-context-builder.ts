@@ -469,12 +469,15 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         }));
     }
 
-    if (orchestrator && input.workspaceId && input.sendToConversationRuntime?.projectMembership) {
+    if (orchestrator && input.workspaceId && input.dataDir && input.sendToConversationRuntime?.projectMembership) {
         toolBundle.tools.push(createAddProjectRepoTool({
             projectId: input.workspaceId,
             store: input.store,
             directory: input.sendToConversationRuntime.workspaceDirectory ?? createWorkspaceDirectory({ store: input.store }),
+            dataDir: input.dataDir,
             membership: input.sendToConversationRuntime.projectMembership,
+            ...(input.processId ? { processId: input.processId } : {}),
+            ...(input.askUser ? { askUser: input.askUser.deps } : {}),
         }));
     }
 

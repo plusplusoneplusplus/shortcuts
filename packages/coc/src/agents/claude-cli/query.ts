@@ -15,6 +15,7 @@
 
 import { existsSync } from 'fs';
 import { ClaudeCliConnection, type ClaudeCliMessage } from '@plusplusoneplusplus/coc-native';
+import { claudeProcessEnv } from './base-url';
 
 /** The SDK release whose wire behaviour this client follows (and whose CLI binary it runs). */
 export const CLAUDE_AGENT_SDK_VERSION = '0.3.327';
@@ -97,6 +98,12 @@ export interface ClaudeQueryOptions {
         settingSources?: Array<'user' | 'project' | 'local'>;
         plugins?: Array<{ type: 'local'; path: string }>;
         settings?: Record<string, unknown>;
+        /** Built-in tools to offer; `[]` offers none. Omitted: Claude Code's own set. */
+        tools?: string[];
+        /** Start without CLAUDE.md, skills, plugins, hooks and configured MCP servers; sign-in settings still apply. */
+        safeMode?: boolean;
+        /** `false`: write no session transcript. */
+        persistSession?: boolean;
         /** The CLI's whole environment; omitted: this process's. */
         env?: Record<string, string | undefined>;
     };
@@ -195,11 +202,14 @@ export function buildClaudeCliArgs(options: NonNullable<ClaudeQueryOptions['opti
     if (options.model) args.push(flag('--model', options.model));
     if (options.canUseTool) args.push('--permission-prompt-tool=stdio');
     if (options.resume) args.push(flag('--resume', options.resume));
+    if (options.tools) args.push('--tools', options.tools.join(','));
     if (options.allowedTools?.length) args.push(flag('--allowedTools', options.allowedTools.join(',')));
     if (options.disallowedTools?.length) args.push(flag('--disallowedTools', options.disallowedTools.join(',')));
     if (options.mcpServers && Object.keys(options.mcpServers).length > 0) {
         args.push(...flagPair('--mcp-config', JSON.stringify({ mcpServers: options.mcpServers })));
     }
+    if (options.safeMode) args.push('--safe-mode', '--strict-mcp-config');
+    if (options.persistSession === false) args.push('--no-session-persistence');
     if (options.settingSources !== undefined) args.push(flag('--setting-sources', options.settingSources.join(',')));
     if (options.permissionMode) args.push(flag('--permission-mode', options.permissionMode));
     if (options.allowDangerouslySkipPermissions) args.push('--allow-dangerously-skip-permissions');
@@ -233,7 +243,7 @@ function mergeSandbox(
 /** The CLI's environment: the caller's (or this process's) plus the SDK's markers. */
 export function buildClaudeCliEnv(env: Record<string, string | undefined> | undefined): Record<string, string> {
     const out: Record<string, string> = {};
-    for (const [key, value] of Object.entries(env ?? process.env)) if (value !== undefined) out[key] = value;
+    for (const [key, value] of Object.entries(env ?? claudeProcessEnv())) if (value !== undefined) out[key] = value;
     out.CLAUDE_CODE_ENTRYPOINT ||= 'sdk-ts';
     out.CLAUDE_AGENT_SDK_VERSION ||= CLAUDE_AGENT_SDK_VERSION;
     if (!Object.keys(out).some(key => key.toUpperCase() === 'CLAUDE_CODE_SDK_READS_SESSION_STATE')) {

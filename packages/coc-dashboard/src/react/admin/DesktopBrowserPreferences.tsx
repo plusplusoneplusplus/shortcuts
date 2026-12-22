@@ -22,7 +22,7 @@ export function getBrowserSections(bridge = desktopBrowserBridge()): BrowserSect
     return [
         ...desktop,
         { id: 'browser-group-browserAutomation', label: 'AI Browser Control' },
-        { id: 'browser-group-browserPages', label: 'Pages & Previews' },
+        { id: 'browser-group-browserPages', label: 'Pages & search' },
     ];
 }
 

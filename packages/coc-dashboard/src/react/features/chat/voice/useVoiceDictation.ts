@@ -81,6 +81,15 @@ export function recordDictationFix(dictated: string, sent: string): void {
     void localServer().recordDictationFix({ dictated, sent }).catch(() => {});
 }
 
+/** The dictated text with misheard words fixed by the server; as it was when the server can't help. */
+export async function fixDictation(text: string, context: string): Promise<string> {
+    try {
+        return (await localServer().fixDictation({ text, context })).text.trim() || text;
+    } catch {
+        return text;
+    }
+}
+
 /** While a clip is transcribing, how often to check whether the model is still downloading. */
 const DOWNLOAD_POLL_MS = 1000;
 

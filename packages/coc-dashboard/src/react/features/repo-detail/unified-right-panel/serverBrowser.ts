@@ -8,6 +8,7 @@ import { BROWSER_STREAM_OFF, type BrowserStreamClientMessage, type BrowserStream
 import { cloneWsUrl } from '../../../api/wsUrl';
 import { resolveCloneRoute, subscribeCloneBaseUrl } from '../../../repos/cloneRegistry';
 import { getWsPath } from '../../../utils/config';
+import { isLoopbackUrl } from './unifiedBrowserTabs';
 
 export interface ServerBrowserChat {
     workspaceId: string;
@@ -21,6 +22,8 @@ export interface ServerBrowserSnapshot {
     off: boolean;
     /** Null until the server first answers. */
     tabs: readonly BrowserStreamTab[] | null;
+    /** The server lets users comment on its pages. */
+    comments: boolean;
 }
 
 export interface ServerBrowserWatch {
@@ -32,12 +35,14 @@ export interface ServerBrowserWatch {
     draw(jpeg: Blob): Promise<void>;
 }
 
+type ServerBrowserMessage = Exclude<BrowserStreamServerMessage, { type: 'tabs' }>;
+
 const MAX_RETRY_MS = 15_000;
 
 export class ServerBrowserConnection {
-    private snapshot: ServerBrowserSnapshot = { connected: false, off: false, tabs: null };
+    private snapshot: ServerBrowserSnapshot = { connected: false, off: false, tabs: null, comments: false };
     private readonly listeners = new Set<() => void>();
-    private readonly errorListeners = new Set<(tab: string, message: string) => void>();
+    private readonly messageListeners = new Set<(message: ServerBrowserMessage) => void>();
     private socket?: WebSocket;
     private retry?: ReturnType<typeof setTimeout>;
     private retryMs = 1000;
@@ -57,9 +62,10 @@ export class ServerBrowserConnection {
         return () => { this.listeners.delete(listener); };
     };
 
-    onError(listener: (tab: string, message: string) => void): () => void {
-        this.errorListeners.add(listener);
-        return () => { this.errorListeners.delete(listener); };
+    /** Everything the server reports beside the tab list. */
+    onMessage(listener: (message: ServerBrowserMessage) => void): () => void {
+        this.messageListeners.add(listener);
+        return () => { this.messageListeners.delete(listener); };
     }
 
     /** Sends one message; dropped while disconnected, since late input would surprise. */
@@ -110,8 +116,8 @@ export class ServerBrowserConnection {
             const message = JSON.parse(event.data as string) as BrowserStreamServerMessage;
             if (message.type === 'tabs') {
                 this.retryMs = 1000;
-                this.update({ connected: true, off: false, tabs: message.tabs });
-            } else for (const listener of this.errorListeners) listener(message.tab, message.message);
+                this.update({ connected: true, off: false, tabs: message.tabs, comments: message.comments === true });
+            } else for (const listener of [...this.messageListeners]) listener(message);
         };
         socket.onclose = event => {
             if (this.socket !== socket) return;
@@ -196,4 +202,9 @@ export function subscribeShownServerBrowserChats(listener: () => void): () => vo
 
 export function shownServerBrowserChat(scope: string): ShownChat | undefined {
     return shownChats.filter(entry => entry.scope === scope).at(-1);
+}
+
+/** Whether a link beside the chat on screen means its server's machine. Links to this dashboard itself do not. */
+export function opensInServerBrowser(scope: string, url: string): boolean {
+    return isLoopbackUrl(url) && new URL(url).origin !== window.location.origin && shownServerBrowserChat(scope)?.state === 'on';
 }

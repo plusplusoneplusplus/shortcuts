@@ -35,7 +35,6 @@ const SETTINGS_SUBTABS = [
     'features',
     'integrations',
     'providers',
-    'advanced',
 ] as const;
 
 const dialog = (page: Page) => page.locator('#admin-dialog');
@@ -159,15 +158,15 @@ test.describe('AC-02 — deep links and in-dialog navigation', () => {
         await page.click('#admin-toggle');
         await expectDialogOpen(page);
 
-        await page.click('[data-testid="settings-subtab-appearance"]');
-        await expect.poll(() => page.evaluate(() => location.hash)).toBe('#admin/settings/appearance');
+        await page.click('[data-testid="settings-subtab-chat"]');
+        await expect.poll(() => page.evaluate(() => location.hash)).toBe('#admin/settings/chat');
         await expect(dialog(page)).toBeVisible();
 
         await page.click('[data-testid="settings-subtab-features"]');
         await expect.poll(() => page.evaluate(() => location.hash)).toBe('#admin/settings/features');
 
         await page.goBack();
-        await expect.poll(() => page.evaluate(() => location.hash)).toBe('#admin/settings/appearance');
+        await expect.poll(() => page.evaluate(() => location.hash)).toBe('#admin/settings/chat');
         // Back moved between sections without kicking the user out to a full page.
         await expect(dialog(page)).toBeVisible();
     });
@@ -214,10 +213,10 @@ for (const [name, viewport] of Object.entries(ADMIN_VIEWPORTS)) {
 
             for (const sub of SETTINGS_SUBTABS) {
                 await gotoAdminSection(page, `settings:${sub}`, `settings-subtab-${sub}`);
-                // `ai` is the default sub-tab, so it routes to the bare `#admin/settings`.
+                // `appearance` is the default page, so it routes to the bare `#admin/settings`.
                 await expect
                     .poll(() => page.evaluate(() => location.hash))
-                    .toMatch(sub === 'ai' ? /^#admin\/settings(\/ai)?$/ : new RegExp(`^#admin/settings/${sub}$`));
+                    .toMatch(sub === 'appearance' ? /^#admin\/settings(\/appearance)?$/ : new RegExp(`^#admin/settings/${sub}$`));
                 await expect(page.locator('[data-testid="settings-cards"]')).toBeVisible();
 
                 // The main pane is the only scroll region, and it scrolls

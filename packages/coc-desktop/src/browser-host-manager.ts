@@ -10,14 +10,13 @@ import { dispatchClickOnce, ClickOnceError, type ClickOncePolicy } from './brows
 import { validateHtmlPagePath, type HtmlPageBounds } from './html-page-policy';
 import type { BrowserHistoryStore } from './browser-history';
 import { BrowserHumanTakeover } from './browser-human-takeover';
-import { BrowserControlQueue, lazyBrowserControl, runBrowserPageCommand, type BrowserControlPage } from '@plusplusoneplusplus/coc/browser-control';
+import { BrowserAnnotationTab, BrowserControlQueue, lazyBrowserControl, runBrowserPageCommand, showBrowserPins, type BrowserAnnotationTabSink, type BrowserControlPage } from '@plusplusoneplusplus/coc/browser-control';
 import { withRichClipboard, type RichClipboard } from './browser-rich-clipboard';
 import { BrowserDemoRecorders } from './browser-demo-recorder';
-import { BrowserAnnotationTab, type BrowserAnnotationEndReason, type BrowserAnnotationTabSink } from './browser-annotation-tab';
 import type { BrowserDemoOwner } from './browser-demo-session';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import type { BrowserCommandRequest, BrowserCommandResult, BrowserControlTab, BrowserTakeoverState, BrowserTakeoverAction } from '@plusplusoneplusplus/coc-shared/coc';
+import type { BrowserAnnotationEndReason, BrowserPinsCommand, BrowserPinsReport, BrowserCommandRequest, BrowserCommandResult, BrowserControlTab, BrowserTakeoverState, BrowserTakeoverAction } from '@plusplusoneplusplus/coc-shared/coc';
 import { validBrowserFavicon } from './browser-favicon';
 import { BROWSER_CONTROL_TAKEOVER_STATE_CHANNEL, BROWSER_CONTROL_REVEAL_CHANNEL, BROWSER_CONTROL_FOCUSED_CHANNEL, BROWSER_CONTROL_ACTIVITY_CHANNEL, BROWSER_CONTROL_STOP_CHANNEL, BROWSER_CONTROL_NAVIGATION_CHECK_CHANNEL, type BrowserControlActivityEvent, type BrowserControlPlacement, type BrowserNavigationCheckEvent, validateBrowserCommandRequest } from './browser-control-command';
 
@@ -208,6 +207,17 @@ export class BrowserHostManager {
     removeAnnotation(ownerId: number, viewId: unknown, sessionKey: unknown, id: string): Promise<void> {
         const annotation = this.annotationEntry(ownerId, viewId, sessionKey).annotation;
         return annotation && !annotation.stopped ? annotation.tab.remove(id) : Promise.resolve();
+    }
+
+    /** Draw saved comments on a loaded web page; quietly nothing on any other page. */
+    async showPins(ownerId: number, viewId: unknown, sessionKey: unknown, command: BrowserPinsCommand): Promise<BrowserPinsReport> {
+        const entry = this.annotationEntry(ownerId, viewId, sessionKey);
+        const none = { gone: [], clicked: [] };
+        const state = entry.view?.snapshot();
+        if (!entry.view?.control || entry.sourceKind !== 'url' || !state || state.loading || state.error
+            || !validateBrowserUrl(state.url).ok || this.options.isAppUrl?.(state.url)) return none;
+        await entry.view.waitForControlReady?.(AbortSignal.timeout(2_000));
+        return showBrowserPins(entry.view.control, command);
     }
 
     /** Live owner/server policy, independent of AI browser-control availability. */

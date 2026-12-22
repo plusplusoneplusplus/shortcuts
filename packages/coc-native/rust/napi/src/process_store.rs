@@ -10,6 +10,7 @@ use coc_native_core::sqlite::{Database, Row};
 use coc_native_core::store::process::{self, HistoryPage, ProcessRecord};
 use coc_native_core::store::prompt_history::{self, AutocompleteQuery};
 use coc_native_core::store::relay::{self, RelayProjection};
+use coc_native_core::store::tool_output::{self, CompactionBatch};
 use coc_native_core::store::{conversation, schema, workspace};
 use napi::bindgen_prelude::AsyncTask;
 use napi::Result;
@@ -722,4 +723,62 @@ impl NativeProcessStoreHandle {
             .map(relay_projection)
             .map_err(to_napi_error)
     }
+
+    // ── Tool output compaction ──────────────────────────────────────────
+
+    /**
+     * Pack up to `batchSize` finished turns after row id `afterId` that were
+     * stored before tool args and results were stored once per turn. One
+     * write transaction; `scanned` 0 means nothing is left.
+     */
+    #[napi]
+    pub fn compact_turn_tool_output(
+        &self,
+        after_id: i64,
+        batch_size: i64,
+    ) -> Result<NativeCompactionBatch> {
+        tool_output::compact_turn_batch(&self.database, after_id, batch_size)
+            .map(compaction_batch)
+            .map_err(to_napi_error)
+    }
+
+    /** Drop the fields the final turn holds from up to `batchSize` stored results after `afterRowId`. */
+    #[napi]
+    pub fn compact_process_results(
+        &self,
+        after_row_id: i64,
+        batch_size: i64,
+    ) -> Result<NativeCompactionBatch> {
+        tool_output::compact_result_batch(&self.database, after_row_id, batch_size)
+            .map(compaction_batch)
+            .map_err(to_napi_error)
+    }
+}
+
+/// One compaction batch. Bytes are UTF-16 code units of the rewritten columns.
+#[napi(object)]
+pub struct NativeCompactionBatch {
+    pub scanned: f64,
+    pub rewritten: f64,
+    pub bytes_before: f64,
+    pub bytes_after: f64,
+    /// The cursor for the next batch.
+    pub last_id: f64,
+}
+
+fn compaction_batch(batch: CompactionBatch) -> NativeCompactionBatch {
+    NativeCompactionBatch {
+        scanned: batch.scanned as f64,
+        rewritten: batch.rewritten as f64,
+        bytes_before: batch.bytes_before as f64,
+        bytes_after: batch.bytes_after as f64,
+        last_id: batch.last_id as f64,
+    }
+}
+
+/// A chat result object's JSON (`JSON.stringify`) without `toolCalls`,
+/// `timeline` and `pendingSuggestions`, which its final turn already stores.
+#[napi]
+pub fn process_result_text(json: String) -> String {
+    tool_output::process_result_text(&json)
 }

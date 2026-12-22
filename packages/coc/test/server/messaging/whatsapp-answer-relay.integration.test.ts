@@ -11,11 +11,15 @@ import { WhatsAppAnswerRelay } from '../../../src/server/messaging/whatsapp-answ
 import type { InboundWAMessage } from '@plusplusoneplusplus/coc-native';
 import { createBotControlMetadata } from '../../../src/server/messaging/bot-control-metadata';
 
-async function until(predicate: () => boolean | Promise<boolean>): Promise<void> {
-    for (let i = 0; i < 200; i++) {
+// A deadline, not a tick count: Windows timers round 10 ms up to ~16 ms and a
+// loaded runner runs queue turns slower, so 200 ticks (~2 s) was not enough.
+async function until(predicate: () => boolean | Promise<boolean>, timeoutMs = 10_000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
         if (await predicate()) return;
         await new Promise(resolve => setTimeout(resolve, 10));
     }
+    if (await predicate()) return;
     throw new Error('Timed out waiting for WhatsApp queue answer');
 }
 

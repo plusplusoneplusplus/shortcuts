@@ -23,10 +23,10 @@ async function navigateToAdmin(page: import('@playwright/test').Page, serverUrl:
     await expect(page.locator('#admin-page-content')).not.toBeEmpty({ timeout: 5000 });
 }
 
-/** Switch the Settings tab to one of its sub-tab cards. The Settings tab defaults to `ai`. */
+/** Open one of the settings pages. Admin opens on `appearance`. */
 async function gotoSettingsSubTab(
     page: import('@playwright/test').Page,
-    sub: 'ai' | 'chat' | 'appearance' | 'features' | 'integrations' | 'advanced',
+    sub: 'ai' | 'chat' | 'appearance' | 'features' | 'integrations',
 ): Promise<void> {
     const tab = page.locator(`[data-testid="settings-subtab-${sub}"]`);
     await expect(tab).toBeVisible({ timeout: 5000 });
@@ -76,7 +76,7 @@ test.describe('Admin: Preferences section', () => {
 
         const patchPromise = page.waitForRequest(req => isUserSettingsCall(req, 'UpdateSettings'));
 
-        // Click Save on the Appearance & Navigation card
+        // Click Save on the Theme & chat display card
         await page.click('[data-testid="settings-appearance-save"]');
 
         const patchReq = await patchPromise;

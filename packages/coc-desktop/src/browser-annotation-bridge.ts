@@ -1,4 +1,5 @@
-import { isValidBrowserAnnotationId, type BrowserAnnotationEndReason, type BrowserAnnotationDeliveryEvent } from './browser-annotation-tab';
+import { isValidBrowserAnnotationId, isValidPinsCommand } from '@plusplusoneplusplus/coc/browser-control';
+import type { BrowserAnnotationDeliveryEvent, BrowserAnnotationEndReason, BrowserPinsCommand, BrowserPinsReport } from '@plusplusoneplusplus/coc-shared/coc';
 import type { BrowserHostManager } from './browser-host-manager';
 import { isValidBrowserSessionKey, isValidBrowserViewId } from './browser-view-policy';
 
@@ -14,13 +15,14 @@ export interface BrowserAnnotationIdentity {
 export type BrowserAnnotationRequest =
     | (BrowserAnnotationIdentity & { action: 'start' | 'stop' })
     | (BrowserAnnotationIdentity & { action: 'remove'; id: string })
+    | { action: 'pins'; viewId: string; sessionKey: string; command: BrowserPinsCommand }
     | { action: 'policy'; sessionKey: string; enabled: boolean };
 export type BrowserAnnotationNotification = BrowserAnnotationIdentity & (
     | { type: 'events'; events: BrowserAnnotationDeliveryEvent[] }
     | { type: 'ended'; reason: BrowserAnnotationEndReason; error?: string }
 );
 
-type Manager = Pick<BrowserHostManager, 'startAnnotation' | 'stopAnnotation' | 'removeAnnotation' | 'setAnnotationEnabled'>;
+type Manager = Pick<BrowserHostManager, 'startAnnotation' | 'stopAnnotation' | 'removeAnnotation' | 'setAnnotationEnabled' | 'showPins'>;
 type Subscription = BrowserAnnotationIdentity & { stopping: boolean };
 
 /** Registered-main-frame callers only. Main owns transport and never accepts injected code. */
@@ -29,13 +31,17 @@ export class BrowserAnnotationBridge {
 
     constructor(private readonly manager: Manager) {}
 
-    async command(ownerId: number, input: unknown, send: (event: BrowserAnnotationNotification) => void): Promise<boolean | void> {
+    async command(ownerId: number, input: unknown, send: (event: BrowserAnnotationNotification) => void): Promise<boolean | void | BrowserPinsReport> {
         if (!input || typeof input !== 'object') throw new TypeError('Invalid browser annotation request');
         const request = input as BrowserAnnotationRequest;
         if (!isValidBrowserSessionKey(request.sessionKey)) throw new TypeError('Invalid browser annotation session');
         if (request.action === 'policy') {
             if (typeof request.enabled !== 'boolean') throw new TypeError('Invalid browser annotation policy');
             return this.manager.setAnnotationEnabled(ownerId, request.sessionKey, request.enabled);
+        }
+        if (request.action === 'pins') {
+            if (!isValidBrowserViewId(request.viewId) || !isValidPinsCommand(request.command)) throw new TypeError('Invalid page pins');
+            return this.manager.showPins(ownerId, request.viewId, request.sessionKey, request.command);
         }
         if ((request.action !== 'start' && request.action !== 'stop' && request.action !== 'remove') || !isValidBrowserViewId(request.viewId)
             || typeof request.requestId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(request.requestId)) {

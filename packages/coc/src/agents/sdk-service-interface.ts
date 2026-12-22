@@ -123,9 +123,13 @@ export function isCompactUnsupportedError(err: unknown): err is CompactUnsupport
 export interface TransformOptions {
     /** Model id to use. SDK transport permits the provider default; Copilot direct transport requires an explicit model. */
     model?: string;
+    /** Reasoning effort. Not accepted by the Copilot direct transport. */
+    reasoningEffort?: SendMessageOptions['reasoningEffort'];
     /** Per-call timeout in milliseconds. */
     timeoutMs?: number;
-    /** Working directory for the isolated request. */
+    /** Extra environment for the provider's process. Not accepted by the Copilot direct transport. */
+    environmentVariables?: Record<string, string>;
+    /** Working directory for the isolated request. Claude and Codex run it in a neutral folder instead. */
     cwd?: string;
     /** Abort signal to cancel the in-flight request. */
     signal?: AbortSignal;

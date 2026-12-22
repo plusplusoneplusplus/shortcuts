@@ -123,20 +123,18 @@ export {
     ForkProcessOptions,
 } from './process-store';
 export { getProcessInfo } from './process-store';
-export type { ProcessHead, ConversationResetStart } from './process-store';
-export { HistoryAwareProcessMap } from './process-history';
+export type {
+    ProcessHead,
+    ConversationResetStart,
+    ProcessOwnerProjection,
+    RelayFailureEvidence,
+    RelayRequestProjection,
+} from './process-store';
 
 
 export { createProcessEventBus, type ProcessEventBus } from './process-event-bus';
-export {
-    projectRelayRequest,
-    type ProcessOwnerProjection,
-    type RelayFailureEvidence,
-    type RelayRequestProjection,
-} from './relay-request-projection';
 
 export { SqliteProcessStore, SqliteProcessStoreOptions, ToolOutputCompactionResult } from './sqlite-process-store';
-export { processResultText } from './tool-output-dedupe';
 export { SqliteQueueStore, SqliteQueueStoreOptions } from './sqlite-queue-store';
 export {
     SqliteTaskGroupStore,

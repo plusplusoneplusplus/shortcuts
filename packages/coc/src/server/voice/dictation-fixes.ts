@@ -1,5 +1,5 @@
 /**
- * Dictation fixes without AI: cheap, general rules that clean up what the
+ * Dictation fixes without AI (dictation-ai-fixes.ts adds the AI pass): cheap, general rules that clean up what the
  * speech engine heard, served over ServerService (TranscribeVoice, FixDictation,
  * RecordDictationFix) for the dashboard and the iOS app alike.
  *
@@ -71,6 +71,8 @@ export function extractDictationTerms(context: string, max = MAX_DICTATION_TERMS
 export function phoneticKey(text: string): string {
     let s = text.toLowerCase().replace(/[^a-z0-9]/g, '');
     if (!s) return '';
+    // Silent letters: "write" sounds like "right", "know" like "no".
+    s = s.replace(/^wr/, 'r').replace(/^kn/, 'n').replace(/gh(?=t|$)/g, '');
     s = s.replace(/ph/g, 'f').replace(/ck/g, 'k').replace(/qu/g, 'kw').replace(/x/g, 'ks')
         .replace(/c(?=[eiy])/g, 's').replace(/[cq]/g, 'k').replace(/z/g, 's')
         .replace(/dg/g, 'j').replace(/tch/g, 'ch').replace(/wh/g, 'w');
@@ -94,7 +96,7 @@ function escapeRegExp(s: string): string {
 }
 
 /** Whole words only: not inside another word or identifier. */
-function wordPattern(phrase: string): RegExp {
+export function wordPattern(phrase: string): RegExp {
     const body = phrase.trim().split(/\s+/).map(escapeRegExp).join('\\s+');
     return new RegExp(`(?<![\\p{L}\\p{N}_-])${body}(?![\\p{L}\\p{N}_-])`, 'giu');
 }

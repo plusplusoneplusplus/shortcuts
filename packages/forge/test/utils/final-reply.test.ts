@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { finalReplyText, latestNoteText } from '@plusplusoneplusplus/coc-native';
 import { computeReplyPreview } from '../../src/utils/message-preview';
 import type { ConversationTurn, TimelineItem, ToolCall } from '../../src/ai/process-interfaces';
-import { restoreTimelineArgs } from '../../src/tool-output-dedupe';
 
 const at = new Date('2026-12-15T10:00:00Z');
 const content = (text: string): TimelineItem => ({ type: 'content', timestamp: at, content: text });
@@ -57,14 +56,13 @@ describe('finalReplyText', () => {
         expect(finalReplyText([])).toBeUndefined();
     });
 
-    it('reads the persisted task_complete result when completion args are deduplicated', () => {
-        // Same stored shape as the recovered completed turns: start args, then result + argsFrom.
+    it('reads the persisted task_complete result of a turn whose completion args were stored once', () => {
+        // The store's read-back of the recovered completed turns: start args, then result with args restored last.
         const timeline: TimelineItem[] = JSON.parse(`[
             {"type":"content","timestamp":"2026-12-17T02:29:52.968Z","content":"Checking the change."},
             {"type":"tool-start","timestamp":"2026-12-17T02:29:52.968Z","toolCall":{"id":"completion","name":"task_complete","status":"running","startTime":"2026-12-17T02:29:52.968Z","args":{"summary":"Fixed the defect. Focused checks passed."}}},
-            {"type":"tool-complete","timestamp":"2026-12-17T02:29:52.977Z","toolCall":{"id":"completion","name":"task_complete","status":"completed","startTime":"2026-12-17T02:29:52.977Z","endTime":"2026-12-17T02:29:52.977Z","result":"Fixed the defect. Focused checks passed.","argsFrom":"prev"}}
+            {"type":"tool-complete","timestamp":"2026-12-17T02:29:52.977Z","toolCall":{"id":"completion","name":"task_complete","status":"completed","startTime":"2026-12-17T02:29:52.977Z","endTime":"2026-12-17T02:29:52.977Z","result":"Fixed the defect. Focused checks passed.","args":{"summary":"Fixed the defect. Focused checks passed."}}}
         ]`);
-        restoreTimelineArgs(timeline);
         const turns = [user('Fix the defect'), reply(timeline)];
         expect(finalReplyText(turns)).toBe('Fixed the defect. Focused checks passed.');
     });

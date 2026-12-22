@@ -201,7 +201,7 @@ function NotReady({ state, error }: { state: MessagingState; error: string }) {
 
 function NotReadyText({ state, error }: { state: MessagingState; error: string }) {
     const text = state === MessagingState.NOT_CONFIGURED
-        ? 'Teams chats are not set up on this server. Set the Teams IC3 region in Settings > Messaging.'
+        ? 'Teams chats are not set up on this server. Set the Teams IC3 region in Settings > Teams.'
         : state === MessagingState.SIGNED_OUT
             ? 'Sign in to Teams with the Azure CLI (az login) on the server, then reopen Messages.'
             : error || 'Connecting to Teams…';
@@ -258,8 +258,8 @@ function TeamsSection({ teams, openId, loaded, state, error }: {
     const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
     const [hidden, setHidden] = useState(false);
     let note = '';
-    if (state === MessagingState.NOT_CONFIGURED) {note = 'Add the Teams tenant ID in Settings > Messaging to see your channels.';}
-    else if (state === MessagingState.SIGNED_OUT) {note = 'Sign in to Teams in Settings > Messaging to see your channels.';}
+    if (state === MessagingState.NOT_CONFIGURED) {note = 'Add the Teams tenant ID in Settings > Teams to see your channels.';}
+    else if (state === MessagingState.SIGNED_OUT) {note = 'Sign in to Teams in Settings > Teams to see your channels.';}
     else if (!loaded) {note = 'Loading teams…';}
     else if (error) {note = error;}
     else if (teams.length === 0) {note = 'You are not in any teams.';}

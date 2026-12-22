@@ -8,8 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { create } from '@bufbuild/protobuf';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
-import { ChatKind, ChatMode, CommandKind, CompactionPhase, CompactionSource, RunLocationKind, SandboxState, CompactState, ChatService, ChatState, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport, createEventService, EventService, ExtensionKind, ExtensionSchema, type Extension } from '@plusplusoneplusplus/coc-api';
+import { ChatKind, ChatMode, CommandKind, CompactionPhase, CompactionSource, RunLocationKind, SandboxState, CompactState, ChatService, ChatState, ChecklistItemStatus, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport, createEventService, EventService, ExtensionKind, ExtensionSchema, type Extension } from '@plusplusoneplusplus/coc-api';
 import { createProcessEventBus, type AIProcess, type ConversationTurn, type LiveStreamingTurn, type ProcessIndexEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
+import { THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { watchOne } from '../helpers/rpc-watch';
 import { headIsListedOut, liveOutputWaker, registerChatService, turnToMessage, turnsToMessages } from '../../src/server/rpc/chat-service';
@@ -71,6 +72,25 @@ describe('turnToMessage', () => {
         const fromProject = { ...turn(5, 'user', 'Go'), turnSource: { source: 'chat' as const, chatId: 'orch', role: 'orchestrator' as const } };
         expect(turnToMessage('p1', fromProject).relatedChat?.role).toBe('from_project_chat');
         expect(turnToMessage('p1', turn(6, 'user', 'typed')).relatedChat).toBeUndefined();
+    });
+
+    it('types the thread results a turn the server posted carries', () => {
+        const post = (json: unknown) => turnToMessage('p1', turn(4, 'user', `Read these.\n${THREAD_RESULT_PREFIX}\n${typeof json === 'string' ? json : JSON.stringify(json)}`)).threadResults;
+        const result = { title: 'CI', outcome: 'completed', summary: 'Green.', thread: { workspaceId: 'w', processId: 'p2', threadId: 't2' }, links: [] };
+        expect(post(result)).toMatchObject([{ title: 'CI', text: 'Green.', chatIds: ['p2', 't2'] }]);
+        expect(post({ title: '2 threads', summary: '', results: [result, { ...result, title: 'Docs' }] }).map(r => r.title)).toEqual(['CI', 'Docs']);
+        // Unreadable: still a result, so its raw text never shows.
+        expect(post('{oops')).toMatchObject([{ title: '', text: '' }]);
+        const quoted = { ...turn(5, 'user', `${THREAD_RESULT_PREFIX}\n{}`), turnSource: { source: 'chat' as const, chatId: 'thread-1' } };
+        expect(turnToMessage('p1', quoted).threadResults).toEqual([]);
+        expect(turnToMessage('p1', turn(6, 'user', 'typed')).threadResults).toEqual([]);
+    });
+
+    it('says what a call to CoC\'s own tools means, unless the user refused it', () => {
+        const send = (approvalOutcome?: 'deny') => turnToMessage('p1', turn(1, 'assistant', '', { timeline: [{ type: 'tool-complete', timestamp: new Date(), toolCall: {
+            id: 'c1', name: 'send_message', status: 'completed', startTime: new Date(), args: { thread: 't2', content: 'Go on' }, result: '{"thread":"t2"}', approvalOutcome } }] })).parts[0].kind.value;
+        expect(send()).toMatchObject({ meaning: { chatIds: ['t2'], relay: { text: 'Go on' } } });
+        expect(send('deny')).not.toHaveProperty('meaning');
     });
 
     it('uses the content when a turn has no timeline', () => {
@@ -635,6 +655,33 @@ describe('Connect RPC: ChatService', () => {
             backgroundCommandsTracker.dispose();
         }
         expect((await chats().getChat({ id: 'g1' })).chat?.backgroundCommands).toEqual([]);
+    });
+
+    it('sends the chat\'s checklist, following the live reply, until a finished one is left behind', async () => {
+        const list = turns.get('g1')!;
+        const before = [...list];
+        const call = (id: string, ...done: boolean[]) => ({ type: 'tool-complete' as const, timestamp: new Date(), toolCall: {
+            id, name: 'mcp__coc_llm_tools__update_checklist', status: 'completed', startTime: new Date(),
+            args: { title: 'Ship it', steps: done.map((d, i) => ({ text: `Step ${i + 1}`, status: d ? 'done' : 'pending' })) },
+        } as unknown as ToolCall });
+        const checklist = async () => (await chats().getChat({ id: 'g1' })).chat?.checklist;
+        try {
+            expect(await checklist()).toBeUndefined();
+            list.push(turn(2, 'user', 'Ship'), turn(3, 'assistant', '', { streaming: true, timeline: [call('c1', false, false)] }));
+            expect(await checklist()).toMatchObject({ title: 'Ship it', items: [
+                { text: 'Step 1', status: ChecklistItemStatus.PENDING }, { text: 'Step 2', status: ChecklistItemStatus.PENDING }] });
+            // The stored turn lags behind the live one.
+            liveTurns.set('g1', { content: '', timeline: [call('c1', false, false), call('c2', true, false)] });
+            expect((await checklist())?.items.map(i => i.status)).toEqual([ChecklistItemStatus.DONE, ChecklistItemStatus.PENDING]);
+            liveTurns.delete('g1');
+            list[3] = turn(3, 'assistant', 'Shipped', { timeline: [call('c1', true, true)] });
+            expect((await checklist())?.items).toHaveLength(2);
+            list.push(turn(4, 'user', 'Thanks'), turn(5, 'assistant', 'Any time'));
+            expect(await checklist()).toBeUndefined();
+        } finally {
+            liveTurns.delete('g1');
+            list.splice(0, list.length, ...before);
+        }
     });
 
     it('marks finished chats unread until their end time is stored as seen', async () => {

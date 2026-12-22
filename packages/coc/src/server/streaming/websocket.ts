@@ -158,6 +158,7 @@ export type ServerMessage = DashboardDiscoveryServerEvent
     | { type: 'project-order-changed'; timestamp: number }
     | { type: 'server-topology-changed'; serverId: string; action: 'added' | 'updated' | 'removed' | 'connection'; timestamp: number }
     | { type: 'diff-comment-updated'; workspaceId: string; action: 'added' | 'updated' | 'deleted'; storageKey: string; comment?: any; commentId?: string }
+    | { type: 'page-comment-updated'; workspaceId: string; processId: string }
     | { type: 'canvas-updated'; refreshOnly?: boolean; workspaceId: string; canvasId: string; processId?: string; title?: string; revision: number; editor: 'ai' | 'user'; timestamp: number }
     | { type: 'turn-pinned'; processId: string; turnIndex: number; pinnedAt: string | null }
     | { type: 'turn-archived'; processId: string; turnIndex: number; archived: boolean }
@@ -484,6 +485,7 @@ export class ProcessWebSocketServer {
             message.type === 'git-changed' ||
             message.type === 'workspace-topology-changed' ||
             message.type === 'diff-comment-updated' ||
+            message.type === 'page-comment-updated' ||
             message.type === 'tool-inventory-changed'
         ) {
             return message.workspaceId;

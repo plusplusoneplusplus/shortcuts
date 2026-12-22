@@ -1,5 +1,4 @@
-import type { BrowserAnnotationRect } from './browser-annotation-dom';
-import type { BrowserAnnotationPageSnapshot } from './browser-annotation-snapshot';
+import type { BrowserAnnotationPageSnapshot, BrowserAnnotationRect } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** Device-pixel rectangle; `x`/`y` are viewport coordinates of the image's first pixel when used as an image origin. */
 export interface BrowserAnnotationPixels {

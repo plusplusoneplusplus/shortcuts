@@ -3926,6 +3926,34 @@ describe('ClaudeSDKService.transform', () => {
         expect(result.success).toBe(false);
         expect(result.error).toBeTruthy();
     });
+
+    it('runs without tools, customizations, thinking or a saved session', async () => {
+        queryFn.mockReturnValueOnce(makeMessages([
+            { type: 'assistant', message: { content: [{ type: 'text', text: 'A title' }] } },
+            { type: 'result', subtype: 'success' },
+        ]));
+
+        await svc.transform('title this', { model: 'haiku', cwd: '/some/repo', environmentVariables: { TOKEN: 't' } });
+
+        const options = queryFn.mock.calls[0][0].options;
+        expect(options).toMatchObject({
+            model: 'haiku', tools: [], allowedTools: [], additionalDirectories: [], hooks: {},
+            permissionMode: 'default', safeMode: true, persistSession: false, cwd: os.tmpdir(),
+        });
+        expect(typeof options.systemPrompt).toBe('string');
+        expect(options.env).toMatchObject({
+            TOKEN: 't', CLAUDE_CODE_DISABLE_THINKING: '1', CLAUDE_CODE_DISABLE_TERMINAL_TITLE: '1',
+        });
+    });
+
+    it('aborts at its timeout', async () => {
+        queryFn.mockImplementationOnce(({ abortController }: { abortController: AbortController }) => (async function* () {
+            await new Promise((_, reject) => abortController.signal.addEventListener('abort', () => reject(new Error('aborted'))));
+        })());
+
+        const result = await svc.transform('slow', { timeoutMs: 20 });
+        expect(result.success).toBe(false);
+    });
 });
 
 // AC-04: every rewind-capable provider stamps the user turn with a native anchor.

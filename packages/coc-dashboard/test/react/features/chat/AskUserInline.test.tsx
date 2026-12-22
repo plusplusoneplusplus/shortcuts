@@ -994,6 +994,39 @@ describe('AskUserInline', () => {
         });
     });
 
+    describe('project access card', () => {
+        const card = (approval: Partial<Extract<AskUserQuestion['approval'], { kind: 'project-access' }>> = {}) => makeBatch([makeQuestion({
+            options: [{ value: 'allow', label: 'Allow' }, { value: 'deny', label: "Don't Allow" }],
+            approval: {
+                kind: 'project-access', projectName: 'Main', item: 'github', name: 'acme/app',
+                location: 'https://github.com/acme/app', readOnly: false, ...approval,
+            },
+        })]);
+
+        it.each([['allow'], ['deny']])('answers with one click on %s', async value => {
+            const onAnswered = vi.fn();
+            const batch = card();
+            mocks.processes.askUserResponse.mockResolvedValue(undefined);
+            render(<AskUserInline batch={batch} processId="proc-1" onAnswered={onAnswered} />);
+            expect(screen.getByTestId('project-access-card').textContent).toContain('Add this repository to Main?');
+            expect(screen.queryByTestId('ask-user-submit-all-btn')).toBeNull();
+            fireEvent.click(screen.getByTestId(`project-access-${value}`));
+            await waitFor(() => expect(onAnswered).toHaveBeenCalled());
+            expect(mocks.processes.askUserResponse).toHaveBeenCalledExactlyOnceWith('proc-1', {
+                batchId: batch.batchId, answers: [{ questionId: batch.questions[0].questionId, answer: value }],
+            });
+        });
+
+        it('shows a folder\'s full path, its computer and read-only access', () => {
+            render(<AskUserInline batch={card({ item: 'folder', name: 'notes', location: '/work/notes', machine: 'studio', readOnly: true })} processId="proc-1" onAnswered={vi.fn()} />);
+            const text = screen.getByTestId('project-access-card').textContent;
+            expect(text).toContain('Add this folder to Main?');
+            expect(text).toContain('/work/notes');
+            expect(text).toContain('on studio');
+            expect(screen.getByTestId('project-access-scope').textContent).toContain('Read only');
+        });
+    });
+
     describe('dangerous-command approval prompt', () => {
         // Mirrors what `askApproval()` in ask-user-tool.ts puts on the wire.
         function makeApprovalQuestion(overrides: Partial<Extract<AskUserQuestion['approval'], { kind: 'dangerous-command' }>> = {}): AskUserQuestion {

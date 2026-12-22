@@ -9,7 +9,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore } from '../src/sqlite-process-store';
 import type { AIProcess, ConversationTurn, ToolCall } from '../src/ai/process-types';
-import { compactStoredProcessResult, processResultText } from '../src/tool-output-dedupe';
 
 const dirs: string[] = [];
 const stores: SqliteProcessStore[] = [];
@@ -159,21 +158,5 @@ describe('tool output stored once per turn', () => {
         const copy = new SqliteProcessStore({ dbPath: target });
         stores.push(copy);
         expect((await copy.getConversationTurns('p1'))[1].toolCalls).toEqual(turn.toolCalls);
-    });
-});
-
-describe('processResultText', () => {
-    it('drops fields the final turn already stores', () => {
-        expect(JSON.parse(processResultText({ response: 'r', sessionId: 's', toolCalls: [1], timeline: [2], pendingSuggestions: ['x'] })))
-            .toEqual({ response: 'r', sessionId: 's' });
-        expect(processResultText('plain')).toBe('plain');
-        expect(processResultText([1])).toBe('[1]');
-    });
-
-    it('leaves stored results without those fields alone', () => {
-        expect(compactStoredProcessResult('{"response":"r"}')).toBeUndefined();
-        expect(compactStoredProcessResult('not json "toolCalls"')).toBeUndefined();
-        expect(compactStoredProcessResult(null)).toBeUndefined();
-        expect(compactStoredProcessResult('{"response":"r","timeline":[]}')).toBe('{"response":"r"}');
     });
 });

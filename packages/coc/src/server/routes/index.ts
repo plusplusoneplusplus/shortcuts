@@ -62,6 +62,7 @@ import { createDiffCommentKind } from '../tasks/comments/diff-comments-handler';
 import { createCommentOps, type CommentOps } from '../comments/comment-ops';
 import { createNoteChatOps, type NoteChatOps } from '../notes/note-chat-binding-ops';
 import { createArtifactCommentKind } from '../canvas/canvas-comments-handler';
+import { createPageCommentKind, setPageCommentListener } from '../comments/page-comments';
 import { createSideNoteOps, type SideNoteOps } from '../processes/chat-sidenotes/side-note-ops';
 import { registerCanvasRoutes } from '../canvas/canvas-routes';
 import type { CanvasExtensionRuntime } from '../canvas-extensions/instance-service';
@@ -851,7 +852,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         createDiffCommentKind(bridge, store, getWsServer),
         createNoteCommentKind(dataDir, store, bridge),
         createArtifactCommentKind(dataDir),
+        createPageCommentKind({ dataDir, sendMessage: chatMessages.sendMessage }),
     ]);
+    setPageCommentListener(dataDir, (workspaceId, processId) =>
+        getWsServer?.()?.broadcastProcessEvent({ type: 'page-comment-updated', workspaceId, processId }));
     const canvasMutations = registerCanvasRoutes(routes, dataDir, getWsServer, store, isKustoEnabled, () => bridge.runOwnerScript);
     const adminDataOps = registerAdminRoutes(routes, {
         beforeDataWipe: () => opts.canvasExtensionRuntime?.hosts.prepareDataWipe() ?? Promise.resolve(),

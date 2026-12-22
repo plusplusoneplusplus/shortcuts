@@ -1,8 +1,6 @@
 /**
  * Relay request projections: the SQLite store answers request
- * admission/result questions with the same semantics as the in-memory
- * reference, and SQLite answers them through indexes without reading
- * transcripts.
+ * admission/result questions through indexes without reading transcripts.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -10,8 +8,8 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
 import {
-    projectRelayRequest,
     SqliteProcessStore,
+    type RelayRequestProjection,
     type AIProcess,
     type ConversationTurn,
 } from '../src/index';
@@ -57,6 +55,22 @@ const FIXTURES: Record<string, ConversationTurn[]> = {
     ],
 };
 
+/** What each fixture projects for request `r1`. */
+const EXPECTED: Record<string, RelayRequestProjection> = {
+    'answered and closed': { found: true, pending: false, closed: true, answer: 'final answer' },
+    'open with streaming and display-only turns': { found: true, pending: false, closed: false, answer: 'settled' },
+    'interrupted failure': {
+        found: true, pending: false, closed: false,
+        failure: { interrupted: true, interruptionReason: 'usage limit resets at 5pm (UTC)', content: 'partial output' },
+    },
+    'error content failure after earlier answer': {
+        found: true, pending: false, closed: false, answer: 'Error: session limit reached',
+        failure: { interrupted: false, content: 'Error: session limit reached' },
+    },
+    'request not found': { found: false, pending: false, closed: false },
+    'request user turn without answer yet': { found: true, pending: false, closed: false },
+};
+
 function processWith(id: string, turns: ConversationTurn[], extra: Partial<AIProcess> = {}): AIProcess {
     return {
         id, type: 'clarification', promptPreview: 'p', fullPrompt: 'p', status: 'completed',
@@ -76,23 +90,11 @@ afterEach(async () => {
 });
 
 describe('relay request projections', () => {
-    it.each(Object.keys(FIXTURES))('matches the reference semantics: %s', async name => {
-        const turns = FIXTURES[name];
-        const expected = projectRelayRequest(turns, 'r1');
-        const store = sqlite;
-        await store.addProcess(processWith('p', turns));
-        expect(await store.getRelayRequestProjection!('p', 'r1')).toEqual(expected);
-        expect(await store.hasRelayRequestAdmission!('p', 'r1')).toBe(expected.found);
-    });
-
-    it('agrees with the documented reference cases', () => {
-        expect(projectRelayRequest(FIXTURES['answered and closed'], 'r1')).toEqual({ found: true, pending: false, closed: true, answer: 'final answer' });
-        expect(projectRelayRequest(FIXTURES['open with streaming and display-only turns'], 'r1')).toEqual({ found: true, pending: false, closed: false, answer: 'settled' });
-        expect(projectRelayRequest(FIXTURES['interrupted failure'], 'r1')).toEqual({
-            found: true, pending: false, closed: false,
-            failure: { interrupted: true, interruptionReason: 'usage limit resets at 5pm (UTC)', content: 'partial output' },
-        });
-        expect(projectRelayRequest(FIXTURES['request not found'], 'r1')).toEqual({ found: false, pending: false, closed: false });
+    it.each(Object.keys(FIXTURES))('projects the request: %s', async name => {
+        const expected = EXPECTED[name];
+        await sqlite.addProcess(processWith('p', FIXTURES[name]));
+        expect(await sqlite.getRelayRequestProjection!('p', 'r1')).toEqual(expected);
+        expect(await sqlite.hasRelayRequestAdmission!('p', 'r1')).toBe(expected.found);
     });
 
     it('detects pending-message admission and notice receipts without a user turn', async () => {
