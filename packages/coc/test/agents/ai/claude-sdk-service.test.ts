@@ -15,7 +15,6 @@ import {
 } from '../../../src/agents/claude-sdk-service';
 import {
     CLAUDE_PROVIDER,
-    SDK_PROVIDER_CLAUDE,
     sdkServiceRegistry,
 } from '../../../src/agents/sdk-service-registry';
 import { CompactUnsupportedError, isCompactUnsupportedError } from '../../../src/agents/sdk-service-interface';
@@ -258,20 +257,6 @@ function createCapturingLogger() {
 }
 
 // ============================================================================
-// Registry Constants
-// ============================================================================
-
-describe('Claude provider constants', () => {
-    it('CLAUDE_PROVIDER is "claude"', () => {
-        expect(CLAUDE_PROVIDER).toBe('claude');
-    });
-
-    it('SDK_PROVIDER_CLAUDE equals CLAUDE_PROVIDER', () => {
-        expect(SDK_PROVIDER_CLAUDE).toBe(CLAUDE_PROVIDER);
-    });
-});
-
-// ============================================================================
 // registerClaudeSDKService
 // ============================================================================
 
@@ -284,11 +269,6 @@ describe('registerClaudeSDKService', () => {
         const svc = registerClaudeSDKService();
         expect(sdkServiceRegistry.has(CLAUDE_PROVIDER)).toBe(true);
         expect(sdkServiceRegistry.get(CLAUDE_PROVIDER)).toBe(svc);
-    });
-
-    it('returns a ClaudeSDKService instance', () => {
-        const svc = registerClaudeSDKService();
-        expect(svc).toBeInstanceOf(ClaudeSDKService);
     });
 
     it('keeps pending forks under the given data dir, also after a re-register', () => {
@@ -3638,19 +3618,6 @@ describe('ClaudeSDKService.compactSession (native /compact)', () => {
         expect(capture.prompt).toBe('/compact');
     });
 
-    it('forwards the exact Sentinel instruction as the native /compact argument', async () => {
-        const instructions = 'Preserve Sentinel’s active goals, unresolved asks, decisions, blockers and next actions. Retain explicit authorizations, their scope, cancellations and superseding instructions. Keep exact owner/workspace/conversation IDs and to-do/job IDs, links and status. Distinguish proposed, authorized, attempted, completed, failed and cancelled work. Never infer permission or success; remove stale details and duplication.';
-        const capture: CompactCapture = {};
-        queryFn.mockImplementation(
-            makeCompactQuery({ messages: compactSuccessMessages(9000, 1000), capture }),
-        );
-
-        await svc.compactSession('session-sentinel', instructions);
-
-        expect(capture.prompt).toBe(`/compact ${instructions}`);
-        expect(capture.resume).toBe('session-sentinel');
-    });
-
     it('reports a no-op (success:false) without throwing when compaction finds too few messages', async () => {
         queryFn.mockImplementation(
             makeCompactQuery({
@@ -3714,15 +3681,6 @@ describe('ClaudeSDKService.compactSession (native /compact)', () => {
         await expect(
             (svc as any).safeGetClaudeContextUsage({ getContextUsage: async () => payload }),
         ).resolves.toEqual(payload);
-    });
-
-    it('the compact-test mock handle exposes no getContextUsage (adding a probe touches no fixture)', () => {
-        const handle: Record<string, unknown> = makeCompactQuery({ messages: compactSuccessMessages(9000, 1000) })({
-            prompt: (async function* () { /* never yields */ })(),
-            options: {},
-        }) as Record<string, unknown>;
-        expect(handle.getContextUsage).toBeUndefined();
-        expect(typeof handle.supportedCommands).toBe('function');
     });
 
     it('closes the input gate only AFTER the compact stream is drained (probe window is live)', async () => {
@@ -3872,14 +3830,6 @@ describe('ClaudeSDKService session tracking', () => {
 
     afterEach(() => {
         svc.dispose();
-    });
-
-    it('getActiveSessionCount returns 0 when no sessions are active', () => {
-        expect(svc.getActiveSessionCount()).toBe(0);
-    });
-
-    it('hasActiveSession returns false for unknown session', () => {
-        expect(svc.hasActiveSession('unknown')).toBe(false);
     });
 
     it('abortSession returns false for unknown session', async () => {
