@@ -7,6 +7,7 @@
  * here proves the lifecycle carries no language-specific behavior.
  */
 
+import { languageServerPreset, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -14,8 +15,6 @@ import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { LanguageServerSession } from '../../../src/server/language-servers/session';
 import type { LanguageServerSessionState } from '../../../src/server/language-servers/session';
-import { CLANGD_PRESET } from '../../../src/server/language-servers/presets';
-import type { LanguageServerDefinition } from '../../../src/server/language-servers/types';
 import { safeRm } from '../../helpers/safe-rm';
 
 const FIXTURE_SERVER = path.join(__dirname, 'fixtures', 'echo-language-server.mjs');
@@ -125,7 +124,7 @@ describe('LanguageServerSession startup', () => {
     it('forwards clangd fallback flags unchanged in the initialize request', async () => {
         const fallbackFlags = ['--driver-mode=cl', '/std:c++20', '/I<Windows SDK include>', '/DUNICODE'];
         const { session } = createSession({
-            ...CLANGD_PRESET,
+            ...languageServerPreset('clangd'),
             command: process.execPath,
             args: [FIXTURE_SERVER],
             initializationOptions: { fallbackFlags },

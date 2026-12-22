@@ -1,6 +1,6 @@
 # Language server host
 
-A language-neutral LSP host. Language behavior stays in a definition (`presets.ts`) and its adapter (`*-adapter.ts`). Overview: [language servers](../../../../../.github/skills/coc-knowledge/references/language-servers.md).
+A language-neutral LSP host. Language behavior stays in a definition and its adapter (`*-adapter.ts`). Presets, the definition schema, file matching, selection, search paths and detection run natively in `coc-native` (`language-servers.ts`). Overview: [language servers](../../../../../.github/skills/coc-knowledge/references/language-servers.md).
 
 - Definitions run an executable with an argument list, never a shell string. Reject shell metacharacters.
 - Workspaces turn servers off through the `disabled` list. Presets cannot be deleted.

@@ -4,6 +4,7 @@
  * definitions, and resolution of the definitions a workspace may start.
  */
 
+import { toolchainLanguageServerPresets, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -19,10 +20,8 @@ import {
     writeLanguageServerConfig,
 } from '../../../src/server/language-servers/repository';
 import type { LanguageServerConfigChangedEvent } from '../../../src/server/language-servers/repository';
-import type { LanguageServerDefinition } from '../../../src/server/language-servers/types';
-import { TOOLCHAIN_PRESETS } from '../../../src/server/language-servers/presets';
 
-const TOOLCHAIN_IDS = TOOLCHAIN_PRESETS.map((preset) => preset.id);
+const TOOLCHAIN_IDS = toolchainLanguageServerPresets().map((preset) => preset.id);
 
 
 function definition(overrides: Partial<LanguageServerDefinition> = {}): LanguageServerDefinition {

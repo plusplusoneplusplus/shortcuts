@@ -3,16 +3,10 @@
  * own install folders, then "not installed" with an install hint.
  */
 
+import { languageServerPreset, toolchainLanguageServerPresets } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect } from 'vitest';
 import * as path from 'path';
 import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
-import {
-    GO_PRESET,
-    JAVA_PRESET,
-    SHELL_PRESET,
-    TOOLCHAIN_PRESETS,
-    YAML_PRESET,
-} from '../../../src/server/language-servers/presets';
 import {
     claimsToolchain,
     npmEntryPoint,
@@ -23,21 +17,21 @@ const nothingOnPath = () => undefined;
 
 describe('claimsToolchain', () => {
     it('claims every toolchain preset that still points at its own command', () => {
-        for (const preset of TOOLCHAIN_PRESETS) {
+        for (const preset of toolchainLanguageServerPresets()) {
             expect(claimsToolchain(preset)).toBe(true);
         }
     });
 
     it('leaves a repointed preset and a custom definition alone', () => {
-        expect(claimsToolchain({ ...GO_PRESET, command: '/opt/custom/gopls' })).toBe(false);
-        expect(claimsToolchain({ ...GO_PRESET, builtIn: false })).toBe(false);
-        expect(claimsToolchain({ ...GO_PRESET, id: 'my-go' })).toBe(false);
+        expect(claimsToolchain({ ...languageServerPreset('go'), command: '/opt/custom/gopls' })).toBe(false);
+        expect(claimsToolchain({ ...languageServerPreset('go'), builtIn: false })).toBe(false);
+        expect(claimsToolchain({ ...languageServerPreset('go'), id: 'my-go' })).toBe(false);
     });
 });
 
 describe('resolveToolchainRuntime', () => {
     it('prefers the executable on PATH', () => {
-        const runtime = resolveToolchainRuntime(GO_PRESET, {
+        const runtime = resolveToolchainRuntime(languageServerPreset('go'), {
             platform: 'linux',
             resolveOnPath: (command) => (command === 'gopls' ? '/usr/bin/gopls' : undefined),
         });
@@ -47,7 +41,7 @@ describe('resolveToolchainRuntime', () => {
 
     it('finds gopls in GOPATH/bin when PATH lacks it', () => {
         const goBin = path.posix.join('/work/go', 'bin', 'gopls');
-        const runtime = resolveToolchainRuntime(GO_PRESET, {
+        const runtime = resolveToolchainRuntime(languageServerPreset('go'), {
             platform: 'linux',
             env: { GOPATH: '/work/go' },
             homeDir: '/home/someone',
@@ -59,7 +53,7 @@ describe('resolveToolchainRuntime', () => {
 
     it('falls back to ~/go/bin when GOPATH is unset', () => {
         const goBin = path.posix.join('/home/someone', 'go', 'bin', 'gopls');
-        const runtime = resolveToolchainRuntime(GO_PRESET, {
+        const runtime = resolveToolchainRuntime(languageServerPreset('go'), {
             platform: 'linux',
             env: {},
             homeDir: '/home/someone',
@@ -70,7 +64,7 @@ describe('resolveToolchainRuntime', () => {
     });
 
     it('searches Homebrew folders on macOS', () => {
-        const runtime = resolveToolchainRuntime(JAVA_PRESET, {
+        const runtime = resolveToolchainRuntime(languageServerPreset('java'), {
             platform: 'darwin',
             env: {},
             homeDir: '/Users/someone',
@@ -81,7 +75,7 @@ describe('resolveToolchainRuntime', () => {
     });
 
     it('reports a missing server with its install command', () => {
-        const runtime = resolveToolchainRuntime(GO_PRESET, {
+        const runtime = resolveToolchainRuntime(languageServerPreset('go'), {
             platform: 'linux',
             env: {},
             homeDir: '/home/someone',
@@ -97,7 +91,7 @@ describe('resolveToolchainRuntime', () => {
     });
 
     it('points at install instructions when no single command installs the server', () => {
-        const runtime = resolveToolchainRuntime(JAVA_PRESET, {
+        const runtime = resolveToolchainRuntime(languageServerPreset('java'), {
             platform: 'linux',
             env: {},
             homeDir: '/home/someone',
@@ -110,7 +104,7 @@ describe('resolveToolchainRuntime', () => {
 
     it('offers an npm install for npm-distributed servers on every platform', () => {
         for (const platform of ['linux', 'darwin', 'win32'] as const) {
-            const runtime = resolveToolchainRuntime(YAML_PRESET, {
+            const runtime = resolveToolchainRuntime(languageServerPreset('yaml'), {
                 platform,
                 env: {},
                 homeDir: '/home/someone',
@@ -126,7 +120,7 @@ describe('resolveToolchainRuntime', () => {
         const manifest = path.win32.join(
             'C:\\Users\\someone\\AppData\\Roaming\\npm', 'node_modules', 'bash-language-server', 'package.json',
         );
-        const runtime = resolveToolchainRuntime(SHELL_PRESET, {
+        const runtime = resolveToolchainRuntime(languageServerPreset('shell'), {
             platform: 'win32',
             env: {},
             resolveOnPath: () => shim,
@@ -142,7 +136,7 @@ describe('resolveToolchainRuntime', () => {
 
     it('keeps the shim when the package manifest cannot be read', () => {
         const shim = 'C:\\npm\\yaml-language-server.cmd';
-        const runtime = resolveToolchainRuntime(YAML_PRESET, {
+        const runtime = resolveToolchainRuntime(languageServerPreset('yaml'), {
             platform: 'win32',
             env: {},
             resolveOnPath: () => shim,
@@ -171,7 +165,7 @@ describe('npmEntryPoint', () => {
 
 describe('prepareDefinitionForRoot', () => {
     it('applies the resolved executable and carries the install hint', () => {
-        const prepared = prepareDefinitionForRoot(GO_PRESET, '/repo', {
+        const prepared = prepareDefinitionForRoot(languageServerPreset('go'), '/repo', {
             platform: 'linux',
             env: {},
             homeDir: '/home/someone',

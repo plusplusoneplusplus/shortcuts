@@ -13,9 +13,9 @@
  * a language-server message can never reach an arbitrary path.
  */
 
+import { normalizeRelativePath } from '@plusplusoneplusplus/coc-native';
 import * as path from 'path';
 import { pathToFileURL, fileURLToPath } from 'url';
-import { normalizeRelativePath } from './file-match';
 
 /** Scheme used for every document the browser owns. */
 export const BROWSER_URI_SCHEME = 'coc-file';

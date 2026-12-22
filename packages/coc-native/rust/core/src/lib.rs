@@ -33,6 +33,7 @@ pub mod git;
 pub mod github;
 pub mod image_file;
 pub mod jsonrpc_stdio;
+pub mod language_servers;
 pub mod mcp_bridge;
 pub mod mcp_config;
 pub mod mcp_oauth;
