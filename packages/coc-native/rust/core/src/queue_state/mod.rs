@@ -8,7 +8,9 @@
 //! progress; the queue order and running set ([`QueueOrder`], in [`order`]):
 //! each queued and running task's scheduling fields and status; and the
 //! history ([`QueueHistory`], in [`history`]): finished tasks' ids and
-//! statuses, newest first, trimmed to the manager's cap.
+//! statuses, newest first, trimmed to the manager's cap. How a task moves
+//! between them, cancel relinking, admission rollback and the stats are in
+//! [`tasks`].
 //!
 //! forge's `TaskQueueManager` holds one [`TaskQueueState`] per queue. The
 //! manager keeps the task objects (callers hold and mutate them by
@@ -21,7 +23,8 @@
 //! it replaced by `tests/fixtures/queue_state/golden.json`,
 //! `tests/fixtures/queue_gates/golden.json`,
 //! `tests/fixtures/queue_order/golden.json` and
-//! `tests/fixtures/queue_history/golden.json`.
+//! `tests/fixtures/queue_history/golden.json` and
+//! `tests/fixtures/queue_taskstore/golden.json`.
 //!
 //! Collections keep JavaScript's `Set` and `Map` insertion order: a re-added
 //! repository goes last, a re-reserved task keeps its place.
@@ -33,10 +36,12 @@
 pub mod gates;
 pub mod history;
 pub mod order;
+pub mod tasks;
 
 pub use gates::{GateField, PrGateProgress, RepoGate, RepoGateUpdate, RepoGates};
 pub use history::{HistoryAdd, HistoryEntry, QueueHistory};
 pub use order::{ItemKind, QueueOrder};
+pub use tasks::QueueStats;
 
 use crate::queue_scheduler::{
     gate_successor, pick_next, plan_process_admission, sweep_expiries, task_delay_until,
