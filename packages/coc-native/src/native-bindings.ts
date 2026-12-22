@@ -1936,6 +1936,10 @@ export declare function applyDictationEdits(text: string, edits: Array<VoiceDict
 /** Learned fixes, then code-like terms split into words or cased differently. */
 export declare function applyDictationFixes(text: string, terms: Array<string>, fixes: Array<VoiceLearnedFix>): string
 
+export declare function applyGlobalPreferencesPatchJson(existingJson: string, rawPatchJson: string): PreferencesPatchJson
+
+export declare function applyRepoPreferencesPatchJson(existingJson: string, rawPatchJson: string, policyIn: PreferencesToolPolicy): PreferencesPatchJson
+
 /** One file appended to a stored user prompt. */
 export interface AttachedFileBlock {
   name: string
@@ -2148,6 +2152,12 @@ export declare function buildConflictHeadsUp(args: NativeConflictHeadsUpArgs): s
 
 /** The AI pass's prompt for `text`. */
 export declare function buildDictationFixPrompt(text: string, context: string | undefined | null, terms: Array<string>): string
+
+/** Address comments on code changes across files; `""` when none has one. */
+export declare function buildDiffResolvePrompt(files: Array<ResolveCommentFile>, oldRef: string, newRef: string, userContext?: string | undefined | null): string
+
+/** Revise one document; the model outputs the whole revised document. */
+export declare function buildDocumentResolvePrompt(displayPath: string, absolutePath: string | undefined | null, documentContent: string | undefined | null, items: Array<ResolveCommentItem>, userContext?: string | undefined | null): string
 
 export declare function buildInfraRerunNote(jobs: Array<NativeCiInfraFailedJob>): string
 
@@ -6123,6 +6133,8 @@ export declare function normalizeExecutionPath(pathLike: string): string
 /** `normalizeExecutionPathAsync`. */
 export declare function normalizeExecutionPathAsync(pathLike: string): Promise<string>
 
+export declare function normalizeGlobalPreferencesForReadJson(globalJson: string): string
+
 /** The POSIX workspace-relative form used for matching. */
 export declare function normalizeLanguageServerPath(filePath: string): string
 
@@ -6646,6 +6658,20 @@ export declare function pluginsUpdatePlan(pluginJson: string, freshJson: string,
 /** `{ ok: null } | { error }` as JSON text. */
 export declare function pluginsWriteState(root: string, stateJson: string): Promise<string>
 
+/** A merge result: the merged preferences and the validated patch, as JSON. */
+export interface PreferencesPatchJson {
+  preferencesJson: string
+  patchJson: string
+}
+
+/** The LLM tool registry lists and notes-root limit validation filters with. */
+export interface PreferencesToolPolicy {
+  removedLlmTools: Array<string>
+  nonGateableLlmTools: Array<string>
+  defaultApprovalRequiredLlmTools: Array<string>
+  maxAdditionalNotesRoots: number
+}
+
 /** Metadata batch for WSL, sharing the host plan. */
 export declare function prepareGitCommitFiles(commit: string): Promise<string[][]>
 
@@ -7105,6 +7131,9 @@ export declare function readFreehandJournalCompactions(path: string, start: numb
  */
 export declare function readFreehandJournalUsage(path: string, start: number, tokenLimit?: number | undefined | null): Promise<FreehandJournalUsage | null>
 
+/** The file's global preferences, normalized for read. */
+export declare function readGlobalPreferencesFile(filePath: string): string
+
 /** Read one note's text and mtime. Rejects with a 404 when it is missing. */
 export declare function readNote(root: string, path: string, options: NotesContentOptions): Promise<NotesFileContent>
 
@@ -7114,6 +7143,12 @@ export declare function readNote(root: string, path: string, options: NotesConte
  * `service` and `username` attributes, nothing elsewhere. Never throws.
  */
 export declare function readOsSecret(service: string, account: string): string | null
+
+/** `{ global? }` from the global preferences file, `{}` when missing or bad. */
+export declare function readPreferencesFile(filePath: string): string
+
+/** A repo's validated preferences, `{}` when missing or bad. */
+export declare function readRepoPreferencesFile(filePath: string, policyIn: PreferencesToolPolicy): string
 
 /**
  * One skill directory, `skillDir` named `name`, as the JSON text of one
@@ -7423,6 +7458,37 @@ export declare function resolveCanonicalOrigin(input: CanonicalOriginInput): Can
 
 export declare function resolveCanonicalOriginId(input: CanonicalOriginInput): string
 
+/** One file's comments for a diff resolve prompt. */
+export interface ResolveCommentFile {
+  filePath: string
+  items: Array<ResolveCommentItem>
+}
+
+/** A comment ready to be written into a resolve prompt. */
+export interface ResolveCommentItem {
+  /** The id the model passes to `resolve_comment`. */
+  id: string
+  /** Where the comment sits, e.g. `Line 12`, `Diff line 3`, `Whole file`. */
+  location?: string
+  selectedText?: string
+  contextBefore?: string
+  contextAfter?: string
+  comment: string
+  author?: string
+  category?: string
+  tags?: Array<string>
+  previousAiResponse?: string
+  replies: Array<ResolveCommentReply>
+  /** Sort key within its file; lower first. */
+  order: number
+}
+
+/** One reply in a comment's thread. */
+export interface ResolveCommentReply {
+  author?: string
+  text?: string
+}
+
 /**
  * A duration in milliseconds from its environment variable's raw value.
  * `setting` is `cli-timeout`, `url-timeout`, `restart-interval` or
@@ -7451,6 +7517,9 @@ export declare function resolvePathInExecutionContext(basePath: string, segments
 export declare function resolveReasoningEffort(options: ResolveReasoningEffortOptions): ReasoningEffort | null
 
 export declare function resolveReasoningSelection(options: ResolveReasoningEffortOptions): ResolvedReasoningSelection
+
+/** The per-mode default model, else the repo-wide one, from the repo's file. */
+export declare function resolveRepoDefaultModel(filePath: string, mode: string | undefined | null, policyIn: PreferencesToolPolicy): string | null
 
 export declare function resolveRepoIdentity(input?: RepoIdentityInput | undefined | null): RepoIdentity
 
@@ -8519,6 +8588,8 @@ export declare function validateCreateTriggerBodyJson(bodyJson: string): string 
  */
 export declare function validateCronExpression(expr: string): void
 
+export declare function validateGlobalPreferencesJson(rawJson: string): string
+
 /** Validate one definition given as JSON; `{ok, definition}` or `{ok, errors}` JSON. */
 export declare function validateLanguageServerDefinitionJson(rawJson: string): string
 
@@ -8530,6 +8601,8 @@ export declare function validateLanguageServerDefinitionsJson(rawJson: string): 
  * `{searchPaths, errors}` JSON.
  */
 export declare function validateLanguageServerSearchPaths(rawJson: string, win32: boolean): string
+
+export declare function validatePerRepoPreferencesJson(rawJson: string, policyIn: PreferencesToolPolicy): string
 
 /** `validateRecentOpenedPullRequestInput` over `JSON.stringify(input)`. */
 export declare function validateRecentOpenedPullRequestInput(inputJson: string): string
@@ -8783,6 +8856,12 @@ export declare function writeNote(root: string, path: string, content: string, e
  * the root itself.
  */
 export declare function writeNotesOrder(root: string, parentPath: string, order: Array<string>, options: NotesEntryOptions): Promise<void>
+
+/** Writes the data as given, pretty-printed, through a temp file. */
+export declare function writePreferencesFile(filePath: string, dataJson: string): void
+
+/** Validates and writes a repo's preferences; returns what was written. */
+export declare function writeRepoPreferencesFile(filePath: string, dataJson: string, policyIn: PreferencesToolPolicy): string
 
 /**
  * Write a repo schedule's `.github/schedules/<stem>.yaml` into

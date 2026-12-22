@@ -1,7 +1,7 @@
 interface ExtensionCompletionRequest { prompt: string; model?: string }
 type ExtensionCompleteFn = (request: ExtensionCompletionRequest) => Promise<{ ok: true; text: string } | { ok: false; error: string; code?: string }>;
 
-import { resolveDefaultModel } from '../preferences/repository';
+import { resolveDefaultModel } from '../preferences-handler';
 
 /** Wall clock for one `ephemeralQuery` call. Under the 30 s run budget on purpose. */
 export const CANVAS_COMPLETE_TIMEOUT_MS = 25_000;

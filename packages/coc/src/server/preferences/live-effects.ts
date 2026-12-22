@@ -1,6 +1,6 @@
 import { DEFAULT_SYNC_INTERVAL_MINUTES } from '../sync/sync-constants';
 import type { SyncEngine } from '../sync/sync-engine';
-import type { PerRepoPreferences } from './schema';
+import type { PerRepoPreferences } from '@plusplusoneplusplus/coc-native';
 
 export interface RepoPreferencesLiveEffectsOptions {
     getSyncEngine?: (workspaceId: string) => SyncEngine | undefined;

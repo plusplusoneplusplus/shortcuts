@@ -141,6 +141,13 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - Import payloads are arbitrary JSON, so values keep JavaScript semantics (`storage_snapshot::json`: UTF-16 strings with lone surrogates, own-property key order, truthiness, template-literal `String()`); the `TypeError`s the TypeScript let escape (a `null` entry, a non-string repo id on merge) are rethrown by the wrapper with the same text. Where the TypeScript reported `JSON.parse`'s message, the result carries the text and `src/storage-snapshot.ts` asks `JSON.parse` for it. Synchronous, like the `fs.*Sync` code it replaced.
 - `rust/core/tests/fixtures/storage_snapshot/golden.json` pins the TypeScript it replaced, trees left behind included; `scenarios.cjs` builds the trees. `tests/storage_snapshot.rs` and `test/storage-snapshot-boundary.test.ts` replay it.
 
+### Preferences and comments
+
+- `preferences/` owns the dashboard preference files: `<dataDir>/preferences.json` (`{ global }`) and `<dataDir>/repos/<workspaceId>/preferences.json`, their validation, the PATCH merges and the atomic `JSON.stringify(value, null, 2)` writes. It keeps Zod 4's rules from the TypeScript it replaced: a strict per-repo field that fails resets the whole object, keys follow schema order, a caught or blanked nested value keeps an `undefined` slot that clears the old value in a merge, string `.max()` counts code points, `.int()` means a safe integer.
+- The tool lists come from coc's LLM tool registry as a `PreferencesToolPolicy`; coc's `preferences-handler.ts` binds them and fires `onRepoPreferencesChanged`. The wrapper builds file paths with `path.join`, as forge's `getRepoDataPath` does.
+- `rust/core/tests/fixtures/preferences/golden.json` pins the TypeScript it replaced (`generate-golden.cjs` runs it from git); `tests/preferences.rs` and `test/preferences-boundary.test.ts` replay it.
+- `comment_resolution.rs` renders the "Resolve with AI" prompts (one document, or code changes across files) from items coc's comment kinds build; coc keeps the adapters and the enqueue. `tests/fixtures/comment_resolution/golden.json` pins the TypeScript renderers it replaced.
+
 ### Rust front
 
 ### Terminal sessions

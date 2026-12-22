@@ -13,7 +13,7 @@ import { ADMIN_SETTING_DEFINITIONS } from '@plusplusoneplusplus/coc-shared/coc';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import { loadConfigFile } from '../../src/config';
 import { createExecutionServer } from '../../src/server';
-import { readPreferences, readRepoPreferences, writePreferences, writeRepoPreferences } from '../../src/server/preferences/repository';
+import { readPreferences, readRepoPreferences, writePreferences, writeRepoPreferences } from '../../src/server/preferences-handler';
 import type { SyncEngine } from '../../src/server/sync/sync-engine';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerSettingService } from '../../src/server/rpc/setting-service';

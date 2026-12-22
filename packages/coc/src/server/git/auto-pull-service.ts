@@ -16,7 +16,7 @@
  * the browser timer this feature replaces asked for.
  */
 
-import { readRepoPreferences } from '../preferences/repository';
+import { readRepoPreferences } from '../preferences-handler';
 import { AutoPullManager, type AutoPullTimerApi, type AutoPullWorkspace } from './auto-pull-manager';
 import { runAutoPullTick } from './auto-pull-tick';
 import type { GitChangeBroadcaster } from './git-operation-runner';
