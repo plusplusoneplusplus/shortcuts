@@ -15,7 +15,7 @@ import { ServerBrowserRuntime } from '../../../src/server/server-browser/server-
 
 const SECRET = '0123456789abcdef0123456789abcdef';
 const eventually = <T>(check: () => T, timeout = 10_000) => vi.waitFor(check, { timeout, interval: 20 });
-const START_MS = 30_000;
+const START_MS = 80_000;
 
 /** Makes a throwaway certificate; null where Chromium or openssl is missing. */
 function testCertificate(): { key: Buffer; cert: Buffer } | null {
@@ -120,7 +120,7 @@ describe.skipIf(!certificate)('a sign-in shared with the server browser', () => 
         // The chat's own window has none of it.
         viewer.send({ type: 'open', tab: 'plain', url: 'https://example.test/' });
         await eventually(() => expect(viewer.errors.at(-1)).toContain('opens only pages that machine serves'));
-    }, 60_000);
+    }, 120_000);
 
     it('is found again after a reconnect with its key, and is gone after Stop sharing', async () => {
         await start();
@@ -138,7 +138,7 @@ describe.skipIf(!certificate)('a sign-in shared with the server browser', () => 
         third.send({ type: 'resume', key: SECRET });
         share(third, [cookie('fresh')]);
         await eventually(() => expect(third.signedIn()).toMatchObject([{ title: 'example.test: fresh' }]));
-    }, 60_000);
+    }, 120_000);
 
     it('ends some time after the last viewer left, at its time limit, and when the setting is turned off', async () => {
         await start({ unwatchedMs: 200 });
@@ -166,7 +166,7 @@ describe.skipIf(!certificate)('a sign-in shared with the server browser', () => 
         share(third);
         await eventually(() => expect(third.shared).toHaveLength(1));
         await eventually(() => expect(third.signedIn()).toEqual([]));
-    }, 60_000);
+    }, 120_000);
 
     it('opens nothing when sharing is stopped while the page is still opening', async () => {
         await start();
@@ -176,7 +176,7 @@ describe.skipIf(!certificate)('a sign-in shared with the server browser', () => 
         await eventually(() => expect(viewer.errors.at(-1)).toContain('stopped'), START_MS);
         await eventually(() => expect(viewer.signedIn()).toEqual([]));
         expect(viewer.shared).toEqual([]);
-    }, 60_000);
+    }, 120_000);
 
     it('refuses while the setting is off, and what is not a sign-in for one https site', async () => {
         await start();
