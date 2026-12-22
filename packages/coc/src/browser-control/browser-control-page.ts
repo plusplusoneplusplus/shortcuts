@@ -7,6 +7,7 @@ import { browserClipRect } from './browser-control-clip';
 import { browserPaste } from './browser-control-paste';
 import { randomUUID } from 'node:crypto';
 import { BROWSER_CURSOR_TAG, buildBrowserCursorExpression, type BrowserCursorCommand, type BrowserCursorPoint } from './browser-control-cursor';
+import { BROWSER_PINS_TAG, buildBrowserPinsVisibilityExpression } from './browser-control-pins';
 
 export type BrowserScrollDirection = 'up' | 'down' | 'left' | 'right';
 /**
@@ -72,9 +73,10 @@ export class BrowserControlPage {
                 state = { document: document, id: ${JSON.stringify(randomUUID())}, revision: 0 };
                 Object.defineProperty(window, '__cocHumanContinuation', { value: state, configurable: true });
                 const changed = () => { state.revision++; };
-                // Drawing or removing the AI cursor host is not a page change.
-                state.relevant = records => records.some(record => record.type !== 'childList'
-                    || ![...record.addedNodes, ...record.removedNodes].every(node => node.nodeName === ${JSON.stringify(BROWSER_CURSOR_TAG.toUpperCase())}));
+                // Drawing, hiding or removing the AI cursor and comment pins is not a page change.
+                const own = node => ${JSON.stringify([BROWSER_CURSOR_TAG, BROWSER_PINS_TAG].map(tag => tag.toUpperCase()))}.includes(node.nodeName);
+                state.relevant = records => records.some(record => !own(record.target) && (record.type !== 'childList'
+                    || ![...record.addedNodes, ...record.removedNodes].every(own)));
                 state.observer = new MutationObserver(records => { if (state.relevant(records)) changed(); });
                 state.observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
                 for (const name of ['input', 'change', 'focusin', 'scroll', 'pagehide', 'hashchange', 'popstate'])
@@ -346,13 +348,19 @@ export class BrowserControlPage {
         // The agent never sees its own cursor or effects (a first key chip has no point yet); a slow hide must not hold the capture.
         const hidden = this.cursorDrawn;
         if (hidden) await Promise.race([this.cursor({ op: 'hide' }), delay(250)]);
+        // Comment pins are the user's, not the page's.
+        const pinned = await Promise.race([this.control.evaluate(buildBrowserPinsVisibilityExpression(false)), delay(250)])
+            .then(reply => !!reply && 'value' in reply && reply.value === true, () => false);
         let data: string;
         try {
             data = await this.control.screenshot({
                 format, ...(format === 'jpeg' ? { quality: 75 } : {}),
                 clip: { ...clip, scale: Math.min(1, 1280 / (clip.width * pixelRatio)) },
             });
-        } finally { if (hidden) void this.cursor({ op: 'show' }); }
+        } finally {
+            if (hidden) void this.cursor({ op: 'show' });
+            if (pinned) void this.control.evaluate(buildBrowserPinsVisibilityExpression(true)).catch(() => {});
+        }
         return { data, mimeType: format === 'png' ? 'image/png' : 'image/jpeg' };
     }
 

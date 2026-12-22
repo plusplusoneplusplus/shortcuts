@@ -5,7 +5,7 @@ import { commentFromRecord, commentTarget, commentWorkspace, decodeCommentId, ty
 
 type Rec = Record<string, unknown> & { id: string; createdAt: string; updatedAt: string; replies: Array<Record<string, unknown>> };
 
-const KINDS = new Set(['file', 'diff', 'note', 'artifact']);
+const KINDS = new Set(['file', 'diff', 'note', 'artifact', 'page']);
 
 /** One target's comment list key. */
 const slot = (ws: string, kind: string, key: string, params: Record<string, string>) =>

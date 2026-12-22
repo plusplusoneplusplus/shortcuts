@@ -335,12 +335,13 @@ describe('main browser control scope and selection', () => {
         cdp.mockClear();
         cdp.mockResolvedValueOnce({ cssVisualViewport: { clientWidth: 800, clientHeight: 600, pageX: 0, pageY: 0 } })
             .mockResolvedValueOnce({ result: { value: { valueJson: '1', valueTruncated: false } } })
+            .mockResolvedValueOnce({ result: { value: false } }) // no comment pins
             .mockResolvedValueOnce({ data: 'fixture==' });
         expect(await h.run({ action: 'screenshot', ...(format ? { format } : {}) }, opened.tab)).toMatchObject({
             tab: opened.tab, title: 'Fixture', url: 'https://fixture.test/',
             image: { data: 'fixture==', mimeType: format === 'png' ? 'image/png' : 'image/jpeg' },
         });
-        expect(cdp.mock.calls.map(([method]) => method)).toEqual(['Page.getLayoutMetrics', 'Runtime.evaluate', 'Page.captureScreenshot']);
+        expect(cdp.mock.calls.map(([method]) => method)).toEqual(['Page.getLayoutMetrics', 'Runtime.evaluate', 'Runtime.evaluate', 'Page.captureScreenshot']);
         expect(cdp).toHaveBeenLastCalledWith('Page.captureScreenshot', {
             format: format ?? 'jpeg', ...(format === 'png' ? {} : { quality: 75 }), captureBeyondViewport: true,
             clip: { x: 0, y: 0, width: 800, height: 600, scale: 1 },
