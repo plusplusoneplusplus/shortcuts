@@ -4,7 +4,7 @@
  * infrastructure-failure classifier, the failed-job log excerpt and the
  * texts around the repair prompts. Was coc's `server/triggers/`
  * `ci-failure-evaluator`, `ci-infra-classifier`, `ci-failure-prompt` and the
- * pure half of `ci-log-fetcher`.
+ * pure half of `ci-log-fetcher` (its provider half is `trigger-fetch.ts`).
  *
  * The evaluator is a loop here: Rust decides, or asks for the failing jobs'
  * logs or for infra-failed runs to be re-run; the caller's callbacks answer
@@ -24,8 +24,6 @@ export interface NativeTriggersAddon {
     truncateToLastLines: typeof Bindings.truncateToLastLines;
     jobFailureExcerpt: typeof Bindings.jobFailureExcerpt;
     perJobLineBudget: typeof Bindings.perJobLineBudget;
-    classifyCiFailedJob: typeof Bindings.classifyCiFailedJob;
-    buildCiFailureExcerpt: typeof Bindings.buildCiFailureExcerpt;
     buildConflictGaveUpNotice: typeof Bindings.buildConflictGaveUpNotice;
     buildConflictHeadsUp: typeof Bindings.buildConflictHeadsUp;
     buildCiInfraSection: typeof Bindings.buildCiInfraSection;
@@ -38,8 +36,8 @@ export interface NativeTriggersAddon {
 
 const REQUIRED: readonly (keyof NativeTriggersAddon)[] = [
     'classifyCiInfraFailure', 'matchCiInfraSignature', 'ciFailedBeforeCheckout', 'parseGithubActionsRun',
-    'collectFailingCiRuns', 'truncateToLastLines', 'jobFailureExcerpt', 'perJobLineBudget', 'classifyCiFailedJob',
-    'buildCiFailureExcerpt', 'buildConflictGaveUpNotice', 'buildConflictHeadsUp', 'buildCiInfraSection',
+    'collectFailingCiRuns', 'truncateToLastLines', 'jobFailureExcerpt', 'perJobLineBudget',
+    'buildConflictGaveUpNotice', 'buildConflictHeadsUp', 'buildCiInfraSection',
     'withCiInfraSection', 'buildInfraRerunNote', 'evaluateCiFailure', 'ciRunKey', 'failedJobIndexForCheck',
 ];
 
@@ -169,43 +167,6 @@ export function jobFailureExcerpt(log: string, maxLines: number): string {
 /** Lines each of `jobCount` jobs may keep within the total budget. */
 export function perJobLineBudget(jobCount: number, maxLines: number, maxJobLines: number): number {
     return loadNativeTriggers().perJobLineBudget(jobCount, maxLines, maxJobLines);
-}
-
-/** A failed job with its log (empty when unreadable) and, without a log, its annotations. */
-export interface CiFailedJobLog {
-    name: string;
-    runId: string;
-    steps?: readonly CiJobStep[];
-    log: string;
-    annotations?: readonly string[];
-}
-
-/**
- * Classify a failed job from the failing part of its log (or its
- * annotations) and label its excerpt section
- * (`<name> (run <id>)[ [CI infrastructure failure: <reason>]]`).
- */
-export function classifyCiFailedJob(job: CiFailedJobLog): { label: string; infraReason?: string } {
-    const result = loadNativeTriggers().classifyCiFailedJob({
-        name: job.name,
-        runId: job.runId,
-        steps: stepsIn(job.steps),
-        log: job.log,
-        annotations: job.annotations ? [...job.annotations] : undefined,
-    });
-    return { label: result.label, ...(result.infraReason ? { infraReason: result.infraReason } : {}) };
-}
-
-/**
- * One bounded excerpt section per failed job (`===== <label> =====`) within
- * `maxLines` in total; `undefined` when no job has a log.
- */
-export function buildCiFailureExcerpt(
-    jobs: readonly { label: string; log: string }[], maxLines: number, maxJobLines: number,
-): string | undefined {
-    return orUndefined(loadNativeTriggers().buildCiFailureExcerpt(
-        jobs.map(({ label, log }) => ({ label, log })), maxLines, maxJobLines,
-    ));
 }
 
 // ============================================================================
