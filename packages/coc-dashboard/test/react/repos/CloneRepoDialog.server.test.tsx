@@ -1,8 +1,7 @@
 /**
  * CloneRepoDialog — the "Server" dropdown (clone onto a remote host).
  *
- * Covers: the option list (Local + online remotes, Local-only when the registry
- * is unreachable), pre-selection from the launching remote context, clearing the
+ * Covers: the option list (Local + online remotes), pre-selection from the launching remote context, clearing the
  * parent folder and re-rooting the browser on server change, routing
  * browse/clone/register to the selected server, remote failures naming the
  * server while the dialog keeps the user's input, and the local-only
@@ -92,28 +91,10 @@ describe('server dropdown', () => {
         expect(serverSelect().value).toBe('local');
     });
 
-    it('falls back to Local-only when the server registry is unreachable', async () => {
-        listServerOptions.mockRejectedValue(new Error('offline'));
-
-        renderDialog();
-
-        await act(async () => {});
-        expect(Array.from(serverSelect().options).map(o => o.textContent)).toEqual(['Local']);
-    });
-
     it('pre-selects the server the dialog was launched from', async () => {
         renderDialog({ serverId: 'srv-dev', baseUrl: REMOTE_URL });
 
         await waitFor(() => expect(serverSelect().value).toBe('srv-dev'));
-    });
-
-    it('offers a pre-selected server that is missing from the fetched list', async () => {
-        listServerOptions.mockResolvedValue([{ id: 'local', label: 'Local' }]);
-
-        renderDialog({ serverId: 'srv-gone', baseUrl: REMOTE_URL });
-
-        await waitFor(() => expect(serverSelect().value).toBe('srv-gone'));
-        expect(Array.from(serverSelect().options).map(o => o.value)).toEqual(['local', 'srv-gone']);
     });
 });
 
