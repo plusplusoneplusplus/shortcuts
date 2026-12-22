@@ -1251,6 +1251,17 @@ export type {
     NativeLlmToolRegistryAddon,
 } from './llm-tool-registry';
 export {
+    llmToolDefinition,
+    loadNativeLlmTools,
+    runLlmTool,
+    runLlmToolSync,
+} from './llm-tools';
+export type {
+    LlmToolDefinition,
+    LlmToolHost,
+    NativeLlmToolsAddon,
+} from './llm-tools';
+export {
     buildFinalCheckPrompt,
     buildRalphIterationPrompt,
     buildRalphSubmitPrompt,

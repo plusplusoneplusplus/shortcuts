@@ -4610,6 +4610,12 @@ export interface LineColumn {
 }
 
 /**
+ * `{ description?, parameters }` of a tool as JSON; undefined when the addon
+ * has none. `optionsJson` fills in the parts that depend on the turn.
+ */
+export declare function llmToolDefinitionJson(tool: string, optionsJson: string): string | null
+
+/**
  * For each tool name, whether it stays enabled under `disabled` (the default
  * list when absent).
  */
@@ -7314,6 +7320,15 @@ export declare function routeFollowUp(facts: NativeFollowUpFacts): string
  * a missing binary, a timeout or a non-zero exit is in the result.
  */
 export declare function runDevTunnelCli(cliPath: string, args: Array<string>, timeoutMs: number): Promise<DevTunnelCliResult>
+
+/** Run one tool call; the host function may answer later. */
+export declare function runLlmTool(tool: string, argsJson: string, contextJson: string, host: (request: string) => Promise<string>): Promise<string>
+
+/**
+ * Run one tool call to its end on the calling thread; every host operation
+ * answers at once, so nothing else runs between a read and its write.
+ */
+export declare function runLlmToolSync(tool: string, argsJson: string, contextJson: string, host: (request: string) => string): string
 
 export declare function runMcpOauthMaintenancePass(cacheDir: string, nowMs: number, expiryWindowSeconds: number, skipServerUrls?: Array<string> | undefined | null): Promise<MaintenancePassResult>
 

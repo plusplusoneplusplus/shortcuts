@@ -3,8 +3,8 @@
  * (ExtensionService, EXTENSION_KIND_PROMPT). No route or HTTP concerns live here.
  */
 
+import { llmToolDefinition } from '@plusplusoneplusplus/coc-native';
 import { READ_ONLY_SYSTEM_MESSAGE } from '../../agents';
-import { SUGGEST_FOLLOW_UPS_DESCRIPTION } from '../llm-tools/suggest-follow-ups-tool';
 
 export interface BuiltInPrompt {
     id: string;
@@ -81,7 +81,7 @@ The plan file should include:
             group: 'UI',
             source: 'coc/server/suggest-follow-ups-tool.ts',
             description: 'Tool description controlling when/how AI calls suggest_follow_ups',
-            text: SUGGEST_FOLLOW_UPS_DESCRIPTION,
+            text: llmToolDefinition('suggest_follow_ups').description ?? '',
         },
     };
 }
