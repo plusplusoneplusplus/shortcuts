@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createAdminDataOps } from '../../src/server/admin/admin-data-ops';
 import type { AdminRouteOptions } from '../../src/server/admin/admin-route-types';
 
 describe('admin restart under coc-serve-loop', () => {
@@ -22,38 +21,58 @@ describe('admin restart under coc-serve-loop', () => {
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
-    const ops = () => createAdminDataOps({ store: {}, dataDir } as unknown as AdminRouteOptions);
+    // Fresh module state per test: the pid is captured once per process.
+    async function setup(envPid: string | undefined, parentPid: number) {
+        vi.resetModules();
+        if (envPid === undefined) delete process.env.COC_SERVE_LOOP_PID;
+        else process.env.COC_SERVE_LOOP_PID = envPid;
+        vi.spyOn(process, 'ppid', 'get').mockReturnValue(parentPid);
+        const { takeServeLoopPid } = await import('../../src/server/admin/serve-loop-pid');
+        const { createAdminDataOps } = await import('../../src/server/admin/admin-data-ops');
+        takeServeLoopPid();
+        return createAdminDataOps({ store: {}, dataDir } as unknown as AdminRouteOptions);
+    }
 
-    it.skipIf(process.platform === 'win32')('signals the loop instead of exiting, so the loop can build first', () => {
-        process.env.COC_SERVE_LOOP_PID = '4242';
+    it.skipIf(process.platform === 'win32')('signals a loop that is the direct parent, so it can build first', async () => {
         const kill = vi.spyOn(process, 'kill').mockReturnValue(true);
         const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
 
-        ops().restart();
+        (await setup('4242', 4242)).restart();
         vi.advanceTimersByTime(1000);
 
         expect(kill).toHaveBeenCalledWith(4242, 'SIGUSR1');
         expect(exit).not.toHaveBeenCalled();
+        expect(process.env.COC_SERVE_LOOP_PID).toBeUndefined();
     });
 
-    it('exits with the restart code when no loop manages the server', () => {
-        delete process.env.COC_SERVE_LOOP_PID;
+    it('exits with the restart code when the inherited pid is not the parent', async () => {
+        const kill = vi.spyOn(process, 'kill').mockReturnValue(true);
         const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
 
-        ops().restart();
+        (await setup('4242', 999)).restart();
+        vi.advanceTimersByTime(1000);
+
+        expect(kill).not.toHaveBeenCalled();
+        expect(exit).toHaveBeenCalledWith(75);
+        expect(process.env.COC_SERVE_LOOP_PID).toBeUndefined();
+    });
+
+    it('exits with the restart code when no loop manages the server', async () => {
+        const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+
+        (await setup(undefined, 4242)).restart();
         vi.advanceTimersByTime(1000);
 
         expect(exit).toHaveBeenCalledWith(75);
     });
 
-    it.skipIf(process.platform === 'win32')('exits with the restart code when the loop is gone', () => {
-        process.env.COC_SERVE_LOOP_PID = '4242';
+    it.skipIf(process.platform === 'win32')('exits with the restart code when the loop is gone', async () => {
         vi.spyOn(process, 'kill').mockImplementation(() => {
             throw Object.assign(new Error('no such process'), { code: 'ESRCH' });
         });
         const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
 
-        ops().restart();
+        (await setup('4242', 4242)).restart();
         vi.advanceTimersByTime(1000);
 
         expect(exit).toHaveBeenCalledWith(75);

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { outputDir } from './output-dir.mjs';
 import { ensureSubmodule } from './submodules.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -23,7 +24,7 @@ export function buildWebView2({ profile = 'release', target = process.env.CARGO_
     if (target) args.push('--target', target);
     execFileSync('cargo', args, { cwd: packageRoot, stdio: 'inherit' });
     const source = path.join(packageRoot, 'rust', 'target', ...(target ? [target] : []), profile, 'skiff.exe');
-    fs.copyFileSync(source, path.join(packageRoot, WEBVIEW2_BINARY_NAME));
+    fs.copyFileSync(source, path.join(outputDir(packageRoot), WEBVIEW2_BINARY_NAME));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

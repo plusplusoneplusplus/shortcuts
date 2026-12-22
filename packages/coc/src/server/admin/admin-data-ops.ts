@@ -6,6 +6,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { DataWiper, type WipeResult } from '../storage/data-wiper';
+import { getServeLoopPid } from './serve-loop-pid';
 import { recordRestartIntent } from '../processes/restart-intent';
 import type { AdminRouteOptions } from './admin-route-types';
 
@@ -52,8 +53,8 @@ export function createAdminDataOps(options: AdminRouteOptions): AdminDataOps {
         restart() {
             // Under coc-serve-loop.sh: let the loop build first and stop this server only
             // once the build works. If the build fails this server keeps running.
-            const loopPid = Number(process.env.COC_SERVE_LOOP_PID);
-            if (process.platform !== 'win32' && Number.isInteger(loopPid) && loopPid > 1) {
+            const loopPid = getServeLoopPid();
+            if (loopPid !== undefined && process.ppid === loopPid) {
                 try {
                     process.kill(loopPid, 'SIGUSR1');
                     return;

@@ -11,14 +11,16 @@
 # Updating without a long outage: send the loop SIGUSR1 (POST /api/admin/restart
 # does this automatically when the loop manages the server, and
 # `systemctl reload coc` does with the ExecReload line in coc.service.template).
-# The loop then builds the slow Rust part while the old server keeps serving.
-# Only if that succeeds does it stop the server, run the TypeScript build and
-# start again. If the Rust build fails the old server keeps running.
+# The loop then builds the slow Rust part into a stage directory while the old
+# server keeps serving. Only if that succeeds does it stop the server, move the
+# staged binaries in, run the TypeScript build and start again. If the Rust build
+# fails the old server keeps running.
 # The TypeScript build (`coc:link` deletes and rewrites each package's dist) still
 # runs after the stop: replacing dist under a live server breaks lazy imports and
 # dashboard files. A failure there leaves the server down until the retry works.
 #
-# --prebuild runs just the Rust step and exits (safe while a server is running):
+# --prebuild runs just the staged Rust step and exits (safe while a server is
+# running); the next build publishes the staged binaries:
 #   ./scripts/coc-serve-loop.sh --prebuild
 #
 # In tunnel mode (--tunnel-id), hosts the Microsoft Dev Tunnel configured by
@@ -103,20 +105,36 @@ if [[ -d "$PWD/packages/coc" ]]; then
     REPO_ROOT="$PWD"
 fi
 
-# Slow, non-destructive half of the build: cargo output goes to target/ and the
-# installed binaries are replaced atomically, so a running server is unaffected.
+# Slow half of the build. It writes every Rust output into a stage directory, never
+# next to the running server's binaries, and publish_native_stage moves them in only
+# after the server has stopped. Nothing the running server may still load or spawn
+# changes, so the old JavaScript never meets a new addon.
+native_stage_dir() { echo "$REPO_ROOT/packages/coc-native/.native-stage"; }
+
 prebuild_native() {
-    local status
+    local status stage
+    stage="$(native_stage_dir)"
     pushd "$REPO_ROOT" > /dev/null
-    echo -e "\033[36m=== Prebuilding native addon ===\033[0m"
-    COC_ENSURE_NATIVE_STRICT=1 npm run ensure:native || {
+    echo -e "\033[36m=== Prebuilding native addon (staged) ===\033[0m"
+    rm -rf "$stage"
+    COC_NATIVE_STAGE_DIR="$stage" COC_ENSURE_NATIVE_STRICT=1 npm run ensure:native || {
         status=$?
+        rm -rf "$stage"
         echo -e "\033[31mNative prebuild failed with exit code $status. The running server was not touched. If dependencies changed, restart normally (e.g. systemctl restart) to build with the server stopped.\033[0m"
         popd > /dev/null
         return 1
     }
-    echo -e "\033[32mNative prebuild succeeded. Safe to restart.\033[0m"
+    mkdir -p "$stage" && : > "$stage/.complete"
+    echo -e "\033[32mNative prebuild succeeded. It goes live at the next restart.\033[0m"
     popd > /dev/null
+}
+
+# Moves a finished stage into place; the server must not be running.
+publish_native_stage() {
+    local stage
+    stage="$(native_stage_dir)"
+    [[ -d "$stage" ]] || return 0
+    node "$REPO_ROOT/packages/coc-native/scripts/publish-staged.mjs" "$stage"
 }
 
 build_coc() {
@@ -124,6 +142,12 @@ build_coc() {
     echo -e "\033[36m=== Installing dependencies ===\033[0m"
     local status
     pushd "$REPO_ROOT" > /dev/null
+    publish_native_stage || {
+        status=$?
+        echo -e "\033[31mPublishing the staged native build failed with exit code $status.\033[0m"
+        popd > /dev/null
+        return 1
+    }
     npm install || {
         status=$?
         echo -e "\033[31mnpm install failed with exit code $status.\033[0m"

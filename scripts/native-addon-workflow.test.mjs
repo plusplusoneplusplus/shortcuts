@@ -356,7 +356,7 @@ test('both serve loops refresh the addon before building the packages', () => {
 });
 
 const serveLoopScript = readFileSync(new URL('./coc-serve-loop.sh', import.meta.url), 'utf8');
-const buildFunction = serveLoopScript.slice(serveLoopScript.indexOf('build_coc() {'), serveLoopScript.indexOf('\n# ── Dev Tunnel host process'));
+const buildFunction = serveLoopScript.slice(serveLoopScript.indexOf('native_stage_dir() {'), serveLoopScript.indexOf('\n# ── Dev Tunnel host process'));
 const haveBash = spawnSync('bash', ['--version']).status === 0;
 
 // Exercise only the build function. npm is a shell stub: no installs, links,
@@ -435,6 +435,7 @@ test('the loop builds the addon before stopping the server it was asked to updat
     const prebuild = loop.indexOf('prebuild_native');
     const stop = loop.indexOf('kill -TERM "$SERVER_PID"');
     assert.ok(prebuild !== -1 && stop !== -1 && prebuild < stop, 'prebuild must run before the server is stopped');
+    assert.ok(!loop.slice(0, stop).includes('publish_native_stage'), 'staged binaries must not be published while the server runs');
     assert.ok(!loop.slice(0, stop).includes('npm run coc:link'), 'dist must not be rebuilt under the running server');
     const template = readFileSync(new URL('./coc.service.template', import.meta.url), 'utf8');
     assert.ok(template.includes('ExecReload=/bin/kill -USR1 $MAINPID'));
