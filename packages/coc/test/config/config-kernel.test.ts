@@ -125,12 +125,6 @@ describe('file-only namespace leaf merge', () => {
         expect(getConfigValueAtPath(resolved, 'serve.port')).toBe(8123);
     });
 
-    it('preserves present-as-undefined for memoryPromotion.model', () => {
-        const resolved = mergeConfig(DEFAULT_CONFIG, undefined) as Record<string, unknown>;
-        const mp = resolved.memoryPromotion as Record<string, unknown>;
-        expect('model' in mp).toBe(true);
-        expect(mp.model).toBeUndefined();
-    });
 });
 
 describe('file-only leaf source tracking', () => {

@@ -12,8 +12,6 @@ import {
     useTabReloadControls,
 } from '../../../src/react/features/repo-detail/unified-right-panel/usePanelTabStatus';
 import { useDismissableMenu } from '../../../src/react/features/repo-detail/unified-right-panel/useDismissableMenu';
-import { usePanelFeatureFlags } from '../../../src/react/features/repo-detail/unified-right-panel/usePanelFeatureFlags';
-import { DASHBOARD_CONFIG_UPDATED_EVENT } from '../../../src/react/utils/config';
 
 afterEach(() => {
     delete (window as { __DASHBOARD_CONFIG__?: unknown }).__DASHBOARD_CONFIG__;
@@ -100,18 +98,5 @@ describe('useDismissableMenu', () => {
         act(() => { document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); });
         expect(result.current.menuOpen).toBe(false);
         menu.remove();
-    });
-});
-
-describe('usePanelFeatureFlags', () => {
-    it('re-reads flags when the dashboard config changes, keeping identity otherwise', () => {
-        const { result } = renderHook(() => usePanelFeatureFlags());
-        const before = result.current;
-        act(() => { window.dispatchEvent(new Event(DASHBOARD_CONFIG_UPDATED_EVENT)); });
-        expect(result.current).toBe(before);
-        expect(Object.keys(result.current).sort()).toEqual([
-            'browserFavoritesEnabled', 'chatScopedBrowserTabs', 'fileBlameEnabled',
-            'fileHistoryEnabled',
-        ]);
     });
 });

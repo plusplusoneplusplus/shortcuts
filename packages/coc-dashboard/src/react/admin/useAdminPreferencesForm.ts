@@ -22,7 +22,6 @@ interface AppearanceSnapshot {
     promptAutocompleteEnabled: boolean;
     promptAutocompleteAiEnabled: boolean;
     taskCardDensity: TaskCardDensity;
-    historyGrouping: boolean;
     showReportIntent: boolean;
     toolCompactness: ToolCompactness;
 }
@@ -39,7 +38,6 @@ export function useAdminPreferencesForm({ addToast }: UseAdminPreferencesFormOpt
     const [promptAutocompleteEnabled, setPromptAutocompleteEnabled] = useState(false);
     const [promptAutocompleteAiEnabled, setPromptAutocompleteAiEnabled] = useState(false);
     const [taskCardDensity, setTaskCardDensity] = useState<TaskCardDensity>('dense');
-    const [historyGrouping, setHistoryGrouping] = useState(true);
     const [showReportIntent, setShowReportIntent] = useState(false);
     const [toolCompactness, setToolCompactness] = useState<ToolCompactness>(3);
     const [appearanceSaving, setAppearanceSaving] = useState(false);
@@ -50,7 +48,6 @@ export function useAdminPreferencesForm({ addToast }: UseAdminPreferencesFormOpt
         promptAutocompleteEnabled: false,
         promptAutocompleteAiEnabled: false,
         taskCardDensity: 'compact',
-        historyGrouping: true,
         showReportIntent: false,
         toolCompactness: 3,
     });
@@ -58,14 +55,12 @@ export function useAdminPreferencesForm({ addToast }: UseAdminPreferencesFormOpt
     /** Loads the config-backed display values. */
     const hydrateFromConfig = useCallback((resolved: any) => {
         const tcd = (resolved.taskCardDensity === 'dense' ? 'dense' : 'compact') as TaskCardDensity;
-        const hg = resolved.historyGrouping ?? true;
         const sri = resolved.showReportIntent ?? false;
         const tc = (resolved.toolCompactness ?? 1) as ToolCompactness;
         setTaskCardDensity(tcd);
-        setHistoryGrouping(hg);
         setShowReportIntent(sri);
         setToolCompactness(tc);
-        setAppearanceSnapshot(prev => ({ ...prev, taskCardDensity: tcd, historyGrouping: hg, showReportIntent: sri, toolCompactness: tc }));
+        setAppearanceSnapshot(prev => ({ ...prev, taskCardDensity: tcd, showReportIntent: sri, toolCompactness: tc }));
     }, []);
 
     /** Loads the global-preference values (theme, embeds, autocomplete). */
@@ -96,7 +91,6 @@ export function useAdminPreferencesForm({ addToast }: UseAdminPreferencesFormOpt
         promptAutocompleteEnabled !== appearanceSnapshot.promptAutocompleteEnabled ||
         promptAutocompleteAiEnabled !== appearanceSnapshot.promptAutocompleteAiEnabled ||
         taskCardDensity !== appearanceSnapshot.taskCardDensity ||
-        historyGrouping !== appearanceSnapshot.historyGrouping ||
         showReportIntent !== appearanceSnapshot.showReportIntent ||
         toolCompactness !== appearanceSnapshot.toolCompactness;
 
@@ -122,11 +116,10 @@ export function useAdminPreferencesForm({ addToast }: UseAdminPreferencesFormOpt
             }
             // Save config-backed display values
             const configChanged = taskCardDensity !== appearanceSnapshot.taskCardDensity ||
-                historyGrouping !== appearanceSnapshot.historyGrouping ||
                 showReportIntent !== appearanceSnapshot.showReportIntent ||
                 toolCompactness !== appearanceSnapshot.toolCompactness;
             if (configChanged) {
-                await updateServerConfig({ taskCardDensity, historyGrouping, showReportIntent, toolCompactness }, adminServer.client);
+                await updateServerConfig({ taskCardDensity, showReportIntent, toolCompactness }, adminServer.client);
             }
             addToast('Settings saved', 'success');
             if (!adminServer.isRemote) invalidateDisplaySettings();
@@ -138,7 +131,6 @@ export function useAdminPreferencesForm({ addToast }: UseAdminPreferencesFormOpt
                 promptAutocompleteEnabled,
                 promptAutocompleteAiEnabled,
                 taskCardDensity,
-                historyGrouping,
                 showReportIntent,
                 toolCompactness,
             });
@@ -147,7 +139,7 @@ export function useAdminPreferencesForm({ addToast }: UseAdminPreferencesFormOpt
         } finally {
             setAppearanceSaving(false);
         }
-    }, [adminServer, theme, reposSidebarCollapsed, htmlEmbedEnabled, promptAutocompleteEnabled, promptAutocompleteAiEnabled, taskCardDensity, historyGrouping, showReportIntent, toolCompactness, appearanceSnapshot, addToast]);
+    }, [adminServer, theme, reposSidebarCollapsed, htmlEmbedEnabled, promptAutocompleteEnabled, promptAutocompleteAiEnabled, taskCardDensity, showReportIntent, toolCompactness, appearanceSnapshot, addToast]);
     const handleCancelAppearance = useCallback(() => {
         setTheme(appearanceSnapshot.theme as Theme);
         setReposSidebarCollapsed(appearanceSnapshot.reposSidebarCollapsed);
@@ -155,7 +147,6 @@ export function useAdminPreferencesForm({ addToast }: UseAdminPreferencesFormOpt
         setPromptAutocompleteEnabled(appearanceSnapshot.promptAutocompleteEnabled);
         setPromptAutocompleteAiEnabled(appearanceSnapshot.promptAutocompleteAiEnabled);
         setTaskCardDensity(appearanceSnapshot.taskCardDensity);
-        setHistoryGrouping(appearanceSnapshot.historyGrouping);
         setShowReportIntent(appearanceSnapshot.showReportIntent);
         setToolCompactness(appearanceSnapshot.toolCompactness);
     }, [appearanceSnapshot]);
@@ -167,7 +158,6 @@ export function useAdminPreferencesForm({ addToast }: UseAdminPreferencesFormOpt
         promptAutocompleteEnabled, setPromptAutocompleteEnabled,
         promptAutocompleteAiEnabled, setPromptAutocompleteAiEnabled,
         taskCardDensity, setTaskCardDensity,
-        historyGrouping, setHistoryGrouping,
         showReportIntent, setShowReportIntent,
         toolCompactness, setToolCompactness,
         appearanceDirty, appearanceSaving,

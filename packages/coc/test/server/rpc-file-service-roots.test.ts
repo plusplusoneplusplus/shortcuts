@@ -51,11 +51,10 @@ describe('FileService repo root', () => {
             ], truncated: false };
         },
     } as unknown as RepoTreeService;
-    let deleteEnabled = true;
-    const client = () => fileRpcClient({ tree, isDeleteEnabled: () => deleteEnabled });
+    const client = () => fileRpcClient({ tree });
     const repo = { kind: RootKind.REPO, id: 'ws1' };
 
-    beforeEach(() => { calls.length = 0; deleteEnabled = true; });
+    beforeEach(() => { calls.length = 0; });
 
     it('lists folders to a depth (flattened, folder first), recursively, and with ignored files', async () => {
         const listed = await client().listFiles({ root: repo, path: 'src/', depth: 2, showIgnored: true });
@@ -78,13 +77,11 @@ describe('FileService repo root', () => {
         await expect(client().createFile({ root: repo, path: 'dir', isDir: true })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
-    it('deletes only when Explorer deletion is on, mapping a changed entry to Aborted', async () => {
+    it('deletes entries, mapping a changed entry to Aborted', async () => {
         await client().deleteFile({ root: repo, path: 'old' });
         expect(calls).toEqual([['delete', 'old']]);
         await expect(client().deleteFile({ root: repo, path: 'busy' })).rejects.toMatchObject({ code: Code.Aborted });
         await expect(client().deleteFile({ root: { kind: RootKind.REPO, id: 'virtual' }, path: 'a' })).rejects.toMatchObject({ code: Code.NotFound });
-        deleteEnabled = false;
-        await expect(client().deleteFile({ root: repo, path: 'old' })).rejects.toMatchObject({ code: Code.PermissionDenied });
     });
 
     it('searches names with scores and text with context, one result per line', async () => {

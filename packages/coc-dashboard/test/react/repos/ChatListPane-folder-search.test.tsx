@@ -220,7 +220,6 @@ describe('ChatListPane — chat folders under search (AC-08)', () => {
         localStorage.clear();
         mockProcesses = [];
         listChatFolders.mockResolvedValue({ folders: FOLDERS });
-        applyRuntimeConfigPatch({ chatFoldersEnabled: true });
         // jsdom has no layout engine, so `offsetParent` is always null and the
         // Ctrl+F visibility guard in `useScopedFindShortcut` would bail. Report a
         // connected element as visible so the search bar can actually open.
@@ -373,14 +372,4 @@ describe('ChatListPane — chat folders under search (AC-08)', () => {
         expect(chipOn('proc-a')).toBeNull();
     });
 
-    it('shows no folder chrome at all while searching when the flag is off', async () => {
-        applyRuntimeConfigPatch({ chatFoldersEnabled: false });
-        mockProcesses = [{ id: 'proc-a', folderId: 'folder-perf' }];
-        await renderPane({
-            history: [makeChat({ id: 'proc-a', title: 'token refresh', displayName: 'token refresh' })],
-        });
-        await search('token');
-        expect(document.querySelector('[data-section="folders"]')).toBeNull();
-        expect(chipOn('proc-a')).toBeNull();
-    });
 });

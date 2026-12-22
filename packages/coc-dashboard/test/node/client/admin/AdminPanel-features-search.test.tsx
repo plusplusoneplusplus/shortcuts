@@ -22,7 +22,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     getApiBase: () => routing.apiBase,
     isRalphEnabled: () => false,
-    isServersEnabled: () => false,
     applyRuntimeConfigPatch: () => { },
 }));
 

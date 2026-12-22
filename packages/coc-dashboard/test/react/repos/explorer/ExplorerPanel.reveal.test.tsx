@@ -32,11 +32,11 @@ import { ExplorerPanel, computeCenterScrollTop } from '../../../../src/react/fea
 import { clearExplorerTreeCache } from '../../../../src/react/features/repo-detail/explorer/explorerTreeCache';
 import {
     explorerExpandedStorageKey,
-    explorerPreviewStorageKey,
     explorerSelectedStorageKey,
+    explorerTabsStorageKey,
 } from '../../../../src/react/features/repo-detail/explorer/explorerStateStore';
+import { EMPTY_EXPLORER_TABS, openFileTab, serializeExplorerTabs } from '../../../../src/react/features/repo-detail/explorer/explorerTabsModel';
 import type { TreeEntry } from '../../../../src/react/features/repo-detail/explorer/types';
-import { applyRuntimeConfigPatch } from '../../../../src/react/utils/config';
 
 const WS = 'ws-reveal';
 const DEEP = 'a/b/c/deep.ts';
@@ -88,7 +88,7 @@ async function mount(options: {
         localStorage.setItem(explorerExpandedStorageKey(WS), JSON.stringify(options.expanded));
     }
     if (options.preview) {
-        localStorage.setItem(explorerPreviewStorageKey(WS), JSON.stringify(options.preview));
+        localStorage.setItem(explorerTabsStorageKey(WS), serializeExplorerTabs(openFileTab(EMPTY_EXPLORER_TABS, { ...options.preview, preview: false })));
     }
     if (options.selected) {
         localStorage.setItem(explorerSelectedStorageKey(WS), JSON.stringify(options.selected));
@@ -99,8 +99,6 @@ async function mount(options: {
 }
 
 beforeEach(() => {
-    // These cover the single-pane Explorer; editor tabs are on by default.
-    applyRuntimeConfigPatch({ explorerEditorTabsEnabled: false });
     localStorage.clear();
     location.hash = '';
     clearExplorerTreeCache();
@@ -148,7 +146,7 @@ describe('AC-01 — Collapse All', () => {
 
         expect(storedExpanded()).toEqual([]);
         expect(storedSelected()).toBe('top.ts');
-        expect(JSON.parse(localStorage.getItem(explorerPreviewStorageKey(WS))!).path).toBe('top.ts');
+        expect(JSON.parse(localStorage.getItem(explorerTabsStorageKey(WS))!).tabs[0].path).toBe('top.ts');
         expect(filter.value).toBe('dee');
     });
 

@@ -30,10 +30,6 @@ vi.mock('../../../src/react/layout/Router', async () => {
     const routes = await import('../../../src/react/layout/dashboardRoutes');
     return { buildRepoSubTabSuffix: routes.buildRepoSubTabSuffix };
 });
-vi.mock(
-    '../../../src/react/hooks/feature-flags/useSchedulesInScheduledSlideEnabled',
-    () => ({ useSchedulesInScheduledSlideEnabled: () => false }),
-);
 
 import { useVirtualWorkspaceHeader } from '../../../src/react/features/remote-shell/useVirtualWorkspaceHeader';
 import type { VirtualWorkspaceHeaderConfig } from '../../../src/react/features/remote-shell/virtualWorkspaceHeader';

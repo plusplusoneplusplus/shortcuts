@@ -607,6 +607,19 @@ message ToolCall {
   // not read input_json or output (tool_output_max_bytes leaves it whole).
   // Unset for every other tool.
   ToolCallMeaning meaning = 7;
+  // The files the call changed, when it is a file edit, so a client need not
+  // read each provider's input_json. Only in ListMessages, and only when it
+  // sets tool_output_max_bytes above 0, which also caps the diffs together.
+  repeated FileEdit file_edits = 8;
+}
+
+message FileEdit {
+  // As the tool gave it: absolute, or relative to the chat's folder.
+  string path = 1;
+  // The hunks of a unified diff, without file headers. Most tools don't say
+  // where in the file a change is; those hunks count from line 1. A line that
+  // starts with "\" is a note, for example "\ File deleted".
+  string diff = 2;
 }
 
 message ToolCallMeaning {

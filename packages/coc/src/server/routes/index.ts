@@ -1588,18 +1588,13 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const activeWorkspaceBackgroundRefresher = new ActiveWorkspaceBackgroundRefresher({
         tracker: activeWorkspaceTracker,
         refreshWorkspace: async (workspaceId) => {
-            const config = opts.runtimeConfigService?.config ?? opts.resolvedConfig;
-            await Promise.all([
-                config?.pullRequests?.enabled === true
-                    ? warmPullRequestWorkspaceCache({
-                        dataDir,
-                        workspaceId,
-                        repoId: workspaceId,
-                        store,
-                        service: repoTreeService,
-                    })
-                    : Promise.resolve(),
-            ]);
+            await warmPullRequestWorkspaceCache({
+                dataDir,
+                workspaceId,
+                repoId: workspaceId,
+                store,
+                service: repoTreeService,
+            });
         },
     });
 
@@ -1670,7 +1665,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             voice: voiceOps,
             queue: queueOps,
             chatGroups: taskGroupService,
-            repoFiles: { tree: repoTreeService, isDeleteEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.explorerDelete !== false },
+            repoFiles: { tree: repoTreeService },
             sandboxes: sandboxRpc,
             delegation: remoteDelegation,
             projectFiles: createProjectFileOps({

@@ -45,9 +45,9 @@ describe('useChatListDragAutoScroll (AC-07)', () => {
         container.remove();
     });
 
-    function renderAutoScroll(enabled = true) {
+    function renderAutoScroll() {
         const ref = { current: container } as React.RefObject<HTMLElement>;
-        return renderHook(() => useChatListDragAutoScroll(ref, enabled));
+        return renderHook(() => useChatListDragAutoScroll(ref));
     }
 
     it('scrolls the list while the pointer sits near the bottom edge', () => {
@@ -61,14 +61,6 @@ describe('useChatListDragAutoScroll (AC-07)', () => {
         renderAutoScroll();
         dispatchDragOver(container, 200);
         act(() => { vi.advanceTimersByTime(CHAT_LIST_AUTO_SCROLL_INTERVAL_MS * 10); });
-        expect(container.scrollTop).toBe(0);
-        expect(vi.getTimerCount()).toBe(0);
-    });
-
-    it('installs nothing at all when chat folders are disabled', () => {
-        renderAutoScroll(false);
-        dispatchDragOver(container, 398);
-        act(() => { vi.advanceTimersByTime(CHAT_LIST_AUTO_SCROLL_INTERVAL_MS * 5); });
         expect(container.scrollTop).toBe(0);
         expect(vi.getTimerCount()).toBe(0);
     });

@@ -20,3 +20,18 @@ it('never shows a new popup without an address while Chromium has no history ent
     tab.receive('Page.frameStoppedLoading', { frameId: 'page' }, 'session');
     await vi.waitFor(() => expect(states.at(-1)).toEqual({ url: popup, title: 'Popup page' }));
 });
+
+it('reports a blocked page however late the redirect to it comes', async () => {
+    const send = vi.fn(async (method: string) => (method === 'Page.getNavigationHistory' ? { currentIndex: 0, entries: [{ id: 1, url: 'http://localhost:3000/', title: 'Home' }] } : {}));
+    const tab = new ServerBrowserTab({ send } as unknown as ChromiumProcess, 'page', 'session');
+    tab.receive('Page.frameStartedLoading', { frameId: 'page' }, 'session');
+    const ready = tab.waitForControlReady(new AbortController().signal);
+    const settled = vi.fn();
+    ready.then(settled, settled);
+    await new Promise(resolve => setTimeout(resolve, 200));
+    expect(settled).not.toHaveBeenCalled();
+    tab.receive('Fetch.requestPaused', { requestId: 'r', frameId: 'page', request: { url: 'https://outside.invalid/' } }, 'session');
+    tab.receive('Page.frameStoppedLoading', { frameId: 'page' }, 'session');
+    await expect(ready).rejects.toThrow('Blocked: https://outside.invalid/');
+    expect(send).toHaveBeenCalledWith('Fetch.failRequest', { requestId: 'r', errorReason: 'Aborted' }, 'session');
+});

@@ -42,7 +42,7 @@ describe('useChatFolderMembership', () => {
             { id: 'p3', folderId: 'f2' },
         ] });
 
-        const { result } = renderHook(() => useChatFolderMembership(WS, true));
+        const { result } = renderHook(() => useChatFolderMembership(WS));
 
         await waitFor(() => expect(result.current.folderIdByProcess.size).toBe(2));
         expect(result.current.folderIdByProcess.get('p1')).toBe('f1');
@@ -50,19 +50,17 @@ describe('useChatFolderMembership', () => {
         expect(summaries).toHaveBeenCalledWith({ workspace: WS, limit: 5000 });
     });
 
-    it('is inert when disabled or without a workspace', async () => {
-        const { result: disabled } = renderHook(() => useChatFolderMembership(WS, false));
-        const { result: noWs } = renderHook(() => useChatFolderMembership(undefined, true));
+    it('is inert without a workspace', async () => {
+        const { result: noWs } = renderHook(() => useChatFolderMembership(undefined));
 
         await act(async () => {});
-        expect(disabled.current.folderIdByProcess.size).toBe(0);
         expect(noWs.current.folderIdByProcess.size).toBe(0);
         expect(summaries).not.toHaveBeenCalled();
     });
 
     it('shows an optimistic override immediately and reconciles it on refresh', async () => {
         summaries.mockResolvedValue({ summaries: [{ id: 'p1', folderId: 'f1' }] });
-        const { result } = renderHook(() => useChatFolderMembership(WS, true));
+        const { result } = renderHook(() => useChatFolderMembership(WS));
         await waitFor(() => expect(result.current.folderIdByProcess.get('p1')).toBe('f1'));
 
         act(() => { result.current.applyOverride(['p1', 'p2'], 'f2'); });
@@ -87,7 +85,7 @@ describe('useChatFolderMembership', () => {
 
     it('rolls an override back when the refresh disagrees (failed write)', async () => {
         summaries.mockResolvedValue({ summaries: [{ id: 'p1', folderId: 'f1' }] });
-        const { result } = renderHook(() => useChatFolderMembership(WS, true));
+        const { result } = renderHook(() => useChatFolderMembership(WS));
         await waitFor(() => expect(result.current.folderIdByProcess.get('p1')).toBe('f1'));
 
         act(() => { result.current.applyOverride(['p1'], 'f2'); });
@@ -110,7 +108,7 @@ describe('useChatFolderMembership', () => {
     // assumed.
     it('keeps the override visible until the refresh actually resolves', async () => {
         summaries.mockResolvedValue({ summaries: [{ id: 'p1', folderId: 'f1' }] });
-        const { result } = renderHook(() => useChatFolderMembership(WS, true));
+        const { result } = renderHook(() => useChatFolderMembership(WS));
         await waitFor(() => expect(result.current.folderIdByProcess.get('p1')).toBe('f1'));
 
         act(() => { result.current.applyOverride(['p1'], 'f2'); });
@@ -130,7 +128,7 @@ describe('useChatFolderMembership', () => {
 
     it('a null override unfiles a row the server still has filed', async () => {
         summaries.mockResolvedValue({ summaries: [{ id: 'p1', folderId: 'f1' }] });
-        const { result } = renderHook(() => useChatFolderMembership(WS, true));
+        const { result } = renderHook(() => useChatFolderMembership(WS));
         await waitFor(() => expect(result.current.folderIdByProcess.get('p1')).toBe('f1'));
 
         act(() => { result.current.applyOverride(['p1'], null); });
@@ -139,7 +137,7 @@ describe('useChatFolderMembership', () => {
 
     it('keeps the prior map when a fetch fails', async () => {
         summaries.mockResolvedValue({ summaries: [{ id: 'p1', folderId: 'f1' }] });
-        const { result } = renderHook(() => useChatFolderMembership(WS, true));
+        const { result } = renderHook(() => useChatFolderMembership(WS));
         await waitFor(() => expect(result.current.folderIdByProcess.get('p1')).toBe('f1'));
 
         summaries.mockRejectedValue(new Error('boom'));
@@ -156,7 +154,7 @@ describe('useChatFolderMembership', () => {
         let resolveFetch!: (value: { summaries: any[] }) => void;
         summaries.mockReturnValue(new Promise(resolve => { resolveFetch = resolve; }));
 
-        const { result } = renderHook(() => useChatFolderMembership(WS, true));
+        const { result } = renderHook(() => useChatFolderMembership(WS));
         // The drop lands while the summaries request is still in the air.
         act(() => { result.current.applyOverride(['p1'], 'f2'); });
 
@@ -167,7 +165,7 @@ describe('useChatFolderMembership', () => {
 
     it('degrades to an empty map when the client has no summaries API', async () => {
         clientHolder.client = { processes: {} };
-        const { result } = renderHook(() => useChatFolderMembership(WS, true));
+        const { result } = renderHook(() => useChatFolderMembership(WS));
 
         await act(async () => {});
         expect(result.current.folderIdByProcess.size).toBe(0);

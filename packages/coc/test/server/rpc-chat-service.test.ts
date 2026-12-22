@@ -1157,6 +1157,18 @@ describe('Connect RPC: ChatService', () => {
             fs.rmSync(dir, { recursive: true, force: true });
         });
 
+        it('sends what a file edit changed with the tool details, but not without them', async () => {
+            const args = { file_path: '/r/a.ts', old_string: 'a', new_string: 'b' };
+            const edit = { type: 'tool-complete' as const, timestamp: new Date(), toolCall: { id: 'c1', name: 'Edit', status: 'completed' as const, startTime: new Date(), args, result: 'ok' } };
+            addProcess({ id: 'g10', workspaceId: GLOBAL }, {}, [turn(0, 'user', 'Go'), turn(1, 'assistant', '', { timeline: [edit] as ConversationTurn['timeline'] })]);
+            const edits = async (toolOutputMaxBytes: number) => {
+                const { messages } = await chats().listMessages({ chatId: 'g10', toolOutputMaxBytes });
+                return messages[1].parts.flatMap(p => p.kind.case === 'toolCall' ? p.kind.value.fileEdits.map(e => [e.path, e.diff]) : []);
+            };
+            expect(await edits(1000)).toEqual([['/r/a.ts', '@@ -1,1 +1,1 @@\n-a\n+b\n']]);
+            expect(await edits(0)).toEqual([]);
+        });
+
         it('caps tool calls except the kept tools', async () => {
             const tool = (id: string, name: string) => ({ type: 'tool-complete' as const, timestamp: new Date(), toolCall: { id, name, status: 'completed' as const, startTime: new Date(), args: { thread: 'th-1' }, result: 'Task #3 created' } });
             addProcess({ id: 'g8', workspaceId: GLOBAL }, {}, [turn(0, 'user', 'Go'), turn(1, 'assistant', '', { timeline: [tool('c1', 'mcp__coc_llm_tools__start_thread'), tool('c2', 'grep')] as ConversationTurn['timeline'] })]);

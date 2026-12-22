@@ -21,10 +21,7 @@ export interface UseChatListDragAutoScrollResult {
     stop: () => void;
 }
 
-export function useChatListDragAutoScroll(
-    containerRef: React.RefObject<HTMLElement | null>,
-    enabled: boolean,
-): UseChatListDragAutoScrollResult {
+export function useChatListDragAutoScroll(containerRef: React.RefObject<HTMLElement | null>): UseChatListDragAutoScrollResult {
     const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const deltaRef = useRef(0);
 
@@ -37,7 +34,6 @@ export function useChatListDragAutoScroll(
     }, []);
 
     useEffect(() => {
-        if (!enabled) {return undefined;}
         const element = containerRef.current;
         if (!element) {return undefined;}
 
@@ -70,7 +66,7 @@ export function useChatListDragAutoScroll(
             document.removeEventListener('dragend', stop, true);
             stop();
         };
-    }, [containerRef, enabled, stop]);
+    }, [containerRef, stop]);
 
     return { stop };
 }

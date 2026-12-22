@@ -17,7 +17,6 @@ const mockAppDispatch = vi.fn();
 const mockQueueDispatch = vi.fn();
 let mockAppState: any;
 let mockRepos: any[] = [];
-let mockScopeSwitcher = true;
 let mockMyWorkEnabled = true;
 let mockIsMobile = false;
 let mockLockedId: string | null = null;
@@ -60,9 +59,6 @@ vi.mock('../../../src/react/features/remote-shell/VirtualWorkspaceShellHeader', 
 vi.mock('../../../src/react/features/remote-shell/ScopeSlideSwitcher', () => ({
     ScopeSlideSwitcher: () => <div data-testid="scope-switcher" />,
 }));
-vi.mock('../../../src/react/hooks/feature-flags/useScopeSwitcherEnabled', () => ({
-    useScopeSwitcherEnabled: () => mockScopeSwitcher,
-}));
 vi.mock('../../../src/react/hooks/feature-flags/useMyWorkEnabled', () => ({
     useMyWorkEnabled: () => mockMyWorkEnabled,
 }));
@@ -88,7 +84,6 @@ const repo = (id: string, name: string) => ({
 beforeEach(() => {
     mockAppDispatch.mockReset();
     mockQueueDispatch.mockReset();
-    mockScopeSwitcher = true;
     mockMyWorkEnabled = true;
     mockIsMobile = false;
     mockLockedId = null;

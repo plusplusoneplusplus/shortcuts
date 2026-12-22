@@ -1,6 +1,6 @@
 import '../language-servers/fileIdentityMock';
 /**
- * Right-panel Git blame (`features.fileBlame`): the toolbar's Blame toggle sits
+ * Right-panel Git blame: the toolbar's Blame toggle sits
  * beside History, starts off for every file view and is never persisted. While
  * on, the file view reads `HEAD` blame from the tab's own owner and paints it
  * into its editor; clicking an attributed line opens that commit in the
@@ -69,7 +69,6 @@ vi.mock('../../../src/react/features/language-servers/languageServerClient',
 import { UnifiedRightPanel } from '../../../src/react/features/repo-detail/unified-right-panel/UnifiedRightPanel';
 import { clearUnifiedPanelState, readUnifiedPanelState, writeUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
 import { EMPTY_UNIFIED_PANEL, openTab } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
-import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 import type { WorkspaceDockController } from '../../../src/react/features/repo-detail/useWorkspaceDock';
 import { recordsClient } from '../../helpers/canvas-rpc';
 
@@ -118,23 +117,13 @@ beforeEach(() => {
         git: { getFileBlame },
         ...recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),
     });
-    applyRuntimeConfigPatch({ fileBlameEnabled: true, fileHistoryEnabled: true });
 });
 afterEach(() => {
     cleanup();
     clearUnifiedPanelState(WS);
-    applyRuntimeConfigPatch({ fileBlameEnabled: false, fileHistoryEnabled: false });
 });
 
 describe('file blame in the right panel', () => {
-    it('offers no Blame control while the feature is off', async () => {
-        applyRuntimeConfigPatch({ fileBlameEnabled: false });
-        await showFile('src/app.ts');
-        await screen.findByTestId('mock-monaco');
-        expect(toggle()).toBeNull();
-        expect(getFileBlame).not.toHaveBeenCalled();
-    });
-
     it('starts off beside History, reads the owner blame once toggled, and paints it into the editor', async () => {
         let resolve!: (value: typeof BLAME) => void;
         getFileBlame.mockReturnValueOnce(new Promise(r => { resolve = r; }));

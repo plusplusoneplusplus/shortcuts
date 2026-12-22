@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { resolveConfig } from '../../src/config';
+import { DEFAULT_CONFIG, resolveConfig } from '../../src/config';
 import { buildRuntimeFeatures } from '../../src/server/config/runtime-config-handler';
 import { buildRuntimeFeatureFlags } from '@plusplusoneplusplus/coc-shared/coc';
 import { E2E_SERVER_CONFIG_YAML } from '../e2e/fixtures/e2e-server-config';
@@ -22,12 +22,6 @@ describe('E2E server boot config', () => {
             expect(runtime).not.toHaveProperty('remoteShellEnabled');
             expect(runtime).not.toHaveProperty('splitWorkspacePanelEnabled');
 
-            // The scope slide switcher replaces the My Work / My Life toggles and
-            // the workspace identity chip in the remote-first header. It graduated
-            // to default-on, so it stays pinned off here to keep the header the
-            // specs target intact.
-            expect(runtime.scopeSwitcherEnabled).toBe(false);
-
             // The review chat lens reroutes unpinned commit/PR chat away from the
             // inline commit-chat-panel that commit-chat-binding.spec.ts asserts,
             // so it stays off at boot (commit-chat-lens.spec.ts re-enables it live).
@@ -41,8 +35,8 @@ describe('E2E server boot config', () => {
             expect(buildRuntimeFeatureFlags(resolved).effortLevelsEnabled).toBe(false);
 
             // The pin is a targeted override — other feature defaults (deep-merged
-            // from DEFAULT_CONFIG) must survive, e.g. explorerEditorTabs.
-            expect(resolved.features.explorerEditorTabs).toBe(true);
+            // from DEFAULT_CONFIG) must survive, e.g. projectsShell.
+            expect(resolved.features.projectsShell).toBe(DEFAULT_CONFIG.features.projectsShell);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }
