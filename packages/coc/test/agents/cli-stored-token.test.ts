@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { Writable } from 'stream';
+import pino from 'pino';
 import { readCliStoredToken, resolveCliStoredToken } from '../../src/agents/cli-stored-token';
+import { initSDKLogger, resetSDKLogger } from '../../src/agents/logger';
 
 describe('readCliStoredToken', () => {
     let home: string;
@@ -12,7 +15,10 @@ describe('readCliStoredToken', () => {
     };
 
     beforeEach(() => { home = fs.mkdtempSync(path.join(os.tmpdir(), 'cli-token-')); });
-    afterEach(() => { fs.rmSync(home, { recursive: true, force: true }); });
+    afterEach(() => {
+        resetSDKLogger();
+        fs.rmSync(home, { recursive: true, force: true });
+    });
 
     const base = {
         lastLoggedInUser: { host: 'https://github.com', login: 'alice' },
@@ -121,29 +127,110 @@ describe('readCliStoredToken', () => {
     it('surfaces invalid file credentials rather than falling back to gh', async () => {
         write('{ invalid json');
         const probe = runtime('gh-cli');
-        await expect(resolveCliStoredToken(() => probe.client, {}, home)).rejects.toThrow('invalid credentials');
+        const create = vi.fn(() => probe.client);
+        await expect(resolveCliStoredToken(create, {}, home)).rejects.toThrow('invalid credentials');
+        expect(create).toHaveBeenCalledOnce();
         expect(probe.stop).toHaveBeenCalledOnce();
     });
 
-    it('sanitizes runtime errors and closes the probe', async () => {
+    it('does not retry a credential config error from client creation', async () => {
+        write('{ invalid json');
+        const probe = runtime('gh-cli');
+        const create = vi.fn(() => {
+            readCliStoredToken({}, home);
+            return probe.client;
+        });
+        await expect(resolveCliStoredToken(create, {}, home)).rejects.toThrow('invalid credentials');
+        expect(create).toHaveBeenCalledOnce();
+    });
+
+    it.each(['start', 'getCurrentAuth'] as const)('retries a failed %s with a fresh stopped probe', async phase => {
+        write(JSON.stringify({ ...base, authTokens: { 'https://github.com:alice:github': { token: 'gho_fixture' } } }));
+        const first = runtime('gh-cli');
+        const second = runtime('gh-cli');
+        first[phase].mockRejectedValue(new Error('temporary error'));
+        const create = vi.fn().mockReturnValueOnce(first.client).mockImplementationOnce(() => {
+            expect(first.stop).toHaveBeenCalledOnce();
+            return second.client;
+        });
+        expect(await resolveCliStoredToken(create, {}, home)).toBe('gho_fixture');
+        expect(create).toHaveBeenCalledTimes(2);
+        expect(second.stop).toHaveBeenCalledOnce();
+    });
+
+    it('retries a client creation failure', async () => {
         write(JSON.stringify(base));
         const probe = runtime('gh-cli');
-        probe.getCurrentAuth.mockRejectedValue(new Error('private fixture error'));
-        await expect(resolveCliStoredToken(() => probe.client, {}, home)).rejects.toThrow('Copilot runtime authentication discovery failed.');
+        const create = vi.fn().mockRejectedValueOnce(new Error('temporary error')).mockResolvedValueOnce(probe.client);
+        expect(await resolveCliStoredToken(create, {}, home)).toBeUndefined();
+        expect(create).toHaveBeenCalledTimes(2);
         expect(probe.stop).toHaveBeenCalledOnce();
     });
 
-    it('bounds stalled discovery and closes the probe', async () => {
+    it('preserves runtime credentials after a retry', async () => {
+        write('{ invalid json');
+        const first = runtime('gh-cli');
+        const second = runtime('user');
+        first.start.mockRejectedValue(new Error('temporary error'));
+        const create = vi.fn().mockReturnValueOnce(first.client).mockReturnValueOnce(second.client);
+        expect(await resolveCliStoredToken(create, {}, home)).toBeUndefined();
+        expect(second.stop).toHaveBeenCalledOnce();
+    });
+
+    it('logs safe error details when both probes fail without leaking secrets', async () => {
+        write(JSON.stringify(base));
+        let logs = '';
+        initSDKLogger(pino({ level: 'debug' }, new Writable({
+            write(chunk, _encoding, done) { logs += String(chunk); done(); },
+        })));
+        const first = runtime('gh-cli');
+        const second = runtime('gh-cli');
+        const secret = 'gho_private_fixture';
+        const error = Object.assign(new Error(`CLI server exited with code 3\nstderr: config content ${secret}`), {
+            code: 'ECONNRESET',
+            cause: Object.assign(new Error(`credential ${secret}`), { code: secret, name: secret }),
+        });
+        first.getCurrentAuth.mockRejectedValue(error);
+        second.start.mockRejectedValue(Object.assign(new Error(secret), { code: secret, name: secret }));
+        const create = vi.fn().mockReturnValueOnce(first.client).mockReturnValueOnce(second.client);
+        await expect(resolveCliStoredToken(create, {}, home)).rejects.toThrow('Copilot runtime authentication discovery failed.');
+        expect(create).toHaveBeenCalledTimes(2);
+        expect(first.stop).toHaveBeenCalledOnce();
+        expect(second.stop).toHaveBeenCalledOnce();
+        const entries = logs.trim().split('\n').map(line => JSON.parse(line));
+        expect(entries).toHaveLength(2);
+        expect(entries[0]).toMatchObject({ attempt: 1, phase: 'getCurrentAuth', error: { type: 'Error', code: 'ECONNRESET', reason: 'runtime-exited', exitCode: 3, cause: { type: 'Error' } } });
+        expect(entries[1]).toMatchObject({ attempt: 2, phase: 'start', error: { type: 'Error' } });
+        expect(logs).not.toContain(secret);
+        expect(logs).not.toContain('config content');
+        expect(logs).not.toContain('credential');
+    });
+
+    it('does not retry if a failed probe cannot be stopped', async () => {
+        write(JSON.stringify(base));
+        const probe = runtime('gh-cli');
+        probe.start.mockRejectedValue(new Error('failed'));
+        probe.stop.mockRejectedValue(new Error('failed to stop'));
+        const create = vi.fn(() => probe.client);
+        await expect(resolveCliStoredToken(create, {}, home)).rejects.toThrow('probe could not be stopped');
+        expect(create).toHaveBeenCalledOnce();
+    });
+
+    it('bounds each stalled discovery and closes both probes', async () => {
         vi.useFakeTimers();
         try {
             write(JSON.stringify(base));
-            const probe = runtime('gh-cli');
-            probe.start.mockImplementation(() => new Promise(() => {}));
-            const result = resolveCliStoredToken(() => probe.client, {}, home);
+            const first = runtime('gh-cli');
+            const second = runtime('gh-cli');
+            first.start.mockImplementation(() => new Promise(() => {}));
+            second.start.mockImplementation(() => new Promise(() => {}));
+            const create = vi.fn().mockReturnValueOnce(first.client).mockReturnValueOnce(second.client);
+            const result = resolveCliStoredToken(create, {}, home);
             const rejection = expect(result).rejects.toThrow('authentication discovery failed');
-            await vi.advanceTimersByTimeAsync(10_000);
+            await vi.advanceTimersByTimeAsync(20_000);
             await rejection;
-            expect(probe.stop).toHaveBeenCalledOnce();
+            expect(first.stop).toHaveBeenCalledOnce();
+            expect(second.stop).toHaveBeenCalledOnce();
         } finally { vi.useRealTimers(); }
     });
 });
