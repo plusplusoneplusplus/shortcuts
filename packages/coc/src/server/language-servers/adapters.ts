@@ -16,12 +16,12 @@
 import {
     prepareLanguageServerRuntime,
     resolveLanguageServerDefinitionRoot,
+    resolvePrimeDocument,
     type LanguageServerDefinition,
+    type LanguageServerPrimeDocument,
     type LanguageServerRuntimeDeps,
 } from '@plusplusoneplusplus/coc-native';
 import { createRequire } from 'module';
-import { resolvePrimeDocument } from './prime-document';
-import type { LanguageServerPrimeDocument } from './types';
 
 export interface PreparedDefinition {
     /** The definition to start, with any resolved executable applied. */

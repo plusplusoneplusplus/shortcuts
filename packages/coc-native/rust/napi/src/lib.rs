@@ -52,6 +52,7 @@ mod git;
 mod github;
 mod image_file;
 mod language_server_runtimes;
+mod language_server_sessions;
 mod language_servers;
 mod llm_tool_registry;
 mod llm_tools;

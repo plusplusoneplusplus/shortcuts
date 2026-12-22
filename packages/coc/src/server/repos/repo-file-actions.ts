@@ -6,9 +6,8 @@
 
 import * as child_process from 'child_process';
 import * as path from 'path';
-import type { NativeRepoReplaceFile, NativeRepoReplaceOptions, NativeRepoReplaceResult } from '@plusplusoneplusplus/coc-native';
+import { resolveFileIdentity, type NativeRepoReplaceFile, type NativeRepoReplaceOptions, type NativeRepoReplaceResult } from '@plusplusoneplusplus/coc-native';
 import type { RepoTreeService } from './tree-service';
-import { resolveFileIdentity } from '../language-servers/file-identity';
 
 /** A caller mistake (400 in the old REST answer) or an unknown repo/file (404). */
 export class RepoFileActionError extends Error {

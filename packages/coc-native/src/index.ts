@@ -1167,6 +1167,35 @@ export type {
     ServerRequestHandler,
 } from './language-server-connection';
 export {
+    LanguageServerClientRequests,
+    LanguageServerSessionLifecycle,
+    LanguageServerSessionRegistry,
+    defaultClientCapabilities,
+    installableLanguageServerIds,
+    loadNativeLanguageServerSessions,
+    primeDocumentDefaults,
+    resolveConfigurationSection,
+    resolveFileIdentity,
+    resolvePrimeDocument,
+} from './language-server-sessions';
+export type {
+    ClientRequestOptions,
+    DynamicRegistration,
+    LanguageServerAcquireInput,
+    LanguageServerAcquireOutcome,
+    LanguageServerClosedSession,
+    LanguageServerCloseReason,
+    LanguageServerExitOutcome,
+    LanguageServerLifecycleOptions,
+    LanguageServerPrimeDocument,
+    LanguageServerSessionRow,
+    LanguageServerSessionState,
+    LanguageServerStatus,
+    NativeLanguageServerSessionsAddon,
+    PrimeDocumentLimits,
+    WorkspaceFolder,
+} from './language-server-sessions';
+export {
     BROWSER_URI_SCHEME,
     EXTERNAL_URI_SCHEME,
     browserDocumentUri,

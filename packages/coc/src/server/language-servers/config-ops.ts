@@ -9,8 +9,7 @@
  */
 
 import {
-    builtInLanguageServerDefinitions,
-    installableDefinitionIds,
+    installableLanguageServerIds,
     mergeWithBuiltIns,
     type LanguageServerDefinition,
 } from '@plusplusoneplusplus/coc-native';
@@ -60,10 +59,8 @@ async function buildResponse(
 ): Promise<LanguageServerConfigResponse> {
     const { value, status, warnings } = readLanguageServerConfigWithStatus(dataDir, workspaceId);
     const effective = mergeWithBuiltIns(value.definitions);
-    const presetCommands = new Map(builtInLanguageServerDefinitions().map((preset) => [preset.id, preset.command]));
     // Only a preset that still runs its own command can use CoC's install.
-    const installable = installableDefinitionIds().filter((id) =>
-        effective.some((definition) => definition.id === id && definition.command === presetCommands.get(id)));
+    const installable = installableLanguageServerIds(effective);
     return {
         definitions: value.definitions,
         effective,

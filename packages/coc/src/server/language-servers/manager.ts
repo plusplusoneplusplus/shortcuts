@@ -7,10 +7,14 @@
  *
  * The manager stays language-neutral: it resolves every definition serving a
  * file through the shared selection rules and hands the rest to
- * `LanguageServerSession`.
+ * `LanguageServerSession`. Session keys, configuration fingerprints, the
+ * documents holding each session, eviction and the limits are kept natively
+ * (`LanguageServerSessionRegistry` in `coc-native`); this class owns the
+ * session objects, the configuration reads and the closed events.
  */
 
 import {
+    LanguageServerSessionRegistry,
     buildLanguageServerEnv,
     detectWorkspaceLanguages,
     normalizeRelativePath,
@@ -18,13 +22,13 @@ import {
     selectDefinitionForFile,
     selectDefinitionsForFile,
     selectDefinitionsForWorkspace,
+    type LanguageServerClosedSession,
     type LanguageServerDefinition,
     type LanguageServerJsonValue as JsonValue,
+    type LanguageServerSessionState,
 } from '@plusplusoneplusplus/coc-native';
 import { LanguageServerSession } from './session';
-import * as path from 'path';
-import { randomUUID } from 'crypto';
-import type { LanguageServerSessionOptions, LanguageServerSessionState } from './session';
+import type { LanguageServerSessionOptions } from './session';
 import {
     onLanguageServerConfigChanged,
     readLanguageServerConfig,
@@ -109,7 +113,6 @@ export interface LanguageServerManagerOptions {
 
 const DEFAULT_MAX_SESSIONS = 24;
 const DEFAULT_MAX_SESSIONS_PER_WORKSPACE = 8;
-const GLOBAL_CAPACITY_DETAIL = 'Too many language servers are already running.';
 
 function resolveSessionLimit(
     configured: number | (() => number) | undefined,
@@ -118,31 +121,25 @@ function resolveSessionLimit(
     return typeof configured === 'function' ? configured() : configured ?? fallback;
 }
 
+/** The JavaScript half of one registry session. */
 interface SessionEntry {
     key: string;
-    publicId: string;
-    workspaceId: string;
-    editingSessionIds: Set<string>;
-    releasesByEditingSession: Map<string, Set<() => void>>;
-    documentOwners: Map<string, Map<string, number>>;
     definition: LanguageServerDefinition;
     rootPath: string;
-    rootLabel: string;
     session: LanguageServerSession;
-    references: number;
-    lastUsedAt: number;
-    /** Definition snapshot used to detect a configuration change. */
-    fingerprint: string;
 }
 
 export class LanguageServerManager {
     private readonly options: LanguageServerManagerOptions;
-    private readonly entries = new Map<string, SessionEntry>();
+    private readonly registry = new LanguageServerSessionRegistry();
+    /** Session objects by registry serial. */
+    private readonly entries = new Map<number, SessionEntry>();
+    /** Each live handle's release, by registry handle. */
+    private readonly releases = new Map<number, () => void>();
     private readonly closedListeners = new Set<(event: SessionClosedEvent) => void>();
     private readonly unsubscribeConfig: () => void;
     /** Closes nobody awaits — evictions and config reloads — so `dispose` can. */
     private readonly pendingCloses = new Set<Promise<unknown>>();
-    private clock = 0;
     private disposed = false;
 
     constructor(options: LanguageServerManagerOptions) {
@@ -185,18 +182,7 @@ export class LanguageServerManager {
         if (definitions.length === 0) {
             return { ok: false, reason: 'no-definition', detail: 'No language server serves this file.' };
         }
-        const handles: LanguageServerHandle[] = [];
-        for (const definition of definitions) {
-            const result = this.acquireDefinition({ ...request, relativePath }, definition, searchPaths);
-            if (!result.ok) {
-                for (const handle of handles) {
-                    handle.release();
-                }
-                return result;
-            }
-            handles.push(result.handle);
-        }
-        return { ok: true, handles };
+        return this.acquireEach({ ...request, relativePath }, definitions, searchPaths);
     }
 
     /**
@@ -220,9 +206,17 @@ export class LanguageServerManager {
         if (definitions.length === 0) {
             return { ok: false, reason: 'no-definition', detail: 'No language server serves this workspace.' };
         }
+        return this.acquireEach(withRoot, definitions, searchPaths);
+    }
+
+    private acquireEach(
+        request: AcquireRequest,
+        definitions: LanguageServerDefinition[],
+        searchPaths: string[],
+    ): AcquireAllResult {
         const handles: LanguageServerHandle[] = [];
         for (const definition of definitions) {
-            const result = this.acquireDefinition(withRoot, definition, searchPaths);
+            const result = this.acquireDefinition(request, definition, searchPaths);
             if (!result.ok) {
                 for (const handle of handles) {
                     handle.release();
@@ -247,12 +241,10 @@ export class LanguageServerManager {
         definition: LanguageServerDefinition,
         searchPaths: string[],
     ): AcquireResult {
-        const fingerprint = fingerprintOf(definition, searchPaths);
-        const relativePath = request.relativePath;
         const rootPath = resolveDefinitionRoot(
             definition,
             request.workspaceRoot,
-            relativePath,
+            request.relativePath,
             {
                 exists: this.options.exists,
                 dataDir: this.options.dataDir,
@@ -260,43 +252,31 @@ export class LanguageServerManager {
                 ...this.options.prepareDeps,
             },
         );
-        const sharedKey = sessionKey(
-            request.workspaceId,
-            definition.sessionScope === 'workspace' ? undefined : request.editingSessionId,
-            definition.id,
+        const outcome = this.registry.acquire({
+            workspaceId: request.workspaceId,
+            workspaceRoot: request.workspaceRoot,
+            editingSessionId: request.editingSessionId,
+            relativePath: request.relativePath,
             rootPath,
-        );
-        let key = sharedKey;
-        let entry = this.entries.get(key);
-        if (entry && entry.fingerprint !== fingerprint) {
-            // Configuration moved on while this session was alive.
-            this.trackClose(this.closeEntry(entry, 'config-changed'));
-            entry = undefined;
+            definition,
+            searchPaths,
+            maxSessionsPerWorkspace: resolveSessionLimit(
+                this.options.maxSessionsPerWorkspace,
+                DEFAULT_MAX_SESSIONS_PER_WORKSPACE,
+            ),
+            maxSessions: resolveSessionLimit(this.options.maxSessions, DEFAULT_MAX_SESSIONS),
+        });
+        // Configuration moved on, or room was made: nobody awaits these.
+        for (const closed of outcome.closed) {
+            this.trackClose(this.closeSession(closed));
         }
-        if (
-            definition.sessionScope === 'workspace'
-            && entry
-            && hasDocumentOwnerFromAnotherEditingSession(entry, relativePath, request.editingSessionId)
-        ) {
-            key = sessionKey(request.workspaceId, request.editingSessionId, definition.id, rootPath);
-            entry = this.entries.get(key);
-            if (entry && entry.fingerprint !== fingerprint) {
-                this.trackClose(this.closeEntry(entry, 'config-changed'));
-                entry = undefined;
-            }
+        if (!outcome.ok) {
+            return { ok: false, reason: 'capacity', detail: outcome.detail };
         }
-        if (!entry) {
-            const capacityDetail = this.makeRoom(request.workspaceId, definition);
-            if (capacityDetail) {
-                return {
-                    ok: false,
-                    reason: 'capacity',
-                    detail: capacityDetail,
-                };
-            }
-            entry = this.createEntry(key, request, definition, rootPath, searchPaths, fingerprint);
+        if (outcome.created) {
+            this.createEntry(outcome.serial, outcome.key, request, definition, rootPath, searchPaths);
         }
-        return { ok: true, handle: this.attach(entry, relativePath, request.editingSessionId) };
+        return { ok: true, handle: this.attach(outcome.serial, outcome.handle, request) };
     }
 
     /** Current state of every live session, newest use first. */
@@ -305,21 +285,17 @@ export class LanguageServerManager {
         workspaceId: string;
         projectRoot: string;
     })[] {
-        return [...this.entries.values()]
-            .filter((entry) => workspaceId === undefined || entry.workspaceId === workspaceId)
-            .sort((a, b) => b.lastUsedAt - a.lastUsedAt)
-            .map((entry) => ({
-                ...entry.session.getState(),
-                sessionId: entry.publicId,
-                workspaceId: entry.workspaceId,
-                projectRoot: entry.rootLabel,
-            }));
+        return this.registry.list(workspaceId).map((row) => ({
+            ...this.entries.get(row.serial)!.session.getState(),
+            sessionId: row.publicId,
+            workspaceId: row.workspaceId,
+            projectRoot: row.projectRoot,
+        }));
     }
 
     async retry(workspaceId: string, sessionId: string): Promise<boolean> {
-        const entry = [...this.entries.values()].find(
-            candidate => candidate.publicId === sessionId && candidate.workspaceId === workspaceId,
-        );
+        const serial = this.registry.findPublic(workspaceId, sessionId);
+        const entry = serial === undefined ? undefined : this.entries.get(serial);
         if (!entry) {
             return false;
         }
@@ -334,11 +310,12 @@ export class LanguageServerManager {
     }
 
     getSession(key: string): LanguageServerSession | undefined {
-        return this.entries.get(key)?.session;
+        const serial = this.registry.serialForKey(key);
+        return serial === undefined ? undefined : this.entries.get(serial)?.session;
     }
 
     get size(): number {
-        return this.entries.size;
+        return this.registry.size;
     }
 
     /**
@@ -355,27 +332,18 @@ export class LanguageServerManager {
 
     /** Drops every session belonging to a workspace, e.g. when it is removed. */
     async disposeWorkspace(workspaceId: string): Promise<void> {
-        const doomed = [...this.entries.values()].filter((entry) => entry.workspaceId === workspaceId);
-        await Promise.all(doomed.map((entry) => this.closeEntry(entry, 'workspace-removed')));
+        const closed = this.registry.closeWorkspace(workspaceId, 'workspace-removed');
+        await Promise.all(closed.map((session) => this.closeSession(session)));
     }
 
     /** Drops every session belonging to one browser editing session. */
     async disposeEditingSession(workspaceId: string, editingSessionId: string): Promise<void> {
-        const doomed: SessionEntry[] = [];
-        for (const entry of this.entries.values()) {
-            if (entry.workspaceId !== workspaceId || !entry.editingSessionIds.has(editingSessionId)) {
-                continue;
-            }
-            for (const release of [...(entry.releasesByEditingSession.get(editingSessionId) ?? [])]) {
-                release();
-            }
-            if (entry.definition.sessionScope === 'workspace') {
-                entry.editingSessionIds.delete(editingSessionId);
-            } else {
-                doomed.push(entry);
-            }
+        const { releases, doomed } = this.registry.editingSessionEnded(workspaceId, editingSessionId);
+        for (const handle of releases) {
+            this.releases.get(handle)?.();
         }
-        await Promise.all(doomed.map((entry) => this.closeEntry(entry, 'workspace-removed')));
+        const closed = doomed.flatMap((serial) => this.registry.close(serial, 'workspace-removed') ?? []);
+        await Promise.all(closed.map((session) => this.closeSession(session)));
     }
 
     /** Releases every process, timer, and listener. Used on CoC shutdown. */
@@ -385,23 +353,23 @@ export class LanguageServerManager {
         }
         this.disposed = true;
         this.unsubscribeConfig();
-        const doomed = [...this.entries.values()];
-        await Promise.all(doomed.map((entry) => this.closeEntry(entry, 'shutdown')));
-        // An evicted session left the map before anyone awaited its teardown.
-        // Shutdown is the last chance to wait for it, and callers take
-        // `dispose` resolving to mean no language server process is left.
+        const closed = this.registry.closeWorkspace(undefined, 'shutdown');
+        await Promise.all(closed.map((session) => this.closeSession(session)));
+        // An evicted session left the registry before anyone awaited its
+        // teardown. Shutdown is the last chance to wait for it, and callers
+        // take `dispose` resolving to mean no language server process is left.
         await Promise.allSettled([...this.pendingCloses]);
         this.closedListeners.clear();
     }
 
     private createEntry(
+        serial: number,
         key: string,
         request: AcquireRequest,
         definition: LanguageServerDefinition,
         rootPath: string,
         searchPaths: string[],
-        fingerprint: string,
-    ): SessionEntry {
+    ): void {
         // The workspace identity travels with the deps because one adapter —
         // the symbol index — needs to name a per-workspace file on this host.
         // `env` carries the workspace search paths into discovery and spawn.
@@ -443,33 +411,11 @@ export class LanguageServerManager {
         const session = this.options.createSession
             ? this.options.createSession(sessionOptions)
             : new LanguageServerSession(sessionOptions);
-        const entry: SessionEntry = {
-            key,
-            publicId: randomUUID(),
-            workspaceId: request.workspaceId,
-            editingSessionIds: new Set(),
-            releasesByEditingSession: new Map(),
-            documentOwners: new Map(),
-            definition,
-            rootPath,
-            rootLabel: relativeRootLabel(request.workspaceRoot, rootPath),
-            session,
-            references: 0,
-            lastUsedAt: ++this.clock,
-            fingerprint,
-        };
-        this.entries.set(key, entry);
-        return entry;
+        this.entries.set(serial, { key, definition, rootPath, session });
     }
 
-    private attach(entry: SessionEntry, relativePath: string, editingSessionId: string): LanguageServerHandle {
-        entry.references++;
-        entry.lastUsedAt = ++this.clock;
-        entry.editingSessionIds.add(editingSessionId);
-        const documentKey = normalizeDocumentPath(relativePath);
-        const owners = entry.documentOwners.get(documentKey) ?? new Map<string, number>();
-        owners.set(editingSessionId, (owners.get(editingSessionId) ?? 0) + 1);
-        entry.documentOwners.set(documentKey, owners);
+    private attach(serial: number, handle: number, request: AcquireRequest): LanguageServerHandle {
+        const entry = this.entries.get(serial)!;
         const releaseSession = entry.session.attach();
         let released = false;
         const release = (): void => {
@@ -477,85 +423,19 @@ export class LanguageServerManager {
                 return;
             }
             released = true;
-            entry.references = Math.max(0, entry.references - 1);
-            const editingReleases = entry.releasesByEditingSession.get(editingSessionId);
-            editingReleases?.delete(release);
-            if (editingReleases?.size === 0) {
-                entry.releasesByEditingSession.delete(editingSessionId);
-            }
-            const remainingDocumentReferences = (owners.get(editingSessionId) ?? 1) - 1;
-            if (remainingDocumentReferences === 0) {
-                owners.delete(editingSessionId);
-            } else {
-                owners.set(editingSessionId, remainingDocumentReferences);
-            }
-            if (owners.size === 0) {
-                entry.documentOwners.delete(documentKey);
-            }
+            this.releases.delete(handle);
+            this.registry.release(handle);
             releaseSession();
         };
-        let editingReleases = entry.releasesByEditingSession.get(editingSessionId);
-        if (!editingReleases) {
-            editingReleases = new Set();
-            entry.releasesByEditingSession.set(editingSessionId, editingReleases);
-        }
-        editingReleases.add(release);
+        this.releases.set(handle, release);
         return {
             key: entry.key,
             session: entry.session,
             definition: entry.definition,
-            languageId: resolveLanguageId(entry.definition, relativePath),
+            languageId: resolveLanguageId(entry.definition, request.relativePath),
             rootPath: entry.rootPath,
             release,
         };
-    }
-
-    /**
-     * Makes space for one more session. Evicts the least recently used
-     * unreferenced session; returns a failure detail when every session is still in use,
-     * because dropping a session a document depends on would lose its buffer.
-     */
-    private makeRoom(workspaceId: string, definition: LanguageServerDefinition): string | undefined {
-        if (definition.maxSessions !== undefined) {
-            const matching = [...this.entries.values()].filter(
-                entry => entry.workspaceId === workspaceId && entry.definition.id === definition.id,
-            );
-            if (matching.length >= definition.maxSessions && !this.evictOne(matching)) {
-                return GLOBAL_CAPACITY_DETAIL;
-            }
-        }
-
-        const workspaceEntries = [...this.entries.values()].filter(entry => entry.workspaceId === workspaceId);
-        const workspaceMax = resolveSessionLimit(
-            this.options.maxSessionsPerWorkspace,
-            DEFAULT_MAX_SESSIONS_PER_WORKSPACE,
-        );
-        if (workspaceEntries.length >= workspaceMax && !this.evictOne(workspaceEntries)) {
-            return `This repo is already running ${workspaceEntries.length} language servers.`;
-        }
-
-        const max = resolveSessionLimit(this.options.maxSessions, DEFAULT_MAX_SESSIONS);
-        if (this.entries.size >= max && !this.evictOne(this.entries.values())) {
-            return GLOBAL_CAPACITY_DETAIL;
-        }
-        return undefined;
-    }
-
-    private evictOne(candidates: Iterable<SessionEntry>): boolean {
-        let victim: SessionEntry | undefined;
-        for (const entry of candidates) {
-            if (entry.references > 0) {
-                continue;
-            }
-            if (!victim || entry.lastUsedAt < victim.lastUsedAt) {
-                victim = entry;
-            }
-        }
-        if (!victim) {
-            return false;
-        }
-        this.trackClose(this.closeEntry(victim, 'evicted'));
-        return true;
     }
 
     /**
@@ -581,32 +461,24 @@ export class LanguageServerManager {
             return;
         }
         const { startable, searchPaths } = this.readWorkspace(workspaceId);
-        const byId = new Map(startable.map((definition) => [definition.id, definition]));
-        const doomed: SessionEntry[] = [];
-        for (const entry of this.entries.values()) {
-            if (entry.workspaceId !== workspaceId) {
-                continue;
-            }
-            const next = byId.get(entry.definition.id);
-            if (!next || fingerprintOf(next, searchPaths) !== entry.fingerprint) {
-                doomed.push(entry);
-            }
-        }
-        await Promise.all(doomed.map((entry) => this.closeEntry(entry, 'config-changed')));
+        const closed = this.registry.configChanged(workspaceId, startable, searchPaths);
+        await Promise.all(closed.map((session) => this.closeSession(session)));
     }
 
-    private async closeEntry(entry: SessionEntry, reason: SessionClosedEvent['reason']): Promise<void> {
-        if (this.entries.get(entry.key) !== entry) {
+    /** Emits the closed events of a session the registry dropped, then disposes it. */
+    private async closeSession(closed: LanguageServerClosedSession): Promise<void> {
+        const entry = this.entries.get(closed.serial);
+        if (!entry) {
             return;
         }
-        this.entries.delete(entry.key);
-        for (const editingSessionId of entry.editingSessionIds.keys()) {
+        this.entries.delete(closed.serial);
+        for (const editingSessionId of closed.editingSessionIds) {
             this.emitClosed({
-                key: entry.key,
-                workspaceId: entry.workspaceId,
+                key: closed.key,
+                workspaceId: closed.workspaceId,
                 editingSessionId,
-                definitionId: entry.definition.id,
-                reason,
+                definitionId: closed.definitionId,
+                reason: closed.reason,
             });
         }
         try {
@@ -625,62 +497,4 @@ export class LanguageServerManager {
             }
         }
     }
-}
-
-function hasDocumentOwnerFromAnotherEditingSession(
-    entry: SessionEntry,
-    relativePath: string,
-    editingSessionId: string,
-): boolean {
-    const owners = entry.documentOwners.get(normalizeDocumentPath(relativePath));
-    return owners !== undefined && [...owners.keys()].some(owner => owner !== editingSessionId);
-}
-
-function normalizeDocumentPath(relativePath: string): string {
-    return path.normalize(normalizeRelativePath(relativePath));
-}
-
-function relativeRootLabel(workspaceRoot: string, rootPath: string): string {
-    const relative = path.relative(path.resolve(workspaceRoot), path.resolve(rootPath));
-    if (relative === '') {
-        return '.';
-    }
-    if (path.isAbsolute(relative) || relative === '..' || relative.startsWith(`..${path.sep}`)) {
-        return path.basename(rootPath);
-    }
-    return relative.split(path.sep).join('/');
-}
-
-/**
- * Root path is part of the key: a monorepo can hold two projects served by the
- * same definition, and each needs its own process.
- */
-function sessionKey(
-    workspaceId: string,
-    editingSessionId: string | undefined,
-    definitionId: string,
-    rootPath: string,
-): string {
-    return [workspaceId, editingSessionId ?? '', definitionId, rootPath].map(encodeURIComponent).join('|');
-}
-
-/**
- * Everything that would change how the process is started or configured.
- * Search paths change discovery and the process environment, so a change
- * replaces every session in the workspace.
- */
-function fingerprintOf(definition: LanguageServerDefinition, searchPaths: readonly string[]): string {
-    return JSON.stringify([
-        searchPaths,
-        definition.command,
-        definition.args,
-        definition.initializationOptions ?? null,
-        definition.settings ?? null,
-        definition.languageIds,
-        definition.extensionLanguageIds ?? null,
-        definition.sessionScope ?? null,
-        definition.maxSessions ?? null,
-        definition.requestTimeoutMs ?? null,
-        definition.idleTimeoutMs ?? null,
-    ]);
 }
