@@ -689,6 +689,23 @@ export type { NativeDeadPeerEvent, NativePeer, NativePeerChannelAddon, NativePee
 export { loadNativeQueueStore, NativeQueueStore } from './queue-store';
 export type { NativeQueueControlState, NativeQueueItemObject, NativeQueueRepoStateObject, NativeQueueStoreAddon } from './queue-store';
 export { CHAT_FOLDER_GROUP_TYPE, loadNativeTaskGroupStore, SqliteTaskGroupStore } from './task-group-store';
+export {
+    branchMergedTarget,
+    fetchCiFailureLogs,
+    loadNativeTriggerFetch,
+    pickPrSettledWake,
+    prRepoName,
+    prServicePlan,
+    prStatusSnapshot,
+    rerunCiFailedJobs,
+} from './trigger-fetch';
+export type {
+    CiRunWithToken,
+    FetchCiFailureLogsOptions,
+    NativeTriggerFetchAddon,
+    PrServicePlan,
+    PrStatusSnapshot,
+} from './trigger-fetch';
 export { loadNativeTriggerStore, NativeTriggerStore } from './trigger-store';
 export type { NativeTriggerRecord, NativeTriggerStoreAddon } from './trigger-store';
 export {
@@ -886,14 +903,12 @@ export {
     sumTokenUsage,
 } from './usage-cost';
 export {
-    buildCiFailureExcerpt,
     buildCiInfraSection,
     buildConflictGaveUpNotice,
     buildConflictHeadsUp,
     buildInfraRerunNote,
     CI_INFRA_REASONS,
     ciRunKey,
-    classifyCiFailedJob,
     classifyCiInfraFailure,
     collectFailingRuns,
     DEFAULT_MAX_JOB_LOG_LINES,
@@ -913,7 +928,6 @@ export type {
     CiCheckSnapshot,
     CiCheckStatus,
     CiFailedJob,
-    CiFailedJobLog,
     CiFailureEvaluation,
     CiFailureLogs,
     CiFailureMonitorState,
@@ -1173,6 +1187,30 @@ export type {
     NativeLanguageServersAddon,
     SearchPathPlatform,
 } from './language-servers';
+export {
+    compactParamType,
+    filterApprovalRequiredLlmToolNames,
+    filterDisabledLlmTools,
+    filterRemovedLlmToolNames,
+    getEffectiveDefaultDisabledTools,
+    getEffectiveLlmToolRegistry,
+    isLlmToolApprovalGateable,
+    isRemovedLlmToolName,
+    isScriptableLlmTool,
+    llmToolGroups,
+    llmToolParameterSchemas,
+    llmToolRegistry,
+    llmToolSettingsList,
+    loadNativeLlmToolRegistry,
+    summarizeToolParameters,
+} from './llm-tool-registry';
+export type {
+    LlmToolGroups,
+    LlmToolMeta,
+    LlmToolParam,
+    LlmToolRegistryFlags,
+    NativeLlmToolRegistryAddon,
+} from './llm-tool-registry';
 export {
     buildFinalCheckPrompt,
     buildRalphIterationPrompt,

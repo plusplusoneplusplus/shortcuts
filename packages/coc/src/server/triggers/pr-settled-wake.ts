@@ -6,9 +6,11 @@
  * sees it merged or closed, that wait is over: the thread's earliest pending
  * wake-up runs now, with a note saying why, instead of at its scheduled time.
  * A thread with no pending wake-up is left alone (it is either still working
- * in a turn or not waiting on the PR).
+ * in a turn or not waiting on the PR). The pick and the note are decided by
+ * coc-native (`pickPrSettledWake`).
  */
 
+import { pickPrSettledWake } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { WakeupStore } from '../cron/wakeup-types';
 import type { WakeupExecutor } from '../cron/wakeup-executor';
@@ -28,17 +30,9 @@ export function wakeOwnerOnPrSettled(
     processId: string,
     settled: { status: 'merged' | 'closed'; prNumber: string },
 ): string | undefined {
-    const next = deps.store.getByProcess(processId)
-        .filter(wakeup => wakeup.status === 'pending' && isAgentWakeup(wakeup))
-        .sort((a, b) => Date.parse(a.firesAt) - Date.parse(b.firesAt))[0];
+    const next = pickPrSettledWake(deps.store.getByProcess(processId).filter(isAgentWakeup), settled);
     if (!next) return undefined;
-    const note = `PR #${settled.prNumber} was ${settled.status}, so this wake-up (set for ${formatUtc(next.firesAt)}) runs now.`;
-    if (!deps.executor.fireNow(next.id, note)) return undefined;
+    if (!deps.executor.fireNow(next.id, next.note)) return undefined;
     getLogger().info(LogCategory.AI, `[PrSettledWake] PR #${settled.prNumber} ${settled.status}: ran wake-up ${next.id} of ${processId} early`);
     return next.id;
-}
-
-function formatUtc(iso: string): string {
-    const date = new Date(iso);
-    return Number.isNaN(date.getTime()) ? iso : `${date.toISOString().slice(11, 16)} UTC`;
 }
