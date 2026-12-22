@@ -32,11 +32,31 @@ globalThis.Date = class extends RealDate {
 
 let host;
 const h = (op, ...args) => host(op, args);
+/** Lookups that may repeat: answered by their first argument (or the last, for a tier) and not compared. */
+const READS = ['chats.get', 'chats.find', 'chats.firstTask', 'workspaces.registered', 'providers.fits', 'providers.tier', 'providers.autoRouting', 'chats.autoCompactTokens'];
+const read = (op, key) => {
+    host.used.add(op);
+    const answer = host.answers[op];
+    const value = answer?.$by ? answer.$by[key] : answer;
+    if (value?.$throw) throw new Error(value.$throw);
+    return value;
+};
 globalThis.h = h;
+globalThis.read = read;
+Object.defineProperty(globalThis, 'host', { get: () => host });
 
 const STUBS = {
-    '../../agents': 'export const defineTool = (name, config) => ({ name, ...config });',
-    '@plusplusoneplusplus/forge': 'export const getProcessInfo = async (store, id) => store.getProcess(id);',
+    '../../agents': `
+        export const defineTool = (name, config) => ({ name, ...config });
+        export const mergeEffortTiersWithDefaults = provider => new Proxy({}, { get: (_, tier) => read('providers.tier', tier) });
+        export const resolveModelForProvider = (provider, model) => {
+            const tiers = Object.values(host.answers['providers.tier']?.$by ?? {}).filter(tier => tier.model === model);
+            return tiers.length ? { model: tiers[0].resolved, coerced: !!tiers[0].coerced } : { model, coerced: !read('providers.fits', provider) };
+        };`,
+    '@plusplusoneplusplus/forge': `
+        export const getProcessInfo = async (store, id) => store.getProcess(id);
+        export const toQueueProcessId = id => 'queue_' + id;
+        export const isQueueProcessId = () => false, toTaskId = id => id;`,
     '../comments/page-comments': `
         export const MAX_PAGE_COMMENT_LENGTH = 40;
         export const notifyPageCommentsChanged = () => {};
@@ -46,10 +66,10 @@ const STUBS = {
     '../pad/pad-store': `
         export const MAX_PAD_KEY_LENGTH = 80, MAX_PAD_VALUE_LENGTH = 2000;
         export class ChatPadStore {}
-        export class PadValidationError extends Error { name = 'PadValidationError'; }
-        globalThis.PadValidationError = PadValidationError;`,
+        export const PadValidationError = globalThis.PadValidationError ??= class extends Error { name = 'PadValidationError'; };`,
     '../streaming/sse-handler': 'export const emitPadUpdated = (store, id, { editor, changedRowIds, ...pad }) => h("pad.updated", pad, changedRowIds);',
     '../workspaces/repo-group-workspace': `
+        export const isRepoGroupWorkspaceId = id => /^group-[a-z0-9][a-z0-9-]*$/.test(id);
         export const readRepoGroup = () => ({ threadMarks: new Proxy({}, { get: (_, id) => h('threads.mark', id) }) });
         export const updateRepoGroupThreads = async (dir, id, { mark }) => h('threads.setMark', mark);`,
     '../servers/server-list': 'export const LIST_REMOTE_SERVERS_DESCRIPTION = "";',
@@ -61,7 +81,36 @@ const STUBS = {
         export const parseRemoteCloneKey = key => {
             const [, server, workspace] = /^remote:([^:]+):(.+)$/.exec(key ?? '') ?? [];
             try { return server ? { serverId: decodeURIComponent(server), workspaceId: decodeURIComponent(workspace) } : null; } catch { return null; }
+        };
+        export const createWorkspaceDirectory = () => undefined;
+        // Failures the caller tells apart by class or field; every bundle shares one set of classes.
+        export const RemoteChatAdmissionError = globalThis.RemoteChatAdmissionError ??= class extends Error {};
+        export const RemoteServerOfflineError = globalThis.RemoteServerOfflineError ??= class extends Error {};
+        export const RemoteStopUnknownError = globalThis.RemoteStopUnknownError ??= class extends Error {};
+        globalThis.remoteFailure = ({ message, kind, ...more }) => Object.assign(new (
+            kind === 'offline' ? RemoteServerOfflineError : kind === 'unknown' ? RemoteStopUnknownError
+                : more.dispatchState ? RemoteChatAdmissionError : Error)(message), more);`,
+    '../../config': 'export const DEFAULT_CONFIG = { chat: { orchestratorThreadAutoCompactTokens: 1000 } };',
+    '../errors': `
+        export const APIError = globalThis.APIError ??= class extends Error {};
+        globalThis.apiFailure = ({ message, ...more }) => Object.assign(new APIError(message), more);`,
+    '../executors/orchestrator-profile': 'export const isOrchestratorProcess = async () => h("chats.isOrchestrator");',
+    '../processes/relay-sender': `
+        export const isOrchestratorMetadata = process => process?.metadata?.orchestrator === true;
+        export const relayChatTitle = process => process?.title;
+        export const resolveRelaySender = async () => h('chats.sender');`,
+    '../processes/chat-image-ids': `
+        export const resolveChatImages = async (store, id, ids) => {
+            const found = ids.length ? h('chats.images', ids) : { count: 0 };
+            return found.error ? found : { attachments: Array(found.count).fill('image') };
         };`,
+    '../processes/active-provider-session': 'export const resolveActiveSessionId = process => process.sdkSessionId;',
+    '../tasks/task-types': `
+        export const VALID_CHAT_PROVIDERS = new Set(['copilot', 'codex', 'claude', 'freehand']);
+        export const resolveChatProvider = value => VALID_CHAT_PROVIDERS.has(value) ? value : undefined;
+        export const resolveChatProviderOrDefault = value => resolveChatProvider(value) ?? 'copilot';`,
+    // The binding validates and names the task; the tool only builds it.
+    '../routes/queue-shared': 'export const validateAndParseTask = input => ({ valid: true, input: { ...input, spec: input } });',
     '../cron/cron-types': 'export const MIN_CRON_INTERVAL_MS = 10000, MIN_WAKEUP_DELAY_MS = 1000, DEFAULT_CRON_TTL_MS = 259200000;',
 };
 
@@ -81,13 +130,14 @@ async function load(file) {
     return createRequire(import.meta.url)(out);
 }
 
-const [react, followUps, checklist, resolveComment, pageComment, pad, decisions, cron, serverList, serverUpdate, sandbox, addRepo, instructions, threads, ask, askValidation, askClose, askResume, askAnswers, searchChats, getChat, workspaceList] =
+const [react, followUps, checklist, resolveComment, pageComment, pad, decisions, cron, serverList, serverUpdate, sandbox, addRepo, instructions, threads, ask, askValidation, askClose, askResume, askAnswers, searchChats, getChat, workspaceList, sending, messaging, projects, threadList] =
     await Promise.all([
         'react-tool', 'suggest-follow-ups-tool', 'checklist-tool', 'resolve-comment-tool', 'page-comment-tools', 'pad-tools', 'decision-tools',
         'cron-tools', 'list-remote-servers-tool', 'update-remote-server-tool', 'manage-sandbox-tool', 'add-sandbox-repo-tool',
         'update-project-instructions-tool', 'thread-reminder-tool',
         'ask-user-tool', 'ask-user-answer-validation', 'ask-user-close', 'ask-user-resume', 'ask-user-answers',
         'search-conversations-tool', 'get-conversation-tool', 'list-workspaces-tool',
+        'send-to-conversation-tool', 'send-message-tool', 'project-messages', 'project-threads-tool',
     ].map(name => load(`${name}.ts`)));
 
 const processId = 'chat-1';
@@ -256,6 +306,116 @@ Object.assign(ADAPTERS, {
         if (targets.length > 0) h('workspaces.git', targets);
         return result;
     },
+});
+
+/** A host answer, or the failure it describes. */
+const settle = answer => {
+    if (answer?.failed) throw 'code' in answer.failed ? globalThis.apiFailure(answer.failed) : globalThis.remoteFailure(answer.failed);
+    return answer;
+};
+const withoutImages = ({ attachments, ...input }) => input;
+/** The chat a `chats.*` read describes, as the store keeps it. */
+const storedChat = id => {
+    const chat = read('chats.get', id);
+    if (!chat) return undefined;
+    const { workspaceId, provider, reasoningEffort, orchestrator, title, sessionId, resumeUnavailable, status, parentProcessId } = chat;
+    const first = host.answers['chats.firstTask'] ? read('chats.firstTask', id) : undefined;
+    return {
+        id, status, parentProcessId, title, sdkSessionId: sessionId,
+        metadata: { workspaceId, provider, reasoningEffort, orchestrator, ...(resumeUnavailable ? { stoppedChatResume: { resumable: false, reason: 'strict-resume-failed', message: resumeUnavailable } } : {}) },
+        ...(first === undefined ? {} : { conversationTurns: [{ role: 'user', content: first }] }),
+    };
+};
+const sendOptions = ({ can = {}, workspaceId, parentProcessId, serverIdentity, remoteResults, projectThread }) => {
+    const orUndefined = (able, run) => able ? run : undefined;
+    return {
+        workspaceId, parentProcessId,
+        store: {
+            getProcess: async id => storedChat(id),
+            getWorkspaces: async () => { host.used.add('workspaces.registered'); return Object.keys(host.answers['workspaces.registered']?.$by ?? {}).map(id => ({ id })); },
+        },
+        enqueueChat: async ({ spec, id, payload }) => {
+            const { attachments, ...rest } = spec.payload;
+            return h('chats.start', { ...spec, payload: rest }, id).taskId;
+        },
+        sendMessage: orUndefined(can.post, async input => h('chats.post', withoutImages(input))),
+        launchRalph: orUndefined(can.ralph, async request => h('ralph.launch', request)),
+        projectThread: projectThread && {
+            projectId: projectThread.projectId,
+            projectChat: () => h('threads.projectChat'),
+            toOrigin: orUndefined(projectThread.toOrigin, async (target, content) => h('origin.send', target, content)),
+        },
+        runtime: {
+            serverIdentity,
+            isAutoProviderRoutingAvailable: () => read('providers.autoRouting'),
+            getOrchestratorThreadAutoCompactTokens: () => read('chats.autoCompactTokens'),
+            getRemoteResultsEnabled: orUndefined(remoteResults !== undefined, () => remoteResults),
+            cancelConversation: orUndefined(can.cancel, async (id, workspace) => settle(h('chats.cancel', id, workspace))),
+            validateProvider: orUndefined(can.validateProvider, async provider => h('providers.validate', provider)),
+            messagingOrigin: orUndefined(can.origin, () => h('messaging.origin')),
+            trackMessagingJob: orUndefined(can.trackJobs, job => h('jobs.track', job)),
+            projectThreadModel: orUndefined(can.threadModel, id => h('projects.threadModel', id)),
+            projectRunOn: orUndefined(can.runOn, id => h('projects.runOn', id)),
+            listServers: orUndefined(can.servers, async () => h('servers.list')),
+            projectMessages: orUndefined(can.projects, {
+                orchestrator: async id => h('projects.orchestrator', id),
+                register: job => h('projects.register', job),
+                abandon: (workspace, job, reason) => h('projects.abandon', workspace, job, reason),
+            }),
+            projectThreads: orUndefined(can.threads, {
+                start: async request => h('threads.start', request),
+                list: async project => h('threads.list', project),
+                remoteThread: orUndefined(can.remoteThread, (project, target) => h('threads.remote', project, target)),
+                reportingThread: orUndefined(can.reporting, (project, target) => h('threads.reporting', project, target)),
+            }),
+            workspaceDirectory: {
+                list: async () => h('directory.list'),
+                postRemoteChat: orUndefined(can.remotePost, async input => settle(h('directory.postChat', withoutImages(input)))),
+                cancelRemoteChat: orUndefined(can.remoteCancel, async target => settle(h('directory.cancelChat', target))),
+                startRemoteChat: async input => {
+                    const { payload, ...body } = input.body;
+                    return settle(h('directory.startChat', { ...input, body: { ...body, ...(payload ? { payload: withoutImages(payload) } : {}) } }));
+                },
+                isRemoteAutoProviderRoutingAvailable: orUndefined(can.remoteAuto, async id => h('servers.autoRouting', id)),
+                validateRemoteProvider: orUndefined(can.remoteValidate, async (id, provider) => h('servers.validateProvider', id, provider)),
+            },
+        },
+    };
+};
+const sent = tool => (args, context) => tool(sendOptions(context)).handler(args, { sessionId: context.sessionId, toolCallId: context.toolCallId });
+const listDeps = ({ projectId, orchestratorProcessId, can = {} }) => {
+    const readMarks = () => h('threads.marks');
+    return {
+        projectId, orchestratorProcessId, readMarks,
+        store: {
+            getProcessSummaries: when(can.summaries, async filter => h('chats.summaries', filter)),
+            getAllProcesses: async ({ parentProcessId }) => h('chats.children', parentProcessId).map(chat => ({ ...chat, startTime: new Date(chat.startTime) })),
+        },
+        threads: { list: async id => h('threads.list', id) },
+        otherProject: async id => { const other = h('projects.other', id); return other && { ...other, readMarks }; },
+    };
+};
+Object.assign(ADAPTERS, {
+    send_to_conversation: sent(options => sending.createSendToConversationTool(options).tool),
+    send_message: sent(options => messaging.createSendMessageTools(options).sendMessage),
+    cancel_thread: sent(options => messaging.createSendMessageTools(options).cancelThread),
+    'threads.isOwnTask': ({ processId, content }) => messaging.isOwnTaskCopy(sendOptions({}).store, processId, content),
+    'chats.taskSpec': args => sending.buildChatTaskSpec(args),
+    'workspaces.resolve': async ({ workspaceId }, context) => {
+        const { store, runtime } = sendOptions(context);
+        const { cloneKey, ...target } = await sending.resolveCreateTarget({ store, directory: runtime.workspaceDirectory, requested: workspaceId?.trim(), callerWorkspaceId: context.workspaceId });
+        return target;
+    },
+    list_projects: (args, context) => {
+        const { workspaceDirectory: directory, projectMessages } = sendOptions(context).runtime;
+        return run(projects.createListProjectsTool({ directory, projects: projectMessages, workspaceId: context.workspaceId }))(args);
+    },
+    project_threads: (args, context) => run(threadList.createProjectThreadsTool(listDeps(context)))(args),
+    'threads.list': (args, context) => threadList.listProjectThreads(listDeps(context)),
+    'threads.isResolved': ({ adoptedAt, ...state }) => threadList.isResolvedThread(state, adoptedAt),
+    'threads.digest': ({ rows, now }) => threadList.formatProjectThreadsDigest(rows, now),
+    'threads.digestDelta': ({ rows, previous, now }) => threadList.formatProjectThreadsDigestDelta(rows, previous, now),
+    'threads.digestEntries': ({ rows, now }) => threadList.projectThreadsDigestEntries(rows, now),
 });
 
 const fail = (message, name) => ({ $throw: message, ...(name ? { name } : {}) });
@@ -498,9 +658,170 @@ const CHAT_CASES = [
     ['list_workspaces', { source: 'dashboard' }, { 'dashboard.workspaces': fail('closed') }, { workspaceId: 'ws' }],
 ];
 
+// --- sending ---
+const able = Object.fromEntries(['post', 'cancel', 'ralph', 'origin', 'trackJobs', 'validateProvider', 'projects', 'threads', 'remoteThread', 'reporting', 'threadModel', 'runOn',
+    'servers', 'remotePost', 'remoteCancel', 'remoteAuto', 'remoteValidate'].map(name => [name, true]));
+const caller = (more = {}, off = []) => ({
+    workspaceId: 'ws', parentProcessId: 'me', sessionId: 's', toolCallId: 'call', serverIdentity: 'here', remoteResults: true,
+    can: { ...able, ...Object.fromEntries(off.map(name => [name, false])) }, ...more,
+});
+const PROJECT = 'group-p';
+const inProject = (more = {}, off = []) => caller({ workspaceId: PROJECT, ...more }, off);
+const inThread = (more = {}, off = []) => caller({ workspaceId: 'sandbox-1', projectThread: { toOrigin: false, projectId: PROJECT }, ...more }, off);
+const stored = {
+    me: { status: 'running', workspaceId: 'ws', provider: 'claude', reasoningEffort: 'high', title: 'Me' },
+    t1: { status: 'running', workspaceId: 'ws', provider: 'codex', title: 'Target', orchestrator: true },
+    bare: { status: 'completed', workspaceId: 'ws' }, nowhere: { status: 'completed' }, odd: { status: 'completed', workspaceId: 'ws', provider: 'zed' },
+    foreign: { status: 'running', workspaceId: 'group-q' }, child: { status: 'running', workspaceId: 'group-q', parentProcessId: 'me' },
+};
+const known = (more = {}) => {
+    const chats = Object.fromEntries(Object.entries({ ...stored, ...more }).filter(([, chat]) => chat).map(([id, chat]) => [id, chat.$throw ? chat : { id, ...chat }]));
+    return { 'chats.get': { $by: chats }, 'chats.find': { $by: chats } };
+};
+const tierOf = (model, more = {}) => ({ model, reasoningEffort: 'low', resolved: model, coerced: false, ...more });
+const server = (id, more = {}, machine = {}) => ({ id, name: `Host ${id}`, connection: 'online', sandboxes: { state: 'ok', machine: { cpus: 8, memGb: { available: 5.5 }, busySandboxes: 1, maxBusy: 4, ...machine } }, ...more });
+const directoryOf = (...entries) => ({ entries: entries.map(([id, name, more]) => ({ id, name, type: 'repo', server: 'local', online: true, ...more })), servers: [] });
+const link = (id, more = {}) => ({ id, projectId: PROJECT, serverId: 'local', workspaceId: 'ws', title: `Thread "${id}"`, state: 'started', processId: 't1', ...more });
+const replies = {
+    ...known(),
+    'chats.sender': { source: 'chat', chatId: 'me', role: 'thread' },
+    'chats.post': { turnIndex: 4, delivery: 'steered' },
+    'chats.start': { taskId: 'n1' },
+    'chats.images': { count: 1 },
+    'messaging.origin': { channel: 'teams' },
+    'workspaces.registered': { $by: { ws: true, ws2: true } },
+    'providers.fits': true,
+    'providers.tier': { $by: { medium: tierOf('mid'), high: tierOf('big', { reasoningEffort: null }), low: tierOf('auto', { resolved: undefined }), 'very-low': tierOf('tiny', { coerced: true }) } },
+    'directory.list': directoryOf(['ws3', 'Docs'], ['a', 'Twin'], ['remote:srv:b', 'twin', { server: 'Mac' }], ['remote:srv:off', 'Off', { server: 'Mac', online: false }]),
+    'directory.postChat': { processId: 'r1', serverIdentity: 'there', turnIndex: 2, delivery: 'queued' },
+    'directory.startChat': { processId: 'r2', serverIdentity: 'there' },
+    'servers.autoRouting': true,
+    'servers.list': [server('local'), server('devbox')],
+    'ralph.launch': { ok: true, processId: 'q1', sessionId: 'ralph-1' },
+    'threads.start': { id: 'rc9', state: 'preparing' },
+    'threads.list': [link('rc1'), link('rc2', { serverId: 'srv 1', serverLabel: 'Mac', workspaceId: 'w/1' }), link('rc3', { processId: undefined, state: 'preparing', serverId: 'srv2' }), link('rc4', { projectId: 'group-q' })],
+};
+const send = (args, answers = {}, { autoRouting = true, ...context } = caller()) =>
+    ['send_message', args, { ...replies, 'providers.autoRouting': autoRouting, 'chats.autoCompactTokens': 1000, ...answers }, context];
+const engine = (args, answers = {}, context = caller()) => ['send_to_conversation', args, { ...replies, ...answers }, context];
+const stop = (args, answers = {}, context = caller()) => ['cancel_thread', args, { ...replies, 'chats.cancel': { processId: 't1', workspaceId: 'ws', cancelled: true, status: 'cancelled' }, ...answers }, context];
+const orchestrate = (args, answers = {}, context = inProject()) => send(args, { 'chats.isOrchestrator': true, ...answers }, context);
+const go = more => ({ content: ' Do it\n', ...more });
+const busyHere = (...others) => ({ 'servers.list': [server('local', {}, { busy: '4 of 4 sandboxes are running' }), ...others] });
+const TASK = 'Please **port** the settings page to the new layout, then open a pull request.';
+const groups = [
+    { id: PROJECT, name: 'Mine', type: 'group', server: 'local', online: true, members: [{ name: 'web' }] }, { id: 'group-q', name: 'Beta', type: 'group', server: 'local', online: true },
+    { id: 'remote:srv:group-r', name: 'Remote@home', type: 'group', server: 'Mac', online: true, orchestratorProcessId: 'orch-r' }, { id: 'remote:srv:group-b', name: 'beta', type: 'group', server: 'Mac', online: true },
+    { id: 'group-off', name: 'Off', type: 'group', server: 'Mac', online: false }, { id: 'ws', name: 'Repo', type: 'repo', server: 'local', online: true },
+];
+const orchestrators = { 'directory.list': { entries: groups, servers: [] }, 'projects.orchestrator': 'orch-q' };
+const toProject = (project, answers = {}, context = inProject()) => send({ project, content: 'Hi' }, { ...orchestrators, ...known({ 'orch-q': { status: 'completed', workspaceId: 'group-q' } }), ...answers }, context);
+const bound = chat => known({ 'orch-q': { workspaceId: 'group-q', ...chat } });
+const AT = i => new Date(NOW - i * 3_600_000).toISOString();
+const threadRow = (id, more = {}) => ({ title: `Thread  ${id}\n`, processId: id, where: 'sandbox', status: 'running', resolved: false, activityAt: AT(1), ...more });
+const digestRows = [...Array.from({ length: 18 }, (_, i) => threadRow(`o${i}`, { activityAt: AT(i * 1.7) })), ...Array.from({ length: 8 }, (_, i) => threadRow(`r${i}`, { resolved: true, activityAt: AT(i * 9) })),
+    threadRow('long', { title: 'word '.repeat(40), activityAt: undefined }), { title: 'No id', status: 'preparing', resolved: false, threadId: undefined, activityAt: 'soon' }, threadRow('now', { activityAt: AT(0.001) })];
+const chatsOfProject = [
+    chat('orch'), chat('a', { status: 'running', parentProcessId: 'orch', activityAt: AT(1) }), chat('b', { parentProcessId: 'a', customTitle: 'Custom', lastEventAt: AT(2) }), chat('c', { status: 'cancelled', parentProcessId: 'gone' }),
+    chat('d', { status: 'cancelled' }), chat('e', { pendingAskUserCount: 1 }), chat('f', { openDecisionCount: 2, title: '', promptPreview: '' }), chat('g', { status: 'failed', endTime: AT(50) }), chat('h', { resolution: { resolved: true, at: AT(0) } }),
+    chat('i', { resolution: { resolved: false, at: AT(0) } }), chat('j', { startTime: undefined }),
+];
+const sandboxLinks = [
+    link('s1', { parentProcessId: 'orch', sandboxId: 'sb1', chatStatus: 'running', activityAt: AT(1), pullRequests: [{ number: 1 }], report: { to: 'orch' }, sandboxChats: [
+        { processId: 'x', status: 'running', title: 'X', pendingAskUserCount: 1 }, { processId: 'y', status: 'completed', promptPreview: 'why', activityAt: AT(3), resolvedAt: AT(2) }, { processId: 'z', status: 'completed', activityAt: AT(3), resolvedAt: AT(2) }] }),
+    link('s2', { sandboxStatus: 'parked', updatedAt: AT(9) }), link('s3', { chatStatus: 'cancelled', processId: 'd' }), link('s4', { chatLost: true, error: 'lost it', chatStatus: 'failed', resolvedAt: AT(5), updatedAt: AT(6) }),
+    link('s5', { state: 'failed', error: 'no disk', processId: undefined, pullRequests: [], updatedAt: AT(60) }), link('s6', { chatStatus: 'completed', error: 'old', updatedAt: AT(4), resolvedAt: AT(3) }), link('s7', { chatStatus: 'running', pendingAskUserCount: 2 }),
+];
+const marks = { adoptedAt: AT(40), pausedChats: ['d'], threadMarks: { a: { resolved: true, at: AT(0) }, b: { resolved: true, at: AT(1) }, 'sandbox:s6': { resolved: false, at: AT(2) }, 'sandbox:s1:z': { resolved: false, at: AT(1) }, 'sandbox:s4': { resolved: false, at: AT(7) } } };
+const threadsOf = (args, answers = {}, can = { summaries: true }) => ['project_threads', args, { 'chats.summaries': { entries: chatsOfProject, total: 11 }, 'threads.list': sandboxLinks, 'threads.marks': marks, ...answers }, { projectId: PROJECT, orchestratorProcessId: 'orch', can }];
+
+const SEND_CASES = [
+    // Checked arguments.
+    ...[{}, { content: ' ' }, { content: 5 }, go({ attachments: 'x' }), go({ attachments: ['img_1'], mode: 'ralph' }), go({ mode: 'plan' }), go({ mode: null }), go({ model: ' ' }), go({ model: 5 }), go({ provider: 'zed' }), go({ provider: null }), go({ effortTier: 'max' }),
+        go({ entryPoint: 'grill' }), go({ mode: 'ralph', entryPoint: 'x' }), go({ project: 'x', thread: 't1' }), go({ thread: 't1', repos: [] }), go({ thread: 't1', server: 'local' }), go({ thread: 't1', mode: 'ralph' }), go({ thread: 't1', mode: 'ralph', entryPoint: 'grill' })].map(args => send(args)),
+    send(go({ attachments: ['img_1'] }), { 'chats.images': { error: 'Unknown attachment id: img_1.' } }),
+    engine({ action: 'stop' }), engine({ action: 'send', content: 'x', processId: 't1', deliveryMode: 'later' }), engine({ content: 'x', processId: 't1', deliveryMode: 'enqueue' }), engine({ content: 'x', processId: 't1' }),
+    // Follow-ups here.
+    ...[{}, { mode: 'ask' }, { model: ' m ' }, { model: 'm', effortTier: 'low' }, ...['low', 'medium', 'high', 'very-low'].map(effortTier => ({ effortTier })), { attachments: ['img_1', 'img_1'] }, { workspaceId: 'ws' }, { workspaceId: 'name@server' }, { workspaceId: ' ' }, { workspaceId: 5 }, { delivery: 'queue' }, { provider: 'codex', title: 'x' }]
+        .map(more => send(go({ thread: ' t1 ', ...more }))),
+    send(go({ thread: null })), send(go({ thread: 't1' }), { 'chats.post': { turnIndex: -1, delivery: 'queued', resultDelivery: { status: 'tracked', jobId: 'j' } } }), send(go({ thread: 't1' }), { 'chats.post': fail('chat is closed') }),
+    send(go({ thread: 't1' }), {}, caller({}, ['post'])), send(go({ thread: 't1' }), {}, caller({ serverIdentity: undefined })), send(go({ thread: 't1' }), {}, caller({ parentProcessId: undefined }, ['origin'])),
+    send(go({ thread: 't1' }), { 'messaging.origin': undefined, 'chats.sender': undefined }), send(go({ thread: 'gone' })), send(go({ thread: 'gone', effortTier: 'low' })), send(go({ thread: 'bare', effortTier: 'medium' })), send(go({ thread: 'odd', effortTier: 'medium' })),
+    send(go({ thread: 'nowhere' })), send(go({ thread: 't1', effortTier: 'high' }), { 'providers.tier': undefined }), send(go({ thread: 't1' }), known({ t1: fail('locked') })), send(go({ thread: 'remote:srv:x' })),
+    send(go({ thread: 'foreign' }), {}, inProject()), send(go({ thread: 'child' }), {}, inProject()), send(go({ thread: 'foreign' }), known({ me: { workspaceId: PROJECT, parentProcessId: 'foreign' } }), inProject()), send(go({ thread: 'foreign' })),
+    // Project threads by link id, and chats on other servers.
+    ...['rc1', 'rc2', 'rc3', 'rc4', 'rc5'].map(thread => send(go({ thread }), { 'threads.reporting': 'rc1' }, inProject())), send(go({ thread: 'rc1' })), send(go({ thread: 'rc1' }), {}, inProject({}, ['threads', 'remoteThread', 'reporting'])), send(go({ thread: 'rc1' }), { 'threads.list': fail('db') }, inProject()),
+    send(go({ thread: 'rc1' }), { 'threads.list': [link('rc1', { workspaceId: 'elsewhere' })] }, inProject()), send(go({ thread: 'rc1', workspaceId: 'ws' }), {}, inProject()), send(go({ thread: 'rc1', workspaceId: 'ws2' }), {}, inProject()), send(go({ thread: 'rc2', workspaceId: 'remote:srv%201:w%2F1' }), {}, inProject()),
+    ...[{}, { mode: 'autopilot', effortTier: 'low' }, { model: 'm', effortTier: 'low' }, { attachments: ['img_1'] }].map(more => send(go({ thread: 'r1', workspaceId: 'remote:srv%201:w%2F1', ...more }))),
+    ...[caller({ remoteResults: false }), caller({ remoteResults: undefined }), caller({ parentProcessId: undefined }), caller({}, ['remotePost'])].map(context => send(go({ thread: 'r1', workspaceId: 'remote:srv:w' }), {}, context)),
+    send(go({ thread: 'r1', workspaceId: 'remote:oops' })), engine({ content: 'x', processId: 'r1', workspaceId: 'remote:srv:w', deliveryMode: 'later' }),
+    ...[{ 'threads.reporting': 'rc1' }, { 'directory.postChat': { failed: { message: 'Refused.', dispatchState: 'rejected' } } }, { 'directory.postChat': { failed: { message: 'ECONNREFUSED 10.0.0.1' } } }, { 'directory.postChat': { processId: 'r1', turnIndex: 1 } }, { 'messaging.origin': fail('x') },
+        { 'directory.postChat': { processId: 'r1', serverIdentity: 'there', turnIndex: 2, resultDelivery: { status: 'tracked', jobId: 'j' } } }].map(answers => send(go({ thread: 'r1', workspaceId: 'remote:srv:w' }), answers)),
+    send(go({ thread: 'r1' }), { 'threads.remote': { serverId: 'srv', workspaceId: 'w', processId: 'r1' } }, inProject()), send(go({ thread: 'r1', workspaceId: 'remote:srv:other' }), { 'threads.remote': { serverId: 'srv', workspaceId: 'w', processId: 'r1' } }, inProject()),
+    send(go({ thread: 'r1' }), {}, inProject()), send(go({ thread: 't1' }), {}, inProject({}, ['remoteThread'])),
+    // From a project thread.
+    send(go(), {}, inThread()), ...['t1', 'gone', 'rc1'].map(thread => send(go({ thread, mode: 'ask', model: 'm', attachments: ['img_1'] }), {}, inThread())),
+    send(go({ thread: 'gone' }), {}, inThread({ projectThread: { toOrigin: false } })), send(go({ thread: 'gone' }), {}, inThread({}, ['threads', 'remoteThread', 'reporting'])), send(go({ thread: 'gone' }), { 'threads.list': fail('x') }, inThread()),
+    send(go({ thread: 'gone' }), { 'threads.list': Array.from({ length: 15 }, (_, i) => link(`l${i}`)) }, inThread()),
+    send(go({ thread: 'project' }), { 'threads.projectChat': 't1', 'chats.firstTask': { $by: { me: TASK } } }, inThread()), send(go({ thread: 'project' }), {}, inThread()), send({ thread: 'project', content: TASK }, { 'threads.projectChat': 't1', 'chats.firstTask': { $by: { me: TASK } } }, inThread()),
+    ...[go({ thread: 'project' }), go({ thread: 'far', attachments: ['a'] }), go({ thread: 't1' }), { thread: 'far', content: ' ' }].map(args => send(args, {}, inThread({ projectThread: { toOrigin: true } }))), send(go({ thread: 'far' }), { 'origin.send': fail('no peer') }, inThread({ projectThread: { toOrigin: true } })),
+    ...[TASK, TASK.toUpperCase().replace(/ /g, '\n'), `Here: ${TASK} Thanks.`, TASK.slice(0, 60), TASK.slice(0, 40), 'Other work', '', 5].map(content => ['threads.isOwnTask', { processId: 'me', content }, { ...known(), 'chats.firstTask': { $by: { me: TASK } } }]),
+    ['threads.isOwnTask', { processId: 'me', content: 'Fix it' }, { ...known(), 'chats.firstTask': { $by: { me: 'Fix it' } } }], ['threads.isOwnTask', { content: TASK }], ['threads.isOwnTask', { processId: 'me', content: TASK }, { 'chats.get': fail('x'), 'chats.firstTask': fail('x') }],
+    // New chats in place.
+    ...[{}, { title: ' T ' }, { title: ' ' }, { title: 5 }, { title: long(81) }, { mode: 'autopilot', priority: 'high' }, { priority: 'urgent' }, { priority: null }, { workspaceId: 'ws2' }, { workspaceId: 'docs' }, { workspaceId: 'TWIN' }, { workspaceId: 'twin@mac' }, { workspaceId: 'off' }, { workspaceId: 'nope' }, { workspaceId: 'nope@' },
+        { provider: 'codex' }, { provider: 'codex', model: 'm' }, { provider: 'auto' }, { provider: 'auto', model: 'm' }, { model: 'm' }, { effortTier: 'high' }, { effortTier: 'very-low' }, { attachments: ['img_1'] }].map(more => send(go(more))),
+    ...[caller({ autoRouting: false }), caller({ parentProcessId: undefined }), caller({ serverIdentity: undefined }), caller({ workspaceId: undefined }), caller({}, ['origin']), caller({}, ['trackJobs']), caller({}, ['validateProvider'])].flatMap(context => [send(go(), {}, context), send(go({ provider: 'auto', effortTier: 'low' }), {}, context), send(go({ provider: 'codex' }), {}, context)]),
+    send(go({ provider: 'codex' }), { 'providers.validate': fail('not signed in') }), send(go({ provider: 'codex', model: 'm' }), { 'providers.fits': false }), send(go({ provider: 'codex' }), { 'providers.tier': undefined }), send(go({ model: 'm' }), { 'providers.fits': false }), send(go(), { 'chats.start': fail('queue is full') }),
+    send(go({ workspaceId: 'group-q' }), { 'workspaces.registered': { $by: { 'group-q': true } } }, inProject()), send(go(), { 'workspaces.registered': { $by: { [PROJECT]: true } } }, inProject()), send(go(), { 'chats.isOrchestrator': fail('x') }), send(go(), known({ me: undefined })),
+    // Ralph.
+    ...[{}, { entryPoint: 'grill', title: 'G' }, { entryPoint: 'execute', model: 'm' }, { provider: 'auto' }, { provider: 'codex', effortTier: 'high' }, { workspaceId: 'remote:srv:w' }, { workspaceId: 'remote:srv:w', entryPoint: 'grill', provider: 'auto', title: 'G' }].map(more => send(go({ mode: 'ralph', ...more }))),
+    send(go({ mode: 'ralph' }), { 'ralph.launch': { ok: false, error: 'busy' } }), send(go({ mode: 'ralph' }), { 'ralph.launch': fail('boom') }), send(go({ mode: 'ralph' }), {}, caller({}, ['ralph'])), send(go({ mode: 'ralph' }), {}, caller({ toolCallId: 'other', parentProcessId: undefined, autoRouting: false })),
+    // New chats on another server.
+    ...[{}, { title: 'T', model: 'm', provider: 'claude', priority: 'low' }, { provider: 'auto', effortTier: 'low' }, { attachments: ['img_1'], mode: 'autopilot' }].flatMap(more => [caller(), caller({ remoteResults: undefined })].map(context => send(go({ workspaceId: 'remote:srv:w', ...more }), {}, context))),
+    ...[{}, { 'servers.validateProvider': fail('no claude there') }, { 'providers.fits': false }, known({ me: { provider: 'zed' } })].map(answers => send(go({ workspaceId: 'remote:srv:w', provider: 'auto', model: 'm' }), { 'servers.autoRouting': false, ...answers })),
+    send(go({ workspaceId: 'remote:srv:w', provider: 'auto' }), { 'servers.autoRouting': fail('offline') }), send(go({ workspaceId: 'remote:srv:w', provider: 'auto' }), {}, caller({}, ['remoteAuto', 'remoteValidate'])), send(go({ workspaceId: 'remote:srv:w', provider: 'auto' }), {}, caller({ parentProcessId: undefined }, ['remoteAuto'])),
+    ...[{ failed: { message: 'Refused.', dispatchState: 'uncertain' } }, { failed: { message: 'Server is offline' } }, { processId: 'r2' }, { processId: 'r2', serverIdentity: 'there', sessionId: 's1', resultDelivery: { status: 'tracked', jobId: 'j' } }].map(answer => send(go({ workspaceId: 'remote:srv:w' }), { 'directory.startChat': answer })),
+    // Sandbox threads.
+    ...[{}, { mode: 'ask', title: ' T ', model: 'm', effortTier: 'low' }, { mode: 'ralph' }, { workspaceId: 'ws' }, { workspaceId: PROJECT }, { provider: 'codex' }, { provider: 'auto', attachments: ['img_1', 'img_1'] }, { server: 'local' }, { server: ' ' }, { server: 5 }, { repos: [] }, { repos: [{ url: ' ' }] }, { repos: [null] },
+        { repos: [{ url: ' https://github.com/a/b ', baseRef: ' main ', readOnly: true }, { url: 'u', baseRef: ' ', readOnly: 'yes' }], server: ' devbox ' }].flatMap(more => [orchestrate(go(more)), ...(more.repos || more.server ? [send(go(more), {}, inProject()), send(go({ ...more, workspaceId: 'ws' }), {}, inProject())] : [])]),
+    ...[{ model: 'pm', provider: 'codex', reasoningEffort: 'high' }, { autoProviderRouting: true, effortTier: 'low', model: 'ignored' }, undefined].map(model => orchestrate(go(), { 'projects.threadModel': model })), orchestrate(go({ model: 'm' }), { 'projects.threadModel': { provider: 'codex' } }),
+    ...[{ id: 'rc9', state: 'preparing', attachmentWarning: 'No files.', skillSnapshotWarning: 'No skills.', report: { to: 'me' } }, undefined, fail('no host')].flatMap(thread => [orchestrate(go(), { 'threads.start': thread }), send(go({ server: 'local' }), { 'threads.start': thread }, inProject())]),
+    orchestrate(go(), {}, inProject({}, ['threads', 'remoteThread', 'reporting'])), orchestrate(go({ server: 'x' }), {}, inProject({}, ['threads', 'remoteThread', 'reporting'])), orchestrate(go(), {}, inProject({}, ['runOn', 'servers', 'threadModel'])), send(go({ server: 'local' }), {}, inProject({ parentProcessId: undefined })),
+    orchestrate(go(), busyHere(server('devbox'), server('tiny', {}, { memGb: {} }), server('full', {}, { busy: 'yes' }), server('gone', { connection: 'offline' }), server('old', { sandboxes: undefined }))), orchestrate(go(), busyHere()), orchestrate(go({ server: 'local' }), busyHere()),
+    orchestrate(go(), { ...busyHere(), 'projects.runOn': 'devbox' }), orchestrate(go(), { 'servers.list': [server('devbox', {}, { busy: 'load 9' }), server('local')], 'projects.runOn': 'devbox' }), orchestrate(go(), { 'servers.list': fail('x') }), send(go({ repos: [{ url: 'u' }] }), busyHere(), inProject()),
+    send(go({ repos: [{ url: 'u' }] }), { ...busyHere(), 'projects.runOn': 'local' }, inProject()),
+    // Stopping.
+    ...[{}, { thread: ' ' }, { thread: 't1' }, { thread: 't1', workspaceId: 'ws' }, { thread: 't1', workspaceId: 'a@b' }, { thread: 't1', workspaceId: 5 }, { thread: 'remote:srv:x' }, { thread: 't1', workspaceId: 'remote:oops' }, { thread: 'r1', workspaceId: 'remote:srv:w' }, { thread: 'gone' }].map(args => stop(args)),
+    ...['content', 'attachments', 'mode'].map(field => engine({ action: 'cancel', processId: 't1', [field]: 'ask' })), engine({ action: 'cancel' }),
+    ...[{ failed: { message: 'Not found', code: 'NOT_FOUND' } }, fail('boom'), { processId: 't1', cancelled: false, status: 'completed' }].map(answer => stop({ thread: 't1' }, { 'chats.cancel': answer })), stop({ thread: 't1' }, {}, caller({}, ['cancel'])), stop({ thread: 't1' }, {}, caller({ serverIdentity: undefined })), stop({ thread: 'foreign' }, {}, inProject()),
+    ...[{ processId: 'r1', outcome: 'stopped', status: 'cancelled', serverIdentity: 'there' }, { processId: 'r1', outcome: 'already-finished', status: 'completed', serverIdentity: 'there' }, { processId: 'r1', outcome: 'stopped' }, { failed: { message: 'x', kind: 'offline', server: 'Mac' } }, { failed: { message: 'x', kind: 'unknown', server: 'Mac' } }, { failed: { message: 'Forbidden' } }]
+        .flatMap(answer => [{ thread: 'r1' }, { thread: 'r1', workspaceId: 'remote:srv:w' }].map(args => stop(args, { 'threads.remote': { serverId: 'srv', workspaceId: 'w', processId: 'r1' }, 'directory.cancelChat': answer }, inProject()))),
+    stop({ thread: 'r1' }, { 'threads.remote': { serverId: 'srv', workspaceId: 'w', processId: 'r1' } }, inProject({}, ['remoteCancel'])), stop({ thread: 'r1', workspaceId: 'remote:srv:w' }, {}, inProject()), stop({ thread: 't1' }, {}, inProject()),
+    // Other projects.
+    ...['group-q', 'BETA', 'beta@mac', 'beta@local', 'nope', 'nope@mac', '@mac', PROJECT, 'group-off', 'remote@home', 'remote:srv:group-b', ' '].map(project => toProject(project)), toProject(5),
+    ...[{ title: 'x' }, { mode: 'ralph' }, { attachments: ['img_1'] }, { workspaceId: 'ws' }].map(more => send(go({ project: 'group-q', ...more }), orchestrators, inProject())),
+    toProject('group-q', { 'directory.list': fail('x') }), toProject('group-q', { 'projects.orchestrator': undefined }), toProject('group-q', { 'chats.post': fail('closed') }), toProject('group-q', { 'chats.sender': undefined, 'chats.post': { turnIndex: 1 } }),
+    ...[inProject({}, ['projects']), inProject({}, ['post']), inProject({ parentProcessId: undefined }), inProject({ serverIdentity: undefined }), caller()].flatMap(context => [toProject('group-q', {}, context), toProject('remote@home', {}, context)]), toProject('remote@home', {}, inProject({}, ['remotePost'])),
+    ...[{ workspaceId: 'ws' }, { status: 'cancelled' }, { status: 'cancelled', sessionId: 's' }, { status: 'cancelling' }, { status: 'failed', resumeUnavailable: 'Cannot resume.' }].map(chat => toProject('group-q', bound(chat))), toProject('group-q', known()),
+    ...[{ failed: { message: 'Refused.', dispatchState: 'rejected' } }, { failed: { message: 'x' } }, { processId: 'r1' }, { processId: 'r1', serverIdentity: 'there', turnIndex: 1, resultDelivery: { status: 'tracked', jobId: 'j' } }, { processId: 'r1', serverIdentity: 'there', resultDelivery: { status: 'unavailable', reason: 'Old server.' } }].map(answer => toProject('remote@home', { 'directory.postChat': answer })),
+    ['list_projects', {}, orchestrators, inProject()], ['list_projects', {}, orchestrators, caller({}, ['projects'])], ['list_projects', {}, { 'directory.list': fail('offline') }, caller()], ['list_projects', {}, { 'directory.list': { entries: groups.slice(0, 1), servers: [] }, 'projects.orchestrator': fail('db') }, caller()],
+    // Shared with other server code.
+    ...['ws', ' docs ', 'nope', 'remote:srv:w', undefined].map(workspaceId => ['workspaces.resolve', { workspaceId }, replies, {}]),
+    ['chats.taskSpec', { workspaceId: 'ws', mode: 'ask', content: 'c', priority: 'normal' }], ['chats.taskSpec', { workspaceId: 'ws', mode: 'ask', content: 'c', priority: 'normal', title: 'T', provider: 'codex', autoProviderRouting: true, model: 'm', reasoningEffort: 'low', effortTier: 'high', spawnedFromProcessId: 'p', autoCompact: { enabled: true }, messagingOrigin: { a: 1 } }],
+    // The project's threads.
+    ...[{}, { include_resolved: true }, { include_resolved: true, offset: 1, limit: 2 }, { include_resolved: true, limit: 0.5 }, { include_resolved: true, offset: 99, limit: 999 }, { project: PROJECT }, { project: 'group-q' }, { project: 5 }, { project: '' }].map(args => threadsOf(args)),
+    threadsOf({ project: 'group-q' }, { 'projects.other': { orchestratorProcessId: 'a' } }), threadsOf({ project: 'group-q' }, { 'projects.other': {} }), threadsOf({}, { 'threads.marks': undefined }), threadsOf({}, { 'threads.list': fail('db') }), threadsOf({}, { 'chats.children': [chat('k', { archived: true }), chat('l', { status: 'running' })] }, {}),
+    ['threads.list', {}, { 'chats.summaries': { entries: chatsOfProject, total: 11 }, 'threads.list': sandboxLinks, 'threads.marks': { ...marks, adoptedAt: undefined } }, { projectId: PROJECT, orchestratorProcessId: 'orch', can: { summaries: true } }],
+    ...['running', 'cancelled', 'completed', 'failed'].flatMap(status => [{}, { adoptedAt: AT(1) }, { activityAt: AT(2), adoptedAt: AT(1) }, { activityAt: AT(0), adoptedAt: AT(1) }, { activityAt: AT(2), adoptedAt: 'x' }, { activityAt: AT(2), adoptedAt: AT(1), mark: { resolved: false, at: AT(0) } }, { activityAt: AT(2), mark: { resolved: true, at: AT(1) } }].map(state => ['threads.isResolved', { status, ...state }])),
+    ...[digestRows, digestRows.slice(0, 2), []].flatMap(rows => [['threads.digest', { rows, now: NOW }], ['threads.digestEntries', { rows, now: NOW }], ['threads.digestDelta', { rows, now: NOW, previous: [] }],
+        ['threads.digestDelta', { rows, now: NOW, previous: [{ id: 'o0', title: 'Thread o0 ', state: 'running' }, { id: 'o1', title: 'Renamed', state: 'running' }, { id: 'old', title: 'Old', state: 'resolved' }] }]]),
+    ['threads.digestDelta', { rows: digestRows.slice(0, 1), now: NOW, previous: [{ id: 'o0', title: 'Thread o0 ', state: 'running' }] }],
+];
+
 /** [tool, args, host answers, context] */
 const CASES = [
     ...CHAT_CASES,
+    ...SEND_CASES,
     ...ASK_USER_CASES,
     ...['🎉', ' 👍 ', '', 'ok', '1️⃣', '🎉 🎉', '👨‍👩‍👧‍👦', '👨‍👩‍👧‍👦👨‍👩‍👧‍👦', '!', '\uFEFF🎉', 5, null].map(emoji => ['react', { emoji }]),
     ['react', {}],
@@ -622,6 +943,7 @@ for (const [tool, args, answers = {}, context] of CASES) {
     const calls = [];
     host = (op, given) => {
         calls.push({ op, args: plain(given) });
+        host.used.add(op);
         const answer = answers[op];
         if (answer?.$throw) {
             throw answer.name === 'PadValidationError' ? new globalThis.PadValidationError(answer.$throw) : new Error(answer.$throw);
@@ -629,15 +951,19 @@ for (const [tool, args, answers = {}, context] of CASES) {
         return plain(answer);
     };
     host.answers = answers;
-    const entry = { tool, args: plain(args), host: plain(answers), context, calls };
+    host.used = new Set();
+    const entry = { tool, args: plain(args), host: {}, context, calls };
     try {
         entry.result = plain(await ADAPTERS[tool](plain(args), context ?? {}));
     } catch (error) {
         entry.error = error.message;
     }
+    // Only the answers the call asked for.
+    entry.host = plain(Object.fromEntries(Object.entries(answers).filter(([op]) => host.used.has(op) || op === 'chats.find' && host.used.has('chats.get'))));
     golden.push(entry);
 }
-const text = JSON.stringify({ now: NOW, processId, maxCommentLength: 40, cases: golden }, null, 1)
+const lines = cases => cases.map(entry => ` ${JSON.stringify(entry)}`).join(',\n');
+const text = `${JSON.stringify({ now: NOW, processId, maxCommentLength: 40, reads: READS }).slice(0, -1)},"cases":[\n${lines(golden)}\n]}`
     .replace(/\b(dec_|cron_|wakeup_)[0-9a-f]{12,16}\b/g, '$1<id>')
     .replace(/\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g, '<id>')
     .replace(/x{1000,}/g, run => `<x*${run.length}>`);

@@ -19,7 +19,11 @@ mod conversations;
 mod cron;
 mod decisions;
 pub mod definitions;
+mod keyed_locks;
 mod project;
+mod projects;
+mod send;
+mod threads;
 
 use std::future::Future;
 use std::pin::{pin, Pin};
@@ -97,6 +101,19 @@ pub async fn run(tool: &str, args: &Js, ctx: &Js, host: &impl Host) -> ToolResul
         "get_conversation" => conversations::get(args, ctx, host).await,
         "conversations.compact" => Ok(conversations::compact_transcript(args)),
         "list_workspaces" => Ok(conversations::list_workspaces(args, ctx, host).await),
+        "list_projects" => Ok(projects::list(ctx, host).await),
+        "project_threads" => Ok(threads::project_threads(args, ctx, host).await),
+        "threads.list" => threads::list(ctx, host).await,
+        "threads.isResolved" => Ok(Js::Bool(threads::is_resolved(args))),
+        "threads.digest" => Ok(threads::digest(args)),
+        "threads.digestDelta" => Ok(threads::digest_delta(args)),
+        "threads.digestEntries" => Ok(threads::digest_entries(args)),
+        "threads.isOwnTask" => Ok(Js::Bool(send::is_own_task(args, host).await)),
+        "send_message" => send::send_message(args, ctx, host).await,
+        "send_to_conversation" => send::send_to_conversation(args, ctx, host).await,
+        "cancel_thread" => send::cancel_thread(args, ctx, host).await,
+        "chats.taskSpec" => Ok(send::task_spec(args)),
+        "workspaces.resolve" => send::resolve_workspace(args, ctx, host).await,
         _ => ask_user::run(tool, args, ctx),
     }
 }
@@ -113,6 +130,51 @@ pub fn run_ready(tool: &str, args: &Js, ctx: &Js, host: &impl Host) -> Option<To
 
 fn error_result(message: impl Into<String>) -> Js {
     Js::obj(vec![("error", Js::str(message))])
+}
+
+/// An array's items, none for anything else.
+fn items(value: &Js) -> &[Js] {
+    match value {
+        Js::Arr(items) => items,
+        _ => &[],
+    }
+}
+
+fn is(value: &Js, text: &str) -> bool {
+    matches!(value, Js::Str(s) if s == text)
+}
+
+/// Whether the server can do `what` in this chat (`ctx.can`).
+fn can(ctx: &Js, what: &str) -> bool {
+    ctx.prop("can").prop(what).truthy()
+}
+
+/// The first of `values` that is neither undefined nor null.
+fn first_set(values: Vec<Js>) -> Js {
+    values.into_iter().find(|v| !v.is_nullish()).unwrap_or(Js::Undef)
+}
+
+/// `a || b`.
+fn or(a: Js, b: Js) -> Js {
+    if a.truthy() {
+        a
+    } else {
+        b
+    }
+}
+
+/// `value` when it is truthy; undefined, which results leave out, otherwise.
+fn some(value: Js) -> Js {
+    or(value, Js::Undef)
+}
+
+/// `value` when `condition` holds, else undefined.
+fn when(condition: bool, value: Js) -> Js {
+    if condition {
+        value
+    } else {
+        Js::Undef
+    }
 }
 
 /// A string field trimmed, `""` for anything else.

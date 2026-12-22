@@ -16,7 +16,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::{trimmed, ToolError, ToolResult};
+use super::{is, items, trimmed, ToolError, ToolResult};
 use crate::devtunnel::js::is_integer;
 use crate::ralph::json::Js;
 use crate::shared_chat::ASK_USER_RESUME_BLOCK_TAG;
@@ -54,17 +54,6 @@ pub(super) fn run(op: &str, args: &Js, ctx: &Js) -> ToolResult {
         "askUser.answeredQuestions" => Ok(answered_questions(args)),
         _ => Err(ToolError::new(format!("unknown LLM tool: {op}"))),
     }
-}
-
-fn items(value: &Js) -> &[Js] {
-    match value {
-        Js::Arr(items) => items,
-        _ => &[],
-    }
-}
-
-fn is(value: &Js, text: &str) -> bool {
-    matches!(value, Js::Str(s) if s == text)
 }
 
 fn yes() -> Js {

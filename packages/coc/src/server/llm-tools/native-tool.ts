@@ -10,8 +10,8 @@ import { defineTool, type Tool, type ToolInvocation } from '../../agents';
 export interface NativeToolBinding {
     /** Server operations the tool calls, by the names its Rust module lists. */
     host?: LlmToolHost;
-    /** Values the server binds, such as `processId`; read on every call. */
-    context?: () => object;
+    /** Values the server binds, such as `processId`; read on every call (`invocation` is set for a tool's). */
+    context?: (invocation?: ToolInvocation) => object;
     /** Time of the call; defaults to the clock. */
     now?: () => Date;
     /** Operations bound to one call, such as those that follow its abort signal. */
@@ -40,8 +40,11 @@ export function nativeTool<TArgs>(name: string, binding: NativeToolBinding = {})
         ...(binding.description === undefined ? {} : { description: binding.description }),
         handler: async (args, invocation) => {
             const sync = typeof binding.sync === 'function' ? binding.sync(args) : binding.sync;
-            return (sync ? callNativeToolSync : callNativeTool)<unknown>(name, args, binding.invocationHost
-                ? { ...binding, host: { ...binding.host, ...binding.invocationHost(invocation) } } : binding);
+            return (sync ? callNativeToolSync : callNativeTool)<unknown>(name, args, {
+                ...binding,
+                context: () => binding.context?.(invocation) ?? {},
+                host: { ...binding.host, ...binding.invocationHost?.(invocation) },
+            });
         },
     });
 }
