@@ -294,6 +294,36 @@ export declare class NativeAutopilotProgress {
   observe(eventType: string, subAgent: boolean, continuation: boolean, toolRequests: boolean): 'repeat-continuation' | 'text-only-continuation' | null
 }
 
+/** The canvas and artifact record store over one data directory. */
+export declare class NativeCanvasStore {
+  constructor(dataDir: string)
+  /** The new record as JSON text; `now` is `new Date().toISOString()`. */
+  createCanvas(inputJson: string, now: string): string
+  /** `{ ok, ... }` as JSON text; `now` is `new Date().toISOString()`. */
+  updateCanvas(workspaceId: string, canvasId: string, inputJson: string, now: string): string
+  getCanvas(workspaceId: string, canvasId: string): string | null
+  retireUnsupportedCanvas(workspaceId: string, canvasId: string): void
+  listCanvases(workspaceId: string, processId?: string | undefined | null): string
+  listArtifacts(workspaceId: string, processId?: string | undefined | null): string
+  /** Artifact descriptors off the Node thread, without the legacy repairs. */
+  listArtifactsAsync(workspaceId: string, processId?: string | undefined | null): Promise<string>
+  findWorkspaceIds(canvasId: string): Array<string>
+  moveProcessRecords(fromWorkspaceId: string, toWorkspaceId: string, processIds: Array<string>): number
+  deleteCanvas(workspaceId: string, canvasId: string): void
+  listVersions(workspaceId: string, canvasId: string): string
+  getVersion(workspaceId: string, canvasId: string, revision: number): string | null
+  readComments(workspaceId: string, canvasId: string): string | null
+  /**
+   * Under the record's lock: `change` gets the comments as JSON text and
+   * answers the next ones as JSON text, or null for "no change".
+   */
+  updateComments(workspaceId: string, canvasId: string, change: (arg: string) => string | null): boolean
+  /** True while this store is inside a record's critical section. */
+  isHeld(workspaceId: string, canvasId: string): boolean
+  /** Reports recorded since the last call, oldest first. */
+  takeCorruptionReports(): Array<CanvasCorruptionReport>
+}
+
 /**
  * One `EventService.Watch` changes subscription's pending scopes, a pair per
  * topic (by index). Each signal merges in with the proved `merge_scope`: no
@@ -2097,6 +2127,16 @@ export interface CanonicalOriginInput {
   workspaceId?: string | null
 }
 
+/** One file the store skipped (`reportCanvasCorruption`'s fields). */
+export interface CanvasCorruptionReport {
+  workspaceId: string
+  canvasId?: string
+  role: string
+  file?: string
+  errorClass: string
+  errorCode?: string
+}
+
 export interface CanvasReference {
   canvasId: string
   artifact: boolean
@@ -2933,6 +2973,9 @@ export declare function countScheduleRuns(database: NativeDatabaseHandle): numbe
 
 export declare function createAnchorData(content: string, startLine: number, endLine: number, startColumn: number, endColumn: number, options?: AnchorMatchConfig | undefined | null): BaseAnchorData
 
+/** `createEmptyKustoState`: the blank state as JSON text. */
+export declare function createEmptyKustoState(seedJson?: string | undefined | null): string
+
 /**
  * Create a notebook, section, or page. `kind` is `notebook`, `section` or
  * `page`; a page gets `.md` appended when it is missing.
@@ -3208,6 +3251,13 @@ export declare function evaluateCiFailure(input: NativeCiEvaluationInput): Nativ
  * all.
  */
 export declare function evaluateClaudeImageFile(filePath: string): ClaudeImageFileEvaluation | null
+
+/** `normaliseExcalidrawScene`: the pretty-printed scene, or an error. */
+export interface ExcalidrawSceneResult {
+  ok: boolean
+  content?: string
+  error?: string
+}
 
 /**
  * Run `git -C <repoRoot> <args>` and resolve with its trimmed stdout.
@@ -3592,6 +3642,9 @@ export interface FuzzyMatch {
   offset: number
   similarity: number
 }
+
+/** `generateCanvasId`: the title's slug plus a random suffix. */
+export declare function generateCanvasId(title: string): string
 
 export declare function getCharOffset(lines: Array<string>, line: number, column: number): number
 
@@ -4239,6 +4292,9 @@ export interface GitUpstreamConfig {
  */
 export declare function gitValidateRef(repoRoot: string, rev: string): Promise<string | null>
 
+/** `hasEncodedPathEscape`. */
+export declare function hasEncodedPathEscape(rawPath: string): boolean
+
 export declare function hashText(text: string): string
 
 export declare function hasMermaidBlocks(content: string): boolean
@@ -4308,6 +4364,9 @@ export declare function isOrderedListItem(line: string): boolean
 /** Whether the MIME type names a PNG, JPEG, GIF or WebP image (lowercase). */
 export declare function isRasterImageMimeType(mimeType: string): boolean
 
+/** `isSafeCanvasFilePath` for a string. */
+export declare function isSafeCanvasFilePath(relativePath: string): boolean
+
 export declare function isSameNormalizedOrigin(a?: string | undefined | null, b?: string | undefined | null): boolean
 
 export declare function isSameRepoClone(source: RepoIdentity, target: RepoIdentity): boolean
@@ -4324,6 +4383,9 @@ export declare function isTaskListItem(line: string): TaskListItem
 export declare function isUnorderedListItem(line: string): boolean
 
 export declare function isUserComment(comment: MarkdownComment): boolean
+
+/** `isValidCanvasId` for a string. */
+export declare function isValidCanvasId(id: string): boolean
 
 export declare function isWav(bytes: Buffer): boolean
 
@@ -5673,6 +5735,15 @@ export declare function nextCronTimeMs(expr: string, afterMs: number, timeZone: 
  */
 export declare function nextPendingToDrain(obsolete: Array<boolean>, cancelled: boolean): number | null
 
+/**
+ * `normaliseExcalidrawScene` of JSON text (`isText`: the raw string the
+ * tool received) or of a parsed value serialized to JSON.
+ */
+export declare function normaliseExcalidrawScene(raw: string, isText: boolean): ExcalidrawSceneResult
+
+/** `normalizeCanvasLanguage`. */
+export declare function normalizeCanvasLanguage(raw: string): string | null
+
 /** The price-table id for a model name. */
 export declare function normalizeCopilotModelId(modelId: string): string
 
@@ -5970,6 +6041,9 @@ export declare function parseGitPatch(raw: string): Promise<PatchFile[]>
  * worker thread because a large repository's status output runs to megabytes.
  */
 export declare function parseGitStatusPorcelain(output: string): Promise<GitStatusEntry[]>
+
+/** `parseKustoState`: the validated state as JSON text. */
+export declare function parseKustoState(content?: string | undefined | null): string
 
 export declare function parseMermaidBlocks(content: string): Array<CodeBlock>
 
@@ -6412,6 +6486,9 @@ export interface RankedFileMatch {
   indices: Array<number>
   ranking: FileMatchRanking
 }
+
+/** `readVersionMeta`: a snapshot's metadata as JSON text. */
+export declare function readCanvasVersionMeta(file: string): string
 
 /** The latest context usage of `threadId`, with the rollout path it came from. */
 export declare function readCodexRolloutContextUsage(threadId: string, sessionsRoot: string, cachedPath?: string | undefined | null): Promise<CodexRolloutContextUsage | null>
@@ -7889,6 +7966,9 @@ export declare function withCiInfraSection(promptText: string, section: string):
  * the original would show the hidden skills. Synchronous.
  */
 export declare function withoutShadowedPluginSkills(pluginDirectories: Array<string>, folder: EffectiveSkillsFolder): Array<string>
+
+/** `writeFileAtomic`: one file through a temp and a rename. */
+export declare function writeCanvasFileAtomic(filePath: string, data: string | Buffer): void
 
 /**
  * Autosave one note through a `.tmp` sibling and a rename, so no reader ever

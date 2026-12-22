@@ -86,6 +86,12 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - `store::cron` and `store::schedule_run` own the `crons`, `wakeups` and `schedule_runs` rows; `schedules` owns the cron tick and lifecycle rules, repo schedule files (`on:` blocks, defaults, ids) and the machine-local `repo-schedule-overrides.json`. coc keeps the timers, the queue enqueue, events and the js-yaml parse: repo schedule documents cross as JSON text so key order survives. `src/schedules.ts` parses dates with `Date` rules before they cross. `rust/core/tests/fixtures/schedules/golden.json` pins the TypeScript it replaced.
 - `js_yaml` is js-yaml 4's `dump` for JSON values, byte for byte (scalar styles, quoting of strings that would load as another type, folding by UTF-16 width). `schedules::yaml_store` writes coc's schedule YAML with it (user schedules, `.github/schedules/`, snapshot imports) with Node's `fs` error texts; `store::schedule_run` also exports and imports the storage snapshot's runs; `schedules::repo_event_diff` turns two polls into repo events and keeps the snapshot map in JavaScript key order. coc keeps the per-repo write queue, the js-yaml reads and the legacy `schedules.json` migration. `rust/core/tests/fixtures/schedule_store/golden.json` and `repo_event_diff/golden.json` pin the TypeScript they replaced (`tests/schedule_store.rs`, `tests/repo_event_diff.rs`, `test/schedule-store-boundary.test.ts`, and coc's `schedule-store-parity.test.ts`).
 
+### Canvas store
+
+- `canvas` owns coc's canvas and artifact records (`CanvasRecordStore` in `src/canvas-store.ts`; coc's `server/canvas/canvas-store.ts` types it and logs its corruption reports): `repos/<ws>/artifacts/` for static types and `canvases/` for Kusto and extension runtimes, staged commits (snapshot, artifact, descriptor last), version pruning, comments, the legacy `canvases/` → `artifacts/` move, raw `extension` retirement and the `.locks/<id>.lock` directories shared with other processes. Also the id and canvas file path rules, Excalidraw scene completion and Kusto state parsing.
+- Synchronous like its callers. Records cross as JSON text in the TypeScript's key order; `now` comes from the caller so fake timers still apply. coc keeps the mutation service, notifications, routes and the extension host.
+- `rust/core/tests/fixtures/canvas_store/golden.json` pins the TypeScript it replaced (`tests/canvas_store.rs`, `test/canvas-store-boundary.test.ts`).
+
 ### Rust front
 
 ### Terminal sessions
