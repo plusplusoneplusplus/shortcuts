@@ -253,7 +253,7 @@ describe('ServersView', () => {
         }));
         queueMocks.byApiBase.set('/api', { running: 0, queued: 0 });
         render(<ServersView />);
-        await waitFor(() => expect(screen.getByText(/offline · last checked/)).toBeTruthy());
+        await waitFor(() => expect(screen.getByText(/last checked/)).toBeTruthy());
         fireEvent.click(screen.getByText('Box A'));
         expect(screen.getByText(/Last checked/)).toBeTruthy();
         expect(screen.queryByText(/last seen/i)).toBeNull();
@@ -855,11 +855,12 @@ describe('ServersView — detail header layout', () => {
         expect(screen.getByTestId('server-detail-actions').className).toContain('flex-wrap');
     });
 
-    it('wraps a long server name while keeping the kind badge visible', async () => {
+    it('allows long server names to wrap without breaking ordinary words', async () => {
         const head = await openSshDetail();
         const title = within(head).getByTestId('server-detail-title');
         expect(title.textContent).toBe('ubuntu-arm');
-        expect(title.className).toContain('break-all');
+        expect(title.className).toContain('break-words');
+        expect(title.className).not.toContain('break-all');
         expect(title.className).toContain('min-w-0');
         // Full name stays available on hover.
         expect(title.getAttribute('title')).toBe('ubuntu-arm');

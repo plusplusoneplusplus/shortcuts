@@ -358,7 +358,7 @@ function ServerRow({
             <SrvStatusDot status={status} />
 
             <button type="button" aria-label={`View ${server.label} details`} className="server-row-title flex items-center gap-2 min-w-0 text-left">
-                <span className="font-semibold text-[13px] text-[#1e1e1e] dark:text-[#e8e8e8] break-all">{server.label}</span>
+                <span className="min-w-0 break-words font-semibold text-[13px] text-[#1e1e1e] dark:text-[#e8e8e8]">{server.label}</span>
                 <KindBadge kind={kind} />
                 {isLocal && (
                     <span className="text-[10px] font-medium text-[#5b4bdb] dark:text-[#8577f5] bg-[#5b4bdb]/10 dark:bg-[#8577f5]/10 px-1.5 py-px rounded uppercase tracking-wide flex-shrink-0">
@@ -366,46 +366,34 @@ function ServerRow({
                     </span>
                 )}
             </button>
-            <div className="server-row-meta flex flex-wrap items-center gap-x-1.5 text-[11.5px] text-[#848484] dark:text-[#9d9d9d] font-mono min-w-0 break-all">
-                    {restarting && (
-                        <span className="text-[#e5a92b] flex-shrink-0" data-testid="server-row-restarting">restarting…</span>
-                    )}
-                    {health.serverName && (
-                        <span className="text-[#424242] dark:text-[#cccccc]">{health.serverName}</span>
-                    )}
-                    {status === 'online' && (
-                        <>
-                            {health.serverName && <span className="text-[#999] dark:text-[#6e6e6e] flex-shrink-0">·</span>}
-                            {processCount !== undefined && <span className="flex-shrink-0">{processCount.toLocaleString()} {processCount === 1 ? 'chat' : 'chats'}</span>}
-                            {sandboxes?.state === 'loaded' && (
-                                <>
-                                    <span className="text-[#999] dark:text-[#6e6e6e] flex-shrink-0">·</span>
-                                    <span
-                                        className="flex-shrink-0"
-                                        data-testid="server-row-sandboxes"
-                                        title={`${sandboxes.status.active} of ${sandboxes.status.max} sandboxes in use`}
-                                        style={isSandboxFull(sandboxes.status) ? { color: SANDBOX_FULL_COLOR } : undefined}
-                                    >
-                                        {sandboxes.status.active}/{sandboxes.status.max} sandboxes
-                                    </span>
-                                </>
-                            )}
-                            {uptime !== undefined && (
-                                <>
-                                    <span className="text-[#999] dark:text-[#6e6e6e] flex-shrink-0">·</span>
-                                    <span className="flex-shrink-0">up {formatUptime(uptime)}</span>
-                                </>
-                            )}
-                        </>
-                    )}
-                    {status === 'offline' && (
-                        <span className="text-[#f14c4c]">
-                            offline{health.lastChecked ? ` · last checked ${timeAgo(health.lastChecked)}` : ''}
-                        </span>
-                    )}
-                    {status === 'checking' && (
-                        <span className="text-[#e5a92b] flex-shrink-0">probing…</span>
-                    )}
+            <div className="server-row-meta flex flex-wrap items-center gap-x-1.5 text-[11.5px] text-[#848484] dark:text-[#9d9d9d] font-mono min-w-0">
+                {restarting && <span className="text-[#e5a92b] whitespace-nowrap" data-testid="server-row-restarting">restarting…</span>}
+                {health.serverName && (
+                    <span className="min-w-0 max-w-full break-words text-[#424242] dark:text-[#cccccc]">{health.serverName}</span>
+                )}
+                {status === 'online' && (
+                    <>
+                        {processCount !== undefined && <span className="whitespace-nowrap">{processCount.toLocaleString()} {processCount === 1 ? 'chat' : 'chats'}</span>}
+                        {sandboxes?.state === 'loaded' && (
+                            <span
+                                className="whitespace-nowrap"
+                                data-testid="server-row-sandboxes"
+                                title={`${sandboxes.status.active} of ${sandboxes.status.max} sandboxes in use`}
+                                style={isSandboxFull(sandboxes.status) ? { color: SANDBOX_FULL_COLOR } : undefined}
+                            >
+                                {sandboxes.status.active}/{sandboxes.status.max} sandboxes
+                            </span>
+                        )}
+                        {uptime !== undefined && <span className="whitespace-nowrap">up {formatUptime(uptime)}</span>}
+                    </>
+                )}
+                {status === 'offline' && (
+                    <>
+                        <span className="text-[#f14c4c] whitespace-nowrap">offline</span>
+                        {health.lastChecked ? <span className="text-[#f14c4c] whitespace-nowrap">last checked {timeAgo(health.lastChecked)}</span> : null}
+                    </>
+                )}
+                {status === 'checking' && <span className="text-[#e5a92b] whitespace-nowrap">probing…</span>}
             </div>
             {/* Hidden for test compatibility */}
             {kind === 'devtunnel' && 'tunnelId' in server && (
@@ -568,7 +556,7 @@ function StatTile({ label, value, tone }: { label: string; value: string | numbe
         <div className="min-w-0 bg-white dark:bg-[#1e1e1e] border border-[#ebebeb] dark:border-[#333334] rounded px-2.5 py-2">
             <div className="text-[10px] uppercase tracking-wide text-[#999] dark:text-[#6e6e6e] mb-1">{label}</div>
             <div
-                className="break-all text-base font-semibold font-mono text-[#1e1e1e] dark:text-[#e8e8e8]"
+                className="break-words text-base font-semibold font-mono text-[#1e1e1e] dark:text-[#e8e8e8]"
                 style={tone ? { color: tone } : undefined}
             >
                 {String(value)}
@@ -608,7 +596,7 @@ function ConnectionRows({ health }: { health: UnifiedHealth }) {
                     className="grid grid-cols-[90px_minmax(0,1fr)_auto] items-center gap-2 px-3.5 py-2 bg-white dark:bg-[#252526]"
                 >
                     <span className="text-[10px] uppercase tracking-wide text-[#999] dark:text-[#6e6e6e] font-semibold">{k}</span>
-                    <span className="font-mono text-xs text-[#424242] dark:text-[#cccccc] break-all" title={v}>{v}</span>
+                    <span className="min-w-0 font-mono text-xs text-[#424242] dark:text-[#cccccc] break-words" title={v}>{v}</span>
                     <button
                         type="button"
                         onClick={() => { try { void navigator.clipboard?.writeText(v); } catch { /* best-effort */ } }}
@@ -653,16 +641,16 @@ function DetailPanel({
                             <h2
                                 data-testid="server-detail-title"
                                 title={server.label}
-                                className="min-w-0 break-all text-[22px] font-semibold tracking-tight text-[#1e1e1e] dark:text-[#e8e8e8]"
+                                className="min-w-0 break-words text-[22px] font-semibold tracking-tight text-[#1e1e1e] dark:text-[#e8e8e8]"
                             >
                                 {server.label}
                             </h2>
                             <KindBadge kind={kind} />
                         </div>
-                        <div className="flex items-center gap-2 text-xs font-mono text-[#848484] dark:text-[#9d9d9d] flex-wrap break-all">
-                            {health.serverName && <span>{health.serverName}</span>}
+                        <div className="flex items-center gap-2 text-xs font-mono text-[#848484] dark:text-[#9d9d9d] flex-wrap min-w-0 break-words">
+                            {health.serverName && <span className="min-w-0">{health.serverName}</span>}
                             {health.serverName && version && <span className="text-[#999] dark:text-[#6e6e6e]">·</span>}
-                            {version && <span>v{version}</span>}
+                            {version && <span className="min-w-0">v{version}</span>}
                             {status === 'online' && uptime !== undefined && (
                                 <>
                                     <span className="text-[#999] dark:text-[#6e6e6e]">·</span>
