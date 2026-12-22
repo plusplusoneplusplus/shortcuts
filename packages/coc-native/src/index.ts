@@ -576,6 +576,8 @@ export type {
 export { loadNativeQueueStore, NativeQueueStore } from './queue-store';
 export type { NativeQueueControlState, NativeQueueStoreAddon } from './queue-store';
 export { loadNativeTaskGroupStore, NativeTaskGroupStore } from './task-group-store';
+export { loadNativeTriggerStore, NativeTriggerStore } from './trigger-store';
+export type { NativeTriggerRecord, NativeTriggerStoreAddon } from './trigger-store';
 export type {
     NativeTaskGroupChildLink,
     NativeTaskGroupFilter,
@@ -658,6 +660,50 @@ export {
     normalizeCopilotModelId,
     sumTokenUsage,
 } from './usage-cost';
+export {
+    buildCiFailureExcerpt,
+    buildCiInfraSection,
+    buildConflictGaveUpNotice,
+    buildConflictHeadsUp,
+    buildInfraRerunNote,
+    CI_INFRA_REASONS,
+    ciRunKey,
+    classifyCiFailedJob,
+    classifyCiInfraFailure,
+    collectFailingRuns,
+    DEFAULT_MAX_JOB_LOG_LINES,
+    DEFAULT_MAX_LOG_LINES,
+    evaluateCiFailure,
+    failedBeforeCheckout,
+    failedJobForCheck,
+    jobFailureExcerpt,
+    loadNativeTriggers,
+    matchInfraSignature,
+    parseGithubActionsRun,
+    perJobLineBudget,
+    truncateToLastLines,
+    withCiInfraSection,
+} from './triggers';
+export type {
+    CiCheckSnapshot,
+    CiCheckStatus,
+    CiFailedJob,
+    CiFailedJobLog,
+    CiFailureEvaluation,
+    CiFailureLogs,
+    CiFailureMonitorState,
+    CiInfraFailedJob,
+    CiInfraPromptMode,
+    CiJobFailureEvidence,
+    CiJobStep,
+    CiPrAutoFix,
+    CiPrChecksSnapshot,
+    CiPrStatus,
+    CiRunRef,
+    EvaluateCiFailureArgs,
+    GithubActionsRun,
+    NativeTriggersAddon,
+} from './triggers';
 export type {
     ChatTokenUsage,
     ChatUsageAggregate,

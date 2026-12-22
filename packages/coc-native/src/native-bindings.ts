@@ -1143,6 +1143,26 @@ export declare class NativeTaskQueueStateHandle {
   queuedGateSuccessor(repoId: string, releasedChain: string): number | null
 }
 
+/** The trigger store's queries over one shared `NativeDatabaseHandle`. */
+export declare class NativeTriggerStoreHandle {
+  /** Opens the store, creating the table (and the to-do columns) when missing. */
+  constructor(database: NativeDatabaseHandle)
+  /** Insert a trigger; an active one throws once the server-wide limit is reached. */
+  insert(record: NativeTriggerRecord): void
+  update(record: NativeTriggerRecord): void
+  /** Write only while the stored revision is still `expectedRevision`. */
+  updateIfRevision(record: NativeTriggerRecord, expectedRevision: number): boolean
+  getById(id: string): NativeTriggerRecord | null
+  getByProcess(processId: string): Array<NativeTriggerRecord>
+  getByWorkspace(workspaceId: string): Array<NativeTriggerRecord>
+  getActive(): Array<NativeTriggerRecord>
+  getAll(): Array<NativeTriggerRecord>
+  delete(id: string): boolean
+  countActive(): number
+  /** Take the SQLite writer inside an open transaction. */
+  reserveWriter(): void
+}
+
 /**
  * One turn's wall-clock, idle and turn-end grace timers. Lengths that are
  * zero, negative or not finite turn that timer off.
@@ -1791,6 +1811,18 @@ export interface BrowserTakeoverState {
   error?: string
 }
 
+/** One bounded excerpt section per failed job; undefined when no job has a log. */
+export declare function buildCiFailureExcerpt(jobs: Array<NativeCiExcerptJob>, maxLines: number, maxJobLines: number): string | null
+
+/** `mode` is `mixed`, `rerun-unavailable` or `already-rerun`. */
+export declare function buildCiInfraSection(prNumber: string, mode: string, jobs: Array<NativeCiInfraFailedJob>): string
+
+export declare function buildConflictGaveUpNotice(args: NativeConflictGaveUpArgs): string
+
+export declare function buildConflictHeadsUp(args: NativeConflictHeadsUpArgs): string
+
+export declare function buildInfraRerunNote(jobs: Array<NativeCiInfraFailedJob>): string
+
 /** Recursively build a complete immutable snapshot for one resolved Notes root. */
 export declare function buildNotesIndex(root: string, options?: NotesIndexBuildOptions | undefined | null): Promise<NotesIndex>
 
@@ -1906,6 +1938,9 @@ export interface ChecklistToolCall {
  */
 export declare function chunkWhatsAppText(text: string, limit: number): Array<string>
 
+/** Whether the job's first failed step ran before its code was checked out. */
+export declare function ciFailedBeforeCheckout(steps?: Array<NativeCiJobStep> | undefined | null): boolean
+
 export interface CiFixCheck {
   name: string
   detailsUrl?: string
@@ -1915,6 +1950,15 @@ export interface CiFixOtherChecks {
   cancelledChecks?: readonly CiFixCheck[]
   pendingChecks?: readonly CiFixCheck[]
 }
+
+/** Stable key of a workflow run across attempts. */
+export declare function ciRunKey(run: NativeGithubActionsRun): string
+
+/** Classify a failed job from the failing part of its log and label its excerpt section. */
+export declare function classifyCiFailedJob(job: NativeCiFailedJobLog): NativeCiClassifiedJob
+
+/** The short CI infrastructure reason of a failed job, or undefined for a real failure. */
+export declare function classifyCiInfraFailure(evidence: NativeCiJobFailureEvidence): string | null
 
 /** The account info (JSON text) as a full, unused quota window. */
 export declare function claudeAccountInfoQuota(infoJson: string): Array<ClaudeQuotaEntry>
@@ -2373,6 +2417,9 @@ export interface CodexTurnInput {
   text: string
   imagePaths: Array<string>
 }
+
+/** The de-duplicated workflow runs the failing checks' `detailsUrl`s name, in order. */
+export declare function collectFailingCiRuns(detailsUrls: Array<string | undefined | null>): Array<NativeGithubActionsRun>
 
 /** Index-based merge plan so host-specific fields and references stay in JS. */
 export declare function collectToolCallMergePlan(turnsJson: string): Array<ToolCallMergePlan>
@@ -2870,6 +2917,12 @@ export declare function ensureCopilotFolderTrusted(configPath: string, folder: s
 export declare function estimateCopilotTokenCost(modelId: string, usage: CopilotTokenCounts): CopilotTokenCostBreakdown | null
 
 /**
+ * Evaluate one tick of a `ci-failure` monitor: the decision, or the one
+ * fact it needs first (see `core::triggers::evaluator`).
+ */
+export declare function evaluateCiFailure(input: NativeCiEvaluationInput): NativeCiEvaluationStep
+
+/**
  * Whether a file can go to Claude as a base64 image block (content first,
  * extension as the fallback, 10 MB limit); `null` when it is not an image at
  * all.
@@ -2895,6 +2948,9 @@ export declare function extractLinks(text: string): Array<MarkdownLink>
 
 /** Extract a 1-based selection. UTF-16, including lone surrogate units. */
 export declare function extractTextFromSelection(content: string, startLine: number, endLine: number, startColumn: number, endColumn: number): string
+
+/** The index in `jobs` of the failed job behind a failing check, if any. */
+export declare function failedJobIndexForCheck(check: NativeCiCheck, jobs: Array<NativeCiFailedJob>): number | null
 
 /** A scored path plus the positions the client highlights. */
 export interface FileMatch {
@@ -3999,6 +4055,8 @@ export declare function isWslPath(pathLike: string): boolean
 
 export declare function isWslUncPath(p: string): boolean
 
+export declare function jobFailureExcerpt(log: string, maxLines: number): string
+
 export declare function knownReasoningEfforts(): Array<ReasoningEffort>
 
 export declare function levenshteinDistance(a: string, b: string): number
@@ -4056,6 +4114,9 @@ export interface MarkdownHighlightResult {
   isCodeFenceStart?: boolean
   isCodeFenceEnd?: boolean
 }
+
+/** The reason of the first known infrastructure signature in `text`. */
+export declare function matchCiInfraSignature(text?: string | undefined | null): string | null
 
 /**
  * Screen one shell command against the built-in disallow list.
@@ -4186,6 +4247,187 @@ export interface NativeChatRecovery {
   resume: boolean
 }
 
+export interface NativeCiCheck {
+  id: string
+  name: string
+  status: string
+  detailsUrl?: string
+}
+
+export interface NativeCiClassifiedJob {
+  label: string
+  infraReason?: string
+}
+
+export interface NativeCiCountEntry {
+  key: string
+  value: number
+}
+
+export interface NativeCiEvaluationInput {
+  state: NativeCiMonitorState
+  snapshot: NativeCiSnapshot
+  inFlight: boolean
+  manualCi: boolean
+  now: number
+  hasLogFetcher: boolean
+  hasRerunner: boolean
+  /** The log fetcher answered (`logs` is what it found, if anything). */
+  logsFetched: boolean
+  logs?: NativeCiFailureLogs
+  /** Whether each requested run was re-run, in request order. */
+  reruns?: Array<boolean>
+}
+
+export interface NativeCiEvaluationOutcome {
+  fire: boolean
+  next?: NativeCiNextState
+  changed?: boolean
+  /** `merged` or `closed`: disarm. */
+  settled?: string
+  actionPrompt?: string
+  repairKind?: string
+  prAutoFix?: NativeCiPrAutoFix
+  retryLimitReached: boolean
+  notice?: NativeCiKeyedText
+  headsUp?: NativeCiKeyedText
+}
+
+/**
+ * `outcome`, or a request: `fetchLogs` (indexes of the failing checks) or
+ * `rerun` (the runs to re-run, in order).
+ */
+export interface NativeCiEvaluationStep {
+  kind: string
+  outcome?: NativeCiEvaluationOutcome
+  failingChecks?: Array<number>
+  runs?: Array<NativeCiRunRef>
+}
+
+export interface NativeCiExcerptJob {
+  label: string
+  log: string
+}
+
+export interface NativeCiFailedJob {
+  name: string
+  jobId?: string
+  run: NativeCiRunRef
+  infraReason?: string
+}
+
+/**
+ * A failed job as the jobs API lists it, with its (trimmed) log and,
+ * when the log is empty, its check-run annotations.
+ */
+export interface NativeCiFailedJobLog {
+  name: string
+  runId: string
+  steps?: Array<NativeCiJobStep>
+  log: string
+  annotations?: Array<string>
+}
+
+export interface NativeCiFailureLogs {
+  excerpt?: string
+  jobs: Array<NativeCiFailedJob>
+}
+
+export interface NativeCiInfraFailedJob {
+  name: string
+  reason: string
+}
+
+export interface NativeCiInfraReruns {
+  sha: string
+  runs: Array<NativeCiCountEntry>
+  note?: string
+}
+
+/** What the classifier looks at for one failed job. */
+export interface NativeCiJobFailureEvidence {
+  steps?: Array<NativeCiJobStep>
+  log?: string
+  annotations?: Array<string>
+}
+
+/** One step of a GitHub Actions job. */
+export interface NativeCiJobStep {
+  name?: string
+  conclusion?: string
+  number?: number
+}
+
+export interface NativeCiKeyedText {
+  key: string
+  text: string
+}
+
+export interface NativeCiMergeability {
+  state: string
+  blockedReason?: string
+}
+
+/** The monitor fields the evaluator reads and writes; records are entry lists. */
+export interface NativeCiMonitorState {
+  lastSeenChecks: Array<NativeCiStatusEntry>
+  repairScope?: string
+  prKey?: string
+  repairStatus?: string
+  conflictAttempts?: Array<NativeCiCountEntry>
+  conflictAttemptKey?: string
+  conflictAwaitingHead?: string
+  conflictBlocked?: string
+  conflictNoticeKey?: string
+  conflictSteerKey?: string
+  attemptSha?: string
+  attemptCount?: number
+  attemptNotified?: boolean
+  ciFailureWaitSince?: number
+  infraReruns?: NativeCiInfraReruns
+}
+
+export interface NativeCiNextState {
+  /** The event keys assigned, in first-assignment order. */
+  assigned: Array<string>
+  state: NativeCiMonitorState
+}
+
+export interface NativeCiPrAutoFix {
+  kind: string
+  prNumber: string
+  prUrl?: string
+  failingChecks?: number
+}
+
+export interface NativeCiRunRef {
+  host: string
+  owner: string
+  repo: string
+  runId: string
+  attempt?: number
+  completed?: boolean
+}
+
+export interface NativeCiSnapshot {
+  prStatus: string
+  prNumber: string
+  prUrl?: string
+  headRef?: string
+  headSha?: string
+  baseSha?: string
+  baseRef?: string
+  prKey?: string
+  checksHeadSha?: string
+  mergeability?: NativeCiMergeability
+  checks: Array<NativeCiCheck>
+}
+
+export interface NativeCiStatusEntry {
+  key: string
+  value: string
+}
+
 /**
  * A registration: send `token` as a bearer header to `mcpUrl` (HTTP MCP) or
  * give `endpoint` and `token` to the stdio bridge child.
@@ -4204,6 +4446,21 @@ export interface NativeCompactionBatch {
   bytesAfter: number
   /** The cursor for the next batch. */
   lastId: number
+}
+
+export interface NativeConflictGaveUpArgs {
+  prNumber: string
+  reason: string
+  headRef?: string
+  baseRef?: string
+}
+
+export interface NativeConflictHeadsUpArgs {
+  prNumber: string
+  headRef?: string
+  baseRef?: string
+  headSha?: string
+  baseSha?: string
 }
 
 export interface NativeConversationSearchFilter {
@@ -4264,6 +4521,14 @@ export interface NativeForkOptions {
   workspaceId?: string
   workingDirectory?: string
   keepTitle?: boolean
+}
+
+/** A GitHub Actions workflow run named by a check URL. */
+export interface NativeGithubActionsRun {
+  host: string
+  owner: string
+  repo: string
+  runId: string
 }
 
 /** A help entry supplied by a consumer with its own grammar. */
@@ -4714,6 +4979,27 @@ export interface NativeTaskGroupRows {
   members: Array<Record<string, number | string | Buffer | null>>
 }
 
+/** One `triggers` row; `event`, `action`, `binding` and `delivery` are JSON text. */
+export interface NativeTriggerRecord {
+  id: string
+  workspaceId: string
+  processId: string
+  status: string
+  event: string
+  action: string
+  inFlight: boolean
+  createdAt: string
+  /** `null` never expires. */
+  expiresAt?: string
+  lastTickAt?: string
+  nextTickAt?: string
+  revision: number
+  binding?: string
+  outcome?: string
+  outcomeReason?: string
+  delivery?: string
+}
+
 /** What a feed-driven Watch stream does next. */
 export interface NativeWatchStep {
   /**
@@ -5053,6 +5339,8 @@ export declare function parseFreehandJournalUsage(text: string, tokenLimit?: num
  */
 export declare function parseGitBranchStatus(output: string): Promise<GitRepositoryStatus>
 
+export declare function parseGithubActionsRun(detailsUrl?: string | undefined | null): NativeGithubActionsRun | null
+
 /**
  * Parse supplied host, WSL or remote unified-patch text on a libuv worker.
  * No Git execution, repository lookup, authentication or cached state is involved.
@@ -5115,6 +5403,8 @@ export interface PendingMcpOAuth {
   originalMessage?: string
   originalTurnIndex?: number
 }
+
+export declare function perJobLineBudget(jobCount: number, maxLines: number, maxJobLines: number): number
 
 /**
  * Where each item of a reply's timeline goes once mid-text steering markers
@@ -6342,6 +6632,8 @@ export declare function translatePathForHostFilesystemAsync(targetPath: string, 
 
 export declare function trimTrailingPathSeparators(p: string): string
 
+export declare function truncateToLastLines(text: string, maxLines?: number | undefined | null): string
+
 /** One metric's distribution; values absent when `n` is 0. */
 export interface TurnPerformanceDistributionOutput {
   p50?: number
@@ -6516,6 +6808,8 @@ export interface WindowsExecutionContext {
 }
 
 export declare function windowsPathToWslPath(p: string): string | null
+
+export declare function withCiInfraSection(promptText: string, section: string): string
 
 /**
  * `pluginDirectories` with every plugin that holds one of the folder's

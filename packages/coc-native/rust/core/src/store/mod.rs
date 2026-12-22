@@ -2,9 +2,10 @@
 //!
 //! `schema` owns the process database's tables, indexes, triggers and
 //! migrations. `process`, `conversation`, `workspace`, `prompt_history` and
-//! `relay` own the process store's row queries; `queue` and `task_group` own
-//! the queue and task-group stores'. All run on the database's writer
-//! connection, synchronously, so a TypeScript `db.transaction` around them
+//! `relay` own the process store's row queries; `queue`, `task_group` and
+//! `trigger` own the queue, task-group and trigger stores'. All run on the
+//! database's writer connection, synchronously, so a TypeScript
+//! `db.transaction` around them
 //! keeps its atomicity. `tool_output` packs each turn's shared tool args and
 //! results on insert and resolves them on every turn read. `domain` maps rows
 //! to and from forge's domain JSON (metadata envelope, flags, tool calls) and
@@ -24,4 +25,5 @@ mod search_index;
 mod sql;
 pub mod task_group;
 pub mod tool_output;
+pub mod trigger;
 pub mod workspace;
