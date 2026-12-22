@@ -92,10 +92,12 @@ service ServerService {
   // 25 MB) into text. FAILED_PRECONDITION while dictation is off,
   // UNAVAILABLE with how to fix it when the engine is missing.
   rpc TranscribeVoice(TranscribeVoiceRequest) returns (TranscribeVoiceResponse);
-  // FixDictation cleans up text from any speech engine (iOS on-device
-  // dictation) without AI: learned fixes, and names or code-like words from
-  // `context` that were split or mis-cased. Also returns those terms, for an
-  // engine's custom vocabulary. Works while dictation is off.
+  // FixDictation cleans up finished dictation from any speech engine: learned
+  // fixes, names or code-like words from `context` that were split or
+  // mis-cased, then misheard words and typos found by a small AI model (unless
+  // voice.aiFixes is off, the model is unavailable or it takes over 4 seconds).
+  // Also returns those terms, for an engine's custom vocabulary. Works while
+  // dictation is off.
   rpc FixDictation(FixDictationRequest) returns (FixDictationResponse);
   // RecordDictationFix compares dictated text with what was sent and counts
   // the words the user corrected; a correction made twice is applied from
@@ -269,8 +271,9 @@ message TranscribeVoiceResponse {
 }
 
 message FixDictationRequest {
-  // May be empty, to get only the terms.
+  // May be empty, to get only the terms (no AI).
   string text = 1;
+  // Text around the dictation: the chat so far, then the draft before it.
   string context = 2;
 }
 

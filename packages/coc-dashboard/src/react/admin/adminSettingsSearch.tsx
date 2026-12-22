@@ -1,13 +1,11 @@
 /**
  * Admin settings search — the filter behind the sidebar "Search settings" box.
  *
- * Search mode renders every settings section at once inside
- * `AdminSettingsSearchProvider`; each `AdminRow` reads the query from context
- * and hides itself unless every search term starts a word in its name, hint,
- * keywords or section label. Matching rows stay the real, editable controls of
- * their card, so saving works exactly as on the section's own page. Cards,
- * groups and sections left without a visible row are hidden by CSS
- * (`.ar-search-results … :not(:has(.ar-row))`).
+ * Search mode renders every settings section at once inside `AdminSettingsSearchProvider`; each `AdminRow` reads the
+ * query from context and hides itself unless every search term starts a word in its name, hint, keywords or section
+ * label. Matching rows stay the real, editable controls of their card, so saving works exactly as on the section's
+ * own page. Cards, groups and sections left without a visible row are hidden by CSS (`.ar-search-results …
+ * :not(:has(.ar-row))`).
  */
 import { createContext, isValidElement, useContext, useMemo, type ReactNode } from 'react';
 
@@ -48,8 +46,8 @@ function wordStart(term: string): string {
 }
 
 /**
- * True when every term (case-insensitive) starts a word in `text`, so "port"
- * matches "Server port" but not "report_intent". No terms matches everything.
+ * True when every term (case-insensitive) starts a word in `text`, so "port" matches "Server port" but not
+ * "report_intent".
  */
 export function matchesSettingsTerms(text: string, terms: readonly string[]): boolean {
     return terms.every(term => new RegExp(wordStart(term), 'iu').test(text));
@@ -71,10 +69,7 @@ export function AdminSettingsSearchProvider({ query, children }: { query: string
     return <SettingsSearchContext.Provider value={value}>{children}</SettingsSearchContext.Provider>;
 }
 
-/**
- * One labelled block of search results (e.g. "Configure › Chat"). The label is
- * also searchable, so "appearance" lists every row in the Appearance section.
- */
+/** One labelled block of search results (e.g. "Configure › Chat"). */
 export function AdminSearchSection({ label, children, 'data-testid': dataTestId }: {
     label: string;
     children: ReactNode;

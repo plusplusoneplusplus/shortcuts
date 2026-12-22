@@ -1,6 +1,4 @@
-// Pure layout math for the Agents canvas — a tidy left→right tree over the
-// recursive agent-run tree. Ported verbatim from the design prototype
-// (coc-chat/agent-canvas.jsx) so the spatial output matches pixel-for-pixel.
+// Pure layout math for the Agents canvas — a tidy left→right tree over the recursive agent-run tree.
 
 import type { AgentRunNode } from './types';
 
@@ -37,11 +35,7 @@ export interface TurnGroup {
     runs: AgentRunNode[];
 }
 
-/**
- * A turn divider placed in world coordinates (pre-PAD, like node positions).
- * `y` is the vertical centerline of the label/rule row; `hasLine` is false for
- * the first (topmost) group, which shows its label but no dividing rule above it.
- */
+/** A turn divider placed in world coordinates (pre-PAD, like node positions). */
 export interface TurnGroupMarker {
     turn: number | undefined;
     y: number;
@@ -63,11 +57,10 @@ export interface CanvasLayout {
 }
 
 /**
- * Partition top-level runs into contiguous groups by spawning turn. Distinct
- * turns are ordered ascending (unknown turns sort last); within each group the
- * runs keep their incoming (startedAt) order. Grouping by turn value — rather
- * than relying on startedAt contiguity — guarantees each turn forms exactly one
- * contiguous block even if start times happen to interleave across turns.
+ * Partition top-level runs into contiguous groups by spawning turn. Distinct turns are ordered ascending (unknown
+ * turns sort last); within each group the runs keep their incoming (startedAt) order. Grouping by turn value — rather
+ * than relying on startedAt contiguity — guarantees each turn forms exactly one contiguous block even if start times
+ * happen to interleave across turns.
  */
 export function groupRunsByTurn(runs: AgentRunNode[]): TurnGroup[] {
     const byTurn = new Map<number | undefined, AgentRunNode[]>();
@@ -88,11 +81,7 @@ export function groupRunsByTurn(runs: AgentRunNode[]): TurnGroup[] {
     return seen.map((turn) => ({ turn, runs: byTurn.get(turn)! }));
 }
 
-/**
- * Tidy left→right layout over the run tree (including the synthetic root).
- * Each parent is vertically centered over its children; leaves stack one row
- * apart. x is driven purely by depth, so columns line up across branches.
- */
+/** Tidy left→right layout over the run tree (including the synthetic root). */
 export function buildLayout(root: AgentRunNode): CanvasLayout {
     const pos: Record<string, PositionedNode> = {};
     const order: string[] = [];
@@ -117,10 +106,8 @@ export function buildLayout(root: AgentRunNode): CanvasLayout {
         return y;
     }
 
-    // The orchestrator's direct children are partitioned into turn groups; an
-    // extra gap + dotted divider separates adjacent groups, and every group
-    // carries a `turn N` label. Deeper levels are laid out inside each subtree
-    // (no turn boundaries below depth 1).
+    // The orchestrator's direct children are partitioned into turn groups; an extra gap + dotted divider separates
+    // adjacent groups, and every group carries a `turn N` label.
     const groups = groupRunsByTurn(root.children || []);
     const markers: TurnGroupMarker[] = [];
     const childYs: number[] = [];

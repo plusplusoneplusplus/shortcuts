@@ -1,7 +1,6 @@
 /**
- * useChatListSectionVisibility — expand/collapse state for the chat list's
- * sections. The Frozen section is collapsed by default and its state survives
- * reloads; the others reset per mount.
+ * useChatListSectionVisibility — expand/collapse state for the chat list's sections. The Frozen section is collapsed
+ * by default and its state survives reloads; the others reset per mount.
  */
 
 import { useCallback, useState } from 'react';

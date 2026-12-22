@@ -85,12 +85,9 @@ export function hasProviderSegmentBoundary(
 /**
  * The model a user turn switched to, or undefined when it kept the selection.
  *
- * A user turn's `model` is the selection it was sent with, and the composer
- * resends it on every reply. An assistant turn's `model` is what the provider
- * reported running, which is often a resolved name for an alias or `auto`.
- * So compare with the previous user turn's selection, not the last reply's
- * reported model. Only when the previous user turn ran on the default (no
- * selection) does the nearest reported model stand in for it.
+ * An assistant turn's `model` is what the provider reported running, which is often a resolved name for an alias or
+ * `auto`. So compare with the previous user turn's selection, not the last reply's reported model. Only when the
+ * previous user turn ran on the default (no selection) does the nearest reported model stand in for it.
  */
 export function modelSwitchTarget(
     turns: ClientConversationTurn[],
@@ -129,7 +126,7 @@ export interface ConversationAreaProps {
     pendingAskUserBatch?: AskUserBatch | null;
     /** Called when the user answers or skips the pending question batch. */
     onAskUserAnswered?: () => void;
-    /** Owning workspace, so an ask_user reply routes to the chat's clone (AC-07). */
+    /** Owning workspace, so an ask_user reply routes to the chat's clone. */
     workspaceId?: string;
     sourceSelectionId?: string;
     sourceBaseUrl?: string;
@@ -173,55 +170,36 @@ export interface ConversationAreaProps {
     /** When set, the "Edit message" pencil is rendered disabled with this tooltip. */
     editTurnDisabledReason?: string;
     /**
-     * Renders the in-bubble edit editor for a turn, or returns nothing when
-     * that turn is not being edited. Kept as a render prop so the composer-grade
-     * editor's dependencies (skills, mention sources, send settings) stay in
+     * Renders the in-bubble edit editor for a turn, or returns nothing when that turn is not being edited. Kept as a
+     * render prop so the composer-grade editor's dependencies (skills, mention sources, send settings) stay in
      * ChatDetail instead of leaking into every bubble.
      */
     renderInlineTurnEditor?: (turnIndex: number) => React.ReactNode;
     /** Process ID — needed for NoteEditCard undo API call. */
     processId?: string;
-    /**
-     * Path of the note currently open in the editor. Forwarded to
-     * ConversationTurnBubble so NoteEditCards are scoped to the open note.
-     */
+    /** Path of the note currently open in the editor. */
     openNotePath?: string;
     /**
-     * Process type (e.g. `'run-script'`, `'chat'`) — propagated to
-     * ConversationTurnBubble so it can render script output as a styled
-     * terminal block instead of plain markdown.
+     * Process type (e.g. `'run-script'`, `'chat'`) — propagated to ConversationTurnBubble so it can render script
+     * output as a styled terminal block instead of plain markdown.
      */
     processType?: string;
     /** Called when the user cancels a queued/pending follow-up message. */
     onCancelPendingMessage?: (messageId: string) => void;
-    /**
-     * Process-level failure reason (from `processDetails.error`). When set and
-     * the task status is `failed`, shown as an error banner — either replacing
-     * the "No conversation data" placeholder (0 turns) or appended after the
-     * last conversation turn.
-     */
+    /** Process-level failure reason (from `processDetails.error`). */
     processError?: string | null;
-    /**
-     * Optional handle to the chat follow-up input. When provided,
-     * vim-style `i` re-focuses the input from nav mode.
-     */
+    /** Optional handle to the chat follow-up input. */
     inputRef?: React.RefObject<{ focus: () => void } | null> | null;
     /** Sends a generated raw follow-up for interrupted assistant turns. Falls back to focusing input when omitted. */
     onSendInterruptedTurnFollowUp?: (message: string) => void;
     /** Authentication requests owned by this exact chat/server. */
     mcpOAuth?: ReturnType<typeof useChatMcpOAuthPrompts>;
-    /**
-     * AI provider that owns this conversation. Threaded into
-     * {@link ConversationTurnBubble} so each assistant avatar takes on the
-     * provider's brand color (Copilot=green, Claude=orange, Codex=indigo).
-     */
+    /** AI provider that owns this conversation. */
     provider?: ChatProvider;
     /**
-     * Real provider of this conversation, forwarded to
-     * {@link ConversationTurnBubble} purely to shape the "Rewind to here"
-     * action. Separate from `provider` because that value is a display /
-     * model-picker provider the caller may have collapsed onto the user's
-     * default. Falls back to `provider` in the bubble when omitted.
+     * Real provider of this conversation, forwarded to {@link ConversationTurnBubble} purely to shape the "Rewind to
+     * here" action. Separate from `provider` because that value is a display / model-picker provider the caller may
+     * have collapsed onto the user's default. Falls back to `provider` in the bubble when omitted.
      */
     rewindProvider?: ChatProvider;
     /** Authoritative provider segment that may be rewound natively. */
@@ -252,12 +230,10 @@ export interface ConversationAreaProps {
     /** The chat waits out a provider usage limit: its banner replaces the error text, the partial notice and the red box. */
     waitingOnUsageLimit?: boolean;
     /**
-     * True while a `/compact` action is running for this conversation (AC-02).
-     * Renders a synthetic, user-message-style "Compacting context…" bubble near
-     * the bottom and suppresses the normal empty assistant streaming placeholder
-     * that a `running` status would otherwise trigger. The bubble is a pure
-     * client render — never persisted as a turn, never replayed into model
-     * history.
+     * True while a `/compact` action is running for this conversation. Renders a synthetic, user-message-style
+     * "Compacting context…" bubble near the bottom and suppresses the normal empty assistant streaming placeholder
+     * that a `running` status would otherwise trigger. The bubble is a pure client render — never persisted as a
+     * turn, never replayed into model history.
      */
     isCompacting?: boolean;
     compactionQueued?: boolean;
@@ -268,24 +244,21 @@ export interface ConversationAreaProps {
     /** Custom instructions typed after the `/compact` token, surfaced in the compacting bubble. */
     compactInstructions?: string;
     /**
-     * Active chat-list search query (AC-04/AC-05). While non-empty, every
-     * occurrence across the rendered turns is highlighted and the first is
-     * scrolled into view; clearing it (empty/undefined) tears the highlight down.
+     * Active chat-list search query. While non-empty, every occurrence across the rendered turns is highlighted and
+     * the first is scrolled into view; clearing it (empty/undefined) tears the highlight down.
      */
     searchHighlightQuery?: string;
     historyPaging?: ReturnType<typeof useChatHistoryPaging>;
 }
 
 /**
- * The conversation scroller never scrolls sideways: wide content (tables, code)
- * scrolls inside its own box, and the column stays at scrollLeft 0 even if focus
- * or a text-selection drag nudges it (pinScrollLeft).
+ * The conversation scroller never scrolls sideways: wide content (tables, code) scrolls inside its own box, and the
+ * column stays at scrollLeft 0 even if focus or a text-selection drag nudges it (pinScrollLeft).
  */
 export function conversationScrollClass(variant?: string): string {
-    // `relative` makes the scroller the containing block of absolutely positioned
-    // content inside it (sr-only labels in the checklist card, popovers). Without
-    // it they anchored to the outer region and made it scrollable, so the chat
-    // could be scrolled past its end into blank space.
+    // `relative` makes the scroller the containing block of absolutely positioned content inside it (sr-only labels
+    // in the checklist card, popovers). Without it they anchored to the outer region and made it scrollable, so the
+    // chat could be scrolled past its end into blank space.
     return cn('relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden h-full space-y-3 min-w-0', variant === 'floating' ? 'p-2' : 'p-4');
 }
 
@@ -373,9 +346,8 @@ export function ConversationArea({
     const [awayExpandedKey, setAwayExpandedKey] = useState<string | null>(null);
     const awayExpanded = !!awayWindow && awayExpandedKey === awayWindow.key;
     const containerRef = useRef<HTMLDivElement>(null);
-    // Opening a chat with unread messages that start above the viewport lands
-    // on the "New" divider instead of the bottom. An explicit target (turnIndex
-    // link, search hit) that already took over the scroll wins.
+    // Opening a chat with unread messages that start above the viewport lands on the "New" divider instead of the
+    // bottom. An explicit target (turnIndex link, search hit) that already took over the scroll wins.
     useEffect(() => {
         const sc = scrollRef.current;
         if (unreadTurnIndex == null || !sc || !isBottomPinned(sc)) return;
@@ -406,7 +378,7 @@ export function ConversationArea({
         hasMore: historyPaging?.history?.hasMore,
         onNavigateToTurn: historyPaging?.navigateToTurn,
     });
-    // AC-04/AC-05: highlight the chat-list search query across rendered turns.
+    // Highlight the chat-list search query across rendered turns.
     useConversationSearchHighlight({
         query: searchHighlightQuery,
         containerRef: turnsContainerRef,
@@ -562,10 +534,9 @@ export function ConversationArea({
                             const hasStreaming = turns.some(t => t.streaming);
                             const nextTurnIndex = Math.max(0, ...turns.map(t => t.turnIndex ?? -1)) + 1;
                             const latestTurn = [...turns].sort(compareConversationTurns).at(-1);
-                            // While compacting, the process is marked `running` (AC-01) but
-                            // there is no live assistant generation — suppress the empty
-                            // streaming placeholder so the synthetic compaction bubble is the
-                            // only in-progress indicator.
+                            // While compacting, the process is marked `running` but there is no live assistant
+                            // generation — suppress the empty streaming placeholder so the synthetic compaction
+                            // bubble is the only in-progress indicator.
                             const renderTurns =
                                 shouldInjectStreamingPlaceholder({ status: task?.status, hasStreaming, turnCount: turns.length, isCompacting: !!isCompacting })
                                     ? [...turns, {

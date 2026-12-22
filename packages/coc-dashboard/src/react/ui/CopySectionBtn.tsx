@@ -1,7 +1,4 @@
-/**
- * CopySectionBtn — small copy button shown on hover next to H2/H3 headings.
- * Copies the section's raw markdown to clipboard with a transient ✓ state.
- */
+/** CopySectionBtn — small copy button shown on hover next to H2/H3 headings. */
 
 import React, { useState, useCallback } from 'react';
 import { copyToClipboard } from '../utils/format';

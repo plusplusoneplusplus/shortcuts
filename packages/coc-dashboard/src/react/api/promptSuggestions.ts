@@ -1,7 +1,6 @@
 /**
- * Inline prompt completion over ChatService.CompletePrompt, aimed at the
- * server behind the `CocClient` the caller holds. Answers the REST-era
- * shape: `completion` is null when there is no suggestion.
+ * Inline prompt completion over ChatService.CompletePrompt, aimed at the server behind the `CocClient` the caller
+ * holds. Answers the REST-era shape: `completion` is null when there is no suggestion.
  */
 
 import { ChatService } from '@plusplusoneplusplus/coc-api';

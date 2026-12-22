@@ -102,7 +102,6 @@ export function TasksSettingsSection({ workspaceId }: TasksSettingsSectionProps)
                 </div>
             </div>
 
-            {/* Additional folders */}
             <div className="mb-4">
                 <div className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc] mb-1.5">Additional folders</div>
                 {folderPaths.length === 0 ? (

@@ -1,12 +1,10 @@
 /**
- * Static CSS embedded inline into every exported canvas document, plus the
- * broken-image placeholder. Kept as string constants (no external `<link>`,
- * no `.css` import) so the pure serializer stays Node-safe and the output
- * satisfies the portability contract: zero external references.
+ * Static CSS embedded inline into every exported canvas document, plus the broken-image placeholder. Kept as string
+ * constants (no external `<link>`, no `.css` import) so the pure serializer stays Node-safe and the output satisfies
+ * the portability contract: zero external references.
  *
- * The highlight.js theme is a self-contained github-light palette so exported
- * `code` canvases and highlighted code blocks render without shipping the
- * highlight.js runtime.
+ * The highlight.js theme is a self-contained github-light palette so exported `code` canvases and highlighted code
+ * blocks render without shipping the highlight.js runtime.
  */
 
 /** Base document + typography styling for the exported page. */
@@ -89,10 +87,7 @@ body {
 }
 `.trim();
 
-/**
- * highlight.js github-light theme, self-contained (no external stylesheet).
- * Covers the token classes emitted by `hljs.highlight`.
- */
+/** highlight.js github-light theme, self-contained (no external stylesheet). */
 export const HLJS_THEME_CSS = `
 .hljs { color: #24292e; background: #f6f8fa; }
 .hljs-comment, .hljs-quote { color: #6a737d; font-style: italic; }
@@ -109,11 +104,10 @@ export const HLJS_THEME_CSS = `
 `.trim();
 
 /**
- * Layout overrides for embedded KaTeX math in an exported document. The extracted
- * KaTeX stylesheet handles glyphs/positioning; this only forces long display
- * equations to scroll horizontally instead of overflowing a narrow page, so the
- * export stays contained on mobile widths and printed pages. Scoped to the export
- * body so it cannot leak onto anything else. Emitted only when math CSS is present.
+ * Layout overrides for embedded KaTeX math in an exported document. The extracted KaTeX stylesheet handles
+ * glyphs/positioning; this only forces long display equations to scroll horizontally instead of overflowing a narrow
+ * page, so the export stays contained on mobile widths and printed pages. Scoped to the export body so it cannot leak
+ * onto anything else. Emitted only when math CSS is present.
  */
 export const KATEX_EXPORT_OVERRIDES_CSS = `
 .canvas-export__body .katex-display { overflow-x: auto; overflow-y: hidden; max-width: 100%; }
@@ -121,9 +115,8 @@ export const KATEX_EXPORT_OVERRIDES_CSS = `
 `.trim();
 
 /**
- * Deterministic, self-contained broken-image placeholder used when an image
- * reference cannot be resolved to a `data:` URI. URL-encoded SVG (no base64,
- * no Buffer/btoa) so it is byte-identical across Node and the browser.
+ * Deterministic, self-contained broken-image placeholder used when an image reference cannot be resolved to a `data:`
+ * URI. URL-encoded SVG (no base64, no Buffer/btoa) so it is byte-identical across Node and the browser.
  */
 export const BROKEN_IMAGE_PLACEHOLDER: string = (() => {
     const svg =

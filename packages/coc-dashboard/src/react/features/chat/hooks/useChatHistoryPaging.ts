@@ -266,10 +266,9 @@ export function useChatHistoryPaging({
 
     const navigateRef = useRef<(index: number) => Promise<boolean>>(async () => false);
     /**
-     * Loads older pages until turn `index` (canonical turnIndex) is present,
-     * then scrolls to and highlights it. With `accept`, a loaded turn that
-     * fails the check (or a failed load) resolves false without moving, and
-     * no background retry later jumps to an unverified turn.
+     * Loads older pages until turn `index` (canonical turnIndex) is present, then scrolls to and highlights it. With
+     * `accept`, a loaded turn that fails the check (or a failed load) resolves false without moving, and no
+     * background retry later jumps to an unverified turn.
      */
     const navigateToTurn = useCallback(async (index: number, accept?: (turn: ClientConversationTurn) => boolean): Promise<boolean> => {
         if (!Number.isInteger(index) || index < 0) return false;

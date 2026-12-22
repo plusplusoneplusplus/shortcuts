@@ -1,13 +1,8 @@
 /**
- * Schedules over AutomationService, aimed at the same server (and through the
- * same fetch) as the clone-aware `CocClient` the caller holds, so a remote
- * clone's schedules are read and changed on that clone's server.
+ * Schedules over AutomationService, aimed at the same server (and through the same fetch) as the clone-aware
+ * `CocClient` the caller holds, so a remote clone's schedules are read and changed on that clone's server.
  *
- * `schedulesApi(client)` answers in the schedule shapes the schedule views
- * hold (`Schedule` with its raw id within the workspace, run records,
- * `{ deleted: true }`), built from the proto Automations here, including move,
- * refine, the API-trigger token and repo-event status. Only the fire path
- * stays on `client.schedules`.
+ * Only the fire path stays on `client.schedules`.
  */
 
 import { clone, create } from '@bufbuild/protobuf';
@@ -109,9 +104,8 @@ export function scheduleOf(a: Automation): Schedule {
 const STATE_OF: Record<string, AutomationState> = { active: AutomationState.ACTIVE, paused: AutomationState.PAUSED, stopped: AutomationState.STOPPED };
 
 /**
- * The fields of a create/update request as an automation plus the update mask
- * paths those fields set. Throws RangeError for a targetType or onFailure the
- * proto cannot express.
+ * The fields of a create/update request as an automation plus the update mask paths those fields set. Throws
+ * RangeError for a targetType or onFailure the proto cannot express.
  */
 export function automationFromSchedule(body: Record<string, unknown>, current?: Automation): { automation: Automation; paths: string[] } {
     const has = (k: string) => body[k] !== undefined;

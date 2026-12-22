@@ -1,32 +1,24 @@
 /**
- * ContentSearchResults — renders content-search hits as a collapsible tree,
- * grouped by file, the way VS Code's Search side bar does.
- *
- * One two-line header per file (twisty + file name + directory + match-count
- * badge), and under it one row per match showing a line-number gutter, the
- * matching line with the matched span highlighted, and one nearby context line.
- * Clicking a match asks the owner to open that file at that line.
+ * ContentSearchResults — renders content-search hits as a collapsible tree, grouped by file, the way VS Code's Search
+ * side bar does.
  *
  * Two shapes, VS Code's "View as List" / "View as Tree":
- *  - `list` (default) is a flat sequence of file groups, each labelled with its
- *    dimmed directory;
- *  - `tree` nests those groups under directory rows, compressing single-child
- *    directory chains into one row (`server/spa/client`) exactly as VS Code and
- *    the Files view do, so a deep repo does not become a staircase.
- * Directory rows collapse through the same `collapsed` path set as file rows —
- * a path is either a file or a directory, never both, so one set covers both.
+ *  - `list` (default) is a flat sequence of file groups, each labelled with its dimmed directory;
+ *  - `tree` nests those groups under directory rows, compressing single-child directory chains into one row
+ *    (`server/spa/client`) exactly as VS Code and the Files view do, so a deep repo does not become a staircase.
+ *    Directory rows collapse through the same `collapsed` path set as file rows — a path is either a file or a
+ *    directory, never both, so one set covers both.
  *
- * The line's lead-in is capped for display, so every row keeps its matched
- *    span visible without changing the source columns used by replace.
+ * The line's lead-in is capped for display, so every row keeps its matched span visible without changing the source
+ * columns used by replace.
  *
  * Headers are no longer sticky: the whole tree scrolls as one surface.
  *
- * The rows are keyboard-navigable as one flat sequence (arrows, Enter, Delete,
- * F4), driven by `flattenVisibleRows` rather than by DOM order — see
- * `useResultKeyboardNav` below.
+ * The rows are keyboard-navigable as one flat sequence (arrows, Enter, Delete, F4), driven by `flattenVisibleRows`
+ * rather than by DOM order — see `useResultKeyboardNav` below.
  *
- * Purely presentational — collapse state is owned by the panel (it lives with
- * the results, so it survives a view switch and resets on the next query).
+ * Purely presentational — collapse state is owned by the panel (it lives with the results, so it survives a view
+ * switch and resets on the next query).
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
@@ -47,9 +39,8 @@ export interface ContentSearchFileGroup {
 }
 
 /**
- * Group matches by their file path, preserving the server's ordering: matches
- * arrive sorted by path then line, so the first time a path is seen fixes that
- * file's position in the output.
+ * Group matches by their file path, preserving the server's ordering: matches arrive sorted by path then line, so the
+ * first time a path is seen fixes that file's position in the output.
  */
 export function groupMatchesByFile(matches: readonly ExplorerContentMatch[]): ContentSearchFileGroup[] {
     const groups: ContentSearchFileGroup[] = [];
@@ -89,10 +80,9 @@ export interface ContentSearchFileNode {
 export type ContentSearchTreeNode = ContentSearchDirNode | ContentSearchFileNode;
 
 /**
- * Nest file groups under their directories, preserving the incoming order (so a
- * directory sits where its first matching file did), then compress single-child
- * directory chains. Pure, and exported so the toolbar's Collapse All and the
- * tests can reason about the same shape the rows render from.
+ * Nest file groups under their directories, preserving the incoming order (so a directory sits where its first
+ * matching file did), then compress single-child directory chains. Pure, and exported so the toolbar's Collapse All
+ * and the tests can reason about the same shape the rows render from.
  */
 export function buildSearchTree(groups: readonly ContentSearchFileGroup[]): ContentSearchTreeNode[] {
     const roots: ContentSearchTreeNode[] = [];
@@ -123,10 +113,8 @@ export function buildSearchTree(groups: readonly ContentSearchFileGroup[]): Cont
 }
 
 /**
- * Fold a directory that holds nothing but one more directory into its child, so
- * `src` → `server` → `spa` renders as a single `src/server/spa` row. The
- * surviving row keeps the *deepest* path, which is what the Explorer's other
- * compressed rows do and what makes the collapse key unambiguous.
+ * Fold a directory that holds nothing but one more directory into its child, so `src` → `server` → `spa` renders as a
+ * single `src/server/spa` row.
  */
 function compressChains(node: ContentSearchTreeNode): ContentSearchTreeNode {
     if (node.kind !== 'dir') return node;
@@ -143,9 +131,8 @@ function compressChains(node: ContentSearchTreeNode): ContentSearchTreeNode {
 }
 
 /**
- * Every path that can be collapsed for a result set: each file, plus each
- * directory row the tree view would draw. Collapse All uses this so one click
- * closes everything in whichever view is showing — the extra directory paths are
+ * Every path that can be collapsed for a result set: each file, plus each directory row the tree view would draw.
+ * Collapse All uses this so one click closes everything in whichever view is showing — the extra directory paths are
  * inert in the list view rather than wrong.
  */
 export function collapsibleTreePaths(groups: readonly ContentSearchFileGroup[]): string[] {
@@ -164,9 +151,8 @@ export function collapsibleTreePaths(groups: readonly ContentSearchFileGroup[]):
 export type ContentSearchRowKind = 'dir' | 'file' | 'match';
 
 /**
- * One row of the flat keyboard sequence. Built from the same walk the renderer
- * does — never from DOM order — so navigation and rendering cannot disagree
- * about what is on screen.
+ * One row of the flat keyboard sequence. Built from the same walk the renderer does — never from DOM order — so
+ * navigation and rendering cannot disagree about what is on screen.
  */
 export interface ContentSearchRow {
     kind: ContentSearchRowKind;
@@ -200,9 +186,8 @@ export function matchRowKey(match: Pick<ExplorerContentMatch, 'path' | 'line' | 
 }
 
 /**
- * The rows currently on screen, top to bottom, for whichever layout is showing.
- * Collapsed rows contribute themselves but not their children, which is what
- * makes Up/Down skip a closed group in one step.
+ * The rows currently on screen, top to bottom, for whichever layout is showing. Collapsed rows contribute themselves
+ * but not their children, which is what makes Up/Down skip a closed group in one step.
  */
 export function flattenVisibleRows(
     groups: readonly ContentSearchFileGroup[],
@@ -270,10 +255,9 @@ export function flattenVisibleRows(
 }
 
 /**
- * The row focus should land on after `rows[index]` is dismissed. For a match
- * that is simply the next row; for a file group it is the first row past the
- * group, since the group's own match rows disappear with it. Falls back to the
- * row above, and to nothing when the list empties.
+ * The row focus should land on after `rows[index]` is dismissed. For a match that is simply the next row; for a file
+ * group it is the first row past the group, since the group's own match rows disappear with it. Falls back to the row
+ * above, and to nothing when the list empties.
  */
 export function rowAfterDismissal(rows: readonly ContentSearchRow[], index: number): string | null {
     const target = rows[index];
@@ -286,9 +270,8 @@ export function rowAfterDismissal(rows: readonly ContentSearchRow[], index: numb
 }
 
 /**
- * Step to the next (or previous) match row, wrapping at the ends the way
- * VS Code's `F4` does. Only *visible* matches take part — a collapsed group is
- * skipped rather than opened, so `F4` never changes what is on screen.
+ * Step to the next (or previous) match row, wrapping at the ends the way VS Code's `F4` does. Only *visible* matches
+ * take part — a collapsed group is skipped rather than opened, so `F4` never changes what is on screen.
  */
 export function stepToMatch(
     rows: readonly ContentSearchRow[],
@@ -345,9 +328,8 @@ export function trimDirectoryForDisplay(directory: string, maxLength = 36): stri
 }
 
 /**
- * Add or remove one path from the collapsed set, returning a new array. Kept
- * pure and exported so the toolbar's Collapse All and the header twisty share
- * one notion of the state's shape.
+ * Add or remove one path from the collapsed set, returning a new array. Kept pure and exported so the toolbar's
+ * Collapse All and the header twisty share one notion of the state's shape.
  */
 export function toggleCollapsedPath(collapsed: readonly string[], path: string): string[] {
     return collapsed.includes(path)
@@ -356,22 +338,20 @@ export function toggleCollapsedPath(collapsed: readonly string[], path: string):
 }
 
 /**
- * The key a match row is dismissed under. `\u0000` cannot appear in a repo path,
- * so a match key can never collide with the file path a whole group is dismissed
- * under, and `line:startColumn` is unique within a file.
+ * The key a match row is dismissed under. `\u0000` cannot appear in a repo path, so a match key can never collide
+ * with the file path a whole group is dismissed under, and `line:startColumn` is unique within a file.
  */
 export function matchDismissKey(match: Pick<ExplorerContentMatch, 'path' | 'line' | 'startColumn'>): string {
     return `${match.path}\u0000${match.line}:${match.startColumn}`;
 }
 
 /**
- * Drop the matches the user dismissed — whole files first (the group key is the
- * bare path), then individual rows. A file whose every match is dismissed simply
- * stops producing a group, which is how "dismissing the last match removes the
- * group" falls out without a special case.
+ * Drop the matches the user dismissed — whole files first (the group key is the bare path), then individual rows. A
+ * file whose every match is dismissed simply stops producing a group, which is how "dismissing the last match removes
+ * the group" falls out without a special case.
  *
- * Returns the input array untouched when nothing is dismissed, so the common
- * case adds no allocation and memoized consumers do not re-run.
+ * Returns the input array untouched when nothing is dismissed, so the common case adds no allocation and memoized
+ * consumers do not re-run.
  */
 export function applyDismissals(
     matches: readonly ExplorerContentMatch[],
@@ -420,17 +400,9 @@ export interface ContentSearchResultsProps {
     onToggleCollapsed?: (path: string) => void;
     /** Flat-by-file (default) or nested by directory. */
     resultView?: ContentSearchResultView;
-    /**
-     * Hide one row: a file path dismisses the whole group, a `matchDismissKey`
-     * dismisses one match. Absent hides the `X` affordance entirely.
-     */
+    /** Hide one row: a file path dismisses the whole group, a `matchDismissKey` dismisses one match. */
     onDismiss?: (key: string) => void;
-    /**
-     * Rewrite the given matches with the panel's current replacement. Passed
-     * the whole group's matches from a file header, one match from a match row.
-     * Absent hides the replace affordance — which is what a collapsed or
-     * unusable replace row means.
-     */
+    /** Rewrite the given matches with the panel's current replacement. */
     onReplace?: (matches: readonly ExplorerContentMatch[]) => void;
 }
 
@@ -464,9 +436,8 @@ function rowFocusProps(key: string, rows: RowProps) {
 }
 
 /**
- * The hover-only `X` that hides a row. It sits *beside* the row button rather
- * than inside it: a button inside a button is invalid markup, and React would
- * hand the click to both.
+ * The hover-only `X` that hides a row. It sits *beside* the row button rather than inside it: a button inside a
+ * button is invalid markup, and React would hand the click to both.
  */
 function DismissButton({ label, onDismiss }: { label: string; onDismiss: () => void }) {
     return (
@@ -488,9 +459,8 @@ function DismissButton({ label, onDismiss }: { label: string; onDismiss: () => v
 }
 
 /**
- * The hover-only replace action, beside the dismiss `X` and outside the row
- * button for the same reason. Shown only while the panel says replacing is
- * possible, so it never offers a write the endpoint would refuse.
+ * The hover-only replace action, beside the dismiss `X` and outside the row button for the same reason. Shown only
+ * while the panel says replacing is possible, so it never offers a write the endpoint would refuse.
  */
 function ReplaceButton({ label, onReplace }: { label: string; onReplace: () => void }) {
     return (
@@ -733,15 +703,12 @@ function TreeRows({ nodes, depth, ...rows }: RowProps & {
 }
 
 /**
- * `useResultKeyboardNav` — the flat arrow/Enter/Delete/F4 sequence over the rows
- * currently on screen.
+ * `useResultKeyboardNav` — the flat arrow/Enter/Delete/F4 sequence over the rows currently on screen.
  *
- * The navigable order comes from `flattenVisibleRows`, not from the DOM, because
- * the list and tree layouts render through two different code paths and only the
- * derived list can describe both. Focus itself is moved imperatively through a
- * key → element map: after expanding a group or dismissing a row the target row
- * does not exist yet at the time the key is handled, so the move is deferred to
- * the effect that runs once React has painted the new rows.
+ * The navigable order comes from `flattenVisibleRows`, not from the DOM, because the list and tree layouts render
+ * through two different code paths and only the derived list can describe both. Focus itself is moved imperatively
+ * through a key → element map: after expanding a group or dismissing a row the target row does not exist yet at the
+ * time the key is handled, so the move is deferred to the effect that runs once React has painted the new rows.
  */
 function useResultKeyboardNav({
     rows,

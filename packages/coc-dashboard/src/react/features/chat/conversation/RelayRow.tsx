@@ -1,18 +1,12 @@
 /**
- * RelayRow — one quiet, collapsible row for messages between chats (project
- * orchestrator ↔ threads), like the Claude app:
+ * RelayRow — one quiet, collapsible row for messages between chats (project orchestrator ↔ threads), like the Claude
+ * app:
  *
- *   Sent to orchestrator, sent to 💬 Fix Safari export ›
+ * Sent to orchestrator, sent to 💬 Fix Safari export ›
  *
- * No box: a status dot or direction arrow, the verb and the thread as a small
- * accent chip. Opened, each message hangs off a thin accent rail, clamped to
- * a few lines with Show more, and links to its thread. A lone thread result
- * opens by default; the rest start folded. The row never looks like a message
- * the user typed.
- *
- * A PR auto-fix prompt the server wrote into this chat uses the same row:
- * "Auto-fix: merge conflict on #1623 › · View PR". Opened, it shows the
- * whole prompt the model received.
+ * No box: a status dot or direction arrow, the verb and the thread as a small accent chip. Opened, each message hangs
+ * off a thin accent rail, clamped to a few lines with Show more, and links to its thread. A lone thread result opens
+ * by default; the rest start folded. The row never looks like a message the user typed.
  */
 
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -42,10 +36,9 @@ function ThreadIcon() {
 }
 
 /**
- * The row's leading mark: a status dot for a result (green done, red failed,
- * orange waiting for the user's answer),
- * a pulsing accent dot while a message is still sending, else a small arrow
- * for the direction (↗ sent, ↙ from, ■ stopped).
+ * The row's leading mark: a status dot for a result (green done, red failed, orange waiting for the user's answer), a
+ * pulsing accent dot while a message is still sending, else a small arrow for the direction (↗ sent, ↙ from, ■
+ * stopped).
  */
 function KindMark({ item }: { item: RelayItem }) {
     if (item.kind === 'autofix') {
@@ -78,11 +71,9 @@ function KindMark({ item }: { item: RelayItem }) {
 }
 
 /**
- * "orchestrator" as a plain word; a thread as a small accent-tinted chip with
- * its title (full title on hover). The chip opens its thread: in a project,
- * in the side panel (like a Threads row); elsewhere by following its link.
- * It never toggles the row it sits in. An auto-fix row's PR chip (`pr`) is a
- * plain label; its View PR link beside the row opens the PR.
+ * "orchestrator" as a plain word; a thread as a small accent-tinted chip with its title (full title on hover). The
+ * chip opens its thread: in a project, in the side panel (like a Threads row); elsewhere by following its link. It
+ * never toggles the row it sits in.
  */
 function TargetName({ target, pr }: { target: RelayTarget; pr?: boolean }) {
     const host = useRelayThreadHost();
@@ -134,10 +125,7 @@ function Chevron({ open }: { open: boolean }) {
     );
 }
 
-/**
- * A message's text, hanging off a thin accent rail instead of sitting in a
- * box. Long text is clamped to a few lines with Show more / Show less.
- */
+/** A message's text, hanging off a thin accent rail instead of sitting in a box. */
 function RelayBody({ item, wsId }: { item: RelayItem; wsId?: string }) {
     // An auto-fix row opens to the whole prompt; other messages start clamped.
     const [full, setFull] = useState(item.kind === 'autofix');

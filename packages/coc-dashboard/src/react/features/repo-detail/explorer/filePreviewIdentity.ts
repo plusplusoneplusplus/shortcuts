@@ -1,12 +1,10 @@
 /**
- * filePreviewIdentity — the exact file a `PreviewPane` shows, and the policy
- * that follows from it: which transport reads and writes it, whether it is
- * editable, which key scopes its dirty state, and which workspaces may own a
+ * filePreviewIdentity — the exact file a `PreviewPane` shows, and the policy that follows from it: which transport
+ * reads and writes it, whether it is editable, which key scopes its dirty state, and which workspaces may own a
  * definition it navigates to.
  *
- * Pure: no React, no Monaco. Every per-file decision the pane makes is derived
- * here once, so reads, writes, dirty tracking and language eligibility cannot
- * disagree about what file this is.
+ * Pure: no React, no Monaco. Every per-file decision the pane makes is derived here once, so reads, writes, dirty
+ * tracking and language eligibility cannot disagree about what file this is.
  */
 
 import { TRUSTED_PATH_PREFIX } from './ExactOpen';
@@ -106,10 +104,9 @@ export interface DefinitionOwner {
 }
 
 /**
- * Which workspace ids this pane may resolve definitions into. The pane's own
- * workspace always maps to its own route. A repo-group member maps only when
- * exactly one supplied owner carries that id: an ambiguous id is left out, so
- * a definition there is declined instead of read from the wrong clone.
+ * Which workspace ids this pane may resolve definitions into. The pane's own workspace always maps to its own route.
+ * A repo-group member maps only when exactly one supplied owner carries that id: an ambiguous id is left out, so a
+ * definition there is declined instead of read from the wrong clone.
  */
 export function buildDefinitionOwnerMap(
     identity: Pick<FilePreviewIdentity, 'workspaceId' | 'routingRef'>,

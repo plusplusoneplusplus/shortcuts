@@ -1,9 +1,8 @@
 /**
  * useCrossFileNav — shared hook for cross-file hunk navigation.
  *
- * When the viewer is at a hunk boundary (last hunk for ▼, first hunk for ▲)
- * and a multi-file context is available, navigates to the adjacent file
- * instead of wrapping within the current file.
+ * When the viewer is at a hunk boundary (last hunk for ▼, first hunk for ▲) and a multi-file context is available,
+ * navigates to the adjacent file instead of wrapping within the current file.
  */
 
 import { useCallback } from 'react';

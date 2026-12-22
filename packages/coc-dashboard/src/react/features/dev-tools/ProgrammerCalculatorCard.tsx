@@ -1,10 +1,7 @@
 /**
- * ProgrammerCalculatorCard — expression box, DEC/HEX/OCT/BIN readouts and a
- * clickable bit grid.
+ * ProgrammerCalculatorCard — expression box, DEC/HEX/OCT/BIN readouts and a clickable bit grid.
  *
- * All arithmetic lives in `logic/calculator.ts`; this file only wires inputs to
- * it. When an expression fails to parse the error shows inline and the previous
- * good value stays on screen.
+ * All arithmetic lives in `logic/calculator.ts`; this file only wires inputs to it.
  */
 
 import { useState } from 'react';

@@ -1,17 +1,4 @@
-/**
- * Link chips — rich chat and pull request links in rendered markdown.
- *
- * {@link useLinkChips} upgrades the `<a>` elements of a rendered message:
- *  - a link to another CoC chat gets a stage icon (bubble, waiting bubble,
- *    spinner, check) and is struck through once the chat is resolved;
- *  - a GitHub / Azure DevOps PR link gets an open / draft / merged / closed
- *    icon, and a bare PR URL is shortened to `repo #12`.
- * Hovering either shows a small card: the chat's stage, open PR count and last
- * activity, or the PR's title, repo, author, age, diff size and state.
- *
- * A PR is looked up through a registered workspace whose remote is the PR's
- * repo; with none, the link stays a plain link.
- */
+/** Link chips — rich chat and pull request links in rendered markdown. */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useReposOptional } from '../../contexts/ReposContext';
@@ -182,10 +169,7 @@ function classify(anchor: HTMLAnchorElement): ChipRef | null {
     return parseChatLinkHref(href) ?? parsePrLinkHref(href);
 }
 
-/**
- * Upgrades chat and PR links inside `containerRef` after each `html` change.
- * Returns the portals (chip icons + hover card) for the caller to render.
- */
+/** Upgrades chat and PR links inside `containerRef` after each `html` change. */
 export function useLinkChips(containerRef: React.RefObject<HTMLElement | null>, html: string, enabled = true): React.ReactNode {
     const repos = useReposOptional()?.repos ?? EMPTY_REPOS;
     const [portals, setPortals] = useState<ChipPortal[]>([]);

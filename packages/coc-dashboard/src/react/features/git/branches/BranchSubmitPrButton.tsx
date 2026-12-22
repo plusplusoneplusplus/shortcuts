@@ -1,11 +1,10 @@
 /**
- * BranchSubmitPrButton — asks the open chat to submit the branch range's
- * commits as a pull request with Auto-fix CI & conflicts turned on.
+ * BranchSubmitPrButton — asks the open chat to submit the branch range's commits as a pull request with Auto-fix CI &
+ * conflicts turned on.
  *
- * The PR is created by the chat's `create_pull_request` tool, so the chat
- * owns the PR and its auto-fix monitor. That tool is offered only to
- * write-capable turns: an Ask chat is switched to Autopilot after the user
- * confirms, the same way review comments are sent.
+ * The PR is created by the chat's `create_pull_request` tool, so the chat owns the PR and its auto-fix monitor. That
+ * tool is offered only to write-capable turns: an Ask chat is switched to Autopilot after the user confirms, the same
+ * way review comments are sent.
  */
 
 import { useRef, useState } from 'react';

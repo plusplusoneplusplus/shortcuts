@@ -1,12 +1,4 @@
-/**
- * SlashCommandMenu — autocomplete popover for `/skill` commands.
- *
- * Renders as a card-style panel anchored above the chat input. Each row shows
- * the command name in monospace plus a short description, and the highlighted
- * row gets a return-key indicator on the right edge to hint that Enter/Tab
- * inserts the command. Supports keyboard navigation (ArrowUp/Down, Enter/Tab
- * to select, Escape to dismiss).
- */
+/** SlashCommandMenu — autocomplete popover for `/skill` commands. */
 
 import { ComposerPopup } from './ComposerPopup';
 import type { SlashCommandFeatureState } from './slash-command-parser';
@@ -16,10 +8,8 @@ export interface SkillItem {
     description?: string;
     args?: string;
     /**
-     * Discriminates a built-in meta command from a
-     * server-fetched SKILL.md skill. Derived client-side; when absent it is treated
-     * as `'skill'` (see {@link effectiveKind}) so surfaces that don't merge meta
-     * still render sanely.
+     * Discriminates a built-in meta command from a server-fetched SKILL.md skill. Derived client-side; when absent it
+     * is treated as `'skill'` (see {@link effectiveKind}) so surfaces that don't merge meta still render sanely.
      */
     kind?: 'builtin' | 'skill';
 }
@@ -41,20 +31,12 @@ function isItemEnabled(item: SkillItem, features: SlashCommandFeatureState): boo
         && (item.name !== 'browser' || features.browserEnabled === true);
 }
 
-/**
- * Return meta skill items filtered by feature flags.
- * Feature-backed commands are excluded when their feature is disabled.
- */
+/** Return meta skill items filtered by feature flags. */
 export function getMetaSkillItems(features: SlashCommandFeatureState): SkillItem[] {
     return META_SKILL_ITEMS.filter(item => isItemEnabled(item, features));
 }
 
-/**
- * Merge server-fetched skills with meta skill items, deduplicating by name.
- * When a server skill and a meta item share the same name, the server skill's
- * description is preferred but the meta item's `args` hint is overlaid if the
- * server skill lacks one.
- */
+/** Merge server-fetched skills with meta skill items, deduplicating by name. */
 export function mergeSkillsWithMeta(
     skills: SkillItem[],
     metaItems: SkillItem[],
@@ -80,19 +62,17 @@ export function mergeSkillsWithMeta(
 }
 
 /**
- * The effective kind of a menu item. Defaults to `'skill'` when `kind` is absent,
- * so surfaces that pass raw server skills (without merging meta) render sanely and
- * the row renderer never crashes on a missing discriminator.
+ * The effective kind of a menu item. Defaults to `'skill'` when `kind` is absent, so surfaces that pass raw server
+ * skills (without merging meta) render sanely and the row renderer never crashes on a missing discriminator.
  */
 export function effectiveKind(item: SkillItem): 'builtin' | 'skill' {
     return item.kind === 'builtin' ? 'builtin' : 'skill';
 }
 
 /**
- * Order menu items built-in-first, stable within each bucket. Pure and idempotent
- * (a stable re-sort of an already-ordered list is a no-op), so the menu renderer
- * and `useSlashCommands` both apply it and stay in lockstep — that alignment keeps
- * the keyboard-highlighted row matching the item that Enter/Tab inserts.
+ * Order menu items built-in-first, stable within each bucket. Pure and idempotent (a stable re-sort of an
+ * already-ordered list is a no-op), so the menu renderer and `useSlashCommands` both apply it and stay in lockstep —
+ * that alignment keeps the keyboard-highlighted row matching the item that Enter/Tab inserts.
  */
 export function orderSkillItems(items: SkillItem[]): SkillItem[] {
     return [...items].sort(
@@ -101,9 +81,8 @@ export function orderSkillItems(items: SkillItem[]): SkillItem[] {
 }
 
 /**
- * Match slash commands anywhere in their name while ranking exact and prefix
- * matches ahead of substring matches. Built-in commands stay ahead of skills
- * within the same match tier, and source order is otherwise preserved.
+ * Match slash commands anywhere in their name while ranking exact and prefix matches ahead of substring matches.
+ * Built-in commands stay ahead of skills within the same match tier, and source order is otherwise preserved.
  */
 export function filterAndOrderSkillItems(items: SkillItem[], filter: string): SkillItem[] {
     const query = filter.toLowerCase();
@@ -153,9 +132,8 @@ function SkillGlyph() {
 }
 
 /**
- * Leading per-row icon distinguishing a built-in command from a skill. The
- * accessible label and hover tooltip carry the "Command"/"Skill" wording because
- * the flat single-list layout has no visible group-header rows.
+ * Leading per-row icon distinguishing a built-in command from a skill. The accessible label and hover tooltip carry
+ * the "Command"/"Skill" wording because the flat single-list layout has no visible group-header rows.
  */
 function KindIcon({ kind }: { kind: 'builtin' | 'skill' }) {
     const label = KIND_LABEL[kind];
@@ -192,8 +170,7 @@ export function SlashCommandMenu({
     position,
     highlightIndex,
 }: SlashCommandMenuProps) {
-    // Must match useSlashCommands' ordering so the highlighted row lines up
-    // with the item Enter/Tab inserts.
+    // Must match useSlashCommands' ordering so the highlighted row lines up with the item Enter/Tab inserts.
     const filtered = filterAndOrderSkillItems(skills, filter);
 
     if (!visible || filtered.length === 0) return null;

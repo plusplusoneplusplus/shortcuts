@@ -1,16 +1,12 @@
 /**
- * SearchFilters — the Search view's `…` section: files to include, files to
- * exclude, and the "use ignore files" gear.
+ * SearchFilters — the Search view's `…` section: files to include, files to exclude, and the "use ignore files" gear.
  *
- * The two boxes appear only when the `…` button is expanded. Because a
- * collapsed section can still be filtering the results, the button carries a dot
- * whenever any filter is off its default — the one thing that keeps a filtered
+ * The two boxes appear only when the `…` button is expanded. Because a collapsed section can still be filtering the
+ * results, the button carries a dot whenever any filter is off its default — the one thing that keeps a filtered
  * search from looking like an unfiltered one.
  *
- * The button is exported on its own as `SearchFiltersToggle` so the query box
- * can keep it beside the search mode toggles.
- *
- * Purely presentational: the panel owns the state and decides when to re-run.
+ * The button is exported on its own as `SearchFiltersToggle` so the query box can keep it beside the search mode
+ * toggles.
  */
 
 import { cn } from '../../../ui/cn';
@@ -25,9 +21,7 @@ export interface SearchFiltersToggleProps {
     testIdPrefix?: string;
 }
 
-/**
- * The `…` button on its own, for the query box's toggle row.
- */
+/** The `…` button on its own, for the query box's toggle row. */
 export function SearchFiltersToggle({
     expanded,
     onToggleExpanded,

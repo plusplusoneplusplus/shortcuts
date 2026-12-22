@@ -1,7 +1,4 @@
-/**
- * RepoCard — single repo entry in the sidebar.
- * Shows color dot, name, branch badge, truncated path, and stats.
- */
+/** RepoCard — single repo entry in the sidebar. */
 
 import type { RepoData } from './repoGrouping';
 import { truncatePath, isRemoteRepo, getServerHashColor } from './repoGrouping';
@@ -31,12 +28,10 @@ export function RepoCard({ repo, isSelected, inGroup, onClick }: RepoCardProps) 
     const queueClient = useCocClient(ws);
     const queueStats = useRepoQueueStats(ws.id, queueClient, getRepoSelectionId(repo));
 
-    // Remote-workspace distinction (AC-03): aggregated remote checkouts carry a
-    // `remote` marker (server label + connection/queue, set by AC-01). Surface a
-    // compact, truncated server-label badge with an inline status dot whose color
-    // is the connection-first blended status (shellModel) — so a remote row is
-    // scannable and an offline server reads as offline rather than disappearing
-    // silently (AC-01 DoD). Local cards take none of this branch and are unchanged.
+    // Remote-workspace distinction: aggregated remote checkouts carry a `remote` marker (server label +
+    // connection/queue, set by AC-01). Surface a compact, truncated server-label badge with an inline status dot
+    // whose color is the connection-first blended status (shellModel) — so a remote row is scannable and an offline
+    // server reads as offline rather than disappearing silently (AC-01 DoD).
     const isRemote = isRemoteRepo(repo);
     const remote: RemoteWorkspaceMarker | null = isRemote
         ? (ws as { remote: RemoteWorkspaceMarker }).remote

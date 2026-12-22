@@ -2984,28 +2984,59 @@ export declare function forgeReviewStats(comments: Array<any>): string
 
 export declare function forgeSeparateQuestionFromPaste(text: string): SeparatedPaste
 
-export declare function forgeSkillsDescribeMarkdown(content: string): string | null
+/** `autoInstallDefaultSkills(installPath, names)` over `bundledRoot`. */
+export declare function forgeSkillsAutoInstallDefaults(bundledRoot: string, installPath: string, names: Array<string>): Promise<string>
 
+/** `autoInstallMyWorkSkills(installPath)` over `myWorkRoot`. */
+export declare function forgeSkillsAutoInstallMyWork(myWorkRoot: string, installPath: string): Promise<string>
+
+/** `autoUpdateBundledSkills(globalSkillsDir, { dryRun })` over `bundledRoot`. */
+export declare function forgeSkillsAutoUpdate(bundledRoot: string, globalDir: string, dryRun: boolean): Promise<string>
+
+/** `getBundledSkills(installPath)` over `bundledRoot`, as JSON text. Synchronous. */
+export declare function forgeSkillsBundled(bundledRoot: string, installPath: string): string
+
+/** The bundled skills registry as JSON text (`{ name, description, relativePath }[]`). */
+export declare function forgeSkillsBundledRegistry(): string
+
+/** `detectSource`'s `{ success, source | error }` as JSON text. Synchronous. */
+export declare function forgeSkillsDetectSource(input: string, workspaceRoot: string | undefined | null, cwd: string, home: string): string
+
+/** Trimmed body of a `## Section: <name>` block; `null` when absent. */
 export declare function forgeSkillsExtractSection(content: string, sectionName: string): string | null
 
-/** JSON array of `[owner, repo]` pairs. */
-export declare function forgeSkillsFindGithubRepos(html: string): string
+/** `findPromptFiles(rootDir, locations)` as JSON text (`PromptFileInfo[]`). */
+export declare function forgeSkillsFindPromptFiles(cwd: string, rootDir: string, locations?: Array<string> | undefined | null): Promise<string>
 
-export declare function forgeSkillsIsLocalPath(input: string): boolean
+/**
+ * `installSkills(skills, source, installPath)`'s `InstallResult` as JSON text;
+ * existing skills are replaced only when `replace`.
+ */
+export declare function forgeSkillsInstall(skillsJson: string, sourceJson: string, installPath: string, replace: boolean): Promise<string>
 
-/** `[owner, slug]`. */
-export declare function forgeSkillsParseClawhubUrl(url: string): Array<string> | null
+/** `installBundledSkills(skills, installPath, async () => replace)`. */
+export declare function forgeSkillsInstallBundled(skillsJson: string, installPath: string, replace: boolean): Promise<string>
 
-/** `[owner, repo, branch, path]`. */
-export declare function forgeSkillsParseGithubUrl(url: string): Array<string> | null
+/** `loadInstructions(rootDir, mode, { scope })`. */
+export declare function forgeSkillsLoadInstructions(rootDir: string, mode: string, scope?: string | undefined | null): Promise<string | null>
 
-/** JSON object with the frontmatter fields found. */
-export declare function forgeSkillsParseMetadata(content: string): string
+/**
+ * `{ ok: SkillResolutionResult }` or `{ error: { message, skillName,
+ * searchedPath? } }` as JSON text. Synchronous.
+ */
+export declare function forgeSkillsResolve(cwd: string, skillName: string, workspaceRoot: string, customPath?: string | undefined | null): string
 
-export declare function forgeSkillsParseVersion(content: string): string | null
+/** [`forge_skills_resolve`] on a libuv worker. */
+export declare function forgeSkillsResolveAsync(cwd: string, skillName: string, workspaceRoot: string, customPath?: string | undefined | null): Promise<string>
 
-/** `[content, hadFrontmatter]` as JSON text. */
-export declare function forgeSkillsStripFrontmatter(content: string): string
+/** `resolveClawHubToGitHub(source)` (fetches the ClawHub page). */
+export declare function forgeSkillsResolveClawhub(sourceJson: string): Promise<string>
+
+/** `scanForSkills(source, installPath)`'s `ScanResult` as JSON text. */
+export declare function forgeSkillsScan(sourceJson: string, installPath: string): Promise<string>
+
+/** `parseSkillVersionFromFile(path)`. Synchronous. */
+export declare function forgeSkillsVersionFromFile(skillMdPath: string): string | null
 
 /** `.json`, `.md` or `.txt`. */
 export declare function forgeSniffContentExtension(content: string): string

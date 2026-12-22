@@ -1,22 +1,11 @@
 /**
- * ComposerPrChecksPopover — click-opened popover that opens from the CI badge
- * and shows live check counts, a drill-down list of the checks in the selected
- * count category, two toggles (Auto-fix CI & conflicts, Auto-merge when
+ * ComposerPrChecksPopover — click-opened popover that opens from the CI badge and shows live check counts, a
+ * drill-down list of the checks in the selected count category, two toggles (Auto-fix CI & conflicts, Auto-merge when
  * ready), and an Auto-archive settings link.
  *
- * The three count rows (In progress / Passed / Failed) are buttons that filter
- * the list below them; it opens on Failed and clicking the active category
- * returns to it.
- *
- * Anchored to the in-composer chip's checks badge ({@link ComposerPrChip}) and
- * rendered through a React portal so the composer card's `overflow-hidden` can't
- * clip it. The chip docks at the bottom of the viewport, so the popover prefers
- * to open ABOVE the badge and only falls back below when there is no room.
- * Closes on outside-click, Escape, or following one of its links.
- *
- * Reuses the shared check-status helpers ({@link checkStatusEmoji} /
- * {@link checkStatusLabel} / {@link checkStatusClass}) — no copy-pasted
- * check-status logic. The count summary is computed via {@link summarizeCheckRows}.
+ * Anchored to the in-composer chip's checks badge ({@link ComposerPrChip}) and rendered through a React portal so the
+ * composer card's `overflow-hidden` can't clip it. The chip docks at the bottom of the viewport, so the popover
+ * prefers to open ABOVE the badge and only falls back below when there is no room.
  */
 import { useLayoutEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
@@ -26,11 +15,7 @@ import { checkStatusClass } from '../../pull-requests/pr-derived-data';
 import type { PrCheckRow } from '../../pull-requests/pr-derived-data';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
 
-/**
- * CI auto-fix controls surfaced in the failed-checks popover (AC-05). Present
- * only when the chip wires auto-fix; the toggle arms/disarms a
- * `ci-failure` monitor for this PR and "Fix now" sends one fix message.
- */
+/** CI auto-fix controls surfaced in the failed-checks popover. */
 export interface ComposerPrChecksAutoFix {
     /** Whether a monitor is currently armed for this PR. */
     armed: boolean;
@@ -42,10 +27,9 @@ export interface ComposerPrChecksAutoFix {
     /** Non-null disables BOTH controls and supplies a tooltip (unresolved context / busy). */
     disabledReason: string | null;
     /**
-     * Non-null disables ONLY "Fix now" (e.g. nothing is failing right now) with
-     * this tooltip; the arm/disarm toggle stays usable. The toggle is
-     * forward-looking — a monitor can be armed before any failure — so it must
-     * remain available even when there is nothing to fix yet.
+     * Non-null disables ONLY "Fix now" (e.g. nothing is failing right now) with this tooltip; the arm/disarm toggle
+     * stays usable. The toggle is forward-looking — a monitor can be armed before any failure — so it must remain
+     * available even when there is nothing to fix yet.
      */
     fixNowDisabledReason: string | null;
     /** Toggle the monitor on/off (receives the desired next armed state). */
@@ -69,10 +53,7 @@ export interface ComposerPrChecksAutoMerge {
 export interface ComposerPrChecksPopoverProps {
     /** The badge button the popover anchors to (for positioning + outside-click). */
     anchorRef: React.RefObject<HTMLElement>;
-    /**
-     * Failed check rows — callers pass only `status === 'failure'`. Used as the
-     * list source when `allRows` is absent.
-     */
+    /** Failed check rows — callers pass only `status === 'failure'`. */
     failed: readonly PrCheckRow[];
     /**
      * All check rows — the source for both the In progress / Passed / Failed
@@ -85,7 +66,7 @@ export interface ComposerPrChecksPopoverProps {
     itemKey: string;
     /** Close the popover (outside-click, Escape, or link follow). */
     onClose: () => void;
-    /** CI auto-fix controls (AC-05). Omit to render the popover without them. */
+    /** CI auto-fix controls. Omit to render the popover without them. */
     autoFix?: ComposerPrChecksAutoFix;
     /** External PR link shown as the ↗ icon in the header. Omit when no provider URL. */
     openHref?: string;
@@ -96,10 +77,8 @@ export interface ComposerPrChecksPopoverProps {
 }
 
 /**
- * The three clickable count categories. `bucket` is the {@link checkSummaryBucket}
- * value the category selects, so a row is listed under a category exactly when it
- * was counted there — one mapping, no divergence. Statuses outside these three
- * buckets (skipped / cancelled / warning / unknown) stay unreachable here.
+ * The three clickable count categories. `bucket` is the {@link checkSummaryBucket} value the category selects, so a
+ * row is listed under a category exactly when it was counted there — one mapping, no divergence.
  */
 const CATEGORIES = [
     {
@@ -176,9 +155,8 @@ export function ComposerPrChecksPopover({
     const popoverRef = useRef<HTMLDivElement | null>(null);
     const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
 
-    // Which count category the drill-down list is showing. Opens on "Failed" and
-    // resets to it on every open (the popover unmounts when closed); clicking the
-    // active category clears back to the default.
+    // Which count category the drill-down list is showing. Opens on "Failed" and resets to it on every open (the
+    // popover unmounts when closed); clicking the active category clears back to the default.
     const [category, setCategory] = useState<CheckCategory>(DEFAULT_CATEGORY);
 
     const summary = allRows && allRows.length > 0 ? summarizeCheckRows(allRows) : null;
@@ -188,9 +166,8 @@ export function ComposerPrChecksPopover({
     const listed = listSource.filter(row => checkSummaryBucket(row.status) === category);
     const activeCategory = CATEGORIES.find(c => c.bucket === category)!;
 
-    // Position above the badge (the chip docks at the bottom of the viewport);
-    // measured after layout so the popover's own size is known. Falls back below
-    // only when there is no room above, and clamps within the viewport.
+    // Position above the badge (the chip docks at the bottom of the viewport); measured after layout so the popover's
+    // own size is known. Falls back below only when there is no room above, and clamps within the viewport.
     useLayoutEffect(() => {
         const anchor = anchorRef.current;
         const popover = popoverRef.current;

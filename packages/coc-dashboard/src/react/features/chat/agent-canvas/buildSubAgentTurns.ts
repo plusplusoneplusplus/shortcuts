@@ -1,28 +1,16 @@
-// Reconstructs a single sub-agent's conversation from the main chat's turns, so
-// it can be rendered read-only in the very same ConversationArea the main thread
-// uses (identical tool-call rendering, no extra fetch).
-//
-// All of a sub-agent's steps are captured flat in the main conversation, linked
-// by `parentToolCallId`. We collect the sub-agent's full descendant subtree
-// (every tool call whose parent chain reaches `subAgentId`) and emit two
-// synthetic turns: a user turn carrying the Task prompt, and an assistant turn
-// carrying those steps (timeline + toolCalls) plus the Task result as its
-// closing content.
+// Reconstructs a single sub-agent's conversation from the main chat's turns, so it can be rendered read-only in the
+// very same ConversationArea the main thread uses (identical tool-call rendering, no extra fetch).
 
 import type { ClientConversationTurn, ClientTimelineItem, ClientToolCall } from '../../../types/dashboard';
 import { asRecord, asString, buildAgentCompletionByTaskId, collectToolCalls, rawArgs } from './agentToolCalls';
 
 /**
- * Build `[userTurn, assistantTurn]` for the sub-agent `subAgentId`, or `[]` when
- * that sub-agent isn't present in `turns`.
+ * Build `[userTurn, assistantTurn]` for the sub-agent `subAgentId`, or `[]` when that sub-agent isn't present in
+ * `turns`.
  *
- * The filtered steps deliberately KEEP their `parentToolCallId`. The sub-agent's
- * own Task call is absent from the synthetic turn, so the thread renderer
- * (ConversationTurnBubble) leaves the sub-agent's direct steps at top level
- * (their parent isn't in the turn) while nesting deeper descendants under their
- * parents — re-rooting the subtree exactly like the main thread. Stripping the
- * ids would re-enable the renderer's interval/trailing-task auto-nesting and
- * risk incorrect nesting.
+ * The sub-agent's own Task call is absent from the synthetic turn, so the thread renderer (ConversationTurnBubble)
+ * leaves the sub-agent's direct steps at top level (their parent isn't in the turn) while nesting deeper descendants
+ * under their parents — re-rooting the subtree exactly like the main thread.
  */
 export function buildSubAgentTurns(
     turns: ClientConversationTurn[] | undefined,
@@ -53,9 +41,8 @@ export function buildSubAgentTurns(
     };
     const descendantIds = new Set(all.filter(isDescendant).map((tc) => tc.id));
 
-    // Filter the main turns' timeline to this sub-agent's steps, preserving
-    // chronological order (timeline order is what the renderer relies on for
-    // tool-start/complete pairing). toolCalls is the renderer's fallback.
+    // Filter the main turns' timeline to this sub-agent's steps, preserving chronological order (timeline order is
+    // what the renderer relies on for tool-start/complete pairing). toolCalls is the renderer's fallback.
     const timeline: ClientTimelineItem[] = [];
     for (const turn of turns || []) {
         for (const item of turn.timeline || []) {

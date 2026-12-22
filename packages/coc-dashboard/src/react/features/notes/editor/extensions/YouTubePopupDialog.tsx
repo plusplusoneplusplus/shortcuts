@@ -1,13 +1,8 @@
 /**
- * YouTubePopupDialog — the ⛶ Popup player for YouTube note links (AC-03).
+ * YouTubePopupDialog — the ⛶ Popup player for YouTube note links.
  *
- * Bridges the plain-DOM decoration widget (YouTubeEmbedDecorationExtension) to
- * the React world: RichEditorCore holds a `popupVideoId` state, the ⛶ button's
- * `onRequestPopup` sets it, and this component renders the shared {@link Dialog}
- * around the embeds package's autoplaying {@link YouTubePopupPlayer}.
- *
- * Rendering is fully gated on `videoId`: when it is `null` the component returns
- * `null`, so closing the dialog unmounts the iframe and playback stops.
+ * Rendering is fully gated on `videoId`: when it is `null` the component returns `null`, so closing the dialog
+ * unmounts the iframe and playback stops.
  */
 
 import { Dialog } from '../../../../ui/Dialog';

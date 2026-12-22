@@ -1,27 +1,22 @@
 /**
- * usePrChatStatusItems — runtime data layer that closes AC-01 (detect + persist)
- * and feeds the composer's PR chips.
+ * usePrChatStatusItems — runtime data layer that closes AC-01 (detect + persist) and feeds the composer's PR chips.
  *
  * Given a chat's loaded turns, workspace, remote URL, and task id this hook:
  *   1. resolves the chat's canonical origin (reusing {@link resolveCanonicalOriginId}),
  *   2. gathers PRs detected in the loaded turns (reusing the shared detection),
- *   3. fetches persisted bindings for this chat's task and unions them with the
- *      detected PRs (so a PR survives reload with its creating turn collapsed),
- *   4. upserts a binding for any freshly-detected PR not yet persisted
- *      (best-effort POST), and
- *   5. fetches PR detail and subresources per association, mapping them to a
- *      {@link PrStatusCardItem} with per-row loading / ready / error state and a retry.
+ *   3. fetches persisted bindings for this chat's task and unions them with the detected PRs (so a PR survives reload
+ *      with its creating turn collapsed),
+ *   4. upserts a binding for any freshly-detected PR not yet persisted (best-effort POST), and
+ *   5. fetches PR detail and subresources per association, mapping them to a {@link PrStatusCardItem} with per-row
+ *      loading / ready / error state and a retry.
  *
- * Every REST call (binding list/upsert, detail, reviewers, checks) is routed through
- * {@link getCocClientForWorkspace} keyed by the chat's `workspaceId`, so a chat
- * owned by a REMOTE workspace resolves the PR against the server that actually
- * owns that workspace. Resolving a remote workspace id against the local server
- * would 404 (`Repo <ws> not found`). Local workspaces fall through to the default
- * page-origin client, unchanged.
+ * Every REST call (binding list/upsert, detail, reviewers, checks) is routed through {@link getCocClientForWorkspace}
+ * keyed by the chat's `workspaceId`, so a chat owned by a REMOTE workspace resolves the PR against the server that
+ * actually owns that workspace. Resolving a remote workspace id against the local server would 404 (`Repo <ws> not
+ * found`). Local workspaces fall through to the default page-origin client, unchanged.
  *
- * All the union / detection / origin logic lives in the pure
- * {@link ./prChatAssociation} module (unit-tested independently); this hook is the
- * thin async/React layer over it.
+ * All the union / detection / origin logic lives in the pure {@link ./prChatAssociation} module (unit-tested
+ * independently); this hook is the thin async/React layer over it.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ClientConversationTurn } from '../../../types/dashboard';
@@ -64,10 +59,9 @@ export interface UsePrChatStatusItemsOptions {
     /** Chat's owning workspace id (origin resolution + binding scope). */
     workspaceId: string | undefined;
     /**
-     * Workspace remote URL — resolves the chat's canonical origin for bindings.
-     * `null` = the workspace is known to have no remote (`local_` origin);
-     * `undefined` = not known yet, so no origin is resolved and the hook stays
-     * idle until the caller supplies one.
+     * Workspace remote URL — resolves the chat's canonical origin for bindings. `null` = the workspace is known to
+     * have no remote (`local_` origin); `undefined` = not known yet, so no origin is resolved and the hook stays idle
+     * until the caller supplies one.
      */
     remoteUrl: string | null | undefined;
     /** Chat's task id — scopes the persisted bindings (`task_id`). */
@@ -78,14 +72,11 @@ export interface UsePrChatStatusItemsResult {
     items: PrStatusCardItem[];
     /** Re-fetch a single failed row's detail. */
     retry: (key: string) => void;
-    /** Lazily fetch a row's CI checks (AC-03) — called when its panel is expanded. */
+    /** Lazily fetch a row's CI checks — called when its panel is expanded. */
     expandChecks: (key: string) => void;
     /**
-     * Force-refresh PR detail (and any already-loaded checks), bypassing the
-     * server cache (AC-05). Pass a row `key` to refresh just that row (the
-     * in-composer per-row control); call with no key to refresh every row (the
-     * card-level "Refresh all" control). The smart poll refreshes silently and
-     * does not go through this.
+     * Force-refresh PR detail (and any already-loaded checks), bypassing the server cache. The smart poll refreshes
+     * silently and does not go through this.
      */
     refresh: (key?: string) => void;
     /**
@@ -108,9 +99,8 @@ function optionalString(value: unknown): string | undefined {
 }
 
 /**
- * Maps the canonical `PullRequestAutoMerge` payload to the card's
- * {@link PrAutoMergeInfo} subset (AC-04). Returns undefined when the payload is
- * absent or lacks a `state`, so the row simply shows no auto-merge indicator.
+ * Maps the canonical `PullRequestAutoMerge` payload to the card's {@link PrAutoMergeInfo} subset. Returns undefined
+ * when the payload is absent or lacks a `state`, so the row simply shows no auto-merge indicator.
  */
 export function parseAutoMerge(value: unknown): PrAutoMergeInfo | undefined {
     if (!isRecord(value)) return undefined;
@@ -141,9 +131,8 @@ export function parseDiffStats(value: unknown): PullRequestDiffStats | undefined
 }
 
 /**
- * Maps a canonical `PrIdentity` payload (the PR detail's `author`) to the card's
- * subset. Returns undefined when the payload carries no usable identity fields,
- * so the composer chip simply omits the author element (no placeholder).
+ * Maps a canonical `PrIdentity` payload (the PR detail's `author`) to the card's subset. Returns undefined when the
+ * payload carries no usable identity fields, so the composer chip simply omits the author element (no placeholder).
  */
 export function parseAuthorIdentity(value: unknown): PrIdentity | undefined {
     if (!isRecord(value)) return undefined;
@@ -216,17 +205,15 @@ function bindingsFromResponse(bindings: Record<string, { taskId: string }> | und
 }
 
 /**
- * How many candidate PRs the authored-commit scan will look at per round.
- * A chat's commits almost always land in one PR, and the scan stops at the
- * first match, so the cap only bounds the miss case.
+ * How many candidate PRs the authored-commit scan will look at per round. A chat's commits almost always land in one
+ * PR, and the scan stops at the first match, so the cap only bounds the miss case.
  */
 const MAX_AUTHORED_CANDIDATES = 20;
 
 /**
- * Session cache of a PR's commit list, keyed `${originId}:${prId}`. A PR's
- * commits only change on a force-push, and several chats in the same repo scan
- * the same candidates, so one fetch per PR per session is enough. A failed
- * fetch is evicted so a later scan can retry.
+ * Session cache of a PR's commit list, keyed `${originId}:${prId}`. A PR's commits only change on a force-push, and
+ * several chats in the same repo scan the same candidates, so one fetch per PR per session is enough. A failed fetch
+ * is evicted so a later scan can retry.
  */
 const prCommitsCache = new Map<string, Promise<PrCommitLike[]>>();
 
@@ -267,9 +254,8 @@ function candidateFromListItem(item: Record<string, unknown>): AuthoredCandidate
 }
 
 /**
- * Walks the candidates in order, testing each against the chat's commits with
- * the pure {@link matchAuthoredPrs} join, and returns the first PR that ships
- * them (or undefined). The branch fast path is free — it reads the detail the
+ * Walks the candidates in order, testing each against the chat's commits with the pure {@link matchAuthoredPrs} join,
+ * and returns the first PR that ships them (or undefined). The branch fast path is free — it reads the detail the
  * caller already had — so the commit list is only fetched when it misses.
  */
 async function findAuthoredPr(
@@ -301,13 +287,12 @@ async function findAuthoredPr(
 
 /** Optional behaviour for a detail/checks fetch. */
 interface FetchOptions {
-    /** Force-refresh — bypass the server cache (AC-05). */
+    /** Force-refresh — bypass the server cache. */
     force?: boolean;
     /**
-     * Silent (background) fetch — do not flash the loading skeleton, and on
-     * failure keep the currently-displayed data instead of replacing it with an
-     * error. Used by the smart poll + manual refresh so a transient failure does
-     * not blank a good row.
+     * Silent (background) fetch — do not flash the loading skeleton, and on failure keep the currently-displayed data
+     * instead of replacing it with an error. Used by the smart poll + manual refresh so a transient failure does not
+     * blank a good row.
      */
     silent?: boolean;
 }
@@ -372,21 +357,16 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
     const scopesRef = useRef(scopes);
     scopesRef.current = scopes;
     const detected = useMemo(() => gatherDetectedPrsFromTurns(turns, isGroup ? null : remoteUrl ?? null), [turns, remoteUrl, isGroup]);
-    // Only re-run the fetch pipeline when the *set* of detected PRs changes,
-    // not on every streaming turn update.
+    // Only re-run the fetch pipeline when the *set* of detected PRs changes, not on every streaming turn update.
     const detectedKey = useMemo(() => detected.map(pr => pr.url).sort().join('|'), [detected]);
-    // Read the latest detected PRs through a ref inside the fetch effect so
-    // `detected` (a fresh array reference on every `turns` change) is NOT an
-    // effect dependency. Otherwise the effect re-runs — flashing the loading
-    // skeleton and refetching every row — after every tool call, even when the
-    // PR set is unchanged. `detectedKey` already gates the effect on the set of
-    // PR URLs actually changing.
+    // Read the latest detected PRs through a ref inside the fetch effect so `detected` (a fresh array reference on
+    // every `turns` change) is NOT an effect dependency. Otherwise the effect re-runs — flashing the loading skeleton
+    // and refetching every row — after every tool call, even when the PR set is unchanged.
     const detectedRef = useRef(detected);
     detectedRef.current = detected;
 
-    // The commits this chat made, client-side only. They are the join key for a
-    // PR that some *other* chat opened (a queued `submit-commits-as-pr` run):
-    // that chat owns the binding, so this one gets nothing from the union.
+    // The commits this chat made, client-side only. They are the join key for a PR that some *other* chat opened (a
+    // queued `submit-commits-as-pr` run): that chat owns the binding, so this one gets nothing from the union.
     const authoredCommits = useMemo(
         () => detectCommitsInToolGroup(collectToolCallsFromTurns<ToolCallLike>(turns as readonly ToolCallBearingTurn<ToolCallLike>[] | undefined)),
         [turns],
@@ -497,10 +477,9 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
                             };
                         }),
                     );
-                    // Eager-load the CI checks once the detail is ready so the inline
-                    // summary chips appear without expanding the Checks toggle — and so
-                    // the smart-poll predicate can see pending checks on a never-expanded
-                    // row. Deduped via checksStatusRef (skipped once loading/ready/error).
+                    // Eager-load the CI checks once the detail is ready so the inline summary chips appear without
+                    // expanding the Checks toggle — and so the smart-poll predicate can see pending checks on a
+                    // never-expanded row.
                     if (pr && checksStatusRef.current.get(association.key) === undefined) {
                         void fetchChecksRef.current(association, repoId, generation);
                     }
@@ -556,9 +535,8 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
                 })
                 .catch((err: unknown) => {
                     if (generationRef.current !== generation) return;
-                    // A background-refresh failure keeps the previously-loaded checks
-                    // (mark 'ready' so a later toggle re-uses them); a foreground fetch
-                    // surfaces the error + retry.
+                    // A background-refresh failure keeps the previously-loaded checks (mark 'ready' so a later toggle
+                    // re-uses them); a foreground fetch surfaces the error + retry.
                     checksStatusRef.current.set(association.key, silent ? 'ready' : 'error');
                     if (silent) return;
                     setItems(prev =>
@@ -585,11 +563,9 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
         const generation = ++generationRef.current;
         const client = getCocClientForWorkspace(workspaceId);
 
-        // The bindings round-trip is non-critical chrome (the PR status card),
-        // not the message-render path: defer it to browser idle so the
-        // conversation paints first (AC-03). The synchronous reset above still
-        // clears stale items immediately; the generation guard invalidates this
-        // run if the deps change before idle fires.
+        // The bindings round-trip is non-critical chrome (the PR status card), not the message-render path: defer it
+        // to browser idle so the conversation paints first. The synchronous reset above still clears stale items
+        // immediately; the generation guard invalidates this run if the deps change before idle fires.
         const cancelIdle = runWhenIdle(() => {
             if (generationRef.current !== generation) return;
             void (async () => {
@@ -657,11 +633,10 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
         };
     }, [workspaceId, scopeKey, taskId, detectedKey, fetchDetailForAssociation, fetchChecksForAssociation, fetchReviewersForAssociation]);
 
-    // Authored-commit scan: surface the PR that ships this chat's commits even
-    // though a different chat opened it (and owns the one binding row the PR is
-    // allowed to have). Runs after the main pipeline's idle callback has seeded
-    // the association set, appends rather than replaces, and never persists a
-    // binding — `detectedPrsNeedingBinding` stays the only POST path.
+    // Authored-commit scan: surface the PR that ships this chat's commits even though a different chat opened it (and
+    // owns the one binding row the PR is allowed to have). Runs after the main pipeline's idle callback has seeded
+    // the association set, appends rather than replaces, and never persists a binding — `detectedPrsNeedingBinding`
+    // stays the only POST path.
     useEffect(() => {
         if (!workspaceId || scopesRef.current.length === 0) return undefined;
         const commits = authoredCommitsRef.current;
@@ -670,9 +645,8 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
         if (subjects.size === 0 && shortHashes.length === 0) return undefined;
 
         let cancelled = false;
-        // Deliberately does NOT bump `generationRef` on cleanup: that ref belongs
-        // to the main pipeline and invalidating it here would cancel the detail
-        // fetches this scan depends on.
+        // Deliberately does NOT bump `generationRef` on cleanup: that ref belongs to the main pipeline and
+        // invalidating it here would cancel the detail fetches this scan depends on.
         const generation = generationRef.current;
         const isCurrent = () => !cancelled && generationRef.current === generation;
         const client = getCocClientForWorkspace(workspaceId);
@@ -777,11 +751,10 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
     );
 
     /**
-     * Force-refresh the given rows' detail (and any already-loaded checks panel),
-     * bypassing the server cache. Always runs silently so a row never flashes a
-     * skeleton. When `spin` is set, the targeted keys are tracked in
-     * {@link refreshingKeys} for the duration so only their controls show busy —
-     * the smart poll passes `spin: false` so background ticks spin nothing.
+     * Force-refresh the given rows' detail (and any already-loaded checks panel), bypassing the server cache. Always
+     * runs silently so a row never flashes a skeleton. When `spin` is set, the targeted keys are tracked in {@link
+     * refreshingKeys} for the duration so only their controls show busy — the smart poll passes `spin: false` so
+     * background ticks spin nothing.
      */
     const runRefresh = useCallback(
         (targets: PrAssociation[], spin: boolean) => {
@@ -823,8 +796,8 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
     );
 
     /**
-     * Manual refresh (AC-05): refresh one row by `key`, or every row when called
-     * with no key. Spins only the refreshed rows' controls.
+     * Manual refresh: refresh one row by `key`, or every row when called with no key. Spins only the refreshed rows'
+     * controls.
      */
     const refresh = useCallback(
         (key?: string) => {
@@ -835,9 +808,8 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
         [runRefresh],
     );
 
-    // Smart auto-poll (AC-05): poll on a fixed cadence ONLY while at least one PR
-    // is non-terminal and unsettled (checks pending/running or auto-merge
-    // armed/queued); the interval is torn down once everything settles.
+    // Smart auto-poll: poll on a fixed cadence ONLY while at least one PR is non-terminal and unsettled (checks
+    // pending/running or auto-merge armed/queued); the interval is torn down once everything settles.
     const isPolling = useMemo(() => shouldPollPrStatusItems(items), [items]);
     const runRefreshRef = useRef(runRefresh);
     runRefreshRef.current = runRefresh;

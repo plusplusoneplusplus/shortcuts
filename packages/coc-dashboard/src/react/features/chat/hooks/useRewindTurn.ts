@@ -15,18 +15,11 @@ export type RewindCapableClient = Parameters<typeof chatRpc>[0];
 export interface UseRewindTurnOptions {
     client: RewindCapableClient;
     processId: string | null;
-    /**
-     * Restore the rewound user message's text + attachments into the composer.
-     * Called only on a successful rewind.
-     */
+    /** Restore the rewound user message's text + attachments into the composer. Called only on a successful rewind. */
     restoreComposer: (content: string, attachments: ChatAttachment[]) => void;
     /** Re-fetch the conversation after the server hard-deleted the truncated turns. */
     refreshConversation: (processId: string) => Promise<void> | void;
-    /**
-     * Surface a backend rejection to the user (typically an error toast).
-     * Rejections include an unsupported provider, a non-idle conversation, and
-     * an ineligible turn (no captured anchor).
-     */
+    /** Surface a backend rejection to the user (typically an error toast). */
     onError: (message: string) => void;
 }
 
@@ -44,15 +37,8 @@ export interface UseRewindTurnResult {
 }
 
 /**
- * Orchestrates the "Rewind to here" action: confirm-dialog state plus the
- * destructive truncate request and its side effects.
- *
- * On confirm it calls ChatService.DeleteMessage on the user turn (the backend truncates
- * the SDK session history AND hard-deletes the CoC turns at/after the target),
- * then restores the removed message's text + images into the composer and
- * re-fetches the conversation. Backend rejections are routed to `onError` and
- * leave the conversation untouched. The menu affordance is shaped up-front by
- * `resolveRewindCapability`, but the backend remains the definitive gate.
+ * Orchestrates the "Rewind to here" action: confirm-dialog state plus the destructive truncate request and its side
+ * effects.
  */
 export function useRewindTurn({ client, processId, restoreComposer, refreshConversation, onError }: UseRewindTurnOptions): UseRewindTurnResult {
     const [targetIndex, setTargetIndex] = useState<number | null>(null);

@@ -1,7 +1,4 @@
-/**
- * RepoPreferencesSection — Editable per-repo preferences form with auto-save.
- * Sections: Models, Execution, Skills, Advanced (linked repos).
- */
+/** RepoPreferencesSection — Editable per-repo preferences form with auto-save. */
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { usePreferences, type SkillMode, type ModelMode } from '../../hooks/preferences/usePreferences';
@@ -43,11 +40,9 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
     const { repos } = useRepos();
     const ownerRepos = useWorkspaceSettingsRepos(workspaceId, repos) ?? repos;
 
-    // Available skills
     const [availableSkills, setAvailableSkills] = useState<SkillOption[]>([]);
     const [skillsLoading, setSkillsLoading] = useState(true);
 
-    // Linked repos
     const [linkedRepoIds, setLinkedRepoIds] = useState<string[]>([]);
     const [linkedRepoLoading, setLinkedRepoLoading] = useState(true);
     const [showAddRepo, setShowAddRepo] = useState(false);
@@ -63,7 +58,6 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
         }
     }, [workspaceId, client]);
 
-    // Fetch available skills
     useEffect(() => {
         fetchAvailableSkills();
     }, [fetchAvailableSkills]);

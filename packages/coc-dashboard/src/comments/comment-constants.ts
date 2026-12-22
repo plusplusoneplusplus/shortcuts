@@ -1,7 +1,6 @@
 /**
  * Shared comment-category constants.
  *
- * Both task comments and diff comments use the same set of categories.
  * Centralised here so the type, the array, and the regex are defined once.
  */
 
@@ -15,9 +14,8 @@ export const ALL_COMMENT_CATEGORIES: CommentCategory[] = [
 export const COMMENT_CATEGORY_REGEX = /^\[(bug|question|suggestion|praise|nitpick|general)\]\s*/i;
 
 /**
- * Resolve the effective category for any comment-like object.
- * Checks the stored category field first; falls back to parsing a
- * `[category]` prefix from the comment text; returns 'general' as default.
+ * Resolve the effective category for any comment-like object. Checks the stored category field first; falls back to
+ * parsing a `[category]` prefix from the comment text; returns 'general' as default.
  */
 export function resolveCommentCategory(
     category: CommentCategory | undefined,

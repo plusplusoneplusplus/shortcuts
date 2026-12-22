@@ -1,13 +1,8 @@
 /**
  * TruncatedPath — renders a file path with smart JS-level middle-truncation.
  *
- * When the directory segment count exceeds `maxSegments`, the path is
- * middle-truncated: first N segments + `…` + last M segments + filename.
- * Example: `packages/coc/…/hooks/useScriptTemplates.ts`
- *
- * When space runs out, the directory is clipped with an ellipsis so the
- * filename always stays visible. The full path is always available as a
- * `title` tooltip.
+ * When space runs out, the directory is clipped with an ellipsis so the filename always stays visible. The full path
+ * is always available as a `title` tooltip.
  */
 
 import React, { useMemo } from 'react';
@@ -21,10 +16,7 @@ export interface TruncatedPathProps {
     title?: string;
 }
 
-/**
- * Split a path into directory segments and filename.
- * Handles both `/` and `\` separators.
- */
+/** Split a path into directory segments and filename. */
 function splitPath(path: string): { segments: string[]; fileName: string; sep: string } {
     const sep = path.includes('\\') ? '\\' : '/';
     const parts = path.split(/[/\\]/);
@@ -32,10 +24,7 @@ function splitPath(path: string): { segments: string[]; fileName: string; sep: s
     return { segments: parts, fileName, sep };
 }
 
-/**
- * Middle-truncate directory segments when they exceed maxSegments.
- * Returns the display directory string (with trailing separator).
- */
+/** Middle-truncate directory segments when they exceed maxSegments. */
 function truncateDir(segments: string[], maxSegments: number, sep: string): string {
     if (segments.length === 0) return '';
     if (segments.length <= maxSegments) return segments.join(sep) + sep;

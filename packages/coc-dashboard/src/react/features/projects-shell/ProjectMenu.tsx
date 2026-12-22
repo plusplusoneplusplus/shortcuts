@@ -1,11 +1,8 @@
 /**
- * ProjectMenu — the "⋯" menu on a project row in the Projects look, like the
- * Claude app's project menu: Open in new window, Pin/Unpin, Rename, Icon and color, Settings,
- * Archive and Delete. While it is open, each item's letter runs it.
+ * ProjectMenu — the "⋯" menu on a project row in the Projects look, like the Claude app's project menu: Open in new
+ * window, Pin/Unpin, Rename, Icon and color, Settings, Archive and Delete.
  *
- * Also the dialogs it opens: Icon and color, and the Delete confirmation
- * (Settings opens ProjectSettingsDialog). Delete removes
- * only the project entry; its chats, threads and files stay.
+ * Delete removes only the project entry; its chats, threads and files stay.
  */
 
 import { useEffect, useRef, useState } from 'react';

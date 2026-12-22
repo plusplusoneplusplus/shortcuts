@@ -13,11 +13,7 @@ export interface DeleteChatConfirmDialogProps {
     onArchiveInstead?: () => void;
 }
 
-/**
- * Confirmation for the chat header's Delete action. States what the server's
- * delete removes (the chat, its history and the chats it started) and what it
- * keeps (files, branches, commits, pull requests).
- */
+/** Confirmation for the chat header's Delete action. */
 export function DeleteChatConfirmDialog({ open, pending = false, error, onConfirm, onCancel, onArchiveInstead }: DeleteChatConfirmDialogProps) {
     return (
         <Dialog

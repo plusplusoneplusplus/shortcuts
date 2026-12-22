@@ -1,8 +1,6 @@
 /**
- * The GitService client for the server behind a clone-aware `CocClient`, so a
- * remote clone's reads and writes land on that clone's server. Connect errors
- * throw as plain `Error`s carrying the server's message (what the git UI shows)
- * and the Connect `code`.
+ * The GitService client for the server behind a clone-aware `CocClient`, so a remote clone's reads and writes land on
+ * that clone's server.
  */
 
 import { Code, ConnectError, type Client } from '@connectrpc/connect';

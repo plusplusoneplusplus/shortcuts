@@ -1,11 +1,4 @@
-/**
- * GitPanelHeader — fixed header strip for the git left panel.
- *
- * Shows the branch (a `repo / branch ▾` breadcrumb when a repo selector is
- * given), ahead/behind badge, one sync group holding the Pull split button
- * (chevron dropdown for Fetch/Pull/Push/Rebase) and the auto-pull interval, and
- * a refresh button that carries the last-refreshed time.
- */
+/** GitPanelHeader — fixed header strip for the git left panel. */
 
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { formatRelativeTime } from '../../utils/format';
@@ -32,25 +25,19 @@ interface GitPanelHeaderProps {
     pushing?: boolean;
     rebasing?: boolean;
     /**
-     * Repo-group mode only: adds "Pull all N repos" to the sync dropdown, which
-     * pulls --rebase every healthy member. While `running`, the Pull button spins.
+     * Repo-group mode only: adds "Pull all N repos" to the sync dropdown, which pulls --rebase every healthy member.
      */
     pullAll?: { count: number; running: boolean; onClick: () => void };
-    /**
-     * Current per-repo auto-pull setting. When `onAutoPullChange` is also
-     * provided, an interval selector (Off / presets / custom) renders next to
-     * the Pull split-button. Omit the handler to hide the control entirely.
-     */
+    /** Current per-repo auto-pull setting. */
     autoPull?: AutoPullSetting;
     onAutoPullChange?: (next: AutoPullSetting) => void;
     /** Server-owned schedule + last run, surfaced read-only inside the control. */
     autoPullStatus?: AutoPullStatus;
     lastRefreshedAt?: number | null;
     /**
-     * Slim single-row variant for when the toolbar is hoisted into the
-     * split-workspace "Git" section header: drops the strip's own
-     * background/border/sticky chrome, shrinks the pills and buttons to fit a
-     * 22px header row, and shortens the relative timestamp ("5m" not "5m ago").
+     * Slim single-row variant for when the toolbar is hoisted into the split-workspace "Git" section header: drops
+     * the strip's own background/border/sticky chrome, shrinks the pills and buttons to fit a 22px header row, and
+     * shortens the relative timestamp ("5m" not "5m ago").
      */
     compact?: boolean;
 }
@@ -84,10 +71,10 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
         <>
             <style>{spinKeyframes}</style>
             <div
-            /* Inline-size container so the row can shed its expendable pieces
-               (auto-pull countdown, refresh timestamp, "Pull" word) when the
-               git column is narrow, instead of overflowing the fixed-height
-               row. Thresholds live on the pieces themselves. */
+            /*
+             * Inline-size container so the row can shed its expendable pieces (auto-pull countdown, refresh
+             * timestamp, "Pull" word) when the git column is narrow, instead of overflowing the fixed-height row.
+             */
             className={compact
                 ? 'git-panel-header git-panel-header--compact flex flex-1 items-center gap-1 min-w-0 px-1 [container-type:inline-size]'
                 : 'git-panel-header flex items-center gap-1.5 px-2.5 py-1.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f5f5f5] dark:bg-[#252526] sticky top-0 z-20 min-h-[38px] [container-type:inline-size]'}
@@ -284,7 +271,6 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
                 </div>
             )}
 
-            {/* Refresh button */}
             <button
                 className={`git-refresh-btn flex shrink-0 items-center justify-center gap-1 rounded-md hover:bg-white dark:hover:bg-[#2d2d2d] transition-colors text-[#616161] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#ccc] disabled:opacity-50 ${compact ? 'min-w-[18px] h-[18px] px-0.5' : 'min-w-6 h-6 px-1'}`}
                 onClick={onRefresh}

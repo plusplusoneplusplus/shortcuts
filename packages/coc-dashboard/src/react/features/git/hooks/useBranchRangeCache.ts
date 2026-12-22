@@ -1,9 +1,8 @@
 /**
  * Client-side cache for branch range data.
  *
- * Module-level Map keyed by `workspaceId:baseMode`. Caches branch range metadata
- * so that WebSocket git-changed events don't trigger redundant refetches.
- * Only an explicit user Refresh clears the cache for a workspace — and it drops
+ * Module-level Map keyed by `workspaceId:baseMode`. Caches branch range metadata so that WebSocket git-changed events
+ * don't trigger redundant refetches. Only an explicit user Refresh clears the cache for a workspace — and it drops
  * every base mode for that workspace, since a refresh means "re-read git".
  */
 

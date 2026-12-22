@@ -1,21 +1,16 @@
 /**
- * useChatFolderDragDrop — the drop-target state machine for filing chats by
- * drag and reordering folders (AC-07).
+ * useChatFolderDragDrop — the drop-target state machine for filing chats by drag and reordering folders.
  *
- * The gesture is the one the list already has: a chat row drag. This hook only
- * adds *targets*. Every handler bails unless the drag advertises a folder MIME,
- * so the queue's reorder drag (which carries `application/x-queue-drag` and
- * nothing else) can never light up a folder row, and a folder drag can never
- * satisfy the queue's reorder handler — that one reads `QUEUE_DRAG_MIME` and
- * returns early when it is absent.
+ * The gesture is the one the list already has: a chat row drag. This hook only adds *targets*. Every handler bails
+ * unless the drag advertises a folder MIME, so the queue's reorder drag (which carries `application/x-queue-drag` and
+ * nothing else) can never light up a folder row, and a folder drag can never satisfy the queue's reorder handler —
+ * that one reads `QUEUE_DRAG_MIME` and returns early when it is absent.
  *
  * Two browser rules shape the code:
- *  - `dataTransfer.getData()` is blocked during `dragover`/`dragenter`; only
- *    `types` is readable. So highlighting is decided from the MIME list plus
- *    this list's own dragstart bookkeeping, and the payload is parsed on `drop`.
- *  - a target that never calls `preventDefault` on `dragover` never receives a
- *    `drop`. Declining is therefore just "do nothing", which leaves the event
- *    intact for whatever target the drag was really meant for.
+ *  - `dataTransfer.getData()` is blocked during `dragover`/`dragenter`; only `types` is readable. So highlighting is
+ *    decided from the MIME list plus this list's own dragstart bookkeeping, and the payload is parsed on `drop`.
+ *  - a target that never calls `preventDefault` on `dragover` never receives a `drop`. Declining is therefore just
+ *    "do nothing", which leaves the event intact for whatever target the drag was really meant for.
  */
 
 import { useCallback, useRef, useState } from 'react';
@@ -44,11 +39,11 @@ export interface UseChatFolderDragDropOptions {
     /** File (or, with `null`, unfile) rows. Reuses AC-06's assignment hook. */
     moveToFolder: (ids: readonly string[], folderId: string | null) => Promise<void>;
     /**
-     * `"<type>:<groupId>" -> folderId` for whole groups, so a group dropped on
-     * the folder it already lives in issues no request (AC-04).
+     * `"<type>:<groupId>" -> folderId` for whole groups, so a group dropped on the folder it already lives in issues
+     * no request.
      */
     groupFolderByKey?: ReadonlyMap<string, string>;
-    /** File (or unfile) a whole group with one write against its key (AC-04). */
+    /** File (or unfile) a whole group with one write against its key. */
     moveGroupToFolder?: (type: string, groupId: string, folderId: string | null) => Promise<void>;
     /** Persist a folder reorder. */
     reorderFolders: (draggedFolderId: string, targetFolderId: string, position: 'above' | 'below') => Promise<void>;
@@ -67,8 +62,8 @@ export interface UseChatFolderDragDropResult {
     /** Chat-row drag source: writes the move MIME alongside session context. */
     writeChatRowMoveData: (dataTransfer: DataTransfer, processIds: readonly string[]) => boolean;
     /**
-     * Group-row drag source: the same MIME, but tagged with the group so the
-     * drop files the group rather than its children (AC-04).
+     * Group-row drag source: the same MIME, but tagged with the group so the drop files the group rather than its
+     * children.
      */
     writeGroupRowMoveData: (
         dataTransfer: DataTransfer,
@@ -104,16 +99,14 @@ export function useChatFolderDragDrop(options: UseChatFolderDragDropOptions): Us
     const [dropTarget, setDropTarget] = useState<ChatFolderDropTarget | null>(null);
     const [draggingFolderId, setDraggingFolderId] = useState<string | null>(null);
     const [unfiledDropActive, setUnfiledDropActive] = useState(false);
-    // Membership is read at drop time, not render time — the list refreshes
-    // underneath a drag, and a drop must resolve by row id against what is true
-    // now, never against an index or a snapshot taken at dragstart.
+    // Membership is read at drop time, not render time — the list refreshes underneath a drag, and a drop must
+    // resolve by row id against what is true now, never against an index or a snapshot taken at dragstart.
     const folderIdByProcessRef = useRef(folderIdByProcess);
     folderIdByProcessRef.current = folderIdByProcess;
     const groupFolderByKeyRef = useRef<ReadonlyMap<string, string>>(groupFolderByKey ?? new Map());
     groupFolderByKeyRef.current = groupFolderByKey ?? new Map();
-    // Where the dragged rows currently live. Only known for a drag that started
-    // in this list, and only used to suppress a pointless highlight — the drop
-    // itself re-derives everything from the payload.
+    // Where the dragged rows currently live. Only known for a drag that started in this list, and only used to
+    // suppress a pointless highlight — the drop itself re-derives everything from the payload.
     const sourceFolderIdsRef = useRef<Set<string> | null>(null);
 
     const clear = useCallback(() => {
@@ -150,9 +143,8 @@ export function useChatFolderDragDrop(options: UseChatFolderDragDropOptions): Us
         const payload = createChatFolderMoveDragPayload(workspaceId, processIds, group);
         if (!payload?.group) {return false;}
         writeChatFolderMoveDragData(dataTransfer, payload);
-        // A group lives in exactly one folder, so the "already here" highlight
-        // suppression reads its key, not its children's rows — a child filed
-        // elsewhere on its own is irrelevant while the group is filed (AC-06).
+        // A group lives in exactly one folder, so the "already here" highlight suppression reads its key, not its
+        // children's rows — a child filed elsewhere on its own is irrelevant while the group is filed.
         const key = `${payload.group.type}:${payload.group.groupId}`;
         sourceFolderIdsRef.current = new Set([groupFolderByKeyRef.current.get(key) ?? '']);
         return true;
@@ -209,9 +201,8 @@ export function useChatFolderDragDrop(options: UseChatFolderDragDropOptions): Us
     }, [enabled]);
 
     /**
-     * Perform the write a dropped move payload asks for. A group payload files
-     * the group with ONE request against its key; anything else falls back to
-     * the chat id batch. A payload that resolves to nothing issues no request.
+     * Perform the write a dropped move payload asks for. A group payload files the group with ONE request against its
+     * key; anything else falls back to the chat id batch.
      */
     const applyMove = useCallback((move: ChatFolderMoveDragPayload, targetFolderId: string | null) => {
         const resolved = resolveFolderDropMove(
@@ -258,8 +249,7 @@ export function useChatFolderDragDrop(options: UseChatFolderDragDropOptions): Us
 
     const handleUnfiledDragOver = useCallback((event: React.DragEvent) => {
         if (!enabled) {return;}
-        // A folder reorder dropped on a date bucket means nothing — only chats
-        // can be unfiled.
+        // A folder reorder dropped on a date bucket means nothing — only chats can be unfiled.
         if (!dataTransferHasChatFolderMove(event.dataTransfer) || dataTransferHasChatFolderReorder(event.dataTransfer)) {return;}
         // Every dragged row is already unfiled: nothing to offer.
         const source = sourceFolderIdsRef.current;

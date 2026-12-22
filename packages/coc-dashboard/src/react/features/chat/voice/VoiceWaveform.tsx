@@ -1,8 +1,6 @@
 /**
- * VoiceWaveform — the live microphone level strip shown beside the composer
- * mic while dictating. A dotted line before speech, then bars that scroll in
- * from the right with the level. Frozen and dimmed once recording stops and
- * the last phrase is transcribing. Only this component re-renders per chunk.
+ * VoiceWaveform — the live microphone level strip shown beside the composer mic while dictating. Only this component
+ * re-renders per chunk.
  */
 
 import { useEffect, useState } from 'react';

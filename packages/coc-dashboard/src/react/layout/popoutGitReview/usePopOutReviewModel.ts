@@ -1,12 +1,11 @@
 /**
  * Shared review model for the pop-out git review flows.
  *
- * Owns the interaction state every review type needs — selected file, hunk
- * target, and the last-selected-file sync — so commit, PR, and branch-range pop-outs cannot
- * drift from each other.
+ * Owns the interaction state every review type needs — selected file, hunk target, and the last-selected-file sync —
+ * so commit, PR, and branch-range pop-outs cannot drift from each other.
  *
- * `progress` is optional: a review type that has not opted into review
- * progress simply gets the inert behavior (no visited marking).
+ * `progress` is optional: a review type that has not opted into review progress simply gets the inert behavior (no
+ * visited marking).
  */
 
 import { useCallback, useEffect, useState } from 'react';

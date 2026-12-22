@@ -1,26 +1,14 @@
 /**
- * RepoMentionMenu — autocomplete dropdown for `#repo_name` mentions in a
- * repo-group chat composer.
+ * RepoMentionMenu — autocomplete dropdown for `#repo_name` mentions in a repo-group chat composer.
  *
- * Lists the group's members first, then the repos of every online remote CoC
- * server, one section per server. Picking a row inserts plain text: `#<name> `
- * for a member, `#<name>@<server-slug> ` for a remote repo. The server resolves
- * remote handles when the turn is dispatched (`remote-repo-refs.ts`) and tells
- * the model which remote repos they name; nothing else about the message
- * payload, routing, or repo scoping changes.
- *
- * Visual style and keyboard model mirror `ModelCommandMenu` so the three
- * composer popovers (`/`, model picker, `#`) read as one family.
+ * Visual style and keyboard model mirror `ModelCommandMenu` so the three composer popovers (`/`, model picker, `#`)
+ * read as one family.
  */
 
 import { Fragment } from 'react';
 import { ComposerPopup, POPUP_HINT, PopupGlyph, popupRowClass } from './ComposerPopup';
 
-/**
- * One row of the `#` picker. A repo-group member as-is, or a remote server's
- * repo, which also carries `remoteServer` (its display label) and `handle`
- * (the text inserted after `#`).
- */
+/** One row of the `#` picker. */
 export interface RepoMentionEntry {
     /** Member workspace id; the `remote:<serverId>:<id>` clone key for a remote repo. */
     workspaceId: string;
@@ -49,10 +37,9 @@ export function repoMentionText(entry: RepoMentionEntry): string {
 }
 
 /**
- * Slug of a remote server label as it appears after `@` in a handle:
- * lower-case, with every run of characters outside `[a-z0-9_.-]` collapsed to
- * one `-`. Must match `remoteServerSlug` in the server's `remote-repo-refs.ts`,
- * which resolves the handle at dispatch.
+ * Slug of a remote server label as it appears after `@` in a handle: lower-case, with every run of characters outside
+ * `[a-z0-9_.-]` collapsed to one `-`. Must match `remoteServerSlug` in the server's `remote-repo-refs.ts`, which
+ * resolves the handle at dispatch.
  */
 export function remoteServerSlug(serverLabel: string): string {
     return serverLabel
@@ -61,15 +48,7 @@ export function remoteServerSlug(serverLabel: string): string {
         .replace(/^-+|-+$/g, '') || 'server';
 }
 
-/**
- * Filter entries for the `#` picker.
- *
- * Case-insensitive substring match on the inserted text (`name`, or
- * `name@server` for a remote repo, so typing the server narrows the list),
- * matching how `filterModels` treats the model list. Members whose workspace
- * was removed from the registry have no `name` and are dropped — there is
- * nothing to insert for them.
- */
+/** Filter entries for the `#` picker. */
 export function filterRepoMembers<T extends RepoMentionEntry>(members: T[], prefix: string): T[] {
     const named = members.filter(m => !!m.name);
     if (!prefix) return named;

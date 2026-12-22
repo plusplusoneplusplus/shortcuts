@@ -114,7 +114,6 @@ export function WelcomeTour({ onGetStarted }: WelcomeTourProps) {
                         aria-modal="true"
                         aria-labelledby="welcome-tour-title"
                     >
-                        {/* Header */}
                         <header className="welcome-tour__head">
                             <div className="welcome-tour__brand">
                                 <span className="welcome-tour__brand-mark">
@@ -162,7 +161,6 @@ export function WelcomeTour({ onGetStarted }: WelcomeTourProps) {
                             </button>
                         </header>
 
-                        {/* Body */}
                         <div className="welcome-tour__body">
                             <section className="welcome-tour__panel" data-testid={`welcome-tour-panel-${current.id}`} key={current.id}>
                                 <div className="welcome-tour__text">
@@ -195,7 +193,6 @@ export function WelcomeTour({ onGetStarted }: WelcomeTourProps) {
                             </section>
                         </div>
 
-                        {/* Footer */}
                         <footer className="welcome-tour__foot">
                             <div className="welcome-tour__foot-left">
                                 <div className="welcome-tour__dots" data-testid="welcome-tour-dots">

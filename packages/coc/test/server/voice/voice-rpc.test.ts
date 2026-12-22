@@ -25,7 +25,7 @@ type Client = ReturnType<typeof createCocClient<typeof ServerService>>;
 
 async function startWith(deps: Omit<VoiceOpsDeps, 'dataDir'>): Promise<Client> {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-voice-rpc-'));
-    const voice = createVoiceOps({ dataDir, ...deps });
+    const voice = createVoiceOps({ dataDir, askAI: async () => undefined, ...deps });
     const handleRpc = createRpcHandler(router => registerServerService(router, {
         getName: () => 'devbox', version: '1.0.0', identity: 'id', startedAt: new Date(), voice,
     }));
@@ -110,6 +110,26 @@ describe('voice over ServerService', () => {
         await client.recordDictationFix({ dictated: 'the cock server', sent: 'the CoC server' });
         expect((await client.transcribeVoice({ audio: wav() })).text).toBe('open the CoC dashboard');
         expect((await client.fixDictation({ text: 'restart cock' })).text).toBe('restart CoC');
+    });
+
+    it('asks the AI model for misheard words after the learned fixes and terms', async () => {
+        const prompts: string[] = [];
+        const askAI = async (prompt: string) => { prompts.push(prompt); return '[{"find":"sink","replace":"sync"}]'; };
+        const client = await startWith({ getConfig: () => ({}), askAI });
+        const res = await client.fixDictation({ text: 'sink it to get hub', context: 'The PR is on GitHub.' });
+        expect(res.text).toBe('sync it to GitHub');
+        expect(prompts[0]).toContain('<dictation>\nsink it to GitHub\n</dictation>');
+        expect(prompts[0]).toContain('<terms>GitHub</terms>');
+    });
+
+    it('does not ask the AI model for terms only, or when voice.aiFixes is off', async () => {
+        const askAI = vi.fn(async () => '[{"find":"sink","replace":"sync"}]');
+        const config: VoiceConfig = {};
+        const client = await startWith({ getConfig: () => config, askAI });
+        expect((await client.fixDictation({ text: '', context: 'On GitHub.' })).terms).toEqual(['GitHub']);
+        config.aiFixes = false;
+        expect((await client.fixDictation({ text: 'sink it' })).text).toBe('sink it');
+        expect(askAI).not.toHaveBeenCalled();
     });
 
     it('fixes text from other engines and returns the context terms, even with dictation off', async () => {

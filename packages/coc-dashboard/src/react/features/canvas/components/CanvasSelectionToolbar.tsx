@@ -1,10 +1,9 @@
 /**
- * CanvasSelectionToolbar — the shared Markdown selection pill and the other
- * canvas selection actions. Comments are written in the Comments rail.
+ * CanvasSelectionToolbar — the shared Markdown selection pill and the other canvas selection actions. Comments are
+ * written in the Comments rail.
  *
- * Both are absolute overlays on purpose: toggling them must not shift the
- * canvas text underneath (regression — a static bar re-flowed the preview and
- * moved the very text the user had just selected).
+ * Both are absolute overlays on purpose: toggling them must not shift the canvas text underneath (regression — a
+ * static bar re-flowed the preview and moved the very text the user had just selected).
  */
 
 import type { CSSProperties, RefObject } from 'react';

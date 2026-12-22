@@ -1,13 +1,7 @@
 /**
- * RepoPickerPopover — the shared, presentational shell for both remote
- * repo-picker dropdowns. It owns the consistent chrome (fixed width, search box,
- * scroll container, popover border/shadow) so the two callers only supply their
- * own item model, rows, and (for the Repo tab) an Add-repository footer.
- *
- * Companion primitives `PickerSection`, `PickerRow`, and `PickerEmpty` give the
- * two callers one source of truth for section-header typography, row layout
- * (color dot · name · sublabel · badges · offline/active state), and the
- * empty-state style.
+ * RepoPickerPopover — the shared, presentational shell for both remote repo-picker dropdowns. It owns the consistent
+ * chrome (fixed width, search box, scroll container, popover border/shadow) so the two callers only supply their own
+ * item model, rows, and (for the Repo tab) an Add-repository footer.
  */
 import type { ReactNode, RefObject } from 'react';
 
@@ -109,27 +103,17 @@ export interface PickerRowProps {
     active?: boolean;
     /** Optional `data-remote-key` used by the group picker. */
     remoteKey?: string;
-    /**
-     * Extra classes on the row button. The mobile scope list uses it to keep the
-     * shared `.repo-item` hook (an entry you tap to open a workspace) and to hold
-     * the 44px touch target.
-     */
+    /** Extra classes on the row button. */
     className?: string;
     onClick?: () => void;
     /**
-     * Optional trailing row-level menu affordance (e.g. the `⋯` button that opens
-     * "Remove from CoC"). Rendered as a sibling of the row button — a button may
-     * not nest inside another button — so it needs its own click handling.
+     * Optional trailing row-level menu affordance (e.g. the `⋯` button that opens "Remove from CoC"). Rendered as a
+     * sibling of the row button — a button may not nest inside another button — so it needs its own click handling.
      */
     rowMenu?: ReactNode;
 }
 
-/**
- * One row in either picker. The base layout/typography/hover is identical; each
- * caller varies it through the optional slots — the group picker passes a
- * `colorDot`, `remoteKey`, `active`, and clone/unseen `badges`; the repo picker
- * passes `offline` and an offline `badge`.
- */
+/** One row in either picker. */
 export function PickerRow({
     testId,
     name,

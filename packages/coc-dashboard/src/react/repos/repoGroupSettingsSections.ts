@@ -1,14 +1,12 @@
 /**
- * The settings sections a repo group exposes, and how to narrow an arbitrary
- * one down to them.
+ * The settings sections a repo group exposes, and how to narrow an arbitrary one down to them.
  *
- * A group is a virtual workspace with no git checkout, so it gets the Agent
- * settings that live on the workspace record / its `preferences.json` plus its
- * own member list — but none of the sections that need a writable repo (Info,
- * Plans Folder, Notes, Instructions, Memory).
+ * A group is a virtual workspace with no git checkout, so it gets the Agent settings that live on the workspace
+ * record / its `preferences.json` plus its own member list — but none of the sections that need a writable repo
+ * (Info, Plans Folder, Notes, Instructions, Memory).
  *
- * Kept apart from `RepoGroupSettingsTab` so the section model stays testable
- * without the settings pane and its panels.
+ * Kept apart from `RepoGroupSettingsTab` so the section model stays testable without the settings pane and its
+ * panels.
  */
 import type { SettingsNavGroup } from '../features/repo-settings/SettingsShell';
 import type { SettingsSection } from '../types/dashboard';

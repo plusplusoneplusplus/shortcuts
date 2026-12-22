@@ -1,8 +1,4 @@
-/**
- * SyncSettingsSection — Per-workspace sync configuration for virtual workspaces
- * (My Work / My Life). Shows git remote URL, sync interval, status pill, and
- * manual trigger button. Settings are stored in PerRepoPreferences.
- */
+/** SyncSettingsSection — Per-workspace sync configuration for virtual workspaces (My Work / My Life). */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
@@ -172,7 +168,6 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
                 </div>
             )}
 
-            {/* Status */}
             {status && (
                 <div className="flex items-start gap-2">
                     <span className={labelClass}>Status</span>
@@ -221,9 +216,8 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
                 and — set apart — any whose local edit was dropped. */}
             {status?.lastResolution && <ResolutionReportRow report={status.lastResolution} />}
 
-            {/* The one-time initial merge: what it is doing, then what it did.
-                Never both at once — a merge that re-runs to heal an unrelated
-                remote has last time's report sitting on the status already. */}
+            {/* The one-time initial merge: what it is doing, then what it did. Never both at once — a merge that
+                re-runs to heal an unrelated remote has last time's report sitting on the status already. */}
             {status?.reconcileInProgress ? (
                 <div className="flex items-start gap-2" data-testid="sync-reconcile-progress">
                     <span className={labelClass}>First Merge</span>
@@ -242,9 +236,8 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
 /**
  * The merge summary in one sentence.
  *
- * States all four counts even when zero: "0 identical" is what tells the user
- * the merge weighed that case and found nothing, where a dropped clause reads as
- * a number the panel forgot. The combined notes are named inline rather than
+ * States all four counts even when zero: "0 identical" is what tells the user the merge weighed that case and found
+ * nothing, where a dropped clause reads as a number the panel forgot. The combined notes are named inline rather than
  * counted, because "1 combined by AI" is only reviewable if it says which one.
  */
 export function reconcileSummaryText(report: NotesMirrorReconcile): string {
@@ -297,9 +290,8 @@ function resolutionStrategyText(strategy: string): string {
 }
 
 /**
- * The steady-state auto-merge summary: one line per note the last conflicting
- * tick resolved. The `keptRemoteFallback` case is shown red because it discarded
- * this device's edit — the one outcome the user needs to notice.
+ * The steady-state auto-merge summary: one line per note the last conflicting tick resolved. The `keptRemoteFallback`
+ * case is shown red because it discarded this device's edit — the one outcome the user needs to notice.
  */
 function ResolutionReportRow({ report }: { report: NotesMirrorResolution }) {
     return (

@@ -1,10 +1,4 @@
-/**
- * UnifiedDiffViewer — renders a unified diff string with syntax highlighting.
- *
- * Classifies each line by its prefix and applies appropriate background/text
- * colors for added, removed, hunk-header, and metadata lines.
- * Code content lines are syntax-highlighted using highlight.js token spans.
- */
+/** UnifiedDiffViewer — renders a unified diff string with syntax highlighting. */
 
 import { Fragment, useMemo, useEffect, useLayoutEffect, useState, useCallback, useRef, forwardRef, useImperativeHandle } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -32,19 +26,14 @@ export interface UnifiedDiffViewerProps {
     enableComments?: boolean;
     showLineNumbers?: boolean;
     /**
-     * Drop each file's raw git preamble — everything from `diff --git` up to
-     * the first `@@` — without putting anything in its place. The file path is
-     * shown by the host chrome in these surfaces (the single-file diff panel),
-     * so the preamble is pure noise. Hunk headers (`@@`) and change lines are
-     * unaffected, and no row is renumbered.
+     * Drop each file's raw git preamble — everything from `diff --git` up to the first `@@` — without putting
+     * anything in its place. The file path is shown by the host chrome in these surfaces (the single-file diff
+     * panel), so the preamble is pure noise.
      */
     hideFileHeaders?: boolean;
     /**
-     * Continuous (whole-commit) diff view only. Replaces each file's raw git
-     * preamble — everything from `diff --git` up to the first `@@` — with a
-     * single sticky file-name banner carrying the path, status badge, and
-     * `+N −M` counts. Opt-in so whisper/tool-call diff surfaces, which show the
-     * file name in their own chrome, keep their current rendering.
+     * Continuous (whole-commit) diff view only. Opt-in so whisper/tool-call diff surfaces, which show the file name
+     * in their own chrome, keep their current rendering.
      */
     showFileBanners?: boolean;
     /** Reports picker navigation without replacing the current diff source. */
@@ -67,11 +56,8 @@ export interface UnifiedDiffViewerProps {
     ) => void;
     onCommentClick?: (comment: DiffComment, event: React.MouseEvent) => void;
     /**
-     * In-diff Ctrl+F find highlight ranges, keyed by diff-line index. When a
-     * line has ranges they are overlaid as `<mark>` on top of the syntax-
-     * highlighted HTML (or the word-diff parts) with the active match
-     * emphasized. Off-screen (virtualized) lines still receive ranges so the
-     * full-model search stays correct; only mounted rows render them.
+     * In-diff Ctrl+F find highlight ranges, keyed by diff-line index. Off-screen (virtualized) lines still receive
+     * ranges so the full-model search stays correct; only mounted rows render them.
      */
     matchRangesByLine?: Map<number, LineMatchRange[]>;
     /**
@@ -103,10 +89,9 @@ function tokenizeLine(line: string): string[] {
 }
 
 /**
- * Compute word-level intra-line diff between two strings using LCS.
- * Returns `[partsA, partsB]` where each part carries a `changed` flag.
- * Consecutive tokens with the same `changed` state are merged.
- * Skipped for very long lines (> 300 tokens) to avoid O(m*n) perf issues.
+ * Compute word-level intra-line diff between two strings using LCS. Returns `[partsA, partsB]` where each part
+ * carries a `changed` flag. Consecutive tokens with the same `changed` state are merged. Skipped for very long lines
+ * (> 300 tokens) to avoid O(m*n) perf issues.
  */
 export function computeIntraLineDiff(a: string, b: string): [IntraLinePart[], IntraLinePart[]] {
     const tokA = tokenizeLine(a);
@@ -184,10 +169,9 @@ export interface SideBySideLine {
     /** Original unified diff line index represented by a full-width split row. */
     originalIndex?: number;
     /**
-     * Set on a full-width file-banner row, emitted in place of the git preamble
-     * when `computeSideBySideLines` is given the parsed banners. Split mode drops
-     * meta lines entirely, so without this a file section would have no visible
-     * boundary at all (and a binary file would render nothing).
+     * Set on a full-width file-banner row, emitted in place of the git preamble when `computeSideBySideLines` is
+     * given the parsed banners. Split mode drops meta lines entirely, so without this a file section would have no
+     * visible boundary at all (and a binary file would render nothing).
      */
     fileBanner?: FileBanner;
 }
@@ -214,11 +198,7 @@ export function extractFilePathFromDiffHeader(line: string): string | null {
     return match ? match[1] : null;
 }
 
-/**
- * Parse a raw unified diff string into a list of changed files.
- * Detects status from diff meta headers (new file, deleted file, rename).
- * Counts per-file additions and deletions from `+`/`-` content lines.
- */
+/** Parse a raw unified diff string into a list of changed files. */
 export function parseDiffFileList(diffText: string): import('./FileTree').FileChange[] {
     const files: import('./FileTree').FileChange[] = [];
     const lines = diffText.split('\n');
@@ -299,9 +279,8 @@ export function computeDiffLines(lines: string[]): DiffLine[] {
 }
 
 /**
- * @param banners When provided (continuous diff view), a full-width banner row
- *   is emitted at each file boundary in place of the suppressed git preamble.
- *   The banner row carries `filePath`, so it — not the following `@@` header —
+ * @param banners When provided (continuous diff view), a full-width banner row is emitted at each file boundary in
+ *   place of the suppressed git preamble. The banner row carries `filePath`, so it — not the following `@@` header —
  *   becomes the scroll target for that file.
  */
 export function computeSideBySideLines(
@@ -318,9 +297,8 @@ export function computeSideBySideLines(
     while (i < lines.length) {
         const line = lines[i];
 
-        // Preamble rows git does not prefix (`old mode`, `similarity index`,
-        // `Binary files … differ`) classify as `context`, so they would
-        // otherwise render as code. Drop the whole suppressed range.
+        // Preamble rows git does not prefix (`old mode`, `similarity index`, `Binary files … differ`) classify as
+        // `context`, so they would otherwise render as code. Drop the whole suppressed range.
         if (bannerIndex?.suppressed.has(line.index)) {
             i++;
             continue;
@@ -416,9 +394,8 @@ export function computeSideBySideLines(
 }
 
 /**
- * Build a map from diff-line `originalIndex` → `IntraLinePart[]` for all
- * paired changed lines in a side-by-side result.  Used by the unified viewer
- * so it can share the same intra-line computation without duplicating logic.
+ * Build a map from diff-line `originalIndex` → `IntraLinePart[]` for all paired changed lines in a side-by-side
+ * result. Used by the unified viewer so it can share the same intra-line computation without duplicating logic.
  */
 export function buildIntraLinePartsMap(sxsLines: SideBySideLine[]): Map<number, IntraLinePart[]> {
     const map = new Map<number, IntraLinePart[]>();
@@ -434,8 +411,7 @@ export function buildIntraLinePartsMap(sxsLines: SideBySideLine[]): Map<number, 
 }
 
 /**
- * Compute per-line language for syntax highlighting.
- * When `fileName` is provided, every line uses that language.
+ * Compute per-line language for syntax highlighting. When `fileName` is provided, every line uses that language.
  * Otherwise, parses `diff --git` headers to switch language per file section.
  */
 export function getLanguagesForLines(lines: string[], fileName: string | undefined): (string | null)[] {
@@ -496,11 +472,7 @@ export function isGeneratedFile(fileName: string | undefined): boolean {
     return GENERATED_FILE_NAMES.has(base) || GENERATED_FILE_RE.test(base);
 }
 
-/**
- * Decide whether to skip syntax highlighting + word-level intra-line diff for a
- * file. Triggers on known generated names or when the diff is very large, where
- * per-line highlight and O(m*n) word diff dominate render cost with little value.
- */
+/** Decide whether to skip syntax highlighting + word-level intra-line diff for a file. */
 export function shouldSkipHighlight(fileName: string | undefined, lineCount: number): boolean {
     return isGeneratedFile(fileName) || lineCount > LARGE_FILE_LINES;
 }
@@ -508,13 +480,11 @@ export function shouldSkipHighlight(fileName: string | undefined, lineCount: num
 /**
  * Precompute per-line highlighted HTML for every content line of a unified diff.
  *
- * Highlighting runs ONCE per contiguous same-language run of content lines via
- * `highlightBlock` (a single hljs pass that also fixes multi-line tokens such as
- * block comments), instead of calling `highlightLine` per-line inside the render
- * body on every re-render. Returns an array indexed by diff-line index; entries
- * for meta / hunk-header / empty lines are '' and are ignored by the row
- * renderer. When `skipHighlight` is set the content falls back to escaped plain
- * text with no hljs pass at all.
+ * Highlighting runs ONCE per contiguous same-language run of content lines via `highlightBlock` (a single hljs pass
+ * that also fixes multi-line tokens such as block comments), instead of calling `highlightLine` per-line inside the
+ * render body on every re-render. Returns an array indexed by diff-line index; entries for meta / hunk-header / empty
+ * lines are '' and are ignored by the row renderer. When `skipHighlight` is set the content falls back to escaped
+ * plain text with no hljs pass at all.
  */
 export function computeHighlightedHtml(
     diffLines: DiffLine[],
@@ -569,15 +539,11 @@ export interface UnifiedDiffViewerHandle {
     /** Scrolls to the first row of the given file in a multi-file diff. */
     scrollToFile: (filePath: string) => void;
     /**
-     * Scrolls the diff-line at the given model index into view. Drives the
-     * virtualizer for off-screen rows so an in-diff find match on a virtualized
-     * line becomes visible; centers the row in the scroll viewport.
+     * Scrolls the diff-line at the given model index into view. Drives the virtualizer for off-screen rows so an
+     * in-diff find match on a virtualized line becomes visible; centers the row in the scroll viewport.
      */
     scrollLineIntoView: (lineIndex: number) => void;
-    /**
-     * False while hunks are still being computed (Monaco computes its diff
-     * asynchronously). Viewers that know their hunks synchronously omit it.
-     */
+    /** False while hunks are still being computed (Monaco computes its diff asynchronously). */
     isHunkNavigationReady?: () => boolean;
 }
 
@@ -649,10 +615,8 @@ function findLineElement(node: Node, boundary: Element | null): Element | null {
 }
 
 /**
- * Walk up the DOM tree to find the nearest ancestor that scrolls vertically.
- * Falls back to `document.documentElement` when no scrollable ancestor is found.
- * Using `parentElement` directly would break when the viewer is nested inside
- * a non-scrolling wrapper (e.g. CommitDetail's diff-section div).
+ * Walk up the DOM tree to find the nearest ancestor that scrolls vertically. Falls back to `document.documentElement`
+ * when no scrollable ancestor is found.
  */
 function getScrollableAncestor(el: HTMLElement): HTMLElement {
     let current = el.parentElement;
@@ -706,9 +670,8 @@ export const UnifiedDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedDiff
 
     const containerRef = useRef<HTMLDivElement>(null);
     const currentHunkIndexRef = useRef<number>(-1);
-    // Latest-ref pattern: keep onLinesReady always current without adding it
-    // to the diffLines effect's dependency array, preventing stale callback
-    // from resetting navigation position on every parent re-render.
+    // Latest-ref pattern: keep onLinesReady always current without adding it to the diffLines effect's dependency
+    // array, preventing stale callback from resetting navigation position on every parent re-render.
     const onLinesReadyRef = useRef(onLinesReady);
     useEffect(() => { onLinesReadyRef.current = onLinesReady; });
 
@@ -722,11 +685,9 @@ export const UnifiedDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedDiff
     // and tests are unchanged. Beyond VIRTUALIZE_THRESHOLD the row list is
     // windowed: only viewport + overscan rows mount, bounding DOM-node count.
     const virtualized = lines.length > VIRTUALIZE_THRESHOLD;
-    // Rows `renderLineRow` drops entirely (suppressed/hidden git
-    // preamble). Windowed rows still get a wrapper
-    // element, so the virtualizer has to size these at 0 — otherwise each one
-    // reserves DIFF_LINE_ESTIMATE_PX and the diff opens with a blank band where
-    // the preamble used to be.
+    // Rows `renderLineRow` drops entirely (suppressed/hidden git preamble). Windowed rows still get a wrapper
+    // element, so the virtualizer has to size these at 0 — otherwise each one reserves DIFF_LINE_ESTIMATE_PX and the
+    // diff opens with a blank band where the preamble used to be.
     const isBlankRow = useCallback((i: number) => {
         if (showFileBanners && suppressedPreamble.has(i)) return true;
         return hiddenPreamble.has(i);
@@ -738,9 +699,8 @@ export const UnifiedDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedDiff
         if (!c) return;
         const se = getScrollableAncestor(c);
         setScrollEl(se);
-        // Offset of the row list within the scroll element's content, so
-        // scrollToIndex targets the right absolute position when the diff is
-        // not the first thing inside the scroll container.
+        // Offset of the row list within the scroll element's content, so scrollToIndex targets the right absolute
+        // position when the diff is not the first thing inside the scroll container.
         setScrollMargin(diffLayoutRect(c).top - diffLayoutRect(se).top + se.scrollTop);
     }, [virtualized]);
 
@@ -753,20 +713,17 @@ export const UnifiedDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedDiff
         observeElementOffset: observeOffsetUntilCleanup,
         measureElement: (el) => {
             const node = el as HTMLElement;
-            // A dropped row renders nothing, so its wrapper is genuinely empty
-            // and must measure 0. Only rows that rendered content fall back to
-            // the estimate — jsdom reports 0-height rects for everything, and
-            // that fallback keeps windowing deterministic in tests while
-            // self-correcting in a real browser.
+            // A dropped row renders nothing, so its wrapper is genuinely empty and must measure 0. Only rows that
+            // rendered content fall back to the estimate — jsdom reports 0-height rects for everything, and that
+            // fallback keeps windowing deterministic in tests while self-correcting in a real browser.
             if (node.childElementCount === 0) return 0;
             const h = diffLayoutRect(node).height;
             return h && h > 0 ? h : DIFF_LINE_ESTIMATE_PX;
         },
     });
 
-    // Collapsing/expanding a hunk flips which rows render nothing. Sizes already
-    // measured for those rows would keep reserving their old height, so drop the
-    // measurement cache and let the new estimates apply.
+    // Collapsing/expanding a hunk flips which rows render nothing. Sizes already measured for those rows would keep
+    // reserving their old height, so drop the measurement cache and let the new estimates apply.
     useEffect(() => {
         if (virtualized) rowVirtualizer.measure();
     }, [isBlankRow, virtualized]);
@@ -959,9 +916,8 @@ export const UnifiedDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedDiff
 
         const minIdx = Math.min(startIdx, endIdx);
         const maxIdx = Math.max(startIdx, endIdx);
-        // Reject selections that cross a file boundary. Derive this from diffLines
-        // rather than querying mounted rows, so it stays correct when the row list
-        // is windowed and intermediate meta rows are not in the DOM.
+        // Reject selections that cross a file boundary. Derive this from diffLines rather than querying mounted rows,
+        // so it stays correct when the row list is windowed and intermediate meta rows are not in the DOM.
         for (let idx = minIdx; idx <= maxIdx && idx < diffLines.length; idx++) {
             const dl = diffLines[idx];
             if (dl.type === 'meta' && (dl.content.startsWith('diff --git') || dl.content.startsWith('diff '))) {
@@ -1027,13 +983,10 @@ export const UnifiedDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedDiff
             className={`${showFileBanners ? '' : 'overflow-x-auto '}font-mono text-xs leading-tight text-[#1e1e1e] dark:text-[#cccccc] bg-[#f5f5f5] dark:bg-[#2d2d2d] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded`}
             data-testid={testId}
         >
-            {/* Dock the current file's banner at the top edge. This sits outside
-                the horizontal scroller below on purpose: sticky inside it would
-                anchor to a box that never scrolls vertically and never engage
-                (see useDockedFileBanner). Out here the nearest scrollport is the
-                host's, and the banner also stays put when long lines are scrolled
-                sideways. The wrapper is zero-height so mounting it never shifts
-                the row list. */}
+            {/* Dock the current file's banner at the top edge. This sits outside the horizontal scroller below on
+                purpose: sticky inside it would anchor to a box that never scrolls vertically and never engage (see
+                useDockedFileBanner). Out here the nearest scrollport is the host's, and the banner also stays put when
+                long lines are scrolled sideways. The wrapper is zero-height so mounting it never shifts the row list. */}
             {dockedBanner && (
                 <div className="sticky top-0 z-20 h-0" data-testid="diff-file-banner-pinned-wrapper">
                     <div className="absolute inset-x-0 top-0">
@@ -1069,9 +1022,8 @@ export const UnifiedDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedDiff
     );
 
     /**
-     * The row list itself. Wrapped in the horizontal scroller when banners are
-     * on, so long lines still scroll sideways while the docked banner above
-     * stays outside that scroller.
+     * The row list itself. Wrapped in the horizontal scroller when banners are on, so long lines still scroll
+     * sideways while the docked banner above stays outside that scroller.
      */
     function rowList() {
         if (!virtualized) return lines.map((_, i) => renderLineRow(i));
@@ -1117,10 +1069,9 @@ export const UnifiedDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedDiff
                     // In-diff Ctrl+F find ranges for this line (empty/undefined for most).
                     const matchRanges = matchRangesByLine?.get(i);
                     const hasMatches = !!matchRanges && matchRanges.length > 0;
-                    // Highlighting is precomputed once (computeHighlightedHtml) instead of
-                    // calling highlightLine(content, languages[i]) per-line on every render.
-                    // Find matches are overlaid as <mark> on top of the hljs HTML without
-                    // breaking its syntax spans (applyMatchHighlights).
+                    // Highlighting is precomputed once (computeHighlightedHtml) instead of calling
+                    // highlightLine(content, languages[i]) per-line on every render. Find matches are overlaid as
+                    // <mark> on top of the hljs HTML without breaking its syntax spans (applyMatchHighlights).
                     const html = intraParts
                         ? null
                         : (hasMatches

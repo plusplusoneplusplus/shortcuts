@@ -1,7 +1,6 @@
 /**
- * The Notes PDF block: the embeds package's `pdfBlock` node with the CoC hooks
- * filled in — the Notes-route URL rules, the pdf.js viewer, the Quick Ask /
- * region-ask overlays.
+ * The Notes PDF block: the embeds package's `pdfBlock` node with the CoC hooks filled in — the Notes-route URL rules,
+ * the pdf.js viewer, the Quick Ask / region-ask overlays.
  */
 import {
     PdfJsRenderer,

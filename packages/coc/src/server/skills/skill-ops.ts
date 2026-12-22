@@ -12,11 +12,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError } from '@connectrpc/connect';
-import type { DiscoveredSkill, ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { getBundledSkillsPath } from '@plusplusoneplusplus/forge';
 import {
-    DEFAULT_SKILLS_SETTINGS, detectSource, getBundledSkills, getBundledSkillsPath, installBundledSkills, installSkills, resolveClawHubToGitHub, scanForSkills,
-} from '@plusplusoneplusplus/forge';
-import { isWithinDirectory } from '@plusplusoneplusplus/coc-native';
+    DEFAULT_SKILLS_SETTINGS, detectSource, getBundledSkills, installBundledSkills, installSkills, isWithinDirectory, resolveClawHubToGitHub, scanForSkills,
+    type DiscoveredSkill,
+} from '@plusplusoneplusplus/coc-native';
 import {
     ExtensionKind, ExtensionSchema, ExtensionSetting, InstallAction, InstallResultSchema, SkillFolderStatus, SkillOrigin,
     type Extension, type InstallResult,
@@ -301,7 +302,7 @@ export function createSkillOps(deps: SkillOpsDeps) {
             const offNames = new Set([...globalOff(), ...(ws?.disabledSkills ?? [])]);
             out.push(...[...offNames].filter(n => !have.has(n)).map(n => offSkill(n, state(n))));
             if (available) {
-                out.push(...getBundledSkills(installDir(ws)).filter(b => !have.has(b.name)).map(b => catalogSkill(b, SkillOrigin.BUNDLED, 'bundled')));
+                out.push(...getBundledSkills(getBundledSkillsPath(), installDir(ws)).filter(b => !have.has(b.name)).map(b => catalogSkill(b, SkillOrigin.BUNDLED, 'bundled')));
             }
             return out;
         },
@@ -321,14 +322,14 @@ export function createSkillOps(deps: SkillOpsDeps) {
             let found: DiscoveredSkill[];
             let install: (skills: DiscoveredSkill[]) => Promise<{ details: { name: string; action: string; reason?: string }[] }>;
             if (req.source === 'bundled') {
-                found = getBundledSkills(dir).filter(s => wanted(s.name));
-                install = skills => installBundledSkills(skills, dir, async () => req.replace);
+                found = getBundledSkills(getBundledSkillsPath(), dir).filter(s => wanted(s.name));
+                install = skills => installBundledSkills(skills, dir, req.replace);
             } else {
                 const source = await parseSource(req.source, ws?.rootPath ?? dataDir);
                 const scanned = await scanForSkills(source, dir);
                 if (!scanned.success) {throw new ConnectError(scanned.error || 'found no skills', Code.InvalidArgument);}
                 found = scanned.skills.filter(s => wanted(s.name));
-                install = skills => installSkills(skills, source, dir, async () => req.replace);
+                install = skills => installSkills(skills, source, dir, req.replace);
             }
             if (req.dryRun) {return { extensions: found.map(s => catalogSkill(s, origin, req.source)), results: [] };}
             if (!found.length) {return { extensions: [], results: [] };}

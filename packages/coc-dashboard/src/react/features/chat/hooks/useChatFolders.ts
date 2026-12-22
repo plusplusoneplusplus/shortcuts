@@ -1,13 +1,11 @@
 /**
- * useChatFolders — fetch the chat folders for a workspace (AC-04).
+ * useChatFolders — fetch the chat folders for a workspace.
  *
- * Only fetches when `features.chatFolders` is on and a workspace is selected;
- * with the flag off the hook is inert and returns a stable empty list, so the
- * list renders exactly as it does today.
+ * Only fetches when `features.chatFolders` is on and a workspace is selected; with the flag off the hook is inert and
+ * returns a stable empty list, so the list renders exactly as it does today.
  *
- * There are no dedicated WebSocket events for folder changes (by decision), so
- * refreshes are driven by the caller — the mutation paths in AC-05/AC-06 apply
- * their change optimistically via `setFolders` and reconcile with `refresh`.
+ * There are no dedicated WebSocket events for folder changes (by decision), so refreshes are driven by the caller —
+ * the mutation paths in AC-05/AC-06 apply their change optimistically via `setFolders` and reconcile with `refresh`.
  */
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';

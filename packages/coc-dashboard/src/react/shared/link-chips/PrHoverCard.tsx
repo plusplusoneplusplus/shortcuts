@@ -1,14 +1,11 @@
 /**
- * The pull request hover card, shared by every PR link in the dashboard: PR
- * links in rendered chat markdown, thread row PR chips, and standalone PR
- * chips. It shows the PR's state and title, `owner/repo #12`, the author, age,
- * diff size and file count, and, while the PR is open, its status: CI checks,
- * reviews, and mergeability (conflicts, branch rules / policies, auto-merge).
- * GitHub and Azure DevOps PRs show the same lines.
+ * The pull request hover card, shared by every PR link in the dashboard: PR links in rendered chat markdown, thread
+ * row PR chips, and standalone PR chips. It shows the PR's state and title, `owner/repo #12`, the author, age, diff
+ * size and file count, and, while the PR is open, its status: CI checks, reviews, and mergeability (conflicts, branch
+ * rules / policies, auto-merge).
  *
- * {@link PrCardContent} is the card body. {@link HoverCard} wraps a trigger
- * element (a link) and opens a card beside it after a short hover or on
- * keyboard focus; the card stays open while the pointer is over it.
+ * {@link PrCardContent} is the card body. {@link HoverCard} wraps a trigger element (a link) and opens a card beside
+ * it after a short hover or on keyboard focus; the card stays open while the pointer is over it.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -220,9 +217,8 @@ export const FloatingCard = React.forwardRef<HTMLDivElement, {
 });
 
 /**
- * Wraps a trigger (a link) and shows `card(close)` beside it after a short hover
- * or on focus. The card is built only while open, so its data loads lazily.
- * With `openOnClick`, a click on the trigger opens (or closes) it at once.
+ * Wraps a trigger (a link) and shows `card(close)` beside it after a short hover or on focus. The card is built only
+ * while open, so its data loads lazily.
  */
 export function HoverCard({ card, children, className, testId = 'pr-hover-trigger', openOnClick = false }: {
     card: (close: () => void) => React.ReactNode;

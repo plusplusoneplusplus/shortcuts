@@ -1,9 +1,8 @@
 /**
- * Project notifications in the browser: the page watches its server's
- * EventService "notifications" subscription (already filtered by each
- * project's switches) and shows a browser notification while the tab is
- * hidden or unfocused; clicking it opens the chat. The desktop app shows
- * them natively from its main process, so the page stays quiet there.
+ * Project notifications in the browser: the page watches its server's EventService "notifications" subscription
+ * (already filtered by each project's switches) and shows a browser notification while the tab is hidden or
+ * unfocused; clicking it opens the chat. The desktop app shows them natively from its main process, so the page stays
+ * quiet there.
  */
 
 import type { ProjectNotification } from '@plusplusoneplusplus/coc-api';

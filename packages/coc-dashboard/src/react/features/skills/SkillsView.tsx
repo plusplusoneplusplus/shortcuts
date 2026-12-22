@@ -1,8 +1,4 @@
-/**
- * SkillsView — top-level route component for #skills.
- *
- * Renders sub-tabs: Installed | Gallery | Config
- */
+/** SkillsView — top-level route component for #skills. */
 
 import { useCallback, useState } from 'react';
 import { useApp } from '../../contexts/AppContext';

@@ -10,8 +10,7 @@ const PDF_PATH_SUFFIX = /\.pdf$/i;
 /**
  * Classify a persisted PDF block URL before exposing it to an iframe or link.
  *
- * Only the same-origin Notes byte-serving routes are trusted for inline
- * rendering. Other HTTP(S) PDF URLs remain available as normalized links.
+ * Only the same-origin Notes byte-serving routes are trusted for inline rendering.
  */
 export function classifyPdfBlockUrl(
     rawUrl: string,

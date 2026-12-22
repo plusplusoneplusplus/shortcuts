@@ -1,16 +1,14 @@
 /**
- * The dashboard's one Markdown engine. Every read-only Markdown view builds its
- * `marked` instance here, so code blocks, diagrams, math, raw HTML escaping and
- * link safety behave the same everywhere. The Tiptap notes editor is the only
- * other Markdown surface, and it is an editor.
+ * The dashboard's one Markdown engine. Every read-only Markdown view builds its `marked` instance here, so code
+ * blocks, diagrams, math, raw HTML escaping and link safety behave the same everywhere. The Tiptap notes editor is
+ * the only other Markdown surface, and it is an editor.
  *
  * Callers pick a flavor, not a different renderer:
- *  - `renderMarkdown` (documents: file previews, release notes, AI replies,
- *    reviews) — GitHub paragraphs, full code blocks, heading ids, line stamps.
- *  - `chatMarkdownToHtml` (chat turns, canvases) — chat line breaks, compact
- *    code blocks, embeds and file-path links.
- *  - `renderSafeMarkdown` (text CoC did not write: Ask User questions, PR
- *    descriptions) — every URL sanitized, plain code.
+ *  - `renderMarkdown` (documents: file previews, release notes, AI replies, reviews) — GitHub paragraphs, full code
+ *    blocks, heading ids, line stamps.
+ *  - `chatMarkdownToHtml` (chat turns, canvases) — chat line breaks, compact code blocks, embeds and file-path links.
+ *  - `renderSafeMarkdown` (text CoC did not write: Ask User questions, PR descriptions) — every URL sanitized, plain
+ *    code.
  */
 import { Marked, type Token, type Tokens } from 'marked';
 import { mathMarkedExtension } from '@plusplusoneplusplus/tiptap-kit/math';
@@ -29,9 +27,7 @@ export interface MarkdownFlavor {
     /** Single newlines break lines (chat) instead of joining a paragraph (GitHub). */
     breaks: boolean;
     /**
-     * `document`: forge code block with highlight.js, line numbers, copy and collapse.
-     * `compact`: chat's inset-copy code block, highlighted after mount.
-     * `plain`: `<pre><code>` only.
+     * `document`: forge code block with highlight.js, line numbers, copy and collapse. `plain`: `<pre><code>` only.
      * Mermaid fences become diagram containers unless `plain` or `inert`.
      */
     code: 'document' | 'compact' | 'plain';
@@ -46,9 +42,8 @@ export interface MarkdownFlavor {
     /** Raw HTML blocks keep their line structure as `<br>` (chat). */
     htmlNewlinesAsBreaks?: boolean;
     /**
-     * Raw HTML keeps a safe subset (paragraphs, headings, images, links,
-     * picture/source, details, tables, inline styling); other tags are
-     * dropped with their text kept. Without it raw HTML is shown escaped.
+     * Raw HTML keeps a safe subset (paragraphs, headings, images, links, picture/source, details, tables, inline
+     * styling); other tags are dropped with their text kept. Without it raw HTML is shown escaped.
      */
     safeHtml?: boolean;
     /** Maps a relative image path to a loadable URL (Markdown and HTML images). */
@@ -79,9 +74,8 @@ export function sanitizeMarkdownUrl(href: string | null | undefined): string {
 }
 
 /**
- * Classify a markdown link href that points at a local file so the anchor can
- * show a trailing file-kind icon. Returns null for external URLs, in-page
- * anchors, and other URL schemes (a single-letter "scheme" is a Windows drive).
+ * Classify a markdown link href that points at a local file so the anchor can show a trailing file-kind icon. Returns
+ * null for external URLs, in-page anchors, and other URL schemes (a single-letter "scheme" is a Windows drive).
  */
 export function getLocalFileLinkKind(href: string | null | undefined): 'html' | 'source' | null {
     const trimmed = (href ?? '').trim();
@@ -93,10 +87,7 @@ export function getLocalFileLinkKind(href: string | null | undefined): 'html' | 
     return isEmbeddableHtmlPath(trimmed) ? 'html' : 'source';
 }
 
-/**
- * Parse an `excalidraw://workspaceId/filename` URL.
- * Returns null if the URL doesn't match the expected format.
- */
+/** Parse an `excalidraw://workspaceId/filename` URL. Returns null if the URL doesn't match the expected format. */
 export function parseExcalidrawLink(url: string): { workspaceId: string; diagramPath: string } | null {
     const match = url.match(/^excalidraw:\/\/([^/]+)\/(.+)$/i);
     if (!match) return null;
@@ -137,9 +128,8 @@ function highlight(code: string, language: string): string {
 let svgFenceIndex = 0;
 
 /**
- * Inline raw HTML arrives one tag per token, so the text inside an inline
- * `<script>…</script>` would survive as plain text. Drop everything between
- * such an opening tag and its closing tag.
+ * Inline raw HTML arrives one tag per token, so the text inside an inline `<script>…</script>` would survive as plain
+ * text.
  */
 function dropHiddenInlineContent(token: Token): void {
     if (token.type === 'table') {
@@ -165,10 +155,7 @@ function dropHiddenContent(children: Token[] | undefined): void {
     }
 }
 
-/**
- * A `marked` instance for one flavor. Heading-id and block counters live on the
- * instance, so create one per document when `headingIds` is on.
- */
+/** A `marked` instance for one flavor. */
 export function createMarkdown(flavor: MarkdownFlavor): Marked {
     const inert = flavor.inert === true;
     const slugs = new Map<string, number>();

@@ -1,23 +1,19 @@
 /**
- * ChatStyleSelector — a single-chip dropdown that lets the user pick how the
- * response is written (Default / Human / Direct / Terse / Structured).
+ * ChatStyleSelector — a single-chip dropdown that lets the user pick how the response is written (Default / Human /
+ * Direct / Terse / Structured).
  *
- * Mirrors EffortTierSelector's button, popover, focus, outside-click, dark-mode,
- * and compact-trigger conventions so the two chips read as one control group.
- * Unlike effort tiers, every style is always selectable — there is no
+ * Mirrors EffortTierSelector's button, popover, focus, outside-click, dark-mode, and compact-trigger conventions so
+ * the two chips read as one control group. Unlike effort tiers, every style is always selectable — there is no
  * per-provider configuration to look up.
  *
- * Default is first in the list and is what a new chat starts on; picking it adds
- * no style instruction to the message at all. The chip still reads
- * `Style: Default` in that state — it is never hidden or blanked.
+ * Default is first in the list and is what a new chat starts on; picking it adds no style instruction to the message
+ * at all. The chip still reads `Style: Default` in that state — it is never hidden or blanked.
  *
- * Style changes presentation only; it never affects the model, reasoning effort,
- * tools, or permission mode.
+ * Style changes presentation only; it never affects the model, reasoning effort, tools, or permission mode.
  *
- * The last row of the dropdown is not a style: "Configure styles…" jumps to the
- * admin Chat tab's Chat Style card, where the prompt text behind each style is edited.
- * It sits below a divider, is excluded from the listbox's option roles, and
- * never fires `onChange`.
+ * The last row of the dropdown is not a style: "Configure styles…" jumps to the admin Chat tab's Chat Style card,
+ * where the prompt text behind each style is edited. It sits below a divider, is excluded from the listbox's option
+ * roles, and never fires `onChange`.
  */
 
 import { useState, useRef } from 'react';
@@ -49,11 +45,7 @@ export interface ChatStyleSelectorProps {
     'data-testid'?: string;
     className?: string;
     mobileTapTarget?: boolean;
-    /**
-     * Container-narrow signal: drop the "Style:" prefix and show only the value,
-     * regardless of viewport. Fires in addition to the viewport `sm:` compaction
-     * driven by `mobileTapTarget`.
-     */
+    /** Container-narrow signal: drop the "Style:" prefix and show only the value, regardless of viewport. */
     compact?: boolean;
 }
 

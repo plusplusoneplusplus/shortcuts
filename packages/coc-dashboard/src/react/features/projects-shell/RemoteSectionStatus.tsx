@@ -1,8 +1,7 @@
 /**
- * What a remote server's section shows when the server does not answer: the
- * state (from the connection status the app already tracks, plus a failed
- * project list read), a plain "Can't reach <server>" note with Try again, and
- * "Reconnecting…" while a try runs. A short outage (under OFFLINE_SETTLE_MS) shows nothing.
+ * What a remote server's section shows when the server does not answer: the state (from the connection status the app
+ * already tracks, plus a failed project list read), a plain "Can't reach <server>" note with Try again, and
+ * "Reconnecting…" while a try runs.
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';

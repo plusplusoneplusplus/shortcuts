@@ -1,20 +1,19 @@
 /**
  * Layer A — pure serializer for the canvas → self-contained HTML export.
  *
- * Given a fully-prepared input (body already rendered, assets already inlined,
- * diagrams already rasterized to SVG by the upstream adapters), assemble the
- * final standalone document. This module is intentionally:
- *   - Node-safe: no DOM, no `document`, no `fetch`. It only imports
- *     `highlight.js`, whose core `highlight()` is pure and runs in Node.
- *   - Deterministic: no `Date.now()` / `Math.random()`. The same input yields a
- *     byte-identical document, so the output can be asserted exactly in tests.
+ * Given a fully-prepared input (body already rendered, assets already inlined, diagrams already rasterized to SVG by
+ * the upstream adapters), assemble the final standalone document. This module is intentionally:
+ *   - Node-safe: no DOM, no `document`, no `fetch`. It only imports `highlight.js`, whose core `highlight()` is pure
+ *     and runs in Node.
+ *   - Deterministic: no `Date.now()` / `Math.random()`. The same input yields a byte-identical document, so the
+ *     output can be asserted exactly in tests.
  *
  * It enforces the portability contract by construction:
- *   - every `<img>` src is a resolved `data:` URI or a self-contained
- *     placeholder — never a proxy URL, `.attachments/` path, or absolute path;
+ *   - every `<img>` src is a resolved `data:` URI or a self-contained placeholder — never a proxy URL,
+ *     `.attachments/` path, or absolute path;
  *   - all CSS is inlined; no `<link rel=stylesheet>` / external `<script src>`;
- *   - the original source is embedded in a non-rendering `<script>` that a
- *     malicious `</script>` in the source cannot break out of.
+ *   - the original source is embedded in a non-rendering `<script>` that a malicious `</script>` in the source cannot
+ *     break out of.
  */
 
 import hljs from 'highlight.js';
@@ -32,10 +31,9 @@ import type {
 } from './types';
 
 /**
- * Neutralize the only sequences that can terminate a raw-text `<script>`
- * element, so an embedded source that literally contains `</script>` (or a
- * comment opener) cannot break out of the document. Breakout-safe by design;
- * a recovering reader reverses `<\/` → `</`.
+ * Neutralize the only sequences that can terminate a raw-text `<script>` element, so an embedded source that
+ * literally contains `</script>` (or a comment opener) cannot break out of the document. Breakout-safe by design; a
+ * recovering reader reverses `<\/` → `</`.
  */
 function escapeScriptText(text: string): string {
     return String(text ?? '')
@@ -66,11 +64,10 @@ function readAttr(tag: string, name: string): string {
 }
 
 /**
- * Rewrite every `<img>` in `html` to a self-contained form: an already-inlined
- * `data:` src is kept, a ref present in `assets` is swapped for its data URI,
- * and anything unresolved becomes the broken-image placeholder (with a
- * warning). App-only attributes (`data-local-path`, `onerror`, `loading`) are
- * dropped so no local path or proxy URL survives.
+ * Rewrite every `<img>` in `html` to a self-contained form: an already-inlined `data:` src is kept, a ref present in
+ * `assets` is swapped for its data URI, and anything unresolved becomes the broken-image placeholder (with a
+ * warning). App-only attributes (`data-local-path`, `onerror`, `loading`) are dropped so no local path or proxy URL
+ * survives.
  */
 function rewriteImages(
     html: string,
@@ -109,9 +106,8 @@ function rewriteImages(
 }
 
 /**
- * Render a code canvas body as a highlighted `<pre><code>` block. Uses
- * highlight.js when the language is registered (its output escapes HTML in the
- * code); otherwise falls back to an escaped plain block. Never throws.
+ * Render a code canvas body as a highlighted `<pre><code>` block. Uses highlight.js when the language is registered
+ * (its output escapes HTML in the code); otherwise falls back to an escaped plain block. Never throws.
  */
 function renderCodeBody(
     source: string,

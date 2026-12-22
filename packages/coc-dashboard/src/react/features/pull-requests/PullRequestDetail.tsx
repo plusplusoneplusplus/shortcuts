@@ -1,19 +1,4 @@
-/**
- * PullRequestDetail — redesigned PR review command center.
- *
- * Real PR data drives:
- *   - PR header (title, branches, status, reviewers, labels, description)
- *   - Comment threads (via /threads endpoint)
- *   - File list, +/- counts, hunks, and diff body (parsed from /diff)
- *   - Commit list (via /commits endpoint).
- *   - Deterministic review summary facts from PR description, diff stats,
- *     checks, reviewers, and real threads.
- *   - The grouped threads sidebar buckets REAL threads with deterministic
- *     severity derived from thread status and comment text.
- *   - Checks / CI table and merge-readiness (via /checks endpoint —
- *     provider-agnostic; works for both GitHub and ADO).
- *   - Conversation timeline derived from real threads and commits.
- */
+/** PullRequestDetail — redesigned PR review command center. */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../../ui';
@@ -98,9 +83,8 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
     const [commits, setCommits] = useState<PullRequestCommit[]>([]);
     const [commitsError, setCommitsError] = useState<string | null>(null);
     const [diff, setDiff] = useState<FileChange[]>(EMPTY_FILES);
-    // Raw combined unified diff text — retained (alongside the parsed file
-    // list) so the Files tab can slice per-file hunks for the inline diff
-    // panel without a second fetch.
+    // Raw combined unified diff text — retained (alongside the parsed file list) so the Files tab can slice per-file
+    // hunks for the inline diff panel without a second fetch.
     const [rawDiff, setRawDiff] = useState<string>('');
     const [diffError, setDiffError] = useState<string | null>(null);
     const [checks, setChecks] = useState<PullRequestCheck[]>([]);
@@ -270,9 +254,8 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
         () => buildPullRequestDiffStats(diff, pr?.diffStats),
         [diff, pr?.diffStats],
     );
-    // Drives the inline Files tab's shared FileDiffPanel. `files` is the same
-    // order the changed-files list renders, so its ←/→ cross-file navigation
-    // matches what the reviewer sees.
+    // Drives the inline Files tab's shared FileDiffPanel. `files` is the same order the changed-files list renders,
+    // so its ←/→ cross-file navigation matches what the reviewer sees.
     const diffFilePaths = useMemo(() => diff.map(file => file.path), [diff]);
     const prDiffSource = useMemo(
         () => createPrDiffSource(workspaceId, String(repoId), String(prId), {

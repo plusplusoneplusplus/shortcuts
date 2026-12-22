@@ -1,17 +1,13 @@
 /**
- * The unified panel's two-pane source split: pure rules plus a session-only
- * store.
+ * The unified panel's two-pane source split: pure rules plus a session-only store.
  *
- * A split shows two `file` tabs side by side. It holds tab ids only, never
- * descriptors or buffers, so ownership, persistence and the edit buffer stay
- * with the tab model and the reused `PreviewPane`. The focused pane always
- * shows the panel's active tab; activating another file tab replaces the
- * focused pane's file, and a non-file tab takes the whole panel without
- * forgetting the split.
+ * A split shows two `file` tabs side by side. It holds tab ids only, never descriptors or buffers, so ownership,
+ * persistence and the edit buffer stay with the tab model and the reused `PreviewPane`. The focused pane always shows
+ * the panel's active tab; activating another file tab replaces the focused pane's file, and a non-file tab takes the
+ * whole panel without forgetting the split.
  *
- * The store is in memory and keyed by the owner-qualified panel storage scope
- * plus the selected chat, so workspace and chat switches restore only their
- * own split and a reload starts without one.
+ * The store is in memory and keyed by the owner-qualified panel storage scope plus the selected chat, so workspace
+ * and chat switches restore only their own split and a reload starts without one.
  */
 
 import { useSyncExternalStore } from 'react';
@@ -56,10 +52,9 @@ export function clampSourceSplitRatio(ratio: number, availableWidth: number): nu
 }
 
 /**
- * The split after a file tab lands on the right edge (drag or "Open to the
- * Right"). An existing split keeps its left pane and replaces the right pane;
- * otherwise the active file stays on the left, or — with no other active file —
- * the dropped file shows in both panes over its one shared buffer.
+ * The split after a file tab lands on the right edge (drag or "Open to the Right"). An existing split keeps its left
+ * pane and replaces the right pane; otherwise the active file stays on the left, or — with no other active file — the
+ * dropped file shows in both panes over its one shared buffer.
  */
 export function sourceSplitForDrop(
     split: SourceSplitState | null,
@@ -73,9 +68,8 @@ export function sourceSplitForDrop(
 }
 
 /**
- * Keeps a split consistent with the visible tabs: an active file tab belongs to
- * the focused pane, and a pane whose file is no longer visible ends the split.
- * Returns the same reference when nothing changed.
+ * Keeps a split consistent with the visible tabs: an active file tab belongs to the focused pane, and a pane whose
+ * file is no longer visible ends the split.
  */
 export function reconcileSourceSplit(
     split: SourceSplitState | null,
@@ -94,9 +88,7 @@ export function otherSourceSplitPane(pane: SourceSplitPane): SourceSplitPane {
     return pane === 'left' ? 'right' : 'left';
 }
 
-// ---------------------------------------------------------------------------
-// Session-only store
-// ---------------------------------------------------------------------------
+// ── Session-only store ──
 
 const splits = new Map<string, SourceSplitState>();
 const listeners = new Map<string, Set<() => void>>();

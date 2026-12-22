@@ -19,11 +19,7 @@ import { mergeGhostSources, useWordHint, type UseWordHintResult } from '../../ho
 export type ComposerSlashCommands = Omit<UseSlashCommandsResult, 'parseAndExtract' | 'activeCommandHint'>
     & { activeCommandHint?: string | null };
 
-/**
- * The composer's text plus the autocomplete hooks that edit it. Shared by the
- * new-chat and follow-up composers so both route typing, keys and menu picks
- * the same way.
- */
+/** The composer's text plus the autocomplete hooks that edit it. */
 export interface ComposerMenuState {
     value: string;
     setValue: (v: string) => void;
@@ -40,10 +36,7 @@ export interface ComposerMenuState {
     beforeInsert?: () => void;
 }
 
-/**
- * Server prompt completion merged with the client word hint. Pass
- * `enabled: false` while the composer is busy or a popup is open.
- */
+/** Server prompt completion merged with the client word hint. */
 export function useComposerGhost(opts: UsePromptAutocompleteOptions): UseWordHintResult {
     const serverEnabled = usePromptAutocompleteEnabled();
     const autocomplete = usePromptAutocomplete({ ...opts, enabled: serverEnabled && opts.enabled });
@@ -53,9 +46,8 @@ export function useComposerGhost(opts: UsePromptAutocompleteOptions): UseWordHin
 }
 
 /**
- * `#repo` mentions (repo-group chats only, once membership resolves; remote
- * servers' repos insert as `#repo@server`) and file-path mentions across every
- * repo the chat can see.
+ * `#repo` mentions (repo-group chats only, once membership resolves; remote servers' repos insert as `#repo@server`)
+ * and file-path mentions across every repo the chat can see.
  */
 export function useComposerMentions(workspaceId: string | undefined, baseUrl: string | undefined, enabled: boolean) {
     const repoMentionsEnabled = isRepoGroupWorkspaceId(workspaceId);
@@ -103,10 +95,8 @@ function selectComposerFile(s: ComposerMenuState, result: UseFileMentionsResult[
 }
 
 /**
- * Give the key to whichever popup is open, in priority order: `/model`
- * picker, `/` menu, `#repo` menu, file menu (Enter/Tab picks the highlighted
- * row); then Tab accepts and Escape dismisses the ghost completion. Returns
- * true when the key was consumed.
+ * Give the key to whichever popup is open, in priority order: `/model` picker, `/` menu, `#repo` menu, file menu
+ * (Enter/Tab picks the highlighted row); then Tab accepts and Escape dismisses the ghost completion.
  */
 export function handleComposerKeys(s: ComposerMenuState, e: React.KeyboardEvent<HTMLElement>): boolean {
     const pick = e.key === 'Enter' || e.key === 'Tab';

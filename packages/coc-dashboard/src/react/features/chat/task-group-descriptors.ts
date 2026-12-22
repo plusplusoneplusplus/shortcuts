@@ -1,10 +1,8 @@
 /**
- * task-group-descriptors — per-type presentation/behavior descriptors for
- * hierarchical task groups in the chat list.
+ * task-group-descriptors — per-type presentation/behavior descriptors for hierarchical task groups in the chat list.
  *
- * Adding a new hierarchical feature to the chat list means registering a
- * descriptor here (label, badge, accent, pin type, matching) instead of
- * duplicating grouping modules and row components.
+ * Adding a new hierarchical feature to the chat list means registering a descriptor here (label, badge, accent, pin
+ * type, matching) instead of duplicating grouping modules and row components.
  */
 
 import { getTaskGroupIdForType } from './task-group-grouping';

@@ -1,28 +1,20 @@
 /**
- * Layer B — asset extraction + inlining for the canvas → self-contained HTML
- * export pipeline.
+ * Layer B — asset extraction + inlining for the canvas → self-contained HTML export pipeline.
  *
  * Two functions, split so the pure part and the I/O part test independently:
- *   - `collectImageRefs(html)` — pure, no DOM/fetch. Scans rendered body HTML
- *     for the local image references the exported file must inline: same-origin
- *     proxy URLs (`/api/raw?root=repo&id=…&path=…`), `data-local-path`
- *     values (present when markdown is rendered without a workspace id), and
- *     relative `.attachments/…` / other local `src` paths. Remote `http(s)`
- *     images and already-inlined `data:` URIs are left as-is (documented v1
- *     limitation for remote images). The returned refs are de-duped and use the
- *     exact string Layer A will look up in its assets map.
- *   - `resolveAssets(refs, fetchFn)` — fetches each ref via the injected
- *     `fetchFn`, converts the response to a base64 `data:` URI (mime from the
- *     response content-type, then the ref's extension, then the blob type), and
- *     returns a `Map<ref, dataUri>` plus warnings. A ref that fails to fetch is
- *     omitted from the map and recorded as a warning — never thrown — so the
- *     pure serializer (Layer A) substitutes the self-contained broken-image
- *     placeholder for it downstream. Layer B therefore stays free of the DOM
- *     placeholder and never aborts an export.
+ *   - `collectImageRefs(html)` — pure, no DOM/fetch. Scans rendered body HTML for the local image references the
+ *     exported file must inline: same-origin proxy URLs (`/api/raw?root=repo&id=…&path=…`), `data-local-path` values
+ *     (present when markdown is rendered without a workspace id), and relative `.attachments/…` / other local `src`
+ *     paths. Remote `http(s)` images and already-inlined `data:` URIs are left as-is (documented v1 limitation for
+ *     remote images). The returned refs are de-duped and use the exact string Layer A will look up in its assets map.
+ *   - `resolveAssets(refs, fetchFn)` — fetches each ref via the injected `fetchFn`, converts the response to a base64
+ *     `data:` URI (mime from the response content-type, then the ref's extension, then the blob type), and returns a
+ *     `Map<ref, dataUri>` plus warnings. A ref that fails to fetch is omitted from the map and recorded as a warning
+ *     — never thrown — so the pure serializer (Layer A) substitutes the self-contained broken-image placeholder for
+ *     it downstream. Layer B therefore stays free of the DOM placeholder and never aborts an export.
  *
- * The injected `fetchFn` keeps this layer decoupled from how a ref maps to a
- * fetchable URL (the orchestrator, Layer E, owns that), which is what makes the
- * fetch path unit-testable with a plain mock.
+ * The injected `fetchFn` keeps this layer decoupled from how a ref maps to a fetchable URL (the orchestrator, Layer
+ * E, owns that), which is what makes the fetch path unit-testable with a plain mock.
  */
 
 import { errorMessage } from '../../../utils/errorMessage';
@@ -62,20 +54,14 @@ function readAttr(tag: string, name: string): string {
 }
 
 /**
- * A `src` that is already inline (`data:`/`blob:`) or remote (absolute `http(s)`
- * or protocol-relative `//host`). Such images are not fetched/inlined in v1 —
- * inline ones are already self-contained; remote ones are left external.
+ * A `src` that is already inline (`data:`/`blob:`) or remote (absolute `http(s)` or protocol-relative `//host`). Such
+ * images are not fetched/inlined in v1 — inline ones are already self-contained; remote ones are left external.
  */
 function isRemoteOrInlined(src: string): boolean {
     return /^(data:|blob:)/i.test(src) || /^(https?:)?\/\//i.test(src);
 }
 
-/**
- * Collect the local image references that need inlining from rendered body HTML.
- * De-duped; each ref is the exact string Layer A resolves against its asset map
- * (the `src` when it is a local URL/path, else the `data-local-path` value).
- * Remote and already-inlined images contribute no refs.
- */
+/** Collect the local image references that need inlining from rendered body HTML. */
 export function collectImageRefs(html: string): string[] {
     if (!html) return [];
     const refs: string[] = [];
@@ -129,11 +115,7 @@ function cleanMime(raw: string | null | undefined): string {
     return /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/.test(mime) ? mime : '';
 }
 
-/**
- * Infer a mime from a ref's file extension. Handles both a plain path
- * (`.attachments/x.png`) and a proxy URL whose extension lives in its
- * `path=<encoded>` query segment.
- */
+/** Infer a mime from a ref's file extension. */
 function mimeFromRef(ref: string): string {
     const fromExt = (value: string): string => {
         const clean = value.split(/[?#]/)[0];
@@ -201,11 +183,10 @@ async function resolveOne(ref: string, fetchFn: AssetFetchFn): Promise<ResolvedO
 }
 
 /**
- * Resolve a set of image references to inline `data:` URIs using the injected
- * `fetchFn`. Refs are de-duped so each is fetched at most once, and the results
- * preserve input order so the warnings list is deterministic. Never throws:
- * a ref that cannot be fetched/inlined is omitted from the map and recorded as
- * a warning, letting the export complete with a placeholder for that image.
+ * Resolve a set of image references to inline `data:` URIs using the injected `fetchFn`. Refs are de-duped so each is
+ * fetched at most once, and the results preserve input order so the warnings list is deterministic. Never throws: a
+ * ref that cannot be fetched/inlined is omitted from the map and recorded as a warning, letting the export complete
+ * with a placeholder for that image.
  */
 export async function resolveAssets(
     refs: string[],

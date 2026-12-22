@@ -1,19 +1,12 @@
 /**
- * shellCommandClassifier — deterministic, display-only classification of a
- * shell command string into a small allow-list of clear activity families
- * (Search / Read / Files / Git).
+ * shellCommandClassifier — deterministic, display-only classification of a shell command string into a small
+ * allow-list of clear activity families (Search / Read / Files / Git).
  *
- * Codex reports every command through one generic tool that CoC stores as the
- * canonical `shell` tool. The raw command is real (`rg`, `sed`, `cat`, `git`,
- * `find`, ...), often wrapped in an interpreter invocation such as
- * `/bin/zsh -lc '...'`. This module reads the command *string only* — it never
- * executes, evaluates, or expands anything — and returns a friendly label plus
- * a concise summary when it can do so with high confidence. Anything ambiguous,
- * mutating, or unrecognized returns `null`, and the caller keeps the existing
- * Shell display.
- *
- * The stored tool identity, raw command, output, status, timing, and errors are
- * untouched; this is purely a presentation hint.
+ * Codex reports every command through one generic tool that CoC stores as the canonical `shell` tool. The raw command
+ * is real (`rg`, `sed`, `cat`, `git`, `find`, ...), often wrapped in an interpreter invocation such as `/bin/zsh -lc
+ * '...'`. This module reads the command *string only* — it never executes, evaluates, or expands anything — and
+ * returns a friendly label plus a concise summary when it can do so with high confidence. Anything ambiguous,
+ * mutating, or unrecognized returns `null`, and the caller keeps the existing Shell display.
  */
 
 import { shortenFilePath } from '../../../../shared';
@@ -52,9 +45,8 @@ interface ParsedCommandLine {
 type LexItem = { word: string } | { op: '|' | '&&' | '||' | ';' };
 
 /**
- * Lex + split a command line into chains → pipelines → token stages.
- * Returns null on malformed quoting or any construct we refuse to interpret
- * (command substitution, subshells, redirection/heredocs, background `&`).
+ * Lex + split a command line into chains → pipelines → token stages. Returns null on malformed quoting or any
+ * construct we refuse to interpret (command substitution, subshells, redirection/heredocs, background `&`).
  */
 function parseCommandLine(input: string): ParsedCommandLine | null {
     const items: LexItem[] = [];
@@ -131,8 +123,7 @@ function parseCommandLine(input: string): ParsedCommandLine | null {
 
         if (ch === ';') { flush(); items.push({ op: ';' }); i++; continue; }
 
-        // Redirection, heredoc, process substitution, subshell, backtick,
-        // command substitution — all refused.
+        // Redirection, heredoc, process substitution, subshell, backtick, command substitution — all refused.
         if (ch === '>' || ch === '<') return null;
         if (ch === '(' || ch === ')') return null;
         if (ch === '`') return null;
@@ -168,9 +159,7 @@ function parseCommandLine(input: string): ParsedCommandLine | null {
     return { chains };
 }
 
-// ---------------------------------------------------------------------------
-// Interpreter-wrapper unwrapping (one level only).
-// ---------------------------------------------------------------------------
+// ── Interpreter-wrapper unwrapping (one level only). ──
 
 const SHELL_EXECS = new Set(['sh', 'bash', 'zsh', 'dash']);
 
@@ -200,9 +189,7 @@ function detectWrapperScript(tokens: string[]): string | null {
     return null;
 }
 
-// ---------------------------------------------------------------------------
-// Family classification of a single simple command.
-// ---------------------------------------------------------------------------
+// ── Family classification of a single simple command. ──
 
 function classifyCommand(tokens: Stage): ShellSemanticFamily | null {
     if (tokens.length === 0) return null;
@@ -284,9 +271,7 @@ function isPresentationStage(tokens: Stage): boolean {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Summary derivation (best-effort; empty → caller uses the command text).
-// ---------------------------------------------------------------------------
+// ── Summary derivation (best-effort; empty → caller uses the command text). ──
 
 function shortenPathSafe(p: string): string {
     try {
@@ -456,9 +441,8 @@ function truncate(value: string, max = MAX_SUMMARY): string {
 }
 
 /**
- * Classify a shell command string into a semantic family, or null when the
- * command is ambiguous, mutating, mixed, or otherwise not confidently in a
- * single clear family (the caller then keeps the existing Shell display).
+ * Classify a shell command string into a semantic family, or null when the command is ambiguous, mutating, mixed, or
+ * otherwise not confidently in a single clear family (the caller then keeps the existing Shell display).
  */
 export function classifyShellCommand(rawCommand: unknown): ShellSemanticInfo | null {
     if (typeof rawCommand !== 'string') return null;

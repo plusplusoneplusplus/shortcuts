@@ -1,14 +1,8 @@
 /**
  * useCommitListDragController — keeps the two drag systems on a commit row apart.
  *
- * A row can start two different native drags:
- *  - **reorder** — from the ⠿ handle, moves an unpushed commit within the list.
- *  - **session context** — from the row body, attaches the commit (or the whole
- *    multi-selection) to an AI session as context.
- *
- * They are exposed as separate, explicitly named prop bundles so a row can
- * never accidentally write a context payload during a reorder drag, and so
- * reorder drops outside the unpushed range are rejected in one place.
+ * They are exposed as separate, explicitly named prop bundles so a row can never accidentally write a context payload
+ * during a reorder drag, and so reorder drops outside the unpushed range are rejected in one place.
  */
 
 import { useState, useCallback } from 'react';
@@ -40,9 +34,8 @@ export interface CommitListDragController {
 }
 
 /**
- * Builds a commit's session-context payload owned by its concrete workspace/server,
- * or null when context drag is off or a remote owner is unknown. Shared by the
- * commit list and the review header's commit switcher.
+ * Builds a commit's session-context payload owned by its concrete workspace/server, or null when context drag is off
+ * or a remote owner is unknown.
  */
 export function useCommitContextPayloadBuilder(options: {
     workspaceId?: string;
@@ -85,9 +78,8 @@ export function useCommitListDragController(options: {
     const handleCommitContextDragStart = useCallback((e: React.DragEvent, sessionContextPayload: GitCommitContextDragPayload) => {
         e.stopPropagation();
         const draggedHash = sessionContextPayload.commitHash;
-        // Bundle the whole selection only when the dragged commit is part of an
-        // active multi-selection (AC-02); an unselected commit carries just
-        // itself. The dragged item stays first so singular readers see it.
+        // Bundle the whole selection only when the dragged commit is part of an active multi-selection; an unselected
+        // commit carries just itself. The dragged item stays first so singular readers see it.
         if (selectedHashes && selectedHashes.size > 1 && selectedHashes.has(draggedHash)) {
             const selectedPayloads = commits
                 .filter(c => c.hash !== draggedHash && selectedHashes.has(c.hash))

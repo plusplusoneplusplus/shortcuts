@@ -1,9 +1,8 @@
 /**
  * railGitModel — pure model for the collapsed workspace rail's Git tiles.
  *
- * Inputs are the owner's own reads: `git-info` (branch, upstream ahead/behind,
- * detached HEAD) and the working-tree read (de-duplicated changed paths and
- * merge/rebase conflicts). Group scope uses one `git-info` per member and never
+ * Inputs are the owner's own reads: `git-info` (branch, upstream ahead/behind, detached HEAD) and the working-tree
+ * read (de-duplicated changed paths and merge/rebase conflicts). Group scope uses one `git-info` per member and never
  * names a group branch. Unknown data never renders as clean or 0/0.
  */
 import type { GitWorkingTreeChangesResponse } from '@plusplusoneplusplus/coc-shared/coc';

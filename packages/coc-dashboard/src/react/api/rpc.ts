@@ -1,9 +1,8 @@
 /**
- * Connect RPC clients for the dashboard. The CoC server mounts its generated
- * services at `/rpc` beside the REST routes at `/api`, so an RPC base is the
- * REST base without its `/api` suffix: `''` (same origin) for the connected
- * server, the origin for a remote, and the agent-scoped prefix in container
- * mode, whose proxy passes `rpc/` through to the agent's `/rpc`.
+ * Connect RPC clients for the dashboard. The CoC server mounts its generated services at `/rpc` beside the REST
+ * routes at `/api`, so an RPC base is the REST base without its `/api` suffix: `''` (same origin) for the connected
+ * server, the origin for a remote, and the agent-scoped prefix in container mode, whose proxy passes `rpc/` through
+ * to the agent's `/rpc`.
  */
 
 import type { DescService } from '@bufbuild/protobuf';

@@ -14,10 +14,9 @@ function staleSuffix(reason: Repo['missingReason']): string {
 export const REPO_GROUP_ROOT_TARGET_LABEL = 'Project root';
 
 /**
- * Turn a group's resolved membership into dock target options: the group's own
- * root first (so a terminal can match the chat's cwd), then every member repo.
- * A stale member stays listed — with the reason in its label — but disabled, so
- * the dock never points a terminal at a root that is not there.
+ * Turn a group's resolved membership into dock target options: the group's own root first (so a terminal can match
+ * the chat's cwd), then every member repo. A stale member stays listed — with the reason in its label — but disabled,
+ * so the dock never points a terminal at a root that is not there.
  */
 export function repoGroupDockTargets(workspaceId: string, members: readonly Repo[]): DockTarget[] {
     return [

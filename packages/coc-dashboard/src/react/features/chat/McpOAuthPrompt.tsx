@@ -1,8 +1,4 @@
-/**
- * McpOAuthPrompt — inline OAuth prompt shown in the conversation when an MCP
- * server needs authorization. Auto-opens the auth URL, polls for completion,
- * then triggers auto-retry.
- */
+/** McpOAuthPrompt — inline OAuth prompt shown in the conversation when an MCP server needs authorization. */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { McpAuthStatus } from '@plusplusoneplusplus/coc-api';

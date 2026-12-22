@@ -1,11 +1,8 @@
 /**
  * GlobalSystemPromptEditor — admin editor for `chat.globalSystemPrompt`.
  *
- * Loads the resolved value with `getServerConfig()` and persists it via
- * `updateServerConfig({ 'chat.globalSystemPrompt': ... })`. The prompt is
- * injected into every user-facing agent session across Copilot, Codex, and
- * Claude through the shared systemMessage path; it supplements — but does not
- * override — CoC runtime constraints. Saving an empty prompt clears the value.
+ * The prompt is injected into every user-facing agent session across Copilot, Codex, and Claude through the shared
+ * systemMessage path; it supplements — but does not override — CoC runtime constraints.
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';

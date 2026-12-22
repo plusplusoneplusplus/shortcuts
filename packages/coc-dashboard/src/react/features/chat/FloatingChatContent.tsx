@@ -1,7 +1,6 @@
 /**
  * FloatingChatContent — compact ChatDetail wrapper for floating mode.
  *
- * Rendered as children inside a FloatingDialog managed by FloatingChatManager.
  * Passes `variant="floating"` to ChatDetail for compact styling.
  */
 

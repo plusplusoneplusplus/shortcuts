@@ -43,9 +43,8 @@ function DiffToolbarToggle<T extends string>({ value, onChange, buttons, testId 
 }
 
 /**
- * Icon-only toolbar button, VS Code style: a 24px square with a 16px line
- * icon, matching the hunk navigation buttons beside it. `active` adds the
- * accent background used for an "on" state.
+ * Icon-only toolbar button, VS Code style: a 24px square with a 16px line icon, matching the hunk navigation buttons
+ * beside it.
  */
 const DIFF_ICON_BUTTON_BASE = 'inline-flex items-center justify-center w-6 h-6 shrink-0 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#5b4bdb]';
 const DIFF_ICON_BUTTON_IDLE = 'text-[#616161] dark:text-[#999] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] hover:text-[#1f2328] dark:hover:text-[#e6edf3]';
@@ -97,10 +96,7 @@ interface DiffViewToggleProps {
 
 const VIEW_LABELS: Record<DiffViewMode, string> = { unified: 'Unified view', split: 'Side-by-side view' };
 
-/**
- * Icon button for unified vs side-by-side. It shows the current layout and
- * flips to the other; side-by-side reads as the "on" state.
- */
+/** Icon button for unified vs side-by-side. */
 export function DiffViewToggle({ mode, onChange }: DiffViewToggleProps) {
     const next: DiffViewMode = mode === 'split' ? 'unified' : 'split';
     const title = `${VIEW_LABELS[mode]} — switch to ${VIEW_LABELS[next].toLowerCase()}`;

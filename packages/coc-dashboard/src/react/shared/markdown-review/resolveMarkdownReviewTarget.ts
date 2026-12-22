@@ -1,23 +1,18 @@
 /**
- * Shared resolution for opening a markdown file in an editable NoteEditor —
- * used by BOTH the floating `MarkdownReviewDialog` (via `App.tsx`'s
- * `coc-open-markdown-review` handler) and the docked source canvas (AC-02).
+ * Shared resolution for opening a markdown file in an editable NoteEditor — used by BOTH the floating
+ * `MarkdownReviewDialog` (via `App.tsx`'s `coc-open-markdown-review` handler) and the docked source canvas.
  *
- * Given a clicked file reference (absolute or relative path, optional workspace
- * hint, optional source file for relative resolution) and the known workspaces,
- * it decides:
+ * Given a clicked file reference (absolute or relative path, optional workspace hint, optional source file for
+ * relative resolution) and the known workspaces, it decides:
  *  - which workspace to edit in (`wsId`),
- *  - the path to load/save (`filePath`) — task-relative when the file lives
- *    under `.vscode/tasks/`, otherwise the full path,
+ *  - the path to load/save (`filePath`) — task-relative when the file lives under `.vscode/tasks/`, otherwise the
+ *    full path,
  *  - the path to show in the header (`displayPath`),
  *  - which NoteEditor IO adapter to use (`fetchMode`: `'tasks'` vs `'auto'`),
  *  - the absolute task-root path when known (`taskRootPath`).
  *
- * Returns `null` when no workspace can be resolved, so callers can bail without
- * opening an editor on an unresolvable path.
- *
- * This mirrors what `App.tsx`'s handler used to compute inline; keeping it in
- * one place keeps the floating dialog and the canvas editor in sync.
+ * Returns `null` when no workspace can be resolved, so callers can bail without opening an editor on an unresolvable
+ * path.
  */
 import { toForwardSlashes as normalizePath } from '@plusplusoneplusplus/coc-shared/path-utils';
 import {
@@ -88,8 +83,7 @@ export function resolveWorkspaceForPath(
 }
 
 /**
- * Path of `fullPath` relative to the workspace's `.vscode/tasks` directory, or
- * `null` when it does not live under it. `''` means it IS the tasks root.
+ * Path of `fullPath` relative to the workspace's `.vscode/tasks` directory, or `null` when it does not live under it.
  */
 function toTaskRelativePath(fullPath: string, workspaceRoot: string): string | null {
     if (!workspaceRoot) return null;
@@ -118,11 +112,10 @@ export function resolveMarkdownReviewTarget(
     const eventTaskRootPath = typeof input.taskRootPath === 'string' ? input.taskRootPath : undefined;
     const sourceFilePath = typeof input.sourceFilePath === 'string' ? input.sourceFilePath : '';
 
-    // CoC note hrefs (e.g. `~/.coc/repos/<wsId>/notes/...`) arrive tilde-prefixed
-    // from assistant markdown links. Expand `~` to an absolute path — using the
-    // home dir of the hinted (or any) workspace so remote-clone homes resolve
-    // correctly — before the absolute/relative classification below, which would
-    // otherwise misread `~/...` as a task-relative or unresolvable path.
+    // CoC note hrefs (e.g. `~/.coc/repos/<wsId>/notes/...`) arrive tilde-prefixed from assistant markdown links.
+    // Expand `~` to an absolute path — using the home dir of the hinted (or any) workspace so remote-clone homes
+    // resolve correctly — before the absolute/relative classification below, which would otherwise misread `~/...` as
+    // a task-relative or unresolvable path.
     if (filePath.startsWith('~')) {
         filePath = expandTildePath(filePath, deriveHomeDirFromWorkspaces(wsIdHint, workspaces || []));
     }
@@ -144,9 +137,8 @@ export function resolveMarkdownReviewTarget(
                 };
             }
 
-            // Otherwise resolve to an ABSOLUTE path so the workspace-file API can
-            // load it: relative chat links anchor to the source file's directory
-            // when known, else the workspace root. Then classify by ACTUAL
+            // Otherwise resolve to an ABSOLUTE path so the workspace-file API can load it: relative chat links anchor
+            // to the source file's directory when known, else the workspace root. Then classify by ACTUAL
             // `.vscode/tasks/` membership (never assume it).
             let absPath = filePath;
             if (!isAbsolutePath(absPath)) {
@@ -155,11 +147,9 @@ export function resolveMarkdownReviewTarget(
                     : normalizePath(hintedWorkspace.rootPath || '').replace(/\/+$/, '');
                 absPath = base ? resolveRelativePath(base, absPath) : absPath;
             }
-            // Match the read-only source resolver's ownership rule: an absolute
-            // path outside the hinted root belongs to the longest matching
-            // workspace. This lets app-level Markdown links from a repo-group
-            // chat open against the member workspace rather than the virtual
-            // group root. Unmatched paths retain the explicit hint.
+            // Match the read-only source resolver's ownership rule: an absolute path outside the hinted root belongs
+            // to the longest matching workspace. This lets app-level Markdown links from a repo-group chat open
+            // against the member workspace rather than the virtual group root.
             const owningWorkspace = isAbsolutePath(absPath)
                 ? resolveWorkspaceForPath(absPath, workspaces || [])
                 : null;

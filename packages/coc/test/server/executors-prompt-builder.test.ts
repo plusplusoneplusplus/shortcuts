@@ -28,7 +28,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
     return {
         ...actual,
-        loadInstructions: (...args: any[]) => mockLoadInstructions(...args),
         buildFollowPromptText: (...args: any[]) => mockBuildFollowPromptText(...args),
         toForwardSlashes: (...args: any[]) => mockToForwardSlashes(...args),
         toNativePath: (...args: any[]) => mockToNativePath(...args),
@@ -52,7 +51,6 @@ vi.mock('../../src/agents', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../src/agents')>();
     return {
         ...actual,
-        loadInstructions: (...args: any[]) => mockLoadInstructions(...args),
         buildFollowPromptText: (...args: any[]) => mockBuildFollowPromptText(...args),
         buildAutoFolderLocationBlock: (...args: any[]) => mockBuildAutoFolderLocationBlock(...args),
         toForwardSlashes: (...args: any[]) => mockToForwardSlashes(...args),

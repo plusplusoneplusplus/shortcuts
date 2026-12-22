@@ -1,25 +1,17 @@
 /**
  * Browser half of the language-server transport.
  *
- * Speaks the `/ws/language-server` message shape defined by the host bridge
- * (`packages/coc/src/server/language-servers/ws-bridge.ts`). One client owns one
- * socket for one (concrete clone, editing session) pair and multiplexes every
- * open document over it.
- *
  * What lives here and what does not:
- *   - Here: socket lifecycle, reconnect with backoff, grouped per-document
- *     attachment bookkeeping, request/response correlation, cancellation, and
- *     notification fan-out.
- *   - Not here: document buffers, versions, Monaco, or anything TypeScript.
- *     The document layer sits on top and uses `onAttached` as its replay hook.
+ *   - Here: socket lifecycle, reconnect with backoff, grouped per-document attachment bookkeeping, request/response
+ *     correlation, cancellation, and notification fan-out.
+ *   - Not here: document buffers, versions, Monaco, or anything TypeScript. The document layer sits on top and uses
+ *     `onAttached` as its replay hook.
  *
- * Reconnect is the interesting part. A dropped socket, a server-side session
- * replacement (config change, eviction, crash) or a workspace removal all
- * surface the same way: the attachment is re-attached and `onAttached` fires
- * again. The document layer must then resend the complete current buffer,
- * because the host's copy is gone. For that reason notifications sent while an
- * attachment is not live are DROPPED rather than queued — replaying a stale
- * incremental edit on top of a fresh replay would corrupt the server's copy.
+ * Reconnect is the interesting part. A dropped socket, a server-side session replacement (config change, eviction,
+ * crash) or a workspace removal all surface the same way: the attachment is re-attached and `onAttached` fires again.
+ * The document layer must then resend the complete current buffer, because the host's copy is gone. For that reason
+ * notifications sent while an attachment is not live are DROPPED rather than queued — replaying a stale incremental
+ * edit on top of a fresh replay would corrupt the server's copy.
  */
 
 import { getWsPath } from '../../utils/config';
@@ -34,9 +26,7 @@ import { normalizeLanguageDocumentPath as normalizePath } from './documentPath';
 import type { ExternalSourceContent } from './externalSource';
 import { readSemanticTokensSupport, translateSemanticTokens } from './semanticTokens';
 
-// ============================================================================
-// Wire protocol (mirror of the server's ws-bridge types)
-// ============================================================================
+// ── Wire protocol (mirror of the server's ws-bridge types) ──
 
 /** Subset of the host's session state the browser reads. */
 export interface LanguageServerSessionStateView {
@@ -52,9 +42,8 @@ export interface LanguageServerSessionStateView {
     lastAttemptAt?: string;
     restarts?: number;
     /**
-     * Counts the host session's successful handshakes. A change means the
-     * server behind this document is new and knows nothing, so the document
-     * layer replays its buffer. Absent from a host that predates the field.
+     * Counts the host session's successful handshakes. A change means the server behind this document is new and
+     * knows nothing, so the document layer replays its buffer.
      */
     generation?: number;
     [key: string]: unknown;
@@ -78,12 +67,10 @@ export interface LanguageServerUnavailableInfo {
 export const REMOTE_ROUTE_UNAVAILABLE_REASON = 'remote-route-unavailable';
 
 /**
- * Whether a language socket can reach the host that owns `workspaceId`, and if
- * not, what to tell the user.
+ * Whether a language socket can reach the host that owns `workspaceId`, and if not, what to tell the user.
  *
- * A routed remote clone goes straight to that CoC server's own host. A concrete
- * remote clone whose route is unresolved is unavailable; it must never fall
- * through to the page origin.
+ * A routed remote clone goes straight to that CoC server's own host. A concrete remote clone whose route is
+ * unresolved is unavailable; it must never fall through to the page origin.
  */
 export function detectLanguageTransportBlock(
     workspaceId: string | null | undefined,
@@ -131,9 +118,7 @@ type ExternalResultMessage = Extract<
     { type: 'lsp-external-source-result' | 'lsp-external-semantic-tokens-result' }
 >;
 
-// ============================================================================
-// Public surface
-// ============================================================================
+// ── Public surface ──
 
 export type LanguageServerConnectionStatus = 'idle' | 'connecting' | 'open' | 'closed';
 
@@ -182,18 +167,14 @@ export interface LanguageServerAttachment {
         options?: LanguageServerRequestOptions,
     ): Promise<T>;
     /**
-     * Read a file the host authorized through this attachment's own definition
-     * response. Takes only the opaque resource id — never a path — so a read
-     * can reach nothing the language server did not itself name.
+     * Read a file the host authorized through this attachment's own definition response. Takes only the opaque
+     * resource id — never a path — so a read can reach nothing the language server did not itself name.
      */
     readExternalSource(
         resourceId: string,
         options?: { signal?: AbortSignal },
     ): Promise<ExternalSourceContent>;
-    /**
-     * Semantic tokens for that same external source, in CoC's legend, or null
-     * when the server cannot provide them.
-     */
+    /** Semantic tokens for that same external source, in CoC's legend, or null when the server cannot provide them. */
     readExternalSemanticTokens(
         resourceId: string,
         options?: { signal?: AbortSignal },
@@ -201,10 +182,7 @@ export interface LanguageServerAttachment {
     /** Dropped when the attachment is not live; the next attach replays instead. */
     sendNotification(method: string, params?: unknown): void;
     sendNotificationTo(attachmentId: string, method: string, params?: unknown): void;
-    /**
-     * The user's retry. Picks the one recovery this document actually needs:
-     * a new socket, a fresh attach, or a restart of the host's server process.
-     */
+    /** The user's retry. */
     restart(): void;
     /** Releases this view. The host session is freed when the last view goes. */
     release(): void;
@@ -223,10 +201,9 @@ export interface SocketLike {
 export interface LanguageServerClientOptions {
     workspaceId: string;
     /**
-     * Concrete clone identity used only for endpoint routing. The WebSocket
-     * query and browser document URI still carry `workspaceId`, which is the
-     * identity understood by the owning host. `null` pins a local clone to the
-     * page origin; omission keeps the workspace-id lookup for compatibility.
+     * Concrete clone identity used only for endpoint routing. The WebSocket query and browser document URI still
+     * carry `workspaceId`, which is the identity understood by the owning host. `null` pins a local clone to the page
+     * origin; omission keeps the workspace-id lookup for compatibility.
      */
     routingRef?: string | null;
     editingSessionId?: string;
@@ -271,9 +248,8 @@ interface AttachWaiter {
 interface AttachmentRecord {
     localId: string;
     /**
-     * `document` attaches one file; `workspace` attaches the repository itself,
-     * which is what a symbol palette needs — it has a question about the repo
-     * and no open buffer to hang it on.
+     * `document` attaches one file; `workspace` attaches the repository itself, which is what a symbol palette needs
+     * — it has a question about the repo and no open buffer to hang it on.
      */
     kind: 'document' | 'workspace';
     /** Empty for a workspace attachment. */
@@ -292,10 +268,7 @@ interface AttachmentRecord {
     statusListeners: Set<(state: LanguageServerSessionStateView, info: LanguageServerAttachedInfo) => void>;
 }
 
-/**
- * One socket per (concrete clone, editing session). Created lazily on the first
- * `attach` and torn down when the last attachment is released.
- */
+/** One socket per (concrete clone, editing session). */
 export class LanguageServerClient {
     readonly workspaceId: string;
     readonly editingSessionId: string;
@@ -379,9 +352,8 @@ export class LanguageServerClient {
     }
 
     /**
-     * Attach the workspace with no document open. Views share one host
-     * attachment per client, so a palette opened twice holds one session
-     * reference, and releasing the last view frees the servers again.
+     * Attach the workspace with no document open. Views share one host attachment per client, so a palette opened
+     * twice holds one session reference, and releasing the last view frees the servers again.
      */
     attachWorkspace(): LanguageServerAttachment {
         if (this.disposed) {
@@ -421,9 +393,8 @@ export class LanguageServerClient {
         this.attachments.set(record.localId, record);
         const blocked = this.detectTransportBlock(this.workspaceId, this.routingRef);
         if (blocked) {
-            // Settle the attachment as unavailable without a socket. The store
-            // reads `getUnavailable()` when it builds its record, so this is
-            // visible to the badge on the first render.
+            // Settle the attachment as unavailable without a socket. The store reads `getUnavailable()` when it
+            // builds its record, so this is visible to the badge on the first render.
             record.unavailable = blocked;
         } else {
             this.connect();
@@ -450,9 +421,7 @@ export class LanguageServerClient {
         this.connectionListeners.clear();
     }
 
-    // ========================================================================
-    // Socket lifecycle
-    // ========================================================================
+    // ── Socket lifecycle ──
 
     private connect(): void {
         if (this.disposed || this.socket || this.status === 'connecting') {
@@ -645,17 +614,14 @@ export class LanguageServerClient {
         }
     }
 
-    // ========================================================================
-    // Messages
-    // ========================================================================
+    // ── Messages ──
 
     private handleMessage(message: ServerMessage): void {
         switch (message?.type) {
             case 'lsp-attached': {
                 const record = this.byAttachRequest.get(message.requestId);
                 if (!record || record.released) {
-                    // The view went away while the attach was in flight; do not
-                    // leak the host's session reference.
+                    // The view went away while the attach was in flight; do not leak the host's session reference.
                     this.send({ type: 'lsp-detach', attachmentId: message.attachmentId });
                     return;
                 }
@@ -689,9 +655,8 @@ export class LanguageServerClient {
                 record.unavailable = info;
                 record.infos.clear();
                 record.attachRequestId = null;
-                // Not a transport failure: retrying would spin. Settle waiters
-                // so callers surface "language support unavailable" instead of
-                // hanging until the attach timeout.
+                // Not a transport failure: retrying would spin. Settle waiters so callers surface "language support
+                // unavailable" instead of hanging until the attach timeout.
                 this.failWaiters(record, new LanguageServerClientError(message.reason, message.detail));
                 emit(record.unavailableListeners, info);
                 return;
@@ -811,9 +776,8 @@ export class LanguageServerClient {
         if (record.released || this.status !== 'open') {
             return;
         }
-        // Retire any attach still in flight for this record. Should the host
-        // answer it anyway, the reply finds no record and is detached rather
-        // than leaving a second host session reference behind this document.
+        // Retire any attach still in flight for this record. Should the host answer it anyway, the reply finds no
+        // record and is detached rather than leaving a second host session reference behind this document.
         if (record.attachRequestId) {
             this.byAttachRequest.delete(record.attachRequestId);
         }
@@ -832,12 +796,10 @@ export class LanguageServerClient {
     /**
      * One retry button, three different failures underneath it.
      *
-     * A closed socket needs a connection, not a server restart, and the user
-     * pressing retry means "now" — so the backoff is reset and the reconnect
-     * brought forward. A document the host refused, or one whose attach never
-     * landed, needs a fresh attach; the reason it was refused (support turned
-     * off, no definition, capacity) is fixed elsewhere and re-attaching is what
-     * picks that up. Only a live attachment gets the host restart, because only
+     * A closed socket needs a connection, not a server restart, and the user pressing retry means "now" — so the
+     * backoff is reset and the reconnect brought forward. A document the host refused, or one whose attach never
+     * landed, needs a fresh attach; the reason it was refused (support turned off, no definition, capacity) is fixed
+     * elsewhere and re-attaching is what picks that up. Only a live attachment gets the host restart, because only
      * then is there a process worth replacing.
      */
     private restartRecord(record: AttachmentRecord): void {
@@ -881,9 +843,8 @@ export class LanguageServerClient {
             pending.reject(error);
         }
         this.pendingRequests.clear();
-        // A capability is scoped to the connection that issued it, so a drop
-        // settles these rather than leaving them for a socket that will come
-        // back without them.
+        // A capability is scoped to the connection that issued it, so a drop settles these rather than leaving them
+        // for a socket that will come back without them.
         for (const [, pending] of this.pendingExternalReads) {
             pending.cleanup();
             pending.reject(error);
@@ -891,9 +852,7 @@ export class LanguageServerClient {
         this.pendingExternalReads.clear();
     }
 
-    // ========================================================================
-    // Attachment handle
-    // ========================================================================
+    // ── Attachment handle ──
 
     private createHandle(record: AttachmentRecord): LanguageServerAttachment {
         let live = true;
@@ -995,11 +954,9 @@ export class LanguageServerClient {
     }
 
     /**
-     * Semantic tokens for one external source, through the same capability and
-     * attachment as its read, already re-encoded against CoC's legend. Null —
-     * and no request at all — when that server has no semantic tokens; null
-     * too when it could not analyze the file, since basic syntax colors are
-     * the answer either way.
+     * Semantic tokens for one external source, through the same capability and attachment as its read, already
+     * re-encoded against CoC's legend. Null — and no request at all — when that server has no semantic tokens; null
+     * too when it could not analyze the file, since basic syntax colors are the answer either way.
      */
     private async requestExternalSemanticTokens(
         record: AttachmentRecord,
@@ -1020,11 +977,10 @@ export class LanguageServerClient {
     /**
      * Ask the owning host about one issued capability.
      *
-     * The request rides this attachment's own socket, so a definition produced
-     * by a remote clone is served by that clone rather than by whichever server
-     * the page happens to be served by. A capability belongs to a live
-     * attachment on a live connection: if either is gone the request fails and
-     * the recovery is a fresh Go to Definition, not a retry with the same id.
+     * The request rides this attachment's own socket, so a definition produced by a remote clone is served by that
+     * clone rather than by whichever server the page happens to be served by. A capability belongs to a live
+     * attachment on a live connection: if either is gone the request fails and the recovery is a fresh Go to
+     * Definition, not a retry with the same id.
      */
     private sendExternal(
         record: AttachmentRecord,
@@ -1188,9 +1144,7 @@ export class LanguageServerClient {
     }
 }
 
-// ============================================================================
-// Helpers and registry
-// ============================================================================
+// ── Helpers and registry ──
 
 function subscribe<T>(set: Set<T>, listener: T): () => void {
     set.add(listener);
@@ -1219,11 +1173,7 @@ function defaultCreateSocket(url: string): SocketLike {
 
 const clientsByKey = new Map<string, LanguageServerClient>();
 
-/**
- * One client per (workspace, concrete clone route, editing session). The route
- * key separates same-id clones on different hosts while the workspace id in
- * the protocol remains the value the owning host understands.
- */
+/** One client per (workspace, concrete clone route, editing session). */
 export function getLanguageServerClient(
     workspaceId: string,
     editingSessionId?: string,
@@ -1253,11 +1203,9 @@ export function resetLanguageServerClientsForTests(): void {
 }
 
 /**
- * Close a socket this client no longer wants. Closing one that is still
- * connecting makes the browser log "WebSocket is closed before the connection
- * is established" (every route change with a code file open), so such a
- * socket is closed as soon as it opens instead. Its handlers are detached
- * either way: the client has already moved on.
+ * Close a socket this client no longer wants. Closing one that is still connecting makes the browser log "WebSocket
+ * is closed before the connection is established" (every route change with a code file open), so such a socket is
+ * closed as soon as it opens instead.
  */
 export function closeSocketQuietly(socket: SocketLike, reason: string): void {
     socket.onmessage = null;

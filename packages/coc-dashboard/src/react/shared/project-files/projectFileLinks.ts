@@ -1,24 +1,19 @@
 /**
  * Project file links across servers.
  *
- * A project's shared files live in `<dataDir>/repos/<groupId>/files/` on the
- * server that owns the project. A chat on that server names them by that
- * server's absolute path, which means nothing on the computer viewing the
- * dashboard. This module maps such a path to the project row (server + project
- * id) whose files folder holds it, so the file opens through that server's
- * guarded preview route, never through the page-origin server.
+ * A project's shared files live in `<dataDir>/repos/<groupId>/files/` on the server that owns the project. A chat on
+ * that server names them by that server's absolute path, which means nothing on the computer viewing the dashboard.
+ * This module maps such a path to the project row (server + project id) whose files folder holds it, so the file
+ * opens through that server's guarded preview route, never through the page-origin server.
  *
  * Rules, in order:
- *  - Content attributed to a server (a thread result names its thread's
- *    server) resolves only against that server's projects. A remote attribution
- *    with no match is an error: a local file of the same name is never used.
+ *  - Content attributed to a server (a thread result names its thread's server) resolves only against that server's
+ *    projects. A remote attribution with no match is an error: a local file of the same name is never used.
  *  - A chat on a remote clone resolves only against its own server's projects.
- *  - A local chat keeps local paths local. A path outside every local root
- *    routes to a remote project only when exactly one project files folder,
- *    across all servers, holds it; more than one is reported as ambiguous.
+ *  - A local chat keeps local paths local. A path outside every local root routes to a remote project only when
+ *    exactly one project files folder, across all servers, holds it; more than one is reported as ambiguous.
  *
  * Only plain relative paths inside `files/` match (no `.`/`..`/empty segment).
- * The owning server checks the path again (realpath containment) on read.
  */
 
 import { toForwardSlashes } from '@plusplusoneplusplus/coc-shared/path-utils';
@@ -122,9 +117,8 @@ function serverName(group: ProjectFileGroup): string {
 }
 
 /**
- * Route an absolute path to the project files folder that holds it.
- * `null` means "not a cross-server project file": the caller keeps its normal
- * resolution. An `error` must be shown instead of opening anything.
+ * Route an absolute path to the project files folder that holds it. `null` means "not a cross-server project file":
+ * the caller keeps its normal resolution. An `error` must be shown instead of opening anything.
  */
 export function routeProjectFileLink(
     filePath: string,

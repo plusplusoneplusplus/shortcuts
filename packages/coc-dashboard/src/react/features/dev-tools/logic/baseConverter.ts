@@ -1,10 +1,9 @@
 /**
  * Arbitrary-base integer conversion, base 2 through 36.
  *
- * React-free and throws nothing outward: every entry point returns
- * `{ ok: true, value } | { ok: false, error }` so the card can render an inline
- * error and keep the last good output on screen. Values are `bigint`, so
- * arbitrarily long inputs convert exactly.
+ * React-free and throws nothing outward: every entry point returns `{ ok: true, value } | { ok: false, error }` so
+ * the card can render an inline error and keep the last good output on screen. Values are `bigint`, so arbitrarily
+ * long inputs convert exactly.
  */
 
 export type BaseResult<T> = { ok: true; value: T } | { ok: false; error: string };

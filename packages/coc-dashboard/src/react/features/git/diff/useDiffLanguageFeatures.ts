@@ -1,26 +1,22 @@
 /**
- * useDiffLanguageFeatures — the language document behind the modified side of
- * an unstaged diff, disk-matching staged index, or server-confirmed disk-matching commit/branch-range head.
+ * useDiffLanguageFeatures — the language document behind the modified side of an unstaged diff, disk-matching staged
+ * index, or server-confirmed disk-matching commit/branch-range head.
  *
- * It joins the explorer's shared buffer through `useLanguageDocument` (one
- * document per path per workspace, ref-counted), so a file open in both the
- * explorer and the diff is one document to the server, and closing the diff
+ * It joins the explorer's shared buffer through `useLanguageDocument` (one document per path per workspace,
+ * ref-counted), so a file open in both the explorer and the diff is one document to the server, and closing the diff
  * only drops the diff's reference.
  *
  * Features are offered only while they can be right:
- *   - the target must pass `resolveDiffLanguageTarget` (working copy, real URI,
- *     within the explorer's size limit) — nothing else opens a document;
- *   - the shared buffer must hold exactly the text the diff shows. An unsaved
- *     explorer edit makes the buffer diverge from disk, and its positions and
- *     diagnostics would land on the wrong lines of the diff;
- *   - the host must not have refused the document (no server, capacity).
- * Otherwise the result is null and the diff is a plain read-only diff.
+ *   - the target must pass `resolveDiffLanguageTarget` (working copy, real URI, within the explorer's size limit) —
+ *     nothing else opens a document;
+ *   - the shared buffer must hold exactly the text the diff shows. An unsaved explorer edit makes the buffer diverge
+ *     from disk, and its positions and diagnostics would land on the wrong lines of the diff;
+ *   - the host must not have refused the document (no server, capacity). Otherwise the result is null and the diff is
+ *     a plain read-only diff.
  *
- * On an editable diff the buffer follows the editor: while the buffer still
- * holds what the editor showed, each edit is sent as `didChange`, and once the
- * editor text matches disk again (a successful save, or edits dropped) the
- * buffer is marked saved. A buffer that diverged elsewhere (an unsaved
- * explorer edit) is never written by the diff.
+ * On an editable diff the buffer follows the editor: while the buffer still holds what the editor showed, each edit
+ * is sent as `didChange`, and once the editor text matches disk again (a successful save, or edits dropped) the
+ * buffer is marked saved. A buffer that diverged elsewhere (an unsaved explorer edit) is never written by the diff.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -101,8 +97,7 @@ export function useDiffLanguageFeatures(options: UseDiffLanguageFeaturesOptions)
             view.update(live);
         }
     }, [view, live, disk]);
-    // Leaving with unsaved edits (Discard, switch away) puts disk back into a
-    // buffer the explorer may still share.
+    // Leaving with unsaved edits (Discard, switch away) puts disk back into a buffer the explorer may still share.
     const diskRef = useRef(disk);
     diskRef.current = disk;
     useEffect(() => () => {
@@ -115,8 +110,7 @@ export function useDiffLanguageFeatures(options: UseDiffLanguageFeaturesOptions)
     const refused = document.status === 'unavailable';
     const active = inSync && !refused && target.eligible;
 
-    // Read through a ref so a host that rebuilds its callback every render
-    // does not tear the providers down with it.
+    // Read through a ref so a host that rebuilds its callback every render does not tear the providers down with it.
     const navigateRef = useRef(onNavigate);
     navigateRef.current = onNavigate;
     const noDefinitionRef = useRef(onNoDefinition);

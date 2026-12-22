@@ -1,11 +1,10 @@
 /**
  * ChatDetailPane — right-side detail switcher for the Activity tab.
  *
- * Routes purely on the selected task id, so a deep link works before the queue
- * list has loaded — ChatDetail fetches the task itself. With no id, renders
- * NewChatArea (or an empty-state prompt when read-only). A task that is popped
- * out into its own window, or floated as an overlay, gets a placeholder with a
- * "Restore inline" button instead of a second copy of the chat.
+ * Routes purely on the selected task id, so a deep link works before the queue list has loaded — ChatDetail fetches
+ * the task itself. With no id, renders NewChatArea (or an empty-state prompt when read-only). A task that is popped
+ * out into its own window, or floated as an overlay, gets a placeholder with a "Restore inline" button instead of a
+ * second copy of the chat.
  */
 
 import { ChatDetail } from './ChatDetail';
@@ -26,8 +25,8 @@ export interface ChatDetailPaneProps {
     /** When true, hides the ask/autopilot mode selector in the follow-up input. */
     hideModeSelector?: boolean;
     /**
-     * Active chat-list search query (AC-04/AC-05) — forwarded to ChatDetail so
-     * the open conversation highlights matches while the search box is open.
+     * Active chat-list search query — forwarded to ChatDetail so the open conversation highlights matches while the
+     * search box is open.
      */
     searchHighlightQuery?: string;
     targetTurnIndex?: number;

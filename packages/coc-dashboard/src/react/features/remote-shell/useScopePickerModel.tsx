@@ -1,24 +1,9 @@
 /**
  * useScopePickerModel — the headless model behind every scope picker surface.
  *
- * The desktop dropdown (`WorkspaceIdentityChip` → `RepoPickerPopover`), the
- * mobile bottom sheet (`ScopePickerSheet`) and the mobile scope list
- * (`MobileScopeList`) all pick from the same four sections:
- *
- *   1. Pinned scopes      — `usePinnedScopes` + `resolvePinnedScopes`
- *   2. Virtual scopes     — My Work
- *   3. Repo groups        — `group-*` virtual workspaces (local + remote)
- *   4. Git-remote clusters — `groupReposByRemote` ("remotes")
- *
- * Composing those rows once, here, is what stops the two shells drifting into
- * different behavior for the same list — which is exactly what happened before:
- * the mobile grid navigated through `navigateToWorkspace` directly and so never
- * recorded `RECORD_REMOTE_CLONE`, and a mobile pick did not carry back to
- * desktop.
- *
- * The hook also owns every side surface a row can open (add/clone/group dialogs,
- * the delete confirm, the removal flow, toasts) and hands them back as one
- * `dialogs` node the caller renders in its own tree.
+ * Composing those rows once, here, is what stops the two shells drifting into different behavior for the same list —
+ * which is exactly what happened before: the mobile grid navigated through `navigateToWorkspace` directly and so
+ * never recorded `RECORD_REMOTE_CLONE`, and a mobile pick did not carry back to desktop.
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useApp } from '../../contexts/AppContext';
@@ -51,11 +36,7 @@ import { useWorkspaceRemoval } from './useWorkspaceRemoval';
 /**
  * The path a repo row copies to the clipboard.
  *
- * `copyPath` is the server-resolved, host-reachable form of the workspace root
- * (the Windows `\\wsl.localhost\<distro>\…` UNC path when the CoC server runs
- * natively inside WSL, and the plain path everywhere else). Older payloads and
- * remote sources that predate the field fall back to the raw workspace path.
- * `RepoData.workspace` is untyped, so every candidate is guarded.
+ * Older payloads and remote sources that predate the field fall back to the raw workspace path.
  */
 export function resolveRepoCopyPath(repo: RepoData): string | null {
     const ws = repo.workspace as { copyPath?: unknown; path?: unknown; rootPath?: unknown } | undefined;
@@ -246,19 +227,17 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
     const { pins, toggle: togglePin, full: pinsFull } = usePinnedScopes(reposLoading ? undefined : groups);
     const isPinned = useCallback((ref: PinnedScopeRef) => isPinnedScope(pins, ref), [pins]);
 
-    // Remember which clone of the active cluster the user is on, so the picker
-    // row AND a pinned repo tab both return here rather than to the cluster's
-    // primary. Recorded from the model because deciding the cluster needs the
-    // full repo list and the grouping pass (the reducer has neither).
+    // Remember which clone of the active cluster the user is on, so the picker row AND a pinned repo tab both return
+    // here rather than to the cluster's primary. Recorded from the model because deciding the cluster needs the full
+    // repo list and the grouping pass (the reducer has neither).
     useEffect(() => {
         if (!activeGroupKey || !cloneId) return;
         dispatch({ type: 'RECORD_REMOTE_CLONE', groupKey: activeGroupKey, cloneId });
     }, [activeGroupKey, cloneId, dispatch]);
 
-    // Which clone of a cluster to open lives in ONE function shared with the
-    // pinned scope segments (`resolvePinnedScopes`); the memory it reads lives in
-    // AppContext (persisted), so the picker and the pins agree and both survive
-    // a reload.
+    // Which clone of a cluster to open lives in ONE function shared with the pinned scope segments
+    // (`resolvePinnedScopes`); the memory it reads lives in AppContext (persisted), so the picker and the pins agree
+    // and both survive a reload.
     const chooseGroup = useCallback((group: RepoGroup) => {
         const key = groupKey(group);
         const target = pickCloneForGroup(group, repos, appState.lastCloneByRemote?.[key]);
@@ -321,13 +300,10 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
         onClick: () => { close(); setGroupDeleteTarget(groupWs); },
     }], [close]);
 
-    // Repo-group virtual workspaces come from the full AppContext workspace
-    // list — `repos` only carries non-virtual workspaces (ReposContext filters
-    // them for the grid), so groups would never surface from it.
-    // Remote servers contribute their own groups through the aggregation, which
-    // keeps them out of `repos` (a group is not a repository card). Merging them
-    // here is what puts a remote group in the same "Repo groups" section as a
-    // local one, tagged with its server.
+    // Repo-group virtual workspaces come from the full AppContext workspace list — `repos` only carries non-virtual
+    // workspaces (ReposContext filters them for the grid), so groups would never surface from it. Remote servers
+    // contribute their own groups through the aggregation, which keeps them out of `repos` (a group is not a
+    // repository card).
     const repoGroupWorkspaces = useMemo(() => {
         const local = ((appState.workspaces ?? []) as any[]).filter(ws => isRepoGroupWorkspaceId(ws?.id));
         const remote = ((remoteGroupWorkspaces ?? []) as any[]).filter(ws => isRepoGroupWorkspaceId(ws?.id));
@@ -366,9 +342,8 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
             key,
             group,
             summary: summarizeRemote(group, cloneStatus, unseenCounts),
-            // All-or-nothing: only marked WSL when every clone under it is
-            // WSL-hosted; a mixed cluster stays unmarked and the per-clone rows
-            // carry the distinction.
+            // All-or-nothing: only marked WSL when every clone under it is WSL-hosted; a mixed cluster stays unmarked
+            // and the per-clone rows carry the distinction.
             wsl: getGroupWsl(group),
             // Any-semantics, unlike the WSL pill: one remote clone is enough to
             // mark the collection as reaching another CoC server.

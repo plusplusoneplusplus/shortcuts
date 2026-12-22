@@ -1,6 +1,5 @@
 /**
- * How a FileService preview (`GetFile` with `view: PREVIEW`) becomes the shared
- * viewer's blob, keeping its file type.
+ * How a FileService preview (`GetFile` with `view: PREVIEW`) becomes the shared viewer's blob, keeping its file type.
  */
 import { PreviewKind, type FilePreview } from '@plusplusoneplusplus/coc-api';
 import type { FileBlob } from '../../../shared/file-viewer/types';

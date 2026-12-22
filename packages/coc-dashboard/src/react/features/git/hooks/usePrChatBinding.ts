@@ -47,9 +47,8 @@ function storeBinding(opts: Pick<UsePrChatBindingOptions, 'workspaceId' | 'repoI
 }
 
 /**
- * Hook for PR-level AI chat. Creates chat tasks with pullRequestChat context so
- * the backend prompt-builder emits the PR framing sentence. The AI determines
- * what to read; no diff content is injected.
+ * Hook for PR-level AI chat. Creates chat tasks with pullRequestChat context so the backend prompt-builder emits the
+ * PR framing sentence.
  */
 export function usePrChatBinding(opts: UsePrChatBindingOptions): UsePrChatBindingReturn {
     const { workspaceId, prId, repoId, prTitle } = opts;

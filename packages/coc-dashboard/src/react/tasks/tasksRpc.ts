@@ -1,14 +1,12 @@
 /**
- * Task plan files (tree, content, create, rename, status, move, archive,
- * delete, task folder settings) over `FileService` with a TASKS root and
- * SettingService's WORKSPACE `tasks.*` keys, aimed at the same server (and
+ * Task plan files (tree, content, create, rename, status, move, archive, delete, task folder settings) over
+ * `FileService` with a TASKS root and SettingService's WORKSPACE `tasks.*` keys, aimed at the same server (and
  * through the same fetch) as the clone-aware `CocClient` the caller holds.
  *
- * `tasksFiles(client)` keeps the old tasks client's method names and answers
- * (`TaskFolder`, `TaskContentResponse`, ...) so the tasks UI keeps its result
- * handling. Connect errors throw as plain `Error`s with the server's message;
- * a stale save throws an `Error('conflict')` with `status: 409`,
- * `currentMtime` and `currentContent`, like the old REST 409.
+ * `tasksFiles(client)` keeps the old tasks client's method names and answers (`TaskFolder`, `TaskContentResponse`,
+ * ...) so the tasks UI keeps its result handling. Connect errors throw as plain `Error`s with the server's message; a
+ * stale save throws an `Error('conflict')` with `status: 409`, `currentMtime` and `currentContent`, like the old REST
+ * 409.
  */
 
 import { Code, ConnectError, type Client } from '@connectrpc/connect';

@@ -10,11 +10,7 @@ export interface SelectionActionsGroupProps {
     children: ReactNode;
 }
 
-/**
- * The floating "Selection actions" pill shared by editor and rendered-document
- * selections. Pointer presses are swallowed so clicking a button keeps the
- * selection it acts on.
- */
+/** The floating "Selection actions" pill shared by editor and rendered-document selections. */
 export const SelectionActionsGroup = forwardRef<HTMLDivElement, SelectionActionsGroupProps>(function SelectionActionsGroup({ style, onDismiss, children }, ref) {
     return (
         <div

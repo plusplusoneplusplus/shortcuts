@@ -1,8 +1,7 @@
 /**
- * useProjectChats — a project's chats and their threads, from the owning
- * server's chat summaries page (ChatService). It re-reads when the server
- * signals a chat change (`serverChanges`), with a slow safety refresh; on a
- * server without change signals it polls on a short interval instead.
+ * useProjectChats — a project's chats and their threads, from the owning server's chat summaries page (ChatService).
+ * It re-reads when the server signals a chat change (`serverChanges`), with a slow safety refresh; on a server
+ * without change signals it polls on a short interval instead.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -32,11 +31,9 @@ export interface ProjectChatsState {
 }
 
 /**
- * Pass the project's selection id (routes remote projects to their server)
- * and its raw workspace id (the server-side filter). Null skips fetching.
- * `limit` caps the newest chats read (the sidebar's repo rows read a few).
- * A project lists only its own chats: the server moves member repos' chats
- * into the project that owns the repo (`project-chat-ownership.ts`).
+ * Pass the project's selection id (routes remote projects to their server) and its raw workspace id (the server-side
+ * filter). Null skips fetching. A project lists only its own chats: the server moves member repos' chats into the
+ * project that owns the repo (`project-chat-ownership.ts`).
  */
 export function useProjectChats(selectionId: string | null, workspaceId: string | null, limit: number = PROJECT_CHATS_LIMIT): ProjectChatsState {
     // The list and the error carry the project they belong to, so the first

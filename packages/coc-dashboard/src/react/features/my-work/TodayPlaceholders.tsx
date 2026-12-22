@@ -1,18 +1,14 @@
 /**
- * The two states Today shows when it has no list to show: still loading, and
- * genuinely empty.
+ * The two states Today shows when it has no list to show: still loading, and genuinely empty.
  *
- * Both are about what the user does next. A skeleton says "rows are coming, in
- * roughly this shape" where `Loading tasks…` says only "wait"; and an empty
- * list almost never means "type something in by hand" — it means nothing has
- * been pulled in yet — so the empty state leads with Sync and the notes rather
- * than pointing at the quick-add box.
+ * Both are about what the user does next. A skeleton says "rows are coming, in roughly this shape" where `Loading
+ * tasks…` says only "wait"; and an empty list almost never means "type something in by hand" — it means nothing has
+ * been pulled in yet — so the empty state leads with Sync and the notes rather than pointing at the quick-add box.
  */
 
 /** Placeholder rows in the shape of the list that is about to arrive. */
 export function TodaySkeleton() {
-    // Uneven widths: equal bars read as a progress indicator rather than as
-    // text about to land.
+    // Uneven widths: equal bars read as a progress indicator rather than as text about to land.
     const widths = ['w-3/5', 'w-4/5', 'w-2/5'];
     return (
         <div

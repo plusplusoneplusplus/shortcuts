@@ -1,28 +1,20 @@
 /**
- * buildWhisperFileDiff — reconstructs a per-file unified diff string from the
- * file-edit tool calls captured inside a single Whisper collapsed group.
+ * buildWhisperFileDiff — reconstructs a per-file unified diff string from the file-edit tool calls captured inside a
+ * single Whisper collapsed group.
  *
- * This is the primary diff source for the transient whisper diff panel: the
- * tool-call data already summarized by the whisper group (the same `edit` /
- * `create` / `apply_patch` calls counted by `computeWhisperSummary`) is replayed
- * into a unified diff for one clicked file. Commit/worktree diff is a fallback
- * only — handled by the caller when this returns `null`.
+ * Commit/worktree diff is a fallback only — handled by the caller when this returns `null`.
  *
  * Behaviour:
- *  - Replays every matching operation for `targetPath` in the order the calls
- *    appear (chronological / group order), each as its own hunk so multiple
- *    edits to the same file are clearly separated.
- *  - `edit` (old → new string) and `create` (full file text) produce a
- *    synthesized unified hunk via the shared line-diff.
- *  - `apply_patch` reuses captured anchors and +/- lines, synthesizing a hunk
- *    header for a leading unanchored body. Supports both the legacy
- *    `*** Add/Update/Delete File:` format and unified `diff --git` format.
- *  - Codex-style structured changes (`{ path, kind }` with no line content in
- *    `args.diff`) are not reconstructable here; if a file has only such changes,
- *    this returns `null` and the caller falls back to a commit diff.
+ *  - Replays every matching operation for `targetPath` in the order the calls appear (chronological / group order),
+ *    each as its own hunk so multiple edits to the same file are clearly separated.
+ *  - `edit` (old → new string) and `create` (full file text) produce a synthesized unified hunk via the shared
+ *    line-diff.
+ *  - `apply_patch` reuses captured anchors and +/- lines, synthesizing a hunk header for a leading unanchored body.
+ *    Supports both the legacy `*** Add/Update/Delete File:` format and unified `diff --git` format.
+ *  - Codex-style structured changes (`{ path, kind }` with no line content in `args.diff`) are not reconstructable
+ *    here; if a file has only such changes, this returns `null` and the caller falls back to a commit diff.
  *
- * Returns the unified diff string, or `null` when no reconstructable edit for
- * `targetPath` exists in the group.
+ * Returns the unified diff string, or `null` when no reconstructable edit for `targetPath` exists in the group.
  */
 import { computeLineDiff } from '../../../../../diff/diff-utils';
 import { getApplyPatchText, parseUnifiedDiffHeader } from '../../../../utils/applyPatchParser';
@@ -36,9 +28,8 @@ export interface WhisperDiffToolCall {
 }
 
 /**
- * One replayed operation: an optional synthesized `@@` header plus prefixed
- * body lines. The header is always made up here (edit/create anchors, or the
- * leading unanchored part of a patch), so its line numbers are not real; any
+ * One replayed operation: an optional synthesized `@@` header plus prefixed body lines. The header is always made up
+ * here (edit/create anchors, or the leading unanchored part of a patch), so its line numbers are not real; any
  * anchors the agent wrote stay inside `body`.
  */
 export interface WhisperFileHunk {
@@ -83,9 +74,8 @@ function lineCount(text: string): number {
 const GIT_METADATA_RE = /^(index |similarity index |rename from |rename to |old mode |new mode |new file mode |deleted file mode )/;
 
 /**
- * Extract the unified-diff body for `targetPath` from an apply_patch patch.
- * Returns the captured lines (keeping internal `@@` anchors) for the first
- * matching file section, or `null` when the patch has no section for the file.
+ * Extract the unified-diff body for `targetPath` from an apply_patch patch. Returns the captured lines (keeping
+ * internal `@@` anchors) for the first matching file section, or `null` when the patch has no section for the file.
  * Handles both legacy `*** Add/Update/Delete File:` and unified `diff --git` formats.
  */
 function patchHunkForFile(patchText: string, targetPath: string): WhisperFileHunk | null {
@@ -163,9 +153,7 @@ function patchHunkForFile(patchText: string, targetPath: string): WhisperFileHun
     return { header, body, isCreate };
 }
 
-/**
- * Collect, in call order, every reconstructable hunk that touches `targetPath`.
- */
+/** Collect, in call order, every reconstructable hunk that touches `targetPath`. */
 function collectHunks(toolCalls: WhisperDiffToolCall[], targetPath: string): WhisperFileHunk[] {
     const target = normalizePath(targetPath);
     const hunks: WhisperFileHunk[] = [];
@@ -186,9 +174,8 @@ function collectHunks(toolCalls: WhisperDiffToolCall[], targetPath: string): Whi
             });
         } else if (toolName === 'create' && isRecord(call.args)) {
             if (normalizePath(editPath(call.args)) !== target) continue;
-            // Different file-create tools name the body differently: Codex uses
-            // `file_text`, Claude Code's `Write` uses `content`. Accept either so
-            // a `Write`-created file reconstructs its lines instead of showing an
+            // Different file-create tools name the body differently: Codex uses `file_text`, Claude Code's `Write`
+            // uses `content`. Accept either so a `Write`-created file reconstructs its lines instead of showing an
             // empty new-file diff.
             const rawText = call.args.file_text ?? call.args.content ?? call.args.contents;
             const fileText = typeof rawText === 'string' ? rawText : '';

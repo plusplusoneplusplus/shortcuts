@@ -1,16 +1,8 @@
 /**
- * MobileScopeBar — the 40px row that replaces `BottomNav` on the Repos tab at
- * mobile width.
+ * MobileScopeBar — the 40px row that replaces `BottomNav` on the Repos tab at mobile width.
  *
- * `BottomNav`'s five admin destinations (Skills / Memory / Usage / Servers /
- * Logs) are not the primary axis of the repos tab — the *scope* is — and
- * at 48px they cost more of a short viewport than they earn. Here the row holds
- * the active scope chip (status dot · icon · name · `⧉N` · chevron) plus its
- * unseen badge, and folds those destinations behind a `⋯` sheet. Off the repos
- * tab `BottomNav` renders unchanged.
- *
- * Tapping the chip opens `ScopePickerSheet` — the same `useScopePickerModel`
- * rows the desktop dropdown renders.
+ * `BottomNav`'s five admin destinations (Skills / Memory / Usage / Servers / Logs) are not the primary axis of the
+ * repos tab — the *scope* is — and at 48px they cost more of a short viewport than they earn.
  */
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -46,9 +38,8 @@ interface ActiveScope {
 }
 
 /**
- * Visibility gate. Kept in its own component, reading nothing but `AppContext`
- * and the breakpoint, so the repos/queue contexts the bar's body needs are only
- * touched when the bar actually renders — the same minimal-dependency root
+ * Visibility gate. Kept in its own component, reading nothing but `AppContext` and the breakpoint, so the repos/queue
+ * contexts the bar's body needs are only touched when the bar actually renders — the same minimal-dependency root
  * `BottomNav` has.
  */
 export function MobileScopeBar() {

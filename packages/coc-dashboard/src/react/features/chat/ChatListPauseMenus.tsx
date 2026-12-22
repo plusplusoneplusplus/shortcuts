@@ -213,10 +213,9 @@ function TaskDelaySection({
 }
 
 /**
- * One labelled group inside {@link PauseDurationMenu}: "Until resumed", the hour
- * presets, the custom-hours editor and (when quota data is available) the
- * quota-derived rows. Each section owns its own custom-hours state so two
- * sections in the same menu do not share an open editor.
+ * One labelled group inside {@link PauseDurationMenu}: "Until resumed", the hour presets, the custom-hours editor and
+ * (when quota data is available) the quota-derived rows. Each section owns its own custom-hours state so two sections
+ * in the same menu do not share an open editor.
  */
 function PauseDurationSection({
     label,
@@ -357,12 +356,7 @@ function PauseDurationSection({
     );
 }
 
-/**
- * Pause duration picker. Renders one or more labelled sections — the top pause
- * pill passes a single unlabelled section, the queue insert zone passes a
- * "Pause all" and a "Pause autopilot" section so one click picks scope and
- * duration together.
- */
+/** Pause duration picker. */
 export function PauseDurationMenu({
     testIdScope,
     sections,

@@ -4,56 +4,39 @@ import { decodeSegment, tokenizeHash } from '../../../layout/routePath';
 /**
  * UnifiedRightPanel — the workspace's one and only right-side surface.
  *
- * One column, one tab strip, one visible view: every terminal, file, note,
- * canvas and diff a workspace opens on the right lands here as a tab, and
- * selecting one swaps its content in place. The tab session itself
- * (ownership, identity, order, persistence) lives in `useUnifiedPanelTabs`;
- * this component is the shell around it.
- *
  * Three things the shell is responsible for and the model is not:
  *
- *  - **Keep-alive.** A view is mounted the first time its tab becomes active and
- *    then stays mounted, hidden with `display:none`. That is what keeps a
- *    PTY, a scrollback, and an
- *    unsaved buffer alive across tab switches and a collapse. The flip side is
- *    just as load-bearing: a view is NOT mounted merely because its tab was
- *    restored from localStorage, so a reload never spawns a terminal the user
- *    did not ask for.
- *  - **Collapse ≠ close.** Collapsing hides the column (again `display:none`,
- *    not an unmount): tabs, drafts, and sessions all survive, and the external
- *    dock toggle reopens it. A user close that empties the strip collapses the
- *    panel unless the Search/Explorer navigator is showing; an empty panel
- *    opened on purpose keeps its "Open…" action and is never auto-created into.
- *  - **Width.** One workspace-scoped width, clamped so the central chat keeps at
- *    least `DOCK_MIN_CHAT_WIDTH`. It comes from the existing
- *    `useWorkspaceDock` controller, which also owns the header toggle's open
- *    bit — the panel does not persist a width of its own.
- *  - **The toolbar row.** Directly under the strip, and only while a file tab
- *    is active: breadcrumbs for that file plus the navigator toggle. Other
- *    kinds keep rendering their own toolbars inside their own views, with the
- *    toggle moving into the tab strip.
- *  - **The preview slot.** A single click in the tree opens into the section's
- *    one replaceable, italic preview tab; every other entry point — `+`, a chat
- *    source link, a note link, a double click — opens a permanent tab. The
- *    rules live in `unifiedPanelTabsModel`; what the shell adds is the guard,
- *    because reusing the slot destroys a buffer exactly as a close does.
- *  - **The Search/Explorer navigator.** The selected mode is pinned to the
- *    panel's right edge beside the resource view. Both bodies use the dock
- *    target, share one panel-scope width, and stay mounted after first use.
- *    The navigator can be collapsed independently of the panel and gives up
- *    width before the resource view does.
+ *  - **Keep-alive.** A view is mounted the first time its tab becomes active and then stays mounted, hidden with
+ *    `display:none`. That is what keeps a PTY, a scrollback, and an unsaved buffer alive across tab switches and a
+ *    collapse. The flip side is just as load-bearing: a view is NOT mounted merely because its tab was restored from
+ *    localStorage, so a reload never spawns a terminal the user did not ask for.
+ *  - **Collapse ≠ close.** Collapsing hides the column (again `display:none`, not an unmount): tabs, drafts, and
+ *    sessions all survive, and the external dock toggle reopens it. A user close that empties the strip collapses the
+ *    panel unless the Search/Explorer navigator is showing; an empty panel opened on purpose keeps its "Open…" action
+ *    and is never auto-created into.
+ *  - **Width.** One workspace-scoped width, clamped so the central chat keeps at least `DOCK_MIN_CHAT_WIDTH`. It
+ *    comes from the existing `useWorkspaceDock` controller, which also owns the header toggle's open bit — the panel
+ *    does not persist a width of its own.
+ *  - **The toolbar row.** Directly under the strip, and only while a file tab is active: breadcrumbs for that file
+ *    plus the navigator toggle. Other kinds keep rendering their own toolbars inside their own views, with the toggle
+ *    moving into the tab strip.
+ *  - **The preview slot.** A single click in the tree opens into the section's one replaceable, italic preview tab;
+ *    every other entry point — `+`, a chat source link, a note link, a double click — opens a permanent tab. The
+ *    rules live in `unifiedPanelTabsModel`; what the shell adds is the guard, because reusing the slot destroys a
+ *    buffer exactly as a close does.
+ *  - **The Search/Explorer navigator.** The selected mode is pinned to the panel's right edge beside the resource
+ *    view. Both bodies use the dock target, share one panel-scope width, and stay mounted after first use. The
+ *    navigator can be collapsed independently of the panel and gives up width before the resource view does.
  *
- * Closing is guarded rather than immediate where a close would destroy something
- * (AC-05). A terminal tab with live sessions asks before ending them; a file tab
- * with unsaved edits raises the Explorer's own Save / Don't Save / Cancel
- * prompt. Both guards share one rule: cancel changes nothing, and an action that
- * fails keeps the tab with a visible error instead of pretending it worked.
+ * Closing is guarded rather than immediate where a close would destroy something. A terminal tab with live sessions
+ * asks before ending them; a file tab with unsaved edits raises the Explorer's own Save / Don't Save / Cancel prompt.
+ * Both guards share one rule: cancel changes nothing, and an action that fails keeps the tab with a visible error
+ * instead of pretending it worked.
  *
- * Resource views are reused as-is and live in `UnifiedTabView`; their own
- * toolbars render below the strip rather than portaling into it, so the strip
- * stays the panel's only tab row. The shell keeps the per-tab dirty and error
- * state those views report, because a hidden tab's unsaved edits or failed read
- * have to be visible in the strip rather than only in the view itself.
+ * Resource views are reused as-is and live in `UnifiedTabView`; their own toolbars render below the strip rather than
+ * portaling into it, so the strip stays the panel's only tab row. The shell keeps the per-tab dirty and error state
+ * those views report, because a hidden tab's unsaved edits or failed read have to be visible in the strip rather than
+ * only in the view itself.
  */
 
 import { useBreakpoint } from '../../../hooks/ui/useBreakpoint';
@@ -219,10 +202,7 @@ export interface UnifiedRightPanelProps {
     workspaceId: string;
     /** Concrete route for the panel scope; `null` explicitly means local. */
     routingRef?: string | null;
-    /**
-     * The selected chat, or null when none is. Chat-owned tabs (file, canvas,
-     * diff) are filed under it; workspace tabs stay visible either way.
-     */
+    /** The selected chat, or null when none is. */
     chatId?: string | null;
     /** Concrete selected conversation when a group panel shows a member chat. */
     viewingChatOwner?: BrowserDemoOwner | null;
@@ -237,11 +217,7 @@ export interface UnifiedRightPanelProps {
      * files to browse (a project with no repo or folder attached).
      */
     filesPlaceholder?: ReactNode;
-    /**
-     * Whether the Explorer may write `#repos/:id/explorer/:path` (default true).
-     * A host whose page lives in the hash (the Projects shell) passes false, so
-     * opening a file keeps that page and adds no Explorer history entries.
-     */
+    /** Whether the Explorer may write `#repos/:id/explorer/:path` (default true). */
     explorerDeepLink?: boolean;
     /** Group-owner context for group-wide Quick Open. */
     repoGroup?: {
@@ -258,24 +234,16 @@ export interface UnifiedRightPanelProps {
     /** The host's app dispatch; Git tab "Open" publishes Git routes with it and is hidden without it. */
     appDispatch?: (action: AppAction) => void;
     /**
-     * Host-owned tabs shown first on the strip (the Projects view's Threads and
-     * Context). They cannot be closed or moved; while one is selected its
-     * content replaces the resource view. A host with these tabs owns the
-     * panel's visibility: chat switches and emptied strips never collapse it.
+     * Host-owned tabs shown first on the strip (the Projects view's Threads and Context). They cannot be closed or
+     * moved; while one is selected its content replaces the resource view. A host with these tabs owns the panel's
+     * visibility: chat switches and emptied strips never collapse it.
      */
     hostTabs?: readonly UnifiedPanelHostTab[];
     /** Renders a hide (×) button at the end of the strip. */
     onHide?: () => void;
-    /**
-     * The Git list (commits, branch changes) for a host with no left rail of
-     * its own (the Projects view). Shown as a column beside the Git tab while
-     * it is active; it portals its detail into that tab as the rail's does.
-     */
+    /** The Git list (commits, branch changes) for a host with no left rail of its own (the Projects view). */
     gitNavigator?: ReactNode;
-    /**
-     * Selects a host tab from outside the strip (e.g. "View thread" in a chat
-     * selects Threads). Each new `seq` selects `id` once; the user can switch away after.
-     */
+    /** Selects a host tab from outside the strip (e.g. "View thread" in a chat selects Threads). */
     hostActiveRequest?: { id: string; seq: number } | null;
 }
 
@@ -336,9 +304,8 @@ export function UnifiedRightPanel({
         if (!chatScopedBrowserTabs) updateUnifiedPanelState(workspaceId, releaseBrowserChatOwners);
     }, [chatScopedBrowserTabs, workspaceId]);
 
-    // Reconcile only at the chat-selection boundary. Resource entry points still
-    // reveal the panel themselves, and a user may explicitly keep an empty panel
-    // open until another selection (or a reload) asks us to reconcile again.
+    // Reconcile only at the chat-selection boundary. Resource entry points still reveal the panel themselves, and a
+    // user may explicitly keep an empty panel open until another selection (or a reload) asks us to reconcile again.
     const hasVisibleTabsRef = useRef(userTabCount > 0);
     hasVisibleTabsRef.current = userTabCount > 0;
     const hostOwnsVisibility = (hostTabs?.length ?? 0) > 0;
@@ -390,20 +357,18 @@ export function UnifiedRightPanel({
         if (!isOpen) setWorkspaceDockExpanded(workspaceId, false);
     }, [isOpen, workspaceId]);
 
-    // Views mounted so far, by tab id. A tab enters this set when it first
-    // becomes active and stays until it is closed — that is the keep-alive that
-    // holds PTYs and unsaved buffers across tab and chat switches, and the
-    // "active only" entry condition is what stops a restored terminal
-    // descriptor from spawning a session nobody asked for.
+    // Views mounted so far, by tab id. A tab enters this set when it first becomes active and stays until it is
+    // closed — that is the keep-alive that holds PTYs and unsaved buffers across tab and chat switches, and the
+    // "active only" entry condition is what stops a restored terminal descriptor from spawning a session nobody asked
+    // for.
     const [mountedIds, setMountedIds] = useState<ReadonlySet<string>>(() => new Set());
     useEffect(() => {
         if (activeId === null || !isOpen) return;
         setMountedIds(prev => (prev.has(activeId) ? prev : new Set(prev).add(activeId)));
     }, [activeId, isOpen]);
 
-    // The two-pane source split. It names tab ids only; the views below stay
-    // keyed by tab, so entering, resizing or leaving the split never remounts a
-    // buffer. Session-only and scoped by panel storage scope plus chat.
+    // The two-pane source split. It names tab ids only; the views below stay keyed by tab, so entering, resizing or
+    // leaving the split never remounts a buffer. Session-only and scoped by panel storage scope plus chat.
     const splitKey = sourceSplitScopeKey(workspaceId, chatId);
     const splitKeyRef = useRef(splitKey);
     splitKeyRef.current = splitKey;
@@ -442,8 +407,7 @@ export function UnifiedRightPanel({
             promote(unfocusedSplitId);
         }
     }, [unfocusedSplitId, tabs, promote]);
-    // Each file tab's live text model, so the second pane of a file shown on
-    // both sides attaches to the same buffer.
+    // Each file tab's live text model, so the second pane of a file shown on both sides attaches to the same buffer.
     const [sourceModels, setSourceModels] = useState<ReadonlyMap<string, EditorModelMountContext>>(() => new Map());
     const handleSourceModelChange = useCallback((tabId: string, context: EditorModelMountContext | null) => {
         setSourceModels(prev => {
@@ -462,9 +426,8 @@ export function UnifiedRightPanel({
         setSplitDropHover(false);
     }, []);
 
-    // Tabs whose views are live right now: mounted, and still visible from this
-    // chat. Dropping the invisible ones is what makes a chat switch swap the
-    // chat-owned views without disturbing the workspace ones.
+    // Tabs whose views are live right now: mounted, and still visible from this chat. Dropping the invisible ones is
+    // what makes a chat switch swap the chat-owned views without disturbing the workspace ones.
     const retainedScope = JSON.stringify([workspaceId, routingRef]);
     const retainedScopeRef = useRef(retainedScope);
     const retainedWorkTabs = useRef(new Map<string, UnifiedPanelTab>());
@@ -513,10 +476,8 @@ export function UnifiedRightPanel({
         () => routingRefForPanelOwner(routingRef, target),
         [routingRef, target],
     );
-    // A web tab opened by hand belongs to the shown chat's owner: the session that chat's
-    // AI browser control is bound to, so the agent can list it. That is the member chat's
-    // owner in a group, else the panel scope itself (a group-root chat). With no chat
-    // shown, or a member chat whose owner is unavailable, it belongs to the dock target.
+    // A web tab opened by hand belongs to the shown chat's owner: the session that chat's AI browser control is bound
+    // to, so the agent can list it.
     const browserOwner = useMemo(() => {
         const ownerWorkspaceId = viewingChatOwner?.workspaceId
             ?? (viewingChatOwner === undefined && chatId ? workspaceId : target);
@@ -528,9 +489,8 @@ export function UnifiedRightPanel({
             ...(ownerWorkspaceId !== workspaceId && label ? { repoLabel: label } : {}),
         };
     }, [viewingChatOwner, chatId, target, routingRef, targetOptions, workspaceId]);
-    // The "+" menu's Git entry opens the target repo's branch changes. A
-    // group's own root names no repository, so it opens the group's Git page,
-    // which shows its remembered member.
+    // The "+" menu's Git entry opens the target repo's branch changes. A group's own root names no repository, so it
+    // opens the group's Git page, which shows its remembered member.
     const gitMenuTarget = useMemo(
         () => appDispatch ? chatCommitPanelTarget({ workspaceId, chatId, routingRef }, target) : null,
         [appDispatch, workspaceId, chatId, routingRef, target],
@@ -557,9 +517,8 @@ export function UnifiedRightPanel({
             : undefined
     ), [repoGroup, targetOptions, routingRef]);
 
-    // Pull Requests open against the dock's current target, and
-    // carry a repo label when that is not the panel's own workspace (a group
-    // member or a remote clone) so two same-named tabs stay tellable apart.
+    // Pull Requests open against the dock's current target, and carry a repo label when that is not the panel's own
+    // workspace (a group member or a remote clone) so two same-named tabs stay tellable apart.
     const openWorkspaceResource = useCallback((kind: 'notes' | 'pull-requests') => {
         if (kind === 'notes') {
             open(panelNotesInput({ workspaceId, routingRef: routingRef ?? null, chatId }));
@@ -568,25 +527,20 @@ export function UnifiedRightPanel({
         open({ ...panelWorkspaceResourceInput(kind, { workspaceId: target, routingRef: targetRoutingRef ?? null, chatId }), ...(target !== workspaceId ? { repoLabel: targetLabel } : {}) });
     }, [open, workspaceId, target, targetLabel, chatId, targetRoutingRef, routingRef]);
 
-    // ------------------------------------------------------------------
-    // The Search/Explorer navigator (AC-01)
-    // ------------------------------------------------------------------
+    // ── The Search/Explorer navigator (AC-01) ──
 
     // Panel-level, not per-tab: the navigator width stays put across tab
     // switches, mode switches, a collapse, and a reload.
     const tree = useUnifiedPanelTree(workspaceId);
 
-    // Bring an older persisted layout up to the current codec, once per panel
-    // scope. It runs in an effect rather than in the store's read because it
-    // writes: an `explorer` tab from the previous version restores as "open the
-    // tree column" instead of as a tab. Reads already tolerate the old payload,
-    // so the first render is correct either way.
+    // Bring an older persisted layout up to the current codec, once per panel scope. It runs in an effect rather than
+    // in the store's read because it writes: an `explorer` tab from the previous version restores as "open the tree
+    // column" instead of as a tab. Reads already tolerate the old payload, so the first render is correct either way.
     useEffect(() => {
         migrateUnifiedPanelState(workspaceId);
     }, [workspaceId]);
     const modeColumnVisible = isUnifiedTreeVisible(tree.state, width);
-    // Nothing left to show (no resource tab, no Explorer/Search column): fall
-    // back to the first host tab.
+    // Nothing left to show (no resource tab, no Explorer/Search column): fall back to the first host tab.
     useEffect(() => {
         if (hostOwnsVisibility && hostActive === null && activeId === null && !modeColumnVisible) setHostActiveId(hostTabs?.[0]?.id ?? null);
     }, [hostOwnsVisibility, hostActive, activeId, modeColumnVisible, hostTabs]);
@@ -599,19 +553,15 @@ export function UnifiedRightPanel({
         previousNavigatorKey.current = navigatorKey;
         if (hostOwnsVisibility && navigatorKey !== null && navigatorKey !== previous) setHostActiveId(null);
     }, [hostOwnsVisibility, navigatorKey]);
-    // Opens (never toggles) the Explorer navigator. `selectMode` closes the
-    // whole panel when its mode is already selected, which is what the To-do
-    // tab leaves behind after hiding the tree.
+    // Opens (never toggles) the Explorer navigator. `selectMode` closes the whole panel when its mode is already
+    // selected, which is what the To-do tab leaves behind after hiding the tree.
     const showExplorer = useCallback(() => {
         if (!isOpen || mode !== 'explorer') dock.selectMode('explorer');
         tree.setOpen(true);
         setHostActiveId(null);
     }, [dock, isOpen, mode, tree]);
 
-    // The column's drag. It is deliberately given no `storageKey`: the width
-    // lives in the existing panel navigator store, and two localStorage owners
-    // for one number would drift. The drag runs uncommitted and writes back
-    // when it ends.
+    // The column's drag.
     const treeResize = useResizablePanel({
         initialWidth: tree.state.width,
         minWidth: UNIFIED_TREE_MIN_WIDTH,
@@ -629,10 +579,8 @@ export function UnifiedRightPanel({
         tree.setWidth(treeResize.width);
     }, [treeResize.isDragging, treeResize.width, tree]);
 
-    // What the column actually renders at: the live drag width, clamped against
-    // the panel's current width so the active view keeps its minimum. A panel
-    // dragged narrow shrinks the navigator first, and below the point where both
-    // fit `modeColumnVisible` hides it.
+    // What the column actually renders at: the live drag width, clamped against the panel's current width so the
+    // active view keeps its minimum.
     const treeWidth = clampUnifiedTreeWidth(treeResize.width, width);
     // A collapsed panel mounts no navigator yet: its tree reads and file watch
     // start when the panel first opens, then stay for the page's lifetime.
@@ -645,18 +593,14 @@ export function UnifiedRightPanel({
     // A file picked in the tree opens a panel tab; that flow needs the close
     // guard's dirty state, so `openTreeFile` is defined with it further down.
 
-    // ------------------------------------------------------------------
-    // The toolbar row (AC-02)
-    // ------------------------------------------------------------------
+    // ── The toolbar row (AC-02) ──
 
-    // Breadcrumbs exist for file tabs only; every other kind brings its own
-    // toolbar. A null here removes the row and moves the navigator toggle into
-    // the tab strip.
+    // Breadcrumbs exist for file tabs only; every other kind brings its own toolbar. A null here removes the row and
+    // moves the navigator toggle into the tab strip.
     const toolbar = useMemo(() => unifiedToolbarBreadcrumbs(active), [active]);
 
-    // The active repo file's Git history (`features.fileHistory`) replaces its
-    // view; the file view stays mounted underneath so unsaved edits survive.
-    // Another tab, chat or a split closes it.
+    // The active repo file's Git history (`features.fileHistory`) replaces its view; the file view stays mounted
+    // underneath so unsaved edits survive. Another tab, chat or a split closes it.
     const [historyTabId, setHistoryTabId] = useState<string | null>(null);
     useEffect(() => { setHistoryTabId(null); }, [activeId]);
     const historyAvailable = fileHistoryEnabled && !splitShown && toolbar?.interactive === true;
@@ -665,9 +609,8 @@ export function UnifiedRightPanel({
     const { blameSupportedIds, blameShownIds, handleBlameSupport, toggleBlame } = useTabBlameState(tabs);
     const blameAvailable = fileBlameEnabled && toolbar?.interactive === true && !!active
         && blameSupportedIds.has(active.id);
-    // A clicked blame line opens its commit in the owner's Git detail. Only a
-    // tab whose owner route matches the panel's resolution for that owner can
-    // navigate; anything else stays inert rather than guess a server.
+    // A clicked blame line opens its commit in the owner's Git detail. Only a tab whose owner route matches the
+    // panel's resolution for that owner can navigate; anything else stays inert rather than guess a server.
     const openBlameCommit = useCallback((tab: UnifiedPanelTab, hash: string) => {
         if (!appDispatch) return;
         if ((tab.ownerRoutingRef ?? null) !== (routingRefForPanelOwner(routingRef, tab.ownerWorkspaceId) ?? null)) return;
@@ -733,20 +676,16 @@ export function UnifiedRightPanel({
         [dock, explorerToggle, mode, tree],
     );
 
-    // What the tree column should track (AC-06). Breadcrumbs may browse through
-    // the active file's owner even when that is not the tree on screen, but the
-    // tree highlight must stay scoped to the dock's current target: a file tab
-    // the tree can show reveals it, a file tab it cannot (another clone, a
-    // trusted absolute path) drops the highlight, and any other kind — or no
-    // tabs at all — leaves the tree exactly where it is.
+    // What the tree column should track. Breadcrumbs may browse through the active file's owner even when that is not
+    // the tree on screen, but the tree highlight must stay scoped to the dock's current target: a file tab the tree
+    // can show reveals it, a file tab it cannot (another clone, a trusted absolute path) drops the highlight, and any
+    // other kind — or no tabs at all — leaves the tree exactly where it is.
     const trackedTreeFile = useMemo<string | null | undefined>(() => {
         if (toolbar === null) return undefined;
         return toolbar.interactive && active?.ownerWorkspaceId === target ? toolbar.path : null;
     }, [active?.ownerWorkspaceId, target, toolbar]);
 
-    // ------------------------------------------------------------------
-    // File location history
-    // ------------------------------------------------------------------
+    // ── File location history ──
 
     const {
         navigationHistoryRef, navigationControllers, pendingNavigationReason, pendingReplay, activeIdRef, tabsRef,
@@ -837,11 +776,10 @@ export function UnifiedRightPanel({
         [updateBrowser],
     );
 
-    // A page's new-window link opens as another browser tab with the opener's owner
-    // and conversation, so it shares the opener's site session even if the dock
-    // target moved since. An opener hidden in another conversation still counts.
-    // A page an AI turn drives unseen opens its tab unseen too: no selection change,
-    // and the guest is created here because the tab does not mount.
+    // A page's new-window link opens as another browser tab with the opener's owner and conversation, so it shares
+    // the opener's site session even if the dock target moved since. An opener hidden in another conversation still
+    // counts. A page an AI turn drives unseen opens its tab unseen too: no selection change, and the guest is created
+    // here because the tab does not mount.
     useEffect(() => {
         const bridge = desktopBrowserBridge();
         if (!bridge) return;
@@ -911,14 +849,11 @@ export function UnifiedRightPanel({
         return () => window.removeEventListener('coc-open-html-page', onOpenPage);
     }, [chatId, open, workspaceId]);
 
-    // ------------------------------------------------------------------
-    // Close guard (AC-05)
-    // ------------------------------------------------------------------
+    // ── Close guard (AC-05) ──
 
-    // What each tab's `coc://terminal` page currently has running. The terminal
-    // view reports it because the tab's ✕ lives in the strip, outside that view — without
-    // this the panel would either kill PTYs silently or prompt about a tab that
-    // holds nothing but tombstones.
+    // What each tab's `coc://terminal` page currently has running. The terminal view reports it because the tab's ✕
+    // lives in the strip, outside that view — without this the panel would either kill PTYs silently or prompt about
+    // a tab that holds nothing but tombstones.
     const [terminalSessions, setTerminalSessions] = useState<Record<string, readonly UnifiedTerminalSession[]>>({});
     const terminalSessionsRef = useRef(terminalSessions);
     terminalSessionsRef.current = terminalSessions;
@@ -929,9 +864,8 @@ export function UnifiedRightPanel({
         [],
     );
 
-    // Each editable buffer registers a save function here, so the unsaved-changes
-    // prompt can write the file without the user visiting the tab first. A
-    // read-only tab registers nothing, which is what makes it impossible for a
+    // Each editable buffer registers a save function here, so the unsaved-changes prompt can write the file without
+    // the user visiting the tab first. A read-only tab registers nothing, which is what makes it impossible for a
     // close to attempt a write on one.
     const saveHandlers = useRef(new Map<string, () => Promise<boolean>>());
     const handleRegisterSave = useCallback(
@@ -942,9 +876,8 @@ export function UnifiedRightPanel({
         [],
     );
 
-    // A preview replacement that is waiting on the unsaved-edits prompt: the
-    // outgoing buffer has to be saved or discarded before the slot can be
-    // reused, and the new file must still open once it is.
+    // A preview replacement that is waiting on the unsaved-edits prompt: the outgoing buffer has to be saved or
+    // discarded before the slot can be reused, and the new file must still open once it is.
     const pendingPreviewOpen = useRef<{ tabId: string; open: () => void } | null>(null);
 
     const closeTab = useCallback((id: string) => {
@@ -981,18 +914,16 @@ export function UnifiedRightPanel({
             return next;
         });
         saveHandlers.current.delete(id);
-        // The tree click that was blocked on this tab's unsaved edits now gets
-        // its open, in the freed slot. Both go through the same functional
-        // setter, so the close and the open compose in one tick.
+        // The tree click that was blocked on this tab's unsaved edits now gets its open, in the freed slot. Both go
+        // through the same functional setter, so the close and the open compose in one tick.
         const queued = pendingPreviewOpen.current;
         if (queued !== null && queued.tabId === id) {
             pendingPreviewOpen.current = null;
             queued.open();
         }
-        // No flag clearing here on purpose: closing unmounts the view, and the
-        // views report clean/ready from their own unmount cleanup, so a second
-        // reset would be dead code. Verified by removing the cleanup's effect in
-        // the close/reopen case rather than assumed.
+        // No flag clearing here on purpose: closing unmounts the view, and the views report clean/ready from their
+        // own unmount cleanup, so a second reset would be dead code. Verified by removing the cleanup's effect in the
+        // close/reopen case rather than assumed.
     }, [activate, close]);
 
     const [pendingClose, setPendingClose] = useState<
@@ -1001,9 +932,8 @@ export function UnifiedRightPanel({
     const [closeError, setCloseError] = useState<string | null>(null);
     const [closeBusy, setCloseBusy] = useState(false);
 
-    // The close waiting on the unsaved-changes prompt. Kept apart from
-    // `pendingClose` because the two prompts ask different questions and can
-    // never be up at the same time — a tab is either a terminal or a buffer.
+    // The close waiting on the unsaved-changes prompt. Kept apart from `pendingClose` because the two prompts ask
+    // different questions and can never be up at the same time — a tab is either a terminal or a buffer.
     const [pendingDirty, setPendingDirty] = useState<{ tabId: string; label: string } | null>(null);
     const [dirtySaving, setDirtySaving] = useState(false);
     const [dirtyError, setDirtyError] = useState<string | null>(null);
@@ -1015,9 +945,8 @@ export function UnifiedRightPanel({
         queueMicrotask(() => drainBulkCloseRef.current());
     }, []);
 
-    // A user close that actually removed a tab, and finished any bulk queue,
-    // asks the next render to decide whether the panel collapses. It is decided
-    // after the tabs update rather than here because a bulk close only settles
+    // A user close that actually removed a tab, and finished any bulk queue, asks the next render to decide whether
+    // the panel collapses. It is decided after the tabs update rather than here because a bulk close only settles
     // once the last queued target is gone, and a cancelled guard never gets here.
     const collapseCheckPending = useRef(false);
     // Only this deliberate path feeds Ctrl/Cmd+Shift+T; cleanup closes call
@@ -1032,9 +961,8 @@ export function UnifiedRightPanel({
         if (bulkCloseQueue.current.length === 0) collapseCheckPending.current = true;
     }, [closeTab]);
 
-    // The strip's ✕ and the views' own close buttons both come through here. A
-    // terminal page with nothing running still closes immediately: an exited
-    // session is a tombstone, and prompting to kill a process that already ended
+    // The strip's ✕ and the views' own close buttons both come through here. A terminal page with nothing running
+    // still closes immediately: an exited session is a tombstone, and prompting to kill a process that already ended
     // is noise.
     const beginProtectedClose = useCallback((id: string): 'closed' | 'prompted' | 'missing' => {
         const tab = tabsRef.current.find(candidate => candidate.id === id);
@@ -1196,9 +1124,8 @@ export function UnifiedRightPanel({
         }
     }, [addToast, chatId, dirtyIds, dock, mode, openBeside, openToSide, promote, requestBulkClose, requestClose, rootPathForTab, tabs, tree]);
 
-    // Reusing the preview slot destroys the outgoing buffer, so it goes through
-    // the same unsaved-edits guard a close does. Cancel or a failed save leaves
-    // the old buffer, and the queued open is dropped with the prompt.
+    // Reusing the preview slot destroys the outgoing buffer, so it goes through the same unsaved-edits guard a close
+    // does. Cancel or a failed save leaves the old buffer, and the queued open is dropped with the prompt.
     const openPreviewGuarded = useCallback((input: OpenUnifiedPreviewTabInput, openIt: () => void) => {
         const outgoing = previewToReplace(input);
         if (outgoing !== null && dirtyIds.has(outgoing.id)) {
@@ -1258,9 +1185,8 @@ export function UnifiedRightPanel({
         setNavigationHistory, workspaceId, fileIdentity.open,
     ]);
 
-    // A replayed file that fails to read is gone: drop its entries and keep
-    // stepping the same way. With nothing left the key has already been
-    // taken — the read only fails after the keypress.
+    // A replayed file that fails to read is gone: drop its entries and keep stepping the same way. With nothing left
+    // the key has already been taken — the read only fails after the keypress.
     useEffect(() => {
         const replay = pendingReplay.current;
         if (replay === null || replay.tabId !== activeId || !errorIds.has(replay.tabId)) return;
@@ -1270,9 +1196,8 @@ export function UnifiedRightPanel({
         navigateFileHistory(replay.direction);
     }, [activeId, closeTab, errorIds, navigateFileHistory, setNavigationHistory]);
 
-    // A file picked in the tree opens against the dock's target, exactly as an
-    // Explorer navigator tab's selection does — same descriptor builder, so the
-    // tree column and the `+` menu file the same kind of tab.
+    // A file picked in the tree opens against the dock's target, exactly as an Explorer navigator tab's selection
+    // does — same descriptor builder, so the tree column and the `+` menu file the same kind of tab.
     const openFileForOwner = useCallback(
         (
             file: { path: string; name: string; line?: number; column?: number },
@@ -1291,19 +1216,16 @@ export function UnifiedRightPanel({
                     chatId,
                 });
                 if (input === null) return;
-                // A double click (or any other permanent entry point) opens a normal
-                // tab; only the tree's single click takes the preview slot (AC-03).
+                // A double click (or any other permanent entry point) opens a normal tab; only the tree's single
+                // click takes the preview slot.
                 if (!options.preview) {
                     prepareFileNavigation(unifiedTabId(input), reason);
                     open(input);
                     return;
                 }
                 const { kind: _kind, ...previewInput } = input;
-                // Reusing the slot destroys the outgoing buffer, so it goes through
-                // the same unsaved-edits guard a close does. In practice an edit has
-                // already promoted the tab (AC-04), so this is a safety net: cancel
-                // or a failed save leaves the old buffer, and the queued open is
-                // dropped with the prompt.
+                // Reusing the slot destroys the outgoing buffer, so it goes through the same unsaved-edits guard a
+                // close does.
                 openPreviewGuarded(previewInput, () => {
                     if (signal?.aborted) return;
                     prepareFileNavigation(unifiedTabId({ kind: 'file', ...previewInput }), reason);
@@ -1326,9 +1248,8 @@ export function UnifiedRightPanel({
         ) => openFileForOwner(file, options, target, targetRoutingRef, targetLabel),
         [openFileForOwner, target, targetRoutingRef, targetLabel],
     );
-    // Retained Explorer links address this panel, never a standalone page that
-    // replaces the chat list. Read on mount too, so repo switches and reloads
-    // restore the owning panel even if the hash event precedes its subscription.
+    // Retained Explorer links address this panel, never a standalone page that replaces the chat list. Read on mount
+    // too, so repo switches and reloads restore the owning panel even if the hash event precedes its subscription.
     const explorerRouteRef = useRef<string | null>(null);
     // The panel's own Explorer writes these routes on selection; recording them
     // stops a preview click from being replayed as a pinned deep-link open.
@@ -1394,11 +1315,9 @@ export function UnifiedRightPanel({
     const [exactOpenVisible, setExactOpenVisible] = useState(false);
 
     /**
-     * A language-server jump out of an open file tab. It opens a permanent tab
-     * against the SOURCE tab's owner rather than the dock's current target, so a
-     * definition found in a group member's file keeps hitting that member's host
-     * (AC-04), and it reuses the origin tab's repo label so the new tab reads
-     * the same way in the strip.
+     * A language-server jump out of an open file tab. It opens a permanent tab against the SOURCE tab's owner rather
+     * than the dock's current target, so a definition found in a group member's file keeps hitting that member's
+     * host, and it reuses the origin tab's repo label so the new tab reads the same way in the strip.
      */
     const openNavigationFile = useCallback(
         (
@@ -1412,10 +1331,9 @@ export function UnifiedRightPanel({
     );
 
     /**
-     * A definition that landed outside every workspace — a standard-library
-     * header, a dependency source. It opens as a pinned external tab owned by
-     * the member and concrete clone whose language server produced it, because
-     * that host is the only one holding the capability behind it.
+     * A definition that landed outside every workspace — a standard-library header, a dependency source. It opens as
+     * a pinned external tab owned by the member and concrete clone whose language server produced it, because that
+     * host is the only one holding the capability behind it.
      */
     const openNavigationExternal = useCallback(
         (
@@ -1438,23 +1356,15 @@ export function UnifiedRightPanel({
     );
 
     /**
-     * A file picked in either dialog. Same shape as the Explorer's own
-     * `handleQuickOpenSelect`: a trusted absolute path is deliberate and
-     * unwritable, so it lands as a pinned tab, and everything else
-     * takes the preview slot exactly as a single click in the tree would.
-     *
-     * Picking also opens the tree column. Revealing the row needs no new
-     * machinery — the new tab becomes active, the toolbar model resolves its
-     * path against the tree's target, and `ExplorerPanel`'s `activeFilePath`
-     * tracking expands the ancestors and centres the row from there.
+     * A file picked in either dialog. Same shape as the Explorer's own `handleQuickOpenSelect`: a trusted absolute
+     * path is deliberate and unwritable, so it lands as a pinned tab, and everything else takes the preview slot
+     * exactly as a single click in the tree would.
      */
     const handlePanelFileSelect = useCallback((filePath: string) => {
         setQuickOpenVisible(false);
         setExactOpenVisible(false);
-        // The open bit is set even when the panel is currently too narrow for
-        // `isUnifiedTreeVisible` to show the column: the bit is what the user
-        // asked for, and widening the panel later brings the tree back. Forcing
-        // the panel wider would move a boundary the user set by hand.
+        // The open bit is set even when the panel is currently too narrow for `isUnifiedTreeVisible` to show the
+        // column: the bit is what the user asked for, and widening the panel later brings the tree back.
         tree.setOpen(true);
         if (filePath.startsWith(TRUSTED_PATH_PREFIX)) {
             const name = trustedFileName(filePath.slice(TRUSTED_PATH_PREFIX.length));
@@ -1465,13 +1375,7 @@ export function UnifiedRightPanel({
         openTreeFile({ path: filePath, name }, { preview: true });
     }, [tree, openTreeFile]);
 
-    /**
-     * A row picked in the palette, file or symbol. `position` is what tells the
-     * two apart: a file opens in the preview slot the way a tree click would,
-     * a symbol opens pinned on its declaration the way a definition jump does.
-     * Everything between — group liveness, routing, dock retargeting — is the
-     * same question for both and is asked once, here.
-     */
+    /** A row picked in the palette, file or symbol. */
     const handleQuickOpenSelect = useCallback(async (
         result: QuickOpenResult,
         position?: { line: number; column: number },
@@ -1513,9 +1417,8 @@ export function UnifiedRightPanel({
         }
 
         if (!isOpen || mode !== 'explorer') dock.selectMode('explorer');
-        // Past the liveness and routing guards this pick is going to open
-        // something, so the palette is done — otherwise it stays stacked over
-        // the file it just opened. The single-repo branch closes the same way.
+        // Past the liveness and routing guards this pick is going to open something, so the palette is done —
+        // otherwise it stays stacked over the file it just opened. The single-repo branch closes the same way.
         setQuickOpenVisible(false);
         tree.setOpen(true);
         const name = fileNameOf(result.path);
@@ -1551,12 +1454,10 @@ export function UnifiedRightPanel({
 
     const panelRootRef = useRef<HTMLDivElement | null>(null);
 
-    // Claimed in the CAPTURE phase, and stopped when this panel wins. That is
-    // what keeps a single keypress to a single dialog: the Explorer sub-tab's
-    // own listener sits on `document` in the bubble phase, so stopping here
-    // suppresses it — and it also beats Monaco, whose handlers live on the
-    // editor's own DOM, so Ctrl+P inside a code buffer in this panel opens this
-    // dialog rather than Monaco's command palette (AC-04).
+    // Claimed in the CAPTURE phase, and stopped when this panel wins. That is what keeps a single keypress to a
+    // single dialog: the Explorer sub-tab's own listener sits on `document` in the bubble phase, so stopping here
+    // suppresses it — and it also beats Monaco, whose handlers live on the editor's own DOM, so Ctrl+P inside a code
+    // buffer in this panel opens this dialog rather than Monaco's command palette.
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
             const shortcut = quickOpenShortcut(event);
@@ -1592,9 +1493,8 @@ export function UnifiedRightPanel({
         return () => document.removeEventListener('keydown', onKeyDown, true);
     }, [isOpen, quickOpenVisible, exactOpenVisible, repoGroup]);
 
-    // The visible Explorer navigator owns Ctrl/Cmd+F only while focus is inside
-    // that column. Capture beats ExplorerPanel's bubble listener without
-    // taking the shortcut from Monaco, diffs, terminals, or panel chrome.
+    // The visible Explorer navigator owns Ctrl/Cmd+F only while focus is inside that column. Capture beats
+    // ExplorerPanel's bubble listener without taking the shortcut from Monaco, diffs, terminals, or panel chrome.
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
             if (findFilterShortcut(event) === null) return;
@@ -1646,9 +1546,8 @@ export function UnifiedRightPanel({
                 && focused !== document.body
                 && root.contains(focused)
             );
-            // "Inside the active terminal" is the tab's own mounted view, not
-            // the panel: focus parked on the strip's tab button is not somebody
-            // typing at a prompt, so it must not fall through to the browser.
+            // "Inside the active terminal" is the tab's own mounted view, not the panel: focus parked on the strip's
+            // tab button is not somebody typing at a prompt, so it must not fall through to the browser.
             const activeView = focused?.closest('[data-testid^="unified-panel-view-"]') ?? null;
             const focusedViewId = activeView?.getAttribute('data-testid')?.slice('unified-panel-view-'.length) ?? null;
             const outcome = closeTabOutcome({
@@ -1668,10 +1567,8 @@ export function UnifiedRightPanel({
         return () => document.removeEventListener('keydown', onKeyDown, true);
     }, [isOpen, active, activeId, requestClose]);
 
-    // Alt+Left/Right belongs to the panel only when focus is inside a visible
-    // file view (a focused strip tab keeps Alt+Arrow for reordering) and the requested history destination can actually be restored.
-    // Calling preventDefault after the successful step preserves browser
-    // navigation at both boundaries and everywhere outside this panel.
+    // Alt+Left/Right belongs to the panel only when focus is inside a visible file view (a focused strip tab keeps
+    // Alt+Arrow for reordering) and the requested history destination can actually be restored.
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
             const direction = keyboardNavigationDirection(event);
@@ -1698,9 +1595,8 @@ export function UnifiedRightPanel({
         return () => document.removeEventListener('keydown', onKeyDown, true);
     }, [active, isOpen, navigateFileHistory, workspaceId]);
 
-    // Browser/Electron auxiliary buttons are 3 (Back) and 4 (Forward). A
-    // successful mousedown performs the step and claims its matching mouseup;
-    // an invalid destination never suppresses either native event.
+    // Browser/Electron auxiliary buttons are 3 (Back) and 4 (Forward). A successful mousedown performs the step and
+    // claims its matching mouseup; an invalid destination never suppresses either native event.
     useEffect(() => {
         const claimedButtons = new Set<number>();
         const onMouseDown = (event: MouseEvent) => {
@@ -1768,17 +1664,15 @@ export function UnifiedRightPanel({
             });
     }, [pendingClose, closeBusy, closeTabByUser, scheduleBulkCloseContinuation]);
 
-    // A pending prompt whose tab went away (a chat switch, a close from
-    // elsewhere) has nothing left to confirm.
+    // A pending prompt whose tab went away (a chat switch, a close from elsewhere) has nothing left to confirm.
     useEffect(() => {
         if (pendingClose === null) return;
         if (!tabs.some(tab => tab.id === pendingClose.tabId)) cancelClose();
     }, [tabs, pendingClose, cancelClose]);
 
     /**
-     * Cancel: the tab, its buffer, and its unsaved edits are all left alone —
-     * and so is the preview slot, so a cancelled replacement leaves the old
-     * file showing rather than opening the new one anyway.
+     * Cancel: the tab, its buffer, and its unsaved edits are all left alone — and so is the preview slot, so a
+     * cancelled replacement leaves the old file showing rather than opening the new one anyway.
      */
     const cancelDirtyClose = useCallback(() => {
         pendingPreviewOpen.current = null;
@@ -1799,9 +1693,8 @@ export function UnifiedRightPanel({
     }, [pendingDirty, closeTabByUser, scheduleBulkCloseContinuation]);
 
     /**
-     * Save: write the buffer, then close. A write that fails — or a tab that
-     * registered no save function at all — keeps the tab open and dirty with the
-     * error on the prompt, so a failed save is never reported as a close.
+     * Save: write the buffer, then close. A write that fails — or a tab that registered no save function at all —
+     * keeps the tab open and dirty with the error on the prompt, so a failed save is never reported as a close.
      */
     const saveAndClose = useCallback(() => {
         const pending = pendingDirty;
@@ -1844,9 +1737,8 @@ export function UnifiedRightPanel({
         closedTabScopeKey, targetOptions, open, openBrowserFromShortcut, activateWithNavigation, setMenuOpen, setFocusTabId,
     });
 
-    // A concrete resource picked in the menu (a searched file, a chat canvas).
-    // The menu decides the descriptor — owning clone, chat scope, normalized
-    // identity — so the panel only has to file it.
+    // A concrete resource picked in the menu (a searched file, a chat canvas). The menu decides the descriptor —
+    // owning clone, chat scope, normalized identity — so the panel only has to file it.
     const openResource = useCallback((input: OpenUnifiedTabInput) => {
         setMenuOpen(false);
         if (input.kind === 'file' && !input.resourceId.startsWith(WORKSPACE_PREVIEW_PREFIX)) {
@@ -1855,9 +1747,8 @@ export function UnifiedRightPanel({
         } else open(input);
     }, [open, openFileForOwner]);
 
-    // Terminal, Settings and Canvas are `coc://` pages in web tabs. The text
-    // never names an owner: Settings uses the panel scope, Terminal and Canvas
-    // the web tab's own owner. A canvas page stays with the chat stored on the tab.
+    // Terminal, Settings and Canvas are `coc://` pages in web tabs. The text never names an owner: Settings uses the
+    // panel scope, Terminal and Canvas the web tab's own owner. A canvas page stays with the chat stored on the tab.
     const settingsAvailable = settingsOwner === (routingRef ?? workspaceId);
     const resolveCocPage = useCallback((address: CocAddress, tab: { id?: string; ownerWorkspaceId: string; ownerRoutingRef?: string | null; browserChatId?: string; repoLabel?: string }): CocPage | string => {
         if (address.kind === 'settings') {
@@ -1894,10 +1785,9 @@ export function UnifiedRightPanel({
             ...(address.view === undefined ? {} : { view: address.view }),
         };
     }, [settingsAvailable, routingRef, workspaceId, chatId]);
-    // The "+" menu and outside links open a page in a web tab, or focus the
-    // visible tab already showing it. A To-do item address always opens anew.
-    // Explicit Terminal opens are ephemeral requests; restored tabs never
-    // create PTYs.
+    // The "+" menu and outside links open a page in a web tab, or focus the visible tab already showing it. A To-do
+    // item address always opens anew. Explicit Terminal opens are ephemeral requests; restored tabs never create
+    // PTYs.
     const [cocOpenRequests, setCocOpenRequests] = useState<Record<string, number>>({});
     useEffect(() => {
         setCocOpenRequests(prev => {
@@ -1964,18 +1854,16 @@ export function UnifiedRightPanel({
         automation: chatAutomation,
     }), [chatId, chatAutomation]);
 
-    // The strip's repo picker. A switch closes the "+" menu: its search results
-    // are scoped to the repo that was current when they were fetched, so keeping
-    // it open would list files from the repo the user just left.
+    // The strip's repo picker. A switch closes the "+" menu: its search results are scoped to the repo that was
+    // current when they were fetched, so keeping it open would list files from the repo the user just left.
     const selectTarget = useCallback((next: string) => {
         const switched = dock.setTarget(next);
         if (switched) setMenuOpen(false);
         return switched;
     }, [dock.setTarget]);
 
-    // The menu drops down under whichever button opened it. Read the button
-    // off the click itself: Safari does not focus buttons on click, so
-    // document.activeElement is not reliably the trigger.
+    // The menu drops down under whichever button opened it. Read the button off the click itself: Safari does not
+    // focus buttons on click, so document.activeElement is not reliably the trigger.
     const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
     const toggleMenu = useCallback((event?: ReactMouseEvent<HTMLElement>) => {
         const trigger = event?.currentTarget ?? null;
@@ -2369,9 +2257,8 @@ export function UnifiedRightPanel({
                         </div>
                     )}
 
-                    {/* A tab is selected but its view has not mounted yet (restored
-                        while the panel was collapsed): show nothing rather than the
-                        empty state, which would read as "no tabs". */}
+                    {/* A tab is selected but its view has not mounted yet (restored while the panel was collapsed):
+                        show nothing rather than the empty state, which would read as "no tabs". */}
                     {tabs.length > 0 && active !== null && !mountedIds.has(active.id) && (
                         <div className="min-h-0 flex-1" data-testid="unified-panel-pending" />
                     )}
@@ -2412,9 +2299,8 @@ export function UnifiedRightPanel({
                     </div>
                     </div>
 
-                    {/* Search and Explorer share this one navigator slot and its
-                        persisted width. A mode mounts on first use and then stays
-                        mounted so switching never loses Search or tree state. */}
+                    {/* Search and Explorer share this one navigator slot and its persisted width. A mode mounts on
+                        first use and then stays mounted so switching never loses Search or tree state. */}
                     {mountedModes.size > 0 && (
                         <div
                             className="flex min-h-0 flex-shrink-0"
@@ -2460,9 +2346,8 @@ export function UnifiedRightPanel({
                                             key={targetRoutingRef ?? target}
                                             workspaceId={target}
                                             routingRef={targetRoutingRef}
-                                            // Same rule as an Explorer tab: only a column
-                                            // pointed at the panel's own workspace may write
-                                            // the explorer deep-link hash, or a group member's
+                                            // Same rule as an Explorer tab: only a column pointed at the panel's own
+                                            // workspace may write the explorer deep-link hash, or a group member's
                                             // file click would navigate out of the group.
                                             deepLink={explorerDeepLink && target === workspaceId}
                                             onRouteWrite={recordExplorerRoute}

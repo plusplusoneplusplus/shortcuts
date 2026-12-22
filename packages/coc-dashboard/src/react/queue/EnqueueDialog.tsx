@@ -1,7 +1,4 @@
-/**
- * EnqueueDialog — form to enqueue a new AI task.
- * Enqueues (CreateChat task) with type 'follow-prompt' for both freeform and skill-based tasks.
- */
+/** EnqueueDialog — form to enqueue a new AI task. */
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useQueue } from '../contexts/QueueContext';
@@ -110,10 +107,9 @@ export function EnqueueDialog() {
         [hooks],
     );
 
-    // Workspace dropdown source: local workspaces (AppContext) plus remote-server
-    // workspaces surfaced by ReposContext.
-    // Locals come from appState.workspaces (preserving the exact existing order and
-    // any virtual entries); only the remote rows are appended, deduped by id.
+    // Workspace dropdown source: local workspaces (AppContext) plus remote-server workspaces surfaced by
+    // ReposContext. Locals come from appState.workspaces (preserving the exact existing order and any virtual
+    // entries); only the remote rows are appended, deduped by id.
     const allWorkspaces = useMemo<any[]>(() => {
         const locals = appState.workspaces as any[];
         const remote = (reposCtx?.repos ?? [])
@@ -183,9 +179,8 @@ export function EnqueueDialog() {
     // Track previous dialog mode to detect mode switches
     const prevModeRef = useRef(isAskMode);
 
-    // Sync model from preferences when loaded (mode-specific).
-    // On mode change: always apply the new mode's saved model (or clear).
-    // On initial load: apply only when model is empty.
+    // Sync model from preferences when loaded (mode-specific). On mode change: always apply the new mode's saved
+    // model (or clear). On initial load: apply only when model is empty.
     useEffect(() => {
         if (selectedTemplateId) return;
         const modeChanged = prevModeRef.current !== isAskMode;
@@ -241,9 +236,8 @@ export function EnqueueDialog() {
             .catch(() => { /* ignore */ });
     }, [workspaceId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Restore saved skills for the current dialog mode when both preferences and skills are loaded.
-    // On mode change: always apply the new mode's saved skills (or clear).
-    // On initial load: apply only when no skills are selected.
+    // Restore saved skills for the current dialog mode when both preferences and skills are loaded. On mode change:
+    // always apply the new mode's saved skills (or clear). On initial load: apply only when no skills are selected.
     // prevModeRef is updated here (last reader) to keep both restore effects consistent.
     useEffect(() => {
         const modeChanged = prevModeRef.current !== isAskMode;
@@ -344,9 +338,8 @@ export function EnqueueDialog() {
         setSubmitting(true);
         queueDispatch({ type: 'SET_TASK_SUBMITTING', value: true });
         try {
-            // Search the merged list so a remote workspace resolves to its rootPath
-            // on the REMOTE machine — the correct working directory for the remote
-            // server's API (routing is handled by getCocClientForWorkspace).
+            // Search the merged list so a remote workspace resolves to its rootPath on the REMOTE machine — the
+            // correct working directory for the remote server's API (routing is handled by getCocClientForWorkspace).
             const ws = allWorkspaces.find((w: any) => w.id === workspaceId);
             const workingDirectory = ws?.rootPath || '';
             const contextTaskName = queueState.dialogContextTaskName;
@@ -678,7 +671,6 @@ export function EnqueueDialog() {
                     </div>
                 </div>
             )}
-            {/* Resolve mode info */}
             {isResolveMode && queueState.dialogResolveContext && (
                 <div className="text-xs text-[#848484]" data-testid="resolve-info">
                     ℹ️ Resolving {queueState.dialogResolveContext.commentCount} open comment{queueState.dialogResolveContext.commentCount !== 1 ? 's' : ''}

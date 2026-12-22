@@ -14,11 +14,7 @@ const PHASE_CLASS: Record<string, string> = {
     error: 'text-[#b45309] dark:text-[#f59e0b]',
 };
 
-/**
- * Slim rows for a `/goal` turn: each check between rounds (not met yet and
- * why), then how the goal ended. Live while the reply streams, then kept on
- * the turn.
- */
+/** Slim rows for a `/goal` turn: each check between rounds (not met yet and why), then how the goal ended. */
 export function GoalCheckNotices({ timeline, streaming }: GoalCheckNoticesProps) {
     const checks = goalChecks(timeline);
     if (checks.length === 0) return null;

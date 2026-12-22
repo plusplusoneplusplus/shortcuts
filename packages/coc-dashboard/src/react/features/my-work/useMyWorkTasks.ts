@@ -1,15 +1,13 @@
 /**
  * useMyWorkTasks — the data layer behind the My Work Today tab.
  *
- * Owns the fetch, the mutations (toggle, inline edit, snooze, quick-add,
- * archive) and the shared error/busy state, so the tab itself is left with
- * rendering only.
+ * Owns the fetch, the mutations (toggle, inline edit, snooze, quick-add, archive) and the shared error/busy state, so
+ * the tab itself is left with rendering only.
  *
- * Line mutations are optimistic: apply locally, PATCH, then refetch so the
- * id/line map stays in sync (ids are within-snapshot addressing tokens derived
- * from the line's content, so an edit or a due-date bump changes the item's id
- * and any write must be followed by a refetch). A failed PATCH rolls the local
- * change back and surfaces an inline error above the still-visible list.
+ * Line mutations are optimistic: apply locally, PATCH, then refetch so the id/line map stays in sync (ids are
+ * within-snapshot addressing tokens derived from the line's content, so an edit or a due-date bump changes the item's
+ * id and any write must be followed by a refetch). A failed PATCH rolls the local change back and surfaces an inline
+ * error above the still-visible list.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { clone } from '@bufbuild/protobuf';
@@ -47,9 +45,7 @@ export interface UseMyWorkTasksResult {
     clearCompleted: () => Promise<void>;
 }
 
-/**
- * @param active True while the owning tab is visible; drives the initial fetch.
- */
+/** @param active True while the owning tab is visible; drives the initial fetch. */
 export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
     const [tasks, setTasks] = useState<MyWorkTasks | null>(null);
     const [loading, setLoading] = useState(true);
@@ -75,20 +71,18 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
         }
     }, []);
 
-    // Refetch every time the tab becomes active, not just the first time.
-    // The notes behind this view are written by other things — a background
-    // sync, a scheduled sweep, the user editing the markdown on the Notes tab —
-    // so a snapshot taken on first activation is stale by the time you come
-    // back to it, and there is no signal that would tell you so.
+    // Refetch every time the tab becomes active, not just the first time. The notes behind this view are written by
+    // other things — a background sync, a scheduled sweep, the user editing the markdown on the Notes tab — so a
+    // snapshot taken on first activation is stale by the time you come back to it, and there is no signal that would
+    // tell you so.
     //
-    // The guard is a "did we already load for *this* activation" latch rather
-    // than a once-ever one: it arms on deactivation and disarms on the fetch.
-    // The effect's deps are `active` (a boolean) and `load` (a `useCallback`
-    // with an empty dep list, so a stable identity), and the effect sets no
-    // state that either depends on — nothing here can re-trigger itself.
+    // The guard is a "did we already load for *this* activation" latch rather than a once-ever one: it arms on
+    // deactivation and disarms on the fetch. The effect's deps are `active` (a boolean) and `load` (a `useCallback`
+    // with an empty dep list, so a stable identity), and the effect sets no state that either depends on — nothing
+    // here can re-trigger itself.
     //
-    // `active` defaults true at the call site so the tab also works when
-    // rendered standalone (tests, future embeddings).
+    // `active` defaults true at the call site so the tab also works when rendered standalone (tests, future
+    // embeddings).
     const loadedForActivation = useRef(false);
     useEffect(() => {
         if (!active) {
@@ -125,9 +119,8 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
     }, [applyLocal, load]);
 
     /**
-     * Shared body for the line-rewriting mutations (edit, snooze): optimistic
-     * apply → PATCH → refetch, rolling `revert` back on failure. These take the
-     * `busy` guard, so only one is ever in flight; the refetch is mandatory,
+     * Shared body for the line-rewriting mutations (edit, snooze): optimistic apply → PATCH → refetch, rolling
+     * `revert` back on failure. These take the `busy` guard, so only one is ever in flight; the refetch is mandatory,
      * because rewriting a line changes the item's id.
      */
     const patchLine = useCallback(async (
@@ -188,10 +181,8 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
     const doneCount = actionItems.filter(isDone).length;
     const totalCount = actionItems.length;
 
-    // Archive every checked action item under `## Archive`, then refetch. Shares
-    // the `busy` guard with quick-add so only one mutation runs at a time, and it
-    // never optimistically mutates the list (ids reflow after the write). Mirrors
-    // `addActionItem()`: set busy → clear error → mutate → refetch → finally.
+    // Archive every checked action item under `## Archive`, then refetch. Shares the `busy` guard with quick-add so
+    // only one mutation runs at a time, and it never optimistically mutates the list (ids reflow after the write).
     const clearCompleted = useCallback(async () => {
         if (busy || doneCount === 0) return; // nothing checked, or a mutation already in flight
         setBusy(true);
@@ -210,9 +201,8 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
         tasks,
         actionItems,
         followUps,
-        // Once tasks have loaded we keep the lists mounted — a mutation error
-        // shows as an inline banner above them, not by blanking the view (so an
-        // optimistic rollback stays visible). The full loading state is only the
+        // Once tasks have loaded we keep the lists mounted — a mutation error shows as an inline banner above them,
+        // not by blanking the view (so an optimistic rollback stays visible). The full loading state is only the
         // first fetch.
         firstLoad: loading && !tasks,
         isEmpty: !!tasks && actionItems.length === 0 && followUps.length === 0,

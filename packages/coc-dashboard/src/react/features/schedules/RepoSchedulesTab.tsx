@@ -1,6 +1,4 @@
-/**
- * RepoSchedulesTab — workspace-scoped schedule management with CRUD, run history.
- */
+/** RepoSchedulesTab — workspace-scoped schedule management with CRUD, run history. */
 
 import { subscribeWorkspaceChanges } from '../../repos/workspaceChanges';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
@@ -30,7 +28,7 @@ interface RepoSchedulesTabProps {
 
 export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
     const { state, dispatch } = useApp();
-    // Route schedule CRUD + notes-git status to the workspace's clone (AC-07).
+    // Route schedule CRUD + notes-git status to the workspace's clone.
     const client = useCocClient(workspaceId);
     const [schedules, setSchedules] = useState<Schedule[]>([]);
     const [loading, setLoading] = useState(true);
@@ -256,7 +254,6 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
                 {listPanel}
             </div>
 
-            {/* Resize handle */}
             <div
                 className="flex items-center justify-center w-1 cursor-col-resize hover:bg-[#5b4bdb]/30 active:bg-[#5b4bdb]/50 transition-colors flex-shrink-0"
                 onMouseDown={handleMouseDown}

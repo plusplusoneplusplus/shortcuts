@@ -1,7 +1,6 @@
 /**
- * Session memory of the last loaded PR status row data, so reopening a chat (or
- * switching back to it) paints the composer PR banner at once from what was
- * shown last, then refreshes it silently. Only display data is kept; fetch
+ * Session memory of the last loaded PR status row data, so reopening a chat (or switching back to it) paints the
+ * composer PR banner at once from what was shown last, then refreshes it silently. Only display data is kept; fetch
  * state lives in the hook. Bounded so a long session cannot grow it forever.
  */
 import type { PrStatusCardItem, PrStatusCardPr } from './prStatusItem';

@@ -1,20 +1,17 @@
 /**
- * Runtime loader for the vendored Recharts bundle (AC-01).
+ * Runtime loader for the vendored Recharts bundle.
  *
- * Recharts is deliberately NOT part of the SPA bundle. The dashboard client is
- * built by esbuild as a single `format: 'iife'` + `outfile` bundle, which cannot
- * code-split — a `React.lazy` / dynamic `import()` would inline recharts rather
- * than defer it. The vendor bundle is served at `/canvas-vendor/recharts.js`; the loader injects it
- * with a classic `<script src>` the first time a chart actually needs it.
+ * Recharts is deliberately NOT part of the SPA bundle. The dashboard client is built by esbuild as a single `format:
+ * 'iife'` + `outfile` bundle, which cannot code-split — a `React.lazy` / dynamic `import()` would inline recharts
+ * rather than defer it. The vendor bundle is served at `/canvas-vendor/recharts.js`; the loader injects it with a
+ * classic `<script src>` the first time a chart actually needs it.
  *
- * That bundle is built with `react` mapped to `window.React`, so the loader has
- * to publish the SPA's OWN React instance on `window` before the script runs.
- * A second copy of React would break hooks and context.
+ * That bundle is built with `react` mapped to `window.React`, so the loader has to publish the SPA's OWN React
+ * instance on `window` before the script runs.
  *
- * The load is also probed for `window.Recharts` after `onload`: a missing
- * `/canvas-vendor/*.js` does not 404 — the dashboard serves the SPA's
- * `index.html` at the site root, so the request succeeds with a 200 and the
- * browser happily "loads" HTML that defines nothing.
+ * The load is also probed for `window.Recharts` after `onload`: a missing `/canvas-vendor/*.js` does not 404 — the
+ * dashboard serves the SPA's `index.html` at the site root, so the request succeeds with a 200 and the browser
+ * happily "loads" HTML that defines nothing.
  */
 
 import * as React from 'react';
@@ -38,9 +35,8 @@ declare global {
 let pending: Promise<RechartsNamespace> | null = null;
 
 /**
- * Load Recharts on demand. Concurrent callers share one in-flight promise and a
- * successful load is cached forever; a failure clears the cache so a later
- * render can retry.
+ * Load Recharts on demand. Concurrent callers share one in-flight promise and a successful load is cached forever; a
+ * failure clears the cache so a later render can retry.
  */
 export function loadRecharts(): Promise<RechartsNamespace> {
     if (pending) return pending;

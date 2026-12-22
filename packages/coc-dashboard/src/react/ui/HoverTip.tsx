@@ -1,16 +1,13 @@
 /**
  * HoverTip — a small styled hover card for compact toolbar controls.
  *
- * The composer's pickers are icon-only or show a short value ("Medium",
- * "Direct"), so their details (provider name, model, what a style does) live
- * here. Unlike the native `title` tooltip it opens quickly, looks the same in
- * the browser, Electron and the macOS WKWebView shell, and can show a heading
- * plus detail lines.
+ * The composer's pickers are icon-only or show a short value ("Medium", "Direct"), so their details (provider name,
+ * model, what a style does) live here. Unlike the native `title` tooltip it opens quickly, looks the same in the
+ * browser, Electron and the macOS WKWebView shell, and can show a heading plus detail lines.
  *
- * Usage: spread `hover.containerProps` on the element that wraps the trigger
- * (a wrapper still gets mouse events when the trigger button is disabled),
- * pass `hover.anchorRef` the trigger, and render `<HoverTip hover={hover} … />`.
- * The tip stays hidden while `suppressed` (e.g. the picker's menu is open).
+ * Usage: spread `hover.containerProps` on the element that wraps the trigger (a wrapper still gets mouse events when
+ * the trigger button is disabled), pass `hover.anchorRef` the trigger, and render `<HoverTip hover={hover} … />`. The
+ * tip stays hidden while `suppressed` (e.g. the picker's menu is open).
  */
 
 import { useCallback, useEffect, useId, useRef, useState, type FocusEvent, type ReactNode, type RefObject } from 'react';

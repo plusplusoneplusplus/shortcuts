@@ -1,10 +1,4 @@
-/**
- * AdminPanel — full admin page replacing vanilla admin.ts.
- * Config sections, operational tools, storage actions, and diagnostics.
- *
- * Visuals are driven by `admin-redesign.css` (a Linear-inspired CSS layer
- * scoped under `.admin-redesign`).
- */
+/** AdminPanel — full admin page replacing vanilla admin.ts. */
 
 import { readEffortTierSettingsTarget } from './openConfiguration';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
@@ -87,9 +81,8 @@ import { createRpcClient, rpcTargetOf } from '../api/rpc';
 import { getServerConfig, getUserPreferences } from '../api/settings';
 import { useRunningVersion } from '../hooks/useRunningVersion';
 
-// Re-exported so existing consumers (e.g. AdminPanel.nav.test) keep importing
-// the navigation constants from the admin shell. Pure policy now lives in
-// `./adminNavigation`.
+// Re-exported so existing consumers (e.g. AdminPanel.nav.test) keep importing the navigation constants from the admin
+// shell. Pure policy now lives in `./adminNavigation`.
 export { ALL_TOOL_NAV_ITEMS, TOOL_TAB_GROUP_LABELS };
 
 const TeamsConnectionCard = lazy(() => import('./TeamsConnectionCard').then(m => ({ default: m.TeamsConnectionCard })));
@@ -130,16 +123,14 @@ export function AdminPanel() {
     const adminServer = useAdminServer();
     const localBadge = useAdminLocalBadge('Global');
     const activeTab = state.activeAdminSubTab;
-    // Settings sub-tab (only meaningful when activeTab === 'settings'). The
-    // initial value is derived from the URL so refreshing on
-    // `#admin/settings/<sub>` lands on the same section.
+    // Settings sub-tab (only meaningful when activeTab === 'settings'). The initial value is derived from the URL so
+    // refreshing on `#admin/settings/<sub>` lands on the same section.
     const [settingsSubTab, setSettingsSubTab] = useState<SettingsSubTab>(() => {
         if (typeof window === 'undefined') return DEFAULT_SETTINGS_SUBTAB;
         return parseSettingsSubTabFromHash(window.location.hash) ?? DEFAULT_SETTINGS_SUBTAB;
     });
-    // `state.activeTab` is the dashboard-level route. When set to a tool
-    // route (skills/logs/stats/models/servers) the right panel hosts the
-    // corresponding view embedded inside the admin shell.
+    // `state.activeTab` is the dashboard-level route. When set to a tool route (skills/logs/stats/models/servers) the
+    // right panel hosts the corresponding view embedded inside the admin shell.
     const activeDashboardTab = state.activeTab;
     const activeToolItem = TOOL_NAV_LOOKUP.get(activeDashboardTab) ?? null;
     const isToolEmbedded = activeToolItem !== null;
@@ -159,8 +150,7 @@ export function AdminPanel() {
         document.addEventListener('keydown', onKeyDown);
         return () => document.removeEventListener('keydown', onKeyDown);
     }, []);
-    // Count visible result rows, including ones that appear later (lazy cards,
-    // rows revealed by a dependsOn toggle).
+    // Count visible result rows, including ones that appear later (lazy cards, rows revealed by a dependsOn toggle).
     useEffect(() => {
         const root = searchResultsRef.current;
         if (!searching || !root) return;
@@ -172,8 +162,7 @@ export function AdminPanel() {
     }, [searching]);
     const handleTabChange = useCallback((tab: AdminSubTab) => {
         dispatch({ type: 'SET_ADMIN_SUB_TAB', tab });
-        // Admin rows always land on the admin shell — make sure the dashboard
-        // tab leaves any embedded tool view.
+        // Admin rows always land on the admin shell — make sure the dashboard tab leaves any embedded tool view.
         dispatch({ type: 'SET_ACTIVE_TAB', tab: 'admin' });
         const suffix = tab === 'settings' && settingsSubTab !== DEFAULT_SETTINGS_SUBTAB
             ? `admin/${tab}/${settingsSubTab}`
@@ -209,7 +198,6 @@ export function AdminPanel() {
     const [stats, setStats] = useState<Stats | null>(null);
     const [statsLoading, setStatsLoading] = useState(true);
 
-    // Config
     const [config, setConfig] = useState<any>(null);
     const [configLoading, setConfigLoading] = useState(true);
     const [configError, setConfigError] = useState<string | null>(null);
@@ -222,19 +210,16 @@ export function AdminPanel() {
     // display values (task-card density, history grouping).
     const prefsCtl = useAdminPreferencesForm({ addToast });
 
-    // Server name
-    // Workspace Features card — registry-driven values, live search, dirty
-    // state, and runtime-config patching all live in the controller hook.
+    // Server name Workspace Features card — registry-driven values, live search, dirty state, and runtime-config
+    // patching all live in the controller hook.
     const features = useAdminFeatureSettings({ addToast });
-    // The Chat Style card inside the Chat tab is gated on the composer style
-    // selector: with the flag off there is no style to configure.
-    // `features.chatStyleSelector` reads as off until the config lands, which
-    // is fine here because the cards only render after the load.
+    // The Chat Style card inside the Chat tab is gated on the composer style selector: with the flag off there is no
+    // style to configure. `features.chatStyleSelector` reads as off until the config lands, which is fine here
+    // because the cards only render after the load.
     const chatStyleSelectorEnabled = features.featureValues['features.chatStyleSelector'] === true;
 
-    // Chat Style section — the default style plus (later) per-style prompt
-    // text. Kept out of the registry-driven Features card because the prompt
-    // editors are multiline free text.
+    // Chat Style section — the default style plus (later) per-style prompt text. Kept out of the registry-driven
+    // Features card because the prompt editors are multiline free text.
     const chatStyle = useAdminChatStyleSettings({ addToast });
     // AI Provider page (Agents tab) — default provider, enable
     // flags, Auto routing, availability, SDK install polling, and quotas.
@@ -269,13 +254,10 @@ export function AdminPanel() {
         },
     });
 
-    // Ctrl/Cmd+S saves every dirty draft card on the visible admin page: a
-    // Settings section card plus its registry feature card, Server display
-    // name, and the embedded Dreams config. AI Provider and Prompts own their
-    // nested targets. Link handlers persist on change
-    // and provider credentials save per item, so Providers only suppresses the
-    // browser dialog. Advanced (read-only) and action/immediate-save pages are
-    // left to the browser.
+    // Ctrl/Cmd+S saves every dirty draft card on the visible admin page: a Settings section card plus its registry
+    // feature card, Server display name, and the embedded Dreams config. Link handlers persist on change and provider
+    // credentials save per item, so Providers only suppresses the browser dialog. Advanced (read-only) and
+    // action/immediate-save pages are left to the browser.
     const featureTarget = (tab: FeatureSettingTab): AdminSaveShortcutTarget => ({
         dirty: features.isTabDirty(tab),
         saving: features.savingTab === tab,
@@ -301,9 +283,8 @@ export function AdminPanel() {
             ? settingsSaveTargets[settingsSubTab]
             : activeTab === 'server' && !isToolEmbedded
                 ? [{ dirty: serverRuntime.serverNameDirty, saving: serverRuntime.serverNameSaving, onSave: serverRuntime.handleSaveServerName }, featureTarget('server')]
-                // Teams connection settings save through their own actions and
-                // desktop browser preferences save immediately; Ctrl/Cmd+S only
-                // saves those pages' registry feature toggles.
+                // Teams connection settings save through their own actions and desktop browser preferences save
+                // immediately; Ctrl/Cmd+S only saves those pages' registry feature toggles.
                 : activeTab === 'messaging' && !isToolEmbedded
                     ? [featureTarget('teamsMessages'), featureTarget('teams')]
                     : activeTab === 'browser' && !isToolEmbedded
@@ -320,17 +301,13 @@ export function AdminPanel() {
     // Link handlers — shared module-level state via hook
     const [linkHandlersConfig, setHandlerEnabled] = useLinkHandlers();
 
-    // Restart is broken inside the Electron desktop shell: the server exits with
-    // code 75 expecting an external supervisor to re-fork it, but coc-desktop has
-    // no such supervisor, so the server never comes back. Hide the restart
-    // controls there until a desktop-side supervisor is wired up. The plumbing
-    // (handleRestart / ServerService.RestartServer) stays intact for the web/CLI-served path.
+    // Restart is broken inside the Electron desktop shell: the server exits with code 75 expecting an external
+    // supervisor to re-fork it, but coc-desktop has no such supervisor, so the server never comes back. Hide the
+    // restart controls there until a desktop-side supervisor is wired up.
     const isDesktop = isDesktopShell();
 
-    // Version info
     const { versionInfo, versionError, desktopVersion, desktopVersionError } = useRunningVersion(adminServer.client, state.wsStatus);
 
-    // Relaunch welcome
     const [relaunchingWelcome, setRelaunchingWelcome] = useState(false);
 
     // Sync settings (Integrations sub-tab)
@@ -435,8 +412,7 @@ export function AdminPanel() {
     const sandboxesDefault = dataDirPath(config?.dataDir, 'sandboxes');
     const featurePlaceholders = sandboxesDefault ? { 'sandboxes.location': sandboxesDefault } : undefined;
 
-    // Registry toggles placed on a settings tab render in their own section
-    // card below that tab's existing card(s).
+    // Registry toggles placed on a settings tab render in their own section card below that tab's existing card(s).
     const renderTabFeatures = (tab: FeatureSettingTab, title?: string, description?: string, testId?: string) => (
         <TabFeatureSettingsCard
             tab={tab}
@@ -839,10 +815,8 @@ export function AdminPanel() {
                         )}
                     </div>
 
-                    {/* No status/action cluster here: admin is an overlay dialog,
-                        so the page behind it keeps its own dock (global or
-                        sidebar). Docking a second one in this sidebar would show
-                        two clusters at once — and an admin gear inside admin. */}
+                    {/* No status/action cluster here: admin is an overlay dialog, so the page behind it keeps its own
+                        dock (global or sidebar). */}
                 </aside>
 
                 {/* ── Main pane ── */}

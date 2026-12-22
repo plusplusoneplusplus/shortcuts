@@ -19,11 +19,10 @@ export function isArtifactCanvasType(type: string | undefined): boolean {
 export const CANVAS_LINK_PATTERN = /^(canvas|artifact):\/\/([a-z0-9][a-z0-9-]{0,127})/i;
 
 /**
- * Parse a `canvas://<id>` or `artifact://<id>` reference marker. Both name the
- * same record id; the scheme only picks the page it opens on.
+ * Parse a `canvas://<id>` or `artifact://<id>` reference marker. Both name the same record id; the scheme only picks
+ * the page it opens on.
  *
- * Side-effect free on purpose: click handlers in widely imported modules
- * (`file-path-preview`, the Notes editor) use it without pulling in the chat
- * markdown renderer. Returns null if the marker doesn't match a valid id.
+ * Side-effect free on purpose: click handlers in widely imported modules (`file-path-preview`, the Notes editor) use
+ * it without pulling in the chat markdown renderer. Returns null if the marker doesn't match a valid id.
  */
 export const parseCanvasLink = parseCanvasReference;

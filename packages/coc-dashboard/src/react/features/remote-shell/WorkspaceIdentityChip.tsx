@@ -1,15 +1,11 @@
 /**
- * WorkspaceIdentityChip — the active-workspace identity pill: status dot,
- * provider badge, remote-group name, `⧉N` clone-count badge, and a chevron that
- * opens the remote-group picker (`RepoPickerPopover`) with the add-repository
- * actions. Extracted from `WorkspaceIdentityChip` so the chip renders exactly once
- * whether identity lives in the cluster (legacy header) or in the
- * `ScopeSlideSwitcher`'s workspace segment.
+ * WorkspaceIdentityChip — the active-workspace identity pill: status dot, provider badge, remote-group name, `⧉N`
+ * clone-count badge, and a chevron that opens the remote-group picker (`RepoPickerPopover`) with the add-repository
+ * actions.
  *
- * The picker's rows, sections, search predicate, dialogs and row menus come from
- * the shared `useScopePickerModel` hook — the same model the mobile
- * `ScopePickerSheet` and `MobileScopeList` render — so the desktop and mobile
- * shells cannot drift into different picker behavior.
+ * The picker's rows, sections, search predicate, dialogs and row menus come from the shared `useScopePickerModel`
+ * hook — the same model the mobile `ScopePickerSheet` and `MobileScopeList` render — so the desktop and mobile shells
+ * cannot drift into different picker behavior.
  */
 import { useCallback, useRef, useState } from 'react';
 import type { RepoData } from '../../repos/repoGrouping';
@@ -44,30 +40,21 @@ export interface WorkspaceIdentityChipProps {
     repo?: RepoData;
     repos: RepoData[];
     /**
-     * When set, the chip is showing an *inactive* workspace (a virtual scope like
-     * My Work / My Life is the active scope). Clicking the identity body then
-     * switches back to this workspace instead of opening the picker; the chevron
-     * keeps opening the remote-group picker. When unset (workspace is the active
-     * scope), the whole chip toggles the picker as before. (AC-02)
+     * When set, the chip is showing an *inactive* workspace (a virtual scope like My Work / My Life is the active
+     * scope). Clicking the identity body then switches back to this workspace instead of opening the picker; the
+     * chevron keeps opening the remote-group picker.
      */
     onSwitchBack?: () => void;
     /**
-     * When set, the chip shows a *repo-group virtual workspace*'s identity
-     * (🗂️ + group name) instead of the repo's: neutral status dot, no provider
-     * badge and no `⧉N` clone badge, since none of those describe the group —
-     * they belong to whatever repo happens to be remembered underneath. The
-     * chevron/picker is unchanged.
-     *
-     * Note this is a repo-*group virtual workspace*, unrelated to the `RepoGroup`
-     * git-remote clustering that `activeGroupKey` / `data-remote-key` refer to;
-     * the group id therefore gets its own `data-repo-group-id` attribute.
+     * When set, the chip shows a *repo-group virtual workspace*'s identity (🗂️ + group name) instead of the repo's:
+     * neutral status dot, no provider badge and no `⧉N` clone badge, since none of those describe the group — they
+     * belong to whatever repo happens to be remembered underneath.
      */
     groupIdentity?: { id: string; name: string; unread?: number; partial?: boolean };
     /**
-     * When true the chip renders as a bare picker trigger (chevron only, no dot /
-     * name / badges). Set by `ScopeSlideSwitcher` when a *pinned* segment is
-     * already showing this exact identity — otherwise the same remote name would
-     * appear twice in one bar, once as the active pin and once here.
+     * When true the chip renders as a bare picker trigger (chevron only, no dot / name / badges). Set by
+     * `ScopeSlideSwitcher` when a *pinned* segment is already showing this exact identity — otherwise the same remote
+     * name would appear twice in one bar, once as the active pin and once here.
      */
     identitySuppressed?: boolean;
 }
@@ -104,13 +91,7 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
         footerActions,
     } = model;
 
-    /**
-     * The pin toggle rendered on a picker row. `kind` is what keeps the two
-     * "repo group" key spaces apart: `repo` carries a `groupKey` (git-remote
-     * clustering), `group` carries a repo-group virtual workspace id. Storing
-     * either as a bare string would let a remote named like a group id resolve
-     * to the wrong scope.
-     */
+    /** The pin toggle rendered on a picker row. */
     // Keep pinning visible on every row, including multi-clone rows without a
     // per-clone menu and touch layouts where hover cannot reveal an action.
     const renderPinToggle = useCallback((ref: PinnedScopeRef, label: string) => {
@@ -139,20 +120,17 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
         );
     }, [isPinned, pinsFull, togglePin]);
 
-    // The model's menu items close the popover; clearing the menu itself stays
-    // with the surface that opened it.
+    // The model's menu items close the popover; clearing the menu itself stays with the surface that opened it.
     const withMenuDismiss = useCallback((items: ContextMenuItem[], dismiss: () => void): ContextMenuItem[] =>
         items.map(item => ({ ...item, onClick: () => { dismiss(); item.onClick(); } })), []);
 
-    // Group rows never surface an offline state: a remote group aggregates clones
-    // with independent connection states, so offline is only meaningful per-clone
-    // (handled by the virtual repo picker). The aggregate status color dot is shown
-    // instead. See repo-picker-convergence plan, open question 3.
+    // Group rows never surface an offline state: a remote group aggregates clones with independent connection states,
+    // so offline is only meaningful per-clone (handled by the virtual repo picker). The aggregate status color dot is
+    // shown instead.
     const renderRemoteRow = (row: ScopePickerRemoteRow) => {
         const pinToggle = renderPinToggle(row.pinRef, row.summary.name);
-        // Removal is per clone, never per group: a group row only offers Remove
-        // when it *is* a single clone. Multi-clone groups drill into the clone
-        // list (the clone popover), which offers Remove per clone. (AC-01)
+        // Removal is per clone, never per group: a group row only offers Remove when it *is* a single clone.
+        // Multi-clone groups drill into the clone list (the clone popover), which offers Remove per clone.
         const kebab = row.soleClone ? (
             <button
                 data-testid="remote-dropdown-row-menu"
@@ -193,13 +171,11 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
     };
 
     const renderGroupRow = (row: ScopePickerGroupRow) => {
-        // A remote group carries the aggregation's marker; a local one has none.
-        // `offline` follows the contributing server, and an offline group is
-        // read-only — no ⋮ menu, so Edit and Delete are simply unavailable until
-        // it reconnects. (AC-04)
+        // A remote group carries the aggregation's marker; a local one has none. `offline` follows the contributing
+        // server, and an offline group is read-only — no ⋮ menu, so Edit and Delete are simply unavailable until it
+        // reconnects.
         const pinToggle = renderPinToggle(row.pinRef, row.name);
-        // Offline groups are read-only, so they keep no ⋮ menu — but pinning is
-        // local state and stays available.
+        // Offline groups are read-only, so they keep no ⋮ menu — but pinning is local state and stays available.
         const kebab = row.offline ? null : (
             <button
                 data-testid="repo-group-row-menu"
@@ -217,11 +193,9 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
             </button>
         );
         return (
-            // Row click switches the dashboard to the group's virtual workspace
-            // (RepoGroupView) through the same target-aware navigation repos use;
-            // for a remote group its server-qualified selection resolves to the
-            // owning server's baseUrl, so every request from the view routes
-            // there. The ⋮ menu edits/deletes on that same server. (AC-02)
+            // Row click switches the dashboard to the group's virtual workspace (RepoGroupView) through the same
+            // target-aware navigation repos use; for a remote group its server-qualified selection resolves to the
+            // owning server's baseUrl, so every request from the view routes there.
             <PickerRow
                 key={row.id}
                 testId="repo-group-item"
@@ -254,14 +228,13 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
     const chipTitle = groupIdentity
         ? groupIdentity.name
         : (!repo ? (activeGroup?.label ?? displayName) : identityLabel);
-    // The dot + provider badge + name + `⧉N` cluster, shared by the single-button
-    // (workspace active) and split (virtual scope active) layouts.
+    // The dot + provider badge + name + `⧉N` cluster, shared by the single-button (workspace active) and split
+    // (virtual scope active) layouts.
     //
-    // In group mode every repo-derived part is dropped rather than reused: the
-    // remembered repo's health color, its provider and its clone count would all
-    // read as facts about the group. The chip has no member data of its own, so
-    // it shows a neutral dot and the 🗂️ marker every other repo-group surface
-    // (`getRepoGroupHeaderConfig`, the inline and shell headers) already uses.
+    // In group mode every repo-derived part is dropped rather than reused: the remembered repo's health color, its
+    // provider and its clone count would all read as facts about the group. The chip has no member data of its own,
+    // so it shows a neutral dot and the 🗂️ marker every other repo-group surface (`getRepoGroupHeaderConfig`, the
+    // inline and shell headers) already uses.
     const identityInner = (
         <>
             <span className="inline-block w-2 h-2 rounded-full flex-shrink-0" style={{ background: groupIdentity ? '#848484' : (activeSummary?.color ?? '#848484') }} aria-hidden />
@@ -303,8 +276,8 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                     <Chevron />
                 </button>
             ) : onSwitchBack ? (
-                // Inactive workspace under a virtual scope: identity body switches
-                // back to this workspace, chevron opens the picker. (AC-02)
+                // Inactive workspace under a virtual scope: identity body switches back to this workspace, chevron
+                // opens the picker.
                 <div className="relative inline-flex items-center rounded-md text-[12.5px] font-semibold text-[#1f2328] dark:text-[#cccccc] max-w-[360px]">
                     <button
                         data-testid="remote-chip"

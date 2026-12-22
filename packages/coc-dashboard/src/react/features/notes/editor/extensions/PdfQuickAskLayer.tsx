@@ -1,17 +1,11 @@
 /**
  * PdfQuickAskLayer — Quick Ask (✨ Ask AI) over a PDF's pdf.js text layer.
  *
- * Once a PDF renders through {@link PdfJsRenderer} its text layer is real host
- * DOM, so a drag across a passage yields a live `window.getSelection()` Range —
- * exactly what the chat Quick Ask loop already consumes. This layer reuses that
- * loop wholesale: it watches for selections inside `containerRef`, raises the
- * shared {@link QuickAskPill} (or Cmd/Ctrl+J), expands into {@link QuickAskInput}
- * for an optional custom question, then sends the selection ± page context to the
- * stateless ChatService QuickAsk RPC and shows the answer in the
- * shared {@link QuickAskSidenotePopover}.
+ * Once a PDF renders through {@link PdfJsRenderer} its text layer is real host DOM, so a drag across a passage yields
+ * a live `window.getSelection()` Range — exactly what the chat Quick Ask loop already consumes.
  *
- * The answer never enters a chat thread and is not saved: it is a one-shot
- * side-note that lives in this component's state.
+ * The answer never enters a chat thread and is not saved: it is a one-shot side-note that lives in this component's
+ * state.
  *
  * The layer is a no-op without a `workspaceId`, so it is always safe to mount.
  */
@@ -60,9 +54,8 @@ export function PdfQuickAskLayer({ containerRef, workspaceId, pdfUrl }: PdfQuick
     const { selection, input, inputRef, setInput, clearSelection, cancelInput, handleAsk } =
         useDocumentQuickAskSelection(containerRef, enabled, owner);
 
-    // Run one stateless grounded turn, updating that turn in place by id+index.
-    // `history` carries the prior Q/A turns so a follow-up is answered coherently;
-    // omitted when empty so turn 0 is byte-for-byte the one-shot request.
+    // Run one stateless grounded turn, updating that turn in place by id+index. `history` carries the prior Q/A turns
+    // so a follow-up is answered coherently; omitted when empty so turn 0 is byte-for-byte the one-shot request.
     const postTurn = useCallback((
         sel: QuickAskSelection,
         question: string | undefined,
@@ -107,8 +100,8 @@ export function PdfQuickAskLayer({ containerRef, workspaceId, pdfUrl }: PdfQuick
         postTurn(sel, trimmed, [], id, 0);
     }, [postTurn, start, inputRef, setInput]);
 
-    // Per-turn retry (AC-02): re-run turn `turnIndex` with its question and the
-    // prior ready turns as history, preserving the rest of the thread.
+    // Per-turn retry: re-run turn `turnIndex` with its question and the prior ready turns as history, preserving the
+    // rest of the thread.
     const handleRetry = useCallback((turnIndex: number) => {
         advance(turnIndex, (prev, index) => {
             postTurn(
@@ -121,8 +114,8 @@ export function PdfQuickAskLayer({ containerRef, workspaceId, pdfUrl }: PdfQuick
         });
     }, [postTurn, advance]);
 
-    // Send a follow-up (AC-02): append an asking turn and post it with the
-    // accumulated ready turns as grounding history. Blocked at the soft cap.
+    // Send a follow-up: append an asking turn and post it with the accumulated ready turns as grounding history.
+    // Blocked at the soft cap.
     const handleSend = useCallback((question: string) => {
         advance(question, (prev, turnIndex) => {
             postTurn(

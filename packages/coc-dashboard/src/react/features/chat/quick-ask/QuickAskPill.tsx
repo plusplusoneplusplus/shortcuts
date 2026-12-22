@@ -1,11 +1,8 @@
 /**
- * QuickAskPill — floating "✨ Ask AI" pill shown just above a text selection
- * inside an assistant turn. Portals to document.body with a high z-index and a
- * quick fade/scale-in.
+ * QuickAskPill — floating "✨ Ask AI" pill shown just above a text selection inside an assistant turn.
  *
- * Actions sit in one rounded container, split by thin dividers, in this order:
- * "↩ Reply" (`onReply`), "✨ Ask AI" (`onAsk`), "📎 Attach" (`onAttach`) and a
- * mic (`onReplyByVoice`, only when voice dictation is enabled). Each action
+ * Actions sit in one rounded container, split by thin dividers, in this order: "↩ Reply" (`onReply`), "✨ Ask AI"
+ * (`onAsk`), "📎 Attach" (`onAttach`) and a mic (`onReplyByVoice`, only when voice dictation is enabled). Each action
  * renders only when its handler is supplied.
  */
 

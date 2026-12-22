@@ -21,9 +21,8 @@ const ORPHAN_MODEL_TIMEOUT_MS = 30_000;
 const UNAVAILABLE_MESSAGE = 'Definition source unavailable.';
 
 /**
- * The host answers a failed external read with a sentence that names the
- * cause — expired capability, missing file, too large. Showing that instead of
- * a generic line is what tells the user whether retrying is worth anything.
+ * The host answers a failed external read with a sentence that names the cause — expired capability, missing file,
+ * too large. Showing that instead of a generic line is what tells the user whether retrying is worth anything.
  */
 function failureMessage(error: unknown): string {
     const message = (error as { message?: unknown } | null)?.message;
@@ -92,18 +91,13 @@ interface PreviewModelRecord {
     /** Removes the semantic-token provider registered for an owned external model. */
     disposeSemanticTokens?: () => void;
     /**
-     * False for a model another surface created: every open pane registers its
-     * own source against the one Monaco registry, so loading through a foreign
-     * model is fine while disposing it would pull it out from under that pane.
+     * False for a model another surface created: every open pane registers its own source against the one Monaco
+     * registry, so loading through a foreign model is fine while disposing it would pull it out from under that pane.
      */
     owned: boolean;
 }
 
-/**
- * Creates temporary models before Monaco's standalone Peek resolver asks for
- * them. Models stay alive while Peek has one attached and are released after it
- * closes, or immediately when the owning editor registration is disposed.
- */
+/** Creates temporary models before Monaco's standalone Peek resolver asks for them. */
 export function registerDefinitionPreviewSource(options: {
     monaco: DefinitionPreviewMonaco;
     workspaceId: string;
@@ -112,10 +106,8 @@ export function registerDefinitionPreviewSource(options: {
         ((path: string, signal: AbortSignal) => Promise<string>) | undefined
     );
     /**
-     * Reads a file the language server named outside every workspace, through
-     * the attachment that was issued the capability. Absent when this surface
-     * has no live language attachment, in which case an external target falls
-     * through to the unavailable model.
+     * Reads a file the language server named outside every workspace, through the attachment that was issued the
+     * capability.
      */
     readExternalSource?: (resourceId: string, signal: AbortSignal) => Promise<ExternalSourceContent>;
     /**
@@ -168,11 +160,10 @@ export function registerDefinitionPreviewSource(options: {
     };
 
     /**
-     * Fills `record.model` from `load`, and for an external target hands the
-     * result to the store as well: confirming the result unmounts the pane whose
-     * attachment owns the capability, so the tab that opens next reads what was
-     * loaded here rather than re-fetching through a connection that is going
-     * away. Kept on the record so a second prepare can await it.
+     * Fills `record.model` from `load`, and for an external target hands the result to the store as well: confirming
+     * the result unmounts the pane whose attachment owns the capability, so the tab that opens next reads what was
+     * loaded here rather than re-fetching through a connection that is going away. Kept on the record so a second
+     * prepare can await it.
      */
     const beginLoad = (
         uri: string,
@@ -254,9 +245,8 @@ export function registerDefinitionPreviewSource(options: {
     };
 
     /**
-     * Fetch tokens for a loaded external source and keep them on the store
-     * record, which the tab that Peek's result opens colors from as well. Only
-     * a model this source created gets a provider; a foreign model's own pane
+     * Fetch tokens for a loaded external source and keep them on the store record, which the tab that Peek's result
+     * opens colors from as well. Only a model this source created gets a provider; a foreign model's own pane
      * registered one.
      */
     const loadSemanticTokens = (
@@ -297,10 +287,9 @@ export function registerDefinitionPreviewSource(options: {
             waitForContent = false,
         ) => {
             if (disposed || signal.aborted) return false;
-            // Two kinds of target reach Peek: a repo document, addressed by
-            // workspace and path, and a file outside every workspace that only
-            // the issuing attachment can read. Both end up as a temporary model
-            // with the same lifecycle; only the loader differs.
+            // Two kinds of target reach Peek: a repo document, addressed by workspace and path, and a file outside
+            // every workspace that only the issuing attachment can read. Both end up as a temporary model with the
+            // same lifecycle; only the loader differs.
             const external = parseExternalResourceUri(uri);
             const target = external ? null : parseBrowserDocumentUri(uri);
             if (!external && !target) return false;
@@ -310,16 +299,14 @@ export function registerDefinitionPreviewSource(options: {
                     ? options.load
                     : options.resolveTarget?.(target.workspaceId))
                 : undefined;
-            // A document loader returns text; an external read returns text
-            // plus the safe name the language choice needs. Normalizing after
-            // the load, rather than behind another promise, keeps the ordinary
-            // preview path exactly as many ticks from content as it was.
+            // A document loader returns text; an external read returns text plus the safe name the language choice
+            // needs. Normalizing after the load, rather than behind another promise, keeps the ordinary preview path
+            // exactly as many ticks from content as it was.
             const load: ((signal: AbortSignal) => Promise<string | ExternalSourceContent>) | undefined = external
                 ? (readExternal ? (loadSignal) => readExternal(external.resourceId, loadSignal) : undefined)
                 : (documentLoad ? (loadSignal) => documentLoad(target!.path, loadSignal) : undefined);
-            // An exact external target always gets a model, even with no reader:
-            // the server named it as the definition, so "unavailable" is the
-            // honest answer where declining would show the user nothing at all.
+            // An exact external target always gets a model, even with no reader: the server named it as the
+            // definition, so "unavailable" is the honest answer where declining would show the user nothing at all.
             if (!load && !external && !options.showUnavailableForRejectedTarget) {
                 return false;
             }
@@ -327,14 +314,12 @@ export function registerDefinitionPreviewSource(options: {
             const resource = options.monaco.Uri.parse(uri);
             const existingModel = options.monaco.editor.getModel?.(resource);
             if (existingModel) {
-                // A Peek left open outlives the store's orphan drop, so the
-                // model can still be here after the record the confirming tab
-                // reads is gone. Put content back before reporting it ready.
+                // A Peek left open outlives the store's orphan drop, so the model can still be here after the record
+                // the confirming tab reads is gone. Put content back before reporting it ready.
                 if (external) {
                     const tracked = models.get(uri)
-                        // Every open pane registers its own source against the
-                        // one Monaco registry, so the model may belong to a
-                        // pane that is still showing it.
+                        // Every open pane registers its own source against the one Monaco registry, so the model may
+                        // belong to a pane that is still showing it.
                         ?? adopt(uri, existingModel);
                     if (tracked.loading) {
                         if (waitForContent) await tracked.loading;

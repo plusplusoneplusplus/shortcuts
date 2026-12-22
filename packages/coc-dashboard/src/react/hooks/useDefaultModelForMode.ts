@@ -1,6 +1,6 @@
 /**
- * useDefaultModelForMode — resolves the effective default model for a given chat mode
- * from per-repo preferences, with provider-scoped resolution.
+ * useDefaultModelForMode — resolves the effective default model for a given chat mode from per-repo preferences, with
+ * provider-scoped resolution.
  *
  * Resolution order (provider-aware):
  * 1. `defaultModelsByProvider[provider][mode]`
@@ -9,8 +9,7 @@
  * 4. Legacy `defaultModel` only as Copilot migration fallback
  * 5. undefined (CLI default)
  *
- * Ask uses the read-only preference key; every workflow and execution mode uses
- * the task preference key.
+ * Ask uses the read-only preference key; every workflow and execution mode uses the task preference key.
  */
 
 import { getCocClientFor } from '../api/cocClient';

@@ -118,9 +118,8 @@ export interface CanvasKind {
 }
 
 /**
- * Which render branch a canvas takes. `displayedContent` is the content on
- * screen (an older revision while browsing history), because SVG detection for
- * an untagged code canvas depends on the content itself.
+ * Which render branch a canvas takes. `displayedContent` is the content on screen (an older revision while browsing
+ * history), because SVG detection for an untagged code canvas depends on the content itself.
  */
 export function canvasKind(canvas: CanvasDoc | null, displayedContent: string): CanvasKind {
     const type = canvas ? canvasTypeOf(canvas) : '';
@@ -135,14 +134,12 @@ export function canvasKind(canvas: CanvasDoc | null, displayedContent: string): 
 }
 
 /**
- * Markdown source handed to the preview pipeline — empty for canvas types that
- * render through their own view.
+ * Markdown source handed to the preview pipeline — empty for canvas types that render through their own view.
  *
- * Excalidraw scenes are host-rendered straight from their scene JSON (including
- * history views). Kusto canvases always render through KustoView, so the (up to
- * 10k-row) serialized result JSON is never marked-parsed. Extension runtime records use their desktop guest and bypass this pipeline.
- * Image artifacts are base64 bytes; HTML artifacts fence their source for the
- * Source view (the page itself renders in a sandboxed iframe).
+ * Excalidraw scenes are host-rendered straight from their scene JSON (including history views). Kusto canvases always
+ * render through KustoView, so the (up to 10k-row) serialized result JSON is never marked-parsed. Image artifacts are
+ * base64 bytes; HTML artifacts fence their source for the Source view (the page itself renders in a sandboxed
+ * iframe).
  */
 export function previewMarkdownFor(
     kind: CanvasKind,

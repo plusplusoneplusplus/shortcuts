@@ -34,11 +34,7 @@ export interface NotesViewProps {
     /** Clone-qualified identity of the repository that owns these notes. */
     sourceSelectionId?: string;
     initialNotePath?: string | null;
-    /**
-     * URL navigation is used by My Work / My Life's Notes sub-tab. Local
-     * navigation keeps this instance's selection private to an embedding host
-     * such as the unified right panel.
-     */
+    /** URL navigation is used by My Work / My Life's Notes sub-tab. */
     navigation?: 'url' | 'local';
     /** Reports this instance's selection to an embedding host. */
     onSelectedNotePathChange?: (notePath: string | null) => void;
@@ -51,18 +47,12 @@ export interface NotesViewProps {
      * standalone use. */
     active?: boolean;
     /**
-     * When true, dock the shared status/action cluster in this view's own
-     * NotesSidebar footer (remote-first shell). All docked hosts set it — regular
-     * repos, My Life, and My Work — so the note editor keeps full height instead
-     * of the app-wide `GlobalStatusDock` painting a partial-width band beside it.
-     * No-ops in classic / mobile via `DockedStatusFooter`'s own gate. */
-    dockStatusFooter?: boolean;
-    /**
-     * `viewport` (default) follows the window breakpoints, as in the main Notes
-     * sub-tab. `container` follows this view's own width, for hosts such as the
-     * unified right panel: below `NOTES_CONTAINER_WIDE_WIDTH` the tree sidebar
-     * becomes a toggleable overlay and the note chat starts collapsed.
+     * When true, dock the shared status/action cluster in this view's own NotesSidebar footer (remote-first shell).
+     * All docked hosts set it — regular repos, My Life, and My Work — so the note editor keeps full height instead of
+     * the app-wide `GlobalStatusDock` painting a partial-width band beside it.
      */
+    dockStatusFooter?: boolean;
+    /** `viewport` (default) follows the window breakpoints, as in the main Notes sub-tab. */
     layout?: 'viewport' | 'container';
 }
 
@@ -71,12 +61,7 @@ export const NOTES_CONTAINER_WIDE_WIDTH = 720;
 
 const MAX_NAV_HISTORY = 50;
 
-/**
- * Pointer-based navigation history for Notes back/forward. `entries` is the
- * single linear list of visited notes; `pointer` is the index of the currently
- * shown note (-1 when empty). `canGoBack` ⇔ `pointer > 0`, `canGoForward` ⇔
- * `pointer < entries.length - 1`.
- */
+/** Pointer-based navigation history for Notes back/forward. */
 interface NavHistory {
     entries: string[];
     pointer: number;
@@ -87,11 +72,9 @@ function getNotesChatLegacyOpenStorageKey(workspaceId: string): string {
 }
 
 /**
- * True on pointer/desktop devices (mouse/trackpad with hover). Gates the
- * hover-to-float peek of the collapsed notes rail so touch devices don't float
- * the sidebar out on an accidental tap. Defaults to true when matchMedia is
- * unavailable (SSR / jsdom). Mirrors the same helper in `SplitWorkspacePanel` /
- * `RepoChatTab`.
+ * True on pointer/desktop devices (mouse/trackpad with hover). Gates the hover-to-float peek of the collapsed notes
+ * rail so touch devices don't float the sidebar out on an accidental tap. Defaults to true when matchMedia is
+ * unavailable (SSR / jsdom).
  */
 function hasFinePointerDevice(): boolean {
     try {
@@ -218,9 +201,8 @@ export function NotesView({
 
     const [notesRoot, setNotesRoot] = useState<string | null>(null);
 
-    // Root selection and note selection form one workspace-scoped identity.
-    // Clear the prior file synchronously after either part changes so the same
-    // relative path is never carried into another collection or workspace.
+    // Root selection and note selection form one workspace-scoped identity. Clear the prior file synchronously after
+    // either part changes so the same relative path is never carried into another collection or workspace.
     const prevRootScopeRef = useRef({ workspaceId, selectedRootId, initialNotePath });
     useEffect(() => {
         const previous = prevRootScopeRef.current;
@@ -264,23 +246,19 @@ export function NotesView({
         direction: 'left',
     });
 
-    // Whole-left-column collapse for the notes tree sidebar, persisted per
-    // workspace so repo / My Life / My Work each remember their own state.
-    // Collapse only applies to the desktop/tablet in-flow sidebar — on mobile the
-    // sidebar is a portal drawer with its own open/close affordance.
+    // Whole-left-column collapse for the notes tree sidebar, persisted per workspace so repo / My Life / My Work each
+    // remember their own state. Collapse only applies to the desktop/tablet in-flow sidebar — on mobile the sidebar
+    // is a portal drawer with its own open/close affordance.
     const [sidebarCollapsed, toggleSidebarCollapsed] = useNotesSidebarCollapsed(workspaceId);
     // A compact container always shows the rail; its button toggles the tree as
     // an overlay instead of changing the persisted collapse state.
     const [compactSidebarOpen, setCompactSidebarOpen] = useState(false);
     const sidebarCollapsedDesktop = !isMobile && (isCompact || sidebarCollapsed);
 
-    // Hover-to-float peek: while the sidebar is collapsed, hovering the thin rail
-    // floats the full tree sidebar back as a temporary overlay, and leaving it
-    // collapses back. This never touches the persisted collapsed state — it is a
-    // transient layer on top of the `»` / `«` toggle, gated to pointer/desktop
-    // devices so a touch tap never floats it out. The overlay reuses the same
-    // keep-alive `ResponsiveSidebar` (single mount), so tree scroll/selection
-    // survive a peek. Mirrors the split-workspace collapsed-rail peek.
+    // Hover-to-float peek: while the sidebar is collapsed, hovering the thin rail floats the full tree sidebar back
+    // as a temporary overlay, and leaving it collapses back. This never touches the persisted collapsed state — it is
+    // a transient layer on top of the `»` / `«` toggle, gated to pointer/desktop devices so a touch tap never floats
+    // it out.
     const [hasFinePointer] = useState(hasFinePointerDevice);
     const peekPanelRef = useRef<HTMLDivElement | null>(null);
     const hoverPeek = useHoverPeek({
@@ -288,8 +266,7 @@ export function NotesView({
         panelRef: peekPanelRef,
         scopeKey: workspaceId,
     });
-    // Drive a one-shot slide-in once the peek opens (matches the split panel's
-    // ~200ms rail-peek timing).
+    // Drive a one-shot slide-in once the peek opens (matches the split panel's ~200ms rail-peek timing).
     const [peekVisible, setPeekVisible] = useState(false);
     const sidebarPeeking = sidebarCollapsedDesktop && (isCompact ? compactSidebarOpen : hoverPeek.isOpen);
     useEffect(() => {
@@ -300,23 +277,17 @@ export function NotesView({
         const raf = requestAnimationFrame(() => setPeekVisible(true));
         return () => cancelAnimationFrame(raf);
     }, [sidebarPeeking]);
-    // Class applied to the keep-alive sidebar's own <aside> (ResponsiveSidebar
-    // forwards `className`): hidden while collapsed-not-peeking, and an absolute
-    // slide-in overlay while peeking. Undefined when expanded so it stays in flow.
-    // `motion-reduce:transition-none` drops the slide for users who prefer reduced
-    // motion — the panel still floats out, it just appears instantly.
-    // `left-9` starts the overlay at the rail's right edge (`w-9`): the rail
-    // paints above it (`z-40`), so anchoring at `left-0` hid the tree's left edge.
+    // Class applied to the keep-alive sidebar's own <aside> (ResponsiveSidebar forwards `className`): hidden while
+    // collapsed-not-peeking, and an absolute slide-in overlay while peeking. Undefined when expanded so it stays in
+    // flow. `motion-reduce:transition-none` drops the slide for users who prefer reduced motion — the panel still
+    // floats out, it just appears instantly.
     const sidebarPeekClassName = sidebarCollapsedDesktop
         ? sidebarPeeking
             ? `absolute inset-y-0 left-9 z-30 shadow-xl transition-transform duration-200 ease-out motion-reduce:transition-none ${peekVisible ? 'translate-x-0' : '-translate-x-full'}`
             : 'hidden'
         : undefined;
 
-    // The compact overlay is click-toggled, so a mousedown outside the tree and
-    // the rail closes it. Presses inside the sidebar's portals (menus, dialogs)
-    // count as inside: React bubbles them through the wrapper, which flags them
-    // before the document listener runs.
+    // The compact overlay is click-toggled, so a mousedown outside the tree and the rail closes it.
     const compactOverlayOpen = isCompact && compactSidebarOpen;
     const pressInsideSidebarRef = useRef(false);
     const railRef = useRef<HTMLDivElement | null>(null);
@@ -332,11 +303,9 @@ export function NotesView({
         return () => document.removeEventListener('mousedown', handleMouseDown);
     }, [compactOverlayOpen]);
 
-    // Keep the app-shell status dock flush under the notes tree sidebar (not the
-    // wider workspace default) by publishing this sidebar's live width — but only
-    // while this Notes tab is the active one, since the view stays mounted-hidden
-    // on other tabs. While collapsed the column is only the thin rail, so publish
-    // the rail width. On mobile the sidebar is a drawer, so clear it.
+    // Keep the app-shell status dock flush under the notes tree sidebar (not the wider workspace default) by
+    // publishing this sidebar's live width — but only while this Notes tab is the active one, since the view stays
+    // mounted-hidden on other tabs. While collapsed the column is only the thin rail, so publish the rail width.
     usePublishWorkspaceLeftColWidth(
         sidebarCollapsedDesktop ? NOTES_SIDEBAR_RAIL_WIDTH : sidebarResize.width,
         isMobile || !active,
@@ -493,10 +462,7 @@ export function NotesView({
     const selectedPathRef = useRef<string | null>(selectedPath);
     useEffect(() => { selectedPathRef.current = selectedPath; }, [selectedPath]);
 
-    // Open a brand-new note (from the tree, a link, etc.): truncate the forward
-    // stack, then append. `selectedPathRef.current` is the authoritative current
-    // note — it may differ from `entries[pointer]` after an out-of-band change
-    // (rename/create/delete), so reconcile it into the base before appending.
+    // Open a brand-new note (from the tree, a link, etc.): truncate the forward stack, then append.
     const pushEntry = useCallback((path: string) => {
         const current = selectedPathRef.current;
         if (current === path) return;
@@ -589,10 +555,9 @@ export function NotesView({
     const isResizing = !isMobile && (sidebarResize.isDragging || commentsPanelResize.isDragging || chatPanelResize.isDragging);
     const commentsVisible = commentsPanelOpen && !!selectedPath && noteViewMode === 'rich';
     const chatVisible = chatPanelOpen && isDefaultRoot;
-    // The compact Notes Chat header (rendered inside NoteChatPanel) needs to
-    // know which window actions apply: minimize/pin when floating as a Lens,
-    // unpin when pinned to the side panel via the shared frame, or neither
-    // when embedded directly (mobile, or Lens disabled).
+    // The compact Notes Chat header (rendered inside NoteChatPanel) needs to know which window actions apply:
+    // minimize/pin when floating as a Lens, unpin when pinned to the side panel via the shared frame, or neither when
+    // embedded directly (mobile, or Lens disabled).
     const noteChatWindowMode: NotesChatWindowMode = noteChatPresentation === 'lens'
         ? 'lens'
         : (noteChatLensEnabled && noteChatPinned && noteChatIsDesktop ? 'side-panel' : 'embedded');
@@ -626,15 +591,13 @@ export function NotesView({
             data-compact={isCompact ? 'true' : undefined}
             onPointerDown={handlePointerDown}
         >
-            {/* Collapsed rail — a thin strip that replaces the tree sidebar when
-                collapsed (desktop/tablet only). Mirrors the split-workspace rail:
-                a `»` expand button plus a vertical "Notes" label. */}
+            {/* Collapsed rail — a thin strip that replaces the tree sidebar when collapsed (desktop/tablet only).
+                Mirrors the split-workspace rail: a `»` expand button plus a vertical "Notes" label. */}
             {sidebarCollapsedDesktop && (
                 <div
-                    // `relative z-40` keeps the rail painted ABOVE the peek overlay
-                    // (`z-30`): while hovering floats the full tree out, the `»`
-                    // pin button stays uncovered and clickable at a fixed spot
-                    // instead of being hidden behind the auto-expanded panel.
+                    // `relative z-40` keeps the rail painted ABOVE the peek overlay (`z-30`): while hovering floats
+                    // the full tree out, the `»` pin button stays uncovered and clickable at a fixed spot instead of
+                    // being hidden behind the auto-expanded panel.
                     className="relative z-40 w-9 flex-shrink-0 border-r border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] flex flex-col items-center pt-2 gap-1"
                     ref={railRef}
                     data-testid="notes-sidebar-rail"
@@ -661,12 +624,9 @@ export function NotesView({
                 </div>
             )}
 
-            {/* Left: notes tree sidebar. Kept mounted-but-hidden while collapsed
-                (keep-alive) so tree scroll/selection survive a collapse round-trip.
-                The stable wrapper carries the ref + pointer handlers the peek needs
-                (ResponsiveSidebar forwards only `className`); it uses `display:flex`
-                with no width, so it tracks the aside when expanded and shrinks to
-                nothing while the aside floats out as an absolute overlay. */}
+            {/* Left: notes tree sidebar. The stable wrapper carries the ref + pointer handlers the peek needs
+                (ResponsiveSidebar forwards only `className`); it uses `display:flex` with no width, so it tracks the
+                aside when expanded and shrinks to nothing while the aside floats out as an absolute overlay. */}
             <div
                 ref={peekPanelRef}
                 className="flex min-h-0 flex-shrink-0"
@@ -885,7 +845,6 @@ export function NotesView({
                 </>
             )}
 
-            {/* Add Comment dialog */}
             <AddCommentDialog
                 open={pendingComment !== null}
                 quotedText={pendingComment?.anchor.quotedText ?? ''}

@@ -1,11 +1,10 @@
 /**
  * Link chips — data layer.
  *
- * Loads the chat / PR state a chip shows (`GET /processes/:id`, and
- * PullRequestService GetPullRequest / ListPullRequestChats) and keeps it in a small
- * page-wide cache: entries live for {@link LINK_CHIP_TTL_MS}, concurrent loads
- * of one key share a request, and a failed load is remembered as `error` for
- * the same TTL so a long transcript never retries in a loop.
+ * Loads the chat / PR state a chip shows (`GET /processes/:id`, and PullRequestService GetPullRequest /
+ * ListPullRequestChats) and keeps it in a small page-wide cache: entries live for {@link LINK_CHIP_TTL_MS},
+ * concurrent loads of one key share a request, and a failed load is remembered as `error` for the same TTL so a long
+ * transcript never retries in a loop.
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import type { CocClient } from '../../api/coc-client';

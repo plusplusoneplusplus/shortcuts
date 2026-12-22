@@ -4,9 +4,8 @@ import type { CocClient } from '../../api/coc-client';
 import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 
 /**
- * FileService.GetFile with a view on a repo (or project) path, through the
- * server the client reaches: a preview (default), what the path names (STAT),
- * or an HTML check (HTML).
+ * FileService.GetFile with a view on a repo (or project) path, through the server the client reaches: a preview
+ * (default), what the path names (STAT), or an HTML check (HTML).
  */
 export async function fetchFilePreview(
     client: Pick<CocClient, 'options'>, repoId: string, path: string,

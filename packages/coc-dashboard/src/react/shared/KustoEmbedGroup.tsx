@@ -1,14 +1,13 @@
 /**
- * KustoEmbedGroup — coordinates the inline Kusto canvas embeds within a single
- * conversation so only the most recent one is expanded by default.
+ * KustoEmbedGroup — coordinates the inline Kusto canvas embeds within a single conversation so only the most recent
+ * one is expanded by default.
  *
- * Each embed's canvas type is only known after it loads, so the group works on
- * live DOM order: every kusto embed registers its wrapper element, and the
- * group reports which registered element is last in document order (i.e. the
+ * Each embed's canvas type is only known after it loads, so the group works on live DOM order: every kusto embed
+ * registers its wrapper element, and the group reports which registered element is last in document order (i.e. the
  * newest turn's Kusto canvas). Earlier embeds default to collapsed.
  *
- * The context is optional — a `CanvasEmbed` rendered outside a provider (e.g. a
- * standalone preview) sees `null` and stays expanded, matching prior behavior.
+ * The context is optional — a `CanvasEmbed` rendered outside a provider (e.g. a standalone preview) sees `null` and
+ * stays expanded, matching prior behavior.
  */
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';

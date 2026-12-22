@@ -32,9 +32,8 @@ function gitAddressOf(browserUrl: string | undefined): Extract<CocAddress, { kin
 }
 
 /**
- * The workspace's `coc://git` page tab's current address, so a host (a repo
- * group resolving which member to show) can read the explicit member/view a
- * link or a prior open named, without duplicating the tab lookup.
+ * The workspace's `coc://git` page tab's current address, so a host (a repo group resolving which member to show) can
+ * read the explicit member/view a link or a prior open named, without duplicating the tab lookup.
  */
 export function useGitPageTabAddress(
     scopeWorkspaceId: string,
@@ -46,10 +45,8 @@ export function useGitPageTabAddress(
 }
 
 /**
- * Point the workspace's open `coc://git` page at `memberId` — its plain
- * history, or `view` when given — in place: no tab is created, focused or
- * revealed. A no-op with no Git page open, where the host's remembered member
- * already decides what to show.
+ * Point the workspace's open `coc://git` page at `memberId` — its plain history, or `view` when given — in place: no
+ * tab is created, focused or revealed.
  */
 export function setGitPageMember(
     scopeWorkspaceId: string,
@@ -63,10 +60,7 @@ export function setGitPageMember(
     }));
 }
 
-/**
- * Name the workspace's open `coc://git` page tab (a repo group's shows its
- * member: "Git · shortcuts"). A no-op with no Git page open.
- */
+/** Name the workspace's open `coc://git` page tab (a repo group's shows its member: "Git · shortcuts"). */
 export function setGitPageLabel(
     scopeWorkspaceId: string,
     ownerRoutingRef: string | null | undefined,
@@ -79,11 +73,9 @@ export function setGitPageLabel(
 /**
  * Shared desktop Git-tab lifecycle for ordinary repos and repo groups.
  *
- * The Git detail lives in the workspace's single `coc://git` page tab —
- * shared by every chat, exactly like Notes — so there is no chat-owned tab to
- * look up: `scopeWorkspaceId` (plus `ownerRoutingRef`) names the one tab, and
- * its own `browserUrl` address carries the member and view instead of a
- * dedicated tab field.
+ * The Git detail lives in the workspace's single `coc://git` page tab — shared by every chat, exactly like Notes — so
+ * there is no chat-owned tab to look up: `scopeWorkspaceId` (plus `ownerRoutingRef`) names the one tab, and its own
+ * `browserUrl` address carries the member and view instead of a dedicated tab field.
  */
 export function useSplitGitPanel({
     scopeWorkspaceId, ownerRoutingRef, memberId, enabled,
@@ -96,12 +88,10 @@ export function useSplitGitPanel({
     const address = gitAddressOf(tab?.browserUrl);
     const memberMatches = address?.gitMemberId === memberId;
 
-    // What the detail last asked the tab to show (`onViewChange`), so a
-    // self-echo of that write (the tab's address updating to reflect it) is
-    // never mistaken for an external open (`panelGitCommit.ts`, a chat commit
-    // chip, a blame click, `revealView`).
-    // Seeded lazily from whatever the tab already shows on first render, so
-    // mounting onto an existing page is not itself treated as an external open.
+    // What the detail last asked the tab to show (`onViewChange`), so a self-echo of that write (the tab's address
+    // updating to reflect it) is never mistaken for an external open (`panelGitCommit.ts`, a chat commit chip, a
+    // blame click, `revealView`). Seeded lazily from whatever the tab already shows on first render, so mounting onto
+    // an existing page is not itself treated as an external open.
     const writtenAddressRef = useRef<string | null | undefined>(undefined);
     if (writtenAddressRef.current === undefined) writtenAddressRef.current = tab?.browserUrl ?? null;
     const [externalToken, setExternalToken] = useState(0);
@@ -142,9 +132,8 @@ export function useSplitGitPanel({
         detailActive: enabled,
         onViewChange: enabled ? openView : undefined,
         /**
-         * Explicit opens from other surfaces: focus the tab even when it
-         * already shows `gitView`. A changed address counts as an external
-         * open, so the detail switches to it.
+         * Explicit opens from other surfaces: focus the tab even when it already shows `gitView`. A changed address
+         * counts as an external open, so the detail switches to it.
          */
         revealView: enabled ? revealView : undefined,
         detailOpen: enabled ? !!tab && memberMatches : undefined,
@@ -152,10 +141,8 @@ export function useSplitGitPanel({
         reloadRequest: enabled ? reloadRequest : undefined,
         restoreView: enabled && memberMatches ? address?.view : undefined,
         /**
-         * Changes only when the tab's address changed for a reason other than
-         * the detail's own `onViewChange` write — i.e. a genuine external open. `RepoGitTab`
-         * treats any change as "re-apply `restoreView`", the same contract a
-         * chat switch used under the old chat-owned tab.
+         * Changes only when the tab's address changed for a reason other than the detail's own `onViewChange` write —
+         * i.e. a genuine external open.
          */
         viewScopeKey: enabled ? `${memberId ?? ''}:${externalToken}` : undefined,
     };

@@ -26,24 +26,16 @@ export interface RichTextInputProps {
     id?: string;
     'data-testid'?: string;
     /**
-     * Inline ghost-text suffix rendered after the cursor in gray italic.
-     * Pure visual; does not affect the input's value or events.
-     * Hidden when `disabled` or empty.
+     * Inline ghost-text suffix rendered after the cursor in gray italic. Pure visual; does not affect the input's
+     * value or events.
      */
     ghostText?: string;
     /**
-     * When true, backticked file paths in `value` are painted with a pill
-     * background by the same transparent-text overlay that draws ghost text.
-     * Purely visual: the contenteditable below stays plain text and
-     * `getValue()` is unaffected.
+     * When true, backticked file paths in `value` are painted with a pill background by the same transparent-text
+     * overlay that draws ghost text.
      */
     pillPaths?: boolean;
-    /**
-     * Offset in `value` where voice-dictated text begins. From there to the
-     * end, the text is painted in the grey "phantom" style while dictation
-     * runs. Purely visual, like the pills: the overlay draws the text and the
-     * contenteditable's own glyphs turn transparent (its caret stays).
-     */
+    /** Offset in `value` where voice-dictated text begins. */
     phantomFrom?: number;
 }
 
@@ -51,11 +43,10 @@ export interface RichTextInputProps {
 export const PHANTOM_TEXT_COLOR = '#8a8a8a';
 
 /**
- * Pill chrome for a backticked path in the overlay. The background is
- * translucent and the text transparent, so the real characters in the
- * contenteditable underneath show through as normal. The visual padding comes
- * from a box-shadow spread rather than real padding — padding would shift every
- * following character out of alignment with the text below.
+ * Pill chrome for a backticked path in the overlay. The background is translucent and the text transparent, so the
+ * real characters in the contenteditable underneath show through as normal. The visual padding comes from a
+ * box-shadow spread rather than real padding — padding would shift every following character out of alignment with
+ * the text below.
  */
 const PILL_CLASS = [
     'rounded-[3px]',
@@ -91,9 +82,8 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
             const sel = window.getSelection?.();
             const inside = (r: Range | null | undefined): r is Range =>
                 !!r && div.contains(r.startContainer) && div.contains(r.endContainer);
-            // Pick the caret before focusing: focus() may move an outside
-            // selection to the editor start. Keep a caret already in the editor,
-            // else restore the last one, else go to the end of the draft.
+            // Pick the caret before focusing: focus() may move an outside selection to the editor start. Keep a caret
+            // already in the editor, else restore the last one, else go to the end of the draft.
             const current = sel?.rangeCount ? sel.getRangeAt(0) : null;
             let target = inside(current) ? current.cloneRange()
                 : inside(lastRangeRef.current) ? lastRangeRef.current.cloneRange() : null;
@@ -266,12 +256,8 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
                     data-testid={props['data-testid']}
                 />
                 {showOverlay ? (
-                    // Overlay rendered ABOVE the contenteditable. The typed
-                    // value is repeated here in fully-transparent text so the
-                    // ghost suffix lines up exactly after the caret. The
-                    // contenteditable below remains the source of truth and
-                    // renders the user's actual text in normal color (the
-                    // overlay's transparent text passes through to it).
+                    // Overlay rendered ABOVE the contenteditable. The typed value is repeated here in
+                    // fully-transparent text so the ghost suffix lines up exactly after the caret.
                     <div
                         ref={overlayRef}
                         aria-hidden="true"

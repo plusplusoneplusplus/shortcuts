@@ -1,19 +1,11 @@
-/**
- * Sidebar panel that surfaces deterministic thread groupings.
- *
- * The underlying `CommentThread[]` is real (from
- * `PullRequestService.ListReviewThreads`). The grouping
- * categories and severity tags are assigned deterministically by
- * `buildThreadGroupsFromThreads`.
- */
+/** Sidebar panel that surfaces deterministic thread groupings. */
 
 import { cn } from '../../ui';
 import type { ThreadGroupSummary } from './pr-derived-data';
 
 interface PrAiGroupedThreadsProps {
     groups: ThreadGroupSummary[];
-    /** Total number of real threads — shown so users see the AI did not
-     *  silently drop any thread when bucketing. */
+    /** Total number of real threads — shown so users see the AI did not silently drop any thread when bucketing. */
     totalThreads: number;
 }
 

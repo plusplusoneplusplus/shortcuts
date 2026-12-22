@@ -1,16 +1,9 @@
 /**
- * LlmToolApprovalCard — the chat-side face of the per-repo LLM tool approval
- * gate.
+ * LlmToolApprovalCard — the chat-side face of the per-repo LLM tool approval gate.
  *
- * When a repo marks a CoC tool as "Require approval", the gate holds the call
- * and asks through the ordinary `ask_user` channel with an `llm-tool`
- * `approval` block. This card shows which tool is asking and its arguments as
- * pretty-printed JSON, verbatim (no markdown). Long argument lists fold past
- * {@link FOLD_LINE_LIMIT} lines behind an expand toggle so the options stay in
- * view. One generic renderer covers every tool.
+ * Long argument lists fold past {@link FOLD_LINE_LIMIT} lines behind an expand toggle so the options stay in view.
  *
- * Read-only. Answering happens through the normal option rows in
- * `AskUserInline`.
+ * Read-only.
  */
 
 import { useState } from 'react';

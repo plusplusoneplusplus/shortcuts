@@ -54,9 +54,8 @@ export function mountDiffCurrentCodeModel(options: MountDiffCurrentCodeOptions):
             return blob.content;
         }),
     });
-    // Peek shows the preview model, not the hover, so the provenance tag sits
-    // on the target line itself. Decorations are ours to remove; the model may
-    // belong to (or outlive us in) another surface.
+    // Peek shows the preview model, not the hover, so the provenance tag sits on the target line itself. Decorations
+    // are ours to remove; the model may belong to (or outlive us in) another surface.
     const tags = new Map<string, { model: MonacoPreviewModel; ids: string[] }>();
     const tagPreview = (uri: string, line: number) => {
         const preview = monaco.editor.getModel(monaco.Uri.parse(uri));

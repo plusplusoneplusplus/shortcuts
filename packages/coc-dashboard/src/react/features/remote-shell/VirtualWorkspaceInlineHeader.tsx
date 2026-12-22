@@ -1,13 +1,11 @@
 /**
- * VirtualWorkspaceInlineHeader — the in-body single-row header for a virtual
- * workspace (My Work / My Life), rendered by the view itself in the classic shell
- * and on mobile (where the remote-first TopBar header does not apply). Same
- * identity + sub-tabs + action buttons as `VirtualWorkspaceShellHeader`, in the
- * flat full-width row style the views have always used.
+ * VirtualWorkspaceInlineHeader — the in-body single-row header for a virtual workspace (My Work / My Life), rendered
+ * by the view itself in the classic shell and on mobile (where the remote-first TopBar header does not apply). Same
+ * identity + sub-tabs + action buttons as `VirtualWorkspaceShellHeader`, in the flat full-width row style the views
+ * have always used.
  *
- * The row stays a single row at every width: the tab strip scrolls horizontally
- * (scrollbar hidden) instead of squeezing, and on mobile the labelled action
- * buttons collapse into a `⋯` menu so the header never overflows a 375px
+ * The row stays a single row at every width: the tab strip scrolls horizontally (scrollbar hidden) instead of
+ * squeezing, and on mobile the labelled action buttons collapse into a `⋯` menu so the header never overflows a 375px
  * viewport.
  */
 import { cn } from '../../ui';

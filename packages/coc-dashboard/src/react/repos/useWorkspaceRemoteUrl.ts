@@ -1,25 +1,23 @@
 /**
- * useWorkspaceRemoteUrl — resolves a chat workspace's git remote URL from every
- * source the SPA has, not just the local server's workspace list.
+ * useWorkspaceRemoteUrl — resolves a chat workspace's git remote URL from every source the SPA has, not just the
+ * local server's workspace list.
  *
- * Origin-scoped chrome (the composer PR chips / PR status card) is gated on this
- * value: `undefined` means "remote identity not known yet" and the consumer stays
- * idle, so a workspace this resolver cannot see renders no PR chrome at all — no
- * request, no error. `appState.workspaces` only ever holds the LOCAL server's
- * workspaces (`ReposContext` dispatches `WORKSPACES_LOADED` from `listWorkspaces()`
- * and keeps the aggregated REMOTE rows in `repos` alone), so a chat owned by a
- * remote clone is missing from it and never resolves an origin.
+ * Origin-scoped chrome (the composer PR chips / PR status card) is gated on this value: `undefined` means "remote
+ * identity not known yet" and the consumer stays idle, so a workspace this resolver cannot see renders no PR chrome
+ * at all — no request, no error. `appState.workspaces` only ever holds the LOCAL server's workspaces (`ReposContext`
+ * dispatches `WORKSPACES_LOADED` from `listWorkspaces()` and keeps the aggregated REMOTE rows in `repos` alone), so a
+ * chat owned by a remote clone is missing from it and never resolves an origin.
  *
  * Resolution order, each step only consulted when the previous one is UNKNOWN:
  *   1. the local workspace list ({@link resolveWorkspaceRemoteUrl}),
- *   2. the repos list, which carries the aggregated remote rows and their
- *      git-info ({@link resolveRepoListRemoteUrl}),
- *   3. a one-shot `git-info` fetch against the server that OWNS the workspace
- *      (routed through {@link getCocClientForWorkspace}), for remote clones the
- *      repos list has not aggregated (or a window mounted without them).
+ *   2. the repos list, which carries the aggregated remote rows and their git-info ({@link
+ *      resolveRepoListRemoteUrl}),
+ *   3. a one-shot `git-info` fetch against the server that OWNS the workspace (routed through {@link
+ *      getCocClientForWorkspace}), for remote clones the repos list has not aggregated (or a window mounted without
+ *      them).
  *
- * The tri-state is preserved end to end: `undefined` = unknown, `null` = known to
- * have no remote, `string` = the remote URL.
+ * The tri-state is preserved end to end: `undefined` = unknown, `null` = known to have no remote, `string` = the
+ * remote URL.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { getCocClientForWorkspace } from './cloneRegistry';
@@ -28,9 +26,8 @@ import type { RepoData } from './repoGrouping';
 import { getRepoGit } from './repoGitRead';
 
 /**
- * Reads a workspace's remote URL out of the repos list (which includes the
- * aggregated remote-server rows). Returns `undefined` when the workspace is
- * absent, or present but its git-info has not resolved yet — both are "unknown",
+ * Reads a workspace's remote URL out of the repos list (which includes the aggregated remote-server rows). Returns
+ * `undefined` when the workspace is absent, or present but its git-info has not resolved yet — both are "unknown",
  * not "no remote".
  */
 export function resolveRepoListRemoteUrl(
@@ -47,9 +44,8 @@ export function resolveRepoListRemoteUrl(
 }
 
 /**
- * Session cache of the fallback git-info probe, keyed by workspace id. A repo's
- * remote URL does not change while the tab is open, and several chats share a
- * workspace, so one fetch per workspace is enough. Failures are evicted so a
+ * Session cache of the fallback git-info probe, keyed by workspace id. A repo's remote URL does not change while the
+ * tab is open, and several chats share a workspace, so one fetch per workspace is enough. Failures are evicted so a
  * later mount retries.
  */
 const remoteUrlProbeCache = new Map<string, Promise<string | null>>();
@@ -88,10 +84,8 @@ export function useWorkspaceRemoteUrl(
     // never shows the previous workspace's remote.
     const [probed, setProbed] = useState<{ workspaceId: string; remoteUrl: string | null } | null>(null);
 
-    // Only probe once the local list has LOADED and still does not contain the id:
-    // that is exactly the remote-clone case. During the pre-load window the list is
-    // empty and every workspace is legitimately unknown, so probing there would add
-    // a request per chat open for local workspaces that resolve a moment later.
+    // Only probe once the local list has LOADED and still does not contain the id: that is exactly the remote-clone
+    // case.
     const shouldProbe = known === undefined && !!workspaceId && (workspaces?.length ?? 0) > 0;
 
     useEffect(() => {

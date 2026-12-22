@@ -1,12 +1,10 @@
 /**
  * Settings and preferences over SettingService RPC, for any server.
  *
- * Every function takes the `CocClient` whose server it should reach (the SPA
- * client by default, `adminServer.client` for the admin target, a clone's
- * client for a cloned workspace); the RPC goes to that client's base URL
- * through its fetch. Answers keep the shapes the dashboard used to get from
- * the REST preferences and admin-config routes, so callers and their caches
- * stay as they were.
+ * Every function takes the `CocClient` whose server it should reach (the SPA client by default, `adminServer.client`
+ * for the admin target, a clone's client for a cloned workspace); the RPC goes to that client's base URL through its
+ * fetch. Answers keep the shapes the dashboard used to get from the REST preferences and admin-config routes, so
+ * callers and their caches stay as they were.
  */
 
 import { fromJson, toJson, type JsonObject, type JsonValue } from '@bufbuild/protobuf';

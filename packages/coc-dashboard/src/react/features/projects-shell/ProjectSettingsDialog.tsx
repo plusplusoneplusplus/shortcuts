@@ -1,20 +1,10 @@
 /**
- * ProjectSettingsDialog — the Projects look's Project settings window, like
- * the Claude app's: a left nav (General, Environment, Skills and MCP,
- * Notifications, Usage,
- * Advanced) and one page
- * per section. Each change saves on its own; nothing waits for a Save button
- * except the instructions, which save when the user presses Save.
+ * ProjectSettingsDialog — the Projects look's Project settings window, like the Claude app's: a left nav (General,
+ * Environment, Skills and MCP, Notifications, Usage, Advanced) and one page per section.
  *
- * General: name and icon, project instructions (every chat in the project
- * reads them), default models for the orchestrator and for threads, the
- * usage-limit auto-retry override, Archive and Delete. Environment: the repos
- * and where chats run (the same controls as the Context tab). Skills and MCP:
- * the skills and MCP servers the project's repos define (ProjectRepoExtensions,
- * read-only). Notifications:
- * which events of the project notify you. Usage: tokens,
- * cost, threads and PRs (ProjectUsageSection). Advanced: ids
- * and paths for reference.
+ * General: name and icon, project instructions (every chat in the project reads them), default models for the
+ * orchestrator and for threads, the usage-limit auto-retry override, Archive and Delete. Skills and MCP: the skills
+ * and MCP servers the project's repos define (ProjectRepoExtensions, read-only).
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -381,10 +371,7 @@ function OrchestratorSessionRows({ project }: { project: ShellProject }) {
     );
 }
 
-/**
- * One role's default model. Unset = the composer's usual pick (last used);
- * "Choose" sets one, "Use last used" clears it. Changes save as they are made.
- */
+/** One role's default model. */
 function ModelRow({ label, sub, role, value, note, onChange }: {
     label: string;
     sub: string;

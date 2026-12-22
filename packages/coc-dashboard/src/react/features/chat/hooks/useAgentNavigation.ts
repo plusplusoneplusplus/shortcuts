@@ -30,9 +30,8 @@ export function useAgentNavigation({ turns, rootTitle, status, taskId, hashViewS
         status,
     }), [turns, rootTitle, status]);
 
-    // Agent navigation only makes sense once this chat has spawned sub-agents.
-    // With none, hide the header control and pin rendering to the thread, so a
-    // stale `?view=agents` deep-link cannot strand the user on an empty map.
+    // Agent navigation only makes sense once this chat has spawned sub-agents. With none, hide the header control and
+    // pin rendering to the thread, so a stale `?view=agents` deep-link cannot strand the user on an empty map.
     const hasSubAgents = agentRoot.children.length > 0;
     const rawSelectedAgentId = nav.kind === 'agent' ? nav.id : null;
     const selectedAgentNode = useMemo(
@@ -76,9 +75,8 @@ export function useAgentNavigation({ turns, rootTitle, status, taskId, hashViewS
         setNav(hashViewSync ? readAgentNavFromHash(window.location.hash) : { kind: 'thread' });
     }, [taskId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Mirror the active agent navigation into the chat hash so it can be
-    // shared/bookmarked. replaceState avoids history spam and doesn't refire
-    // the router's hashchange handler.
+    // Mirror the active agent navigation into the chat hash so it can be shared/bookmarked. replaceState avoids
+    // history spam and doesn't refire the router's hashchange handler.
     useEffect(() => {
         if (!hashViewSync || !window.location.hash) return;
         const next = applyAgentNavToHash(window.location.hash, nav);
@@ -87,9 +85,8 @@ export function useAgentNavigation({ turns, rootTitle, status, taskId, hashViewS
         }
     }, [nav, hashViewSync]);
 
-    // A stale `?agent=<id>` (or a sub-agent that vanished after a refresh)
-    // resolves to no node — clear it so the user lands on the thread rather
-    // than an empty detail pane.
+    // A stale `?agent=<id>` (or a sub-agent that vanished after a refresh) resolves to no node — clear it so the user
+    // lands on the thread rather than an empty detail pane.
     useEffect(() => {
         if (nav.kind === 'agent' && !selectedAgentNode) {
             setNav({ kind: 'thread' });

@@ -30,14 +30,6 @@ export {
     getFilesWithExtension
 } from './glob-utils';
 
-// HTTP utilities
-export {
-    HttpResponse,
-    httpGet,
-    httpDownload,
-    httpGetJson
-} from './http-utils';
-
 // Text matching utilities
 
 // AI response parser

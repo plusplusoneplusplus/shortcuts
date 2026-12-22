@@ -1,7 +1,4 @@
-/**
- * SkillsBundledPanel — lists bundled skills available for global installation.
- * Shows "Installed" badge for skills already in the global directory.
- */
+/** SkillsBundledPanel — lists bundled skills available for global installation. */
 
 import { useState, useEffect, useCallback } from 'react';
 import { Button } from '../../ui';

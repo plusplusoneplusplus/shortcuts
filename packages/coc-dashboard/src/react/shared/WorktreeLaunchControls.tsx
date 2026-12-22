@@ -1,17 +1,10 @@
 /**
- * WorktreeLaunchControls — shared opt-in "Use isolated Git worktree" control for
- * Work Item and Ralph launch surfaces (AC-05).
+ * WorktreeLaunchControls — shared opt-in "Use isolated Git worktree" control for Work Item and Ralph launch surfaces.
  *
- * Renders a checkbox and, when checked, an optional "Base ref/SHA" field
- * (defaulting to the workspace's current `HEAD` when empty) plus a warning that
- * uncommitted source-checkout changes are excluded from the worktree.
- *
- * The whole control is hidden when the feature flag is off. It is disabled with
- * an explanatory message when the selected target does not advertise worktree
- * support or when the workspace is not a Git repository. Visibility/disabled
- * state is fully prop-driven so the control stays trivially testable; callers
- * resolve `available`/`supported`/`isGitRepo` from config, target capability,
- * and the workspace record respectively.
+ * The whole control is hidden when the feature flag is off. It is disabled with an explanatory message when the
+ * selected target does not advertise worktree support or when the workspace is not a Git repository.
+ * Visibility/disabled state is fully prop-driven so the control stays trivially testable; callers resolve
+ * `available`/`supported`/`isGitRepo` from config, target capability, and the workspace record respectively.
  */
 import { useEffect, useState } from 'react';
 import type { WorktreeExecutionRequest } from '@plusplusoneplusplus/coc-shared/coc';
@@ -25,9 +18,8 @@ export interface WorktreeLaunchState {
     baseRef: string;
     setBaseRef: (baseRef: string) => void;
     /**
-     * The worktree launch request to embed under the `worktree` key, or
-     * `undefined` when the option is not enabled (preserving non-worktree
-     * behavior). Empty/whitespace base refs are dropped so the server uses HEAD.
+     * The worktree launch request to embed under the `worktree` key, or `undefined` when the option is not enabled
+     * (preserving non-worktree behavior). Empty/whitespace base refs are dropped so the server uses HEAD.
      */
     request: WorktreeExecutionRequest | undefined;
     /** Reset both fields to their defaults. */
@@ -35,9 +27,8 @@ export interface WorktreeLaunchState {
 }
 
 /**
- * Build the opt-in worktree request from the control state. Returns `undefined`
- * when not enabled; a trimmed non-empty base ref is included, otherwise omitted
- * so the server defaults to the workspace's current `HEAD`.
+ * Build the opt-in worktree request from the control state. Returns `undefined` when not enabled; a trimmed non-empty
+ * base ref is included, otherwise omitted so the server defaults to the workspace's current `HEAD`.
  */
 export function buildWorktreeRequest(enabled: boolean, baseRef: string): WorktreeExecutionRequest | undefined {
     if (!enabled) return undefined;
@@ -75,13 +66,11 @@ export function useWorktreeLaunchControls({ open }: { open: boolean }): Worktree
 /**
  * Fetch whether a target CoC server advertises Git worktree execution support.
  *
- * The runtime flag `gitWorktreeExecutionEnabled` (Server.features, read with fetchRuntimeConfig)
- * doubles as the per-server capability signal, so this works for both the local
- * server and remote targets addressed by their own API base. The fetch only
- * fires when `enabled` (the local feature flag is on) so tests/screens with the
- * feature off never hit the network. `undefined` means "still resolving" and is
- * treated optimistically by the control (not blocked); an explicit `false`
- * disables the option.
+ * The runtime flag `gitWorktreeExecutionEnabled` (Server.features, read with fetchRuntimeConfig) doubles as the
+ * per-server capability signal, so this works for both the local server and remote targets addressed by their own API
+ * base. The fetch only fires when `enabled` (the local feature flag is on) so tests/screens with the feature off
+ * never hit the network. `undefined` means "still resolving" and is treated optimistically by the control (not
+ * blocked); an explicit `false` disables the option.
  */
 export function useWorktreeCapability(
     apiBase: string | undefined,
@@ -117,9 +106,8 @@ export interface WorktreeLaunchControlsProps {
     /** Feature flag on (runtime config `gitWorktreeExecutionEnabled`). */
     available: boolean;
     /**
-     * Whether the selected target advertises worktree support. `undefined`
-     * (still resolving) is treated as supported so the option isn't blocked
-     * while the capability check is in flight.
+     * Whether the selected target advertises worktree support. `undefined` (still resolving) is treated as supported
+     * so the option isn't blocked while the capability check is in flight.
      */
     supported?: boolean;
     /** Whether the selected workspace is a Git repository. */

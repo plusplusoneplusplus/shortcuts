@@ -1,12 +1,4 @@
-/**
- * AIProviderPage — redesigned AI provider admin page.
- *
- * Replaces the old card-based layout with a summary-grid + routing-table +
- * model-catalog design.
- *
- * This component is pure UI — all state, handlers, and API calls remain in
- * `AdminPanel.tsx` and are passed as props.
- */
+/** AIProviderPage — redesigned AI provider admin page. */
 import { readEffortTierSettingsTarget } from './openConfiguration';
 import { Suspense, lazy, useState, type ReactNode } from 'react';
 import { Spinner } from '../ui';
@@ -563,7 +555,6 @@ export function AIProviderPage(props: AIProviderPageProps) {
 
             {activeSubTab === 'routing' && (
             <>
-            {/* Summary grid */}
             <section className="aip-summary-grid" aria-label="Provider summary" data-testid="aip-summary-grid">
                 <SummaryCard
                     label="Default route"

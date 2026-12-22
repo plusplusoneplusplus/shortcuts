@@ -1,23 +1,15 @@
 /**
  * usePrReviewProgress
  *
- * PR popout review-progress hook (AC-03 + AC-04).
+ * Opening a file marks it visited but never reviewed. A file becomes reviewed only when the reviewer clicks the Mark
+ * reviewed action.
  *
- * Tracks two sets of file paths:
- *   - visitedFiles: any file the reviewer has opened
- *   - reviewedFiles: any file the reviewer has explicitly marked reviewed
+ * State resets automatically whenever the headSha changes — stale progress for a previous PR head must never apply to
+ * the new head.
  *
- * Opening a file marks it visited but never reviewed. A file becomes reviewed
- * only when the reviewer clicks the Mark reviewed action.
- *
- * State resets automatically whenever the headSha changes — stale progress for
- * a previous PR head must never apply to the new head.
- *
- * When `persistence` options are supplied the hook also loads progress from
- * PullRequestService GetReviewProgress on mount / headSha change and writes
- * back via a debounced UpdateReviewProgress. The fetch
- * stale-head reset is handled server-side: when stored headSha does not
- * match the requested one the server returns empty sets.
+ * When `persistence` options are supplied the hook also loads progress from PullRequestService GetReviewProgress on
+ * mount / headSha change and writes back via a debounced UpdateReviewProgress. The fetch stale-head reset is handled
+ * server-side: when stored headSha does not match the requested one the server returns empty sets.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -63,9 +55,8 @@ export interface UsePrReviewProgressOptions {
 const DEFAULT_DEBOUNCE_MS = 400;
 
 /**
- * @param headSha The PR head SHA currently in view. When this changes the
- *   visited/reviewed sets are cleared and (when persistence is configured)
- *   the server record for the new head is loaded.
+ * @param headSha The PR head SHA currently in view. When this changes the visited/reviewed sets are cleared and (when
+ *   persistence is configured) the server record for the new head is loaded.
  */
 export function usePrReviewProgress(
     headSha: string | undefined,
@@ -79,15 +70,13 @@ export function usePrReviewProgress(
     const persistence = options?.persistence ?? undefined;
     const persistDebounceMs = options?.persistDebounceMs ?? DEFAULT_DEBOUNCE_MS;
 
-    // Stable string key for effect deps (avoids re-running when caller rebuilds
-    // the object identity each render).
+    // Stable string key for effect deps (avoids re-running when caller rebuilds the object identity each render).
     const persistenceKey = persistence
         ? `${persistence.originId}|${persistence.workspaceId}|${persistence.repoId}|${persistence.prId}`
         : '';
 
-    // Tracks the last serialized payload that was sent to the server so the
-    // post-hydration render does not immediately re-PUT the freshly-fetched
-    // record back. Also short-circuits redundant PUTs after no-op renders.
+    // Tracks the last serialized payload that was sent to the server so the post-hydration render does not
+    // immediately re-PUT the freshly-fetched record back. Also short-circuits redundant PUTs after no-op renders.
     const lastPersistedRef = useRef<string>('');
 
     // Reset on headSha change. Empty headSha (undefined) also resets to keep
@@ -100,9 +89,8 @@ export function usePrReviewProgress(
         lastPersistedRef.current = '';
     }, [headSha]);
 
-    // Hydrate from server when persistence is configured. The fetch is keyed
-    // on (persistence, headSha) — a different head triggers a re-hydration so
-    // stale progress never bleeds into the new head's session.
+    // Hydrate from server when persistence is configured. The fetch is keyed on (persistence, headSha) — a different
+    // head triggers a re-hydration so stale progress never bleeds into the new head's session.
     useEffect(() => {
         if (!persistence || !headSha) {
             // Without persistence we are immediately "hydrated" (in-memory only).
@@ -126,9 +114,8 @@ export function usePrReviewProgress(
                         h: headSha,
                     });
                 } else {
-                    // Stale-head: leave empty sets, seed marker with empty
-                    // shape so we don't PUT empty over the new head until the
-                    // reviewer actually changes something.
+                    // Stale-head: leave empty sets, seed marker with empty shape so we don't PUT empty over the new
+                    // head until the reviewer actually changes something.
                     lastPersistedRef.current = JSON.stringify({
                         r: [], v: [], s: null, h: headSha,
                     });
@@ -207,12 +194,9 @@ export function usePrReviewProgress(
         setLastSelectedFileState(prev => (prev === filePath ? prev : filePath));
     }, []);
 
-    // Debounced persistence. We avoid writing during the initial hydration —
-    // otherwise the empty state we mount with would overwrite the server
-    // record before the GET response merges in. Tracks the latest snapshot
-    // in a ref to keep the timer cheap. A separate ref records the
-    // last-persisted payload so the post-hydration render doesn't immediately
-    // re-PUT the freshly fetched record back to the server.
+    // Debounced persistence. We avoid writing during the initial hydration — otherwise the empty state we mount with
+    // would overwrite the server record before the GET response merges in. A separate ref records the last-persisted
+    // payload so the post-hydration render doesn't immediately re-PUT the freshly fetched record back to the server.
     const latestSnapshotRef = useRef<{
         visited: ReadonlySet<string>;
         reviewed: ReadonlySet<string>;

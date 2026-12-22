@@ -577,13 +577,15 @@ export const TranscribeVoiceResponseSchema: GenMessage<TranscribeVoiceResponse> 
  */
 export type FixDictationRequest = Message<"coc.v1.FixDictationRequest"> & {
   /**
-   * May be empty, to get only the terms.
+   * May be empty, to get only the terms (no AI).
    *
    * @generated from field: string text = 1;
    */
   text: string;
 
   /**
+   * Text around the dictation: the chat so far, then the draft before it.
+   *
    * @generated from field: string context = 2;
    */
   context: string;
@@ -1784,10 +1786,12 @@ export const ServerService: GenService<{
     output: typeof TranscribeVoiceResponseSchema;
   },
   /**
-   * FixDictation cleans up text from any speech engine (iOS on-device
-   * dictation) without AI: learned fixes, and names or code-like words from
-   * `context` that were split or mis-cased. Also returns those terms, for an
-   * engine's custom vocabulary. Works while dictation is off.
+   * FixDictation cleans up finished dictation from any speech engine: learned
+   * fixes, names or code-like words from `context` that were split or
+   * mis-cased, then misheard words and typos found by a small AI model (unless
+   * voice.aiFixes is off, the model is unavailable or it takes over 4 seconds).
+   * Also returns those terms, for an engine's custom vocabulary. Works while
+   * dictation is off.
    *
    * @generated from rpc coc.v1.ServerService.FixDictation
    */

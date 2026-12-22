@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import { extractSkillSection } from '@plusplusoneplusplus/forge';
+import { extractSkillSection } from '@plusplusoneplusplus/coc-native';
 import { parseRalphNeedsInput } from '../../../../src/server/ralph/portable';
 
 const SKILL_FILE = path.resolve(__dirname, '../../../../../forge/resources/bundled-skills/ultra-ralph/SKILL.md');

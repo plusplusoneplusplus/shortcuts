@@ -1,10 +1,6 @@
 /**
- * ComposerPopup — the shared shell of the composer's autocomplete popups
- * (`/` commands, `/model`, `#repo` and file mentions).
- *
- * The popups hold no selection state: the composer owns the highlighted index
- * and the key chain. This shell anchors the list above the input, dismisses on
- * an outside click and keeps the highlighted `[data-menu-item]` row in view.
+ * ComposerPopup — the shared shell of the composer's autocomplete popups (`/` commands, `/model`, `#repo` and file
+ * mentions).
  */
 
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';

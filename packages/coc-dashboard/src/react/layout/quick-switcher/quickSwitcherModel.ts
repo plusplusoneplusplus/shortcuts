@@ -1,9 +1,4 @@
-/**
- * quickSwitcherModel — pure item building and ranking for the Ctrl/Cmd+K
- * quick switcher. No React, no fetches: the component feeds it the visible
- * workspaces (from the dashboard topology) and recent chats (from the local
- * server), and gets back ranked items with the hash each one opens.
- */
+/** quickSwitcherModel — pure item building and ranking for the Ctrl/Cmd+K quick switcher. */
 
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { repoHashBase } from '../routePath';
@@ -76,9 +71,8 @@ export interface QuickSwitcherSandboxThreadInput {
 }
 
 /**
- * Where a project's sandbox thread opens: the project page with the thread in
- * its Threads panel, or (narrow screens, where that panel is hidden) the
- * thread's own page, as the project page itself does.
+ * Where a project's sandbox thread opens: the project page with the thread in its Threads panel, or (narrow screens,
+ * where that panel is hidden) the thread's own page, as the project page itself does.
  */
 export function sandboxThreadHash(selectionId: string, threadId: string, wide: boolean): string {
     return wide ? withPanelThread(projectHash(selectionId), threadId) : panelThreadPageHash(selectionId, threadId);
@@ -132,9 +126,8 @@ export function chatHash(workspaceId: string, processId: string): string {
 }
 
 /**
- * A project's own chat shows as the project: its name, `Project chat` below,
- * and (in the Projects look) it opens the project page, where that chat lives.
- * Other chats come back unchanged.
+ * A project's own chat shows as the project: its name, `Project chat` below, and (in the Projects look) it opens the
+ * project page, where that chat lives.
  */
 export function asProjectChat(
     item: QuickSwitcherItem,
@@ -246,10 +239,7 @@ export function chatTitleMatches(query: string, title: string): boolean {
     return words.length > 0 && words.every(word => t.includes(word));
 }
 
-/**
- * Score how well `query` matches `text`. Higher is better; `null` = no match.
- * Prefix > word start > substring > in-order subsequence.
- */
+/** Score how well `query` matches `text`. Higher is better; `null` = no match. */
 export function scoreMatch(query: string, text: string): number | null {
     const q = query.trim().toLowerCase();
     if (!q) return 0;
@@ -285,9 +275,8 @@ export interface QuickSwitcherMessageHit {
 }
 
 /**
- * Typed-query order, first to last: strong workspace and action matches,
- * chats whose title matches, chats whose messages match, loose workspace and
- * action matches, then chats whose project or machine matches.
+ * Typed-query order, first to last: strong workspace and action matches, chats whose title matches, chats whose
+ * messages match, loose workspace and action matches, then chats whose project or machine matches.
  */
 const Tier = { Strong: 0, ChatTitle: 1, ChatMessage: 2, Weak: 3, ChatDetail: 4 } as const;
 type Tier = typeof Tier[keyof typeof Tier];
@@ -295,10 +284,7 @@ type Tier = typeof Tier[keyof typeof Tier];
 /**
  * Filter and rank items for a query.
  *
- * Empty query: attention, recent visits/chats, actions, then remaining
- * workspaces, without duplicates. Typing: see {@link Tier}; workspaces and
- * actions by match quality plus a small fading bonus for recently used ones,
- * chats newest activity first. `messageHits` are full-text matches.
+ * Empty query: attention, recent visits/chats, actions, then remaining workspaces, without duplicates.
  */
 export function rankQuickSwitcherItems(
     items: readonly QuickSwitcherItem[],

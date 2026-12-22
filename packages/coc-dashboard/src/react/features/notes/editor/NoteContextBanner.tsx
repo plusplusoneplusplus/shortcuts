@@ -1,21 +1,17 @@
 /**
- * NoteContextBanner — a slim amber warning strip shown only when the active
- * Notes Chat is attached to a different note than the one currently selected.
+ * NoteContextBanner — a slim amber warning strip shown only when the active Notes Chat is attached to a different
+ * note than the one currently selected.
  *
- * The note title, full path, and path-reference affordance now live in the
- * single header row (NotesChatHeader's 📎 button). This strip renders nothing
- * in the common, non-switched case, keeping the Notes Chat surface to one row.
- * It reappears only when the chat is anchored to a note the user has since
- * navigated away from — and when it does it offers a way out rather than just
- * naming the problem: continue the chat on the note you're actually looking at,
- * or widen it to the whole folder so sibling clicks stop switching anything.
+ * The note title, full path, and path-reference affordance now live in the single header row (NotesChatHeader's 📎
+ * button). This strip renders nothing in the common, non-switched case, keeping the Notes Chat surface to one row. It
+ * reappears only when the chat is anchored to a note the user has since navigated away from — and when it does it
+ * offers a way out rather than just naming the problem: continue the chat on the note you're actually looking at, or
+ * widen it to the whole folder so sibling clicks stop switching anything.
  */
 
 import { cn } from '../../../ui/cn';
 
-// ============================================================================
-// Types
-// ============================================================================
+// ── Types ──
 
 export interface NoteContextBannerProps {
     /** Note title used when the chat was created (from process metadata) */
@@ -30,19 +26,16 @@ export interface NoteContextBannerProps {
      */
     onContinueHere?: () => void;
     /**
-     * Move the chat onto the selected note AND widen it to section scope, so
-     * further sibling clicks stop switching anything. A shortcut to the scope
-     * toggle, which is independently visible in the header — not the only path
-     * to it. Omitted when the selected note has no folder.
+     * Move the chat onto the selected note AND widen it to section scope, so further sibling clicks stop switching
+     * anything. A shortcut to the scope toggle, which is independently visible in the header — not the only path to
+     * it.
      */
     onUseSectionScope?: () => void;
     className?: string;
     'data-testid'?: string;
 }
 
-// ============================================================================
-// Component
-// ============================================================================
+// ── Component ──
 
 export function NoteContextBanner({
     chatNoteTitle,

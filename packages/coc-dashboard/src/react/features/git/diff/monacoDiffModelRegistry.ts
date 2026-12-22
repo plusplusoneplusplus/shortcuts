@@ -1,15 +1,13 @@
 /**
  * monacoDiffModelRegistry — reference-counted text models for diff editors.
  *
- * Monaco allows one model per URI. Two diff viewers can show the same file
- * (the right panel and a pop-out), and a file switch disposes the old pair
- * while the new pair is created. The registry hands out a model per URI,
- * counts holders, and disposes a model only when its last holder releases it.
+ * Two diff viewers can show the same file (the right panel and a pop-out), and a file switch disposes the old pair
+ * while the new pair is created. The registry hands out a model per URI, counts holders, and disposes a model only
+ * when its last holder releases it.
  *
- * A URI that is already taken by a model with different text — our own from
- * another stage, or one created elsewhere in the page — gets a private
- * `#coc-diff-<n>` variant instead of overwriting the other model's text.
- * Models created outside the registry are never disposed by it.
+ * A URI that is already taken by a model with different text — our own from another stage, or one created elsewhere
+ * in the page — gets a private `#coc-diff-<n>` variant instead of overwriting the other model's text. Models created
+ * outside the registry are never disposed by it.
  */
 
 export interface RegistryModel {

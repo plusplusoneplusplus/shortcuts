@@ -94,17 +94,13 @@ export function popOutCloneRegistrations(params: PopOutGitReviewParams | null): 
 }
 
 /**
- * Guard so React re-renders of the shell do not re-seed the module-level clone
- * registry. Registration still happens before any child renders (and therefore
- * before any adapter issues a workspace-scoped request), but only once per
+ * Guard so React re-renders of the shell do not re-seed the module-level clone registry. Registration still happens
+ * before any child renders (and therefore before any adapter issues a workspace-scoped request), but only once per
  * parsed route.
  */
 let lastRegisteredRouteKey: string | null = null;
 
-/**
- * Seed the clone registry so workspace-scoped calls inside the pop-out route to
- * the remote CoC server. Returns true when this call performed the registration.
- */
+/** Seed the clone registry so workspace-scoped calls inside the pop-out route to the remote CoC server. */
 export function registerPopOutCloneBases(params: PopOutGitReviewParams | null): boolean {
     const registrations = popOutCloneRegistrations(params);
     if (registrations.length === 0) return false;

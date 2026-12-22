@@ -1,6 +1,5 @@
 /**
- * Skill Menu Ranking — orders skills by commit-scoped recency for the
- * Git tab "Use Skill" context menu.
+ * Skill Menu Ranking — orders skills by commit-scoped recency for the Git tab "Use Skill" context menu.
  *
  * Pure function with no React or DOM dependencies so it's easy to unit-test.
  */

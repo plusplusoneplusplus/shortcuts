@@ -1,11 +1,6 @@
 /**
- * Comments of every kind on CommentService, aimed at the same server (and
- * through the same fetch) as the clone-aware `CocClient` the caller holds.
- *
- * `commentsApi(client)` gives the typed comment records the comment UIs hold
- * (`CommentsApi`: raw comment ids, ISO times, replies inline), built from the
- * proto Comments with coc-api's `commentToRecord` / `replyToRecord`. Targets
- * and opaque comment ids come from `commentTarget` / `encodeCommentId`.
+ * Comments of every kind on CommentService, aimed at the same server (and through the same fetch) as the clone-aware
+ * `CocClient` the caller holds.
  */
 
 import type { JsonObject } from '@bufbuild/protobuf';

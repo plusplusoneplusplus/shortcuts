@@ -48,13 +48,9 @@ interface TreeCache {
 }
 
 /**
- * Fetches and caches one tree per notes root, lazily: a root is only requested
- * once it appears in `activeRootIds` (i.e. its section is expanded), and its
- * tree is kept for the rest of the session so collapsing and re-expanding never
- * re-fetches (AC-03).
- *
- * Switching workspace drops the whole cache. A server notes change in the
- * current workspace refreshes every root fetched so far.
+ * Fetches and caches one tree per notes root, lazily: a root is only requested once it appears in `activeRootIds`
+ * (i.e. its section is expanded), and its tree is kept for the rest of the session so collapsing and re-expanding
+ * never re-fetches.
  */
 export function useNotesTrees(workspaceId: string, activeRootIds: string[]): UseNotesTreesResult {
     const [cache, setCache] = useState<TreeCache>(() => ({ scopeKey: workspaceId, entries: {} }));
@@ -105,9 +101,8 @@ export function useNotesTrees(workspaceId: string, activeRootIds: string[]): Use
             });
         } catch (err: any) {
             if (isStale()) return;
-            // Keep the last good tree on a failed refresh — the section surfaces
-            // the error as a banner rather than blanking the list. A first-load
-            // failure has no previous tree, so it still renders the error state.
+            // Keep the last good tree on a failed refresh — the section surfaces the error as a banner rather than
+            // blanking the list. A first-load failure has no previous tree, so it still renders the error state.
             const message = err?.message ?? 'Failed to load notes tree';
             setCache(prev => {
                 const prevEntries = prev.scopeKey === scopeKey ? prev.entries : {};

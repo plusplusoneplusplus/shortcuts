@@ -1,10 +1,8 @@
 /**
- * chat-folder-assignment — pure helpers for the row context menu's
- * "Move to folder" affordance (AC-06).
+ * chat-folder-assignment — pure helpers for the row context menu's "Move to folder" affordance.
  *
- * The menu is built inside `ChatListPane`, but every rule that decides *what*
- * the menu says and *which* rows a move actually writes lives here, so it can
- * be asserted without rendering a 4600-line list.
+ * The menu is built inside `ChatListPane`, but every rule that decides *what* the menu says and *which* rows a move
+ * actually writes lives here, so it can be asserted without rendering a 4600-line list.
  */
 
 import type { ChatFolder } from '@plusplusoneplusplus/coc-shared/coc';
@@ -43,9 +41,8 @@ export function filterFoldersByQuery(
 /**
  * Narrow a selection to the rows a move would actually change.
  *
- * A row already sitting in the target folder is a no-op, not an error, so it is
- * dropped here rather than round-tripped to the server. An empty result means
- * the caller should issue no request at all.
+ * A row already sitting in the target folder is a no-op, not an error, so it is dropped here rather than
+ * round-tripped to the server.
  */
 export function resolveMoveTargets(
     ids: readonly string[],

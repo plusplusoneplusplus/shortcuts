@@ -1,8 +1,7 @@
 /**
- * Connected PR banner above the conversation in ChatDetail, shared by classic,
- * Projects and popout views. Renders nothing without visible associated PRs.
- * Detection, status, actions, dismiss and folding share the existing PR hooks.
- * Authored-only PRs dismiss locally; other dismissals also delete the binding.
+ * Connected PR banner above the conversation in ChatDetail, shared by classic, Projects and popout views. Renders
+ * nothing without visible associated PRs. Authored-only PRs dismiss locally; other dismissals also delete the
+ * binding.
  */
 import React, { useCallback, useRef, useState } from 'react';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
@@ -15,10 +14,7 @@ import type { PrStatusCardItem } from './prStatusItem';
 import { prReads } from '../../../api/pullRequests';
 
 export interface ChatComposerPrChipsProps extends UsePrChatStatusItemsOptions {
-    /**
-     * The conversation's process id — the target of the CI auto-fix action
-     * (AC-05). Omit to leave the auto-fix controls disabled with a tooltip.
-     */
+    /** The conversation's process id — the target of the CI auto-fix action. */
     processId?: string | null;
 }
 
@@ -44,9 +40,8 @@ export function ChatComposerPrChips(options: ChatComposerPrChipsProps) {
         const item = itemsRef.current.find(candidate => candidate.key === key);
         const workspaceId = statusOptions.workspaceId;
         if (!item?.originId || !item.prId || !workspaceId) return;
-        // An authored-only chip has no binding of its own — the PR's single
-        // binding row belongs to the chat that opened it. Deleting it here would
-        // unbind that chat, so this dismiss is session-local.
+        // An authored-only chip has no binding of its own — the PR's single binding row belongs to the chat that
+        // opened it. Deleting it here would unbind that chat, so this dismiss is session-local.
         if (item.sources && item.sources.every(source => source === 'authored')) return;
         // Best-effort and fully non-blocking: the chip is already hidden, so a
         // transport error (or a client without the route) must not surface here.

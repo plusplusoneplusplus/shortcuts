@@ -1,12 +1,10 @@
 /**
  * adminNavigation — pure navigation policy for the admin shell.
  *
- * Owns settings sub-tab parsing, tab labels/icons/descriptions, sidebar nav
- * group construction, active-key derivation, breadcrumb group, page
- * description, and mobile <select> option shaping. Everything here is a pure
- * function of its inputs — `serversEnabled` is
- * passed in explicitly rather than read from module-level globals — so the routing
- * policy can be unit-tested without mounting `AdminPanel`.
+ * Owns settings sub-tab parsing, tab labels/icons/descriptions, sidebar nav group construction, active-key
+ * derivation, breadcrumb group, page description, and mobile <select> option shaping. Everything here is a pure
+ * function of its inputs — `serversEnabled` is passed in explicitly rather than read from module-level globals — so
+ * the routing policy can be unit-tested without mounting `AdminPanel`.
  */
 import type { AdminSubTab, DashboardTab } from '../types/dashboard';
 
@@ -202,11 +200,9 @@ export interface AdminNavContext {
 }
 
 /**
- * Builds the sidebar nav groups for the given runtime context. The Servers row
- * is gated by the dashboard runtime config (independent of the editable
- * `serversEnabled` Features form state). The Browser row always shows: its server-backed
- * browser features apply everywhere, and its desktop-only preferences render
- * an availability state outside the desktop shell. Empty groups are dropped.
+ * Builds the sidebar nav groups for the given runtime context. The Browser row always shows: its server-backed
+ * browser features apply everywhere, and its desktop-only preferences render an availability state outside the
+ * desktop shell.
  */
 export function buildAdminNavGroups({ serversEnabled }: AdminNavContext): AdminNavGroup[] {
     const serversNavItems = serversEnabled ? [toolNavItem('servers')] : [];

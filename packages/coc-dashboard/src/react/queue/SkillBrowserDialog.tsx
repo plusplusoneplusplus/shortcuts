@@ -1,10 +1,9 @@
 /**
  * SkillBrowserDialog — small centered modal for picking exactly one skill.
  *
- * Wraps `SkillPickerPanel` (the same searchable, repo/global grouped list used
- * by the EnqueueDialog picker) for surfaces that need a single-select-then-close
- * flow instead of multi-select chips — e.g. the Git tab's commit context menu,
- * where a long skill list does not fit in a hover submenu.
+ * Wraps `SkillPickerPanel` (the same searchable, repo/global grouped list used by the EnqueueDialog picker) for
+ * surfaces that need a single-select-then-close flow instead of multi-select chips — e.g. the Git tab's commit
+ * context menu, where a long skill list does not fit in a hover submenu.
  */
 
 import { useCallback } from 'react';

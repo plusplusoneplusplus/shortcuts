@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { extractSkillSection, SkillSectionNotFoundError } from '../../src/skills/skill-section';
+import { extractSkillSection, SkillSectionNotFoundError } from '../src/forge-skills';
 
 const SAMPLE = [
     '---',

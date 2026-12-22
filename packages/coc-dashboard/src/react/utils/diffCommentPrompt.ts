@@ -1,9 +1,8 @@
 /**
  * diffCommentPrompt — the resolve prompt built from diff comments on one file.
  *
- * The comment sidebar's "Copy all comments as prompt" and the per-card Copy /
- * Send-to-chat actions share this formatter, so a one-comment list and a single
- * card produce the same text.
+ * The comment sidebar's "Copy all comments as prompt" and the per-card Copy / Send-to-chat actions share this
+ * formatter, so a one-comment list and a single card produce the same text.
  */
 
 import { isLineDiffComment, type DiffComment } from '../../comments/diff-comment-types';
@@ -104,9 +103,8 @@ export function groupDiffCommentsByFile<T extends DiffComment>(comments: readonl
 }
 
 /**
- * The resolve prompt for every unresolved comment of one review (commit, branch
- * range or working tree), grouped by file. Resolved comments are left out and
- * counted, never silently dropped.
+ * The resolve prompt for every unresolved comment of one review (commit, branch range or working tree), grouped by
+ * file. Resolved comments are left out and counted, never silently dropped.
  */
 export function formatReviewCommentsPrompt(scope: ReviewCommentScope, comments: readonly DiffComment[]): string {
     const included = unresolvedReviewComments(comments);

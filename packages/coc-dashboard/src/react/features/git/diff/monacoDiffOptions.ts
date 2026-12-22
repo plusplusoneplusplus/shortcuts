@@ -1,15 +1,13 @@
 /**
  * monacoDiffOptions — pure inputs for the working-tree Monaco diff editor.
  *
- * Builds the two model descriptors (URI, text, language) and the diff editor
- * options from props. No Monaco runtime import: everything here is plain data
- * so it can be unit-tested and handed to any editor adapter.
+ * No Monaco runtime import: everything here is plain data so it can be unit-tested and handed to any editor adapter.
  *
  * URI rules (goal constraint):
- *   - the disk side of an unstaged diff is the real workspace document URI
- *     (`browserDocumentUri`, the scheme the language-server bridge accepts);
- *   - HEAD and index sides are ref-backed and use the distinct
- *     `coc-diff-ref:` scheme, so they can never be mistaken for a live file.
+ *   - the disk side of an unstaged diff is the real workspace document URI (`browserDocumentUri`, the scheme the
+ *     language-server bridge accepts);
+ *   - HEAD and index sides are ref-backed and use the distinct `coc-diff-ref:` scheme, so they can never be mistaken
+ *     for a live file.
  */
 
 import type { editor as monacoEditor } from 'monaco-editor';
@@ -17,11 +15,7 @@ import { browserDocumentUri } from '../../language-servers/documentStore';
 import { getMonacoLanguage } from '@plusplusoneplusplus/monaco-kit';
 import type { DiffViewMode } from '../hooks/useDiffViewMode';
 
-/**
- * Two-sided diff kinds with distinct working-copy eligibility. `branch-range`
- * covers every immutable snapshot whose head may be the working copy (local
- * commits and branch ranges).
- */
+/** Two-sided diff kinds with distinct working-copy eligibility. */
 export type MonacoDiffStage = 'staged' | 'unstaged' | 'branch-range';
 
 /** Git ref a synthetic side is read from. */
@@ -41,8 +35,8 @@ export interface DiffModelDescriptor {
      */
     isWorkingCopy: boolean;
     /**
-     * Gutter label per model line, for a side that is an excerpt rather than
-     * the whole file ('' leaves a line unnumbered). Omitted: plain numbers.
+     * Gutter label per model line, for a side that is an excerpt rather than the whole file ('' leaves a line
+     * unnumbered).
      */
     lineLabels?: readonly string[];
 }
@@ -63,10 +57,7 @@ export interface DiffModelsParams {
     /** Repo-relative path, `/`-separated. */
     relativePath: string;
     stage: MonacoDiffStage;
-    /**
-     * Ref identity for non-working-tree diffs. Both sides are synthetic except
-     * a server-confirmed branch-range working-copy head.
-     */
+    /** Ref identity for non-working-tree diffs. */
     modelIdentity?: string;
     /**
      * The modified side is byte-identical to the disk file: server-confirmed for
@@ -119,11 +110,7 @@ export function diffLanguageFor(relativePath: string): string {
     return getMonacoLanguage(baseName(relativePath));
 }
 
-/**
- * The two models for one file. Unstaged: index → disk (real URI). Staged:
- * HEAD → index (both synthetic), except that the index side uses the real URI
- * when the host confirmed the disk file equals the index.
- */
+/** The two models for one file. */
 export function buildDiffModels(params: DiffModelsParams): DiffModelsInput {
     const { workspaceId, relativePath, stage } = params;
     const language = diffLanguageFor(relativePath);
@@ -176,19 +163,17 @@ export function sameDiffModels(a: DiffModelsInput | null, b: DiffModelsInput | n
 export type DiffEditorOptions = monacoEditor.IDiffEditorConstructionOptions & monacoEditor.IGlobalEditorOptions;
 
 /**
- * Whether the modified side may be edited: the host asked for it, the diff is
- * a working-tree diff, and the modified model is the real on-disk document.
- * Ref-backed sides, commit/PR snapshots and branch-range heads never qualify.
+ * Whether the modified side may be edited: the host asked for it, the diff is a working-tree diff, and the modified
+ * model is the real on-disk document. Ref-backed sides, commit/PR snapshots and branch-range heads never qualify.
  */
 export function isEditableDiff(requested: boolean, stage: MonacoDiffStage, models: DiffModelsInput): boolean {
     return requested && stage !== 'branch-range' && models.modified.isWorkingCopy;
 }
 
 /**
- * Diff editor options for a view mode. The original side is always read-only;
- * the modified side is editable only when `editable` (see `isEditableDiff`).
- * The overview ruler stands in for the classic mini-map; whitespace is not
- * ignored so the hunks match `git diff`.
+ * Diff editor options for a view mode. The original side is always read-only; the modified side is editable only when
+ * `editable` (see `isEditableDiff`). The overview ruler stands in for the classic mini-map; whitespace is not ignored
+ * so the hunks match `git diff`.
  */
 export function buildDiffEditorOptions(viewMode: DiffViewMode, editable = false, wordWrap = false): DiffEditorOptions {
     return {

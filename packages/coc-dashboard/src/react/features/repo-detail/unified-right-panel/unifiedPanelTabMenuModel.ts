@@ -180,10 +180,9 @@ export function unifiedPanelAbsoluteFilePath(
 }
 
 /**
- * The full path a file-backed tab (`file`, `note`, `html-page`) carries in its
- * own descriptor, prefixed with its repo label when it has one. Saved roots (an
- * exact trusted/preview path, a note's tasks root) are applied; a workspace root
- * is never guessed, so a repo file stays repo-relative. Null for other kinds.
+ * The full path a file-backed tab (`file`, `note`, `html-page`) carries in its own descriptor, prefixed with its repo
+ * label when it has one. Saved roots (an exact trusted/preview path, a note's tasks root) are applied; a workspace
+ * root is never guessed, so a repo file stays repo-relative. Null for other kinds.
  */
 export function unifiedTabFilePathLabel(tab: UnifiedPanelTab): string | null {
     const path = descriptorFilePath(tab);

@@ -1,10 +1,7 @@
 /**
- * chatAutomationChats — which process a hosted chat runs as, so the panel can
- * show that chat's Automation tab.
+ * chatAutomationChats — which process a hosted chat runs as, so the panel can show that chat's Automation tab.
  *
- * The panel knows only the selected chat id; the chat knows its process and
- * owning workspace. A mounted, hosted `ChatDetail` publishes them here keyed
- * by `(panel scope, chat id)`, and withdraws them on chat switch or unmount.
+ * The panel knows only the selected chat id; the chat knows its process and owning workspace.
  */
 
 import { useCallback, useSyncExternalStore } from 'react';

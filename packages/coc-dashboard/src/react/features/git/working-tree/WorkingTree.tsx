@@ -1,8 +1,5 @@
 /**
- * WorkingTree — displays staged, unstaged, and untracked changes
- * with per-file stage/unstage/discard/delete actions.
- *
- * Follows the same visual style as BranchChanges.
+ * WorkingTree — displays staged, unstaged, and untracked changes with per-file stage/unstage/discard/delete actions.
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -21,9 +18,7 @@ import { gitService } from '../gitService';
 import { commentsApi } from '../../../api/comments';
 import { readWorkingTree } from '../gitModels';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Types
-// ─────────────────────────────────────────────────────────────────────────────
+// ── Types ──
 
 export interface WorkingTreeChange {
     filePath: string;
@@ -57,16 +52,11 @@ interface WorkingTreeProps {
     onAllCommentsClick?: () => void;
     /** Callback when the "all changes" button is clicked — opens every diff in one view. */
     onAllChangesClick?: () => void;
-    /**
-     * Dense split-workspace skin: flat row instead of a padded card, "Local"
-     * tag, shortened summary and file-count. Full text stays in the tooltips.
-     */
+    /** Dense split-workspace skin: flat row instead of a padded card, "Local" tag, shortened summary and file-count. */
     compact?: boolean;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Helpers
-// ─────────────────────────────────────────────────────────────────────────────
+// ── Helpers ──
 
 function basename(filePath: string): string {
     return filePath.replace(/\\/g, '/').replace(/\/$/, '').split('/').pop() ?? filePath;
@@ -91,9 +81,8 @@ export function workingChangeContextPayload(change: WorkingTreeChange | undefine
 }
 
 /**
- * Display path for one absolute path belonging to `c`: relative to the repo
- * root, and (when the change set spans multiple repos) prefixed with the repo
- * name so same-named files from different repos stay distinct.
+ * Display path for one absolute path belonging to `c`: relative to the repo root, and (when the change set spans
+ * multiple repos) prefixed with the repo name so same-named files from different repos stay distinct.
  */
 function displayFor(absPath: string, c: WorkingTreeChange, multiRepo: boolean): string {
     const rel = repoRelative(absPath, c.repositoryRoot);
@@ -101,9 +90,8 @@ function displayFor(absPath: string, c: WorkingTreeChange, multiRepo: boolean): 
 }
 
 /**
- * Path shown in the tree/list for a change. Absolute `filePath` is kept for git
- * actions; this is only the display key used for tree-building and the
- * changeLookup map, so both stay consistent.
+ * Path shown in the tree/list for a change. Absolute `filePath` is kept for git actions; this is only the display key
+ * used for tree-building and the changeLookup map, so both stay consistent.
  */
 export function relDisplayPath(c: WorkingTreeChange, multiRepo = false): string {
     return displayFor(c.filePath, c, multiRepo);
@@ -126,9 +114,7 @@ function toFileChanges(changes: WorkingTreeChange[], multiRepo: boolean): FileCh
     });
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Sub-component: action buttons for file rows
-// ─────────────────────────────────────────────────────────────────────────────
+// ── Sub-component: action buttons for file rows ──
 
 interface ActionButtonProps {
     label: string;
@@ -257,9 +243,7 @@ function FileActions({
     );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Sub-component: section
-// ─────────────────────────────────────────────────────────────────────────────
+// ── Sub-component: section ──
 
 interface SectionProps {
     title: string;
@@ -333,14 +317,11 @@ function Section({ title, count, children, defaultExpanded = true, onStageAll, o
     );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Main component
-// ─────────────────────────────────────────────────────────────────────────────
+// ── Main component ──
 
 /**
- * Compact working-tree counts: `+staged ~modified ?untracked`, zero counts
- * omitted, or `✓ clean` when there is nothing. Full words live in the parent's
- * title attribute.
+ * Compact working-tree counts: `+staged ~modified ?untracked`, zero counts omitted, or `✓ clean` when there is
+ * nothing.
  */
 export function CompactWorkingTreeSummary({ staged, modified, untracked }: { staged: number; modified: number; untracked: number }) {
     if (staged + modified + untracked === 0) {
@@ -377,8 +358,8 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
     /** Scope shown when the Commit… dialog opens; the dialog is open while set. */
     const [commitDialogScope, setCommitDialogScope] = useState<CommitScope | null>(null);
 
-    // Route every working-tree call to the selected clone's server (AC-07): a
-    // remote clone hits its own origin; a local/unknown id resolves to the default.
+    // Route every working-tree call to the selected clone's server: a remote clone hits its own origin; a
+    // local/unknown id resolves to the default.
     const owner = useWorkspaceOwner(workspaceId);
     const sourceOwner = useCommitContextOwner(workspaceId, attachmentDestinationId);
     const cloneClient = useCocClient(owner?.selectionId ?? (attachmentDestinationId === workspaceId ? undefined : attachmentDestinationId ?? workspaceId));
@@ -491,9 +472,8 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
         }
     }, [workspaceId, cloneClient, fetchChanges, onRefresh]);
 
-    // Discard every visible change (staged, unstaged, untracked) in one server call.
-    // On failure we still refresh so the tree reflects any partial completion, then
-    // surface the error — partial failures must not look like success (AC-03).
+    // Discard every visible change (staged, unstaged, untracked) in one server call. On failure we still refresh so
+    // the tree reflects any partial completion, then surface the error — partial failures must not look like success.
     const handleDiscardAll = useCallback(async () => {
         setDiscardingAll(true);
         setActionError(null);
@@ -548,9 +528,8 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
     const multiRepo = hasMultipleRepos(changes);
 
     /**
-     * The selected file's display path. `selectedFilePath` from the parent is the
-     * absolute `filePath`, so it must be mapped to the same relative display path
-     * the rows use, otherwise the selected row would never highlight.
+     * The selected file's display path. `selectedFilePath` from the parent is the absolute `filePath`, so it must be
+     * mapped to the same relative display path the rows use, otherwise the selected row would never highlight.
      */
     const selectedChange = selectedFilePath
         ? changes.find(c => c.filePath === selectedFilePath)

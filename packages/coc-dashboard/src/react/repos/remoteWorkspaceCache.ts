@@ -1,14 +1,13 @@
 /**
- * Last-known remote workspace cache (AC-01).
+ * Last-known remote workspace cache.
  *
- * Persists the per-server workspace list so offline / unreachable servers can
- * still contribute their last-known clones (flagged offline) to the dashboard.
+ * Persists the per-server workspace list so offline / unreachable servers can still contribute their last-known
+ * clones (flagged offline) to the dashboard.
  *
- * Two-layer, matching the existing dashboard pattern (see serverRegistry.ts /
- * ReposGrid.tsx): an in-memory map (fast, survives within a session even when
- * localStorage is unavailable) backed by localStorage for cross-reload
- * persistence. Keyed by the stable registry `serverId` — robust to devtunnel
- * port reassignment, since the cached `baseUrl` is only a fallback.
+ * Two-layer, matching the existing dashboard pattern (see serverRegistry.ts / ReposGrid.tsx): an in-memory map (fast,
+ * survives within a session even when localStorage is unavailable) backed by localStorage for cross-reload
+ * persistence. Keyed by the stable registry `serverId` — robust to devtunnel port reassignment, since the cached
+ * `baseUrl` is only a fallback.
  */
 
 import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';

@@ -1,12 +1,9 @@
 /**
- * Pull requests bound to local chats, for the thread rows: one
- * ListPullRequestChats call per repo origin of the listed chats'
- * workspaces, turned into chat id → [{ workspaceId, number }]. Repos with no
- * registered workspace, and listings that fail, add nothing.
+ * Pull requests bound to local chats, for the thread rows: one ListPullRequestChats call per repo origin of the
+ * listed chats' workspaces, turned into chat id → [{ workspaceId, number }].
  *
- * The listing waits {@link PR_BINDINGS_SETTLE_MS} and keys on the origins
- * (not the repos array), so the burst of list and repo updates while a project
- * loads costs one call per origin instead of one per update.
+ * The listing waits {@link PR_BINDINGS_SETTLE_MS} and keys on the origins (not the repos array), so the burst of list
+ * and repo updates while a project loads costs one call per origin instead of one per update.
  */
 import { useEffect, useState } from 'react';
 import { useReposOptional } from '../../contexts/ReposContext';

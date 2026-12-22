@@ -4,9 +4,8 @@ import { getApiBase } from '../utils/config';
 import { dashboardRemoteBaseUrl } from '@plusplusoneplusplus/coc-shared/coc';
 
 /**
- * A repo switch issues ~30 reads at once while a browser sends at most six
- * per server. Reads default to low priority; the chat list and the open
- * conversation ask for `'high'` so they are sent first.
+ * A repo switch issues ~30 reads at once while a browser sends at most six per server. Reads default to low priority;
+ * the chat list and the open conversation ask for `'high'` so they are sent first.
  */
 const SPA_READ_PRIORITY = 'low' as const;
 
@@ -78,16 +77,14 @@ function normalizeBaseUrlKey(baseUrl: string): string {
 }
 
 /**
- * Return a CocClient routed to a specific clone's `baseUrl` (AC-03).
+ * Return a CocClient routed to a specific clone's `baseUrl`.
  *
- * - `baseUrl` undefined/empty → the EXISTING default `getSpaCocClient()`
- *   singleton (current origin). Local clones and the repos-list/git-info
- *   aggregation in ReposContext keep using this — there is NO global mutable
- *   "active baseUrl"; remote routing is strictly per-call/opt-in.
- * - `baseUrl` present → a cached CocClient whose REST calls and `events`
- *   WebSocket target that endpoint, through the page server's relay for
- *   off-machine viewers. Uses the
- *   default `/api` base + `/ws` path, matching the remote CoC server layout.
+ * - `baseUrl` undefined/empty → the EXISTING default `getSpaCocClient()` singleton (current origin). Local clones and
+ *   the repos-list/git-info aggregation in ReposContext keep using this — there is NO global mutable "active
+ *   baseUrl"; remote routing is strictly per-call/opt-in.
+ * - `baseUrl` present → a cached CocClient whose REST calls and `events` WebSocket target that endpoint, through the
+ *   page server's relay for off-machine viewers. Uses the default `/api` base + `/ws` path, matching the remote CoC
+ *   server layout.
  */
 export function getCocClientFor(baseUrl?: string): CocClient {
     if (!baseUrl) {

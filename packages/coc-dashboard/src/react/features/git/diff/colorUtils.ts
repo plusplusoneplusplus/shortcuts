@@ -1,6 +1,4 @@
-/**
- * Utilities for automatic color selection in the repo color picker.
- */
+/** Utilities for automatic color selection in the repo color picker. */
 
 export interface ColorOption {
     label: string;
@@ -8,9 +6,7 @@ export interface ColorOption {
 }
 
 /**
- * Resolves the best color for a new repo by picking the least-used palette color
- * among existing repos. Ties are broken by palette order (first = preferred).
- * If all colors are used equally, wraps around (round-robin over palette).
+ * Resolves the best color for a new repo by picking the least-used palette color among existing repos.
  *
  * @param existingColors - Array of color hex values currently used by existing repos
  * @param palette - The ordered palette of available colors (excluding 'auto')

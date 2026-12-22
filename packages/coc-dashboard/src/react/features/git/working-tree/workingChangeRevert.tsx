@@ -1,10 +1,9 @@
 /**
  * The changed-files menu's revert/delete action for one working-tree row.
  *
- * `planWorkingChangeRevert` picks the action from the row's stage and status and
- * words exactly what will be lost, counting other rows for the same file (mixed
- * staged/unstaged state). The server re-reads status and refuses when it no
- * longer matches the rows the user confirmed, so a stale list never loses more.
+ * `planWorkingChangeRevert` picks the action from the row's stage and status and words exactly what will be lost,
+ * counting other rows for the same file (mixed staged/unstaged state). The server re-reads status and refuses when it
+ * no longer matches the rows the user confirmed, so a stale list never loses more.
  */
 import { useState } from 'react';
 import type { CocClient } from '../../../api/coc-client';

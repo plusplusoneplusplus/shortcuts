@@ -1,17 +1,14 @@
 /**
- * FileBannerRow — the single row that replaces a file's raw git preamble in the
- * continuous (whole-commit) diff view.
+ * FileBannerRow — the single row that replaces a file's raw git preamble in the continuous (whole-commit) diff view.
  *
- * Shows the full path (directory dimmed, basename bold, so it stays greppable),
- * a status badge, the previous path for renames, and the file's `+N −M` counts.
+ * Shows the full path (directory dimmed, basename bold, so it stays greppable), a status badge, the previous path for
+ * renames, and the file's `+N −M` counts.
  *
- * The row always renders in normal flow. Keeping the current file visible while
- * its hunks scroll past — the whole point of the banner — is the job of the
- * docked overlay copy the viewers render outside the horizontal scroller; see
+ * The row always renders in normal flow. Keeping the current file visible while its hunks scroll past — the whole
+ * point of the banner — is the job of the docked overlay copy the viewers render outside the horizontal scroller; see
  * {@link useDockedFileBanner} for why `position: sticky` cannot do it here.
  *
- * The blob hashes and file mode dropped from the row are not lost: they are
- * exposed on the details control's tooltip.
+ * The blob hashes and file mode dropped from the row are not lost: they are exposed on the details control's tooltip.
  */
 
 import { useId, useState, type FocusEvent, type MouseEvent } from 'react';

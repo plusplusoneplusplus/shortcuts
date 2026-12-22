@@ -1,21 +1,17 @@
 /**
  * Bit-flag definition parser — turns a pasted C/C++ snippet into named values.
  *
- * The point is that you can paste whatever the header actually says and get a
- * usable table back, so this accepts the six conventions real headers use:
- * `1 << n` shifts, plain literals, bare `#define` lines, composite aliases
- * (`ALL = A | B`), `*_MASK` / `*_SHIFT` sub-field pairs, and symbolic
- * references to names defined earlier in the same paste.
+ * The point is that you can paste whatever the header actually says and get a usable table back, so this accepts the
+ * six conventions real headers use: `1 << n` shifts, plain literals, bare `#define` lines, composite aliases (`ALL =
+ * A | B`), `*_MASK` / `*_SHIFT` sub-field pairs, and symbolic references to names defined earlier in the same paste.
  *
- * Nothing here throws and nothing fails the whole paste: a line the parser does
- * not understand is recorded in `skipped` and the rest still parses, so the card
- * can say "9 of 11 lines parsed" instead of going blank.
+ * Nothing here throws and nothing fails the whole paste: a line the parser does not understand is recorded in
+ * `skipped` and the rest still parses, so the card can say "9 of 11 lines parsed" instead of going blank.
  *
- * Arithmetic runs through `calculator.evaluate()` at 64 bits unsigned rather
- * than a second bespoke expression parser. `evaluate` speaks JavaScript-ish
- * literals, so `normalizeExpression` first rewrites the C spellings it does not
- * know — `'` digit separators, `U`/`L`/`UL`/`ULL` suffixes, `0777` octal — and
- * substitutes already-defined names with their hex value.
+ * Arithmetic runs through `calculator.evaluate()` at 64 bits unsigned rather than a second bespoke expression parser.
+ * `evaluate` speaks JavaScript-ish literals, so `normalizeExpression` first rewrites the C spellings it does not know
+ * — `'` digit separators, `U`/`L`/`UL`/`ULL` suffixes, `0777` octal — and substitutes already-defined names with
+ * their hex value.
  *
  * React-free and dependency-free so it can be unit-tested directly.
  */
@@ -40,9 +36,8 @@ export interface FlagEntry {
     /** Bit index for `kind: 'flag'`, otherwise `null`. */
     bit: number | null;
     /**
-     * For `kind: 'mask'`: how far to shift the masked bits down to read the
-     * field — the paired `*_SHIFT` value when one exists, else the mask's own
-     * trailing-zero count. `null` for every other kind.
+     * For `kind: 'mask'`: how far to shift the masked bits down to read the field — the paired `*_SHIFT` value when
+     * one exists, else the mask's own trailing-zero count. `null` for every other kind.
      */
     shift: number | null;
 }
@@ -157,9 +152,8 @@ function splitEnumerators(body: string, base: number): { text: string; offset: n
 }
 
 /**
- * Rewrite C integer spellings `evaluate()` does not know, then substitute the
- * names defined so far. Returns an error instead when a name is still unknown —
- * guessing would silently produce a wrong value.
+ * Rewrite C integer spellings `evaluate()` does not know, then substitute the names defined so far. Returns an error
+ * instead when a name is still unknown — guessing would silently produce a wrong value.
  */
 function normalizeExpression(expr: string, known: Map<string, bigint>): { ok: true; text: string } | { ok: false; error: string } {
     let text = expr
@@ -271,8 +265,7 @@ function collectDefinitions(cleaned: string): { defs: RawDefinition[]; enumName:
 /**
  * Parse a pasted C/C++ snippet into named flag values.
  *
- * Never throws: unparsable lines land in `skipped` and everything else still
- * comes back.
+ * Never throws: unparsable lines land in `skipped` and everything else still comes back.
  */
 export function parseFlagDefinitions(source: string): ParsedFlagSet {
     const cleaned = stripComments(source);
@@ -333,9 +326,8 @@ export function parseFlagDefinitions(source: string): ParsedFlagSet {
         return { name, value, ...classify(name, value, values) };
     });
 
-    // Whatever is left over: a line that held no definition at all and is not
-    // scaffolding either. Anything already reported as a failed definition is
-    // not reported a second time.
+    // Whatever is left over: a line that held no definition at all and is not scaffolding either. Anything already
+    // reported as a failed definition is not reported a second time.
     const failureLines = new Set(failures.map(f => f.line));
     const cleanedLines = cleaned.split('\n');
     const skipped: SkippedLine[] = [...failures];
@@ -363,9 +355,7 @@ export function parseFlagDefinitions(source: string): ParsedFlagSet {
     };
 }
 
-// ---------------------------------------------------------------------------
-// Decode / encode
-// ---------------------------------------------------------------------------
+// ── Decode / encode ──
 
 /** A single-bit flag whose bit is set in the decoded value. */
 export interface DecodedFlag {
@@ -417,9 +407,8 @@ function bitIndices(value: bigint): number[] {
 /**
  * Work out which named flags, aliases and sub-fields a number contains.
  *
- * An alias only counts when every one of its bits is present, so a half-matched
- * `ALL = A | B | C` is silently absent rather than misleadingly listed. Bits no
- * name accounts for come back as `unknown` so nothing is quietly dropped.
+ * An alias only counts when every one of its bits is present, so a half-matched `ALL = A | B | C` is silently absent
+ * rather than misleadingly listed.
  */
 export function decodeValue(entries: readonly FlagEntry[], input: bigint, width: CalcWidth): DecodeResult {
     const value = truncate(input, width);
@@ -504,9 +493,8 @@ export interface FlagSelection {
 }
 
 /**
- * The reverse direction: turn ticked names and sub-field numbers back into a
- * number. Unknown names are ignored so a selection kept across a set switch
- * degrades instead of throwing.
+ * The reverse direction: turn ticked names and sub-field numbers back into a number. Unknown names are ignored so a
+ * selection kept across a set switch degrades instead of throwing.
  */
 export function encodeSelection(entries: readonly FlagEntry[], selection: FlagSelection, width: CalcWidth): bigint {
     const byName = new Map(entries.map(entry => [entry.name, entry]));
@@ -525,10 +513,7 @@ export function encodeSelection(entries: readonly FlagEntry[], selection: FlagSe
     return truncate(value, width);
 }
 
-/**
- * The selection a number implies — what the checkboxes should show after the
- * user types into the numeric box.
- */
+/** The selection a number implies — what the checkboxes should show after the user types into the numeric box. */
 export function selectionFor(entries: readonly FlagEntry[], value: bigint, width: CalcWidth): FlagSelection {
     const decoded = decodeValue(entries, value, width);
     const fields: Record<string, bigint> = {};

@@ -1,10 +1,7 @@
 /**
- * useFileBlame — reads one repo file's `HEAD` blame from the tab's owner
- * (`features.fileBlame`) while blame is shown.
+ * useFileBlame — reads one repo file's `HEAD` blame from the tab's owner (`features.fileBlame`) while blame is shown.
  *
- * Reads go through the owner's own client (local id or remote clone key), never
- * the page-origin server. Answers for a previous owner/path, a reload, or a
- * blame view that was turned off are dropped.
+ * Reads go through the owner's own client (local id or remote clone key), never the page-origin server.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';

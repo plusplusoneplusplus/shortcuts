@@ -2,9 +2,12 @@ import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, act } from '@testing-library/react';
 import { useDictationDraft } from '../../../src/react/features/chat/voice/useDictationDraft';
-import { recordDictationFix } from '../../../src/react/features/chat/voice/useVoiceDictation';
+import { fixDictation, recordDictationFix } from '../../../src/react/features/chat/voice/useVoiceDictation';
 
-vi.mock('../../../src/react/features/chat/voice/useVoiceDictation', () => ({ recordDictationFix: vi.fn() }));
+vi.mock('../../../src/react/features/chat/voice/useVoiceDictation', () => ({
+    recordDictationFix: vi.fn(),
+    fixDictation: vi.fn(async (text: string) => text),
+}));
 
 function setup(initial: string) {
     let api!: ReturnType<typeof useDictationDraft>;
@@ -138,5 +141,61 @@ describe('useDictationDraft', () => {
         c.type('hello edited');
         act(() => c.api().stop());
         expect(recordDictationFix).not.toHaveBeenCalled();
+    });
+
+    describe('fixing misheard words after dictation', () => {
+        /** Dictates `text` after `initial`; the server's answer arrives when `answer` is called. */
+        function dictate(initial: string, text: string) {
+            let resolve!: (fixed: string) => void;
+            vi.mocked(fixDictation).mockClear();
+            vi.mocked(fixDictation).mockImplementationOnce(() => new Promise(r => { resolve = r; }));
+            const c = setup(initial);
+            act(() => c.api().onActiveChange(true));
+            act(() => c.api().onTranscript(text));
+            act(() => c.api().onActiveChange(false));
+            return { ...c, answer: (fixed: string) => act(async () => { resolve(fixed); }) };
+        }
+
+        it('replaces only the dictated text', async () => {
+            const c = dictate('Please', 'sink the repo');
+            expect(c.value()).toBe('Please sink the repo');
+            expect(fixDictation).toHaveBeenCalledWith('sink the repo', 'Please');
+            await c.answer('sync the repo');
+            expect(c.value()).toBe('Please sync the repo');
+            // The fix is not taken for the user's own correction.
+            vi.mocked(recordDictationFix).mockClear();
+            act(() => c.api().stop());
+            expect(recordDictationFix).not.toHaveBeenCalled();
+        });
+
+        it('leaves a draft that was edited meanwhile', async () => {
+            const c = dictate('', 'sink the repo');
+            c.type('sink the repo now');
+            await c.answer('sync the repo');
+            expect(c.value()).toBe('sink the repo now');
+        });
+
+        it('does not write into the composer after the message was sent', async () => {
+            const c = dictate('', 'sink the repo');
+            act(() => c.api().stop());
+            c.type('');
+            await c.answer('sync the repo');
+            expect(c.value()).toBe('');
+        });
+
+        it('leaves the text while dictating again', async () => {
+            const c = dictate('', 'sink the repo');
+            act(() => c.api().onActiveChange(true));
+            await c.answer('sync the repo');
+            expect(c.value()).toBe('sink the repo');
+        });
+
+        it('asks nothing when nothing was dictated', () => {
+            vi.mocked(fixDictation).mockClear();
+            const c = setup('typed');
+            act(() => c.api().onActiveChange(true));
+            act(() => c.api().onActiveChange(false));
+            expect(fixDictation).not.toHaveBeenCalled();
+        });
     });
 });

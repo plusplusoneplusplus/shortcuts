@@ -1,15 +1,9 @@
 /**
- * searchEditorText — renders a content-search result set as one plain-text
- * buffer, VS Code's `search-editor` shape minus its re-run affordances (§2.7's
- * "Open in Editor").
+ * searchEditorText — renders a content-search result set as one plain-text buffer, VS Code's `search-editor` shape
+ * minus its re-run affordances (§2.7's "Open in Editor").
  *
- * Pure and DOM-free on purpose: the buffer is the whole feature, so it is worth
- * testing directly rather than through a rendered pane.
- *
- * The shape is a header of `#` comment lines (query, flags, globs, summary),
- * then one block per file: `path:` followed by right-aligned `line  text` rows.
- * Leading indentation of the source line is kept — this is a text buffer, and
- * the indentation is part of what the reader is looking at.
+ * Pure and DOM-free on purpose: the buffer is the whole feature, so it is worth testing directly rather than through
+ * a rendered pane.
  */
 
 import type { ExplorerContentMatch } from '@plusplusoneplusplus/coc-shared/coc';
@@ -22,9 +16,8 @@ export interface SearchEditorInput {
     modes: ContentSearchModes;
     filters: ContentSearchFilters;
     /**
-     * The matches to render. The panel hands over the dismissal-filtered set:
-     * Open in Editor is an export of the view, so a row the user dismissed has
-     * no business reappearing in it.
+     * The matches to render. The panel hands over the dismissal-filtered set: Open in Editor is an export of the
+     * view, so a row the user dismissed has no business reappearing in it.
      */
     matches: readonly ExplorerContentMatch[];
     /** True when the search hit the engine's caps — said so in the header. */

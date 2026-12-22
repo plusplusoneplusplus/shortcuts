@@ -1,10 +1,4 @@
-/**
- * CommitTooltip — hover tooltip for commit rows in the left panel.
- *
- * Shows full commit subject, author, date, hash, parents, body, and a
- * Copy Hash button. For fixup commits, also shows the fixup type and
- * target commit info. Portaled to the body and positioned beside the hovered row.
- */
+/** CommitTooltip — hover tooltip for commit rows in the left panel. */
 
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -82,7 +76,6 @@ export function CommitTooltip({ commit, anchorRect, onMouseEnter, onMouseLeave, 
                 {commit.subject}
             </div>
 
-            {/* Metadata */}
             <div className="flex flex-col gap-1 text-[11px] text-[#616161] dark:text-[#999] mb-2" data-testid="tooltip-metadata">
                 <div>Author: <strong className="text-[#1e1e1e] dark:text-[#ccc]">{commit.author}</strong>{commit.authorEmail && <span className="ml-1 text-[#616161] dark:text-[#999]">&lt;{commit.authorEmail}&gt;</span>}</div>
                 <div>Date: {formattedDate}</div>

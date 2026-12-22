@@ -1,10 +1,4 @@
-/**
- * PR adapter for the pop-out review kernel.
- *
- * Loads the PR and its diff, then configures the shared toolbar, review model,
- * and layout. Unlike commit review, PR progress is persisted per
- * (originId, workspaceId, repoId, prId) and keyed by head SHA.
- */
+/** PR adapter for the pop-out review kernel. */
 
 import { useEffect, useMemo, useState } from 'react';
 import { PrDescription } from '../../features/pull-requests/PrReviewSummaryPanel';

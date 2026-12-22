@@ -1,31 +1,21 @@
 /**
- * unifiedDiffSources — the transient source registry behind `diff` tabs in the
- * unified right panel (AC-02, AC-04).
+ * unifiedDiffSources — the transient source registry behind `diff` tabs in the unified right panel.
  *
- * A whisper diff is not a stored document. It is reconstructed synchronously
- * from one chat group's captured `edit`/`create`/`apply_patch` tool calls
- * (`WhisperDiffOpenContext` -> `useWhisperDiffState`), and that context only
- * exists while the transcript that produced it is in memory. A panel tab, by
- * contrast, is persisted. This module is the join between the two: the entry
- * point hands a context in and gets back a stable id, the tab stores that id as
- * its `resourceId`, and the view looks it up again when it renders.
+ * A whisper diff is not a stored document. It is reconstructed synchronously from one chat group's captured
+ * `edit`/`create`/`apply_patch` tool calls (`WhisperDiffOpenContext` -> `useWhisperDiffState`), and that context only
+ * exists while the transcript that produced it is in memory.
  *
  * Three properties the diff tab depends on:
  *
- *  - **The id is derived from the group's content**, not minted per open, so
- *    opening the same group twice — from the footer and then from a file row —
- *    focuses one tab instead of stacking two, and a reload's persisted
- *    descriptor names the same source the chat would re-register.
- *  - **Re-registering an unchanged group keeps the existing record**, so a
- *    re-render of the popover cannot reset the selection the user made in the
- *    panel's file navigator (`WhisperDiffPanel` re-initializes on a new context
- *    identity). Only a genuinely different open — a new focus target — replaces
- *    it.
- *  - **Nothing here survives a reload.** The registry is module state, bounded
- *    by `MAX_DIFF_SOURCES`; a restored descriptor whose source is gone renders
- *    the spec's expired state rather than a blank panel. Persisting the diff
- *    body instead would put a snapshot of content in the tab model, which
- *    AC-02 rules out.
+ *  - **The id is derived from the group's content**, not minted per open, so opening the same group twice — from the
+ *    footer and then from a file row — focuses one tab instead of stacking two, and a reload's persisted descriptor
+ *    names the same source the chat would re-register.
+ *  - **Re-registering an unchanged group keeps the existing record**, so a re-render of the popover cannot reset the
+ *    selection the user made in the panel's file navigator (`WhisperDiffPanel` re-initializes on a new context
+ *    identity). Only a genuinely different open — a new focus target — replaces it.
+ *  - **Nothing here survives a reload.** The registry is module state, bounded by `MAX_DIFF_SOURCES`; a restored
+ *    descriptor whose source is gone renders the spec's expired state rather than a blank panel. Persisting the diff
+ *    body instead would put a snapshot of content in the tab model, which AC-02 rules out.
  */
 
 import { useSyncExternalStore } from 'react';
@@ -33,9 +23,8 @@ import type { WhisperDiffOpenContext } from '../../chat/conversation/tool-calls/
 import type { OpenUnifiedTabInput } from './unifiedPanelTabsModel';
 
 /**
- * How many groups stay reconstructable at once. A cap rather than a release
- * hook on tab close: a diff tab can be closed and reopened from the same
- * transcript, and unmounting the panel (a route change) must not throw away a
+ * How many groups stay reconstructable at once. A cap rather than a release hook on tab close: a diff tab can be
+ * closed and reopened from the same transcript, and unmounting the panel (a route change) must not throw away a
  * source the strip still points at.
  */
 export const MAX_DIFF_SOURCES = 20;
@@ -47,10 +36,9 @@ export interface UnifiedDiffSource {
     /** Root of the workspace the paths are relative to, for the panel header. */
     workspaceRootPath?: string | null;
     /**
-     * `whisperDiffSourceId(ctx)` for the stored context. Equal to the map key
-     * for a content-addressed source; for a caller-supplied id (a chat's
-     * Changes tab, whose id must outlive its content) it is what tells a
-     * re-registration of the same content from one that actually grew.
+     * `whisperDiffSourceId(ctx)` for the stored context. Equal to the map key for a content-addressed source; for a
+     * caller-supplied id (a chat's Changes tab, whose id must outlive its content) it is what tells a re-registration
+     * of the same content from one that actually grew.
      */
     contentKey?: string;
 }
@@ -58,9 +46,7 @@ export interface UnifiedDiffSource {
 const sources = new Map<string, UnifiedDiffSource>();
 const listeners = new Set<() => void>();
 
-// ---------------------------------------------------------------------------
-// Identity
-// ---------------------------------------------------------------------------
+// ── Identity ──
 
 /** FNV-1a, 32-bit — a short, stable, dependency-free content key. */
 function hash32(input: string): string {
@@ -75,12 +61,10 @@ function hash32(input: string): string {
 /**
  * The resource id a group is filed under.
  *
- * Derived from what the diff is actually reconstructed from — the ordered file
- * list with its per-file totals, plus the captured tool calls — so two opens of
- * the same group agree while two different groups that happen to touch the same
- * files do not. `focusPath` is deliberately excluded: a file row and the "N
- * files" footer open the same whole-group tab, differing only in which file it
- * lands on.
+ * Derived from what the diff is actually reconstructed from — the ordered file list with its per-file totals, plus
+ * the captured tool calls — so two opens of the same group agree while two different groups that happen to touch the
+ * same files do not. `focusPath` is deliberately excluded: a file row and the "N files" footer open the same
+ * whole-group tab, differing only in which file it lands on.
  */
 export function whisperDiffSourceId(ctx: WhisperDiffOpenContext): string {
     const parts: string[] = [];
@@ -92,9 +76,8 @@ export function whisperDiffSourceId(ctx: WhisperDiffOpenContext): string {
         );
     }
     for (const call of ctx.toolCalls) {
-        // The args are what the hunks are rebuilt from, so they belong to the
-        // identity; truncated because one large edit's payload would dominate
-        // the hash cost without adding distinguishing power.
+        // The args are what the hunks are rebuilt from, so they belong to the identity; truncated because one large
+        // edit's payload would dominate the hash cost without adding distinguishing power.
         parts.push(`${call.toolName}${safeArgs(call.args).slice(0, 4096)}`);
     }
     if (ctx.workspaceId) parts.push(`@${ctx.workspaceId}`);
@@ -106,8 +89,7 @@ function safeArgs(args: unknown): string {
     try {
         return JSON.stringify(args) ?? '';
     } catch {
-        // Cyclic or non-serializable args: a shape-only marker rather than a
-        // failed open.
+        // Cyclic or non-serializable args: a shape-only marker rather than a failed open.
         return typeof args;
     }
 }
@@ -118,22 +100,17 @@ export function whisperDiffTabLabel(ctx: WhisperDiffOpenContext): string {
     return n > 0 ? `${n} file${n !== 1 ? 's' : ''} changed` : 'Changes';
 }
 
-// ---------------------------------------------------------------------------
-// Registry
-// ---------------------------------------------------------------------------
+// ── Registry ──
 
 /**
  * Register (or refresh) a group and return its source id.
  *
- * An identical re-registration keeps the stored record, so the view's context
- * identity — and with it the user's file selection — survives a re-render of
- * whatever dispatched the open.
+ * An identical re-registration keeps the stored record, so the view's context identity — and with it the user's file
+ * selection — survives a re-render of whatever dispatched the open.
  *
- * `options.sourceId` overrides the content-derived id. A chat's whole-chat
- * Changes source needs a fixed id — its content grows as the chat edits more
- * files, and a re-hash would open a second tab instead of refreshing the one
- * the user has — so the content hash moves to `contentKey`, which is what the
- * unchanged check compares.
+ * `options.sourceId` overrides the content-derived id. A chat's whole-chat Changes source needs a fixed id — its
+ * content grows as the chat edits more files, and a re-hash would open a second tab instead of refreshing the one the
+ * user has — so the content hash moves to `contentKey`, which is what the unchanged check compares.
  */
 export function registerUnifiedDiffSource(
     ctx: WhisperDiffOpenContext,
@@ -153,8 +130,7 @@ export function registerUnifiedDiffSource(
         ? (existing as UnifiedDiffSource)
         : { ctx, workspaceRootPath: rootPath, contentKey };
 
-    // Delete before set so the map's insertion order stays a recency order for
-    // the cap below.
+    // Delete before set so the map's insertion order stays a recency order for the cap below.
     sources.delete(id);
     sources.set(id, record);
     while (sources.size > MAX_DIFF_SOURCES) {
@@ -190,9 +166,8 @@ function subscribe(listener: () => void): () => void {
 }
 
 /**
- * Subscribe a view to one source. Reactive because a tab can exist before its
- * group does: an entry point may file the descriptor while the transcript that
- * owns the context is still mounting, and a later registration has to replace
+ * Subscribe a view to one source. Reactive because a tab can exist before its group does: an entry point may file the
+ * descriptor while the transcript that owns the context is still mounting, and a later registration has to replace
  * the expired state rather than leave a dead tab.
  */
 export function useUnifiedDiffSource(sourceId: string): UnifiedDiffSource | null {
@@ -203,16 +178,9 @@ export function useUnifiedDiffSource(sourceId: string): UnifiedDiffSource | null
     );
 }
 
-// ---------------------------------------------------------------------------
-// Opening
-// ---------------------------------------------------------------------------
+// ── Opening ──
 
-/**
- * Turn a group into the descriptor an entry point opens, registering its
- * context on the way. The tab is chat-owned (a diff belongs to the chat whose
- * transcript produced it) and carries no file-write capability: a diff surface has no
- * write path to suppress in the first place.
- */
+/** Turn a group into the descriptor an entry point opens, registering its context on the way. */
 export function whisperDiffTabInput(input: {
     ctx: WhisperDiffOpenContext;
     /** The clone the edited files belong to — not the page origin. */

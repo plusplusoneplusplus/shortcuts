@@ -1,11 +1,8 @@
 /**
- * Repo instructions, integration credentials (Azure DevOps organization,
- * Tavily key) and the browser tool's "Always allow" sites: typed
- * SettingService keys ("instructions.<mode>" at WORKSPACE scope,
- * "integrations.*" and "browser.approvedSites" at SERVER scope), aimed at the
- * server (and through the fetch) of the clone-aware `CocClient` the caller
- * holds. Errors are Connect errors; `getSpaCocClientErrorMessage` reads their
- * message.
+ * Repo instructions, integration credentials (Azure DevOps organization, Tavily key) and the browser tool's "Always
+ * allow" sites: typed SettingService keys ("instructions.<mode>" at WORKSPACE scope, "integrations.*" and
+ * "browser.approvedSites" at SERVER scope), aimed at the server (and through the fetch) of the clone-aware
+ * `CocClient` the caller holds.
  */
 
 import { fromJson, toJson, type JsonValue } from '@bufbuild/protobuf';

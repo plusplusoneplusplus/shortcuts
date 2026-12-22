@@ -1,11 +1,9 @@
 /**
  * Pure selection model for the Git tab's right panel.
  *
- * Refresh-time reconciliation used to live inline in `refreshAll`, where the
- * branching (keep / retarget / fall back to HEAD / clear) was hard to reason
- * about and impossible to test without mounting the whole tab. It is a pure
- * function of (current view, freshly loaded commits, caller options), so it
- * lives here.
+ * Refresh-time reconciliation used to live inline in `refreshAll`, where the branching (keep / retarget / fall back
+ * to HEAD / clear) was hard to reason about and impossible to test without mounting the whole tab. It is a pure
+ * function of (current view, freshly loaded commits, caller options), so it lives here.
  */
 
 import type { GitCommitItem } from '../commits/CommitList';
@@ -28,8 +26,8 @@ export function selectedCommitHashOf(view: RightPanelView | null): string | null
 }
 
 /**
- * A string naming what a view shows — equal for two views of the same thing,
- * even when one holds a refreshed commit object. `''` for no view.
+ * A string naming what a view shows — equal for two views of the same thing, even when one holds a refreshed commit
+ * object.
  */
 export function viewIdentity(view: RightPanelView | null): string {
     if (!view) return '';
@@ -75,8 +73,7 @@ export function selectedHashesOf(view: RightPanelView | null): ReadonlySet<strin
 /**
  * Decide the right-panel view after a refresh.
  *
- * `changed: false` means "leave the current view alone" — distinct from
- * `next: null`, which means "clear the panel".
+ * `changed: false` means "leave the current view alone" — distinct from `next: null`, which means "clear the panel".
  */
 export function reconcileSelectionAfterRefresh(
     current: RightPanelView | null,
@@ -85,8 +82,7 @@ export function reconcileSelectionAfterRefresh(
 ): { changed: boolean; next: RightPanelView | null } {
     const head = loaded.length > 0 ? { type: 'commit' as const, commit: loaded[0] } : null;
 
-    // Explicit post-action targeting (amend/drop): prefer the requested hash,
-    // otherwise fall back to HEAD.
+    // Explicit post-action targeting (amend/drop): prefer the requested hash, otherwise fall back to HEAD.
     if (options?.selectHash || options?.selectFallbackToHead) {
         const found = options.selectHash
             ? loaded.find(c => c.hash === options.selectHash)

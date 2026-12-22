@@ -1,19 +1,12 @@
 /**
  * GitAutoPullControl — per-repo auto-pull interval selector for the git panel.
  *
- * Presents preset intervals (Off / 30m / 1h / 4h / 8h / 1d) plus a custom
- * hours input, and reports the chosen `{ enabled, intervalMinutes }` back
- * through `onChange`. Purely presentational: the parent (RepoGitTab) owns the
- * persisted `autoPull` preference and wires `onChange` to `patchRepo`.
+ * Auto-pull itself runs on the server, so the "next run" and "last run" rows are read-only reflections of `GET
+ * /api/workspaces/:id/git/auto-pull` — the control never counts down on its own schedule, which is why the countdown
+ * survives a page reload.
  *
- * Auto-pull itself runs on the server, so the "next run" and "last run" rows are
- * read-only reflections of `GET /api/workspaces/:id/git/auto-pull` — the control
- * never counts down on its own schedule, which is why the countdown survives a
- * page reload.
- *
- * "Off" keeps the last chosen interval in `intervalMinutes` (so re-enabling
- * restores it) while flipping `enabled` to false. The server schema requires a
- * positive-integer interval even while disabled, so a valid minutes value is
+ * "Off" keeps the last chosen interval in `intervalMinutes` (so re-enabling restores it) while flipping `enabled` to
+ * false. The server schema requires a positive-integer interval even while disabled, so a valid minutes value is
  * always sent — never a zero/undefined.
  */
 

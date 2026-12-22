@@ -44,10 +44,9 @@ export interface NativeViewPlacement {
 }
 
 /**
- * Keep a native desktop view (WebView2, drawn above the SPA)
- * over its placeholder while `shown`. Native views always paint over DOM
- * content, so the view is hidden whenever the placeholder has no size, a modal
- * dialog is up, or an explicit overlay or hit-tested DOM content overlaps it.
+ * Keep a native desktop view (WebView2, drawn above the SPA) over its placeholder while `shown`. Native views always
+ * paint over DOM content, so the view is hidden whenever the placeholder has no size, a modal dialog is up, or an
+ * explicit overlay or hit-tested DOM content overlaps it.
  */
 export function useNativeViewPlacement(
     placeholder: RefObject<HTMLElement | null>,
