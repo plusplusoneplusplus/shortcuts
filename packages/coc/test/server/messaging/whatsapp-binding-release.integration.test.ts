@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { saveMessagingRows } from '@plusplusoneplusplus/coc-native';
 import { RepoQueueRegistry, SqliteProcessStore, SqliteQueueStore } from '@plusplusoneplusplus/forge';
 import { WhatsAppBindings, type WhatsAppBinding } from '../../../src/server/messaging/whatsapp-bindings';
 import { WhatsAppCommandRouter } from '../../../src/server/messaging/whatsapp-command-router';
@@ -13,9 +14,9 @@ import { SqliteQueuePersistence } from '../../../src/server/queue/sqlite-queue-p
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { WhatsAppMessagingManager } from '../../../src/server/messaging/whatsapp-messaging-manager';
 
-vi.mock('node:fs', async importOriginal => {
-    const actual = await importOriginal<typeof import('node:fs')>();
-    return { ...actual, writeFileSync: vi.fn(actual.writeFileSync) };
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
+    return { ...actual, saveMessagingRows: vi.fn(actual.saveMessagingRows) };
 });
 
 /** One accepted request receipt per group that a chat owns; notices, pending and released ones are left out. */
@@ -75,15 +76,15 @@ describe('WhatsApp authoritative binding removal', () => {
     const durableControl = () => new SqliteQueueStore(store.getDatabase()).getQueueTasks()
         .find(task => task.id === 'origin')?.botControl;
     const failBindingWrites = (state: string, inboundId?: string) => {
-        const write = vi.mocked(fs.writeFileSync).getMockImplementation()!;
-        return vi.mocked(fs.writeFileSync).mockImplementation((file, data, options) => {
+        const write = vi.mocked(saveMessagingRows).getMockImplementation()!;
+        return vi.mocked(saveMessagingRows).mockImplementation((file, saved) => {
             if (String(file).includes('whatsapp-native-bindings.json')) {
-                const rows: WhatsAppBinding[] = JSON.parse(String(data));
+                const rows: WhatsAppBinding[] = JSON.parse(JSON.stringify(saved));
                 if (rows.some(row => row.releaseState === state && (inboundId === undefined || row.inboundId === inboundId))) {
                     throw new Error('binding write rejected');
                 }
             }
-            return write(file, data, options);
+            return write(file, saved);
         });
     };
 
@@ -121,7 +122,7 @@ describe('WhatsApp authoritative binding removal', () => {
         queue.dispose();
         store.close();
         vi.restoreAllMocks();
-        vi.mocked(fs.writeFileSync).mockReset();
+        vi.mocked(saveMessagingRows).mockReset();
         fs.rmSync(dir, { recursive: true, force: true });
     });
 
@@ -216,23 +217,23 @@ describe('WhatsApp authoritative binding removal', () => {
 
     it('retains accepted connector work after promotion write failure and promotes from exact durable admission on restart', async () => {
         const binding = receipt({ admissionPending: true, status: 'queued', outboundIds: [], nextPart: 0 });
-        const write = vi.mocked(fs.writeFileSync).getMockImplementation()!;
+        const write = vi.mocked(saveMessagingRows).getMockImplementation()!;
         const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-        vi.mocked(fs.writeFileSync).mockImplementation((file, data, options) => {
+        vi.mocked(saveMessagingRows).mockImplementation((file, saved) => {
             if (String(file).includes('whatsapp-native-bindings.json')) {
-                const rows: WhatsAppBinding[] = JSON.parse(String(data));
+                const rows: WhatsAppBinding[] = JSON.parse(JSON.stringify(saved));
                 if (rows.some(row => row.inboundId === binding.inboundId && !row.admissionPending)) {
                     throw new Error('private promotion storage diagnostic');
                 }
             }
-            return write(file, data, options);
+            return write(file, saved);
         });
         expect(await bindings.admit(binding, async () => { await enqueue(); })).toBe(true);
         expect(queue.getTask('origin')).toBeDefined();
         expect(binding.admissionPending).toBe(true);
         expect(ownedBindings(bindings, 'ws-a', processId)).toHaveLength(0);
         expect(log.mock.calls.flat().join(' ')).not.toContain('private promotion');
-        vi.mocked(fs.writeFileSync).mockImplementation(write);
+        vi.mocked(saveMessagingRows).mockImplementation(write);
         await restart();
         expect(queue.getTask('origin')).toBeDefined();
         expect(bindings.findMessage(binding.inboundId)?.admissionPending).toBeUndefined();
@@ -367,7 +368,7 @@ describe('WhatsApp authoritative binding removal', () => {
                 await expect(bindings.remove(last)).rejects.toThrow('binding write rejected');
                 expect(last.releaseState).toBe('releasing');
                 expect((await store.getProcess(fork.id))?.metadata?.botControl).toEqual(createBotControlMetadata('whatsapp'));
-                vi.mocked(fs.writeFileSync).mockReset();
+                vi.mocked(saveMessagingRows).mockReset();
             } else if (stage === 'process-crash') {
                 last.releaseState = 'releasing';
                 bindings.update(last);
@@ -627,7 +628,7 @@ describe('WhatsApp authoritative binding removal', () => {
     it('restores a rejected-admission receipt in memory when its removal write fails', () => {
         const binding = receipt();
         bindings.add(binding);
-        vi.mocked(fs.writeFileSync).mockImplementationOnce(() => { throw new Error('receipt removal rejected'); });
+        vi.mocked(saveMessagingRows).mockImplementationOnce(() => { throw new Error('receipt removal rejected'); });
         expect(() => bindings.discardRejected(binding)).toThrow('receipt removal rejected');
         expect(bindings.findMessage(binding.inboundId)).toBe(binding);
         const reloaded = new WhatsAppBindings(dir);

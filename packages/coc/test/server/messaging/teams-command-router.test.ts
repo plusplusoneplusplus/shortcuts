@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { TeamsCommandRouter, type TeamsCommandRouterDeps } from '../../../src/server/messaging/teams-command-router';
-import { TeamsUserStateStore } from '../../../src/server/messaging/teams-user-state';
+import { TeamsUserStateStore } from '@plusplusoneplusplus/coc-native';
 import { formatTeamsOutbound } from '@plusplusoneplusplus/coc-native';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
 

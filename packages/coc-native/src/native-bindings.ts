@@ -937,6 +937,23 @@ export declare class NativePeerChannel {
   close(): void
 }
 
+/** One connection's batches of images waiting for instructions. */
+export declare class NativePendingImages {
+  constructor()
+  /**
+   * `batch` is the batch the images join; without one the message is a
+   * duplicate.
+   */
+  add(context: NativePendingImageContext, target: NativePendingImageTarget, messageId: string, images: number, now: number): NativePendingImageOutcome
+  /** `count` is 1 when the sender has a batch. */
+  has(context: NativePendingImageContext): NativePendingImageOutcome
+  count(context: NativePendingImageContext, target: NativePendingImageTarget, now: number): NativePendingImageOutcome
+  take(context: NativePendingImageContext, target: NativePendingImageTarget, now: number): NativePendingImageOutcome
+  discard(context: NativePendingImageContext): NativePendingImageOutcome
+  discardConversation(platform: string, conversationId: string, threadId?: string | undefined | null): NativePendingImageOutcome
+  dispose(): void
+}
+
 /**
  * The PR auto-repair ledger (`pr_auto_repair_armed`) over one shared
  * `NativeDatabaseHandle`: which (origin, PR, task) a project thread's PR
@@ -1501,6 +1518,29 @@ export declare class NativeTaskQueueStateHandle {
   stats(now: number): QueueStateStats
 }
 
+/**
+ * The Teams connection history over a shared `NativeDatabaseHandle`. Times
+ * are epoch milliseconds.
+ */
+export declare class NativeTeamsAttempts {
+  constructor(database: NativeDatabaseHandle, now: number)
+  /** The attempts as JSON text, newest first. */
+  list(now: number): string
+  start(now: number): string
+  phase(id: string, stage: string, now: number): void
+  finish(id: string, result: string, category: string | undefined | null, now: number): void
+  poll(id: string, succeeded: boolean, now: number): void
+  send(id: string, accepted: boolean, now: number): void
+  event(id: string, event: string, reason: string | undefined | null, now: number): void
+}
+
+/** Every Teams user's selection. */
+export declare class NativeTeamsUserStates {
+  constructor(file: string)
+  get(user: string): NativeTeamsUserState
+  update(user: string, changes: Array<NativeTeamsUserChange>): NativeTeamsUserState
+}
+
 /** The session map. Timestamps (`now`) are the caller's `Date.now()`. */
 export declare class NativeTerminalRegistry {
   /** `dataDir` enables persistence under `<dataDir>/repos/<id>/terminals`. */
@@ -1665,6 +1705,17 @@ export declare class NativeWatchService {
   unsubscribe(id: number): void
   unwatchWorkspace(workspaceId: string): void
   dispose(): void
+}
+
+/** The WhatsApp account's selected repo and chats, and its own message ids. */
+export declare class NativeWhatsAppSelection {
+  constructor(file: string)
+  selectedRepo(): string | null
+  topic(workspaceId: string): string | null
+  selectRepo(workspaceId: string): void
+  selectTopic(workspaceId: string, processId?: string | undefined | null): void
+  isOutbound(messageId: string): boolean
+  recordOutbound(messageId: string): void
 }
 
 /** An in-memory content index for one already-authorized Notes root. */
@@ -2140,6 +2191,9 @@ export declare function batchRelocateAnchorPositions(content: string, anchors: A
 /** Most specific matching pattern, or undefined. */
 export declare function bestLanguageServerPattern(patterns: Array<string>, filePath: string): string | null
 
+/** Binds a channel to a chat; `false` when the bindings are unavailable. */
+export declare function bindTeamsChannel(file: string, identity: NativeTeamsChannelIdentity, chat: NativeTeamsChannelChat): boolean
+
 /** The controller of a bridge. */
 export declare function botController(source: string): NativeBotController
 
@@ -2446,6 +2500,12 @@ export declare function chatAutoCompactionDetail(run: NativeChatAutoCompaction):
 export declare function chatCompactReply(title: string, queued?: string | undefined | null, tokensBefore?: number | undefined | null, tokensAfter?: number | undefined | null): string
 
 export declare function chatDisplayTitle(source?: ChatTitleSource | undefined | null): string
+
+/** How a connector may echo a chunk CoC sent. */
+export declare function chatEchoForms(teams: boolean, chunk: string): Array<string>
+
+/** `text` as echoes are compared: single spaces, trimmed. */
+export declare function chatEchoText(text: string): string
 
 /** Split `git status` output into ordinary changes and conflicts. */
 export declare function chatGitChanges(v2: string, v1: string): NativeChatGitChanges
@@ -3363,6 +3423,11 @@ export declare function deriveDevTunnelPublicUrl(knownUrl?: string | undefined |
  * common shape. Never throws.
  */
 export declare function describeCronExpression(expr: string): string
+
+/** How a Teams desktop result part names its receipt. */
+export declare function desktopResultLabel(receipt: string): string
+
+export declare function desktopResultMarker(teams: boolean, text: string): NativeDesktopResultMarker | null
 
 export declare function detectEmphasis(text: string): MarkdownEmphasis
 
@@ -4774,6 +4839,9 @@ export declare function isAgentStreamDestroyed(message: string): boolean
 
 export declare function isBlockquote(line: string): boolean
 
+/** Whether JSON text names the chat a job came from. */
+export declare function isChatJobOrigin(originJson: string): boolean
+
 export declare function isCodeFenceEnd(line: string): boolean
 
 export declare function isCodeFenceStart(line: string): CodeFenceStart
@@ -4855,6 +4923,9 @@ export declare function isWslPath(pathLike: string): boolean
 export declare function isWslUncPath(p: string): boolean
 
 export declare function jobFailureExcerpt(log: string, maxLines: number): string
+
+/** Indexes of the ledger rows that stay when one is added at `now`. */
+export declare function jobNoticesToKeep(created: Array<number>, now: number): Array<number>
 
 export declare function knownReasoningEfforts(): Array<ReasoningEffort>
 
@@ -5848,6 +5919,13 @@ export interface NativeDeadPeerEvent {
   reason: string
 }
 
+/** The receipt a desktop result part names. */
+export interface NativeDesktopResultMarker {
+  receipt: string
+  part: number
+  total: number
+}
+
 export interface NativeExistingTaskRoot {
   absolutePath: string
   label: string
@@ -6014,6 +6092,44 @@ export interface NativePeerLink {
 export interface NativePendingAskUserCount {
   processId: string
   count: number
+}
+
+/** Whose images they are. */
+export interface NativePendingImageContext {
+  platform: string
+  conversationId: string
+  threadId?: string
+  senderId: string
+}
+
+/**
+ * What an operation did. `refusal` is the code of a refused one; `ended`
+ * lists the batches whose images are no longer needed, refused or not.
+ */
+export interface NativePendingImageOutcome {
+  refusal?: string
+  batch?: number
+  count: number
+  ended: Array<number>
+}
+
+export interface NativePendingImageRefusal {
+  code: string
+  message: string
+}
+
+/** The limits and texts of waiting images. */
+export interface NativePendingImageRules {
+  maxImages: number
+  ttlMs: number
+  maxContexts: number
+  refusals: Array<NativePendingImageRefusal>
+}
+
+/** The repo and chat the images are for. */
+export interface NativePendingImageTarget {
+  workspaceId: string
+  chatId?: string
 }
 
 export interface NativePinOrderEntry {
@@ -6576,6 +6692,28 @@ export interface NativeTeamsAnswerLabels {
   maxBytes: number
 }
 
+/** The chat a channel is bound to. */
+export interface NativeTeamsChannelChat {
+  workspaceId: string
+  processId: string
+}
+
+/** A Teams channel as one account sees it. */
+export interface NativeTeamsChannelIdentity {
+  accountKey: string
+  teamId: string
+  channelId: string
+}
+
+/**
+ * A channel's binding, or `unavailable` when the saved bindings can't be
+ * relied on.
+ */
+export interface NativeTeamsChannelLookup {
+  unavailable: boolean
+  chat?: NativeTeamsChannelChat
+}
+
 /** A relayed question's parts. */
 export interface NativeTeamsQuestion {
   progress?: string
@@ -6583,6 +6721,19 @@ export interface NativeTeamsQuestion {
   options: Array<string>
   draft?: string
   hint: string
+}
+
+/** One field of a user's state to set; without `value` it is cleared. */
+export interface NativeTeamsUserChange {
+  field: string
+  value?: string
+}
+
+/** What a Teams user has selected; `null` is nothing. */
+export interface NativeTeamsUserState {
+  selectedRepo: string | null
+  selectedTopic: string | null
+  lastActiveTopic: string | null
 }
 
 /** A session's `.json` record. */
@@ -7323,6 +7474,8 @@ export declare function parseWslUncPath(p: string): WslUncPath | null
  */
 export declare function pauseCronEntry(cron: NativeCronEntry, reason: string, requireActive: boolean): NativeCronChange
 
+export declare function pendingImageRules(): NativePendingImageRules
+
 export interface PendingMcpOAuth {
   id: string
   serverName: string
@@ -7945,6 +8098,12 @@ export declare function readFreehandJournalUsage(path: string, start: number, to
 /** The file's global preferences, normalized for read. */
 export declare function readGlobalPreferencesFile(filePath: string): string
 
+/**
+ * A workspace's notice ledger as JSON text, checked; imports the Teams rows
+ * of `archived_file` when there is no `file` yet.
+ */
+export declare function readJobNoticeLedger(file: string, archivedFile: string, workspaceId: string): string
+
 /** Read one note's text and mtime. Rejects with a 404 when it is missing. */
 export declare function readNote(root: string, path: string, options: NotesContentOptions): Promise<NotesFileContent>
 
@@ -7976,6 +8135,9 @@ export declare function readSkillDirectory(skillDir: string, name: string): Prom
  * unreadable `SKILL.md` lists the skill without its fields.
  */
 export declare function readSkillFolder(installPath: string): Promise<string>
+
+/** A workspace's WhatsApp request receipts as JSON text, checked. */
+export declare function readWhatsAppReceipts(file: string, workspaceId: string): string
 
 export declare function referenceArtifactPath(value: string, isString: boolean): boolean
 
@@ -8629,6 +8791,9 @@ export declare function sandboxWriteSpare(file: string, spare: NativeSandboxSpar
 
 export declare function sanitizeRequestScope(scope: string): string
 
+/** Replaces a bridge's JSON file with `text`, whole or not at all. */
+export declare function saveMessagingFile(file: string, text: string): void
+
 /** Write the overrides (JSON text) atomically. */
 export declare function saveRepoScheduleOverrides(path: string, overridesJson: string): void
 
@@ -9164,6 +9329,8 @@ export interface TaskTypeDef {
   exclusive: boolean
   visible: boolean
 }
+
+export declare function teamsChannelBinding(file: string, identity: NativeTeamsChannelIdentity): NativeTeamsChannelLookup
 
 /** A Markdown code span whose fence is longer than any backtick run in `text`. */
 export declare function teamsCodeSpan(text: string): string
