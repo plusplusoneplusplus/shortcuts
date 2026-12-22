@@ -1,0 +1,87 @@
+syntax = "proto3";
+
+package coc.v1;
+
+// PeerService carries typed events between two CoC servers, in both
+// directions, over whichever side can dial the other.
+//
+// A server that can reach a peer (the user's machine reaching a remote through
+// a Dev Tunnel, SSH or a URL) sends its events with Deliver. The peer that
+// cannot dial back keeps its events for the dialer in an outbox and streams
+// them on Stream, which the dialer holds open; the dialer confirms what it
+// handled with Ack. Events are delivered at least once and in send order per
+// peer; receivers drop repeats by (from, id).
+service PeerService {
+  // Deliver hands the receiver events from the caller. Each accepted event
+  // was handled (or had been handled before: repeats are answered again with
+  // the first result) and must not be sent again.
+  rpc Deliver(PeerServiceDeliverRequest) returns (PeerServiceDeliverResponse);
+  // Stream sends the events this server keeps for the caller, oldest first,
+  // starting after `after_seq`, then each new one as it is queued, and a
+  // heartbeat every 15 seconds while nothing else is sent.
+  rpc Stream(PeerServiceStreamRequest) returns (stream PeerServiceStreamResponse);
+  // Ack drops the caller's streamed events up to and including `up_to_seq`.
+  rpc Ack(PeerServiceAckRequest) returns (PeerServiceAckResponse);
+}
+
+// One event between two servers.
+message PeerEvent {
+  // Unique per sender; receivers drop an id they already handled.
+  string id = 1;
+  // What the event means, such as "thread.message". A receiver acks a type it
+  // has no handler for, so a newer sender never blocks an older receiver.
+  string type = 2;
+  // The event's body as JSON text.
+  string payload_json = 3;
+  // The sender's server identity.
+  string from = 4;
+  // When the sender queued it (RFC 3339).
+  string created_at = 5;
+  // The sender's outbox order for this receiver; Stream resumes and Ack
+  // confirms by it. Zero on Deliver.
+  int64 seq = 6;
+}
+
+message PeerServiceDeliverRequest {
+  // The caller's server identity.
+  string from = 1;
+  repeated PeerEvent events = 2;
+}
+
+message PeerServiceDeliverResponse {
+  repeated PeerEventResult results = 1;
+}
+
+// What the receiver did with one delivered event.
+message PeerEventResult {
+  string id = 1;
+  // True when the event was handled (now or before) and must not be resent.
+  bool accepted = 2;
+  // The handler's answer as JSON text, when it gave one.
+  string result_json = 3;
+  // Why the handler failed; the sender retries later.
+  string error = 4;
+}
+
+message PeerServiceStreamRequest {
+  // The caller's server identity: the stream carries events queued for it.
+  string peer = 1;
+  // Resume after this sequence number (0 = from the oldest kept event).
+  int64 after_seq = 2;
+}
+
+message PeerServiceStreamResponse {
+  oneof item {
+    PeerEvent event = 1;
+    // Sent first, and every 15 seconds while no event is sent.
+    bool heartbeat = 2;
+  }
+}
+
+message PeerServiceAckRequest {
+  // The caller's server identity.
+  string peer = 1;
+  int64 up_to_seq = 2;
+}
+
+message PeerServiceAckResponse {}

@@ -58,6 +58,7 @@ mod mcp_oauth;
 mod notes_fs;
 mod notes_index;
 mod notes_sync;
+mod peer_channel;
 mod process_store;
 mod process_tree;
 mod providers;
