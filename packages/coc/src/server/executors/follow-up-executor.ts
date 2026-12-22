@@ -29,7 +29,7 @@ import type {
 import type { PermissionHandler } from '../../agents';
 import { getSupportedReasoningEfforts, KNOWN_REASONING_EFFORTS, resolveReasoningSelection } from '@plusplusoneplusplus/coc-native';
 import type { ChatStyle } from '@plusplusoneplusplus/coc-native';
-import { buildChatStyleBlock, recordedChatStyle, shouldInjectChatStyle, persistChatStyleOnUserTurn } from './chat-style-prompt';
+import { buildChatStyleBlock, recordedChatStyle, shouldInjectChatStyle, recordChatStyle } from './chat-style-prompt';
 import { readActiveProviderSession, advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution } from '../processes/active-provider-session';
 import type { ChatMode, ChatProvider } from '../tasks/task-types';
 import { normalizeChatModeOrDefault } from '../tasks/task-types';
@@ -876,7 +876,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 throw new Error('Provider did not resume the stopped SDK session.');
             }
             if (recordStyle) {
-                await persistChatStyleOnUserTurn(
+                await recordChatStyle(
                     this.store, processId, selectedStyle, injectStyle ? styleBlock : undefined, styleTurnIndex);
             }
 

@@ -53,7 +53,7 @@ import { DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplu
 import {
     isChatStyleEligiblePayload,
     buildChatStyleBlock,
-    persistChatStyleOnUserTurn,
+    recordChatStyle,
     prependChatStyleBlock,
 } from './chat-style-prompt';
 import {
@@ -944,7 +944,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             const result = await opts.executeByTypeFn(task, prompt);
             if (taskChatStyle !== undefined
                 && !(result && typeof result === 'object' && 'success' in result && result.success === false)) {
-                await persistChatStyleOnUserTurn(
+                await recordChatStyle(
                     this.store, processId, taskChatStyle, styleBlock, process.conversationTurns?.at(-1)?.turnIndex);
             }
             const duration = Date.now() - startTime;
