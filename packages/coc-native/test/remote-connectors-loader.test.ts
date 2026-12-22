@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from '../src/loader';
-import * as native from '../src/forge-connectors';
+import * as native from '../src/remote-connectors';
 
 vi.mock('../src/loader', async importOriginal => {
     const original = await importOriginal<typeof import('../src/loader')>();
@@ -12,12 +12,12 @@ beforeEach(() => {
     vi.mocked(nativeAddonStatus).mockReturnValue({ loaded: true, binaryPath: '/fixture/addon.node' });
 });
 
-describe('forge connectors capability loading', () => {
+describe('remote connectors capability loading', () => {
     it('rejects an old addon with no TypeScript fallback', () => {
-        expect(() => native.forgeConnectorsFormatDelay('')).toThrow(/forge connectors capability/);
-        expect(() => native.forgeConnectorsIsPermanentSshError('x')).toThrow(/forge connectors capability/);
-        expect(native.nativeForgeConnectorsStatus()).toMatchObject({
-            loaded: false, reason: 'Missing forge connectors capability',
+        expect(() => native.createSshConnectorCore({})).toThrow(/remote connectors capability/);
+        expect(() => native.createDevTunnelConnectorCore()).toThrow(/remote connectors capability/);
+        expect(native.nativeRemoteConnectorsStatus()).toMatchObject({
+            loaded: false, reason: 'Missing remote connectors capability',
         });
     });
 
@@ -25,6 +25,6 @@ describe('forge connectors capability loading', () => {
         vi.mocked(loadNativeAddon).mockImplementation(() => {
             throw new NativeAddonLoadError('missing fixture binary');
         });
-        expect(() => native.forgeConnectorsLastStderrLine('')).toThrow(/missing fixture binary/);
+        expect(() => native.createConnectorHealthWait('SSH tunnel', 1, 1, 0)).toThrow(/missing fixture binary/);
     });
 });

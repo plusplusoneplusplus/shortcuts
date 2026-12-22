@@ -1,7 +1,7 @@
 import { EventEmitter } from 'events';
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { DevTunnelConnector } from '../../src/connectors/devtunnel-connector';
-import type { ManagedChildProcess } from '../../src/connectors/types';
+import { DevTunnelConnector } from '../../src/server/servers/devtunnel-connector';
+import type { ManagedChildProcess } from '../../src/server/servers/remote-server-types';
 
 class FakeChild extends EventEmitter implements ManagedChildProcess {
     killed = false;
@@ -256,7 +256,7 @@ describe('DevTunnel six-hour renewal', () => {
     it('renews at six hours, repeats, and refreshes endpoint and connection age', async () => {
         const { connector, children, commandRunner, healthChecker } = setup();
         const first = await connector.connect('t1');
-        expect((connector as any).connections.get('t1').renewalTimer.hasRef()).toBe(false);
+        expect([...(connector as any).timers.values()][0].hasRef()).toBe(false);
         await vi.advanceTimersByTimeAsync(sixHours - 1);
         expect(commandRunner).toHaveBeenCalledTimes(1);
         commandRunner.mockResolvedValue({ stdout: '5000 http coc', stderr: '' });
