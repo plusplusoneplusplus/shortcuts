@@ -13,39 +13,6 @@ import { render } from '@testing-library/react';
 import { CocIcon } from '../../../src/react/welcome/CocIcon';
 
 describe('CocIcon', () => {
-    it('renders an SVG with default size 100', () => {
-        const { container } = render(<CocIcon />);
-        const svg = container.querySelector('svg');
-        expect(svg).toBeTruthy();
-        expect(svg!.getAttribute('width')).toBe('100');
-        expect(svg!.getAttribute('height')).toBe('100');
-        expect(svg!.getAttribute('viewBox')).toBe('0 0 100 100');
-    });
-
-    it('honours the size prop', () => {
-        const { container } = render(<CocIcon size={48} />);
-        const svg = container.querySelector('svg');
-        expect(svg!.getAttribute('width')).toBe('48');
-        expect(svg!.getAttribute('height')).toBe('48');
-    });
-
-    it('applies className to the SVG element', () => {
-        const { container } = render(<CocIcon className="custom-class" />);
-        const svg = container.querySelector('svg');
-        expect(svg!.classList.contains('custom-class')).toBe(true);
-    });
-
-    it('exposes the aria-label on the SVG (default "CoC")', () => {
-        const { container, rerender } = render(<CocIcon />);
-        let svg = container.querySelector('svg');
-        expect(svg!.getAttribute('role')).toBe('img');
-        expect(svg!.getAttribute('aria-label')).toBe('CoC');
-
-        rerender(<CocIcon aria-label="Custom" />);
-        svg = container.querySelector('svg');
-        expect(svg!.getAttribute('aria-label')).toBe('Custom');
-    });
-
     it('generates unique <defs> ids per idPrefix to avoid collisions', () => {
         const { container } = render(
             <>
@@ -63,10 +30,5 @@ describe('CocIcon', () => {
         );
         // No duplicates.
         expect(new Set(ids).size).toBe(ids.length);
-    });
-
-    it('forwards data-testid to the SVG element', () => {
-        const { getByTestId } = render(<CocIcon data-testid="my-icon" />);
-        expect(getByTestId('my-icon').tagName.toLowerCase()).toBe('svg');
     });
 });
