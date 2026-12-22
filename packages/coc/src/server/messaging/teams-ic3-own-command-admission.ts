@@ -1,7 +1,6 @@
+import { teamsCodeSpan, withoutMarkdownBlockquotes } from '@plusplusoneplusplus/coc-native';
 import type { TeamsIc3Account, TeamsIc3Chat, TeamsIc3Message } from '@plusplusoneplusplus/coc-native';
-import { marked } from 'marked';
 import TurndownService from 'turndown';
-import { teamsCodeSpan } from './teams-outbound-format';
 
 export interface TeamsIc3OwnCommandContext {
     readonly account: TeamsIc3Account;
@@ -58,9 +57,7 @@ function commandText(message: TeamsIc3Message): string {
     const text = message.untrustedHtml === undefined
         ? message.text : richText.turndown(message.untrustedHtml);
     // Plain-text Teams replies can contain Markdown quotations too.
-    const tokens = marked.lexer(text);
-    const result = tokens.map(token => token.type === 'blockquote' ? '\n' : token.raw).join('');
-    return tokens[0]?.type === 'blockquote' ? result.trimStart() : result;
+    return withoutMarkdownBlockquotes(text);
 }
 
 /** Accept only an unedited own-user command outside quotes, code and attachments. */

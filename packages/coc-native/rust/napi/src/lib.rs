@@ -61,6 +61,7 @@ mod lsp_uri_mapping;
 mod mcp_bridge;
 mod mcp_config;
 mod mcp_oauth;
+mod messaging;
 mod notes_fs;
 mod notes_git;
 mod notes_index;

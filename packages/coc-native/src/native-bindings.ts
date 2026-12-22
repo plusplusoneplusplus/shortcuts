@@ -3476,6 +3476,12 @@ export declare function emptyReviewProgressJson(repoId: string, prId: string, he
  */
 export declare function ensureCopilotFolderTrusted(configPath: string, folder: string): CopilotFolderTrust
 
+/** Escape every HTML special character. */
+export declare function escapeTeamsHtml(text: string): string
+
+/** Escape Markdown punctuation in plain text sent as Markdown. */
+export declare function escapeTeamsMarkdown(text: string): string
+
 /**
  * Cost of `usage` on `modelId` at Copilot's published per-token rates, or
  * undefined for a model without a price.
@@ -3852,6 +3858,27 @@ export declare function forgeTemplateVariables(templateText: string, excludeSpec
 
 export declare function formatDevTunnelConfig(json?: string | undefined | null): DevTunnelConfigFormat
 
+/**
+ * An answer as ordered Teams HTML replies. Throws `RangeError` for a bad
+ * limit and `TypeError` for a request label that is not an identifier.
+ */
+export declare function formatTeamsAnswerChunks(answer: string, labels: NativeTeamsAnswerLabels): Array<string>
+
+/**
+ * Safe Teams HTML for a Markdown (or, with `html`, ready HTML) message, with
+ * the attribution in its first text block.
+ */
+export declare function formatTeamsOutbound(text: string, html: boolean): string
+
+/** A relayed question as one Teams HTML post. */
+export declare function formatTeamsQuestion(question: NativeTeamsQuestion): string
+
+/** A relayed question as bounded Teams HTML posts, the hint in the last one. */
+export declare function formatTeamsQuestionChunks(question: NativeTeamsQuestion): Array<string>
+
+/** A Markdown answer for WhatsApp: tables become labeled lines. */
+export declare function formatWhatsAppAnswer(text: string): string
+
 /** Bold sender, agent/repo/title lines, then the message. */
 export declare function formatWhatsAppOutbound(turn: NativeWhatsAppOutbound): string
 
@@ -3860,6 +3887,9 @@ export declare function formatWhatsAppOutbound(turn: NativeWhatsAppOutbound): st
  * the reply hint.
  */
 export declare function formatWhatsAppQuestion(question: NativeWhatsAppQuestion): string
+
+/** A desktop result split into WhatsApp messages, each headed by its receipt. */
+export declare function formatWhatsAppResultChunks(text: string, receipt: string): Array<string>
 
 /** One `compaction` / `compaction_failed` record. */
 export interface FreehandJournalCompaction {
@@ -5836,6 +5866,14 @@ export interface NativeRecentProcessFilter {
   includeArchived?: boolean
 }
 
+/** Failure evidence of one relayed request. */
+export interface NativeRelayedRequestFailure {
+  interruptionReason?: string
+  content?: string
+  processError?: string
+  closed: boolean
+}
+
 export interface NativeRelayFailure {
   interrupted: boolean
   interruptionReason?: string
@@ -5848,6 +5886,34 @@ export interface NativeRelayProjection {
   closed: boolean
   answer?: string
   failure?: NativeRelayFailure
+}
+
+/** The parts of an `ask_user` question a chat reply is read against. */
+export interface NativeRelayQuestion {
+  type: string
+  options?: Array<NativeRelayQuestionOption>
+  /** A textarea question's draft. */
+  defaultText?: string
+  recommended?: number
+}
+
+export interface NativeRelayQuestionOption {
+  value: string
+  label: string
+  description?: string
+}
+
+/** A read reply. An `answer` sets exactly one of `flag`, `text` and `list`. */
+export interface NativeRelayQuestionReply {
+  /** `answer`, `skip` or `invalid`. */
+  kind: string
+  flag?: boolean
+  text?: string
+  list?: Array<string>
+  /** Textarea answers only: whether the draft was changed. */
+  edited?: boolean
+  /** `invalid` only. */
+  error?: string
 }
 
 export interface NativeRepoEventSnapshotLimits {
@@ -6150,6 +6216,24 @@ export interface NativeTaskGroupFilter {
 export interface NativeTaskGroupMembership {
   processId: string
   groupId: string
+}
+
+/** How an answer's parts are labeled and bounded. */
+export interface NativeTeamsAnswerLabels {
+  request: string
+  context?: string
+  reservedContext?: string
+  legacyAttribution: boolean
+  maxBytes: number
+}
+
+/** A relayed question's parts. */
+export interface NativeTeamsQuestion {
+  progress?: string
+  question: string
+  options: Array<string>
+  draft?: string
+  hint: string
 }
 
 /** A session's `.json` record. */
@@ -6813,6 +6897,9 @@ export declare function parseMessagingCommand(text: string, platformName?: strin
 
 /** Parse a supported PR web URL. Invalid identities return null. */
 export declare function parsePullRequestUrl(input: string): PrIdentity | null
+
+/** Read a chat reply as the answer to `question`. */
+export declare function parseRelayQuestionReply(question: NativeRelayQuestion, text: string): NativeRelayQuestionReply
 
 /**
  * Parse an `on:` block given as JSON text: `{ ok: true, value: { cron?,
@@ -7537,6 +7624,18 @@ export interface RegisterMcpOAuthInput {
   originalMessage?: string
   originalTurnIndex?: number
 }
+
+/**
+ * The failure text safe to send to a chat: one of `safeTexts`, a provider
+ * limit with its reset time, or the fixed text. Never the raw error.
+ */
+export declare function relayFailureMessage(failure: NativeRelayedRequestFailure, safeTexts: Array<string>): string
+
+/** The one-line reply hint of `question`, e.g. `Reply: 1-3, …`. */
+export declare function relayQuestionHint(question: NativeRelayQuestion): string
+
+/** The numbered option lines of a choice question; empty for any other. */
+export declare function relayQuestionOptionLines(question: NativeRelayQuestion): Array<string>
 
 /**
  * A preparation finished: granted = its slot goes to the oldest waiter,
@@ -8603,6 +8702,9 @@ export interface TaskTypeDef {
   visible: boolean
 }
 
+/** A Markdown code span whose fence is longer than any backtick run in `text`. */
+export declare function teamsCodeSpan(text: string): string
+
 export interface TemplateResult {
   text?: string
   /** Set instead of `text` when strict mode hit a variable without a value. */
@@ -9146,6 +9248,9 @@ export interface WindowsExecutionContext {
 export declare function windowsPathToWslPath(p: string): string | null
 
 export declare function withCiInfraSection(promptText: string, section: string): string
+
+/** Markdown without its top-level quotations. */
+export declare function withoutMarkdownBlockquotes(text: string): string
 
 /**
  * `pluginDirectories` with every plugin that holds one of the folder's
