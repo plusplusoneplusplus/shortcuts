@@ -61,6 +61,7 @@ export * from './forge-utils';
 export * from './generated-agent-contract';
 export * from './generated-base';
 export * from './git';
+export * from './git-file-history';
 export * from './github';
 export * from './image-file';
 export { downloadInboundImage } from './inbound-image-download';

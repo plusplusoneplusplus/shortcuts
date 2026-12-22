@@ -14,6 +14,9 @@ import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 import type { NativeGitLogCommit } from '@plusplusoneplusplus/coc-native';
 import { GitRangeService, WorkingTreeService, loadCommitFiles, loadCommitShowPatch, loadRangePatch, loadWorkingTreePatch } from '@plusplusoneplusplus/coc-native';
 import { loadGitHistory } from '@plusplusoneplusplus/coc-native';
+import {
+    GitFileRequestError, loadFileBlame, loadFileHistory, loadRenamedCommitFilePatch, resolveWorkingTreePath,
+} from '@plusplusoneplusplus/coc-native';
 import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-native';
 import type { WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { DIFF_LINE_LIMIT } from '../routes/api-shared';
@@ -21,10 +24,8 @@ import { badRequest, internalError, notFound, type APIError } from '../errors';
 import { gitCache } from './git-cache';
 import { gitStatusToChar, patchContentResponse } from './git-response';
 import { loadBranchRangeFileDiffContent, loadCommitFileDiffContent } from './ref-file-content';
-import { loadFileHistory, loadRenamedCommitFilePatch } from './file-history';
-import { loadFileBlame } from './file-blame';
 import {
-    WORKING_TREE_CONTENT_STAGES, createWorkingTreeContentIO, loadWorkingTreeFileContent, resolveWorkingTreePath,
+    WORKING_TREE_CONTENT_STAGES, createWorkingTreeContentIO, loadWorkingTreeFileContent,
     type WorkingTreeContentStage,
 } from './working-tree-file-content';
 
@@ -37,6 +38,11 @@ export type Repo = Pick<WorkspaceInfo, 'id' | 'rootPath'>;
 /** Missing capabilities must surface their rebuild instruction, not empty history. */
 function asLoadFailure(err: unknown): APIError | undefined {
     return err instanceof NativeAddonLoadError ? internalError(err.message) : undefined;
+}
+
+/** The file history and blame loaders' 400s, as the routes answer them. */
+function asBadRequest(err: unknown): never {
+    throw err instanceof GitFileRequestError ? badRequest(err.message) : err;
 }
 
 export function commitJson(commit: NativeGitLogCommit) {
@@ -84,12 +90,12 @@ export function createGitReadOps() {
 
         fileHistory(ws: Repo, filePath: string, q: { limit: number; skip: number }) {
             if (!filePath) {throw badRequest('Missing path');}
-            return loadFileHistory(ws.rootPath, filePath, q);
+            return loadFileHistory(ws.rootPath, filePath, q).catch(asBadRequest);
         },
 
         blame(ws: Repo, filePath: string) {
             if (!filePath) {throw badRequest('Missing path');}
-            return loadFileBlame(ws.rootPath, filePath);
+            return loadFileBlame(ws.rootPath, filePath).catch(asBadRequest);
         },
 
         async getCommit(ws: Repo, hash: string): Promise<CommitJson> {

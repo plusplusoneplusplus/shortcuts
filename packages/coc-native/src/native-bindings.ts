@@ -4399,6 +4399,15 @@ export interface GitHubRestResult {
  */
 export declare function gitListBranches(repoRoot: string, options: GitBranchListOptions): Promise<GitBranchPage>
 
+/** `loadFileBlame`: `{"value": FileBlame}` or `{"badRequest"}`. */
+export declare function gitLoadFileBlame(repoRoot: string, requestPath: string): Promise<string>
+
+/** `loadFileHistory`: `{"value": FileHistoryPage}` or `{"badRequest"}`. */
+export declare function gitLoadFileHistory(repoRoot: string, requestPath: string, limit: number, skip: number): Promise<string>
+
+/** `loadRenamedCommitFilePatch`: `{"value": "<diff>"}` or `{"badRequest"}`. */
+export declare function gitLoadRenamedCommitFilePatch(repoRoot: string, hash: string, oldPath: string, filePath: string): Promise<string>
+
 /**
  * Read every local branch's short name, in git's `refname` order.
  *
@@ -4630,6 +4639,9 @@ export interface GitRepositoryStatus {
  */
 export declare function gitResolvedGitDir(path: string): Promise<string | null>
 
+/** `resolveWorkingTreePath`: the absolute path, or `null` outside the root. */
+export declare function gitResolveWorkingTreePath(repoRoot: string, filePath: string, win32?: boolean | undefined | null): string | null
+
 /**
  * Read the full working-tree change list for a repository.
  *
@@ -4654,6 +4666,9 @@ export interface GitStatusEntry {
   status: string
   stage: string
 }
+
+/** `toRepoRelative`: the repository-relative, forward-slash path. */
+export declare function gitToRepoRelative(repoRoot: string, absPath: string, win32?: boolean | undefined | null): string
 
 /**
  * HEAD's raw `branch.<name>.remote` and `branch.<name>.merge` entries.
