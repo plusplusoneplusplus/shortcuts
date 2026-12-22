@@ -23,11 +23,13 @@
  * fine without it.
  */
 
+import { prepareWslAgent, type WslAgent } from './wsl/wsl-agent';
+import { wslFolder, wslHostPath } from './wsl/wsl-distro';
 import { prepareWslImageOptions } from './wsl-image-attachments';
 import type { Attachment, SendMessageOptions, TokenUsage } from './types';
 import type { ToolEvent } from './types';
 import { denyAllPermissions, TEXT_ONLY_SYSTEM_PROMPT } from './types';
-import type { ISDKService, IAvailabilityResult, IModelInfo, IInvocationResult, TransformOptions, TransformResult, WarmClientRef, RewindResult, CompactResult } from './sdk-service-interface';
+import type { ISDKService, IAvailabilityResult, IModelInfo, IInvocationResult, TransformOptions, TransformResult, WarmClientRef, RewindResult, CompactResult, CompactSessionOptions } from './sdk-service-interface';
 import { RewindUnsupportedError, CompactUnsupportedError } from './sdk-service-interface';
 import type { IAccountQuotaResult } from './copilot-sdk-service';
 import type { ToolCall } from './tool-call';
@@ -278,7 +280,7 @@ class CodexFileChangeDiffTracker {
         if (!this.enabled) return undefined;
 
         const relPaths = changes
-            .map(change => this.normalizeRelativePath(change.path))
+            .map(change => this.normalizeRelativePath(this.hostPath(change.path)))
             .filter((relPath): relPath is string => !!relPath);
         if (relPaths.length === 0) return undefined;
 
@@ -294,6 +296,12 @@ class CodexFileChangeDiffTracker {
         }
 
         return parts.length > 0 ? `${parts.join('\n')}\n` : undefined;
+    }
+
+    /** A changed file's path as this computer opens it: Codex in WSL reports Linux paths. */
+    private hostPath(changed: string | undefined): string | undefined {
+        const folder = wslFolder(this.cwd);
+        return folder && changed?.startsWith('/') ? wslHostPath(folder.distro, changed) : changed;
     }
 
     private async ensureInitialized(): Promise<void> {
@@ -724,6 +732,7 @@ export class CodexSDKService implements ISDKService {
     private async resolveRequestClient(
         options: SendMessageOptions,
         baseClient?: CodexClient,
+        wsl?: WslAgent,
     ): Promise<{ client: CodexClient; cleanup: () => void }> {
         const tools = options.tools;
         // Chat environment variables are process-level: such a turn gets its own
@@ -738,8 +747,10 @@ export class CodexSDKService implements ISDKService {
             : undefined;
         // Staged skills are offered per app-server process, so like thread
         // config they go to the warm client or a fresh one, never the shared one.
-        const skillRoots = findEffectiveSkillsFolder(options.skillDirectories)?.root;
-        const ownConfig = !!extraConfig || !!skillRoots;
+        const hostSkillRoot = findEffectiveSkillsFolder(options.skillDirectories)?.root;
+        const skillRoots = wsl ? wsl.toLinux(hostSkillRoot) : hostSkillRoot;
+        // The shared cold-turn client runs on Windows, so a WSL turn never uses it.
+        const ownConfig = !!extraConfig || !!skillRoots || !!wsl;
         if (!this.codexCtor || ((!tools || tools.length === 0) && !env && (!ownConfig || baseClient))) {
             // No tools: reuse the warm client when one was acquired for this
             // turn, otherwise the shared cold-turn client. Only the warm client
@@ -750,7 +761,7 @@ export class CodexSDKService implements ISDKService {
         }
         if (!tools || tools.length === 0) {
             // Environment variables, thread config or staged skills only: a fresh client.
-            const client = this.createAppServerClient({ idleClose: true, ...(env ? { env } : {}) });
+            const client = this.createAppServerClient({ idleClose: true, ...(env ? { env } : {}), ...(wsl ? { wsl } : {}) });
             if (extraConfig) client.setThreadConfig?.(extraConfig);
             if (skillRoots) client.setSkillRoots?.([skillRoots]);
             return { client, cleanup: () => client.close?.() };
@@ -760,17 +771,15 @@ export class CodexSDKService implements ISDKService {
         const enabledTools = Array.from(new Set(tools.map(tool => tool.name).filter(Boolean))).sort();
         const threadConfig = (registration: CocToolBridgeRegistration) => {
             const http = buildCocLlmToolsHttpMcpConfig(registration);
-            return {
-                ...extraConfig,
-                mcp_servers: {
-                    [COC_LLM_TOOLS_MCP_SERVER_NAME]: {
-                        url: http.url,
-                        http_headers: http.headers,
-                        tool_timeout_sec: CODEX_LLM_TOOLS_TIMEOUT_SEC,
-                        enabled_tools: enabledTools,
-                    },
+            const servers = {
+                [COC_LLM_TOOLS_MCP_SERVER_NAME]: {
+                    url: http.url,
+                    http_headers: http.headers,
+                    tool_timeout_sec: CODEX_LLM_TOOLS_TIMEOUT_SEC,
+                    enabled_tools: enabledTools,
                 },
             };
+            return { ...extraConfig, mcp_servers: wsl ? wsl.mcpServers(servers) : servers };
         };
 
         if (baseClient && !env) {
@@ -790,7 +799,7 @@ export class CodexSDKService implements ISDKService {
         }
 
         const registration = await cocToolBridgeServer.register(runtime);
-        const client = this.createAppServerClient({ idleClose: true, ...(env ? { env } : {}) });
+        const client = this.createAppServerClient({ idleClose: true, ...(env ? { env } : {}), ...(wsl ? { wsl } : {}) });
         client.setThreadConfig?.(threadConfig(registration));
         if (skillRoots) client.setSkillRoots?.([skillRoots]);
         return {
@@ -814,20 +823,25 @@ export class CodexSDKService implements ISDKService {
     private readonly warmBridgeRegistrations = new WeakMap<object, CocToolBridgeRegistration>();
 
     /** Test seam: builds turn clients in place of {@link CodexAppServerClient}. */
-    private appServerClientFactory: ((options: { idleClose?: boolean; env?: Record<string, string> }) => AppServerTurnClient) | null = null;
+    private appServerClientFactory: ((options: { idleClose?: boolean; env?: Record<string, string>; wsl?: WslAgent }) => AppServerTurnClient) | null = null;
 
     /**
      * Build an app-server client that launches the same Codex binary CoC
      * resolves elsewhere; `env` is the whole process environment when given.
      */
-    private createAppServerClient(options: { idleClose?: boolean; env?: Record<string, string> } = {}): AppServerTurnClient {
+    private createAppServerClient(options: { idleClose?: boolean; env?: Record<string, string>; wsl?: WslAgent } = {}): AppServerTurnClient {
         if (this.appServerClientFactory) return this.appServerClientFactory(options);
-        const { env, ...clientOptions } = options;
-        return new CodexAppServerClient(
-            () => ({ ...this.resolveCodexSpawn(), ...(env ? { env } : {}) }),
+        const { env, wsl, ...clientOptions } = options;
+        const client = new CodexAppServerClient(
+            () => ({ ...this.resolveCodexSpawn(wsl, env), ...(env && !wsl ? { env } : {}) }),
             getSDKLogger(),
             clientOptions,
         );
+        if (wsl) {
+            const close = client.close.bind(client);
+            client.close = () => { close(); void wsl.stop(); };
+        }
+        return client;
     }
 
     // ── Model discovery ───────────────────────────────────────────────────────
@@ -904,7 +918,11 @@ export class CodexSDKService implements ISDKService {
      * dev-from-source, where `resolveCodexExecutablePath()` returns `undefined`
      * or a plain on-disk path.
      */
-    private resolveCodexSpawn(): { command: string; prefixArgs: string[] } {
+    private resolveCodexSpawn(wsl?: WslAgent, env?: Record<string, string>): { command: string; prefixArgs: string[]; env?: Record<string, string> } {
+        if (wsl) {
+            const launch = wsl.launch([], env ?? process.env);
+            return { command: launch.command, prefixArgs: launch.args, env: launch.env };
+        }
         const nativeBinary = resolveCodexExecutablePath();
         if (nativeBinary) {
             return { command: nativeBinary, prefixArgs: [] };
@@ -1030,7 +1048,7 @@ export class CodexSDKService implements ISDKService {
         return this.warmEngine.run<IInvocationResult>({
             key,
             pin: options.pinWarm === true,
-            factory: this.buildWarmFactory(),
+            factory: this.buildWarmFactory(options.workingDirectory),
             logger: log,
             coldFallback: () => this.runTurn(options),
             run: async (handle, warmHit) => {
@@ -1056,10 +1074,11 @@ export class CodexSDKService implements ISDKService {
      * {@link sendWarm}). It starts the `codex app-server` process; `stop` kills it and releases the client's tool-bridge route. The working
      * directory is a per-thread option, not baked in here.
      */
-    private buildWarmFactory(): WarmClientFactory {
+    private buildWarmFactory(workingDirectory?: string): WarmClientFactory {
         return async () => {
             if (!this.codexCtor) throw new Error('Codex client constructor unavailable');
-            const client = this.createAppServerClient();
+            const wsl = await prepareWslAgent(CODEX_PROVIDER, workingDirectory);
+            const client = this.createAppServerClient(wsl ? { wsl } : {});
             await client.connect?.();
             return {
                 client,
@@ -1191,15 +1210,17 @@ export class CodexSDKService implements ISDKService {
         });
 
         try {
-            options = await prepareWslImageOptions(options);
+            const wsl = await prepareWslAgent(CODEX_PROVIDER, options.workingDirectory);
+            options = await prepareWslImageOptions(wsl ? wsl.withNote(options) : options);
             // Resolve the client for this request. With CoC LLM tools present this
             // builds a fresh client carrying the bridge's mcp_servers config.
             const effectiveModel = codexNormalizeModel(options.model);
-            const { client: sdk, cleanup } = await this.resolveRequestClient(options, baseClient);
+            const { client: sdk, cleanup } = await this.resolveRequestClient(options, baseClient, wsl);
             mcpCleanup = cleanup;
 
             let thread: CodexThread;
-            const threadOptions = this.buildThreadOptions(options);
+            const hostThreadOptions = this.buildThreadOptions(options);
+            const threadOptions = wsl ? wsl.toLinux(hostThreadOptions) : hostThreadOptions;
             if (options.sessionId) {
                 // options.sessionId is the Codex thread ID persisted from the previous
                 // request via onSessionCreated — resume the existing conversation.
@@ -1222,7 +1243,8 @@ export class CodexSDKService implements ISDKService {
             execTurn = turn;
             await fileChangeDiffTracker.initialize();
             await compactionWatcher.begin(Boolean(options.sessionId));
-            const streamed = await thread.runStreamed(this.buildCodexInput(options), { signal: abortController.signal });
+            const input = this.buildCodexInput(options);
+            const streamed = await thread.runStreamed(wsl ? wsl.toLinux(input) : input, { signal: abortController.signal });
             watchdog.start();
 
             let inventoryCaptured = false;
@@ -1576,7 +1598,7 @@ export class CodexSDKService implements ISDKService {
         await this.warmRegistry.evict(key);
     }
 
-    public async compactSession(sessionId: string, customInstructions?: string): Promise<CompactResult> {
+    public async compactSession(sessionId: string, customInstructions?: string, options: CompactSessionOptions = {}): Promise<CompactResult> {
         if (this.disposed) throw new Error('CodexSDKService has been disposed');
 
         const avail = await this.isAvailable();
@@ -1604,7 +1626,7 @@ export class CodexSDKService implements ISDKService {
 
         // thread/resume then thread/compact/start on a fresh app-server
         // (coc-native); done at thread/compacted or a contextCompaction item.
-        const done = await this.compactOnAppServer(sessionId);
+        const done = await this.compactOnAppServer(sessionId, options.workingDirectory);
         if (done.unsupported) throw new CompactUnsupportedError(CODEX_PROVIDER);
         const fromRollout = rollout ? await this.rolloutCompactionTokens(rollout) : undefined;
         // messagesRemoved is not derivable from either source (same
@@ -1654,8 +1676,8 @@ export class CodexSDKService implements ISDKService {
     }
 
     /** Compact a thread on its own fresh app-server (coc-native). */
-    private compactOnAppServer(threadId: string): Promise<CodexCompaction> {
-        return compactCodexThread(this.resolveCodexSpawn(), threadId);
+    private async compactOnAppServer(threadId: string, workingDirectory?: string): Promise<CodexCompaction> {
+        return compactCodexThread(this.resolveCodexSpawn(await prepareWslAgent(CODEX_PROVIDER, workingDirectory)), threadId);
     }
 
     public async abortSession(sessionId: string): Promise<boolean> {

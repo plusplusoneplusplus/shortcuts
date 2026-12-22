@@ -13,7 +13,7 @@
 use std::path::PathBuf;
 
 use coc_base::workspace::{
-    build_wsl_command_args, translate_for_execution, wsl_executable_path, ExecutionContext,
+    build_wsl_command_args, translate_for_execution, wsl_env, wsl_executable_path, ExecutionContext,
 };
 
 use crate::git::{
@@ -130,8 +130,7 @@ pub fn merge_env(
 /// Build the invocation for `git <args>` in `repo_root`.
 ///
 /// `env` is the full override set (`GIT_TERMINAL_PROMPT` included); on WSL it
-/// is also spelled into the distro as `env K=V`, since `wsl.exe` does not
-/// forward the Windows environment.
+/// is named in `WSLENV`, since `wsl.exe` forwards no other Windows variable.
 pub fn git_invocation(
     route: &Route,
     repo_root: &str,
@@ -151,12 +150,7 @@ pub fn git_invocation(
             let executable = executable
                 .clone()
                 .map_err(|_| GitError::from_parts(GitErrorKind::Spawn, args, ""))?;
-            let mut inner: Vec<String> = Vec::new();
-            if !env.is_empty() {
-                inner.push("env".into());
-                inner.extend(env.iter().map(|(k, v)| format!("{k}={v}")));
-            }
-            inner.push("git".into());
+            let mut inner: Vec<String> = vec!["git".into()];
             inner.extend(
                 args.iter().map(|arg| {
                     translate_for_execution(arg, context).unwrap_or_else(|_| arg.clone())
@@ -175,7 +169,7 @@ pub fn git_invocation(
                 options: GitCommandOptions {
                     timeout_ms,
                     max_buffer_bytes: NODE_DEFAULT_MAX_BUFFER,
-                    env,
+                    env: wsl_env(&env, std::env::var("WSLENV").ok().as_deref()),
                     ..GitCommandOptions::default()
                 },
             })

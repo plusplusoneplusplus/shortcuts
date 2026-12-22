@@ -466,7 +466,7 @@ mod wsl {
     }
 
     fn in_distro(rest: &[&str]) -> Vec<String> {
-        ["-d", "Ubuntu", "--cd", "/home/tester/repo", "--"]
+        ["-d", "Ubuntu", "--cd", "/home/tester/repo", "--exec"]
             .iter()
             .chain(rest)
             .map(|s| (*s).to_owned())
@@ -492,22 +492,20 @@ mod wsl {
         assert!(call.repo_root.is_none());
         assert_eq!(
             call.argv,
-            in_distro(&[
-                "env",
-                "B=2",
-                "A=1",
-                "git",
-                "-C",
-                "/home/tester/repo",
-                "show",
-                r"C:\x\file.txt"
-            ])
+            in_distro(&["git", "-C", "/home/tester/repo", "show", r"C:\x\file.txt"])
         );
         assert_eq!(call.error_args, strings(&["show", r"C:\x\file.txt"]));
         assert_eq!(call.options.max_buffer_bytes, 50 * 1024 * 1024);
         assert_eq!(call.options.timeout_ms, 30_000);
         assert_eq!(call.options.cwd.as_deref(), Some(std::path::Path::new(r"C:\work")));
-        assert_eq!(call.options.env, vec![("B".into(), "2".into()), ("A".into(), "1".into())]);
+        assert_eq!(
+            call.options.env,
+            vec![
+                ("B".into(), "2".into()),
+                ("A".into(), "1".into()),
+                ("WSLENV".into(), "B:A".into())
+            ]
+        );
     }
 
     #[test]
@@ -721,7 +719,8 @@ mod wsl {
             push.options.env,
             vec![
                 ("GIT_CONFIG_COUNT".into(), "1".into()),
-                ("GIT_TERMINAL_PROMPT".into(), "0".into())
+                ("GIT_TERMINAL_PROMPT".into(), "0".into()),
+                ("WSLENV".into(), "GIT_CONFIG_COUNT:GIT_TERMINAL_PROMPT".into())
             ]
         );
         assert_eq!(push.options.timeout_ms, 600_000);

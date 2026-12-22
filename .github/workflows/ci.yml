@@ -40,6 +40,7 @@ jobs:
       full: ${{ steps.platforms.outputs.full }}
       rust_changed: ${{ steps.platforms.outputs.rust_changed }}
       monaco_kit: ${{ steps.platforms.outputs.monaco_kit }}
+      wsl: ${{ steps.platforms.outputs.wsl }}
       skippable: ${{ steps.platforms.outputs.skippable }}
       native_others: ${{ steps.platforms.outputs.native_others }}
     steps:
@@ -1082,10 +1083,55 @@ jobs:
           docker run --rm --entrypoint git coc:ci --version
           docker run --rm --entrypoint gh coc:ci --version
 
+  # Sandboxes and agents inside a real WSL distribution, driven from Windows.
+  # Both suites skip themselves where COC_WSL_DISTRO is not set.
+  wsl-sandbox-test:
+    runs-on: windows-latest
+    if: ${{ !cancelled() && needs.native-ready.result == 'success' && github.event_name != 'push' && needs.changes.outputs.wsl == 'true' }}
+    needs: [native-ready, changes]
+    timeout-minutes: 30
+    env:
+      COC_WSL_DISTRO: Ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/node-deps
+
+      - name: Install the distribution with an ordinary user
+        shell: pwsh
+        run: |
+          wsl --install -d $env:COC_WSL_DISTRO --no-launch
+          wsl -d $env:COC_WSL_DISTRO -u root -- useradd -m -s /bin/bash coc
+          wsl --manage $env:COC_WSL_DISTRO --set-default-user coc
+          wsl -d $env:COC_WSL_DISTRO --exec id
+          exit $LASTEXITCODE
+
+      - uses: ./.github/actions/native-artifact
+        with:
+          os: windows-latest
+
+      # tsc also compiles the tool bridge the agents start.
+      - name: Build what the suites use
+        run: |
+          npm run build -w packages/coc-native
+          npm run build -w packages/coc-core
+          npm run build -w packages/coc-shared
+          npm run build -w packages/forge
+          npm run build -w packages/coc-api
+          cd packages/coc && npx tsc
+
+      - name: Run the WSL suites
+        working-directory: packages/coc
+        shell: bash
+        env:
+          COC_LLM_TOOLS_BRIDGE_PATH: ${{ github.workspace }}\packages\coc\dist\agents\llm-tools\bridge.js
+        run: npx vitest run test/server/sandboxes/sandbox-wsl-distro.test.ts test/agents/wsl/wsl-agent-distro.test.ts
+
   # The single required check.
   ci:
     runs-on: ubuntu-latest
-    needs: [changes, dependency-security, native-rust-checks, lint, forge-test, coc-native-linux, coc-native, native-ready, build-shared, build-server, coc-test, coc-coverage, e2e, coc-serve-smoke, coc-desktop-test, docker-build-smoke]
+    needs: [changes, dependency-security, native-rust-checks, lint, forge-test, coc-native-linux, coc-native, native-ready, build-shared, build-server, coc-test, coc-coverage, e2e, coc-serve-smoke, coc-desktop-test, docker-build-smoke, wsl-sandbox-test]
     if: always()
     permissions:
       actions: read

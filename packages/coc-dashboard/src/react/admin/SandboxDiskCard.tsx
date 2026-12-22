@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Code, ConnectError } from '@connectrpc/connect';
 import type { SandboxCapabilities } from '@plusplusoneplusplus/coc-shared/coc';
 import { SandboxService, type GetSandboxCapacityResponse } from '@plusplusoneplusplus/coc-api';
 import { SettingsCard } from './SettingsCard';
@@ -17,11 +18,11 @@ export function SandboxDiskCard() {
     const server = useAdminServer();
     const [caps, setCaps] = useState<SandboxCapabilities | null>(null);
     const [status, setStatus] = useState<GetSandboxCapacityResponse | null>(null);
-    const [error, setError] = useState(false);
+    const [error, setError] = useState('');
     const [refresh, setRefresh] = useState(0);
     useEffect(() => {
         const controller = new AbortController();
-        setError(false);
+        setError('');
         void (async () => {
             try {
                 const next = await createRpcClient(SandboxService, { apiBase: server.apiBase, fetch: (url, init) => server.fetch(url, { ...init, signal: controller.signal }) })
@@ -33,8 +34,10 @@ export function SandboxDiskCard() {
                     ...(next.freeBytes ? { freeBytes: Number(next.freeBytes) } : {}), minFreeBytes: Number(next.minFreeBytes),
                 });
                 setStatus(next);
-            } catch {
-                if (!controller.signal.aborted) setError(true);
+            } catch (reason) {
+                // The server says why no sandbox can be made there, such as a WSL distribution without Git.
+                if (!controller.signal.aborted) setError(reason instanceof ConnectError && reason.code === Code.Unavailable
+                    ? reason.rawMessage : 'Unable to read sandbox status from the configured machine. Refresh to retry.');
             }
         })();
         return () => controller.abort();
@@ -72,7 +75,7 @@ export function SandboxDiskCard() {
                     </>}
                     {low && <p className="ar-teams-error" role="alert">Free space is below the amount to keep free, so new sandboxes will be refused.</p>}
                 </>}
-                {error && <p className="ar-teams-error" role="alert">Unable to read sandbox status from the configured machine. Refresh to retry.</p>}
+                {error && <p className="ar-teams-error" role="alert">{error}</p>}
             </div>
         </SettingsCard>
     );
