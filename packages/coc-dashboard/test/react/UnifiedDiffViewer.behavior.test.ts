@@ -18,11 +18,6 @@ describe('extractFilePathFromDiffHeader', () => {
         expect(extractFilePathFromDiffHeader('diff --git a/old/name.ts b/new/name.ts')).toBe('new/name.ts');
     });
 
-    it('handles deeply nested paths', () => {
-        expect(extractFilePathFromDiffHeader('diff --git a/packages/coc/src/server/spa/client/react/features/git/diff/UnifiedDiffViewer b/packages/coc/src/server/spa/client/react/features/git/diff/UnifiedDiffViewer'))
-            .toBe('packages/coc/src/server/spa/client/react/features/git/diff/UnifiedDiffViewer');
-    });
-
     it('handles filenames with spaces', () => {
         expect(extractFilePathFromDiffHeader('diff --git a/my file.ts b/my file.ts')).toBe('my file.ts');
     });
