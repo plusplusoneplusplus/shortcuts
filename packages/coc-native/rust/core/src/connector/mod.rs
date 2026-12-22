@@ -12,6 +12,6 @@
 //! `String.prototype.trim`'s whitespace set), not Rust's.
 
 pub mod commands;
-mod js;
+pub(crate) mod js;
 pub mod media;
 pub mod whatsapp;

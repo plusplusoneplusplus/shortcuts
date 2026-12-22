@@ -26,7 +26,7 @@ import {
     getRemovedLlmToolNames,
     NON_GATEABLE_LLM_TOOLS,
 } from './llm-tools/llm-tool-registry';
-import { MAX_ADDITIONAL_NOTES_ROOTS } from './notes/notes-root-resolver';
+import { MAX_ADDITIONAL_NOTES_ROOTS } from '@plusplusoneplusplus/coc-native';
 
 export {
     applyGlobalPreferencesPatch,

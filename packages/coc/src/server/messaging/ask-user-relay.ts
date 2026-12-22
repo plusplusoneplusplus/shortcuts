@@ -3,8 +3,8 @@
  * Teams back to the originating group/thread, one question at a time, and
  * turns replies there into answers.
  *
- * Platform-neutral: answer parsing, the question layout, the in-memory
- * pending-question registry and reply matching live here. Each connector
+ * Platform-neutral: the in-memory pending-question registry and reply matching
+ * live here; answer parsing and option lines are `coc-native`'s. Each connector
  * registers a {@link QuestionTransport} that knows where a request came from
  * and how to post a formatted question.
  *
@@ -16,63 +16,10 @@
  * Questions never time out.
  */
 
-import { textareaAnswerError, isDraftEdited } from '@plusplusoneplusplus/coc-native';
+import { parseQuestionReply, questionHint, questionOptionLines } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { AskUserAnswerInput, AskUserAnswerValue, AskUserEmitControl, AskUserSSEPayload } from '../llm-tools/ask-user-tool';
 import type { MessagingJobOrigin } from './job-notices';
-
-// ============================================================================
-// Answer parsing
-// ============================================================================
-
-export type QuestionReply =
-    | { kind: 'answer'; value: AskUserAnswerValue; edited?: boolean }
-    | { kind: 'skip' }
-    | { kind: 'invalid'; error: string };
-
-type QuestionShape = Pick<AskUserSSEPayload, 'type' | 'options' | 'defaultValue' | 'recommended'>;
-
-function hasOptions(question: QuestionShape): boolean {
-    return (question.type === 'select' || question.type === 'multi-select') && !!question.options?.length;
-}
-
-function optionByText(question: QuestionShape, text: string) {
-    const needle = text.toLowerCase();
-    return question.options?.find(option =>
-        option.label.toLowerCase() === needle || option.value.toLowerCase() === needle);
-}
-
-/** Parse a chat reply into an answer for `question`. */
-export function parseQuestionReply(question: QuestionShape, text: string): QuestionReply {
-    if (question.type === 'textarea') {
-        if (/^skip$/i.test(text)) return { kind: 'skip' };
-        const value = /^send$/i.test(text) && typeof question.defaultValue === 'string' ? question.defaultValue : text;
-        const error = textareaAnswerError(value);
-        return error ? { kind: 'invalid', error } : { kind: 'answer', value, edited: isDraftEdited(value, question.defaultValue) };
-    }
-    const reply = text.trim();
-    if (!reply) return { kind: 'invalid', error: 'Please reply with your answer.' };
-    if (/^skip$/i.test(reply)) return { kind: 'skip' };
-    const options = question.options ?? [];
-    if (question.type === 'yes-no' || question.type === 'confirm') {
-        if (/^(y|yes)$/i.test(reply)) return { kind: 'answer', value: true };
-        if (/^(n|no)$/i.test(reply)) return { kind: 'answer', value: false };
-    }
-    if (hasOptions(question)) {
-        if (question.type === 'select') {
-            const option = /^\d+$/.test(reply) ? options[Number(reply) - 1] : optionByText(question, reply);
-            if (option) return { kind: 'answer', value: option.value };
-        } else {
-            const option = optionByText(question, reply);
-            if (option) return { kind: 'answer', value: [option.value] };
-            const parts = reply.split(/[\s,]+/).filter(Boolean);
-            if (parts.length && parts.every(part => /^\d+$/.test(part) && options[Number(part) - 1])) {
-                return { kind: 'answer', value: [...new Set(parts.map(part => options[Number(part) - 1].value))] };
-            }
-        }
-    }
-    return { kind: 'answer', value: reply };
-}
 
 // ============================================================================
 // Layout
@@ -90,28 +37,11 @@ export interface QuestionLayout {
     hint: string;
 }
 
-export function questionHint(question: QuestionShape): string {
-    if (question.type === 'textarea') {
-        return typeof question.defaultValue === 'string'
-            ? 'Reply "send" to use this draft, reply with your full edited text, or "skip"'
-            : 'Reply with your full text, or "skip"';
-    }
-    const count = question.options?.length ?? 0;
-    const example = question.type === 'yes-no' || question.type === 'confirm' ? 'yes / no'
-        : hasOptions(question) && question.type === 'multi-select' ? (count > 1 ? '1,2' : '1')
-            : hasOptions(question) ? (count > 1 ? `1-${count}` : '1')
-                : 'your answer';
-    return `Reply: ${example}${example === 'your answer' ? '' : ', your own answer,'} or "skip"`;
-}
-
 export function buildQuestionLayout(question: AskUserSSEPayload, index: number, total: number): QuestionLayout {
     return {
         ...(total > 1 ? { progress: `(Question ${index + 1} of ${total})` } : {}),
         question: question.question.trim(),
-        options: hasOptions(question)
-            ? question.options!.map((option, i) =>
-                `${i + 1}. ${option.label}${i === question.recommended ? ' (recommended)' : ''}${option.description ? ` — ${option.description}` : ''}`)
-            : [],
+        options: questionOptionLines(question),
         ...(question.type === 'textarea' && typeof question.defaultValue === 'string' ? { draft: question.defaultValue } : {}),
         hint: questionHint(question),
     };

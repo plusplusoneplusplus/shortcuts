@@ -10,7 +10,7 @@ import { isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-native';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import { stripExcludedFields } from '../core/api-handler';
 import { badRequest } from '../errors';
-import { projectRalphGrillingMetadata } from '../ralph/grilling-state';
+import { projectRalphGrillingMetadata } from '../ralph/grilling-ops';
 import { normalizeChatMode, serializeCommitChatMetadata } from '../tasks/task-types';
 import { projectProcessBotControl, projectProcessIndexBotControl } from './bot-control-read-model';
 import { readChatHistory } from './chat-history-read-model';

@@ -18,7 +18,7 @@ import { parseRalphAiSelection } from './ralph-route-utils';
 import { parseWorktreeExecutionRequest } from '../worktree/worktree-request';
 import { createRalphLaunchWorktree, attachWorktreeToRalphSession } from '../ralph/ralph-worktree-launch';
 import { processOperationAdmission } from '../processes/process-operation-admission';
-import { RalphGrillingStore, isValidRalphGoal } from '../ralph/grilling-state';
+import { RalphGrillingStore, isValidRalphGoal } from '@plusplusoneplusplus/coc-native';
 import { randomUUID } from 'node:crypto';
 import { captureRalphBaselineSha } from '../ralph/capture-baseline-sha';
 

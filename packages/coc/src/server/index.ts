@@ -2,7 +2,6 @@ import type { AddressInfo } from 'net';
 import { createPairingPort, createPhoneGateCheck, createTunnelPhonePort, hasTunnelPhones, installTailnetGate, type PairingPort, type TunnelPhonePort } from './phone-gate';
 import { createTailnetListener, type TailnetListener } from './tailnet-listener';
 import { takeFrontConfig } from './front';
-import { listSessionWorkspaceOwners } from './canvas-extensions/session-workspace';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
  * Creates and manages an HTTP server for the `coc serve` command.
@@ -10,7 +9,6 @@ import { reconcileGeneratedPublications } from './canvas-extensions/generated-pu
 
 import { CanvasStore } from './canvas/canvas-store';
 import { createCanvasUpdateNotifier } from './canvas/canvas-update-notifier';
-import { deleteGeneratedCanvasRecords, loadCanvasExtensionInstances } from './canvas-extensions/instance-records';
 import { createCanvasExtensionCallbacks } from './canvas-extensions/conversation-callbacks';
 import { resolveOwnerCanvasExtensions } from './canvas-extensions/generated-packages';
 import * as http from 'http';
@@ -44,6 +42,7 @@ import {
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createDevTunnelRuntime, selectDevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
+import { deleteGeneratedCanvasRecords, listSessionWorkspaceOwners, loadCanvasExtensionInstances } from '@plusplusoneplusplus/coc-native';
 import { warmWslDistroCache } from '@plusplusoneplusplus/coc-native';
 import { getAccountsService } from './accounts/accounts-service';
 import { registerGitNetworkCredentials } from './accounts/git-credentials';
@@ -64,8 +63,8 @@ import { ServerBrowserRuntime, serverBrowserChatKey } from './server-browser/ser
 import { classifyRestartIntent, clearRestartIntent, mergeRestartCandidates, recordRestartIntent, recordStartupRecovery } from './processes/restart-intent';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from './sandboxes/sandbox-service';
 import { reenqueuePendingAskUserResumes } from './processes/resume-pending-ask-user-answers';
-import { ensureGlobalWorkspace, GLOBAL_WORKSPACE_ID } from './workspaces/global-workspace';
-import { ensureMyWorkWorkspace, seedMyWorkDefaultNotes } from './workspaces/my-work-workspace';
+import { ensureGlobalWorkspace, GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
+import { ensureMyWorkWorkspace, seedMyWorkDefaultNotes } from '@plusplusoneplusplus/coc-native';
 import { createScheduleInfrastructure } from './infrastructure/schedule-infrastructure';
 import { BackgroundScheduler } from './schedule/background-scheduler';
 import { createCronInfrastructure } from './infrastructure/cron-infrastructure';
@@ -1365,7 +1364,7 @@ export { generateDashboardHtml } from './spa';
 export type { DashboardOptions } from './spa';
 
 // Global workspace
-export { ensureGlobalWorkspace, GLOBAL_WORKSPACE_ID, GLOBAL_WORKSPACE_NAME } from './workspaces/global-workspace';
+export { ensureGlobalWorkspace, GLOBAL_WORKSPACE_ID, GLOBAL_WORKSPACE_NAME } from '@plusplusoneplusplus/coc-native';
 
 // Queue
 export { CLITaskExecutor, createQueueExecutorBridge, defaultIsExclusive, DEFAULT_FOLLOW_UP_SUGGESTIONS } from './queue/queue-executor-bridge';
@@ -1418,8 +1417,6 @@ export type { CronInfrastructure, CronInfrastructureOptions } from './infrastruc
 // Tasks
 export type { ChatPayload } from './tasks/task-types';
 export { isChatPayload, hasTaskGenerationContext } from './tasks/task-types';
-export { resolveTaskRoot, ensureTaskRoot, resolveAllTaskRoots } from './tasks/task-root-resolver';
-export type { TaskRootInfo, TaskRootOptions } from './tasks/task-root-resolver';
 export { createTaskCommentKind, TaskCommentsManager } from './tasks/comments/task-comments-handler';
 export type { TaskComment, CommentAnchor } from './tasks/comments/task-comments-handler';
 export { createDiffCommentKind, DiffCommentsManager } from './tasks/comments/diff-comments-handler';
@@ -1468,4 +1465,3 @@ export type { HeapSnapshot, HeapMonitorConfig } from './admin/heap-monitor';
 /** @internal */ export { registerQueueRoutes } from './queue/queue-handler';
 /** @internal */ export { registerTaskRoutes } from './tasks/tasks-handler';
 /** @internal */ export { registerScheduleRoutes } from './schedule/schedule-handler';
-/** @internal */ export { createNotesRootOps } from './notes/notes-roots-ops';

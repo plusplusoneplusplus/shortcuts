@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { formatTeamsAnswerChunks, TEAMS_ANSWER_MAX_BYTES } from '../../../src/server/messaging/teams-answer-format';
-import { formatTeamsOutbound } from '../../../src/server/messaging/teams-outbound-format';
+import { formatTeamsAnswerChunks, TEAMS_ANSWER_MAX_BYTES } from '@plusplusoneplusplus/coc-native';
+import { formatTeamsOutbound } from '@plusplusoneplusplus/coc-native';
 
 const size = (text: string) => Buffer.byteLength(text, 'utf8');
 

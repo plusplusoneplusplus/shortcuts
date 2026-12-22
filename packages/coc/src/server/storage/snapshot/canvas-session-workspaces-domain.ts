@@ -1,5 +1,4 @@
-import { removeManagedPath } from '../../canvas-extensions/generated-packages';
-import { listSessionWorkspaceOwners } from '../../canvas-extensions/session-workspace';
+import { listSessionWorkspaceOwners, removeManagedPath } from '@plusplusoneplusplus/coc-native';
 import { CanvasStore } from '../../canvas/canvas-store';
 import * as path from 'node:path';
 import { EMPTY_COLLECT_RESULT, type StorageSnapshotDomain } from './types';

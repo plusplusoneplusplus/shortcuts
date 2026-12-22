@@ -18,8 +18,8 @@ import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerWorkItemService } from '../../src/server/rpc/work-item-service';
-import { createMyWorkOps } from '../../src/server/workspaces/my-work-ops';
-import { MY_WORK_WORKSPACE_ID } from '../../src/server/workspaces/my-work-workspace';
+import { createMyWorkOps } from '@plusplusoneplusplus/coc-native';
+import { MY_WORK_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 
 const repoId = MY_WORK_WORKSPACE_ID;
 

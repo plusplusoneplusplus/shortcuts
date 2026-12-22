@@ -7,8 +7,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { encodeRootPath, DEFAULT_ROOT_ID } from '../../src/server/notes/notes-root-resolver';
-import type { ResolvedNotesRoot } from '../../src/server/notes/notes-root-resolver';
+import { encodeRootPath, DEFAULT_ROOT_ID } from '@plusplusoneplusplus/coc-native';
+import type { ResolvedNotesRoot } from '@plusplusoneplusplus/coc-native';
 import { resolveNoteSidecarPath } from '../../src/server/notes/notes-sidecar-resolver';
 
 const COMMENTS = '.comments.json';

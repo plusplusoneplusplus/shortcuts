@@ -1,0 +1,4744 @@
+{
+ "pure": {
+  "valid": [
+   {
+    "text": "",
+    "result": false
+   },
+   {
+    "text": "   ",
+    "result": false
+   },
+   {
+    "text": "## Goal",
+    "result": false
+   },
+   {
+    "text": "## Goal\n",
+    "result": false
+   },
+   {
+    "text": "## Goal\nBuild it",
+    "result": true
+   },
+   {
+    "text": "  ## Goal\nBuild it  \n",
+    "result": true
+   },
+   {
+    "text": "## Goal\r\nBuild it",
+    "result": true
+   },
+   {
+    "text": "## Goal\rBuild it",
+    "result": false
+   },
+   {
+    "text": "## Goal x\ry\nz",
+    "result": false
+   },
+   {
+    "text": "## Goals\nBuild",
+    "result": false
+   },
+   {
+    "text": "## Goal:\nBuild",
+    "result": true
+   },
+   {
+    "text": "## Goal — v2\nBuild",
+    "result": true
+   },
+   {
+    "text": "## Goal_\nBuild",
+    "result": false
+   },
+   {
+    "text": "## Goal1\nBuild",
+    "result": false
+   },
+   {
+    "text": "## Goal\n## Next\nBuild",
+    "result": false
+   },
+   {
+    "text": "## Goal\n\n   \n## Next\nBuild",
+    "result": false
+   },
+   {
+    "text": "## Goal\nBuild\n## Next\nmore",
+    "result": true
+   },
+   {
+    "text": "## Goal\n## \nx",
+    "result": false
+   },
+   {
+    "text": "## Goal\n##Next",
+    "result": true
+   },
+   {
+    "text": "## Goal\nfoo ## bar",
+    "result": true
+   },
+   {
+    "text": "## Goal\n ## bar",
+    "result": false
+   },
+   {
+    "text": "## Goal\n\r## bar",
+    "result": false
+   },
+   {
+    "text": "# Title\n## Goal\nBuild",
+    "result": false
+   },
+   {
+    "text": "## goal\nBuild",
+    "result": false
+   },
+   {
+    "text": "##  Goal\nBuild",
+    "result": false
+   },
+   {
+    "text": "## Goal\n  ",
+    "result": false
+   },
+   {
+    "text": "## Goal\n﻿",
+    "result": false
+   },
+   {
+    "text": "## Goal\nÉtoile 🌟",
+    "result": true
+   },
+   {
+    "text": "﻿## Goal\nBuild",
+    "result": true
+   },
+   {
+    "text": "## Goal\t\nx",
+    "result": true
+   },
+   {
+    "text": "## Goal\n\n\nBuild\n\n",
+    "result": true
+   }
+  ],
+  "revision": [
+   {
+    "text": "",
+    "result": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   {
+    "text": "   ",
+    "result": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   {
+    "text": "## Goal",
+    "result": "3eed03b9f55ea7abe5a257dd9cc6443fc956fe43942fea21f8471f2b8ae7ff6a"
+   },
+   {
+    "text": "## Goal\n",
+    "result": "3eed03b9f55ea7abe5a257dd9cc6443fc956fe43942fea21f8471f2b8ae7ff6a"
+   },
+   {
+    "text": "## Goal\nBuild it",
+    "result": "7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85"
+   },
+   {
+    "text": "  ## Goal\nBuild it  \n",
+    "result": "7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85"
+   },
+   {
+    "text": "## Goal\r\nBuild it",
+    "result": "aefeedbe6982de8ea0170246afd9993c7ac85049990fd20c2a3361de4cc146d0"
+   },
+   {
+    "text": "## Goal\rBuild it",
+    "result": "d7a3e94cceb1eb1daa5300178727e4fc31351ab808e6e8d6c0efdbadd7cef042"
+   },
+   {
+    "text": "## Goal x\ry\nz",
+    "result": "7e367631f4f53188009e54d3413dff071531ea249ec3c2de53fe8cafa2aac845"
+   },
+   {
+    "text": "## Goals\nBuild",
+    "result": "20f9e2005e97cdc1cfe3a0a56dbd500551de50b5cec05f93b607c2899572085b"
+   },
+   {
+    "text": "## Goal:\nBuild",
+    "result": "bd3daff7f1e34d99c0e29209997a40cae438a16afe54c945515554c877c106d6"
+   },
+   {
+    "text": "## Goal — v2\nBuild",
+    "result": "d45db08e399a17e75b7f8dcc5470bf3ca1496beef64d4360ff83d4ad4f19c5be"
+   },
+   {
+    "text": "## Goal_\nBuild",
+    "result": "3f6adbe6d1726913d7b59593a481941c7062f63685f2932bb27776966ce278d2"
+   },
+   {
+    "text": "## Goal1\nBuild",
+    "result": "f5f1a7214befa90a8f5402f5017ec8df27f911b34807565d883dfc1a46252a52"
+   },
+   {
+    "text": "## Goal\n## Next\nBuild",
+    "result": "95992ece8b4f244d0abd51a9c436909fc7f75df393e4c23447dfd60adf176755"
+   },
+   {
+    "text": "## Goal\n\n   \n## Next\nBuild",
+    "result": "b0bcbcbd4486ef67df67954186c91a4bc308146f834667a8270244a7421d9878"
+   },
+   {
+    "text": "## Goal\nBuild\n## Next\nmore",
+    "result": "ca81f06ef524981abe8eff86b29ff196d87e002ecdf929ea1b6179ac73523f29"
+   },
+   {
+    "text": "## Goal\n## \nx",
+    "result": "f8966f332907de40f45a91ccc34e7ebeb7b17f030b0d73b6bd377e93f26c49a7"
+   },
+   {
+    "text": "## Goal\n##Next",
+    "result": "1824450f07c1ed229cc823aa369dc543695daeb434655c65d2a95fb3deb2e067"
+   },
+   {
+    "text": "## Goal\nfoo ## bar",
+    "result": "aa17c737b545bd758d3b3ea2e3e73979182f71429dac101093e401aee54583dd"
+   },
+   {
+    "text": "## Goal\n ## bar",
+    "result": "82ebaca5a7a343f5861eed1789955f066ab805a6536eebe36234a094a68dd3f0"
+   },
+   {
+    "text": "## Goal\n\r## bar",
+    "result": "37852870e79c5fbd007df17265a1a4c4028b2be08f1f49313b61a064826285c8"
+   },
+   {
+    "text": "# Title\n## Goal\nBuild",
+    "result": "56c68aba593d6e459366bed3f38af98d84c57c33d6997db7b96eb6803a3acc1e"
+   },
+   {
+    "text": "## goal\nBuild",
+    "result": "0ce986f9063d045f9efd377e431e41d62550ac5f27e4898cbc78c86cab3ff91f"
+   },
+   {
+    "text": "##  Goal\nBuild",
+    "result": "e58d85d8d2eddd18170e304aace5d70e7338795a9095568a70e9ffa855501750"
+   },
+   {
+    "text": "## Goal\n  ",
+    "result": "3eed03b9f55ea7abe5a257dd9cc6443fc956fe43942fea21f8471f2b8ae7ff6a"
+   },
+   {
+    "text": "## Goal\n﻿",
+    "result": "3eed03b9f55ea7abe5a257dd9cc6443fc956fe43942fea21f8471f2b8ae7ff6a"
+   },
+   {
+    "text": "## Goal\nÉtoile 🌟",
+    "result": "11a7b80511083d2c067cd038d457c4c6d27e0e1673e359a713b687c94a0b6365"
+   },
+   {
+    "text": "﻿## Goal\nBuild",
+    "result": "78be1a212df09eba5277130aa562b19f65db96faae26c8b95959ec9a5cc2a93f"
+   },
+   {
+    "text": "## Goal\t\nx",
+    "result": "09941ab0efe062faf8d2e8597a7cd25232825766ed6c5af7bc5a7be3919219a2"
+   },
+   {
+    "text": "## Goal\n\n\nBuild\n\n",
+    "result": "f633b1acf08eb875ccccb4616bcb43e8e755d13e8cc9346f38bd0f5a2d8a2d0b"
+   }
+  ],
+  "extract": [
+   {
+    "text": null,
+    "result": null
+   },
+   {
+    "text": "",
+    "result": null
+   },
+   {
+    "text": "  \n ",
+    "result": null
+   },
+   {
+    "text": "What do you want?",
+    "result": null
+   },
+   {
+    "text": "## Goal",
+    "result": null
+   },
+   {
+    "text": "## Goal\n",
+    "result": null
+   },
+   {
+    "text": "## Goal x",
+    "result": "## Goal x"
+   },
+   {
+    "text": "## Goals\nfoo",
+    "result": null
+   },
+   {
+    "text": "## Goal\nBuild it",
+    "result": "## Goal\nBuild it"
+   },
+   {
+    "text": "Intro text\n\n## Goal\nBuild it\n\n## Acceptance\n- works",
+    "result": "## Goal\nBuild it\n\n## Acceptance\n- works"
+   },
+   {
+    "text": "## Goal\nfirst\n## Goal\nsecond",
+    "result": "## Goal\nsecond"
+   },
+   {
+    "text": "```markdown\n## Goal\nBuild it\n```",
+    "result": "## Goal\nBuild it"
+   },
+   {
+    "text": "```md\n## Goal\nBuild it\n```",
+    "result": "## Goal\nBuild it"
+   },
+   {
+    "text": "```\n## Goal\nBuild it\n```",
+    "result": "## Goal\nBuild it"
+   },
+   {
+    "text": "```MARKDOWN\n## Goal\nBuild it\n```",
+    "result": "## Goal\nBuild it"
+   },
+   {
+    "text": "```mdx\n## Goal\nBuild it\n```",
+    "result": "## Goal\nBuild it\n```"
+   },
+   {
+    "text": "```markdown  \n\n## Goal\nBuild\n```",
+    "result": "## Goal\nBuild"
+   },
+   {
+    "text": "```\n```",
+    "result": null
+   },
+   {
+    "text": "```\n\n```",
+    "result": null
+   },
+   {
+    "text": "```markdown\n## Goal\n```",
+    "result": null
+   },
+   {
+    "text": "text\n```markdown\n## Goal\nBuild\n```",
+    "result": "## Goal\nBuild\n```"
+   },
+   {
+    "text": "```markdown\n## Goal\nBuild\n```\nafter",
+    "result": "## Goal\nBuild\n```\nafter"
+   },
+   {
+    "text": "```markdown\nIntro\n## Goal\nA\n```",
+    "result": "## Goal\nA"
+   },
+   {
+    "text": "## Goal\r\nBuild\r\n",
+    "result": "## Goal\r\nBuild"
+   },
+   {
+    "text": "x\r## Goal\nBuild",
+    "result": "## Goal\nBuild"
+   },
+   {
+    "text": "x ## Goal\nBuild",
+    "result": "## Goal\nBuild"
+   },
+   {
+    "text": " ## Goal\nBuild",
+    "result": "## Goal\nBuild"
+   },
+   {
+    "text": "a ## Goal\nBuild",
+    "result": null
+   },
+   {
+    "text": "## Goal ",
+    "result": null
+   },
+   {
+    "text": "## Goal_x\nB",
+    "result": null
+   },
+   {
+    "text": "## Goal🌟\nB",
+    "result": "## Goal🌟\nB"
+   },
+   {
+    "text": "```markdown\r\n## Goal\r\nB\r\n```",
+    "result": "## Goal\r\nB"
+   },
+   {
+    "text": "```js\n## Goal\nB\n```",
+    "result": "## Goal\nB\n```"
+   },
+   {
+    "text": "## Goal\n```\ncode\n```",
+    "result": "## Goal\n```\ncode\n```"
+   },
+   {
+    "text": "```markdown\n## Goal\nB\n```  ",
+    "result": "## Goal\nB"
+   },
+   {
+    "text": "\t```md\n## Goal\nB\n```\t",
+    "result": "## Goal\nB"
+   }
+  ]
+ },
+ "goalPath": [
+  {
+   "ws": "ws-1",
+   "sid": "ralph-abc",
+   "result": [
+    "repos",
+    "ws-1",
+    "notes",
+    "Plans",
+    "ralph-abc.goal.md"
+   ]
+  },
+  {
+   "ws": "ws-1",
+   "sid": "a",
+   "result": [
+    "repos",
+    "ws-1",
+    "notes",
+    "Plans",
+    "a.goal.md"
+   ]
+  },
+  {
+   "ws": "ws-1",
+   "sid": "A9_-",
+   "result": [
+    "repos",
+    "ws-1",
+    "notes",
+    "Plans",
+    "A9_-.goal.md"
+   ]
+  },
+  {
+   "ws": "ws-1",
+   "sid": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "result": [
+    "repos",
+    "ws-1",
+    "notes",
+    "Plans",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.goal.md"
+   ]
+  },
+  {
+   "ws": "ws-1",
+   "sid": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "error": {
+    "name": "Error",
+    "message": "Invalid Ralph session identity"
+   }
+  },
+  {
+   "ws": "ws-1",
+   "sid": "",
+   "error": {
+    "name": "Error",
+    "message": "Invalid Ralph session identity"
+   }
+  },
+  {
+   "ws": "ws-1",
+   "sid": "-abc",
+   "error": {
+    "name": "Error",
+    "message": "Invalid Ralph session identity"
+   }
+  },
+  {
+   "ws": "ws-1",
+   "sid": "_abc",
+   "error": {
+    "name": "Error",
+    "message": "Invalid Ralph session identity"
+   }
+  },
+  {
+   "ws": "ws-1",
+   "sid": "../escape",
+   "error": {
+    "name": "Error",
+    "message": "Invalid Ralph session identity"
+   }
+  },
+  {
+   "ws": "ws-1",
+   "sid": "a b",
+   "error": {
+    "name": "Error",
+    "message": "Invalid Ralph session identity"
+   }
+  },
+  {
+   "ws": "ws-1",
+   "sid": "a.b",
+   "error": {
+    "name": "Error",
+    "message": "Invalid Ralph session identity"
+   }
+  },
+  {
+   "ws": "ws-1",
+   "sid": "é",
+   "error": {
+    "name": "Error",
+    "message": "Invalid Ralph session identity"
+   }
+  },
+  {
+   "ws": "ws-1",
+   "sid": "abc\n",
+   "error": {
+    "name": "Error",
+    "message": "Invalid Ralph session identity"
+   }
+  },
+  {
+   "ws": "ws-1",
+   "sid": "a/b",
+   "error": {
+    "name": "Error",
+    "message": "Invalid Ralph session identity"
+   }
+  },
+  {
+   "ws": "ws parent",
+   "sid": "ralph-abc",
+   "result": [
+    "repos",
+    "ws parent",
+    "notes",
+    "Plans",
+    "ralph-abc.goal.md"
+   ]
+  },
+  {
+   "ws": "../up",
+   "sid": "ralph-abc",
+   "result": [
+    "up",
+    "notes",
+    "Plans",
+    "ralph-abc.goal.md"
+   ]
+  },
+  {
+   "ws": "",
+   "sid": "ralph-abc",
+   "result": [
+    "repos",
+    "notes",
+    "Plans",
+    "ralph-abc.goal.md"
+   ]
+  }
+ ],
+ "store": [
+  {
+   "name": "missing",
+   "files": [],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "result": null,
+   "after": {}
+  },
+  {
+   "name": "minimal",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+   }
+  },
+  {
+   "name": "full",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"r1\",\"turnIndex\":3},\"synthesisTurnIndex\":3,\"start\":{\"taskId\":\"t1\",\"goalSpec\":\"## Goal\\nX\",\"status\":\"admitted\",\"targetKey\":\"k\",\"execution\":{\"workspaceId\":\"ws-2\",\"sessionId\":\"ralph-x\",\"processId\":\"queue_t1\",\"remote\":true}}}"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"r1\",\"turnIndex\":3},\"synthesisTurnIndex\":3,\"start\":{\"taskId\":\"t1\",\"goalSpec\":\"## Goal\\nX\",\"status\":\"admitted\",\"targetKey\":\"k\",\"execution\":{\"workspaceId\":\"ws-2\",\"sessionId\":\"ralph-x\",\"processId\":\"queue_t1\",\"remote\":true}}}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"r1\",\"turnIndex\":3},\"synthesisTurnIndex\":3,\"start\":{\"taskId\":\"t1\",\"goalSpec\":\"## Goal\\nX\",\"status\":\"admitted\",\"targetKey\":\"k\",\"execution\":{\"workspaceId\":\"ws-2\",\"sessionId\":\"ralph-x\",\"processId\":\"queue_t1\",\"remote\":true}}}"
+   }
+  },
+  {
+   "name": "reordered with extras",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"extra\":1,\"processId\":\"queue_p1\",\"goal\":{\"turnIndex\":1,\"extra\":true,\"revision\":\"r\",\"path\":\"p\"},\"sessionId\":\"ralph-abc\",\"workspaceId\":\"ws-1\",\"start\":{\"status\":\"rejected\",\"goalSpec\":\"s\",\"taskId\":\"t\",\"junk\":null}}"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"p\",\"revision\":\"r\",\"turnIndex\":1},\"start\":{\"taskId\":\"t\",\"goalSpec\":\"s\",\"status\":\"rejected\"}}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"extra\":1,\"processId\":\"queue_p1\",\"goal\":{\"turnIndex\":1,\"extra\":true,\"revision\":\"r\",\"path\":\"p\"},\"sessionId\":\"ralph-abc\",\"workspaceId\":\"ws-1\",\"start\":{\"status\":\"rejected\",\"goalSpec\":\"s\",\"taskId\":\"t\",\"junk\":null}}"
+   }
+  },
+  {
+   "name": "pretty with bom",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "﻿{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "error": {
+    "name": "SyntaxError",
+    "message": "Unexpected token '﻿', \"﻿{\"workspa\"... is not valid JSON"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "﻿{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+   }
+  },
+  {
+   "name": "pretty",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\n  \"workspaceId\": \"ws-1\",\n  \"sessionId\": \"ralph-abc\",\n  \"processId\": \"queue_p1\"\n}\n"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\n  \"workspaceId\": \"ws-1\",\n  \"sessionId\": \"ralph-abc\",\n  \"processId\": \"queue_p1\"\n}\n"
+   }
+  },
+  {
+   "name": "owner mismatch ws",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-other\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "error": {
+    "name": "Error",
+    "message": "Ralph grilling owner mismatch"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-other\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+   }
+  },
+  {
+   "name": "owner mismatch sid",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-other\",\"processId\":\"queue_p1\"}"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "error": {
+    "name": "Error",
+    "message": "Ralph grilling owner mismatch"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-other\",\"processId\":\"queue_p1\"}"
+   }
+  },
+  {
+   "name": "malformed",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "error": {
+    "name": "SyntaxError",
+    "message": "Unexpected end of JSON input"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":"
+   }
+  },
+  {
+   "name": "empty file",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": ""
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "error": {
+    "name": "SyntaxError",
+    "message": "Unexpected end of JSON input"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": ""
+   }
+  },
+  {
+   "name": "null",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "null"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "error": {
+    "name": "ZodError",
+    "message": "[\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [],\n    \"message\": \"Invalid input: expected object, received null\"\n  }\n]"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "null"
+   }
+  },
+  {
+   "name": "array",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "[]"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "error": {
+    "name": "ZodError",
+    "message": "[\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [],\n    \"message\": \"Invalid input: expected object, received array\"\n  }\n]"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "[]"
+   }
+  },
+  {
+   "name": "string",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "\"x\""
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "error": {
+    "name": "ZodError",
+    "message": "[\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [],\n    \"message\": \"Invalid input: expected object, received string\"\n  }\n]"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "\"x\""
+   }
+  },
+  {
+   "name": "number",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "42"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "error": {
+    "name": "ZodError",
+    "message": "[\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [],\n    \"message\": \"Invalid input: expected object, received number\"\n  }\n]"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "42"
+   }
+  },
+  {
+   "name": "empty object",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{}"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "error": {
+    "name": "ZodError",
+    "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"workspaceId\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  },\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"sessionId\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  },\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"processId\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{}"
+   }
+  },
+  {
+   "name": "wrong types",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":1,\"sessionId\":true,\"processId\":null,\"goal\":[],\"synthesisTurnIndex\":\"3\",\"start\":\"x\"}"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "error": {
+    "name": "ZodError",
+    "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"workspaceId\"\n    ],\n    \"message\": \"Invalid input: expected string, received number\"\n  },\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"sessionId\"\n    ],\n    \"message\": \"Invalid input: expected string, received boolean\"\n  },\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"processId\"\n    ],\n    \"message\": \"Invalid input: expected string, received null\"\n  },\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"goal\"\n    ],\n    \"message\": \"Invalid input: expected object, received array\"\n  },\n  {\n    \"expected\": \"number\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"synthesisTurnIndex\"\n    ],\n    \"message\": \"Invalid input: expected number, received string\"\n  },\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"start\"\n    ],\n    \"message\": \"Invalid input: expected object, received string\"\n  }\n]"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":1,\"sessionId\":true,\"processId\":null,\"goal\":[],\"synthesisTurnIndex\":\"3\",\"start\":\"x\"}"
+   }
+  },
+  {
+   "name": "goal fields",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":1,\"turnIndex\":1.5}}"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "error": {
+    "name": "ZodError",
+    "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"goal\",\n      \"path\"\n    ],\n    \"message\": \"Invalid input: expected string, received number\"\n  },\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"goal\",\n      \"revision\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  },\n  {\n    \"expected\": \"int\",\n    \"format\": \"safeint\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"goal\",\n      \"turnIndex\"\n    ],\n    \"message\": \"Invalid input: expected int, received number\"\n  }\n]"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":1,\"turnIndex\":1.5}}"
+   }
+  },
+  {
+   "name": "goal null",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":null}"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "error": {
+    "name": "ZodError",
+    "message": "[\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"goal\"\n    ],\n    \"message\": \"Invalid input: expected object, received null\"\n  }\n]"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":null}"
+   }
+  },
+  {
+   "name": "synthesis null",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":null}"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "error": {
+    "name": "ZodError",
+    "message": "[\n  {\n    \"expected\": \"number\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"synthesisTurnIndex\"\n    ],\n    \"message\": \"Invalid input: expected number, received null\"\n  }\n]"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":null}"
+   }
+  },
+  {
+   "name": "synthesis fraction",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":2.5}"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "error": {
+    "name": "ZodError",
+    "message": "[\n  {\n    \"expected\": \"int\",\n    \"format\": \"safeint\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"synthesisTurnIndex\"\n    ],\n    \"message\": \"Invalid input: expected int, received number\"\n  }\n]"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":2.5}"
+   }
+  },
+  {
+   "name": "synthesis huge",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":1e20}"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "error": {
+    "name": "ZodError",
+    "message": "[\n  {\n    \"code\": \"too_big\",\n    \"maximum\": 9007199254740991,\n    \"note\": \"Integers must be within the safe integer range.\",\n    \"origin\": \"int\",\n    \"inclusive\": true,\n    \"path\": [\n      \"synthesisTurnIndex\"\n    ],\n    \"message\": \"Too big: expected int to be <=9007199254740991\"\n  }\n]"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":1e20}"
+   }
+  },
+  {
+   "name": "synthesis negative huge",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":-1e20}"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "error": {
+    "name": "ZodError",
+    "message": "[\n  {\n    \"code\": \"too_small\",\n    \"minimum\": -9007199254740991,\n    \"note\": \"Integers must be within the safe integer range.\",\n    \"origin\": \"int\",\n    \"inclusive\": true,\n    \"path\": [\n      \"synthesisTurnIndex\"\n    ],\n    \"message\": \"Too small: expected int to be >=-9007199254740991\"\n  }\n]"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":-1e20}"
+   }
+  },
+  {
+   "name": "synthesis max safe",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":9007199254740991}"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":9007199254740991}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":9007199254740991}"
+   }
+  },
+  {
+   "name": "synthesis negative zero",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":-0}"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":0}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":-0}"
+   }
+  },
+  {
+   "name": "synthesis exp int",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":2.0e1}"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":20}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":2.0e1}"
+   }
+  },
+  {
+   "name": "start bad status",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"t\",\"goalSpec\":\"s\",\"status\":\"bogus\"}}"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "error": {
+    "name": "ZodError",
+    "message": "[\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"admitting\",\n      \"admitted\",\n      \"rejected\"\n    ],\n    \"path\": [\n      \"start\",\n      \"status\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"admitting\\\"|\\\"admitted\\\"|\\\"rejected\\\"\"\n  }\n]"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"t\",\"goalSpec\":\"s\",\"status\":\"bogus\"}}"
+   }
+  },
+  {
+   "name": "start missing",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{}}"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "error": {
+    "name": "ZodError",
+    "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"start\",\n      \"taskId\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  },\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"start\",\n      \"goalSpec\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  },\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"admitting\",\n      \"admitted\",\n      \"rejected\"\n    ],\n    \"path\": [\n      \"start\",\n      \"status\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"admitting\\\"|\\\"admitted\\\"|\\\"rejected\\\"\"\n  }\n]"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{}}"
+   }
+  },
+  {
+   "name": "execution bad",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"t\",\"goalSpec\":\"s\",\"status\":\"admitted\",\"targetKey\":5,\"execution\":{\"workspaceId\":\"w\",\"remote\":\"yes\"}}}"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "error": {
+    "name": "ZodError",
+    "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"start\",\n      \"targetKey\"\n    ],\n    \"message\": \"Invalid input: expected string, received number\"\n  },\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"start\",\n      \"execution\",\n      \"sessionId\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  },\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"start\",\n      \"execution\",\n      \"processId\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  },\n  {\n    \"expected\": \"boolean\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"start\",\n      \"execution\",\n      \"remote\"\n    ],\n    \"message\": \"Invalid input: expected boolean, received string\"\n  }\n]"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"t\",\"goalSpec\":\"s\",\"status\":\"admitted\",\"targetKey\":5,\"execution\":{\"workspaceId\":\"w\",\"remote\":\"yes\"}}}"
+   }
+  },
+  {
+   "name": "mismatch and invalid",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"other\",\"sessionId\":\"ralph-abc\"}"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "error": {
+    "name": "ZodError",
+    "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"processId\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"other\",\"sessionId\":\"ralph-abc\"}"
+   }
+  },
+  {
+   "name": "duplicate keys",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"x\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"workspaceId\":\"ws-1\"}"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"x\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"workspaceId\":\"ws-1\"}"
+   }
+  },
+  {
+   "name": "unicode",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"é🌟 \"}"
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"é🌟 \"}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"é🌟 \"}"
+   }
+  },
+  {
+   "name": "directory",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "dir": true
+    }
+   ],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "ralph-abc"
+   },
+   "error": {
+    "name": "Error",
+    "message": "EISDIR: illegal operation on a directory, read",
+    "code": "EISDIR"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json/": null
+   }
+  },
+  {
+   "name": "read invalid sid",
+   "files": [],
+   "op": {
+    "op": "read",
+    "ws": "ws-1",
+    "sid": "../x"
+   },
+   "error": {
+    "name": "Error",
+    "message": "Invalid Ralph session identity"
+   },
+   "after": {}
+  },
+  {
+   "name": "write minimal",
+   "files": [],
+   "op": {
+    "op": "write",
+    "state": {
+     "workspaceId": "ws-1",
+     "sessionId": "ralph-abc",
+     "processId": "queue_p1"
+    }
+   },
+   "result": null,
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+   }
+  },
+  {
+   "name": "write full",
+   "files": [],
+   "op": {
+    "op": "write",
+    "state": {
+     "workspaceId": "ws-1",
+     "sessionId": "ralph-abc",
+     "processId": "queue_p1",
+     "goal": {
+      "path": "<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md",
+      "revision": "r1",
+      "turnIndex": 3
+     },
+     "synthesisTurnIndex": 3,
+     "start": {
+      "taskId": "t1",
+      "goalSpec": "## Goal\nX",
+      "status": "admitted",
+      "targetKey": "k",
+      "execution": {
+       "workspaceId": "ws-2",
+       "sessionId": "ralph-x",
+       "processId": "queue_t1",
+       "remote": true
+      }
+     }
+    }
+   },
+   "result": null,
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"r1\",\"turnIndex\":3},\"synthesisTurnIndex\":3,\"start\":{\"taskId\":\"t1\",\"goalSpec\":\"## Goal\\nX\",\"status\":\"admitted\",\"targetKey\":\"k\",\"execution\":{\"workspaceId\":\"ws-2\",\"sessionId\":\"ralph-x\",\"processId\":\"queue_t1\",\"remote\":true}}}"
+   }
+  },
+  {
+   "name": "write extras stripped",
+   "files": [],
+   "op": {
+    "op": "write",
+    "state": {
+     "extra": 1,
+     "processId": "queue_p1",
+     "sessionId": "ralph-abc",
+     "workspaceId": "ws-1",
+     "goal": {
+      "turnIndex": 1,
+      "extra": 2,
+      "revision": "r",
+      "path": "p"
+     }
+    }
+   },
+   "result": null,
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"p\",\"revision\":\"r\",\"turnIndex\":1}}"
+   }
+  },
+  {
+   "name": "write undefined optional",
+   "files": [],
+   "op": {
+    "op": "write",
+    "state": {
+     "workspaceId": "ws-1",
+     "sessionId": "ralph-abc",
+     "processId": "queue_p1"
+    }
+   },
+   "result": null,
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+   }
+  },
+  {
+   "name": "write missing process",
+   "files": [],
+   "op": {
+    "op": "write",
+    "state": {
+     "workspaceId": "ws-1",
+     "sessionId": "ralph-abc"
+    }
+   },
+   "error": {
+    "name": "ZodError",
+    "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"processId\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null
+   }
+  },
+  {
+   "name": "write bad turn index",
+   "files": [],
+   "op": {
+    "op": "write",
+    "state": {
+     "workspaceId": "ws-1",
+     "sessionId": "ralph-abc",
+     "processId": "queue_p1",
+     "goal": {
+      "path": "p",
+      "revision": "r",
+      "turnIndex": 1.5
+     }
+    }
+   },
+   "error": {
+    "name": "ZodError",
+    "message": "[\n  {\n    \"expected\": \"int\",\n    \"format\": \"safeint\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"goal\",\n      \"turnIndex\"\n    ],\n    \"message\": \"Invalid input: expected int, received number\"\n  }\n]"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null
+   }
+  },
+  {
+   "name": "write invalid sid",
+   "files": [],
+   "op": {
+    "op": "write",
+    "state": {
+     "workspaceId": "ws-1",
+     "sessionId": "bad id",
+     "processId": "queue_p1"
+    }
+   },
+   "error": {
+    "name": "Error",
+    "message": "Invalid Ralph session identity"
+   },
+   "after": {}
+  },
+  {
+   "name": "write other workspace",
+   "files": [],
+   "op": {
+    "op": "write",
+    "state": {
+     "workspaceId": "ws-2",
+     "sessionId": "ralph-abc",
+     "processId": "queue_p1"
+    }
+   },
+   "result": null,
+   "after": {
+    "repos/": null,
+    "repos/ws-2/": null,
+    "repos/ws-2/ralph-sessions/": null,
+    "repos/ws-2/ralph-sessions/ralph-abc/": null,
+    "repos/ws-2/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-2\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+   }
+  },
+  {
+   "name": "write over existing",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"old\":true}"
+    }
+   ],
+   "op": {
+    "op": "write",
+    "state": {
+     "workspaceId": "ws-1",
+     "sessionId": "ralph-abc",
+     "processId": "queue_p1"
+    }
+   },
+   "result": null,
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+   }
+  },
+  {
+   "name": "write onto directory",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "dir": true
+    }
+   ],
+   "op": {
+    "op": "write",
+    "state": {
+     "workspaceId": "ws-1",
+     "sessionId": "ralph-abc",
+     "processId": "queue_p1"
+    }
+   },
+   "error": {
+    "name": "Error",
+    "message": "EISDIR: illegal operation on a directory, rename '<root>/repos/ws-1/ralph-sessions/ralph-abc/grilling.json.3eb92ee7-0cf5-428a-8ac1-bb2e8a50ff7b.tmp' -> '<root>/repos/ws-1/ralph-sessions/ralph-abc/grilling.json'",
+    "code": "EISDIR"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json/": null
+   }
+  },
+  {
+   "name": "validatedGoal no goal",
+   "files": [],
+   "op": {
+    "op": "validatedGoal",
+    "state": {
+     "workspaceId": "ws-1",
+     "sessionId": "ralph-abc",
+     "processId": "queue_p1"
+    }
+   },
+   "result": null,
+   "after": {}
+  },
+  {
+   "name": "validatedGoal path mismatch",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "text": "## Goal\nBuild it"
+    }
+   ],
+   "op": {
+    "op": "validatedGoal",
+    "state": {
+     "workspaceId": "ws-1",
+     "sessionId": "ralph-abc",
+     "processId": "queue_p1",
+     "goal": {
+      "path": "/elsewhere.goal.md",
+      "revision": "7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85",
+      "turnIndex": 1
+     }
+    }
+   },
+   "result": null,
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nBuild it"
+   }
+  },
+  {
+   "name": "validatedGoal missing file",
+   "files": [],
+   "op": {
+    "op": "validatedGoal",
+    "state": {
+     "workspaceId": "ws-1",
+     "sessionId": "ralph-abc",
+     "processId": "queue_p1",
+     "goal": {
+      "path": "<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md",
+      "revision": "7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85",
+      "turnIndex": 1
+     }
+    }
+   },
+   "result": null,
+   "after": {}
+  },
+  {
+   "name": "validatedGoal valid",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "text": "## Goal\nBuild it"
+    }
+   ],
+   "op": {
+    "op": "validatedGoal",
+    "state": {
+     "workspaceId": "ws-1",
+     "sessionId": "ralph-abc",
+     "processId": "queue_p1",
+     "goal": {
+      "path": "<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md",
+      "revision": "7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85",
+      "turnIndex": 1
+     }
+    }
+   },
+   "result": "\"## Goal\\nBuild it\"",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nBuild it"
+   }
+  },
+  {
+   "name": "validatedGoal valid padded",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "text": "\n  ## Goal\nBuild it\n\n"
+    }
+   ],
+   "op": {
+    "op": "validatedGoal",
+    "state": {
+     "workspaceId": "ws-1",
+     "sessionId": "ralph-abc",
+     "processId": "queue_p1",
+     "goal": {
+      "path": "<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md",
+      "revision": "7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85",
+      "turnIndex": 1
+     }
+    }
+   },
+   "result": "\"## Goal\\nBuild it\"",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "\n  ## Goal\nBuild it\n\n"
+   }
+  },
+  {
+   "name": "validatedGoal revision mismatch",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "text": "## Goal\nBuild it changed"
+    }
+   ],
+   "op": {
+    "op": "validatedGoal",
+    "state": {
+     "workspaceId": "ws-1",
+     "sessionId": "ralph-abc",
+     "processId": "queue_p1",
+     "goal": {
+      "path": "<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md",
+      "revision": "7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85",
+      "turnIndex": 1
+     }
+    }
+   },
+   "result": null,
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nBuild it changed"
+   }
+  },
+  {
+   "name": "validatedGoal invalid goal",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "text": "## Goal\n"
+    }
+   ],
+   "op": {
+    "op": "validatedGoal",
+    "state": {
+     "workspaceId": "ws-1",
+     "sessionId": "ralph-abc",
+     "processId": "queue_p1",
+     "goal": {
+      "path": "<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md",
+      "revision": "3eed03b9f55ea7abe5a257dd9cc6443fc956fe43942fea21f8471f2b8ae7ff6a",
+      "turnIndex": 1
+     }
+    }
+   },
+   "result": null,
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\n"
+   }
+  },
+  {
+   "name": "validatedGoal directory",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "dir": true
+    }
+   ],
+   "op": {
+    "op": "validatedGoal",
+    "state": {
+     "workspaceId": "ws-1",
+     "sessionId": "ralph-abc",
+     "processId": "queue_p1",
+     "goal": {
+      "path": "<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md",
+      "revision": "7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85",
+      "turnIndex": 1
+     }
+    }
+   },
+   "error": {
+    "name": "Error",
+    "message": "EISDIR: illegal operation on a directory, read",
+    "code": "EISDIR"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md/": null
+   }
+  },
+  {
+   "name": "validatedGoal invalid sid",
+   "files": [],
+   "op": {
+    "op": "validatedGoal",
+    "state": {
+     "workspaceId": "ws-1",
+     "sessionId": "../x",
+     "processId": "queue_p1",
+     "goal": {
+      "path": "<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md",
+      "revision": "r",
+      "turnIndex": 1
+     }
+    }
+   },
+   "error": {
+    "name": "Error",
+    "message": "Invalid Ralph session identity"
+   },
+   "after": {}
+  }
+ ],
+ "reconcile": [
+  {
+   "name": "no state",
+   "files": [],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "result": null,
+   "patch": null,
+   "after": {}
+  },
+  {
+   "name": "other process",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_other\"}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_other\"}",
+   "patch": null,
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_other\"}"
+   }
+  },
+  {
+   "name": "started admitted",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"t\",\"goalSpec\":\"s\",\"status\":\"admitted\"}}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"t\",\"goalSpec\":\"s\",\"status\":\"admitted\"}}",
+   "patch": null,
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"t\",\"goalSpec\":\"s\",\"status\":\"admitted\"}}"
+   }
+  },
+  {
+   "name": "started admitting",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"t\",\"goalSpec\":\"s\",\"status\":\"admitting\"}}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"t\",\"goalSpec\":\"s\",\"status\":\"admitting\"}}",
+   "patch": null,
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"t\",\"goalSpec\":\"s\",\"status\":\"admitting\"}}"
+   }
+  },
+  {
+   "name": "started rejected",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"t\",\"goalSpec\":\"s\",\"status\":\"rejected\"}}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"t\",\"goalSpec\":\"s\",\"status\":\"rejected\"},\"synthesisTurnIndex\":1,\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1}}",
+   "patch": "{\"ralphGoal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1},\"goalFilePath\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\"}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nBuild it",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1},\"synthesisTurnIndex\":1,\"start\":{\"taskId\":\"t\",\"goalSpec\":\"s\",\"status\":\"rejected\"}}"
+   }
+  },
+  {
+   "name": "bare goal",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":1,\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1}}",
+   "patch": "{\"ralphGoal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1},\"goalFilePath\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\"}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nBuild it",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1},\"synthesisTurnIndex\":1}"
+   }
+  },
+  {
+   "name": "fenced goal",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 4,
+      "content": "Here:\n```markdown\n## Goal\nFenced\n```"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":4,\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"f8a77e0ea0bf16a7123f4da28891f0d769f9c70844a976d7cbf17bd1c84e6f50\",\"turnIndex\":4}}",
+   "patch": "{\"ralphGoal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"f8a77e0ea0bf16a7123f4da28891f0d769f9c70844a976d7cbf17bd1c84e6f50\",\"turnIndex\":4},\"goalFilePath\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\"}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nFenced\n```",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"f8a77e0ea0bf16a7123f4da28891f0d769f9c70844a976d7cbf17bd1c84e6f50\",\"turnIndex\":4},\"synthesisTurnIndex\":4}"
+   }
+  },
+  {
+   "name": "whole fenced goal",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 4,
+      "content": "```markdown\nIntro\n## Goal\nFenced\n## Acceptance\n- a\n```"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":4,\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"b89030f43dd29603950fe0bcb7ab1ae8e804a07e60eb8c58b69ce97384069445\",\"turnIndex\":4}}",
+   "patch": "{\"ralphGoal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"b89030f43dd29603950fe0bcb7ab1ae8e804a07e60eb8c58b69ce97384069445\",\"turnIndex\":4},\"goalFilePath\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\"}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nFenced\n## Acceptance\n- a",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"b89030f43dd29603950fe0bcb7ab1ae8e804a07e60eb8c58b69ce97384069445\",\"turnIndex\":4},\"synthesisTurnIndex\":4}"
+   }
+  },
+  {
+   "name": "question",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1},\"synthesisTurnIndex\":1}"
+    },
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "text": "## Goal\nBuild it"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nOld"
+     },
+     {
+      "role": "user",
+      "turnIndex": 2,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 3,
+      "content": "Which database?"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":1}",
+   "patch": "{\"ralphGoal\":null}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nBuild it",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":1}"
+   }
+  },
+  {
+   "name": "running",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1}}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "running",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}",
+   "patch": "{\"ralphGoal\":null}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+   }
+  },
+  {
+   "name": "pending ask",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ],
+    "pendingAskUser": {
+     "question": "q"
+    }
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}",
+   "patch": "{\"ralphGoal\":null}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+   }
+  },
+  {
+   "name": "streaming last",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nA"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 2,
+      "content": "## Goal\nB",
+      "streaming": true
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":1,\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"d97a00a07bff0d424bb4a1ca7c023d422c8611c860e280169ae07c76e4f7f140\",\"turnIndex\":1}}",
+   "patch": "{\"ralphGoal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"d97a00a07bff0d424bb4a1ca7c023d422c8611c860e280169ae07c76e4f7f140\",\"turnIndex\":1},\"goalFilePath\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\"}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nA",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"d97a00a07bff0d424bb4a1ca7c023d422c8611c860e280169ae07c76e4f7f140\",\"turnIndex\":1},\"synthesisTurnIndex\":1}"
+   }
+  },
+  {
+   "name": "display only skipped",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nA"
+     },
+     {
+      "role": "user",
+      "turnIndex": 2,
+      "content": "q",
+      "displayOnly": true
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 3,
+      "content": "note",
+      "displayOnly": true
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":1,\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"d97a00a07bff0d424bb4a1ca7c023d422c8611c860e280169ae07c76e4f7f140\",\"turnIndex\":1}}",
+   "patch": "{\"ralphGoal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"d97a00a07bff0d424bb4a1ca7c023d422c8611c860e280169ae07c76e4f7f140\",\"turnIndex\":1},\"goalFilePath\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\"}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nA",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"d97a00a07bff0d424bb4a1ca7c023d422c8611c860e280169ae07c76e4f7f140\",\"turnIndex\":1},\"synthesisTurnIndex\":1}"
+   }
+  },
+  {
+   "name": "no assistant after user",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "assistant",
+      "turnIndex": 0,
+      "content": "## Goal\nA"
+     },
+     {
+      "role": "user",
+      "turnIndex": 1,
+      "content": "q"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}",
+   "patch": "{\"ralphGoal\":null}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+   }
+  },
+  {
+   "name": "no turns",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed"
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}",
+   "patch": "{\"ralphGoal\":null}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+   }
+  },
+  {
+   "name": "refers to saved goal",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    },
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "text": "\n## Goal\nFrom file\n"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 5,
+      "content": "Saved to <root>/repos/ws-1/notes/Plans/ralph-abc.goal.md"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":5,\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"86ce46782b7fc612b8b15ee5f6524f70ab5081f9097b9e28f4ca979514024627\",\"turnIndex\":5}}",
+   "patch": "{\"ralphGoal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"86ce46782b7fc612b8b15ee5f6524f70ab5081f9097b9e28f4ca979514024627\",\"turnIndex\":5},\"goalFilePath\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\"}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nFrom file",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"86ce46782b7fc612b8b15ee5f6524f70ab5081f9097b9e28f4ca979514024627\",\"turnIndex\":5},\"synthesisTurnIndex\":5}"
+   }
+  },
+  {
+   "name": "refers with backslashes",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    },
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "text": "## Goal\nFrom file"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 5,
+      "content": "Saved to <root>\\repos\\ws-1\\notes\\Plans\\ralph-abc.goal.md"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":5,\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"86ce46782b7fc612b8b15ee5f6524f70ab5081f9097b9e28f4ca979514024627\",\"turnIndex\":5}}",
+   "patch": "{\"ralphGoal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"86ce46782b7fc612b8b15ee5f6524f70ab5081f9097b9e28f4ca979514024627\",\"turnIndex\":5},\"goalFilePath\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\"}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nFrom file",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"86ce46782b7fc612b8b15ee5f6524f70ab5081f9097b9e28f4ca979514024627\",\"turnIndex\":5},\"synthesisTurnIndex\":5}"
+   }
+  },
+  {
+   "name": "refers to missing file",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 5,
+      "content": "Saved to <root>/repos/ws-1/notes/Plans/ralph-abc.goal.md"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}",
+   "patch": "{\"ralphGoal\":null}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+   }
+  },
+  {
+   "name": "refers to invalid file",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    },
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "text": "## Goal\n"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 5,
+      "content": "Saved to <root>/repos/ws-1/notes/Plans/ralph-abc.goal.md"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}",
+   "patch": "{\"ralphGoal\":null}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\n",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+   }
+  },
+  {
+   "name": "refers to directory",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    },
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "dir": true
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 5,
+      "content": "Saved to <root>/repos/ws-1/notes/Plans/ralph-abc.goal.md"
+     }
+    ]
+   },
+   "error": {
+    "name": "Error",
+    "message": "EISDIR: illegal operation on a directory, read",
+    "code": "EISDIR"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+   }
+  },
+  {
+   "name": "refers elsewhere",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 5,
+      "content": "Saved to /Users/x/goal.md"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}",
+   "patch": "{\"ralphGoal\":null}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+   }
+  },
+  {
+   "name": "empty goal heading",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\n\n## Next\nx"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}",
+   "patch": "{\"ralphGoal\":null}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+   }
+  },
+  {
+   "name": "same synthesis intact",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1},\"synthesisTurnIndex\":1}"
+    },
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "text": "## Goal\nBuild it"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1},\"synthesisTurnIndex\":1}",
+   "patch": "{\"ralphGoal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1},\"goalFilePath\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\"}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nBuild it",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1},\"synthesisTurnIndex\":1}"
+   }
+  },
+  {
+   "name": "same synthesis edited",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1},\"synthesisTurnIndex\":1}"
+    },
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "text": "## Goal\nBuild it edited"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":1}",
+   "patch": "{\"ralphGoal\":null}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nBuild it edited",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":1}"
+   }
+  },
+  {
+   "name": "same synthesis no goal",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":1}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":1}",
+   "patch": "{\"ralphGoal\":null}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":1}"
+   }
+  },
+  {
+   "name": "new synthesis replaces",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1},\"synthesisTurnIndex\":1}"
+    },
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "text": "## Goal\nBuild it"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     },
+     {
+      "role": "user",
+      "turnIndex": 2,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 3,
+      "content": "## Goal\nBuild more"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"bfd06b12057106bd0bd965acff355293ba32b835359eccde649846e77db8aa96\",\"turnIndex\":3},\"synthesisTurnIndex\":3}",
+   "patch": "{\"ralphGoal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"bfd06b12057106bd0bd965acff355293ba32b835359eccde649846e77db8aa96\",\"turnIndex\":3},\"goalFilePath\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\"}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nBuild more",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"bfd06b12057106bd0bd965acff355293ba32b835359eccde649846e77db8aa96\",\"turnIndex\":3},\"synthesisTurnIndex\":3}"
+   }
+  },
+  {
+   "name": "last of several goals",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 2,
+      "content": "## Goal\nOne\n\n## Goal\nTwo"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":2,\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"6e0f5acf3691dbe2c6c6ecdbf34b8484ee8d25f9ef21fa5491c9f03fce91e8fa\",\"turnIndex\":2}}",
+   "patch": "{\"ralphGoal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"6e0f5acf3691dbe2c6c6ecdbf34b8484ee8d25f9ef21fa5491c9f03fce91e8fa\",\"turnIndex\":2},\"goalFilePath\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\"}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nTwo",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"6e0f5acf3691dbe2c6c6ecdbf34b8484ee8d25f9ef21fa5491c9f03fce91e8fa\",\"turnIndex\":2},\"synthesisTurnIndex\":2}"
+   }
+  },
+  {
+   "name": "crlf goal",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 2,
+      "content": "## Goal\r\nWindows\r\n"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"synthesisTurnIndex\":2,\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"70c924fc18b135f14f376fa4486d736ed07d96688020b0a97001428c9c643fb7\",\"turnIndex\":2}}",
+   "patch": "{\"ralphGoal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"70c924fc18b135f14f376fa4486d736ed07d96688020b0a97001428c9c643fb7\",\"turnIndex\":2},\"goalFilePath\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\"}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\r\nWindows",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"70c924fc18b135f14f376fa4486d736ed07d96688020b0a97001428c9c643fb7\",\"turnIndex\":2},\"synthesisTurnIndex\":2}"
+   }
+  },
+  {
+   "name": "fraction turn index",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1.5,
+      "content": "## Goal\nX"
+     }
+    ]
+   },
+   "error": {
+    "name": "ZodError",
+    "message": "[\n  {\n    \"expected\": \"int\",\n    \"format\": \"safeint\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"goal\",\n      \"turnIndex\"\n    ],\n    \"message\": \"Invalid input: expected int, received number\"\n  },\n  {\n    \"expected\": \"int\",\n    \"format\": \"safeint\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"synthesisTurnIndex\"\n    ],\n    \"message\": \"Invalid input: expected int, received number\"\n  }\n]"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nX",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+   }
+  },
+  {
+   "name": "missing turn index",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "content": "## Goal\nX"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}",
+   "patch": "{\"ralphGoal\":null}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+   }
+  },
+  {
+   "name": "missing content",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}",
+   "patch": "{\"ralphGoal\":null}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+   }
+  },
+  {
+   "name": "failed status",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1}}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "failed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}",
+   "patch": "{\"ralphGoal\":null}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+   }
+  },
+  {
+   "name": "plans is a file",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    },
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans"
+     ],
+     "text": "x"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "error": {
+    "name": "Error",
+    "message": "EEXIST: file already exists, mkdir '<root>/repos/ws-1/notes/Plans'",
+    "code": "EEXIST"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans": "x",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+   }
+  },
+  {
+   "name": "invalid stored state",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\"}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "error": {
+    "name": "ZodError",
+    "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"sessionId\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  },\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"processId\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\"}"
+   }
+  }
+ ],
+ "project": [
+  {
+   "name": "no state",
+   "files": [],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "patch": null,
+   "after": {}
+  },
+  {
+   "name": "other process",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_other\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1}}"
+    },
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "text": "## Goal\nBuild it"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "patch": null,
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nBuild it",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_other\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1}}"
+   }
+  },
+  {
+   "name": "plain",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "patch": "{\"ralphGoal\":null}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+   }
+  },
+  {
+   "name": "ready",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1}}"
+    },
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "text": "## Goal\nBuild it"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "patch": "{\"ralphGoal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1},\"goalFilePath\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\"}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nBuild it",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1}}"
+   }
+  },
+  {
+   "name": "ready no user turns",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":0}}"
+    },
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "text": "## Goal\nBuild it"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": []
+   },
+   "patch": "{\"ralphGoal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":0},\"goalFilePath\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\"}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nBuild it",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":0}}"
+   }
+  },
+  {
+   "name": "user after goal",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1}}"
+    },
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "text": "## Goal\nBuild it"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "x"
+     },
+     {
+      "role": "user",
+      "turnIndex": 2,
+      "content": "q"
+     }
+    ]
+   },
+   "patch": "{\"ralphGoal\":null}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nBuild it",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1}}"
+   }
+  },
+  {
+   "name": "display-only user after goal",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1}}"
+    },
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "text": "## Goal\nBuild it"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "x"
+     },
+     {
+      "role": "user",
+      "turnIndex": 2,
+      "content": "q",
+      "displayOnly": true
+     }
+    ]
+   },
+   "patch": "{\"ralphGoal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1},\"goalFilePath\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\"}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nBuild it",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1}}"
+   }
+  },
+  {
+   "name": "user same turn",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1}}"
+    },
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "text": "## Goal\nBuild it"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 1,
+      "content": "q"
+     }
+    ]
+   },
+   "patch": "{\"ralphGoal\":null}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nBuild it",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1}}"
+   }
+  },
+  {
+   "name": "running",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1}}"
+    },
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "text": "## Goal\nBuild it"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "running",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "patch": "{\"ralphGoal\":null}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nBuild it",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1}}"
+   }
+  },
+  {
+   "name": "pending ask",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1}}"
+    },
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "text": "## Goal\nBuild it"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ],
+    "pendingAskUser": {
+     "q": 1
+    }
+   },
+   "patch": "{\"ralphGoal\":null}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nBuild it",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1}}"
+   }
+  },
+  {
+   "name": "tampered goal",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1}}"
+    },
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "text": "## Goal\nOther"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "patch": "{\"ralphGoal\":null}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nOther",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1}}"
+   }
+  },
+  {
+   "name": "missing goal file",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1}}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "patch": "{\"ralphGoal\":null}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1}}"
+   }
+  },
+  {
+   "name": "admitted",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1},\"start\":{\"taskId\":\"task9\",\"goalSpec\":\"## Goal\\nS\",\"status\":\"admitted\",\"targetKey\":\"tk\"}}"
+    },
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "notes",
+      "Plans",
+      "ralph-abc.goal.md"
+     ],
+     "text": "## Goal\nBuild it"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "patch": "{\"ralphGoal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1},\"ralphApprovedGoalSpec\":\"## Goal\\nS\",\"ralphApprovedTargetKey\":\"tk\",\"goalFilePath\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"ralphLaunchedSession\":{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"executionProcessId\":\"queue_task9\",\"resultDelivery\":{\"$undefined\":true}}}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/notes/": null,
+    "repos/ws-1/notes/Plans/": null,
+    "repos/ws-1/notes/Plans/ralph-abc.goal.md": "## Goal\nBuild it",
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"goal\":{\"path\":\"<root>/repos/ws-1/notes/Plans/ralph-abc.goal.md\",\"revision\":\"7dc7ced056b2a6b9ed0f156c7332d22124fb3a061fcb220533d46dc7dfac2c85\",\"turnIndex\":1},\"start\":{\"taskId\":\"task9\",\"goalSpec\":\"## Goal\\nS\",\"status\":\"admitted\",\"targetKey\":\"tk\"}}"
+   }
+  },
+  {
+   "name": "admitted remote",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"task9\",\"goalSpec\":\"S\",\"status\":\"admitted\",\"execution\":{\"workspaceId\":\"ws-r\",\"sessionId\":\"ralph-r\",\"processId\":\"queue_r\",\"remote\":true}}}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "patch": "{\"ralphGoal\":null,\"ralphApprovedGoalSpec\":\"S\",\"ralphApprovedTargetKey\":{\"$undefined\":true},\"ralphLaunchedSession\":{\"workspaceId\":\"ws-r\",\"sessionId\":\"ralph-r\",\"executionProcessId\":\"queue_r\",\"resultDelivery\":{\"status\":\"unavailable\"}}}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"task9\",\"goalSpec\":\"S\",\"status\":\"admitted\",\"execution\":{\"workspaceId\":\"ws-r\",\"sessionId\":\"ralph-r\",\"processId\":\"queue_r\",\"remote\":true}}}"
+   }
+  },
+  {
+   "name": "admitted local execution",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"task9\",\"goalSpec\":\"S\",\"status\":\"admitted\",\"execution\":{\"workspaceId\":\"ws-r\",\"sessionId\":\"ralph-r\",\"processId\":\"queue_r\",\"remote\":false}}}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "patch": "{\"ralphGoal\":null,\"ralphApprovedGoalSpec\":\"S\",\"ralphApprovedTargetKey\":{\"$undefined\":true},\"ralphLaunchedSession\":{\"workspaceId\":\"ws-r\",\"sessionId\":\"ralph-r\",\"executionProcessId\":\"queue_r\",\"resultDelivery\":{\"$undefined\":true}}}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"task9\",\"goalSpec\":\"S\",\"status\":\"admitted\",\"execution\":{\"workspaceId\":\"ws-r\",\"sessionId\":\"ralph-r\",\"processId\":\"queue_r\",\"remote\":false}}}"
+   }
+  },
+  {
+   "name": "admitting",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"task9\",\"goalSpec\":\"S\",\"status\":\"admitting\"}}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "patch": "{\"ralphGoal\":null,\"ralphApprovedGoalSpec\":\"S\",\"ralphApprovedTargetKey\":{\"$undefined\":true}}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"task9\",\"goalSpec\":\"S\",\"status\":\"admitting\"}}"
+   }
+  },
+  {
+   "name": "rejected",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"task9\",\"goalSpec\":\"S\",\"status\":\"rejected\",\"targetKey\":\"x\"}}"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "patch": "{\"ralphGoal\":null,\"ralphApprovedGoalSpec\":\"S\",\"ralphApprovedTargetKey\":\"x\"}",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"task9\",\"goalSpec\":\"S\",\"status\":\"rejected\",\"targetKey\":\"x\"}}"
+   }
+  },
+  {
+   "name": "invalid stored state",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "[]"
+    }
+   ],
+   "process": {
+    "id": "queue_p1",
+    "status": "completed",
+    "conversationTurns": [
+     {
+      "role": "user",
+      "turnIndex": 0,
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "turnIndex": 1,
+      "content": "## Goal\nBuild it"
+     }
+    ]
+   },
+   "error": {
+    "name": "ZodError",
+    "message": "[\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [],\n    \"message\": \"Invalid input: expected object, received array\"\n  }\n]"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "[]"
+   }
+  }
+ ],
+ "admit": [
+  {
+   "name": "fresh",
+   "files": [],
+   "sid": "ralph-abc",
+   "taskId": "task1",
+   "prompt": "Build\n\nSave the final synthesized ## Goal artifact to this exact path: <root>/repos/ws-1/notes/Plans/ralph-abc.goal.md",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_task1\"}",
+    "repos/ws-1/ralph-sessions/ralph-abc/progress.md": "<written>",
+    "repos/ws-1/ralph-sessions/ralph-abc/session.json": "<written>"
+   }
+  },
+  {
+   "name": "invalid session",
+   "files": [],
+   "sid": "ralph_bad",
+   "taskId": "task1",
+   "error": {
+    "name": "Error",
+    "message": "Invalid Ralph session identity"
+   },
+   "after": {}
+  },
+  {
+   "name": "not ralph prefix",
+   "files": [],
+   "sid": "abc",
+   "taskId": "task1",
+   "error": {
+    "name": "Error",
+    "message": "Invalid Ralph session identity"
+   },
+   "after": {}
+  },
+  {
+   "name": "ralph prefix only",
+   "files": [],
+   "sid": "ralph-",
+   "taskId": "task1",
+   "error": {
+    "name": "Error",
+    "message": "Invalid Ralph session identity"
+   },
+   "after": {}
+  },
+  {
+   "name": "same process again",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_task1\"}"
+    }
+   ],
+   "sid": "ralph-abc",
+   "taskId": "task1",
+   "prompt": "Build\n\nSave the final synthesized ## Goal artifact to this exact path: <root>/repos/ws-1/notes/Plans/ralph-abc.goal.md",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_task1\"}"
+   }
+  },
+  {
+   "name": "other process",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_other\"}"
+    }
+   ],
+   "sid": "ralph-abc",
+   "taskId": "task1",
+   "error": {
+    "name": "Error",
+    "message": "Ralph session already belongs to another conversation"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_other\"}"
+   }
+  },
+  {
+   "name": "already started",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_task1\",\"start\":{\"taskId\":\"t\",\"goalSpec\":\"s\",\"status\":\"rejected\"}}"
+    }
+   ],
+   "sid": "ralph-abc",
+   "taskId": "task1",
+   "error": {
+    "name": "Error",
+    "message": "Ralph interview already has a Start approval"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_task1\",\"start\":{\"taskId\":\"t\",\"goalSpec\":\"s\",\"status\":\"rejected\"}}"
+   }
+  },
+  {
+   "name": "existing session record",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "session.json"
+     ],
+     "text": "{\"sessionId\":\"ralph-abc\",\"workspaceId\":\"ws-1\",\"phase\":\"executing\"}"
+    }
+   ],
+   "sid": "ralph-abc",
+   "taskId": "task1",
+   "prompt": "Build\n\nSave the final synthesized ## Goal artifact to this exact path: <root>/repos/ws-1/notes/Plans/ralph-abc.goal.md",
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_task1\"}",
+    "repos/ws-1/ralph-sessions/ralph-abc/progress.md": "<written>",
+    "repos/ws-1/ralph-sessions/ralph-abc/session.json": "<written>"
+   }
+  },
+  {
+   "name": "corrupt state",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{"
+    }
+   ],
+   "sid": "ralph-abc",
+   "taskId": "task1",
+   "error": {
+    "name": "SyntaxError",
+    "message": "Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+   },
+   "after": {
+    "repos/": null,
+    "repos/ws-1/": null,
+    "repos/ws-1/ralph-sessions/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/": null,
+    "repos/ws-1/ralph-sessions/ralph-abc/grilling.json": "{"
+   }
+  }
+ ],
+ "owner": [
+  {
+   "name": "no session",
+   "files": [],
+   "child": {
+    "workspaceId": "ws-1"
+   },
+   "withDataDir": true,
+   "result": null
+  },
+  {
+   "name": "no data dir",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"t\",\"goalSpec\":\"s\",\"status\":\"admitted\",\"execution\":{\"workspaceId\":\"ws-r\",\"sessionId\":\"ralph-r\",\"processId\":\"queue_r\",\"remote\":true}}}"
+    }
+   ],
+   "child": {
+    "workspaceId": "ws-1",
+    "sessionId": "ralph-abc"
+   },
+   "withDataDir": false,
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\"}"
+  },
+  {
+   "name": "no state",
+   "files": [],
+   "child": {
+    "workspaceId": "ws-1",
+    "sessionId": "ralph-abc"
+   },
+   "withDataDir": true,
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\"}"
+  },
+  {
+   "name": "no start",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\"}"
+    }
+   ],
+   "child": {
+    "workspaceId": "ws-1",
+    "sessionId": "ralph-abc"
+   },
+   "withDataDir": true,
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\"}"
+  },
+  {
+   "name": "start without execution",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"t\",\"goalSpec\":\"s\",\"status\":\"admitted\"}}"
+    }
+   ],
+   "child": {
+    "workspaceId": "ws-1",
+    "sessionId": "ralph-abc"
+   },
+   "withDataDir": true,
+   "result": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\"}"
+  },
+  {
+   "name": "local execution",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"t\",\"goalSpec\":\"s\",\"status\":\"admitted\",\"execution\":{\"workspaceId\":\"ws-r\",\"sessionId\":\"ralph-r\",\"processId\":\"queue_r\",\"remote\":false}}}"
+    }
+   ],
+   "child": {
+    "workspaceId": "ws-1",
+    "sessionId": "ralph-abc"
+   },
+   "withDataDir": true,
+   "result": "{\"workspaceId\":\"ws-r\",\"sessionId\":\"ralph-r\",\"processId\":\"queue_r\",\"remote\":false}"
+  },
+  {
+   "name": "remote execution",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\",\"sessionId\":\"ralph-abc\",\"processId\":\"queue_p1\",\"start\":{\"taskId\":\"t\",\"goalSpec\":\"s\",\"status\":\"admitted\",\"execution\":{\"workspaceId\":\"ws-r\",\"sessionId\":\"ralph-r\",\"processId\":\"queue_r\",\"remote\":true}}}"
+    }
+   ],
+   "child": {
+    "workspaceId": "ws-1",
+    "sessionId": "ralph-abc"
+   },
+   "withDataDir": true,
+   "result": null
+  },
+  {
+   "name": "corrupt state",
+   "files": [
+    {
+     "path": [
+      "repos",
+      "ws-1",
+      "ralph-sessions",
+      "ralph-abc",
+      "grilling.json"
+     ],
+     "text": "{\"workspaceId\":\"ws-1\"}"
+    }
+   ],
+   "child": {
+    "workspaceId": "ws-1",
+    "sessionId": "ralph-abc"
+   },
+   "withDataDir": true,
+   "error": {
+    "name": "ZodError",
+    "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"sessionId\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  },\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"processId\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+   }
+  },
+  {
+   "name": "invalid session",
+   "files": [],
+   "child": {
+    "workspaceId": "ws-1",
+    "sessionId": "../x"
+   },
+   "withDataDir": true,
+   "error": {
+    "name": "Error",
+    "message": "Invalid Ralph session identity"
+   }
+  }
+ ]
+}

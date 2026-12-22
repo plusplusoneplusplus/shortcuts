@@ -14,7 +14,7 @@ import type {
 } from '@plusplusoneplusplus/coc-native';
 import { getServerLogger } from '../logging/server-logger';
 import { getNativeWatchService, type NativeWatchServiceLike, type WatchBatch } from '../shared/native-watch-service';
-import { DEFAULT_ROOT_ID } from './notes-root-resolver';
+import { DEFAULT_ROOT_ID } from '@plusplusoneplusplus/coc-native';
 
 const DEFAULT_DEBOUNCE_MS = 300;
 const MAX_INCREMENTAL_PATHS = 1_024;

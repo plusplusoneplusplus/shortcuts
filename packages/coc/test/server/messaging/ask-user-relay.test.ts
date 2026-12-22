@@ -1,6 +1,7 @@
+import { parseQuestionReply } from '@plusplusoneplusplus/coc-native';
 import { describe, expect, it, vi } from 'vitest';
 import {
-    AskUserQuestionRelayHub, QUESTION_RELAY_TEXT, buildQuestionLayout, parseQuestionReply,
+    AskUserQuestionRelayHub, QUESTION_RELAY_TEXT, buildQuestionLayout,
     type QuestionLayout, type QuestionReplyInbound, type QuestionTransport,
 } from '../../../src/server/messaging/ask-user-relay';
 import { createAskUserTool, type AskUserAnswerInput, type AskUserQuestion, type AskUserSSEPayload } from '../../../src/server/llm-tools/ask-user-tool';

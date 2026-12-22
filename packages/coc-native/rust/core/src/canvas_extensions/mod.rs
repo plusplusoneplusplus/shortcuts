@@ -1,0 +1,35 @@
+//! Storage and planning for coc's canvas extensions
+//! (`packages/coc/src/server/canvas-extensions`): where an owner's session
+//! state and generated packages live (`paths`, `session_workspace`), the
+//! extension folder scan (`discovery`), saved instance record checks
+//! (`instances`), generated package staging, publication records and the
+//! managed-path guard (`generated`), and the `session.mcp.list` answer
+//! (`mcp`). coc keeps the extension host, the Node child processes, the
+//! owner queue and the publication orchestration.
+//!
+//! Failures are `canvas::fsx::Failure`s: the JavaScript error class, Node
+//! `code` and message the TypeScript threw.
+//!
+//! `rust/core/tests/fixtures/canvas_extensions/golden.json` pins the
+//! TypeScript this replaced.
+
+pub mod discovery;
+pub mod generated;
+pub mod instances;
+pub mod mcp;
+pub mod paths;
+pub mod session_workspace;
+
+pub use crate::canvas::fsx::Failure;
+
+/// A conversation that owns extension state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Owner {
+    pub workspace_id: String,
+    pub process_id: String,
+}
+
+/// Lowercase hex of the UTF-8 bytes, like `Buffer.from(s).toString('hex')`.
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
