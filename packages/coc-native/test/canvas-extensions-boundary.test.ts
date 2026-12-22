@@ -86,6 +86,35 @@ function build(files: any[]) {
         else fs.writeFileSync(full, file.text);
     }
 }
+/** macOS and Windows volumes usually ignore case. */
+function caseInsensitive(): boolean {
+    const probe = path.join(root, 'case-probe');
+    fs.writeFileSync(probe, '');
+    try { return fs.existsSync(path.join(root, 'CASE-PROBE')); } finally { fs.rmSync(probe); }
+}
+
+/**
+ * The goldens were recorded on a case-sensitive volume. Where case is ignored, paths differing only
+ * by case are one entry: the first spelling wins and later spellings (with their children) fold into it.
+ */
+function foldCase(expected: any): any {
+    if (!Array.isArray(expected?.ok)) return expected;
+    const seen: string[] = [];
+    const ok: any[] = [];
+    for (const item of expected.ok) {
+        if (typeof item?.path !== 'string') { ok.push(item); continue; }
+        let fixed = '';
+        for (const segment of item.path.split('/')) {
+            const candidate = fixed ? `${fixed}/${segment}` : segment;
+            fixed = seen.find((p) => p.toLowerCase() === candidate.toLowerCase()) ?? candidate;
+        }
+        if (seen.includes(fixed)) continue;
+        seen.push(fixed);
+        ok.push({ ...item, path: fixed });
+    }
+    return { ok };
+}
+
 function tree(dir = root, prefix = ''): any[] {
     const out: any[] = [];
     for (const name of fs.readdirSync(dir).sort()) {
@@ -218,7 +247,8 @@ describe('canvas extensions boundary', () => {
                         case 'tree': result = { ok: tree() }; break;
                         default: throw new Error(step.op);
                     }
-                    expect(norm(result), `${scenario.name} step ${index} ${JSON.stringify(step)}`).toEqual(scenario.results[index]);
+                    const expected = step.op === 'tree' && caseInsensitive() ? foldCase(scenario.results[index]) : scenario.results[index];
+                    expect(norm(result), `${scenario.name} step ${index} ${JSON.stringify(step)}`).toEqual(expected);
                 });
             });
         }

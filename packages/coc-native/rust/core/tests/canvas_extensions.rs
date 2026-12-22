@@ -428,6 +428,53 @@ fn run_step(root: &Root, step: &Json, staged: &mut Vec<Json>) -> Json {
     }
 }
 
+/// macOS and Windows volumes usually ignore case.
+fn case_insensitive(dir: &str) -> bool {
+    let probe = Path::new(dir).join("case-probe");
+    fs::write(&probe, "").unwrap();
+    let folded = Path::new(dir).join("CASE-PROBE").exists();
+    fs::remove_file(probe).unwrap();
+    folded
+}
+
+/// The goldens were recorded on a case-sensitive volume. Where case is ignored,
+/// paths differing only by case are one entry: the first spelling wins and later
+/// spellings (with their children) fold into it.
+fn fold_case(expected: &Json) -> Json {
+    let Some(Json::Arr(items)) = expected.get("ok") else {
+        return expected.clone();
+    };
+    let mut seen: Vec<String> = Vec::new();
+    let mut out = Vec::new();
+    for item in items {
+        let Some(Json::Str(path)) = item.get("path") else {
+            out.push(item.clone());
+            continue;
+        };
+        let mut fixed = String::new();
+        for segment in path.split('/') {
+            let candidate =
+                if fixed.is_empty() { segment.to_owned() } else { format!("{fixed}/{segment}") };
+            let lower = candidate.to_lowercase();
+            fixed = seen.iter().find(|p| p.to_lowercase() == lower).cloned().unwrap_or(candidate);
+        }
+        if seen.contains(&fixed) {
+            continue;
+        }
+        seen.push(fixed.clone());
+        let Json::Obj(fields) = item else { unreachable!() };
+        out.push(Json::Obj(
+            fields
+                .iter()
+                .map(|(k, v)| {
+                    (k.clone(), if k == "path" { Json::Str(fixed.clone()) } else { v.clone() })
+                })
+                .collect(),
+        ));
+    }
+    Json::Obj(vec![("ok".to_owned(), Json::Arr(out))])
+}
+
 /// Windows spells `<root>/...` paths with (possibly JSON-escaped) backslashes;
 /// only those runs are normalised, so `\\n` escapes elsewhere survive.
 fn slash_root_paths(text: &str) -> String {
@@ -480,7 +527,12 @@ fn generated_scenarios_match() {
                 );
                 continue;
             }
-            assert_eq!(actual, *expected, "{name} step {index} {}", step.stringify());
+            let expected = if st(step, "op") == "tree" && case_insensitive(&root.path) {
+                fold_case(expected)
+            } else {
+                expected.clone()
+            };
+            assert_eq!(actual, expected, "{name} step {index} {}", step.stringify());
         }
     }
 }
