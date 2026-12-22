@@ -1,15 +1,15 @@
 /**
  * Production wiring for language support.
  *
- * `createLanguageServerInfrastructure` is what turns the session manager and
+ * `createLanguageServerInfrastructure` is what turns the session host and
  * the WebSocket bridge from test-only objects into running server state, so
- * this suite covers the two ends of that lifetime: the manager is published
+ * this suite covers the two ends of that lifetime: the host is published
  * for workspace removal to find, and a real `createExecutionServer` serves
  * `/ws/language-server`, stops a workspace's servers when the workspace is
  * deleted, and releases everything on shutdown.
  */
 
-import type { LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
+import { writeLanguageServerConfig } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -21,14 +21,11 @@ import { createExecutionServer } from '../../../src/server/index';
 import { createLanguageServerInfrastructure } from '../../../src/server/infrastructure/language-server-infrastructure';
 import {
     disposeLanguageServersForWorkspace,
-    getActiveLanguageServerManager,
+    getActiveLanguageServerHost,
 } from '../../../src/server/language-servers/active';
-import { writeLanguageServerConfig } from '../../../src/server/language-servers/repository';
 import { safeRm } from '../../helpers/safe-rm';
-import type { LanguageServerServerMessage } from '../../../src/server/language-servers/ws-bridge';
+import { echoDefinition, HostClient, type Message } from './host-harness';
 import { isWorkspaceWireRequest, workspaceRequest } from '../../helpers/workspace-rpc-request';
-
-const FIXTURE_SERVER = path.join(__dirname, 'fixtures', 'echo-language-server.mjs');
 
 const cleanups: (() => Promise<void> | void)[] = [];
 const tempDirs: string[] = [];
@@ -48,18 +45,6 @@ function tempDir(prefix: string): string {
     return dir;
 }
 
-function echoDefinition(): LanguageServerDefinition {
-    return {
-        id: 'echo',
-        displayName: 'Echo Test Server',
-        languageIds: ['plaintext'],
-        filePatterns: ['**/*.txt'],
-        command: process.execPath,
-        args: [FIXTURE_SERVER],
-        rootMarkers: ['package.json'],
-    };
-}
-
 /** A data dir with language support enabled for the given workspace ids. */
 function enabledDataDir(workspaceIds: string[]): string {
     const dataDir = tempDir('coc-lsp-infra-data-');
@@ -77,11 +62,19 @@ function makeStore(workspaces: { id: string; rootPath: string }[]): any {
 }
 
 // ============================================================================
-// Factory and the published manager
+// Factory and the published host
 // ============================================================================
 
 describe('createLanguageServerInfrastructure', () => {
-    it('passes the per-workspace capacity option to its manager', () => {
+    it('publishes its host so workspace removal can reach it', () => {
+        const dataDir = enabledDataDir(['ws-a']);
+        const infra = createLanguageServerInfrastructure(makeStore([]), dataDir);
+        cleanups.push(() => infra.dispose());
+
+        expect(getActiveLanguageServerHost()).toBe(infra.host);
+    });
+
+    it('passes the per-workspace capacity option to its host', async () => {
         const dataDir = enabledDataDir(['ws-a']);
         const workspaceRoot = tempDir('coc-lsp-infra-capacity-');
         const infra = createLanguageServerInfrastructure(makeStore([]), dataDir, {
@@ -89,15 +82,10 @@ describe('createLanguageServerInfrastructure', () => {
         });
         cleanups.push(() => infra.dispose());
 
-        expect(infra.manager.acquire({
-            workspaceId: 'ws-a', workspaceRoot,
-            editingSessionId: 'session-1', relativePath: 'notes.txt',
-        }).ok).toBe(true);
-        expect(infra.manager.acquire({
-            workspaceId: 'ws-a', workspaceRoot,
-            editingSessionId: 'session-2', relativePath: 'notes.txt',
-        })).toEqual({
-            ok: false,
+        const attach = (session: string) => new HostClient(infra.host, 'ws-a', workspaceRoot, session).tryAttach('notes.txt');
+        expect((await attach('session-1'))[0].type).toBe('lsp-attached');
+        expect((await attach('session-2'))[0]).toMatchObject({
+            type: 'lsp-unavailable',
             reason: 'capacity',
             detail: 'This repo is already running 1 language servers.',
         });
@@ -110,39 +98,28 @@ describe('createLanguageServerInfrastructure', () => {
         const infra = createLanguageServerInfrastructure(makeStore([]), dataDir);
         cleanups.push(() => infra.dispose());
 
-        const a = infra.manager.acquire({
-            workspaceId: 'ws-a', workspaceRoot: rootA,
-            editingSessionId: 'session-1', relativePath: 'notes.txt',
-        });
-        const b = infra.manager.acquire({
-            workspaceId: 'ws-b', workspaceRoot: rootB,
-            editingSessionId: 'session-1', relativePath: 'notes.txt',
-        });
-        expect(a.ok && b.ok).toBe(true);
-        expect(infra.manager.size).toBe(2);
+        const a = new HostClient(infra.host, 'ws-a', rootA, 'session-1');
+        const attached = await a.attach('notes.txt');
+        await new HostClient(infra.host, 'ws-b', rootB, 'session-1').attach('notes.txt');
+        expect(await infra.host.listStates()).toHaveLength(2);
 
-        const closed: string[] = [];
-        infra.manager.onSessionClosed((event) => closed.push(`${event.workspaceId}:${event.reason}`));
         await disposeLanguageServersForWorkspace('ws-a');
 
-        expect(closed).toEqual(['ws-a:workspace-removed']);
-        expect(infra.manager.listStates().map((s) => s.definitionId)).toHaveLength(1);
-        expect(infra.manager.listStates('ws-b')).toHaveLength(1);
-        expect(infra.manager.listStates('ws-a')).toHaveLength(0);
+        const detached = await a.next((m) => m.type === 'lsp-detached', 'the detach');
+        expect(detached).toMatchObject({ attachmentId: attached.attachmentId, reason: 'workspace-removed' });
+        expect((await infra.host.listStates()).map((s) => s.workspaceId)).toEqual(['ws-b']);
+        expect(await infra.host.listStates('ws-a')).toHaveLength(0);
     });
 
-    it('unpublishes the manager and refuses new work after dispose', async () => {
+    it('unpublishes the host and refuses new work after dispose', async () => {
         const dataDir = enabledDataDir(['ws-a']);
         const infra = createLanguageServerInfrastructure(makeStore([]), dataDir);
 
         await infra.dispose();
-        expect(getActiveLanguageServerManager()).toBeUndefined();
+        expect(getActiveLanguageServerHost()).toBeUndefined();
 
-        const result = infra.manager.acquire({
-            workspaceId: 'ws-a', workspaceRoot: tempDir('coc-lsp-infra-gone-'),
-            editingSessionId: 'session-1', relativePath: 'notes.txt',
-        });
-        expect(result).toEqual({ ok: false, reason: 'disabled', detail: expect.any(String) });
+        const client = new HostClient(infra.host, 'ws-a', tempDir('coc-lsp-infra-gone-'), 'session-1');
+        expect((await client.tryAttach('notes.txt'))[0]).toMatchObject({ type: 'lsp-unavailable', reason: 'disabled' });
     });
 
     it('is idempotent: a second dispose is a no-op', async () => {
@@ -153,9 +130,9 @@ describe('createLanguageServerInfrastructure', () => {
     });
 
     // Regression: the unregister used to be an unconditional clear, so
-    // disposing an older infrastructure erased the manager a newer one had
+    // disposing an older infrastructure erased the host a newer one had
     // already published — workspace removal then silently stopped nothing.
-    it('keeps the newer manager published when an older one is disposed', async () => {
+    it('keeps the newer host published when an older one is disposed', async () => {
         const dataDir = enabledDataDir(['ws-a']);
         const older = createLanguageServerInfrastructure(makeStore([]), dataDir);
         const newer = createLanguageServerInfrastructure(makeStore([]), dataDir);
@@ -163,7 +140,7 @@ describe('createLanguageServerInfrastructure', () => {
 
         await older.dispose();
 
-        expect(getActiveLanguageServerManager()).toBe(newer.manager);
+        expect(getActiveLanguageServerHost()).toBe(newer.host);
     });
 
     it('is a no-op to dispose a workspace when nothing is composed', async () => {
@@ -206,7 +183,7 @@ function collect(socket: WebSocket): {
     const received: any[] = [];
     let waiters: { match: (msg: any) => boolean; resolve: (msg: any) => void }[] = [];
     socket.on('message', (raw: Buffer) => {
-        const message = JSON.parse(raw.toString('utf-8')) as LanguageServerServerMessage;
+        const message = JSON.parse(raw.toString('utf-8')) as Message;
         received.push(message);
         waiters = waiters.filter((waiter) => {
             if (!waiter.match(message)) { return true; }

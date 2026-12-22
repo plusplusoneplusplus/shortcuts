@@ -1,10 +1,11 @@
 /**
- * Presets CoC does not bundle carry an install hint when nothing is found.
+ * Discovery for presets CoC does not bundle: PATH first, then the toolchain's
+ * own install folders, then "not installed" with an install hint.
  */
 
 import { languageServerPreset } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect } from 'vitest';
-import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
+import { prepareDefinitionForRoot } from './prepared-definition';
 
 const nothingOnPath = () => undefined;
 

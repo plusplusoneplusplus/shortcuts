@@ -4,7 +4,7 @@ The file editor and diffs get completion, definitions, references, symbols, diag
 
 ## How it works
 
-- `packages/coc/src/server/language-servers/` finds, starts and supervises servers. The browser talks to them through `/ws/language-server`.
+- A native host in `packages/coc-native` finds, starts and supervises servers. The browser talks to it through `/ws/language-server`; `packages/coc/src/server/language-servers/` holds the sockets and settings operations.
 - Presets cover TypeScript, Python (Pyright, shipped with CoC), C and C++ (clangd) and other common toolchains. Repos can add or disable definitions and set search paths in workspace settings.
 - The bundled `coc-symbols` server answers symbol search and fallback definitions with no setup.
 - A session is keyed by workspace, editing session, definition and project root. It stops after its last user leaves and an idle period passes.

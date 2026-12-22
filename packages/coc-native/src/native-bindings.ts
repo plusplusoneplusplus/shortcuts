@@ -763,131 +763,31 @@ export declare class NativeDreamStoreHandle {
   callJson(op: string, argsJson: string): string
 }
 
-/** A running language server. Dropping it kills the process tree. */
-export declare class NativeLanguageServerConnection {
-  /**
-   * Start the server. Events arrive in batches through `onEvents`, held
-   * until `exit`. Throws `<code>
-  <message>` (Node's spawn error code,
-   * possibly empty, and message) when the program can't start.
-   */
-  constructor(launch: LanguageServerLaunch, onEvents: (arg: Array<LanguageServerEvent>) => void)
-  get pid(): number
-  /**
-   * Send a request (`params` as JSON text). Returns its id, or 0 when the
-   * connection is closed. `timeoutMs` overrides the default deadline.
-   */
-  request(method: string, params: string | undefined | null, timeoutMs: number | undefined | null, suspendable: boolean): number
-  /** Send a notification; false once closed. */
-  notify(method: string, params?: string | undefined | null): boolean
-  /**
-   * Abandon a pending request; true (and `$/cancelRequest` sent) when it
-   * was still pending.
-   */
-  cancel(id: number): boolean
-  /** Answer a server `request` with `result` (JSON text). */
-  respond(requestId: string, result: string): void
-  /** Answer a server `request` with an error. */
-  respondError(requestId: string, code: number, message: string): void
-  /** Pause or resume the deadlines of suspendable requests. */
-  setRequestTimeoutsSuspended(suspended: boolean): void
-  get pendingRequestCount(): number
-  /** Stop delivering messages; the `exit` event still follows. */
-  close(): void
-  /** Signal the process tree with `SIGTERM`, or `SIGKILL` when `force`. */
-  kill(force: boolean): void
-  /** The last 4000 characters of stderr so far. */
-  stderrTail(): string
-}
-
-/** The dynamic registrations of one connection. */
-export declare class NativeLanguageServerRegistrations {
-  constructor()
-  /** `client/registerCapability` (params as JSON text); true when changed. */
-  register(params?: string | undefined | null): boolean
-  /** `client/unregisterCapability`; true when changed. */
-  unregister(params?: string | undefined | null): boolean
-  /** Drops every registration; true when there were any. */
-  reset(): boolean
-  has(method: string): boolean
-  /** The registrations as JSON text, in registration order. */
-  list(): string
-}
-
 /**
- * One session's lifecycle. Every transition that changes what a user sees
- * answers the new state as JSON text, for the wrapper to publish.
+ * Every language server on this machine and the sockets attached to them.
+ * Dropping it kills what still runs; the `dispose` call stops it properly.
  */
-export declare class NativeLanguageServerSessionLifecycle {
-  constructor(options: LanguageServerLifecycleOptions)
-  /** The current state as JSON text. */
-  currentState(): string
-  get status(): string
-  get references(): number
-  /** Ready or indexing. */
-  get liveStatus(): boolean
-  attach(): void
-  /** True when nothing holds the session any more. */
-  release(): boolean
-  restartDue(): boolean
-  idleDue(): boolean
-  resetRestarts(): void
-  /** The registrations changed (JSON text); answers the new state. */
-  setRegistrations(registrations: string): string
-  /** The launch was re-prepared. Silent. */
-  prepared(command: string, runtimeLabel?: string | undefined | null, commandLabel?: string | undefined | null, unavailableDetail?: string | undefined | null, recoveryCommand?: string | undefined | null): void
-  /** A start is attempted at `now` (ISO time); answers the new state. */
-  beginLaunch(now: string): string
-  /** The spawn failed; answers the new state. */
-  spawnFailed(code: string | undefined | null, message: string, stderr: string): string
+export declare class NativeLanguageServerHost {
   /**
-   * `initialize` answered (`result` as JSON text, undefined for
-   * `undefined`); answers the new state.
+   * `resolveBundled` is asked once per package CoC ships for its path.
+   * Events do not keep Node running.
    */
-  handshakeSucceeded(result: string | undefined | null, registrations: string): string
-  /** `initialize` failed; the new state, or undefined when it stands. */
-  handshakeFailed(timeout: boolean, message: string | undefined | null, stderr: string): string | null
-  /** The process exited on its own. */
-  processExited(how: string, stderr: string): LanguageServerExitOutcome
-  /** The process was stopped on purpose; answers the new state. */
-  stopped(detail?: string | undefined | null): string
-  /** A `$/progress` notification (params as JSON text). */
-  progress(params: string | undefined | null, live: boolean, current: boolean): LanguageServerProgressOutcome
+  constructor(options: LanguageServerHostOptions, resolveBundled: (arg: string) => string | null, onEvent: (arg: LanguageServerHostEvent) => void)
+  /** A socket connected to a known workspace. */
+  clientOpen(client: string, workspaceId: string, workspaceRoot: string, editingSessionId: string): void
   /**
-   * A notification is about to go out; the priming document to close
-   * first, if any.
+   * A message arrived on a socket. The limits are the live bounds on
+   * sessions, across workspaces and in one.
    */
-  noteNotification(method: string, uri?: string | undefined | null): string | null
-  wantsPrime(method: string): boolean
-  primed(uri: string): void
-}
-
-/** Every live language-server session on the host. */
-export declare class NativeLanguageServerSessionRegistry {
-  constructor()
-  get size(): number
+  clientText(client: string, text: string, maxSessions: number, maxSessionsPerWorkspace: number): void
+  /** A socket is gone. */
+  clientClosed(client: string): void
   /**
-   * Finds or creates the session for one definition and attaches a
-   * document to it.
+   * Ask the host something; the answer is the `reply` event for `call`:
+   * `states` and `retry` (`workspaceId`, `sessionId`), `configChanged` and
+   * `disposeWorkspace` (`workspaceId`), or `dispose`.
    */
-  acquire(input: LanguageServerAcquireInput): LanguageServerAcquireOutcome
-  /** Detaches one document. */
-  release(handle: number): void
-  serialForKey(key: string): number | null
-  findPublic(workspaceId: string, publicId: string): number | null
-  /** Live sessions of one workspace (or all), most recently used first. */
-  list(workspaceId?: string | undefined | null): Array<LanguageServerSessionRow>
-  /** Closes one session, if still live. */
-  close(serial: number, reason: string): LanguageServerClosedSession | null
-  /** Closes every session of a workspace (or all). */
-  closeWorkspace(workspaceId: string | undefined | null, reason: string): Array<LanguageServerClosedSession>
-  /** One browser editing session ended. */
-  editingSessionEnded(workspaceId: string, editingSessionId: string): LanguageServerEditingSessionEnd
-  /**
-   * A workspace's configuration changed: closes the sessions whose
-   * definition disappeared or changed (`startable` as JSON text).
-   */
-  configChanged(workspaceId: string, startable: string, searchPaths: Array<string>): Array<LanguageServerClosedSession>
+  call(call: number, op: string, workspaceId?: string | undefined | null, sessionId?: string | undefined | null): void
 }
 
 /** One result per config file path, kept until invalidated. */
@@ -3952,12 +3852,6 @@ export interface FileMatchRanking {
 /** An approval-required list without non-gateable, removed or repeated names. */
 export declare function filterApprovalRequiredLlmToolNames(toolNames: Array<string>): Array<string>
 
-/**
- * The installable ids whose effective definition still runs the preset's
- * own command.
- */
-export declare function filterInstallableLanguageServers(installable: Array<string>, effective: Array<LanguageServerEffectiveCommand>): Array<string>
-
 /** `toolNames` without removed tools. */
 export declare function filterRemovedLlmToolNames(toolNames: Array<string>): Array<string>
 
@@ -5013,6 +4907,12 @@ export declare function importSnapshotScheduleRuns(database: NativeDatabaseHandl
  */
 export declare function initializeProcessDatabase(database: NativeDatabaseHandle): void
 
+/**
+ * Installs a definition's server into CoC's data folder. Resolves with null,
+ * or the message to show when it failed.
+ */
+export declare function installLanguageServer(dataDir: string, definitionId: string, facts: LanguageServerHostFacts): Promise<string | null>
+
 /** Whether an error message says the agent's JSON-RPC connection was disposed. */
 export declare function isAgentConnectionDisposed(message: string): boolean
 
@@ -5122,51 +5022,17 @@ export declare function jobNoticesToKeep(created: Array<number>, now: number): A
 
 export declare function knownReasoningEfforts(): Array<ReasoningEffort>
 
-/** One acquire. */
-export interface LanguageServerAcquireInput {
-  workspaceId: string
-  workspaceRoot: string
-  editingSessionId: string
-  relativePath: string
-  rootPath: string
-  /** The definition as JSON text. */
-  definition: string
-  searchPaths: Array<string>
-  maxSessionsPerWorkspace: number
-  maxSessions: number
-}
-
-/**
- * The answer to an acquire: the sessions closed on the way, then either the
- * attached session or the capacity failure text.
- */
-export interface LanguageServerAcquireOutcome {
-  closed: Array<LanguageServerClosedSession>
-  serial?: number
-  key?: string
-  created: boolean
-  handle?: number
-  capacityDetail?: string
-}
-
 /** Built-in definitions as a JSON array, in preset order. */
 export declare function languageServerBuiltInDefinitions(): string
 
-/** A session the registry dropped. */
-export interface LanguageServerClosedSession {
-  serial: number
-  key: string
-  workspaceId: string
-  editingSessionIds: Array<string>
-  definitionId: string
-  reason: string
-}
+/** `<dataDir>/repos/<workspaceId>/language-servers.json`. */
+export declare function languageServerConfigPath(dataDir: string, workspaceId: string): string
 
-/** The answer to a `workspace/configuration` request, as JSON text. */
-export declare function languageServerConfigurationResponse(settings?: string | undefined | null, params?: string | undefined | null): string
-
-/** The default client capabilities, as JSON text. */
-export declare function languageServerDefaultClientCapabilities(): string
+/**
+ * What settings render for a workspace, as JSON text. `runtimes` is what the
+ * host's `states` call answered.
+ */
+export declare function languageServerConfigResponse(dataDir: string, workspaceId: string, runtimes: string, facts: LanguageServerHostFacts): string
 
 /** The parts of a definition detection reads. */
 export interface LanguageServerDetectionCandidate {
@@ -5185,88 +5051,48 @@ export interface LanguageServerDetectionLimits {
   maxEntries: number
 }
 
-/** The handles and sessions an ended editing session leaves behind. */
-export interface LanguageServerEditingSessionEnd {
-  releases: Array<number>
-  doomed: Array<number>
-}
-
-/** One effective definition's id and command. */
-export interface LanguageServerEffectiveCommand {
-  id: string
-  command?: string
-}
-
 /** One inherited environment variable, in key order. */
 export interface LanguageServerEnvEntry {
   key: string
   value?: string
 }
 
-/**
- * One thing that happened, in wire order:
- *
- * - `notification`: `method`, `params` (JSON text, absent when none).
- * - `request`: `requestId` (JSON text), `method`, `params`; answer with
- *   `respond` or `respondError`.
- * - `result`: `id`, `result` (JSON text, absent when none).
- * - `failure`: `id`, `failure` (`server-error` or `timeout`), `message`,
- *   `code` and `data` (JSON text, when the server sent them).
- * - `report`: `message`, a framing problem for the log.
- * - `exit`: `how` (`signal SIGTERM`, `exit code 1`); last, once.
- */
-export interface LanguageServerEvent {
-  kind: string
-  id?: number
-  requestId?: string
-  method?: string
-  params?: string
-  result?: string
-  failure?: string
-  message?: string
-  code?: string
-  data?: string
-  how?: string
-}
-
-/**
- * What a process exit leads to: `disabled`, `restart` after `delayMs`, or
- * `failed`; `state` is the new state (JSON text).
- */
-export interface LanguageServerExitOutcome {
-  action: string
-  delayMs?: number
-  state: string
-}
-
 /** Lowercase extension with its dot, or `""`. */
 export declare function languageServerFileExtension(filePath: string): string
 
 /**
- * How to start the server. `env` is the whole environment; omitted, the
- * server inherits this process's.
+ * One thing the host tells Node, in order:
+ *
+ * - `send`: `client`, `text`, a message for that socket.
+ * - `warn`: `text`, a problem for the server log.
+ * - `reply`: `call`, and `text` (JSON) or `error`, the answer to a call.
  */
-export interface LanguageServerLaunch {
-  command: string
-  args: Array<string>
-  cwd?: string
-  env?: Record<string, string>
-  /** Deadline for requests that name none; none when `<= 0`. */
-  requestTimeoutMs: number
+export interface LanguageServerHostEvent {
+  kind: string
+  client?: string
+  text?: string
+  call?: number
+  error?: string
 }
 
-/** What a session starts with. */
-export interface LanguageServerLifecycleOptions {
-  definitionId: string
-  displayName: string
-  runtimeLabel?: string
-  rootPath: string
-  command: string
-  commandLabel?: string
-  unavailableDetail?: string
-  recoveryCommand?: string
-  maxRestarts?: number
-  restartBackoffMs?: number
+/** What only Node knows about this machine. */
+export interface LanguageServerHostFacts {
+  /** `process.execPath`. */
+  nodePath: string
+  /** `os.homedir()`. */
+  homeDir: string
+  /** The bundled `coc-symbols-lsp`, when built for this platform. */
+  symbolsBinary?: string
+}
+
+/** Timeouts are milliseconds; omitted ones take the host's defaults. */
+export interface LanguageServerHostOptions {
+  dataDir: string
+  facts: LanguageServerHostFacts
+  startTimeoutMs?: number
+  requestTimeoutMs?: number
+  idleTimeoutMs?: number
+  killGraceMs?: number
 }
 
 /**
@@ -5283,42 +5109,6 @@ export interface LanguageServerPathEntry {
 
 /** Literal (non-wildcard) UTF-16 units in a pattern. */
 export declare function languageServerPatternSpecificity(pattern: string): number
-
-export declare function languageServerPrimeDefaults(): LanguageServerPrimeDefaults
-
-/** The priming search's default bounds. */
-export interface LanguageServerPrimeDefaults {
-  maxDepth: number
-  maxEntries: number
-  maxBytes: number
-}
-
-/** What priming reads from a definition. */
-export interface LanguageServerPrimeDefinition {
-  filePatterns: Array<string>
-  languageIds: Array<string>
-  extensionLanguageIds?: Record<string, string>
-}
-
-export interface LanguageServerPrimeDocument {
-  uri: string
-  languageId?: string
-  text: string
-}
-
-export interface LanguageServerPrimeLimits {
-  maxDepth?: number
-  maxEntries?: number
-  maxBytes?: number
-}
-
-/** What a `$/progress` notification changed. */
-export interface LanguageServerProgressOutcome {
-  /** The request-timeout suspension to apply, when it changed. */
-  suspend?: boolean
-  /** The new state (JSON text), when it changed. */
-  state?: string
-}
 
 /** One existence check of the project-root walk. */
 export interface LanguageServerRootProbe {
@@ -5353,15 +5143,6 @@ export interface LanguageServerSelectionCandidate {
   id: string
   filePatterns: Array<string>
   priority?: number
-}
-
-/** A live session's row. */
-export interface LanguageServerSessionRow {
-  serial: number
-  key: string
-  publicId: string
-  workspaceId: string
-  projectRoot: string
 }
 
 /** Ids of the presets whose server is found on the host. */
@@ -5446,63 +5227,6 @@ export declare function localChatTopicList(topics: Array<NativeChatTopic>, verbo
  * newest first). `cachedPath` is used as is while it still exists.
  */
 export declare function locateCodexRollout(threadId: string, sessionsRoot: string, cachedPath?: string | undefined | null): Promise<string | null>
-
-export interface LspBrowserDocument {
-  workspaceId: string
-  relativePath: string
-}
-
-export declare function lspBrowserDocumentUri(workspaceId: string, relativePath: string): string
-
-export declare function lspCollectUris(valueJson: string): Array<string>
-
-/** `{ ok: true, relativePath, absolutePath, uri }` or `{ ok: false, reason }`. */
-export interface LspDocumentResolution {
-  ok: boolean
-  relativePath?: string
-  absolutePath?: string
-  uri?: string
-  reason?: string
-}
-
-export interface LspExternalResource {
-  resourceId: string
-  displayName: string
-}
-
-export declare function lspExternalResourceUri(resourceId: string, displayName: string): string
-
-/**
- * `windows` picks `path.win32` rules (or POSIX when false) instead of this
- * host's.
- */
-export declare function lspIsInsideRoot(root: string, candidate: string, windows?: boolean | undefined | null): boolean
-
-export declare function lspParseBrowserDocumentUri(uri: string): LspBrowserDocument | null
-
-export declare function lspParseExternalResourceUri(uri: string): LspExternalResource | null
-
-export declare function lspResolveWorkspaceDocument(workspaceRoot: string, relativePath: string): LspDocumentResolution
-
-export declare function lspToBrowserUri(uri: string, workspaceId: string, workspaceRoot: string): string
-
-/** `{ ok: true, uri }` or `{ ok: false, reason }`, in `LspDocumentResolution`'s shape. */
-export declare function lspToServerUri(uri: string, workspaceId: string, workspaceRoot: string): LspDocumentResolution
-
-/**
- * The payload with workspace files as browser URIs; a URI left as it was
- * is replaced from `external` when it names one there.
- */
-export declare function lspTranslateToBrowser(valueJson: string, workspaceId: string, workspaceRoot: string, external?: Record<string, string> | undefined | null): string
-
-export declare function lspTranslateToServer(valueJson: string, workspaceId: string, workspaceRoot: string): LspTranslation
-
-/** `{ ok: true, valueJson }` or `{ ok: false, uri }` (the refused URI). */
-export interface LspTranslation {
-  ok: boolean
-  valueJson?: string
-  uri?: string
-}
 
 export interface MaintenanceDedupResult {
   groups: number
@@ -8474,6 +8198,9 @@ export declare function readGlobalPreferencesFile(filePath: string): string
  */
 export declare function readJobNoticeLedger(file: string, archivedFile: string, workspaceId: string): string
 
+/** The stored configuration as JSON text: `{ value, status, warnings }`. */
+export declare function readLanguageServerConfig(dataDir: string, workspaceId: string): string
+
 /** Read one note's text and mtime. Rejects with a 404 when it is missing. */
 export declare function readNote(root: string, path: string, options: NotesContentOptions): Promise<NotesFileContent>
 
@@ -8880,23 +8607,11 @@ export declare function resolveDevTunnelDurationMs(setting: string, raw?: string
 /** The task roots that exist as directories, canonical and deduplicated. */
 export declare function resolveExistingTaskRoots(options: NativeTaskRootOptions, additionalPaths: Array<string>, win32?: boolean | undefined | null): Array<NativeExistingTaskRoot>
 
-/**
- * One `workspace/configuration` section of `settings`, as JSON text
- * (`settings` and `section` are JSON text; undefined for absent).
- */
-export declare function resolveLanguageServerConfigurationSection(settings?: string | undefined | null, section?: string | undefined | null): string
-
 /** The directory spelling of a workspace file; throws with the reason. */
 export declare function resolveLanguageServerFileIdentity(root: string, relative: string): string
 
 /** LSP language id from the extension map, else the first language id. */
 export declare function resolveLanguageServerLanguageId(languageIds: Array<string>, extensionLanguageIds: Record<string, string> | undefined | null, relativePath: string): string | null
-
-/**
- * The first file under `rootPath` the definition claims, read for a
- * `didOpen`, or undefined.
- */
-export declare function resolveLanguageServerPrimeDocument(definition: LanguageServerPrimeDefinition, rootPath: string, limits?: LanguageServerPrimeLimits | undefined | null): LanguageServerPrimeDocument | null
 
 /**
  * Nearest directory from the file up to the workspace root holding a root
@@ -10330,6 +10045,13 @@ export declare function workspaceHasGitDirectory(root: string): boolean
 
 /** `writeFileAtomic`: one file through a temp and a rename. */
 export declare function writeCanvasFileAtomic(filePath: string, data: string | Buffer): void
+
+/**
+ * Validates and stores a configuration (`{ definitions?, searchPaths?,
+ * disabled? }` as JSON text). Answers `{ ok: true, config }`, or
+ * `{ ok: false, errors }` with nothing written.
+ */
+export declare function writeLanguageServerConfig(dataDir: string, workspaceId: string, config: string): string
 
 /**
  * Autosave one note through a `.tmp` sibling and a rename, so no reader ever
