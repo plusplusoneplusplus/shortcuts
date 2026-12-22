@@ -593,7 +593,7 @@ fn posix_normalize_absolute(path: &str) -> String {
 
 /// Split a Windows path into its root (`C:\`, `\\server\share\`, `\`, `C:`) and
 /// the rest.
-fn win32_split_root(p: &str) -> (String, &str) {
+pub fn win32_split_root(p: &str) -> (String, &str) {
     let b = p.as_bytes();
     let is_sep = |c: u8| c == b'\\' || c == b'/';
     if b.len() >= 2 && is_sep(b[0]) && is_sep(b[1]) {
@@ -677,7 +677,8 @@ fn posix_normalize(path: &str) -> String {
     }
 }
 
-fn win32_normalize(p: &str) -> String {
+/// Node's `path.win32.normalize`.
+pub fn win32_normalize(p: &str) -> String {
     let (root, tail) = win32_split_root(p);
     let absolute = root.ends_with('\\');
     let trailing_sep = tail.ends_with(['\\', '/']);
@@ -714,7 +715,7 @@ fn win32_resolve(base: &str, segments: &[&str]) -> String {
 /// directory. Parts are read right to left: the first absolute one fixes the
 /// tail, and only a device (`C:`, `\\server\share`) is taken from parts
 /// further left, so `resolve('\a', '\b')` is `<cwd drive>\b`, not `\a\b`.
-pub(crate) fn win32_resolve_in(cwd: &str, base: &str, segments: &[&str]) -> String {
+pub fn win32_resolve_in(cwd: &str, base: &str, segments: &[&str]) -> String {
     let parts: Vec<&str> = std::iter::once(base).chain(segments.iter().copied()).collect();
     let mut device = String::new();
     let mut tail = String::new();

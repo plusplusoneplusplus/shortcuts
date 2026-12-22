@@ -5,14 +5,13 @@
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import { BUNDLED_SKILLS_REGISTRY } from '../../src/skills/bundled-skills-registry';
-import { extractSkillSection } from '../../src/skills/skill-section';
+import { extractSkillSection, getBundledSkillsRegistry } from '@plusplusoneplusplus/coc-native';
 
 const SKILL_FILE = path.resolve(__dirname, '../../resources/bundled-skills/ultra-ralph/SKILL.md');
 
 describe('ultra-ralph bundled skill', () => {
-    it('is registered in BUNDLED_SKILLS_REGISTRY', () => {
-        const entry = BUNDLED_SKILLS_REGISTRY.find(s => s.name === 'ultra-ralph');
+    it('is registered in getBundledSkillsRegistry()', () => {
+        const entry = getBundledSkillsRegistry().find(s => s.name === 'ultra-ralph');
         expect(entry).toBeDefined();
         expect(entry?.relativePath).toBe('ultra-ralph');
     });
