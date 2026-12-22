@@ -30,7 +30,6 @@ import { AppProvider } from '../../src/react/contexts/AppContext';
 import { QueueProvider } from '../../src/react/contexts/QueueContext';
 import { ToastProvider } from '../../src/react/contexts/ToastContext';
 import { NotificationProvider } from '../../src/react/contexts/NotificationContext';
-import { TaskProvider } from '../../src/react/contexts/TaskContext';
 
 // ── Hoisted mock state ─────────────────────────────────────────────────────
 
@@ -161,11 +160,9 @@ function Wrap({ children }: { children: ReactNode }) {
         <AppProvider>
             <QueueProvider>
                 <NotificationProvider>
-                    <TaskProvider>
-                        <ToastProvider value={{ addToast: vi.fn(), removeToast: vi.fn(), toasts: [] }}>
-                            {children}
-                        </ToastProvider>
-                    </TaskProvider>
+                    <ToastProvider value={{ addToast: vi.fn(), removeToast: vi.fn(), toasts: [] }}>
+                        {children}
+                    </ToastProvider>
                 </NotificationProvider>
             </QueueProvider>
         </AppProvider>

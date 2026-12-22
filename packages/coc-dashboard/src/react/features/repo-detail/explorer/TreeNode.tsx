@@ -12,10 +12,9 @@
  * folder's children, while its expansion follows the first folder's.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '../../../ui/cn';
 import { Spinner } from '../../../ui';
-import { highlightMatch } from '../../../tasks/TaskSearchResults';
 import { filterEntries } from './FileTree';
 import { FileTypeIcon } from './FileTypeIcon';
 import type { TreeEntry } from './types';
@@ -24,6 +23,20 @@ import { getExplorerTreeGeneration } from './explorerTreeCache';
 import { getTreeGuideLeft, getTreeNodePaddingLeft } from './treeIndent';
 import { GIT_TONE_CLASSES, type GitDecorationTone, type GitFileDecoration } from './explorerGitDecorations';
 import { createFilePathDragPayload, writeFilePathDragData } from '../../chat/sessionContextDrag';
+
+function highlightMatch(text: string, query: string): ReactNode {
+    const idx = text.toLowerCase().indexOf(query.toLowerCase());
+    if (idx === -1) {return text;}
+    return (
+        <>
+            {text.slice(0, idx)}
+            <strong className="text-[#5b4bdb] dark:text-[#8577f5]">
+                {text.slice(idx, idx + query.length)}
+            </strong>
+            {text.slice(idx + query.length)}
+        </>
+    );
+}
 
 export interface TreeNodeProps {
     entry: TreeEntry;

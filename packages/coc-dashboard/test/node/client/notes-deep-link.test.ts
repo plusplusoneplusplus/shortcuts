@@ -3,7 +3,6 @@ import {
     parseNoteDeepLink,
     buildNoteHash,
     parseActivityDeepLink,
-    parseTasksDeepLink,
 } from '../../../src/react/layout/Router';
 
 describe('parseNoteDeepLink', () => {
@@ -96,9 +95,8 @@ describe('parseNoteDeepLink + buildNoteHash round-trip', () => {
     }
 });
 
-describe('activity and task deep-link reserved parent-run segments', () => {
+describe('activity deep-link reserved parent-run segments', () => {
     it('does not treat Ralph subroutes as process ids', () => {
         expect(parseActivityDeepLink('#repos/ws-1/activity/ralph/session-1')).toBeNull();
-        expect(parseTasksDeepLink('#repos/ws-1/tasks/ralph/session-1')).toBeNull();
     });
 });

@@ -84,7 +84,7 @@ test.describe('MobileTabBar', () => {
 
         // MobileTabBar (repo sub-tab bar) should be visible
         await expect(mobileTabBar).toBeVisible({ timeout: 5000 });
-        await expect(mobileTabBar.locator('button[data-tab]')).toHaveText(['Workspace', 'Plans (Dep.)']);
+        await expect(mobileTabBar.locator('button[data-tab]')).toHaveText(['Workspace']);
         await expect(page.getByTestId('mobile-tab-more-btn')).toHaveCount(0);
     });
 

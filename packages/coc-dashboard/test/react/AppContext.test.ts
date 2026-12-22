@@ -43,7 +43,6 @@ function makeState(overrides: Partial<AppContextState> = {}): AppContextState {
         lastCloneByRemote: {},
         repoGroupGitMemberState: {},
         notePathState: {},
-        repoSubTabNavState: {},
         settingsSection: 'info',
         hasSeenWelcome: false,
         onboardingProgress: { hasRunWorkflow: false, hasUsedChat: false, settingsVisited: false, dismissed: false, hasCompletedTour: false },
@@ -408,9 +407,9 @@ describe('AppContext reducer', () => {
             expect(result.activeRepoSubTab).toBe('activity');
         });
 
-        it('SET_REPO_SUB_TAB switches to tasks', () => {
-            const result = appReducer(makeState(), { type: 'SET_REPO_SUB_TAB', tab: 'tasks' });
-            expect(result.activeRepoSubTab).toBe('tasks');
+        it('SET_REPO_SUB_TAB switches to dreams', () => {
+            const result = appReducer(makeState(), { type: 'SET_REPO_SUB_TAB', tab: 'dreams' });
+            expect(result.activeRepoSubTab).toBe('dreams');
         });
 
         it('SET_REPO_SUB_TAB switches to settings', () => {
@@ -973,67 +972,6 @@ describe('AppContext reducer', () => {
             const result = appReducer(state, { type: 'SET_WS_STATUS', status: 'open' });
             expect(result.selectedId).toBe('p1');
             expect(result.wsStatus).toBe('open');
-        });
-    });
-
-    describe('SET_TASKS_NAV_STATE', () => {
-        const nav = (overrides: Partial<NonNullable<AppContextState['repoSubTabNavState'][string]>> = {}) => ({
-            openFilePath: null,
-            selectedFilePaths: [],
-            selectedFolderPath: null,
-            activeFolderPath: null,
-            ...overrides,
-        });
-
-        it('stores nav state keyed by repoId::tasks', () => {
-            const state = makeState();
-            const navState = nav({ openFilePath: 'feature1/task.md', selectedFolderPath: 'feature1', activeFolderPath: 'feature1' });
-            const result = appReducer(state, { type: 'SET_TASKS_NAV_STATE', repoId: 'repo1', navState });
-            expect(result.repoSubTabNavState['repo1::tasks']).toEqual(navState);
-        });
-
-        it('preserves other repo nav states', () => {
-            const existing = nav({ openFilePath: 'other.md' });
-            const state = makeState({ repoSubTabNavState: { 'repo2::tasks': existing } });
-            const navState = nav({ openFilePath: 'new.md', selectedFilePaths: ['a.md'] });
-            const result = appReducer(state, { type: 'SET_TASKS_NAV_STATE', repoId: 'repo1', navState });
-            expect(result.repoSubTabNavState['repo1::tasks']).toEqual(navState);
-            expect(result.repoSubTabNavState['repo2::tasks']).toEqual(existing);
-        });
-
-        it('updates existing nav state for a repo', () => {
-            const old = nav({ openFilePath: 'old.md' });
-            const state = makeState({ repoSubTabNavState: { 'repo1::tasks': old } });
-            const updated = nav({ openFilePath: 'new.md' });
-            const result = appReducer(state, { type: 'SET_TASKS_NAV_STATE', repoId: 'repo1', navState: updated });
-            expect(result.repoSubTabNavState['repo1::tasks']).toEqual(updated);
-        });
-
-        it('is a no-op when nav state is unchanged', () => {
-            const existing = nav({
-                openFilePath: 'feature1/task.md',
-                selectedFilePaths: ['feature1/task.md', 'feature1/spec.md'],
-                selectedFolderPath: 'feature1',
-                activeFolderPath: 'feature1',
-            });
-            const state = makeState({ repoSubTabNavState: { 'repo1::tasks': existing } });
-            const sameValue = nav({
-                openFilePath: 'feature1/task.md',
-                selectedFilePaths: ['feature1/task.md', 'feature1/spec.md'],
-                selectedFolderPath: 'feature1',
-                activeFolderPath: 'feature1',
-            });
-            const result = appReducer(state, { type: 'SET_TASKS_NAV_STATE', repoId: 'repo1', navState: sameValue });
-            expect(result).toBe(state);
-        });
-
-        it('updates nav state when selected file order changes', () => {
-            const existing = nav({ selectedFilePaths: ['a.md', 'b.md'] });
-            const state = makeState({ repoSubTabNavState: { 'repo1::tasks': existing } });
-            const reordered = nav({ selectedFilePaths: ['b.md', 'a.md'] });
-            const result = appReducer(state, { type: 'SET_TASKS_NAV_STATE', repoId: 'repo1', navState: reordered });
-            expect(result).not.toBe(state);
-            expect(result.repoSubTabNavState['repo1::tasks']).toEqual(reordered);
         });
     });
 

@@ -9,7 +9,6 @@ import { vi } from 'vitest';
 
 import { AppProvider, type AppContextState, type AppAction } from '../../src/react/contexts/AppContext';
 import { QueueProvider, type QueueContextState, type QueueAction, type QueueStats } from '../../src/react/contexts/QueueContext';
-import { TaskProvider, type TaskContextState, type TaskAction } from '../../src/react/contexts/TaskContext';
 import { ToastProvider, type ToastContextValue } from '../../src/react/contexts/ToastContext';
 import { NotificationProvider } from '../../src/react/contexts/NotificationContext';
 
@@ -85,18 +84,6 @@ function defaultQueueState(): QueueContextState {
     };
 }
 
-function defaultTaskState(): TaskContextState {
-    return {
-        openFilePath: null,
-        openFileTaskRootPath: null,
-        selectedFilePaths: new Set(),
-        showContextFiles: true,
-        lastTasksChangedWsId: null,
-        tasksChangedAt: 0,
-        selectedFolderPath: null,
-    };
-}
-
 function defaultToastContext(): ToastContextValue {
     return {
         addToast: vi.fn(),
@@ -127,16 +114,6 @@ export function createMockQueueContext(overrides?: Partial<QueueContextState>): 
     };
 }
 
-export function createMockTaskContext(overrides?: Partial<TaskContextState>): {
-    state: TaskContextState;
-    dispatch: ReturnType<typeof vi.fn<[TaskAction], void>>;
-} {
-    return {
-        state: { ...defaultTaskState(), ...overrides },
-        dispatch: vi.fn(),
-    };
-}
-
 export function createMockToastContext(overrides?: Partial<ToastContextValue>): ToastContextValue {
     return { ...defaultToastContext(), ...overrides };
 }
@@ -147,8 +124,7 @@ export function createMockToastContext(overrides?: Partial<ToastContextValue>): 
  * Renders a component wrapped in all SPA context providers.
  *
  * Uses the real Provider components (which internally call `useReducer`)
- * so hooks like `useApp()` / `useQueue()` / `useTaskContext()` work as
- * expected. This is the simplest viable approach — tests that need to
+ * so hooks like `useApp()` / `useQueue()` work as expected. This is the simplest viable approach — tests that need to
  * seed specific state can dispatch actions via the returned helpers or
  * use a "seeded" wrapper component pattern (see ProcessesQueue.test.tsx).
  *
@@ -172,11 +148,9 @@ export function renderWithProviders(
             <AppProvider>
                 <QueueProvider>
                     <NotificationProvider>
-                        <TaskProvider>
-                            <ToastProvider value={toastCtx}>
-                                {children}
-                            </ToastProvider>
-                        </TaskProvider>
+                        <ToastProvider value={toastCtx}>
+                            {children}
+                        </ToastProvider>
                     </NotificationProvider>
                 </QueueProvider>
             </AppProvider>

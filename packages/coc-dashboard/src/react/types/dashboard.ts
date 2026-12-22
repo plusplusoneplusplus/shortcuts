@@ -40,7 +40,7 @@ export interface ClientTokenUsage {
 export type DashboardTab = 'processes' | 'repos' | 'reports' | 'stats' | 'admin' | 'skills' | 'logs' | 'servers' | 'dreams-admin';
 
 export const REPO_SUB_TAB_VALUES = [
-    'chats', 'settings', 'tasks',
+    'chats', 'settings',
     'schedules', 'git', 'explorer', 'activity',
      'terminal', 'notes', 'dreams',
     'today',
@@ -260,12 +260,4 @@ export interface ClientTokenUsageStatsResponse {
     models: string[];                           // all models seen, sorted
     generatedAt: string;                        // ISO timestamp
     totalDays: number;
-}
-
-/** Navigation state for the Tasks (Plans) sub-tab, persisted in AppContext. */
-export interface TasksPanelNavState {
-    openFilePath: string | null;
-    selectedFilePaths: string[];
-    selectedFolderPath: string | null;
-    activeFolderPath: string | null;
 }

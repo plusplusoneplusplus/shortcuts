@@ -2,7 +2,7 @@
  * Mobile Repos Tests — verify repo list and detail at 375×812.
  */
 import { test, expect } from '../fixtures/server-fixture';
-import { seedWorkspace } from '../fixtures/seed';
+import { seedWorkspace, updateServerSettings } from '../fixtures/seed';
 import { MOBILE } from './viewports';
 
 test.use({ viewport: MOBILE, hasTouch: true });
@@ -35,6 +35,7 @@ test.describe('Mobile Repos', () => {
 
     test('mobile: sub-tabs are present in repo detail', async ({ page, serverUrl }) => {
         await seedWorkspace(serverUrl, 'ws-mob-sub', 'mob-sub-repo');
+        await updateServerSettings(serverUrl, { 'dreams.enabled': true });
         await page.goto(`${serverUrl}/#repos`);
 
         await expect(page.locator('.repo-item')).toHaveCount(1, { timeout: 10000 });
@@ -44,8 +45,7 @@ test.describe('Mobile Repos', () => {
         // On mobile, sub-tabs are rendered via MobileTabBar (bottom bar)
         const mobileTabBar = page.locator('[data-testid="mobile-tab-bar"]');
         await expect(mobileTabBar).toBeVisible({ timeout: 10000 });
-        const count = await mobileTabBar.locator('button').count();
-        expect(count).toBeGreaterThanOrEqual(3);
+        await expect(mobileTabBar.locator('button[data-tab]')).toHaveText(['Workspace', 'Dreams']);
     });
 
     test('mobile: sub-tabs scroll horizontally', async ({ page, serverUrl }) => {

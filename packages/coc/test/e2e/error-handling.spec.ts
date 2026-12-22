@@ -9,10 +9,11 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture';
+import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { seedProcess, seedQueueTask, seedWorkspace, request } from './fixtures/seed';
-import { createRepoFixture, createTasksFixture } from './fixtures/repo-fixtures';
+import { createRepoFixture } from './fixtures/repo-fixtures';
 import { gotoWorkspace } from './fixtures/remote-shell';
+import { openNoteEditor, openRunSkillDialog, seedNote } from './fixtures/note-editor';
 import { LIST_REPOS_ROUTE } from './fixtures/workspaces-rpc';
 
 // ================================================================
@@ -27,7 +28,7 @@ function createPromptFixtures(repoDir: string): void {
         '---\ndescription: Review task\n---\nReview this task.\n',
     );
 
-    // Skills must be in .github/skills/ for the FollowPromptDialog to find them
+    // Skills must be in .github/skills/ for the Run Skill dialog to find them
     const skillDir = path.join(repoDir, '.github', 'skills', 'review');
     fs.mkdirSync(skillDir, { recursive: true });
     fs.writeFileSync(
@@ -97,13 +98,12 @@ test.describe('Error Handling (008)', () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-err-enqueue-'));
         try {
             const repoDir = createRepoFixture(tmpDir);
-            createTasksFixture(getTaskRoot(dataDir, 'ws-err-enqueue'));
+            seedNote(dataDir, 'ws-err-enqueue');
             createPromptFixtures(repoDir);
 
             await seedWorkspace(serverUrl, 'ws-err-enqueue', 'err-enqueue-repo', repoDir);
 
-            await gotoWorkspace(page, serverUrl, 'ws-err-enqueue', 'tasks');
-            await expect(page.locator('.miller-columns')).toBeVisible({ timeout: 10000 });
+            await openNoteEditor(page, serverUrl, 'ws-err-enqueue');
 
             // Fail only the enqueue (ChatService.CreateChat with a task)
             await page.route('**/rpc/coc.v1.ChatService/CreateChat', (route, req) => {
@@ -117,18 +117,7 @@ test.describe('Error Handling (008)', () => {
                 return route.continue();
             });
 
-            // Trigger an AI action
-            const fileRow = page.locator('.miller-file-row').first();
-            await expect(fileRow).toBeVisible();
-            await fileRow.click({ button: 'right' });
-
-            const contextMenu = page.locator('[data-testid="context-menu"]');
-            await expect(contextMenu).toBeVisible({ timeout: 5000 });
-            await contextMenu.getByRole('menuitem', { name: /Run Skill/ }).click();
-
-            // Run Skill now opens the unified EnqueueDialog
-            const overlay = page.locator('[data-testid="floating-dialog-panel"]');
-            await expect(overlay).toBeVisible({ timeout: 5000 });
+            const overlay = await openRunSkillDialog(page);
 
             // Open the SkillPicker, pick the first available skill, then submit
             await page.locator('[data-testid="skill-picker-trigger"]').click();

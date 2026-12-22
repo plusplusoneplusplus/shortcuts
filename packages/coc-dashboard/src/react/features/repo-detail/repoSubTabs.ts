@@ -21,7 +21,6 @@ export const SUB_TABS: SubTabDef[] = [
     { key: 'dreams', label: 'Dreams', shortcut: 'Alt+D' },
     { key: 'explorer', label: 'Explorer', shortcut: 'Alt+E' },
     { key: 'schedules', label: 'Automations', shortcut: 'Alt+S' },
-    { key: 'tasks', label: 'Tasks (Dep.)', shortcut: 'Alt+T' },
 ];
 
 /** Tabs offered in the UI before per-repo gating. */
@@ -34,7 +33,7 @@ export const VISIBLE_SUB_TABS: SubTabDef[] = SUB_TABS;
  */
 export const TAB_GROUP_INDEX: Record<string, number> = {
     'chats': 1, 'activity': 1, 'git': 1, 'terminal': 1,
-    'dreams': 2, 'tasks': 2,
+    'dreams': 2,
     'explorer': 3, 'schedules': 3,
 };
 
@@ -42,9 +41,6 @@ export interface VisibleSubTabOptions {
     isGitRepo: boolean;
     terminalEnabled: boolean;
     dreamsEnabled: boolean;
-    /** When false (default), the deprecated `tasks` sub-tab is hidden in the tab strip. */
-    showPlanDepTab: boolean;
-
     /**
      * When true (feature flag `schedulesInScheduledSlide`, default off), the
      * standalone `schedules` sub-tab is hidden. Schedule management moves into
@@ -71,22 +67,19 @@ export interface VisibleSubTabOptions {
 export function computeVisibleSubTabs(opts: VisibleSubTabOptions): SubTabDef[] {
     const {
         isGitRepo, terminalEnabled,
-        dreamsEnabled, showPlanDepTab,
+        dreamsEnabled,
         schedulesInScheduledSlideEnabled = false,
     } = opts;
 
     let tabs: SubTabDef[] = VISIBLE_SUB_TABS;
     if (!isGitRepo) tabs = tabs.filter(t => t.key !== 'git');
-    if (!showPlanDepTab) tabs = tabs.filter(t => t.key !== 'tasks');
     if (!terminalEnabled) tabs = tabs.filter(t => t.key !== 'terminal');
     if (!dreamsEnabled) tabs = tabs.filter(t => t.key !== 'dreams');
     // Schedules tab retirement (AC-04): when the schedules-in-slide flag is ON,
     // hide the standalone `schedules` sub-tab.
     if (schedulesInScheduledSlideEnabled) tabs = tabs.filter(t => t.key !== 'schedules');
 
-    tabs = tabs
-        .map(t => t.key === 'chats' ? { ...t, key: 'activity' as RepoSubTab } : t)
-        .map(t => t.key === 'tasks' ? { ...t, label: 'Plans (Dep.)' } : t);
+    tabs = tabs.map(t => t.key === 'chats' ? { ...t, key: 'activity' as RepoSubTab } : t);
 
     // Workspace owns Git; the desktop right panel owns Terminal and Explorer.
     // Preserve the chat aliases while giving the shared surface one label.

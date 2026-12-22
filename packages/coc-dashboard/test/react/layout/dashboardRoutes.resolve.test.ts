@@ -37,6 +37,18 @@ const appActions = (r: RouteResolution) => r.effects.filter((e): e is Extract<Ro
 const queueActions = (r: RouteResolution) => r.effects.filter((e): e is Extract<RouteEffect, { kind: 'queue' }> => e.kind === 'queue').map((e) => e.action);
 const navigations = (r: RouteResolution) => r.effects.filter((e): e is Extract<RouteEffect, { kind: 'navigate' }> => e.kind === 'navigate');
 
+describe('old Plans tab links', () => {
+    it.each([
+        ['#repos/ws1/tasks', '#repos/ws1/activity'],
+        ['#repos/ws1/tasks/ralph/sess-42', '#repos/ws1/activity/ralph/sess-42'],
+        ['#repos/ws1/tasks/queue%20task%2F1', '#repos/ws1/activity/queue%20task%2F1'],
+    ])('redirect %s to the chat tab', (from, to) => {
+        const resolution = resolveDashboardRoute(from, makeCtx());
+        expect(navigations(resolution)).toEqual([{ kind: 'navigate', hash: to, mode: 'replace' }]);
+        expect(appActions(resolution).some(a => a.type === 'RECORD_REPO_ROUTE_SUFFIX')).toBe(false);
+    });
+});
+
 describe('Explorer routes keep the chat workspace visible', () => {
     it.each(['ws1', 'remote:server-a:ws1'])('restores %s Explorer after switching repos without hiding chats', id => {
         let state = { selectedRepoId: null, activeRepoSubTab: 'chats', repoRouteState: {},
@@ -191,22 +203,22 @@ describe('resolveDashboardRoute — repo sub-routes', () => {
     // panel-only for repos and groups" above.
 
     it('bare #repos/ws1 expands to the remembered suffix and canonicalizes (replaceState)', () => {
-        const ctx = makeCtx({ repoRouteState: { ws1: '/tasks' } });
+        const ctx = makeCtx({ repoRouteState: { ws1: '/dreams' } });
         const r = resolveDashboardRoute('#repos/ws1', ctx);
-        expect(navigations(r)).toEqual([{ kind: 'navigate', hash: '#repos/ws1/tasks', mode: 'replaceState' }]);
+        expect(navigations(r)).toEqual([{ kind: 'navigate', hash: '#repos/ws1/dreams', mode: 'replaceState' }]);
         // and it continues parsing the expansion (selects the repo + the tab)
         expect(appActions(r)).toEqual(
             expect.arrayContaining([
                 { type: 'SET_SELECTED_REPO', id: 'ws1' },
-                { type: 'SET_REPO_SUB_TAB', tab: 'tasks' },
+                { type: 'SET_REPO_SUB_TAB', tab: 'dreams' },
             ]),
         );
     });
 
     it('bare #repos/ws1 falls back to the default chat tab when nothing is remembered', () => {
-        const ctx = makeCtx({ repoTabState: { ws1: 'tasks' } });
+        const ctx = makeCtx({ repoTabState: { ws1: 'dreams' } });
         const r = resolveDashboardRoute('#repos/ws1', ctx);
-        expect(navigations(r)[0]).toEqual({ kind: 'navigate', hash: '#repos/ws1/tasks', mode: 'replaceState' });
+        expect(navigations(r)[0]).toEqual({ kind: 'navigate', hash: '#repos/ws1/dreams', mode: 'replaceState' });
     });
 
     it('chats route with a task id selects that queue task', () => {

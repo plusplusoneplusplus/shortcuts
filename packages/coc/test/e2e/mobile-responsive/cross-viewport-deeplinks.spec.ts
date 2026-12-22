@@ -2,7 +2,7 @@
  * Cross-Viewport Deep Link Tests — verify hash routing at all viewport sizes.
  */
 import { test, expect } from '../fixtures/server-fixture';
-import { seedQueueTask, seedWorkspace } from '../fixtures/seed';
+import { seedQueueTask, seedWorkspace, updateServerSettings } from '../fixtures/seed';
 import { MOBILE, TABLET, DESKTOP } from './viewports';
 
 test.describe('Cross-Viewport Deep Links', () => {
@@ -48,11 +48,12 @@ test.describe('Cross-Viewport Deep Links', () => {
 
     test('deeplinks: #repos/:id/:subTab resolves at desktop viewport', async ({ page, serverUrl }) => {
         await page.setViewportSize(DESKTOP);
+        await updateServerSettings(serverUrl, { 'dreams.enabled': true });
         await seedWorkspace(serverUrl, 'dl-desk-ws', 'dl-desk-repo');
-        await page.goto(`${serverUrl}/#repos/dl-desk-ws/tasks`);
+        await page.goto(`${serverUrl}/#repos/dl-desk-ws/dreams`);
 
         await expect(page.locator('#repo-detail-content')).toBeVisible({ timeout: 10000 });
-        await expect(page.locator('[data-subtab="tasks"]')).toHaveAttribute('data-active', 'true');
+        await expect(page.locator('[data-subtab="dreams"]')).toHaveAttribute('data-active', 'true');
     });
 
     test('deeplinks: #repos/:id/:subTab resolves at mobile viewport', async ({ page, serverUrl }) => {

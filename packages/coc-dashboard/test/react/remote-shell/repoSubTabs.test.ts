@@ -7,17 +7,16 @@ import { partitionShellTabs } from '../../../src/react/features/remote-shell/she
 
 const allOn: VisibleSubTabOptions = {
     isGitRepo: true, terminalEnabled: true,
-    dreamsEnabled: true, showPlanDepTab: true,
+    dreamsEnabled: true,
 };
 
 describe('Workspace tabs', () => {
     it('keeps classic order and labels while hiding standalone Git, Terminal and Explorer', () => {
         const tabs = computeVisibleSubTabs(allOn);
         expect(tabs.map(t => t.key)).toEqual([
-            'activity', 'dreams', 'schedules', 'tasks',
+            'activity', 'dreams', 'schedules',
         ]);
         expect(tabs[0].label).toBe('Workspace');
-        expect(tabs.find(t => t.key === 'tasks')?.label).toBe('Plans (Dep.)');
         expect(tabs.find(t => t.key === 'schedules')?.label).toBe('Automations');
     });
     it('has no Notes or Settings page tab: both live only in the right panel', () => {
@@ -26,9 +25,6 @@ describe('Workspace tabs', () => {
         expect(TAB_GROUP_INDEX).not.toHaveProperty('notes');
         expect(TAB_GROUP_INDEX).not.toHaveProperty('settings');
     });
-    it('hides deprecated Plans unless opted in', () => {
-        expect(computeVisibleSubTabs({ ...allOn, showPlanDepTab: false }).map(t => t.key)).not.toContain('tasks');
-    });
     it('hides PRs for a non-Git repo while retaining its Workspace', () => {
         const tabs = computeVisibleSubTabs({ ...allOn, isGitRepo: false });
         expect(tabs.map(t => t.key)).not.toContain('pull-requests');
@@ -36,11 +32,11 @@ describe('Workspace tabs', () => {
     });
     it('continues to gate optional feature tabs', () => {
         const tabs = computeVisibleSubTabs({ ...allOn, dreamsEnabled: false });
-        expect(tabs.map(t => t.key)).toEqual(['activity', 'schedules', 'tasks']);
+        expect(tabs.map(t => t.key)).toEqual(['activity', 'schedules']);
     });
     it('moves schedules into the Scheduled slide when enabled', () => {
         const tabs = computeVisibleSubTabs({ ...allOn, schedulesInScheduledSlideEnabled: true });
-        expect(tabs.map(t => t.key)).toEqual(['activity', 'dreams', 'tasks']);
+        expect(tabs.map(t => t.key)).toEqual(['activity', 'dreams']);
     });
     it('defines no wiki or CLI Sessions sub-tab', () => {
         expect(SUB_TABS.find(t => (t.key as string) === 'wiki')).toBeUndefined();
@@ -51,7 +47,7 @@ describe('Workspace tabs', () => {
 
 describe('desktop header tabs', () => {
     it('render no Workspace tab: the workspace is the repo main view', () => {
-        const { clone } = partitionShellTabs(computeVisibleSubTabs({ ...allOn, showPlanDepTab: false, dreamsEnabled: false }));
+        const { clone } = partitionShellTabs(computeVisibleSubTabs({ ...allOn, dreamsEnabled: false }));
         expect(clone.map(t => t.key)).toEqual(['schedules']);
         expect(clone.some(t => isWorkspaceSubTab(t.key) || t.label === 'Workspace')).toBe(false);
     });

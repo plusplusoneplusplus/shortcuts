@@ -33,7 +33,6 @@ function makeState(overrides: Partial<AppContextState> = {}): AppContextState {
         activeSkillsSubTab: 'installed',
         repoTabState: {},
         repoRouteState: {},
-        repoSubTabNavState: {},
         settingsSection: 'info',
         hasSeenWelcome: false,
         onboardingProgress: { hasRunWorkflow: false, hasUsedChat: false },

@@ -53,7 +53,6 @@ function StubView({ id, label }: { id: string; label: string }) {
 export const REPO_TAB_SHORTCUTS: Record<string, RepoSubTab> = {
     g: 'git',
     e: 'explorer',
-    t: 'tasks',
     a: 'chats',
     s: 'schedules',
     d: 'dreams',
