@@ -306,7 +306,6 @@ export class TeamsChatsRuntime {
             this.lastError = 'Set the Teams IC3 region in Admin > Teams to see your chats.';
         }
         this.setState(region ? 'ready' : 'not-configured', true);
-        if (this.enabled && !region) {this.detectRegion();}
         if (this.client && this.subscribers.size > 0) {this.startWatch();}
     }
 
@@ -314,6 +313,8 @@ export class TeamsChatsRuntime {
      * With no region set, finds the user's: the first region whose chat list
      * loads with the existing Teams sign-in is saved, so nothing needs
      * filling in. Stops at a missing sign-in; a status read tries again later.
+     * Runs only when someone asks for Messages' status, never at server
+     * start, so a server that doesn't use Teams never reaches it.
      */
     private detectRegion(): void {
         const adopt = this.options.teams.adoptIc3Region?.bind(this.options.teams);

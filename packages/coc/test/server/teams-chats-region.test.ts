@@ -49,6 +49,8 @@ describe('TeamsChatsRuntime region detection', () => {
 
     it('saves the first region whose chats load, and becomes ready', async () => {
         const { tried, adopted, runtime } = start(['emea', 'apac']);
+        await new Promise(resolve => setTimeout(resolve, 10));
+        expect(tried).toEqual([]);
         await runtime.refreshStatus();
         expect(tried).toEqual(['amer', 'emea']);
         expect(adopted).toEqual(['emea']);

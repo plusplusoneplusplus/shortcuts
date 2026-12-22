@@ -2,8 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { runScriptWithOwnerTools } from '../../../src/server/executors/owner-script-runner';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { isExtensionScriptTool, validateExtensionScriptTools } from '../../../src/server/canvas-extensions/script-tools';
-import { summarizeToolParameters } from '../../../src/server/llm-tools/llm-tool-parameters';
-import { LLM_TOOL_PARAMETER_SCHEMAS } from '../../../src/server/llm-tools/llm-tool-parameter-schemas';
+import { llmToolParameterSchemas, summarizeToolParameters } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -364,7 +363,7 @@ describe('kusto_query tool', () => {
 
         it('keeps settings parameter metadata aligned with the execution tool schema', () => {
             expect(summarizeToolParameters(executionTool().parameters))
-                .toEqual(summarizeToolParameters(LLM_TOOL_PARAMETER_SCHEMAS.execute_kusto_query));
+                .toEqual(summarizeToolParameters(llmToolParameterSchemas().execute_kusto_query));
         });
     });
 
