@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skip = (!!process.env.CI && process.env.COC_DESKTOP_E2E !== '1')
     || (process.platform === 'linux' && !process.env.DISPLAY)
-    || !existsSync(path.join(here, '../../dist/browser-annotation-dom.js'));
+    || !existsSync(path.join(here, '../../dist/electron-annotation-capture.js'));
 
 describe.skipIf(skip)('shared annotation injection in real Electron', () => {
     it.each([1, 2])('isolates input/styles and captures chrome-free device pixels at scale %s', async scale => {

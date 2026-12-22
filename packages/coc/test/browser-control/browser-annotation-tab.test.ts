@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BrowserAnnotationTab, BROWSER_ANNOTATION_WORLD } from '../src/browser-annotation-tab';
-import type { BrowserCdpEventListener } from '../src/browser-host-contract';
-import { buildBrowserAnnotationExpression } from '../src/browser-annotation-dom';
-import { withCdpControl } from '../src/browser-cdp-view';
+import { BrowserAnnotationTab, BROWSER_ANNOTATION_WORLD } from '../../src/browser-control/browser-annotation-tab';
+import { createCdpBrowserControl, type BrowserCdpEventListener } from '../../src/browser-control';
+import { buildBrowserAnnotationExpression } from '../../src/browser-control/browser-annotation-dom';
 
 function deferred<T = void>() {
     let resolve!: (value: T) => void;
@@ -30,12 +29,13 @@ function fixture(capture = false) {
             default: throw new Error(`Unexpected CDP command: ${method}`);
         }
     });
-    const view = withCdpControl({
+    const page = {
         cdp,
         onCdpEvent: (listener: BrowserCdpEventListener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
         waitForCdpEvents: vi.fn(async () => {}),
         ...(capture ? { captureAnnotation: vi.fn(async () => fixtureImage) } : {}),
-    });
+    };
+    const view = { ...page, control: createCdpBrowserControl(page) };
     const tab = new BrowserAnnotationTab(view, sink, 100);
     const emit = (method: string, params: Record<string, unknown> = {}, sessionId?: string) => {
         for (const listener of [...listeners]) listener(method, params, sessionId);

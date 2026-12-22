@@ -245,7 +245,7 @@ export function CommentCard({
                         placeholder="Reply…"
                         aria-label="Reply"
                         data-testid={`comment-reply-input-${comment.id}`}
-                        className="flex-1 text-xs px-2 py-1 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] text-[#1e1e1e] dark:text-[#cccccc]"
+                        className="min-w-0 flex-1 text-xs px-2 py-1 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] text-[#1e1e1e] dark:text-[#cccccc]"
                     />
                 </div>
             )}

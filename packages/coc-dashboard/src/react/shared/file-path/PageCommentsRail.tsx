@@ -83,7 +83,7 @@ export function PageCommentsRail({ store, page, gone, activeId, onSelect, onClos
     );
 
     return (
-        <aside className="flex min-h-0 w-72 max-w-[45%] shrink-0 flex-col border-l border-[#e0e0e0] bg-[#f5f5f5] dark:border-[#474749] dark:bg-[#252526]"
+        <aside className="flex min-h-0 w-72 max-w-[55%] shrink-0 flex-col border-l border-[#e0e0e0] bg-[#f5f5f5] dark:border-[#474749] dark:bg-[#252526]"
             aria-label="Page comments" data-testid="page-comments-rail">
             <div className="flex items-center gap-1.5 px-3 py-2 text-[12px] font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
                 <span className="flex-1 truncate">Comments</span>

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildBrowserAnnotationExpression, type BrowserAnnotationCommand, type BrowserAnnotationResult } from '../src/browser-annotation-dom';
-import { browserAnnotationSnapshot } from '../src/browser-annotation-snapshot';
+import { buildBrowserAnnotationExpression, type BrowserAnnotationCommand, type BrowserAnnotationResult } from '../../src/browser-control/browser-annotation-dom';
+import { browserAnnotationSnapshot } from '../../src/browser-control/browser-annotation-snapshot';
 
 const session = 'fixture-generation';
 let root: ShadowRoot;
@@ -361,9 +361,21 @@ describe('closed-shadow comment editor', () => {
         return event;
     };
 
+    it('only reports the selection for a host with its own editor', () => {
+        window.eval(buildBrowserAnnotationExpression({ action: 'start', session, pick: true }));
+        mouse('click');
+        expect(editor().hidden).toBe(true);
+        expect(run('drain').events).toMatchObject([{ type: 'selection', kind: 'element', scroll: { x: 0, y: 0 } }]);
+        // It stays outlined until the host ends the mode.
+        expect(root.querySelector<HTMLElement>('.outline')?.hidden).toBe(false);
+        mouse('click');
+        expect(run('drain').events).toEqual([]);
+    });
+
     it('opens and focuses an accessible editor next to the picked element without exposing it to page CSS', () => {
         run('start'); mouse('click');
         expect(editor().hidden).toBe(false);
+        expect(getComputedStyle(root.querySelector('.delete')!).display).toBe('none');
         expect(editor().getAttribute('role')).toBe('dialog');
         expect(input().getAttribute('aria-label')).toBe('Comment');
         expect(input().maxLength).toBe(8000);
