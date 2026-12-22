@@ -26,11 +26,12 @@ import type { ProjectPauseOps } from '../workspaces/project-pause';
 import { notificationStream, type ProjectNotifier } from '../workspaces/project-notifications';
 import { PROJECT_USAGE_MAX_CHAT_IDS, type ProjectUsage, type ProjectUsageOps } from '../workspaces/project-usage';
 import { toTokenUsageMessage } from './server-service';
-import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
+import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 import { EnvironmentStore } from '../environments/environment-store';
 import { registerRepoFolder, removeRepoFolder } from '../workspaces/repo-registration';
 import { readRepoGitSummaries, type GitInfoReader } from '../workspaces/repo-git-summary';
-import { DiscoverReposError, discoverRepos, hasGitDirectory, listWorkspaceEntries, updateWorkspace, type WorkspaceListEntry } from '../workspaces/workspace-ops';
+import { DiscoverReposError, hasGitDirectory } from '@plusplusoneplusplus/coc-native';
+import { discoverRepos, listWorkspaceEntries, updateWorkspace, type WorkspaceListEntry } from '../workspaces/workspace-ops';
 import type { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
 import {
     getRepoGroupAccess,

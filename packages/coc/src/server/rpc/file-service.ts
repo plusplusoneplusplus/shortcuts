@@ -15,8 +15,8 @@ import {
 } from '@plusplusoneplusplus/coc-api';
 import type { RepoTreeService } from '../repos/tree-service';
 import { CONTENT_SEARCH_MAX_RESULTS } from '../repos/types';
-import { ProjectFileNotFoundError, ProjectFilePathError, ProjectNotFoundError, type ProjectFileOps } from '../workspaces/project-file-ops';
-import { projectFileMimeType, type ProjectFileEntry } from '../workspaces/project-files';
+import { ProjectFileNotFoundError, ProjectFilePathError, ProjectNotFoundError, type ProjectFileOps } from '@plusplusoneplusplus/coc-native';
+import { projectFileMimeType, type ProjectFileEntry } from '@plusplusoneplusplus/coc-native';
 import { RepoGroupValidationError } from '../workspaces/repo-group-workspace';
 import { ProjectSearchNotFoundError, type ProjectSearchOps } from '../workspaces/project-search-ops';
 import { RepoGroupContentSearchAbortedError } from '../workspaces/repo-group-content-search';
@@ -28,7 +28,8 @@ import type { TreeNode } from '../notes/notes-tree';
 import { NotesRootError, type NotesRootEntry, type NotesRootOps } from '../notes/notes-roots-ops';
 import { DEFAULT_ROOT_ID } from '../notes/notes-root-resolver';
 import { FilePreviewError, type FilePreview, type FilePreviewOps } from '../tasks/file-preview-ops';
-import { ServerFsError, browseServerFolder, readTrustedServerFile, type ServerFsOptions } from '../workspaces/server-fs';
+import { readTrustedServerFile, type ServerFsOptions } from '../workspaces/server-fs';
+import { ServerFsError, browseServerFolder } from '@plusplusoneplusplus/coc-native';
 import { RepoFileActionError, replaceRepoText, repoFileIdentity, revealRepoFile } from '../repos/repo-file-actions';
 import { normalizeRelativeNotePath, type NoteChatOps } from '../notes/note-chat-binding-ops';
 

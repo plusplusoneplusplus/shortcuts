@@ -30,3 +30,4 @@ packages/coc-native/rust/core/tests/fixtures/ralph_session_store/** -text
 
 # Repo group golden: file bytes are compared exactly.
 packages/coc-native/rust/core/tests/fixtures/repo_groups/** -text
+packages/coc-native/rust/core/tests/fixtures/workspaces/** -text

@@ -1524,3 +1524,47 @@ export type {
     RepoGroupWorkspace,
     RepoGroupWriterConflict,
 } from './repo-groups';
+export {
+    createProjectFileOps,
+    loadNativeProjectFiles,
+    projectFileContentType,
+    projectFileForRead,
+    projectFileMimeType,
+    ProjectFileNotFoundError,
+    ProjectFilePathError,
+    projectFilesContextSection,
+    projectFilesStorage,
+    ProjectNotFoundError,
+    resolveProjectFilePath,
+} from './project-files';
+export type {
+    NativeProjectFilesAddon,
+    ProjectFileEntry,
+    ProjectFileOps,
+    ProjectFileOpsDeps,
+    ProjectFilesStorage,
+    ProjectFolderListing,
+} from './project-files';
+export {
+    createMyWorkOps,
+    ensureGlobalWorkspace,
+    ensureMyWorkWorkspace,
+    GLOBAL_WORKSPACE_ID,
+    GLOBAL_WORKSPACE_NAME,
+    loadNativeMyWork,
+    MY_WORK_WORKSPACE_ID,
+    MY_WORK_WORKSPACE_NAME,
+    seedMyWorkDefaultNotes,
+} from './my-work';
+export type { MyWorkOps, MyWorkTask, MyWorkTaskPatch, MyWorkTasks, NativeMyWorkAddon } from './my-work';
+export {
+    browseServerFolder,
+    DiscoverReposError,
+    findUnregisteredRepos,
+    hasGitDirectory,
+    loadNativeServerFolders,
+    readServerFile,
+    resolveServerPath,
+    ServerFsError,
+} from './server-folders';
+export type { BrowseFolderResult, BrowseRoot, NativeServerFoldersAddon, ServerFile } from './server-folders';

@@ -5205,6 +5205,15 @@ export declare function moveProjectToFront(current: Array<string>, id: string): 
  */
 export declare function moveProjectToPlace(current: Array<string>, id: string, place: number): Array<string>
 
+/**
+ * Runs one operation on the My Work notes in `notes_dir` (see
+ * `my_work::run_on_disk`).
+ */
+export declare function myWorkNotesRun(notesDir: string, opJson: string): Promise<string>
+
+/** Runs one operation on My Work note text (see `my_work::run`). */
+export declare function myWorkTextRun(opJson: string): string
+
 export interface NativeAutocompleteOptions {
   workspaceId?: string
   processId?: string
@@ -7020,6 +7029,18 @@ export interface ProcessTreeTermination {
   survivors: Array<number>
 }
 
+/** The Content-Type a project file is served with. */
+export declare function projectFileContentType(file: string): string
+
+/**
+ * Runs one operation on a project's files folder (`op` names it; see
+ * `project_files::run`).
+ */
+export declare function projectFilesRun(root: string, opJson: string): string
+
+/** Writes a project file, creating its folders; answers its entry. */
+export declare function projectFilesWrite(root: string, relative: string, data: Buffer): string
+
 export interface ProviderQuotaResult {
   id: 'copilot' | 'codex' | 'claude' | 'freehand'
   quotaTypes: ProviderQuotaType[]
@@ -8147,6 +8168,15 @@ export declare function selectLanguageServersForWorkspace(candidates: Array<Lang
  */
 export declare function serializeToolResultWithImages(value: string): string | null
 
+/** A file of at most 1 MiB. The caller checks that the path is trusted. */
+export declare function serverFileRead(path: string): Promise<string>
+
+/** One folder's sub-folders for the repo folder picker. */
+export declare function serverFolderBrowse(dir: string, showHidden: boolean): Promise<string>
+
+/** `raw` with `~` expanded, resolved; the home folder when blank. */
+export declare function serverFolderResolve(raw: string, home: string): string
+
 /** Set (or clear, with `null`) a schedule's `status` or `api` override. */
 export declare function setRepoScheduleOverride(path: string, scheduleId: string, field: string, valueJson?: string | undefined | null): void
 
@@ -9155,6 +9185,18 @@ export declare function withCiInfraSection(promptText: string, section: string):
  * the original would show the hidden skills. Synchronous.
  */
 export declare function withoutShadowedPluginSkills(pluginDirectories: Array<string>, folder: EffectiveSkillsFolder): Array<string>
+
+/** Git repos at `dir` and its direct children that are not `registered` roots. */
+export declare function workspaceDiscoverRepos(dir: string, registered: Array<string>): Promise<string>
+
+/**
+ * Creates a virtual workspace's root, seeding the My Work notes on first use
+ * when asked; answers whether it seeded.
+ */
+export declare function workspaceEnsureRoot(root: string, seedMyWork: boolean): string
+
+/** True when a workspace root holds `.git`. */
+export declare function workspaceHasGitDirectory(root: string): boolean
 
 /** `writeFileAtomic`: one file through a temp and a rename. */
 export declare function writeCanvasFileAtomic(filePath: string, data: string | Buffer): void

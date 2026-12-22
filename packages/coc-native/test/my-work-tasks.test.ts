@@ -9,19 +9,20 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import {
-    parseActionItems,
-    parseFollowUps,
-    parse,
-    patchActionItem,
-    patchFollowUp,
-    addActionItem,
-    addFollowUp,
-    archiveCheckedActionItems,
-    formatTaskLine,
-} from '../../src/server/workspaces/my-work-tasks';
+import { runMyWorkText, type MyWorkTask, type MyWorkTaskPatch } from '../src/my-work';
 
-// The exact DEFAULT_NOTES content from my-work-workspace.ts.
+type Meta = Pick<MyWorkTask, 'due' | 'tags' | 'sourceUrl'>;
+const parseActionItems = (content: string, now?: Date) => runMyWorkText<MyWorkTask[]>({ op: 'parse', list: 'actionItems', content }, now);
+const parseFollowUps = (content: string, now?: Date) => runMyWorkText<MyWorkTask[]>({ op: 'parse', list: 'followUps', content }, now);
+const parse = (actions: string, followUps: string, now?: Date) => ({ actionItems: parseActionItems(actions, now), followUps: parseFollowUps(followUps, now) });
+const patchActionItem = (content: string, id: string, patch: MyWorkTaskPatch) => runMyWorkText<string | null>({ op: 'patch', list: 'actionItems', content, id, patch });
+const patchFollowUp = (content: string, id: string, patch: MyWorkTaskPatch) => runMyWorkText<string | null>({ op: 'patch', list: 'followUps', content, id, patch });
+const addActionItem = (content: string, text: string) => runMyWorkText<{ content: string; id: string }>({ op: 'add', list: 'actionItems', content, text });
+const addFollowUp = (content: string, person: string, text: string) => runMyWorkText<{ content: string; id: string }>({ op: 'add', list: 'followUps', content, person, text });
+const archiveCheckedActionItems = (content: string) => runMyWorkText<{ content: string; archived: number }>({ op: 'archive', content });
+const formatTaskLine = (text: string, meta?: Meta) => runMyWorkText<string>({ op: 'formatLine', text, meta });
+
+// The exact DEFAULT_NOTES content seeded in a new My Work workspace.
 const DEFAULT_ACTION_ITEMS =
     '# Action Items\n\nTrack your tasks and action items here. Use checkboxes to mark progress.\n\n- [ ] Example: Add your first action item\n';
 const DEFAULT_FOLLOW_UPS =

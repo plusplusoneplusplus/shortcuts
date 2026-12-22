@@ -77,7 +77,7 @@ import type { ChangeFeed } from '../rpc/change-feed';
 import { createLlmToolExtensions } from '../rpc/llm-tool-extensions';
 import { createLlmToolsConfigOps } from '../llm-tools/llm-tools-config-ops';
 import type { FileServiceDeps } from '../rpc/file-service';
-import { createProjectFileOps, type ProjectFileOps } from '../workspaces/project-file-ops';
+import { createProjectFileOps, type ProjectFileOps } from '@plusplusoneplusplus/coc-native';
 import { createPullRequestActions, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
 import { RepoTreeService } from '../repos/tree-service';
 import { createChatTerminalLauncher, type LaunchChatTerminal } from '../processes/process-resume-handler';
