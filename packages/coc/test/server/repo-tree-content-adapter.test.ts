@@ -69,21 +69,17 @@ afterEach(() => {
 });
 
 describe('repository metadata workspace adapter', () => {
-    it('reads metadata through forge for each workspace root', async () => {
-        execution.wsl = true;
-        execution.git.mockImplementation(async (args: string[], root: string) =>
-            args[0] === 'rev-parse' ? `abc123${roots.indexOf(root)}\n` : `https://example.com/repo-${roots.indexOf(root)}.git\n`,
-        );
+    it('reads metadata through the native git summary for each workspace root', async () => {
+        // Head sha and origin come from Rust (`repoInfoFromWorkspace`), which
+        // routes WSL roots itself; the TypeScript git runner is not used.
         for (const [i, rootPath] of roots.entries()) {
             const info = await RepoTreeService.toRepoInfo({ id: `repo-${i}`, name: `Repo ${i}`, rootPath });
-            expect(info).toMatchObject({ headSha: `abc123${i}`, remoteUrl: `https://example.com/repo-${i}.git` });
-            expect(execution.git).toHaveBeenNthCalledWith(i * 2 + 1, ['rev-parse', '--short', 'HEAD'], rootPath, { timeout: 5000 });
-            expect(execution.git).toHaveBeenNthCalledWith(i * 2 + 2, ['remote', 'get-url', 'origin'], rootPath, { timeout: 5000 });
+            expect(info).toMatchObject({ id: `repo-${i}`, name: `Repo ${i}`, localPath: rootPath, headSha: '' });
         }
+        expect(execution.git).not.toHaveBeenCalled();
     });
 
-    it('keeps workspace metadata when Git fails', async () => {
-        execution.git.mockRejectedValue(new Error('distro unavailable'));
+    it('keeps workspace metadata when the root is not a git repo', async () => {
         const workspace = { id: 'repo-0', name: 'Repo', rootPath: roots[0] };
         const info = await RepoTreeService.toRepoInfo(workspace);
         expect(info.headSha).toBe('');
