@@ -7545,6 +7545,9 @@ export declare function parseWslUncPath(p: string): WslUncPath | null
  */
 export declare function pauseCronEntry(cron: NativeCronEntry, reason: string, requireActive: boolean): NativeCronChange
 
+/** Runs one operation (`op` names it; see `peer_channel::routing::run`). */
+export declare function peerChannelRun(opJson: string): string
+
 export declare function pendingImageRules(): NativePendingImageRules
 
 export interface PendingMcpOAuth {
@@ -8956,6 +8959,9 @@ export declare function selectLanguageServersForWorkspace(candidates: Array<Lang
  * an inline image; `null` otherwise (and for unparseable JSON).
  */
 export declare function serializeToolResultWithImages(value: string): string | null
+
+/** Runs one operation (`op` names it; see `server_browser::run`). */
+export declare function serverBrowserRun(opJson: string): string
 
 /** A file of at most 1 MiB. The caller checks that the path is trusted. */
 export declare function serverFileRead(path: string): Promise<string>

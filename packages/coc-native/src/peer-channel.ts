@@ -17,10 +17,12 @@ export type NativePeer = Bindings.NativePeer;
 /** The exact addon slice the event channel requires. */
 export interface NativePeerChannelAddon {
     NativePeerChannel: typeof Bindings.NativePeerChannel;
+    peerChannelRun: typeof Bindings.peerChannelRun;
 }
 
 function isPeerChannelAddon(addon: unknown): addon is NativePeerChannelAddon {
-    return typeof (addon as NativePeerChannelAddon | null)?.NativePeerChannel === 'function';
+    const candidate = addon as NativePeerChannelAddon | null;
+    return typeof candidate?.NativePeerChannel === 'function' && typeof candidate.peerChannelRun === 'function';
 }
 
 /** Throws {@link NativeAddonLoadError} for a missing, unloadable or capability-stale binary. */
@@ -46,4 +48,47 @@ export function openNativePeerChannel(
     onGivenUp: (events: NativeDeadPeerEvent[]) => void,
 ): Bindings.NativePeerChannel {
     return new (loadNativePeerChannel().NativePeerChannel)(path, identity, onEvent, onGivenUp);
+}
+
+function run<T>(op: { op: string } & Record<string, unknown>): T {
+    return JSON.parse(loadNativePeerChannel().peerChannelRun(JSON.stringify(op))) as T;
+}
+
+/** The dialable peers among `servers`, one per identity and never this server (`self`). */
+export function dialablePeers(servers: ReadonlyArray<{ serverIdentity?: string; effectiveUrl?: string }>, self: string): NativePeer[] {
+    return run({ op: 'dialable', self, servers: servers.map(({ serverIdentity, effectiveUrl }) => ({ serverIdentity, effectiveUrl })) });
+}
+
+/** Who a relayed message is shown to be from. */
+export interface PeerMessageRelay {
+    source: 'chat';
+    chatId: string;
+    workspaceId?: string;
+    title?: string;
+    role: 'thread';
+}
+
+/** What this server stored about a thread message another server sent. */
+export interface PeerThreadMessage {
+    payload: unknown;
+    /** The sending server's identity. */
+    from: string;
+    /** The project's thread in the named sandbox on that server. */
+    thread?: { workspaceId: string; title: string };
+    projectChat?: string;
+    /** The target chat, when it is on this server. */
+    local?: { projectId?: string; hostedFor?: string };
+    /** The target as a thread of the project on another server, and that server's identity. */
+    sibling?: { processId: string };
+    peer?: string;
+}
+
+export type PeerThreadMessageRoute =
+    | { post: string; relayFrom: PeerMessageRelay }
+    | { forward: string; peer: string; relayFrom: PeerMessageRelay }
+    | { refused: string };
+
+/** Where a thread's message from another server may go, if anywhere. */
+export function routeThreadMessage(message: PeerThreadMessage): PeerThreadMessageRoute {
+    return run({ op: 'threadMessage', ...message });
 }
