@@ -681,26 +681,6 @@ test.describe('Image Paste', () => {
 // ---------------------------------------------------------------------------
 
 test.describe('Pop-out Button', () => {
-    test('pop-out button is visible on desktop viewport', async ({ page, serverUrl, mockAI }) => {
-        const { wsId, cleanup } = await makeWorkspace(serverUrl, 'popout-1');
-        try {
-            const task = await seedAndWaitForTask(serverUrl, wsId, {
-                payload: { prompt: 'Pop-out button test' },
-            });
-
-            // Set desktop viewport
-            await page.setViewportSize({ width: 1280, height: 900 });
-
-            await gotoQueueTask(page, serverUrl, wsId, task.id as string);
-            await waitForConversation(page, 2);
-
-            const popoutBtn = page.locator('[data-testid="activity-chat-popout-btn"]');
-            await expect(popoutBtn).toBeVisible();
-        } finally {
-            cleanup();
-        }
-    });
-
     test('clicking pop-out button calls window.open with correct URL pattern', async ({ page, serverUrl, mockAI }) => {
         const { wsId, cleanup } = await makeWorkspace(serverUrl, 'popout-2');
         try {

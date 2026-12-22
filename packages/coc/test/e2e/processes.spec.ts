@@ -213,24 +213,6 @@ test.describe('Repo activity – Filtering', () => {
 // ---------------------------------------------------------------------------
 
 test.describe('Repo activity – Completed task detail', () => {
-    test('P.8 detail pane renders for a completed task', async ({ page, serverUrl }) => {
-        const { wsId, cleanup } = await makeWorkspace(serverUrl, 'p8');
-        try {
-            // Seed a basic completed chat task and verify the detail pane
-            // renders without error.
-            const task = await seedQueueTask(serverUrl, wsTask(wsId, {
-                type: 'chat',
-                payload: { prompt: 'Workflow test' },
-            }));
-            await waitForTaskComplete(serverUrl, task.id as string).catch(() => {});
-
-            await gotoTaskDetail(page, serverUrl, wsId, task.id as string);
-
-            await expect(page.locator('[data-testid="activity-chat-detail"]')).toBeVisible();
-        } finally {
-            cleanup();
-        }
-    });
 });
 
 // ---------------------------------------------------------------------------

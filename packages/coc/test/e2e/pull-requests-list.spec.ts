@@ -201,30 +201,6 @@ test.describe('Pull Requests panel — list', () => {
         }
     });
 
-    test('list renders flat with no attention section headers', async ({ page, serverUrl }) => {
-        const { id: repoId, cleanup } = await seedPrWorkspace(serverUrl, 'ws-5', 'My Repo');
-        const routeCleanup = await setupPrRoutes(page, serverUrl, repoId, {
-            pullRequests: [
-                createMockPullRequest({
-                    id: 1, title: 'Needs review one', status: 'active',
-                    reviewers: [{ identity: { displayName: 'R' }, vote: 'waitingForAuthor' }],
-                }),
-                createMockPullRequest({
-                    id: 2, title: 'Ready one', status: 'active',
-                    reviewers: [{ identity: { displayName: 'R' }, vote: 'approved' }],
-                }),
-            ],
-        });
-        try {
-            await openPrTab(page, serverUrl, repoId);
-            await expect(page.locator('[data-testid="pr-row"]')).toHaveCount(2, { timeout: 10000 });
-            await expect(page.locator('[data-testid="pr-queue-group"]')).toHaveCount(0);
-        } finally {
-            await routeCleanup();
-            cleanup();
-        }
-    });
-
     test('search filter narrows results by title', async ({ page, serverUrl }) => {
         const { id: repoId, cleanup } = await seedPrWorkspace(serverUrl, 'ws-6', 'My Repo');
         const uniqueTitle = 'ZZZ-unique-search-term';

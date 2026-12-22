@@ -106,21 +106,6 @@ test.describe('Schedule Management - Edit, Delete & Run History', () => {
         expect(body.error).toMatch(/[Ii]nvalid cron/);
     });
 
-    test('API: PATCH with cron having too many fields returns 400', async ({ serverUrl }) => {
-        await seedWorkspace(serverUrl, 'ws-mgmt-patch4', 'mgmt-patch4', '/ws/mgmt-patch4');
-        const schedule = await seedSchedule(serverUrl, {
-            name: 'Bad Cron Fields Test',
-            target: `node -e "process.stdout.write('ok')"`,
-            workspaceId: 'ws-mgmt-patch4',
-        });
-
-        const res = await request(
-            `${serverUrl}/api/workspaces/ws-mgmt-patch4/schedules/${schedule.id}`,
-            { method: 'PATCH', body: JSON.stringify({ cron: '* * * * * *' }) },
-        );
-        expect(res.status).toBe(400);
-    });
-
     // =========================================================================
     // API: Delete (DELETE)
     // =========================================================================

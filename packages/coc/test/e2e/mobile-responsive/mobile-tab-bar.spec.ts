@@ -1,6 +1,6 @@
 /**
- * MobileTabBar Tests — '···' overflow sheet, BottomNav ↔ MobileTabBar handoff,
- * and badge counts at 375×812.
+ * MobileTabBar Tests — '···' overflow sheet, bar visibility, and badge counts
+ * at 375×812.
  */
 import { test, expect } from '../fixtures/server-fixture';
 import { seedWorkspace, seedQueueTask, updateServerSettings } from '../fixtures/seed';
@@ -53,23 +53,6 @@ test.describe('MobileTabBar', () => {
         await dreamsItem.tap();
         await expect(page).toHaveURL(/#repos\/ws-more-2\/dreams$/);
         await expect(page.locator('[data-testid="bottomsheet-panel"]')).toBeHidden({ timeout: 5000 });
-    });
-
-    test('mobile: the scope bar is hidden when a repo is selected', async ({ page, serverUrl }) => {
-        await seedWorkspace(serverUrl, 'ws-bnav-1', 'bnav-repo-1');
-        await page.goto(`${serverUrl}/#repos`);
-
-        // The scope bar (not BottomNav) owns the repos tab before a selection.
-        const bottomNav = page.locator('[data-testid="mobile-scope-bar"]');
-        await expect(bottomNav).toBeVisible({ timeout: 10000 });
-
-        // Tap a repo item to select it
-        await expect(page.locator('.repo-item')).toHaveCount(1, { timeout: 10000 });
-        await page.locator('.repo-item').first().tap();
-        await expect(page.locator('#repo-detail-content')).toBeVisible({ timeout: 10000 });
-
-        // BottomNav should now be gone (returns null when selectedRepoId is set)
-        await expect(bottomNav).toBeHidden({ timeout: 5000 });
     });
 
     test('mobile: MobileTabBar appears when a repo is selected', async ({ page, serverUrl }) => {

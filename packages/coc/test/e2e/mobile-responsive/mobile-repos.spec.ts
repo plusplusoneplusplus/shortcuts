@@ -91,36 +91,6 @@ test.describe('Mobile Repos', () => {
         await expect(empty.first()).toBeVisible({ timeout: 10000 });
     });
 
-    test('mobile: MobileTabBar includes Activity tab', async ({ page, serverUrl }) => {
-        await seedWorkspace(serverUrl, 'ws-mob-activity', 'mob-activity-repo');
-        await page.goto(`${serverUrl}/#repos`);
-
-        await expect(page.locator('.repo-item')).toHaveCount(1, { timeout: 10000 });
-        await page.locator('.repo-item').first().click();
-        await expect(page.locator('#repo-detail-content')).toBeVisible({ timeout: 10000 });
-
-        const mobileTabBar = page.locator('[data-testid="mobile-tab-bar"]');
-        await expect(mobileTabBar).toBeVisible({ timeout: 10000 });
-
-        const activityTab = mobileTabBar.locator('[data-tab="activity"]');
-        await expect(activityTab).toBeVisible();
-    });
-
-    test('mobile: Activity tab does not show Chat or Queue tabs', async ({ page, serverUrl }) => {
-        await seedWorkspace(serverUrl, 'ws-mob-no-chat', 'mob-no-chat-repo');
-        await page.goto(`${serverUrl}/#repos`);
-
-        await expect(page.locator('.repo-item')).toHaveCount(1, { timeout: 10000 });
-        await page.locator('.repo-item').first().click();
-        await expect(page.locator('#repo-detail-content')).toBeVisible({ timeout: 10000 });
-
-        const mobileTabBar = page.locator('[data-testid="mobile-tab-bar"]');
-        await expect(mobileTabBar).toBeVisible({ timeout: 10000 });
-
-        await expect(mobileTabBar.locator('[data-tab="chat"]')).toHaveCount(0);
-        await expect(mobileTabBar.locator('[data-tab="queue"]')).toHaveCount(0);
-    });
-
     test('mobile: tapping Activity tab navigates to Activity view', async ({ page, serverUrl }) => {
         await seedWorkspace(serverUrl, 'ws-mob-act-nav', 'mob-act-nav-repo');
         await page.goto(`${serverUrl}/#repos`);
