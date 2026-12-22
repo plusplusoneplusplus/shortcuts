@@ -47,20 +47,20 @@ const TURN_ONLY_RESULT_FIELDS: [&str; 3] = ["toolCalls", "timeline", "pendingSug
 /// One JSON object as `(key, raw value text)` pairs in order. A duplicate key
 /// keeps its first position and takes the last value, as `JSON.parse` does.
 #[derive(Clone, Debug)]
-struct Object<'a> {
-    entries: Vec<(String, Cow<'a, str>)>,
+pub(super) struct Object<'a> {
+    pub(super) entries: Vec<(String, Cow<'a, str>)>,
 }
 
 impl<'a> Object<'a> {
     /// `value` when it is a JSON object, else `None`.
-    fn parse(value: &'a str) -> Option<Self> {
+    pub(super) fn parse(value: &'a str) -> Option<Self> {
         if !value.starts_with('{') {
             return None;
         }
         serde_json::from_str::<Entries<'a>>(value).ok().map(|entries| Object { entries: entries.0 })
     }
 
-    fn get(&self, key: &str) -> Option<&str> {
+    pub(super) fn get(&self, key: &str) -> Option<&str> {
         self.entries.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_ref())
     }
 
@@ -72,19 +72,19 @@ impl<'a> Object<'a> {
         }
     }
 
-    fn remove(&mut self, key: &str) {
+    pub(super) fn remove(&mut self, key: &str) {
         self.entries.retain(|(k, _)| k != key);
     }
 
     /// `obj[key] = value`: replaced in place, or appended when absent.
-    fn set(&mut self, key: &str, value: Cow<'a, str>) {
+    pub(super) fn set(&mut self, key: &str, value: Cow<'a, str>) {
         match self.entries.iter_mut().find(|(k, _)| k == key) {
             Some(entry) => entry.1 = value,
             None => self.entries.push((key.to_owned(), value)),
         }
     }
 
-    fn write(&self) -> String {
+    pub(super) fn write(&self) -> String {
         let size = self.entries.iter().map(|(k, v)| k.len() + v.len() + 4).sum::<usize>() + 2;
         let mut out = String::with_capacity(size);
         out.push('{');
@@ -130,7 +130,7 @@ impl<'de: 'a, 'a> Deserialize<'de> for Entries<'a> {
 }
 
 /// The raw items of a JSON array, or `None` for anything else.
-fn parse_array(text: &str) -> Option<Vec<&str>> {
+pub(super) fn parse_array(text: &str) -> Option<Vec<&str>> {
     if !text.trim_start().starts_with('[') {
         return None;
     }

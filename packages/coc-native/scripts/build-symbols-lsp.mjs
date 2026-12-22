@@ -25,6 +25,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { nativeTriple } from './build-native.mjs';
+import { outputDir } from './output-dir.mjs';
 import { replaceBinary } from './replace-binary.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -78,7 +79,7 @@ export function buildRustBinary({ crate, name, label, profile, target, run, logg
         );
     }
 
-    const destination = path.join(packageRoot, name);
+    const destination = path.join(outputDir(packageRoot), name);
     replaceBinary(source, destination);
 
     logger.log(`${label}: built ${path.relative(packageRoot, destination)}`);

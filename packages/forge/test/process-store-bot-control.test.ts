@@ -4,8 +4,6 @@ import * as os from 'os';
 import * as path from 'path';
 import {
     SqliteProcessStore,
-    deserializeProcess,
-    serializeProcess,
     type AIProcess,
     type BotControlMetadata,
     type BotControlSource,
@@ -31,28 +29,6 @@ function process(id: string, workspaceId: string, botControl?: BotControlMetadat
         metadata: { type: 'chat', workspaceId, provider: 'copilot', botControl },
     };
 }
-
-describe('bot control serialization', () => {
-    it.each(['teams', 'whatsapp'] as const)('round-trips %s control through persisted JSON', source => {
-        const botControl = {
-            ...control(source),
-            externalThreadUrl: 'https://example.com/thread',
-        };
-        const serialized = JSON.parse(JSON.stringify(serializeProcess(process('chat', 'ws-a', botControl))));
-        const restored = deserializeProcess(serialized);
-        expect(restored.metadata?.botControl).toEqual(botControl);
-        expect(restored.metadata?.provider).toBe('copilot');
-        expect(restored.metadata?.workspaceId).toBe('ws-a');
-    });
-
-    it('does not infer control from prompts, provider, or automation metadata', () => {
-        const ordinary = process('automated-chat', 'ws-a');
-        ordinary.fullPrompt = 'Managed by a Teams bot';
-        ordinary.metadata = { ...ordinary.metadata!, cronId: 'cron-test', wakeupId: 'wakeup-test' };
-        const restored = deserializeProcess(JSON.parse(JSON.stringify(serializeProcess(ordinary))));
-        expect(restored.metadata?.botControl).toBeUndefined();
-    });
-});
 
 describe('sqlite bot control persistence', () => {
     let tmpDir: string;

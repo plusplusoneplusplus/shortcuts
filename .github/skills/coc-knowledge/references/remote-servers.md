@@ -12,7 +12,7 @@ One dashboard can work with several CoC servers. Repos, projects and chats on a 
 
 The tunnel id is the durable identity; URLs and local ports change on every connect. Each server also has a stable `serverIdentity`, so CoC recognizes the same server behind different addresses.
 
-`packages/coc/src/server/servers/` stores entries, runs the connectors, proxies requests and reports health. Connectors reconnect with backoff, and stale attempts cannot overwrite a newer connection. Shared connector code is in `packages/forge/src/connectors/`.
+`packages/coc/src/server/servers/` stores entries, runs the connectors, proxies requests and reports health. Connectors reconnect with backoff, and stale attempts cannot overwrite a newer connection. The SSH and Dev Tunnel connectors (`ssh-connector.ts`, `devtunnel-connector.ts`) are thin Node shells over Rust cores in `coc-native` (`rust/core/src/remote_connectors/`), which own their state, backoff, error texts and logs.
 
 ## Hosting a server on a tunnel
 

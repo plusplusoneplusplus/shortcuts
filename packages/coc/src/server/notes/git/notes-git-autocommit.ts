@@ -20,6 +20,8 @@ import { NotesGitService } from './notes-git-service';
  */
 export class NotesAutoCommitTimer {
     private timer: ReturnType<typeof setInterval> | null = null;
+    /** The tick's commit still running, if any. */
+    private inFlight: Promise<void> | null = null;
     private lastCommittedAt: string | null = null;
     private lastError: string | null = null;
 
@@ -31,7 +33,14 @@ export class NotesAutoCommitTimer {
     start(): void {
         if (this.timer !== null) return;
         this.timer = setInterval(() => {
-            this.runOnce().catch(() => { /* best-effort */ });
+            // A commit runs several git commands. When they take longer than the
+            // interval (Windows process spawns, short test intervals), overlapping
+            // runs fight over .git/index.lock and can all fail, so a tick that
+            // finds the previous commit still running skips.
+            if (this.inFlight) return;
+            this.inFlight = this.runOnce()
+                .catch(() => { /* best-effort */ })
+                .finally(() => { this.inFlight = null; });
         }, this.intervalMs);
         // Don't prevent Node.js from exiting cleanly
         if ((this.timer as any).unref) (this.timer as any).unref();

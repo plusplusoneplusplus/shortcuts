@@ -35,7 +35,7 @@ export * from './shared-git';
 export * from './shared-editor';
 export * from './shared-models';
 export * from './forge-utils';
-export * from './forge-connectors';
+export * from './remote-connectors';
 export * from './forge-git';
 export * from './branch-service';
 export * from './forge-git-repo';
@@ -536,15 +536,22 @@ export {
     processSchemaInfo,
 } from './process-store';
 export type {
+    NativeAutocompleteOptions,
     NativeCompactionBatch,
+    NativeDomainHistoryPage,
+    NativeDomainObject,
+    NativeForkOptions,
     NativeProcessFilter,
     NativeProcessHistoryPage,
     NativeProcessRecord,
     NativeProcessSchemaInfo,
+    NativePromptAutocompleteContext,
+    NativePromptAutocompleteItem,
     NativePromptAutocompleteQuery,
     NativePromptAutocompleteRows,
     NativePromptCompletion,
     NativeProcessStoreAddon,
+    NativeResetStart,
     NativeRelayProjection,
     NativeStorageCounts,
 } from './process-store';

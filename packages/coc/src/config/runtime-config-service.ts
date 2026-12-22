@@ -14,7 +14,6 @@ import {
     loadConfigFile,
     writeConfigFile,
     getConfigFilePath,
-    resolveConfig,
     getResolvedConfigWithSource,
     getDefaultValues,
 } from '../config';
@@ -71,17 +70,9 @@ export class RuntimeConfigService {
         this._configPath = options?.configPath ?? getConfigFilePath();
         this._revision = 0;
 
-        if (options?.fileConfig) {
-            // When a pre-loaded config is supplied, merge it with defaults
-            // instead of reading from disk. This is used by tests and by
-            // callers that have already parsed the config file.
-            this._config = resolveConfig(undefined, options.fileConfig);
-            this._sources = {} as Record<ConfigSourceKey, ConfigFieldSource>;
-        } else {
-            const initial = getResolvedConfigWithSource(options?.configPath);
-            this._config = initial.resolved;
-            this._sources = initial.sources;
-        }
+        const initial = getResolvedConfigWithSource(options?.configPath, options?.fileConfig);
+        this._config = initial.resolved;
+        this._sources = initial.sources;
     }
 
     // ── Snapshot ─────────────────────────────────────────────────────────

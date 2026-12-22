@@ -256,9 +256,10 @@ function mergeTopLevelScalars(base: ResolvedCLIConfig, override: CLIConfig): Par
 /**
  * Get resolved config with per-field source indicators.
  * For each field, reports whether the value comes from the config file or defaults.
+ * A preloaded config avoids rereading the file and is also used for source tracking.
  */
-export function getResolvedConfigWithSource(configPath?: string): AdminConfigWithSource {
-    const fileConfig = loadConfigFile(configPath);
+export function getResolvedConfigWithSource(configPath?: string, preloaded?: CLIConfig): AdminConfigWithSource {
+    const fileConfig = preloaded ?? loadConfigFile(configPath);
     const resolved = mergeConfig(DEFAULT_CONFIG, fileConfig);
 
     const sources = {} as Record<ConfigSourceKey, ConfigFieldSource>;

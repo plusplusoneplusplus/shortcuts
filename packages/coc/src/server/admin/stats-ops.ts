@@ -4,7 +4,6 @@
  * the turn-performance store.
  */
 
-import { serializeProcess } from '@plusplusoneplusplus/forge';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import {
     aggregateTokenUsageStats,
@@ -46,7 +45,7 @@ export function createStatsOps(
             const days = query.days !== undefined && Number.isSafeInteger(query.days) && query.days > 0 ? query.days : undefined;
             const timeZone = query.timeZone && query.timeZone.length <= 64 ? query.timeZone : undefined;
             const processes = await store.getAllProcesses({ exclude: ['conversation'] });
-            return aggregateTokenUsageStats(processes.map(serializeProcess), {
+            return aggregateTokenUsageStats(processes, {
                 ...(days !== undefined ? { days } : {}),
                 ...(timeZone ? { timeZone } : {}),
             });

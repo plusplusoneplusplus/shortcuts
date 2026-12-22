@@ -21,7 +21,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - **Files:** repo listing, content search, symbol index, watching, notes files and sync planning, skill discovery and installs, task folder scans, large pasted prompts moved to `paste-context` files and their stale-file cleanup.
 - **Git and hosting:** Git reads and commands, GitHub and Azure DevOps clients and providers.
 - **Agents:** turn state, stdio protocols for Copilot, Claude, Codex and ACP, transcripts, the tool bridge, warm-client bookkeeping.
-- **Platform:** terminals, process trees, Dev Tunnels, sandbox rules, MCP sign-in stores, webview helpers.
+- **Platform:** terminals, process trees, Dev Tunnels, remote-server tunnel supervisors, sandbox rules, MCP sign-in stores, webview helpers.
 - **Shared rules:** config registry, model selection, cron, parsing. TypeScript types for these are generated.
 
 ## Rules
@@ -32,6 +32,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - Filesystem and network work runs off the Node thread and supports cancellation.
 - Golden fixtures (`rust/core/tests/fixtures/**/golden.json`) pin behavior that callers depend on. Regenerate them only for a deliberate change.
 - `rust/core/src/child_process.rs` is the only place that spawns and kills supervised children. Kills reach the whole process tree.
+- `rust/core/src/remote_connectors/` is sans-IO: the SSH and Dev Tunnel connectors in `packages/coc/src/server/servers/` spawn, poll health and own timers, and apply the ordered effects the cores return. Their parity golden is the virtual-clock trace in `packages/coc/test/fixtures/remote-connectors/`.
 - Bump `INDEX_SCHEMA_VERSION` when symbol extraction or its tables change.
 
 ### Git
@@ -54,6 +55,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 ### Process store
 
 - `store::tool_output` stores each tool call's args and result once per turn. Every turn insert packs `tool_calls` and `timeline`, and every read that returns turn rows (sync rows, pooled JSON reads, history pages, truncation) resolves them. A new turn read must do the same. Values are compared and copied as raw JSON text, never re-encoded. `rust/core/tests/fixtures/tool_output/golden.json` pins the TypeScript it replaced.
+- `store::domain` maps process, turn and workspace rows to and from forge's domain JSON (camelCase, forge's key order, absent values omitted, metadata envelope keys split out). `store::process_ops` builds on it for reads, inserts, updates, fork, reset and prompt-preview repair. Date fields carry the stored string; `NativeProcessStore` in `src/process-store.ts` turns them into `Date` objects with the old JavaScript rules. Keep the key order: callers and the dashboard compare JSON text. `rust/core/tests/fixtures/process_mapping/golden.json` pins the TypeScript it replaced; `scenarios.cjs` is shared with forge's `sqlite-process-store-golden.test.ts`.
 - `store::queue_domain` and `store::task_group_domain` map queue and task-group rows to and from forge's domain objects, which cross as JSON. Reads copy JSON columns as raw text; an update re-encodes the merged `extra` exactly as `JSON.stringify` would. `rust/core/tests/fixtures/queue_domain/golden.json` pins the TypeScript they replaced, rows written included.
 - `workspace_id` computes machine-scoped workspace IDs with this platform's `path.resolve` rules; `rust/core/tests/fixtures/workspace_id/golden.json` pins POSIX and Windows inputs.
 

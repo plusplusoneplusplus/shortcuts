@@ -270,11 +270,11 @@ describe('AC-07 typed summary/recent reads versus original SQL', () => {
             await store.addProcess({ id: `f${i}`, status: 'completed', type: 'chat', promptPreview: `chat ${i}`, startTime: new Date('2026-01-01T00:00:00Z'), metadata: { workspaceId: 'ws-many', type: 'chat' } });
             await store.appendConversationTurn(`f${i}`, () => ({ role: 'assistant', content: `answer ${i}`, turnIndex: 0, timestamp: new Date('2026-01-01T00:01:00Z') }));
         }
-        const native = (store as unknown as { native: { getProcessHistory: (...args: unknown[]) => unknown; getProcessHistoryAsync: (...args: unknown[]) => Promise<unknown> } }).native;
-        const original = native.getProcessHistoryAsync.bind(native);
+        const native = (store as unknown as { native: { getProcessHistory: (...args: unknown[]) => unknown; getDomainHistory: (...args: unknown[]) => Promise<unknown> } }).native;
+        const original = native.getDomainHistory.bind(native);
         let reads = 0;
         let syncReads = 0;
-        native.getProcessHistoryAsync = (...args: unknown[]) => { reads++; return original(...args); };
+        native.getDomainHistory = (...args: unknown[]) => { reads++; return original(...args); };
         const originalSync = native.getProcessHistory.bind(native);
         native.getProcessHistory = (...args: unknown[]) => { syncReads++; return originalSync(...args); };
         const first = await store.getProcessSummaries({ workspaceId: 'ws-many', limit: count });

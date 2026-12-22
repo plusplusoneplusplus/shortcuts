@@ -6,12 +6,13 @@
 //! an enclosing `NativeDatabase.transaction`. Rows cross as plain SQLite rows;
 //! forge maps them to domain objects.
 
+use coc_native_core::sqlite::process_writes::{self, StreamingTurnInput};
 use coc_native_core::sqlite::{Database, Row};
 use coc_native_core::store::process::{self, HistoryPage, ProcessRecord};
 use coc_native_core::store::prompt_history::{self, AutocompleteQuery};
 use coc_native_core::store::relay::{self, RelayProjection};
 use coc_native_core::store::tool_output::{self, CompactionBatch};
-use coc_native_core::store::{conversation, schema, workspace};
+use coc_native_core::store::{conversation, domain, process_ops, schema, workspace};
 use napi::bindgen_prelude::AsyncTask;
 use napi::Result;
 use napi_derive::napi;
@@ -753,6 +754,269 @@ impl NativeProcessStoreHandle {
             .map(compaction_batch)
             .map_err(to_napi_error)
     }
+
+    // -- Domain JSON (`store::domain`): forge's AIProcess, ConversationTurn and
+    // WorkspaceInfo shapes with date fields as stored; the wrapper revives Dates.
+
+    /** The process and every turn, as `AIProcess` JSON, on a libuv worker. */
+    #[napi(ts_return_type = "Promise<string | null>")]
+    pub fn get_process_json_async(&self, id: String) -> AsyncTask<Blocking<Option<String>>> {
+        let database = self.database.clone();
+        AsyncTask::new(Blocking::new(move || {
+            process_ops::get_process_json(&database, &id).map_err(to_napi_error)
+        }))
+    }
+
+    /** The process without turns; `info` leaves out the full prompt and results. */
+    #[napi]
+    pub fn get_process_head_json(&self, id: String, info: bool) -> Result<Option<String>> {
+        process_ops::get_process_head_json(&self.database, &id, info).map_err(to_napi_error)
+    }
+
+    #[napi]
+    pub fn get_process_by_sdk_session_id_json(
+        &self,
+        sdk_session_id: String,
+    ) -> Result<Option<String>> {
+        process_ops::get_process_by_sdk_session_id_json(&self.database, &sdk_session_id)
+            .map_err(to_napi_error)
+    }
+
+    /** `{ process, turns, hasMore, totalTurns, historyRevision }` on a libuv worker. */
+    #[napi(ts_return_type = "Promise<string | null>")]
+    pub fn get_process_history_json_async(
+        &self,
+        id: String,
+        workspace_id: Option<String>,
+        limit: i64,
+        before_turn_index: Option<i64>,
+        light: Option<bool>,
+    ) -> AsyncTask<Blocking<Option<String>>> {
+        let database = self.database.clone();
+        AsyncTask::new(Blocking::new(move || {
+            process_ops::get_process_history_json(
+                &database,
+                &id,
+                workspace_id.as_deref(),
+                limit,
+                before_turn_index,
+                light.unwrap_or(false),
+            )
+            .map_err(to_napi_error)
+        }))
+    }
+
+    #[napi]
+    pub fn get_turns_json(&self, process_id: String) -> Result<String> {
+        process_ops::get_turns_json(&self.database, &process_id).map_err(to_napi_error)
+    }
+
+    #[napi]
+    pub fn get_pinned_turns_json(&self, process_id: String) -> Result<String> {
+        process_ops::get_pinned_turns_json(&self.database, &process_id).map_err(to_napi_error)
+    }
+
+    /** Hard-delete the turns at or after `fromTurnIndex`; the removed turns. */
+    #[napi]
+    pub fn truncate_turns_json(&self, process_id: String, from_turn_index: i64) -> Result<String> {
+        process_ops::truncate_turns_json(&self.database, &process_id, from_turn_index)
+            .map_err(to_napi_error)
+    }
+
+    /** A process's turns on a read connection. */
+    #[napi(ts_return_type = "Promise<string>")]
+    pub fn get_conversation_turns_json_async(
+        &self,
+        process_id: String,
+    ) -> AsyncTask<Blocking<String>> {
+        let database = self.database.clone();
+        AsyncTask::new(Blocking::new(move || {
+            process_ops::get_conversation_turns_json(&database, &process_id).map_err(to_napi_error)
+        }))
+    }
+
+    /** `getAllProcesses` on a read connection, as an `AIProcess[]` JSON. */
+    #[napi(ts_return_type = "Promise<string>")]
+    pub fn get_all_processes_json_async(
+        &self,
+        filter: Option<NativeProcessReadFilter>,
+        without_tool_calls: bool,
+    ) -> AsyncTask<Blocking<String>> {
+        let database = self.database.clone();
+        let filter = process_read_filter(filter);
+        AsyncTask::new(Blocking::new(move || {
+            process_ops::get_all_processes_json(&database, &filter, without_tool_calls)
+                .map_err(to_napi_error)
+        }))
+    }
+
+    /** Insert `JSON.stringify(process)` (without turns) and `JSON.stringify(turns)`. */
+    #[napi]
+    pub fn insert_process_json(&self, process: String, turns: String) -> Result<()> {
+        process_ops::insert_process_json(&self.database, &process, &turns).map_err(to_napi_error)
+    }
+
+    #[napi]
+    pub fn insert_turn_json(&self, process_id: String, turn: String) -> Result<()> {
+        process_ops::insert_turn_json(&self.database, &process_id, &turn).map_err(to_napi_error)
+    }
+
+    /**
+     * Apply `JSON.stringify(updates)`; `keys` is `Object.keys(updates)`.
+     * False when there was nothing to write.
+     */
+    #[napi]
+    pub fn update_process_json(
+        &self,
+        id: String,
+        updates: String,
+        keys: Vec<String>,
+    ) -> Result<bool> {
+        process_ops::update_process_json(&self.database, &id, &updates, &keys)
+            .map_err(to_napi_error)
+    }
+
+    #[napi]
+    pub fn get_workspaces_json(&self) -> Result<String> {
+        process_ops::get_workspaces_json(&self.database).map_err(to_napi_error)
+    }
+
+    #[napi]
+    pub fn register_workspace_json(&self, workspace: String) -> Result<()> {
+        process_ops::register_workspace_json(&self.database, &workspace).map_err(to_napi_error)
+    }
+
+    /** Apply a workspace update; the workspace afterwards, or null when missing. */
+    #[napi]
+    pub fn update_workspace_json(
+        &self,
+        id: String,
+        updates: String,
+        keys: Vec<String>,
+    ) -> Result<Option<String>> {
+        process_ops::update_workspace_json(&self.database, &id, &updates, &keys)
+            .map_err(to_napi_error)
+    }
+
+    /**
+     * Create or update the process's live assistant turn on a libuv worker;
+     * `timeline` is `JSON.stringify` of its domain timeline items.
+     */
+    #[napi(ts_return_type = "Promise<void>")]
+    pub fn upsert_streaming_turn_json(
+        &self,
+        process_id: String,
+        content: String,
+        streaming: bool,
+        timeline: String,
+        timestamp: String,
+    ) -> AsyncTask<Blocking<()>> {
+        let database = self.database.clone();
+        AsyncTask::new(Blocking::new(move || {
+            let timeline = domain::timeline_column(&timeline).map_err(to_napi_error)?;
+            let input = StreamingTurnInput { process_id, content, streaming, timeline, timestamp };
+            process_writes::upsert_streaming_turn(&database, &input).map_err(to_napi_error)
+        }))
+    }
+
+    /** Copy a process as a finished chat stamped `now`; the copy with its turns. */
+    #[napi]
+    pub fn fork_process_json(
+        &self,
+        source_id: String,
+        new_id: String,
+        up_to_turn_index: Option<i64>,
+        options: NativeForkOptions,
+        now: String,
+    ) -> Result<String> {
+        let options = process_ops::ForkOptions {
+            workspace_id: options.workspace_id,
+            working_directory: options.working_directory,
+            keep_title: options.keep_title.unwrap_or(false),
+        };
+        process_ops::fork_process(
+            &self.database,
+            &source_id,
+            &new_id,
+            up_to_turn_index,
+            &options,
+            &now,
+        )
+        .map_err(to_napi_error)
+    }
+
+    /** Clear a conversation; false for a missing process. */
+    #[napi]
+    pub fn reset_conversation(&self, id: String, start: Option<NativeResetStart>) -> Result<bool> {
+        let start = start.map(|start| process_ops::ResetStart {
+            provider: start.provider,
+            model: start.model,
+            reasoning_effort: start.reasoning_effort,
+        });
+        process_ops::reset_conversation(&self.database, &id, start.as_ref()).map_err(to_napi_error)
+    }
+
+    /** Rebuild previews that start with an injected block; how many were repaired. */
+    #[napi]
+    pub fn repair_injected_prompt_previews(&self) -> Result<f64> {
+        process_ops::repair_injected_prompt_previews(&self.database)
+            .map(|count| count as f64)
+            .map_err(to_napi_error)
+    }
+
+    /** The completion suffix for a typed prefix, or null. */
+    #[napi]
+    pub fn prompt_completion(
+        &self,
+        prefix: String,
+        min_prefix_len: f64,
+    ) -> Result<Option<NativePromptCompletion>> {
+        prompt_history::best_completion(&self.database, &prefix, min_prefix_len)
+            .map(|found| found.map(|c| NativePromptCompletion { text: c.text, source: c.source }))
+            .map_err(to_napi_error)
+    }
+
+    /** forge's `PromptAutocompleteContext` as JSON. */
+    #[napi]
+    pub fn prompt_autocomplete_context_json(
+        &self,
+        prefix: String,
+        options: Option<NativeAutocompleteOptions>,
+    ) -> Result<String> {
+        let options = options.unwrap_or_default();
+        let options = prompt_history::AutocompleteOptions {
+            workspace_id: options.workspace_id,
+            process_id: options.process_id,
+            limit: options.limit,
+            include_global_history: options.include_global_history.unwrap_or(false),
+        };
+        prompt_history::autocomplete_context(&self.database, &prefix, &options)
+            .map(|context| context.to_json())
+            .map_err(to_napi_error)
+    }
+}
+
+#[napi(object)]
+pub struct NativeForkOptions {
+    pub workspace_id: Option<String>,
+    pub working_directory: Option<String>,
+    pub keep_title: Option<bool>,
+}
+
+#[napi(object)]
+pub struct NativeResetStart {
+    pub provider: String,
+    pub model: Option<String>,
+    pub reasoning_effort: Option<String>,
+}
+
+#[napi(object)]
+#[derive(Default)]
+pub struct NativeAutocompleteOptions {
+    pub workspace_id: Option<String>,
+    pub process_id: Option<String>,
+    pub limit: Option<f64>,
+    pub include_global_history: Option<bool>,
 }
 
 /// One compaction batch. Bytes are UTF-16 code units of the rewritten columns.

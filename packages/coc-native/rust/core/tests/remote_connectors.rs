@@ -1,0 +1,177 @@
+//! Decision tests for the SSH and Dev Tunnel connector cores. End-to-end
+//! parity with the TypeScript they replaced is the virtual-clock trace golden
+//! in packages/coc/test/fixtures/remote-connectors/, replayed through the Node
+//! shells by packages/coc/test/server/remote-connectors-golden.test.ts.
+
+use coc_native_core::remote_connectors::devtunnel::{DevTunnelConnectorCore, DevTunnelFailure};
+use coc_native_core::remote_connectors::health::HealthWait;
+use coc_native_core::remote_connectors::ssh::{
+    SshConnectorCore, SshConnectorCoreOptions, SshServerRef,
+};
+use coc_native_core::remote_connectors::ConnectorEffect;
+
+fn server() -> SshServerRef {
+    SshServerRef { id: "srv".into(), host: "box".into(), local_port: 4000.0 }
+}
+
+fn kinds(effects: &[ConnectorEffect]) -> Vec<&str> {
+    effects.iter().map(|e| e.kind.as_str()).collect()
+}
+
+#[test]
+fn ssh_backoff_doubles_with_jitter_and_caps() {
+    let mut core = SshConnectorCore::new(SshConnectorCoreOptions {
+        initial_reconnect_backoff_ms: Some(1_000.0),
+        max_reconnect_backoff_ms: Some(5_000.0),
+        reconnect_jitter_ratio: Some(0.5),
+    });
+    let step = core.connect(server(), false, 0.0).unwrap();
+    let mut delays = Vec::new();
+    let mut logs = Vec::new();
+    for (i, random) in [0.5, 0.0, 0.999, 0.5, 0.5].into_iter().enumerate() {
+        core.begin_attempt("srv", i > 0, 0.0);
+        let failed = core.attempt_failed("srv", step.generation, "down".into(), false, 0.0);
+        assert!(failed.current);
+        assert_eq!(kinds(&failed.effects).last(), Some(&"retry"));
+        let effects = core.schedule_retry("srv", random, 0.0);
+        delays.push(effects[0].delay_ms.unwrap());
+        logs.push(effects[1].message.clone().unwrap());
+        let token = effects[0].token.unwrap();
+        assert!(core.retry_due("srv", token, step.generation, false));
+    }
+    // base 1000, 2000, 4000, 5000 (cap), 5000; spread 1 ± 0.5 * (2r - 1)
+    assert_eq!(delays, vec![1_000.0, 1_000.0, 5_000.0, 5_000.0, 5_000.0]);
+    assert_eq!(logs[0], "SSH tunnel to srv (box) failed: down; next retry in 1s");
+    assert_eq!(logs[1], "SSH reconnect attempt 2 for srv (box) failed: down; next retry in 1s");
+    assert_eq!(
+        logs[2],
+        "SSH tunnel to srv (box) is unreachable after 3 attempts: down; next retry in 5s. Retries back off up to 5s; press Reconnect to retry now."
+    );
+    // No retry requested: nothing to schedule.
+    assert!(core.schedule_retry("srv", 0.5, 0.0).is_empty());
+}
+
+#[test]
+fn ssh_quiet_background_attempts_keep_the_failed_status() {
+    let mut core = SshConnectorCore::new(SshConnectorCoreOptions::default());
+    let step = core.connect(server(), false, 0.0).unwrap();
+    for _ in 0..3 {
+        core.begin_attempt("srv", true, 0.0);
+        core.attempt_failed("srv", step.generation, "down".into(), false, 1.0);
+        core.schedule_retry("srv", 0.5, 1.0);
+    }
+    core.begin_attempt("srv", true, 50.0);
+    let state = core.state("srv").unwrap();
+    assert_eq!(state.status, "failed");
+    assert_eq!(state.last_error.as_deref(), Some("down"));
+    assert_eq!(state.next_retry_at, None);
+    let ok = core.attempt_succeeded("srv", step.generation, 60.0);
+    assert_eq!(kinds(&ok.effects), vec!["clearTimer", "log"]);
+    assert_eq!(
+        ok.effects[1].message.as_deref(),
+        Some("SSH tunnel to srv (box) is back online after 3 failed attempts")
+    );
+    assert_eq!(ok.state.unwrap().status, "online");
+}
+
+#[test]
+fn ssh_child_failures_and_generation_guards() {
+    let mut core = SshConnectorCore::new(SshConnectorCoreOptions::default());
+    let step = core.connect(server(), false, 0.0).unwrap();
+    let attempt = core.begin_attempt("srv", false, 0.0);
+    let child = attempt.child.unwrap();
+    let effects =
+        core.child_error("srv", child, "spawn ssh ENOENT".into(), Some("ENOENT".into()), 1.0);
+    assert_eq!(effects[0].kind, "abort");
+    assert_eq!(effects[0].message.as_deref(), Some("ssh binary not found on PATH"));
+    assert_eq!(effects[0].permanent, Some(true));
+    // A second event from the same child is ignored.
+    assert!(core.child_exit("srv", child, Some(1.0), None, 2.0).is_empty());
+    let failed = core.attempt_failed(
+        "srv",
+        step.generation,
+        "ssh binary not found on PATH".into(),
+        true,
+        3.0,
+    );
+    assert_eq!(kinds(&failed.effects), vec!["log"]);
+    // Disconnect bumps the generation: late results are not current.
+    let out = core.disconnect("srv", 4.0);
+    assert_eq!(out.state.unwrap().status, "idle");
+    assert!(!core.attempt_succeeded("srv", step.generation, 5.0).current);
+    assert!(core.disconnect("missing", 5.0).state.unwrap().host.is_empty());
+}
+
+#[test]
+fn ssh_stderr_tail_keeps_the_last_4096_units() {
+    let mut core = SshConnectorCore::new(SshConnectorCoreOptions::default());
+    core.connect(server(), false, 0.0).unwrap();
+    core.begin_attempt("srv", false, 0.0);
+    // Online tunnel drops: no attempt to abort, so the failure is recorded.
+    core.attempt_succeeded("srv", 0, 1.0);
+    let child = 1;
+    core.child_stderr(
+        "srv",
+        child,
+        &format!("Host key verification failed.\n{}", "x".repeat(5_000)),
+    );
+    let effects = core.child_exit("srv", child, None, Some("SIGKILL".into()), 2.0);
+    assert_eq!(kinds(&effects), vec!["retry"]);
+    let state = core.state("srv").unwrap();
+    assert!(state
+        .last_error
+        .unwrap()
+        .starts_with("ssh process exited unexpectedly signal SIGKILL: xxx"));
+}
+
+#[test]
+fn devtunnel_port_list_spawn_and_failures() {
+    let mut core = DevTunnelConnectorCore::new();
+    let step = core.connect("t1", false).unwrap();
+    assert_eq!(step.action, "start");
+    core.begin_attempt("t1", 0.0);
+    let list = core.port_list("t1", step.generation, "22 tcp ssh", "");
+    assert_eq!(list.error.as_deref(), Some("No HTTP ports are configured for this DevTunnel"));
+    let failed = core.attempt_failed(
+        "t1",
+        step.generation,
+        DevTunnelFailure { port_list_error: list.error, ..Default::default() },
+        1.0,
+    );
+    assert_eq!(
+        failed.state.unwrap().last_error.as_deref(),
+        Some("No HTTP ports are configured for this DevTunnel")
+    );
+
+    let list = core.port_list("t1", step.generation, "4000 http coc", "");
+    let child = list.child.unwrap();
+    core.child_output("t1", child, "Forwarding from 127.0.0.1:5", 4000.0);
+    assert!(core.forward("t1", Some(child)).waiting);
+    core.child_output("t1", child, "1234 to host port 4000\n", 4000.0);
+    assert_eq!(core.forward("t1", Some(child)).port, Some(51234.0));
+    let ok = core.attempt_succeeded("t1", step.generation, 51234.0, None, 2.0);
+    assert_eq!(ok.state.unwrap().effective_url.as_deref(), Some("http://127.0.0.1:51234"));
+    assert_eq!(core.connect("t1", false).unwrap().action, "ready");
+
+    let out = core.disconnect("t1", 3.0).unwrap();
+    assert_eq!(kinds(&out.effects), vec!["clearTimer", "kill"]);
+    assert!(core.child_exit("t1", child, Some(0.0), None, 4.0).is_empty());
+    core.dispose(5.0);
+    assert_eq!(core.state("t1").unwrap_err(), "DevTunnel connector is disposed");
+}
+
+#[test]
+fn health_wait_budget_and_messages() {
+    let mut wait = HealthWait::new("DevTunnel", 20_000.0, 5_000.0, 100.0);
+    assert_eq!(wait.next_attempt(100.0), Some(5_000.0));
+    assert_eq!(wait.next_attempt(18_100.0), Some(2_000.0));
+    assert_eq!(wait.next_attempt(20_100.0), Some(1.0));
+    assert_eq!(wait.next_attempt(20_100.5), None);
+    assert!(wait.should_poll_again(20_099.0));
+    wait.record_error("fetch failed");
+    assert_eq!(
+        wait.timeout_message(),
+        "DevTunnel did not become healthy within 20000ms: fetch failed"
+    );
+    assert_eq!(wait.cancelled_message(), "DevTunnel health wait cancelled");
+}
