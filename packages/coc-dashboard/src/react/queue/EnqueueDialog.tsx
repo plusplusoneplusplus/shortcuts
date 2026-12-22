@@ -16,7 +16,7 @@ import { usePreferences } from '../hooks/preferences/usePreferences';
 import { useFileAttachments } from '../features/chat/hooks/useFileAttachments';
 import { useBreakpoint } from '../hooks/ui/useBreakpoint';
 import { AttachmentPreviews } from '../ui/AttachmentPreviews';
-import { filterGitMetadataFolders } from '../tasks/hooks/useTaskTree';
+import { filterGitMetadataFolders } from '../tasks/taskFolders';
 import { useMinimizedDialog } from '../contexts/MinimizedDialogsContext';
 import { useSlashCommands } from '../features/chat/hooks/useSlashCommands';
 import { SlashCommandMenu } from '../features/chat/SlashCommandMenu';

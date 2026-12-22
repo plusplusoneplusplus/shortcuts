@@ -18,7 +18,7 @@ import { AttachmentPreviews } from '../ui/AttachmentPreviews';
 import { useGlobalToast } from '../contexts/ToastContext';
 import { useMinimizedDialog } from '../contexts/MinimizedDialogsContext';
 import { ModalJobAiControls, useModalJobAiSelection } from '../shared/ModalJobAiControls';
-import { type TaskFolder, filterGitMetadataFolders } from './hooks/useTaskTree';
+import { type TaskFolder, filterGitMetadataFolders } from './taskFolders';
 import { getSpaCocClient } from '../api/cocClient';
 import { getActiveProvider } from '../utils/config';
 import { tasksFiles } from './tasksRpc';

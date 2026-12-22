@@ -30,7 +30,6 @@ export const CONFIG_SPEC = {
     "idleTimeout": setting({ "runtime": "live", "value": {"gt":0,"kind":"number","nullable":true}, default: undefined }),
     "persist": setting({ "default": true, "value": {"kind":"boolean"} }),
     "showReportIntent": setting({ "default": false, "runtime": "live", "value": {"kind":"boolean"} }),
-    "showPlanDepTab": setting({ "default": false, "runtime": "live", "runtimeFlag": "showPlanDepTab", "ui": {"group":"devTools","hint":"Show the deprecated Plans/Tasks sub-tab in the repo view. The tab and its data model are deprecated.","label":"Show Plans (Dep.) tab","order":70,"testId":"toggle-show-plan-dep-tab"}, "value": {"kind":"boolean"} }),
     "toolCompactness": typed<0 | 1 | 2 | 3>()(setting({ "default": 3, "runtime": "live", "value": {"integer":true,"kind":"number","max":3,"message":"toolCompactness must be 0, 1, 2, or 3","min":0} })),
     "taskCardDensity": setting({ "default": "dense", "runtime": "live", "value": {"kind":"enum","message":"taskCardDensity must be \"compact\" or \"dense\"","values":["compact","dense"]} } as const),
     "groupSingleLineMessages": setting({ "default": true, "runtime": "live", "value": {"kind":"boolean"} }),

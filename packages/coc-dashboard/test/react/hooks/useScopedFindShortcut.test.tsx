@@ -192,7 +192,7 @@ describe('useScopedFindShortcut', () => {
     });
 
     it('REGRESSION: two hidden panels never preventDefault Ctrl+F in the detail pane', () => {
-        // Emulates TasksPanel + WorkItemSection kept mounted but hidden. With the
+        // Emulates two panels kept mounted but hidden. With the
         // old unconditional preventDefault this swallowed native find everywhere.
         const onA = vi.fn();
         const onB = vi.fn();

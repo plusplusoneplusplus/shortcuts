@@ -51,7 +51,6 @@ describe('appReducer – myWorkExcludedTypes', () => {
         repoTabState: {},
         repoRouteState: {},
         notePathState: {},
-        repoSubTabNavState: {},
         settingsSection: 'info' as const,
         hasSeenWelcome: false,
         onboardingProgress: { hasRunWorkflow: false, hasUsedChat: false, settingsVisited: false, dismissed: false, hasCompletedTour: false },

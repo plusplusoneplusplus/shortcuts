@@ -20,7 +20,6 @@ import {
 import type { RepoData } from '../../src/react/repos/repoGrouping';
 import { RepoCard } from '../../src/react/repos/RepoCard';
 import { ReposView } from '../../src/react/repos/ReposView';
-import { TasksPanel } from '../../src/react/tasks/TasksPanel';
 import { AddRepoDialog } from '../../src/react/repos/AddRepoDialog';
 import { ReposGrid } from '../../src/react/repos/ReposGrid';
 import { RepoDetail } from '../../src/react/features/repo-detail/RepoDetail';
@@ -61,10 +60,6 @@ vi.mock('../../src/react/features/chat/RepoChatTab', () => ({
     RepoChatTab: () => null,
 }));
 
-
-vi.mock('../../src/react/hooks/feature-flags/useShowPlanDepTab', () => ({
-    useShowPlanDepTab: () => true,
-}));
 
 function Wrap({ children }: { children: ReactNode }) {
     return (
@@ -643,26 +638,6 @@ describe('AddRepoDialog', () => {
     });
 });
 
-describe('TasksPanel', () => {
-    beforeEach(() => {
-        global.fetch = vi.fn().mockResolvedValue({
-            ok: true,
-            json: () => Promise.resolve({
-                name: 'root',
-                relativePath: '',
-                children: [],
-                documentGroups: [],
-                singleDocuments: [],
-            }),
-        });
-    });
-
-    it('renders loading state initially', () => {
-        render(<Wrap><TasksPanel wsId="ws-1" /></Wrap>);
-        expect(screen.getByText('Loading tasks…')).toBeDefined();
-    });
-});
-
 describe('RepoDetail', () => {
     beforeEach(() => {
         global.fetch = vi.fn().mockResolvedValue({
@@ -716,20 +691,6 @@ describe('RepoDetail', () => {
         render(<Wrap><RepoDetail repo={repo} repos={[repo]} onRefresh={() => {}} /></Wrap>);
         expect(screen.queryByText('Edit')).toBeNull();
         expect(screen.queryByText('Remove')).toBeNull();
-    });
-
-    it('shows task count badge when tasks exist', () => {
-        const repo = makeRepo({
-            workspace: { id: 'ws-1', name: 'Test', rootPath: '/test' },
-            taskCount: 5,
-        });
-        {
-            render(<Wrap><RepoDetail repo={repo} repos={[repo]} onRefresh={() => {}} /></Wrap>);
-            // The badge with task count is the bg-[#5b4bdb] rounded-full span
-            const badges = document.querySelectorAll('span.rounded-full');
-            const taskBadge = Array.from(badges).find(b => b.textContent === '5');
-            expect(taskBadge).not.toBeUndefined();
-        }
     });
 
     it('shows no activity badge when queue is empty', () => {

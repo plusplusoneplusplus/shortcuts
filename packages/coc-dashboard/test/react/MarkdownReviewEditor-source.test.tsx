@@ -248,45 +248,6 @@ describe('MarkdownReviewEditor source mode', () => {
         expect(screen.queryByText('Save')).toBeNull();
     });
 
-    it('successful save dispatches tasks-changed event', async () => {
-        await renderAndWait();
-        await switchToSource();
-
-        const textarea = screen.getByTestId('source-editor') as HTMLTextAreaElement;
-        await act(async () => {
-            fireEvent.change(textarea, { target: { value: RAW_CONTENT + '\nnew' } });
-        });
-
-        fetchSpy.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
-            if (init?.method === 'PATCH') {
-                return Promise.resolve(mockJsonResponse({ updated: true }));
-            }
-            const url = String(input);
-            if (url.includes('/tasks/content?')) {
-                return Promise.resolve(mockJsonResponse({ content: RAW_CONTENT }));
-            }
-            if (url.includes('/comment-counts/')) {
-                return Promise.resolve(mockJsonResponse({ counts: {} }));
-            }
-            if (url.includes('/comments/')) {
-                return Promise.resolve(mockJsonResponse({ comments: [] }));
-            }
-            return Promise.resolve(mockJsonResponse({}));
-        });
-
-        const dispatchSpy = vi.spyOn(window, 'dispatchEvent');
-
-        await act(async () => {
-            fireEvent.click(screen.getByText('Save'));
-        });
-
-        const tasksChangedEvent = dispatchSpy.mock.calls.find(
-            (c: any[]) => c[0] instanceof CustomEvent && c[0].type === 'tasks-changed'
-        );
-        expect(tasksChangedEvent).toBeTruthy();
-        expect((tasksChangedEvent![0] as CustomEvent).detail.wsId).toBe('ws1');
-    });
-
     it('failed save shows error', async () => {
         await renderAndWait();
         await switchToSource();

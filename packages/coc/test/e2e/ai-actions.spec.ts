@@ -1,20 +1,17 @@
 /**
  * AI Actions E2E Tests (007)
  *
- * Tests AI action dropdown on task file rows, Run Skill / Update Document
- * dialogs, API enqueue calls, and error handling.
- *
- * Depends on createRepoFixture + createTasksFixture for on-disk task files,
- * plus prompt/skill fixture files for the Run Skill discovery flow.
+ * Tests the Run Skill dialog opened from the note editor and the chat it
+ * enqueues, against an on-disk note plus prompt/skill fixture files.
  */
 
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture';
+import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { seedWorkspace, request } from './fixtures/seed';
-import { createRepoFixture, createTasksFixture } from './fixtures/repo-fixtures';
-import { gotoWorkspace } from './fixtures/remote-shell';
+import { createRepoFixture } from './fixtures/repo-fixtures';
+import { openNoteEditor, openRunSkillDialog, seedNote } from './fixtures/note-editor';
 
 /** Poll GET /api/queue/:id until status matches or timeout expires. */
 async function waitForTaskStatus(
@@ -59,7 +56,7 @@ function createPromptAndSkillFixtures(repoDir: string): void {
     );
 }
 
-/** Helper: create a repo with tasks + skills, navigate to Tasks sub-tab. */
+/** Helper: create a repo with skills and a note, and open the note in the editor. */
 async function setupRepoWithAIActions(
     page: import('@playwright/test').Page,
     serverUrl: string,
@@ -68,51 +65,24 @@ async function setupRepoWithAIActions(
     wsId = 'ws-ai-actions',
 ): Promise<string> {
     const repoDir = createRepoFixture(tmpDir);
-    createTasksFixture(getTaskRoot(dataDir, wsId));
+    seedNote(dataDir, wsId);
     createPromptAndSkillFixtures(repoDir);
 
     await seedWorkspace(serverUrl, wsId, 'ai-actions-repo', repoDir);
 
-    await gotoWorkspace(page, serverUrl, wsId, 'tasks');
-    await expect(page.locator('button[data-subtab="tasks"]')).toHaveAttribute('data-active', 'true');
-
-    await expect(page.locator('.miller-columns')).toBeVisible({ timeout: 10000 });
+    await openNoteEditor(page, serverUrl, wsId);
 
     return repoDir;
 }
 
 test.describe('AI Actions (007)', () => {
 
-    test('7.1 right-click file row shows AI actions in context menu', async ({ page, serverUrl, dataDir }) => {
+    test('7.2 Run Skill in the note editor opens the dialog with skills', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
         try {
             await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
 
-            const fileRow = page.locator('.miller-file-row').first();
-            await expect(fileRow).toBeVisible();
-
-            await fileRow.click({ button: 'right' });
-
-            // Context menu should contain AI action items
-            await expect(page.locator('text=✨ Run Skill')).toBeVisible({ timeout: 5000 });
-            await expect(page.locator('text=✨ Update Document')).toBeVisible({ timeout: 5000 });
-        } finally {
-            safeRmSync(tmpDir);
-        }
-    });
-
-    test('7.2 Run Skill via context menu opens submenu with skills', async ({ page, serverUrl, dataDir }) => {
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
-        try {
-            await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
-
-            const fileRow = page.locator('.miller-file-row').first();
-            await fileRow.click({ button: 'right' });
-            await page.locator('text=✨ Run Skill').click();
-
-            // Run Skill dialog should appear (title === 'Run Skill' when context files present)
-            const overlay = page.locator('[data-testid="floating-dialog-panel"]');
-            await expect(overlay).toBeVisible({ timeout: 5000 });
+            const overlay = await openRunSkillDialog(page);
             await expect(overlay).toContainText('Run Skill');
 
             // Open the SkillPicker popover and ensure the "impl" skill is available
@@ -135,12 +105,7 @@ test.describe('AI Actions (007)', () => {
                 res.request().method() === 'POST',
             );
 
-            const fileRow = page.locator('.miller-file-row').first();
-            await fileRow.click({ button: 'right' });
-            await page.locator('text=✨ Run Skill').click();
-
-            const overlay = page.locator('[data-testid="floating-dialog-panel"]');
-            await expect(overlay).toBeVisible({ timeout: 5000 });
+            const overlay = await openRunSkillDialog(page);
 
             // Open the skill picker, select impl, then close picker
             await page.locator('[data-testid="skill-picker-trigger"]').click();
@@ -184,147 +149,12 @@ test.describe('AI Actions (007)', () => {
         }
     });
 
-    test('7.4 Update Document via context menu opens modal with instruction textarea', async ({ page, serverUrl, dataDir }) => {
+    test('7.8 Run Skill close button dismisses the dialog', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
         try {
             await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
 
-            const fileRow = page.locator('.miller-file-row').first();
-            await fileRow.click({ button: 'right' });
-            await page.locator('text=✨ Update Document').click();
-
-            // Update Document overlay should appear
-            const overlay = page.locator('#update-doc-overlay');
-            await expect(overlay).toBeVisible();
-
-            // Should have instruction textarea
-            await expect(page.locator('#update-doc-instruction')).toBeVisible();
-
-            // Should have AI controls (provider + model picker chip)
-            await expect(page.locator('[data-testid="update-doc-ai-controls"]')).toBeVisible();
-            await expect(page.locator('[data-testid="update-doc-model-picker-chip"]')).toBeVisible();
-
-            // Should have submit and cancel buttons
-            await expect(page.locator('#update-doc-submit')).toBeVisible();
-            await expect(page.locator('#update-doc-cancel')).toBeVisible();
-        } finally {
-            safeRmSync(tmpDir);
-        }
-    });
-
-    test('7.5 Update Document submits instruction and enqueues task', async ({ page, serverUrl, mockAI, dataDir }) => {
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
-        try {
-            await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
-
-            // Capture queue POST response to extract task ID for mock AI verification
-            const queueResponsePromise = page.waitForResponse(res =>
-                res.url().includes('/rpc/coc.v1.ChatService/CreateChat') &&
-                res.request().method() === 'POST',
-            );
-
-            const fileRow = page.locator('.miller-file-row').first();
-            await fileRow.click({ button: 'right' });
-            await page.locator('text=✨ Update Document').click();
-
-            // Fill instruction
-            await page.fill('#update-doc-instruction', 'Add error handling to all functions');
-
-            // Submit
-            await page.click('#update-doc-submit');
-
-            // Verify the POST payload
-            const queueResponse = await queueResponsePromise;
-            const reqBody = JSON.parse(queueResponse.request().postData() || '{}').task ?? {};
-            expect(reqBody.type).toBe('custom');
-            expect(reqBody.displayName).toContain('Update');
-            expect(reqBody.payload.data.prompt).toContain('Add error handling');
-
-            // Overlay should close
-            await expect(page.locator('#update-doc-overlay')).toHaveCount(0, { timeout: 5000 });
-
-            // Success toast
-            await expect(page.locator('.toast-success')).toBeVisible({ timeout: 5000 });
-
-            // --- Mock SDK Validation ---
-            // Extract the task ID from the queue response and wait for AI execution
-            const responseJson = await queueResponse.json();
-            const taskId = responseJson.chat?.queue?.id as string;
-            expect(taskId).toBeTruthy();
-
-            // Wait for the task to be executed by the mock AI
-            const completedTask = await waitForTaskStatus(serverUrl, taskId, ['completed', 'failed']);
-            expect(completedTask.status).toBe('completed');
-
-            // Verify mock SDK sendMessage was called for this task. The chat
-            // executor may issue a follow-up call (e.g. title generation) so
-            // accept any positive count rather than asserting exactly 1.
-            expect(mockAI.mockSendMessage.calls.length).toBeGreaterThanOrEqual(1);
-
-            // Find the user-prompt call (the call carrying the actual instruction).
-            const userPromptCall = (mockAI.mockSendMessage.calls as Array<[{ prompt: string }]>)
-                .find(([opts]) =>
-                    typeof opts?.prompt === 'string' && opts.prompt.includes('Add error handling')
-                );
-            expect(userPromptCall).toBeTruthy();
-        } finally {
-            safeRmSync(tmpDir);
-        }
-    });
-
-    test('7.6 Update Document cancel closes modal without API call', async ({ page, serverUrl, dataDir }) => {
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
-        try {
-            await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
-
-            const fileRow = page.locator('.miller-file-row').first();
-            await fileRow.click({ button: 'right' });
-            await page.locator('text=✨ Update Document').click();
-
-            const overlay = page.locator('#update-doc-overlay');
-            await expect(overlay).toBeVisible();
-
-            // Click cancel
-            await page.click('#update-doc-cancel');
-
-            // Modal should close
-            await expect(overlay).toHaveCount(0, { timeout: 5000 });
-        } finally {
-            safeRmSync(tmpDir);
-        }
-    });
-
-    test('7.7 Update Document close button dismisses modal', async ({ page, serverUrl, dataDir }) => {
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
-        try {
-            await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
-
-            const fileRow = page.locator('.miller-file-row').first();
-            await fileRow.click({ button: 'right' });
-            await page.locator('text=✨ Update Document').click();
-
-            const overlay = page.locator('#update-doc-overlay');
-            await expect(overlay).toBeVisible();
-
-            await page.click('#update-doc-close');
-
-            await expect(overlay).toHaveCount(0, { timeout: 5000 });
-        } finally {
-            safeRmSync(tmpDir);
-        }
-    });
-
-    test('7.8 Run Skill close button dismisses submenu', async ({ page, serverUrl, dataDir }) => {
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
-        try {
-            await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
-
-            const fileRow = page.locator('.miller-file-row').first();
-            await fileRow.click({ button: 'right' });
-            await page.locator('text=✨ Run Skill').click();
-
-            const overlay = page.locator('[data-testid="floating-dialog-panel"]');
-            await expect(overlay).toBeVisible({ timeout: 5000 });
+            const overlay = await openRunSkillDialog(page);
 
             // Click the X close button on the dialog header
             await page.locator('[data-testid="dialog-close-btn"]').click();
@@ -345,12 +175,7 @@ test.describe('AI Actions (007)', () => {
                 res.request().method() === 'POST',
             );
 
-            const fileRow = page.locator('.miller-file-row').first();
-            await fileRow.click({ button: 'right' });
-            await page.locator('text=✨ Run Skill').click();
-
-            const overlay = page.locator('[data-testid="floating-dialog-panel"]');
-            await expect(overlay).toBeVisible({ timeout: 5000 });
+            const overlay = await openRunSkillDialog(page);
 
             // Fill the prompt input — EnqueueDialog uses a single rich-text prompt for
             // additional context (formerly the "Additional Info" field on FollowPromptDialog)
@@ -382,7 +207,7 @@ test.describe('AI Actions (007)', () => {
         try {
             // Create repo with two skills
             const repoDir = createRepoFixture(tmpDir);
-            createTasksFixture(getTaskRoot(dataDir, 'ws-multi-skill'));
+            seedNote(dataDir, 'ws-multi-skill');
             createPromptAndSkillFixtures(repoDir);
 
             // Add a second skill
@@ -395,20 +220,14 @@ test.describe('AI Actions (007)', () => {
 
             await seedWorkspace(serverUrl, 'ws-multi-skill', 'multi-skill-repo', repoDir);
 
-            await gotoWorkspace(page, serverUrl, 'ws-multi-skill', 'tasks');
-            await expect(page.locator('.miller-columns')).toBeVisible({ timeout: 10000 });
+            await openNoteEditor(page, serverUrl, 'ws-multi-skill');
 
             const queueResponsePromise = page.waitForResponse(res =>
                 res.url().includes('/rpc/coc.v1.ChatService/CreateChat') &&
                 res.request().method() === 'POST',
             );
 
-            const fileRow = page.locator('.miller-file-row').first();
-            await fileRow.click({ button: 'right' });
-            await page.locator('text=✨ Run Skill').click();
-
-            const overlay = page.locator('[data-testid="floating-dialog-panel"]');
-            await expect(overlay).toBeVisible({ timeout: 5000 });
+            const overlay = await openRunSkillDialog(page);
 
             // Open SkillPicker, select two skills (popover stays open for multi-select)
             await page.locator('[data-testid="skill-picker-trigger"]').click();
@@ -442,20 +261,14 @@ test.describe('AI Actions (007)', () => {
         try {
             // Create a repo without any .github/skills/ directory
             const repoDir = createRepoFixture(tmpDir);
-            createTasksFixture(getTaskRoot(dataDir, 'ws-no-skills'));
+            seedNote(dataDir, 'ws-no-skills');
             // Deliberately NOT calling createPromptAndSkillFixtures
 
             await seedWorkspace(serverUrl, 'ws-no-skills', 'no-skills-repo', repoDir);
 
-            await gotoWorkspace(page, serverUrl, 'ws-no-skills', 'tasks');
-            await expect(page.locator('.miller-columns')).toBeVisible({ timeout: 10000 });
+            await openNoteEditor(page, serverUrl, 'ws-no-skills');
 
-            const fileRow = page.locator('.miller-file-row').first();
-            await fileRow.click({ button: 'right' });
-            await page.locator('text=✨ Run Skill').click();
-
-            const overlay = page.locator('[data-testid="floating-dialog-panel"]');
-            await expect(overlay).toBeVisible({ timeout: 5000 });
+            const overlay = await openRunSkillDialog(page);
             await expect(overlay).toContainText('Run Skill');
 
             // The repo has no .github/skills/, but globally-installed skills
@@ -465,100 +278,11 @@ test.describe('AI Actions (007)', () => {
             await expect(page.locator('[data-testid="skill-picker-popover"]')).toBeVisible({ timeout: 5000 });
             await expect(page.locator('[data-testid="skill-picker-section-repo"]')).toHaveCount(0);
 
-            // Context file chip should still be visible (showing the right-clicked file)
+            // Context file chip should still be visible (showing the open note)
             await expect(page.locator('[data-testid="context-file-chip"]')).toHaveCount(1);
         } finally {
             safeRmSync(tmpDir);
         }
     });
 
-    test('7.14 Ctrl+Enter keyboard shortcut submits Update Document', async ({ page, serverUrl, dataDir }) => {
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
-        try {
-            await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
-
-            const queueResponsePromise = page.waitForResponse(res =>
-                res.url().includes('/rpc/coc.v1.ChatService/CreateChat') &&
-                res.request().method() === 'POST',
-            );
-
-            const fileRow = page.locator('.miller-file-row').first();
-            await fileRow.click({ button: 'right' });
-            await page.locator('text=✨ Update Document').click();
-
-            await expect(page.locator('#update-doc-overlay')).toBeVisible();
-
-            // Fill instruction
-            await page.fill('#update-doc-instruction', 'Refactor error handling');
-
-            // Press Ctrl+Enter
-            await page.locator('#update-doc-instruction').press('Control+Enter');
-
-            // Verify the POST was fired
-            const queueResponse = await queueResponsePromise;
-            const reqBody = JSON.parse(queueResponse.request().postData() || '{}').task ?? {};
-            expect(reqBody.type).toBe('custom');
-            expect(reqBody.payload.data.prompt).toContain('Refactor error handling');
-
-            // Overlay should close
-            await expect(page.locator('#update-doc-overlay')).toHaveCount(0, { timeout: 5000 });
-        } finally {
-            safeRmSync(tmpDir);
-        }
-    });
-
-    test('7.15 Update Document submit disabled when prompt is empty/whitespace', async ({ page, serverUrl, dataDir }) => {
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
-        try {
-            await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
-
-            const fileRow = page.locator('.miller-file-row').first();
-            await fileRow.click({ button: 'right' });
-            await page.locator('text=✨ Update Document').click();
-
-            await expect(page.locator('#update-doc-overlay')).toBeVisible();
-
-            // Clear the prompt completely
-            await page.fill('#update-doc-instruction', '');
-
-            // Submit button should be disabled
-            await expect(page.locator('#update-doc-submit')).toBeDisabled();
-
-            // Fill with whitespace only
-            await page.fill('#update-doc-instruction', '   ');
-
-            // Should still be disabled
-            await expect(page.locator('#update-doc-submit')).toBeDisabled();
-
-            // Fill with real content — button should be enabled
-            await page.fill('#update-doc-instruction', 'Add tests');
-            await expect(page.locator('#update-doc-submit')).toBeEnabled();
-        } finally {
-            safeRmSync(tmpDir);
-        }
-    });
-
-    test('7.16 Folder context menu does not show AI action items', async ({ page, serverUrl, dataDir }) => {
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
-        try {
-            await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
-
-            // Find a folder row (backlog/ or archive/ from createTasksFixture)
-            const folderRow = page.locator('[data-testid^="task-tree-item-"]').filter({ hasText: '📁' }).first();
-
-            if (await folderRow.isVisible().catch(() => false)) {
-                await folderRow.click({ button: 'right' });
-
-                const contextMenu = page.locator('[data-testid="context-menu"]');
-                const menuVisible = await contextMenu.isVisible().catch(() => false);
-                if (menuVisible) {
-                    // Folder context menu should NOT have the single-file "✨ Run Skill" or "✨ Update Document"
-                    // It may have "Bulk Run Skill" which is a different item
-                    await expect(contextMenu.locator('text="✨ Update Document"')).toHaveCount(0);
-                }
-            }
-        } finally {
-            safeRmSync(tmpDir);
-        }
-    });
 });

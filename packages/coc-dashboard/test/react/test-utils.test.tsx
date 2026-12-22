@@ -10,7 +10,6 @@ import { screen } from '@testing-library/react';
 import {
     createMockAppContext,
     createMockQueueContext,
-    createMockTaskContext,
     createMockToastContext,
     createMockFetch,
     renderWithProviders,
@@ -53,26 +52,6 @@ describe('createMockQueueContext', () => {
         const { state } = createMockQueueContext({ draining: true, selectedTaskId: 't1' });
         expect(state.draining).toBe(true);
         expect(state.selectedTaskId).toBe('t1');
-    });
-});
-
-// ── createMockTaskContext ──────────────────────────────────────────────
-
-describe('createMockTaskContext', () => {
-    it('returns state with expected defaults', () => {
-        const { state, dispatch } = createMockTaskContext();
-        expect(state.openFilePath).toBeNull();
-        expect(state.selectedFilePaths).toBeInstanceOf(Set);
-        expect(state.selectedFilePaths.size).toBe(0);
-        expect(state.showContextFiles).toBe(true);
-        expect(dispatch).toEqual(expect.any(Function));
-    });
-
-    it('merges overrides into state', () => {
-        const paths = new Set(['a.ts', 'b.ts']);
-        const { state } = createMockTaskContext({ openFilePath: '/test', selectedFilePaths: paths });
-        expect(state.openFilePath).toBe('/test');
-        expect(state.selectedFilePaths).toBe(paths);
     });
 });
 

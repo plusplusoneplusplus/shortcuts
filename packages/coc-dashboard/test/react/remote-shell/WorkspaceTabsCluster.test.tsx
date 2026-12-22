@@ -29,7 +29,6 @@ vi.mock('../../../src/react/contexts/ReposContext', () => ({ useRepos: () => ({ 
 vi.mock('../../../src/react/hooks/feature-flags/useTerminalEnabled', () => ({ useTerminalEnabled: () => true }));
 vi.mock('../../../src/react/hooks/feature-flags/usePullRequestsEnabled', () => ({ usePullRequestsEnabled: () => true }));
 vi.mock('../../../src/react/hooks/feature-flags/useDreamsEnabled', () => ({ useDreamsEnabled: () => mockPageTabsEnabled }));
-vi.mock('../../../src/react/hooks/feature-flags/useShowPlanDepTab', () => ({ useShowPlanDepTab: () => mockPageTabsEnabled }));
 vi.mock('../../../src/react/hooks/feature-flags/useSchedulesInScheduledSlideEnabled', () => ({ useSchedulesInScheduledSlideEnabled: () => mockSchedulesInScheduledSlideEnabled }));
 vi.mock('../../../src/react/queue/hooks/useRepoQueueStats', () => ({ isHidden: () => false }));
 vi.mock('../../../src/react/features/git/hooks/useGitInfo', () => ({ useGitInfo: () => mockGitInfo }));
@@ -184,28 +183,6 @@ describe('WorkspaceTabsCluster', () => {
 
         const active = screen.getAllByTestId('clone-scope-tab').filter(el => el.getAttribute('data-active') === 'true');
         expect(active).toHaveLength(0);
-    });
-
-    it('shows the selected workspace task count and updates it when switching clones', () => {
-        const repos = [
-            { ...repo('a', 'shortcuts'), taskCount: 3 },
-            { ...repo('b', 'shortcuts-2'), taskCount: 7 },
-        ];
-        const { rerender } = render(<WorkspaceTabsCluster repo={repos[0] as any} repos={repos as any} />);
-
-        expect(screen.getAllByTestId('subbar-tasks-badge')).toHaveLength(1);
-        expect(screen.getByTestId('subbar-tasks-badge').textContent).toBe('3');
-        expect(screen.getByTestId('subbar-tasks-badge').closest('button')?.getAttribute('data-subtab')).toBe('tasks');
-
-        rerender(<WorkspaceTabsCluster repo={repos[1] as any} repos={repos as any} />);
-        expect(screen.getByTestId('subbar-tasks-badge').textContent).toBe('7');
-    });
-
-    it.each([undefined, 0])('omits the task badge for count %s', (taskCount) => {
-        const selected = { ...repo('a', 'shortcuts'), taskCount };
-        render(<WorkspaceTabsCluster repo={selected as any} repos={[selected] as any} />);
-
-        expect(screen.queryByTestId('subbar-tasks-badge')).toBeNull();
     });
 
     it('shows the schedules tab by default (flag off)', () => {
@@ -483,7 +460,7 @@ describe('clone strip width allocation', () => {
         rerender(<WorkspaceTabsCluster repo={repos[11]} repos={repos} />);
         expect(screen.getByTestId('clone-tab-region').className).toContain('min-w-0');
         expect(screen.getAllByTestId('clone-scope-tab').map(el => el.dataset.subtab))
-            .toEqual(['dreams', 'tasks']);
+            .toEqual(['dreams']);
 
         mockPageTabsEnabled = false;
         rerender(<WorkspaceTabsCluster repo={repos[11]} repos={repos} />);
@@ -503,7 +480,7 @@ describe('clone strip width allocation', () => {
             disconnect = disconnect;
         });
         try {
-            mockAppState = { activeTab: 'repos', activeRepoSubTab: 'tasks' };
+            mockAppState = { activeTab: 'repos', activeRepoSubTab: 'schedules' };
             const selected = repo('a', 'shortcuts');
             const { unmount } = render(<WorkspaceTabsCluster repo={selected} repos={[selected]} />);
             const region = screen.getByTestId('clone-tab-region');
@@ -513,7 +490,7 @@ describe('clone strip width allocation', () => {
                 Object.defineProperty(el, 'offsetWidth', { value: 80 });
             }
             act(() => resize());
-            expect(screen.getAllByTestId('clone-scope-tab').map(el => el.dataset.subtab)).toEqual(['tasks']);
+            expect(screen.getAllByTestId('clone-scope-tab').map(el => el.dataset.subtab)).toEqual(['schedules']);
             expect(screen.getByTestId('clone-scope-tab').getAttribute('aria-current')).toBe('page');
             const more = screen.getByRole('button', { name: 'More clone tabs' });
             fireEvent.click(more);
@@ -524,7 +501,7 @@ describe('clone strip width allocation', () => {
 
             width = 500;
             act(() => resize());
-            expect(screen.getAllByTestId('clone-scope-tab')).toHaveLength(3);
+            expect(screen.getAllByTestId('clone-scope-tab')).toHaveLength(2);
             expect(screen.queryByTestId('subbar-overflow-toggle')).toBeNull();
             unmount();
             expect(disconnect).toHaveBeenCalled();

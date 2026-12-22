@@ -25,7 +25,6 @@ import { AppProvider } from '../../../src/react/contexts/AppContext';
 import { QueueProvider } from '../../../src/react/contexts/QueueContext';
 import { ToastProvider } from '../../../src/react/contexts/ToastContext';
 import { NotificationProvider } from '../../../src/react/contexts/NotificationContext';
-import { TaskProvider } from '../../../src/react/contexts/TaskContext';
 import { toQueueProcessId } from '../../../src/react/utils/queue-process-id';
 import { UnifiedPanelHostProvider } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { workspaceDockModeStorageKey, workspaceDockOpenStorageKey } from '../../../src/react/features/repo-detail/WorkspaceDockToggle';
@@ -429,11 +428,9 @@ function Wrap({ children }: { children: ReactNode }) {
         <AppProvider>
             <QueueProvider>
                 <NotificationProvider>
-                    <TaskProvider>
-                        <ToastProvider value={{ addToast: vi.fn(), removeToast: vi.fn(), toasts: [] }}>
-                            {children}
-                        </ToastProvider>
-                    </TaskProvider>
+                    <ToastProvider value={{ addToast: vi.fn(), removeToast: vi.fn(), toasts: [] }}>
+                        {children}
+                    </ToastProvider>
                 </NotificationProvider>
             </QueueProvider>
         </AppProvider>

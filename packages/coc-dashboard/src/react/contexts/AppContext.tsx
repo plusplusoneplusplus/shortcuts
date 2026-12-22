@@ -4,7 +4,7 @@
  */
 
 import { createContext, useContext, useReducer, useEffect, useRef, type ReactNode, type Dispatch } from 'react';
-import type { DashboardTab, RepoSubTab, SettingsSection, ConversationCacheEntry, SkillsSubTab, AdminSubTab, TasksPanelNavState } from '../types/dashboard';
+import type { DashboardTab, RepoSubTab, SettingsSection, ConversationCacheEntry, SkillsSubTab, AdminSubTab } from '../types/dashboard';
 import { REPO_SUB_TAB_VALUES } from '../types/dashboard';
 import type { WsStatus } from '../hooks/useWebSocket';
 import { getCocClientForWorkspace } from '../repos/cloneRegistry';
@@ -231,7 +231,6 @@ export interface AppContextState {
     /** Per-workspace remembered note path (in-memory only, resets on page refresh). */
     notePathState: Record<string, string | null>;
     /** Per-repo per-sub-tab navigation state, keyed by `${repoId}::${subTab}` (in-memory only). */
-    repoSubTabNavState: Record<string, TasksPanelNavState>;
     /** Currently active section within the Settings tab (Info / Preferences / MCP / Skills / Instructions). */
     settingsSection: SettingsSection;
     hasSeenWelcome: boolean;
@@ -270,7 +269,6 @@ const initialState: AppContextState = {
     repoGroupGitMemberState: getInitialRepoGroupGitMemberState(),
     lastCloneByRemote: getInitialLastCloneByRemote(),
     notePathState: {},
-    repoSubTabNavState: {},
     settingsSection: 'info',
     hasSeenWelcome: false,
     onboardingProgress: { hasRunWorkflow: false, hasUsedChat: false, settingsVisited: false, dismissed: false, hasCompletedTour: false },
@@ -318,7 +316,6 @@ export type AppAction =
     | { type: 'SET_SELECTED_NOTE_PATH'; notePath: string | null }
     | { type: 'SET_SKILLS_SUB_TAB'; tab: SkillsSubTab }
     | { type: 'SET_ADMIN_SUB_TAB'; tab: AdminSubTab }
-    | { type: 'SET_TASKS_NAV_STATE'; repoId: string; navState: TasksPanelNavState }
     | { type: 'SET_SETTINGS_SECTION'; section: SettingsSection }
     | { type: 'SET_WELCOME_PREFERENCES'; payload: { hasSeenWelcome?: boolean; onboardingProgress?: Partial<OnboardingProgress>; dismissedTips?: string[]; activityFilters?: { workspace?: string; myWorkExcludedTypes?: string[] } } }
     | { type: 'SET_PREFERENCES_LOAD_FAILED' }
@@ -330,15 +327,6 @@ export type AppAction =
     | { type: 'SET_REPO_FILTERS'; statusFilter: string; typeFilter: string };
 
 // ── Reducer ────────────────────────────────────────────────────────────
-
-function areTasksPanelNavStatesEqual(a: TasksPanelNavState | undefined, b: TasksPanelNavState): boolean {
-    if (!a) return false;
-    if (a.openFilePath !== b.openFilePath) return false;
-    if (a.selectedFolderPath !== b.selectedFolderPath) return false;
-    if (a.activeFolderPath !== b.activeFolderPath) return false;
-    if (a.selectedFilePaths.length !== b.selectedFilePaths.length) return false;
-    return a.selectedFilePaths.every((path, index) => path === b.selectedFilePaths[index]);
-}
 
 export function appReducer(state: AppContextState, action: AppAction): AppContextState {
     switch (action.type) {
@@ -547,19 +535,6 @@ export function appReducer(state: AppContextState, action: AppAction): AppContex
             return { ...state, activeSkillsSubTab: action.tab };
         case 'SET_ADMIN_SUB_TAB':
             return { ...state, activeAdminSubTab: action.tab };
-        case 'SET_TASKS_NAV_STATE': {
-            const key = `${action.repoId}::tasks`;
-            if (areTasksPanelNavStatesEqual(state.repoSubTabNavState[key], action.navState)) {
-                return state;
-            }
-            return {
-                ...state,
-                repoSubTabNavState: {
-                    ...state.repoSubTabNavState,
-                    [key]: action.navState,
-                },
-            };
-        }
         case 'SET_SETTINGS_SECTION':
             return state.settingsSection === action.section ? state : { ...state, settingsSection: action.section };
         case 'SET_WELCOME_PREFERENCES': {

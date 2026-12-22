@@ -31,10 +31,6 @@ vi.mock('../../../src/react/hooks/ui/useBreakpoint', () => ({
     useBreakpoint: () => mockBreakpoint,
 }));
 
-vi.mock('../../../src/react/hooks/feature-flags/useShowPlanDepTab', () => ({
-    useShowPlanDepTab: () => true,
-}));
-
 vi.mock('../../../src/react/contexts/AppContext', () => ({
     useApp: () => ({
         state: mockAppState,
@@ -92,7 +88,6 @@ vi.mock('../../../src/react/features/repo-detail/RepoDetail', () => ({
         { key: 'explorer', label: 'Explorer' },
         { key: 'workflows', label: 'Workflows' },
         { key: 'pull-requests', label: 'Pull Requests' },
-        { key: 'tasks', label: 'Tasks' },
         { key: 'terminal', label: 'Terminal' },
         { key: 'notes', label: 'Notes' },
         { key: 'settings', label: 'Settings' },
@@ -130,10 +125,6 @@ vi.mock('../../../src/react/repos/AddRepoDialog', () => ({
 
 vi.mock('../../../src/react/tasks/GenerateTaskDialog', () => ({
     GenerateTaskDialog: () => null,
-}));
-
-vi.mock('../../../src/react/tasks/TasksPanel', () => ({
-    TasksPanel: () => null,
 }));
 
 vi.mock('../../../src/react/features/schedules/RepoSchedulesTab', () => ({
@@ -351,7 +342,6 @@ describe('RepoDetail — sub-tab strip responsiveness', () => {
             reposSidebarCollapsed: false,
             activeRepoSubTab: 'settings',
             workspaces: [],
-            repoSubTabNavState: {},
         };
         const mod = await vi.importActual<any>(
             '../../../src/react/features/repo-detail/RepoDetail'

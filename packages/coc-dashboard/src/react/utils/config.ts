@@ -85,7 +85,6 @@ interface DashboardConfig {
     effortLevelsEnabled?: boolean;
     /** Whether the read-only native CLI sessions tab is enabled (feature flag). */
     /** Whether the deprecated Plans (Dep.) / Tasks (Dep.) sub-tab is shown. Default false (hidden). */
-    showPlanDepTab?: boolean;
     /** Whether the remote-first dashboard shell is enabled (feature flag). */
     /** Whether the sliding scope switcher (My Work · My Life · active workspace) is enabled (feature flag). */
     scopeSwitcherEnabled?: boolean;
@@ -362,11 +361,6 @@ export function isCronEnabled(): boolean {
 
 export function isDreamsEnabled(): boolean {
     return getConfig().dreamsEnabled === true;
-}
-
-/** Returns true when the deprecated Plans (Dep.) / Tasks (Dep.) sub-tab should be shown. */
-export function isShowPlanDepTab(): boolean {
-    return getConfig().showPlanDepTab === true;
 }
 
 /** Returns true when the sliding scope switcher (My Work · My Life · active workspace) is enabled. */

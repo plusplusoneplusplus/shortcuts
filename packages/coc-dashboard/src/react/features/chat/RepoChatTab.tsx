@@ -52,7 +52,7 @@ import { getGroupPinKey } from './group-pinning';
 import { queueJobHash } from '../../queue/queueJobRoute';
 import { isQueueProcessId, toQueueProcessId, toTaskId } from '../../utils/queue-process-id';
 import { mergeCompactingConversations, isCompactingProcess } from './compacting-conversations';
-import { parseActivityDeepLink, parseTasksDeepLink, parseRalphSessionDeepLink } from '../../layout/Router';
+import { parseActivityDeepLink, parseRalphSessionDeepLink } from '../../layout/Router';
 import { chatReads } from '../../api/chatReads';
 import { afterOpenChat } from '../../api/backgroundReads';
 import { readQueueTask } from '../../queue/queueRpc';
@@ -608,7 +608,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                 // have moved (e.g. into a project), so fall back to the list.
                 const routePrefix = '#repos/' + encodeURIComponent(routeId) + '/';
                 if (location.hash.startsWith(routePrefix) && !isRestoredRoute(location.hash)
-                    && (parseActivityDeepLink(location.hash) ?? parseTasksDeepLink(location.hash)) === selectedTaskId) return;
+                    && parseActivityDeepLink(location.hash) === selectedTaskId) return;
                 leaveMissingChat();
             });
         void probeProcess;

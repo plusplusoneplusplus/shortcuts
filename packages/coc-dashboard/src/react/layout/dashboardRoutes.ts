@@ -130,20 +130,10 @@ export function parseActivityDeepLink(hash: string): string | null {
 
 export { buildRepoGroupChatHash, parseRepoGroupChatDeepLink, type RepoGroupChatDeepLink } from './repoGroupChatLink';
 
-/** Parse a tasks deep-link: `#repos/{wsId}/tasks/{taskId}`. */
-export function parseTasksDeepLink(hash: string): string | null {
-    const parts = hashSegments(hash);
-    if (parts[0] === 'repos' && parts[1] && parts[2] === 'tasks' && parts[3]) {
-        if (parts[3] === 'ralph') return null;
-        return decodeSegment(parts[3]);
-    }
-    return null;
-}
-
 /**
  * Parse a Ralph workflow deep-link:
- *   `#repos/{wsId}/(activity|chats|tasks)/ralph/{sessionId}`
- *   `#repos/{wsId}/(activity|chats|tasks)/ralph/{sessionId}/{filename}`
+ *   `#repos/{wsId}/(activity|chats)/ralph/{sessionId}`
+ *   `#repos/{wsId}/(activity|chats)/ralph/{sessionId}/{filename}`
  *
  * Returns `{ workspaceId, sessionId, fileName? }` when the hash matches,
  * `null` otherwise. The chat-surface segment is allowed to be either alias
@@ -157,7 +147,7 @@ export function parseRalphSessionDeepLink(
     if (
         parts[0] === 'repos' &&
         parts[1] &&
-        (parts[2] === 'chats' || parts[2] === 'activity' || parts[2] === 'tasks') &&
+        (parts[2] === 'chats' || parts[2] === 'activity') &&
         parts[3] === 'ralph' &&
         parts[4]
     ) {
@@ -213,7 +203,7 @@ export function buildRepoSubTabSuffix(
         if (!state.selectedNotePath) return '/notes';
         return '/notes/' + encodePath(state.selectedNotePath);
     }
-    if ((tab === 'chats' || tab === 'activity' || tab === 'tasks') && selectedTaskId) {
+    if ((tab === 'chats' || tab === 'activity') && selectedTaskId) {
         return '/' + tab + '/' + encodeSegment(selectedTaskId);
     }
     return '/' + tab;
@@ -367,6 +357,11 @@ function resolveReposRoute(hashIn: string, ctx: RouteContext, effects: RouteEffe
         effects.push({ kind: 'navigate', hash: '#repos/' + parts[1] + '/' + resolveChatSubTab(), mode: 'replace' });
         return;
     }
+    // Old Plans tab links carried a task id: keep it, on the chat tab.
+    if (parts[2] === 'tasks') {
+        effects.push({ kind: 'navigate', hash: ['#repos', parts[1], resolveChatSubTab(), ...parts.slice(3)].join('/'), mode: 'replace' });
+        return;
+    }
     // A repo or group has no Notes/Settings page: both are right-panel tabs, so a
     // page selector lands on the workspace rather than selecting a hidden view.
     if (!isVirtualWorkspaceId(repoId) && isWorkspacePanelOnlySegment(parts[2], parts[3])) {
@@ -415,13 +410,6 @@ function resolveReposRoute(hashIn: string, ctx: RouteContext, effects: RouteEffe
     } else if ((parts[2] === 'chats' || parts[2] === 'activity') && parts[3] && parts[3] !== 'ralph') {
         effects.push({ kind: 'queue', action: { type: 'SELECT_QUEUE_TASK', id: decodeSegment(parts[3]), repoId } });
     } else if (parts[2] === 'chats' || parts[2] === 'activity') {
-        effects.push({ kind: 'queue', action: { type: 'SELECT_QUEUE_TASK', id: null, repoId } });
-    }
-    // Tasks deep-link handling — select task when ID present. Skip parent-run
-    // sub-segments (handled by RepoChatTab).
-    if (parts[2] === 'tasks' && parts[3] && parts[3] !== 'ralph') {
-        effects.push({ kind: 'queue', action: { type: 'SELECT_QUEUE_TASK', id: decodeSegment(parts[3]), repoId } });
-    } else if (parts[2] === 'tasks') {
         effects.push({ kind: 'queue', action: { type: 'SELECT_QUEUE_TASK', id: null, repoId } });
     }
     // Git for My Work / My Life is a real, page-level tab (`NotesGitTab`); it
