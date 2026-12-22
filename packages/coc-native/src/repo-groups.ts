@@ -248,9 +248,9 @@ export interface RepoGroupMember {
     stale: boolean;
     /** Why the member is stale; absent for live members. */
     staleReason?: 'workspace-removed' | 'path-missing';
-    /** Registry workspace name; absent when the workspace was removed. */
+    /** RepoGroupRegistry workspace name; absent when the workspace was removed. */
     name?: string;
-    /** Registry absolute root path; absent when the workspace was removed. */
+    /** RepoGroupRegistry absolute root path; absent when the workspace was removed. */
     rootPath?: string;
     /** This group's note about the member; absent when unset. */
     description?: string;
@@ -285,9 +285,11 @@ export interface RepoGroupWorkspace {
     name: string;
     rootPath: string;
     virtual?: boolean;
+    /** The checkout's git remote; project context reads it. */
+    remoteUrl?: string;
 }
 
-type Registry = { getWorkspaces(): Promise<readonly RepoGroupWorkspace[]> };
+export type RepoGroupRegistry = { getWorkspaces(): Promise<readonly RepoGroupWorkspace[]> };
 
 /** Why a new writer was refused, one per member and blocking group. */
 export interface RepoGroupWriterConflict {
@@ -374,15 +376,17 @@ function toError({ kind, message, code, details }: NativeFailure): Error {
     }
 }
 
-function run<T>(dataDir: string, op: { op: string; [key: string]: unknown }, now: Date = new Date()): T {
+/** Runs one native group operation; for the wrappers beside this one (project context, access, chat context). */
+export function runRepoGroupOp<T>(dataDir: string, op: { op: string; [key: string]: unknown }, now: Date = new Date()): T {
     const answer = JSON.parse(loadNativeRepoGroups().repoGroupRun(dataDir, JSON.stringify(op), now.toISOString())) as
         { value?: T; error?: NativeFailure };
     if (answer.error) throw toError(answer.error);
     return answer.value as T;
 }
 
-async function registrySnapshot(store: Registry): Promise<RepoGroupWorkspace[]> {
-    return (await store.getWorkspaces()).map(({ id, name, rootPath, virtual }) => ({ id, name, rootPath, virtual }));
+/** What native operations read of the registry. */
+export async function repoGroupRegistrySnapshot(store: RepoGroupRegistry): Promise<RepoGroupWorkspace[]> {
+    return (await store.getWorkspaces()).map(({ id, name, rootPath, virtual, remoteUrl }) => ({ id, name, rootPath, virtual, remoteUrl }));
 }
 
 // ---------------------------------------------------------------- values
@@ -500,7 +504,7 @@ export function readRepoGroup(
     groupId: string,
     options: { strictMembers?: boolean } = {},
 ): RepoGroupFile | undefined {
-    return run(dataDir, { op: 'read', groupId, strict: options.strictMembers });
+    return runRepoGroupOp(dataDir, { op: 'read', groupId, strict: options.strictMembers });
 }
 
 /**
@@ -519,7 +523,7 @@ export async function mutateRepoGroup(
         if (!current) return undefined;
         const file = await change(current);
         if (!file) return current;
-        run(dataDir, { op: 'write', groupId, file });
+        runRepoGroupOp(dataDir, { op: 'write', groupId, file });
         return readRepoGroup(dataDir, groupId);
     });
 }
@@ -532,13 +536,13 @@ export async function mutateRepoGroup(
  */
 export async function createRepoGroup(
     dataDir: string,
-    store: Registry & { registerWorkspace(workspace: RepoGroupWorkspace): Promise<unknown> },
+    store: RepoGroupRegistry & { registerWorkspace(workspace: RepoGroupWorkspace): Promise<unknown> },
     input: RepoGroupCreateInput,
     options: { exclusiveWriter?: boolean } = {},
 ): Promise<RepoGroupWorkspace> {
     return withRepoGroupMutation(dataDir, async () => {
-        const workspaces = await registrySnapshot(store);
-        const workspace = run<RepoGroupWorkspace>(dataDir, { op: 'create', input, workspaces, exclusiveWriter: options.exclusiveWriter });
+        const workspaces = await repoGroupRegistrySnapshot(store);
+        const workspace = runRepoGroupOp<RepoGroupWorkspace>(dataDir, { op: 'create', input, workspaces, exclusiveWriter: options.exclusiveWriter });
         await store.registerWorkspace(workspace);
         return workspace;
     });
@@ -552,7 +556,7 @@ export async function createRepoGroup(
  */
 export async function updateRepoGroup(
     dataDir: string,
-    store: Registry & { updateWorkspace(id: string, updates: { name: string }): Promise<unknown> },
+    store: RepoGroupRegistry & { updateWorkspace(id: string, updates: { name: string }): Promise<unknown> },
     groupId: string,
     updates: RepoGroupUpdate,
     options: { exclusiveWriter?: boolean } = {},
@@ -560,8 +564,8 @@ export async function updateRepoGroup(
     return withRepoGroupMutation(dataDir, async () => {
         const current = readRepoGroup(dataDir, groupId);
         if (!current) return undefined;
-        const workspaces = await registrySnapshot(store);
-        const next = run<RepoGroupFile | undefined>(dataDir, { op: 'update', groupId, updates, workspaces, exclusiveWriter: options.exclusiveWriter });
+        const workspaces = await repoGroupRegistrySnapshot(store);
+        const next = runRepoGroupOp<RepoGroupFile | undefined>(dataDir, { op: 'update', groupId, updates, workspaces, exclusiveWriter: options.exclusiveWriter });
         if (next && next.name !== current.name) await store.updateWorkspace(groupId, { name: next.name });
         return next;
     });
@@ -583,7 +587,7 @@ export async function claimRepoGroupOrchestrator(
     return withRepoGroupMutation(dataDir, async () => {
         const existing = readRepoGroup(dataDir, groupId)?.orchestratorProcessId;
         if (existing && existing !== processId && (isQueued(existing) || await store.getProcess(existing))) return existing;
-        return run<string | undefined>(dataDir, { op: 'claimOrchestrator', groupId, processId });
+        return runRepoGroupOp<string | undefined>(dataDir, { op: 'claimOrchestrator', groupId, processId });
     });
 }
 
@@ -598,7 +602,7 @@ export async function updateRepoGroupPinnedFiles(
     groupId: string,
     change: { pin: string; pinned: boolean } | { from: string; to: string } | { removed: string },
 ): Promise<string[] | undefined> {
-    return withRepoGroupMutation(dataDir, () => run<string[] | undefined>(dataDir, { op: 'pinnedFiles', groupId, change }));
+    return withRepoGroupMutation(dataDir, () => runRepoGroupOp<string[] | undefined>(dataDir, { op: 'pinnedFiles', groupId, change }));
 }
 
 /**
@@ -613,7 +617,7 @@ export async function updateRepoGroupThreads(
     now: () => Date = () => new Date(),
 ): Promise<Pick<RepoGroupFile, 'adoptedAt' | 'threadMarks'> | undefined> {
     return withRepoGroupMutation(dataDir, () =>
-        run<Pick<RepoGroupFile, 'adoptedAt' | 'threadMarks'> | undefined>(dataDir, { op: 'threads', groupId, input }, now()));
+        runRepoGroupOp<Pick<RepoGroupFile, 'adoptedAt' | 'threadMarks'> | undefined>(dataDir, { op: 'threads', groupId, input }, now()));
 }
 
 /**
@@ -628,7 +632,7 @@ export async function updateRepoGroupThreadPins(
     now: () => Date = () => new Date(),
 ): Promise<Record<string, string> | undefined> {
     return withRepoGroupMutation(dataDir, () =>
-        run<Record<string, string> | undefined>(dataDir, { op: 'threadPins', groupId, pins }, now()));
+        runRepoGroupOp<Record<string, string> | undefined>(dataDir, { op: 'threadPins', groupId, pins }, now()));
 }
 
 /**
@@ -636,7 +640,7 @@ export async function updateRepoGroupThreadPins(
  * back to its normal group. Returns the thread ids that came back.
  */
 export async function clearDueThreadReminders(dataDir: string, groupId: string, now: Date = new Date()): Promise<string[]> {
-    return withRepoGroupMutation(dataDir, () => run<string[] | undefined>(dataDir, { op: 'clearDueReminders', groupId }, now) ?? []);
+    return withRepoGroupMutation(dataDir, () => runRepoGroupOp<string[] | undefined>(dataDir, { op: 'clearDueReminders', groupId }, now) ?? []);
 }
 
 /**
@@ -651,7 +655,7 @@ export async function setRepoGroupPaused(
     input: { pausedAt: string; pausedChats: string[] } | null,
 ): Promise<Pick<RepoGroupFile, 'pausedAt' | 'pausedChats'> | undefined> {
     return withRepoGroupMutation(dataDir, () =>
-        run<Pick<RepoGroupFile, 'pausedAt' | 'pausedChats'> | undefined>(dataDir, { op: 'setPaused', groupId, input }));
+        runRepoGroupOp<Pick<RepoGroupFile, 'pausedAt' | 'pausedChats'> | undefined>(dataDir, { op: 'setPaused', groupId, input }));
 }
 
 /**
@@ -663,11 +667,11 @@ export async function setRepoGroupPaused(
  */
 export async function resolveRepoGroupMembers(
     dataDir: string,
-    store: Registry,
+    store: RepoGroupRegistry,
     groupId: string,
     options: { strict?: boolean } = {},
 ): Promise<RepoGroupMember[]> {
-    return run(dataDir, { op: 'resolveMembers', groupId, strict: options.strict, workspaces: await registrySnapshot(store) });
+    return runRepoGroupOp(dataDir, { op: 'resolveMembers', groupId, strict: options.strict, workspaces: await repoGroupRegistrySnapshot(store) });
 }
 
 /**
@@ -692,15 +696,15 @@ export function repoGroupRootsOverlap(left: string, right: string, platform: Nod
 
 /** Splits the live members into writable and read-only directories, by real path. */
 export function buildRepoGroupAccessPolicy(members: readonly RepoGroupMember[]): RepoGroupAccessPolicy {
-    return run('', { op: 'policy', members });
+    return runRepoGroupOp('', { op: 'policy', members });
 }
 
 /** Advisory snapshot only; admission remains authoritative at save time. */
 export async function getRepoGroupAccess(
-    dataDir: string, store: Registry, enabled: boolean, groupId?: string,
+    dataDir: string, store: RepoGroupRegistry, enabled: boolean, groupId?: string,
 ): Promise<RepoGroupAccess> {
     if (!enabled) return { enabled: false, members: [] };
-    return run(dataDir, { op: 'access', groupId, workspaces: await registrySnapshot(store) });
+    return runRepoGroupOp(dataDir, { op: 'access', groupId, workspaces: await repoGroupRegistrySnapshot(store) });
 }
 
 // ---------------------------------------------------------------- order
@@ -710,9 +714,9 @@ export const PROJECT_ORDER_FILE_NAME = 'project-order.json';
 
 /** The saved order; empty when nothing was saved or the file is unreadable. */
 export function readSavedProjectOrder(dataDir: string): string[] {
-    return run(dataDir, { op: 'readOrder' });
+    return runRepoGroupOp(dataDir, { op: 'readOrder' });
 }
 
 export function writeSavedProjectOrder(dataDir: string, ids: readonly string[]): void {
-    run(dataDir, { op: 'writeOrder', ids });
+    runRepoGroupOp(dataDir, { op: 'writeOrder', ids });
 }

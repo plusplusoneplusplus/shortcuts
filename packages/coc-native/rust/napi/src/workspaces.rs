@@ -25,7 +25,7 @@ fn answer(outcome: Outcome) -> String {
     answer.stringify().unwrap_or_default()
 }
 
-async fn blocking(work: impl FnOnce() -> Outcome + Send + 'static) -> Result<String> {
+pub(crate) async fn blocking(work: impl FnOnce() -> Outcome + Send + 'static) -> Result<String> {
     napi::tokio::task::spawn_blocking(move || answer(work()))
         .await
         .map_err(|error| Error::from_reason(error.to_string()))

@@ -1932,6 +1932,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
                     : new Response(new ReadableStream({ start() {} }));
             } });
             const pending = h.call();
+            await vi.waitFor(() => expect(signal).toBeDefined());
             await vi.advanceTimersByTimeAsync(50);
             expect(await pending).toMatchObject({ dispatchState: 'uncertain' });
             expect(signal?.aborted).toBe(true);
@@ -2054,6 +2055,7 @@ describe('remote admission uncertainty never retries execution', () => {
                         return { ok: true, text: () => new Promise<string>(() => {}) } as Response;
                     }, { startTimeoutMs: 50 });
                     const pending = h.call(mode);
+                    await vi.waitFor(() => expect(signal).toBeDefined());
                     await vi.advanceTimersByTimeAsync(50);
                     expect(await pending).toMatchObject({ dispatchState: 'uncertain', error: expect.stringContaining('Do not launch a duplicate job') });
                     expect(signal?.aborted).toBe(true);

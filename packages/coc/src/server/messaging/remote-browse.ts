@@ -10,22 +10,12 @@
  */
 
 import {
-    parseRemoteCloneKey, RemoteServerOfflineError,
-    type RemoteChatSummary, type WorkspaceDirectory,
-} from '../servers/workspace-directory';
-import { sortTopicsByActivity, TOPIC_LIST_LIMIT, topicActivityMs } from './chat-target';
+    findNamedRemote, findNumberedRemote, formatRemotes, formatRemoteTopics, isNumberedRemote, REMOTE_TOPIC_LIMIT,
+    type ChatRemoteRepo, type ChatRemoteServer, type ChatTextFormat, type RemoteRepoRef,
+} from '@plusplusoneplusplus/coc-native';
+import { parseRemoteCloneKey, RemoteServerOfflineError, type WorkspaceDirectory } from '../servers/workspace-directory';
 
 export type MessagingRemoteDirectory = Pick<WorkspaceDirectory, 'list' | 'listRemoteChats'>;
-
-/** One remote repo from the last `list remotes` reply. */
-export interface RemoteRepoRef {
-    /** `n.m` as numbered in the reply. */
-    ref: string;
-    serverId: string;
-    server: string;
-    workspaceId: string;
-    name: string;
-}
 
 /** Last `list remotes` numbering for one chat (WhatsApp group / Teams thread). */
 export interface RemoteRefSlot {
@@ -53,110 +43,37 @@ export class RemoteRefMemory {
     }
 }
 
-export interface RemoteBrowseFormat {
-    strong: (text: string) => string;
-    code: (text: string) => string;
-    escape: (text: string) => string;
-}
-
-export const REMOTE_REPO_NOT_FOUND_REPLY = 'Remote repo not found — run "list remotes".';
-export const REMOTE_LISTING_MISSING_REPLY = 'No remote listing yet — run "list remotes" first.';
 const REMOTES_UNAVAILABLE_REPLY = 'Remote servers are unavailable.';
 
-/** Fields one `list topics` line reads; local processes and remote summaries both fit. */
-export type TopicSummary = Pick<RemoteChatSummary, 'id' | 'status' | 'title' | 'customTitle' | 'promptPreview'> & {
-    lastEventAt?: Date | string;
-    startTime?: Date | string;
-};
-
-export interface TopicListOptions extends RemoteBrowseFormat {
-    header: string;
-    footer: string;
-    currentId?: string | null;
-    isCurrent?: (topic: TopicSummary) => boolean;
-    repoName?: (topic: TopicSummary) => string;
-    selectionId?: (topic: TopicSummary) => string;
-    /** Append each topic's id. */
-    verbose?: boolean;
-    labelQueued?: boolean;
-    now: number;
-}
-
-const TOPIC_STATUS_EMOJI = new Map([
-    ['running', '⏳'], ['queued', '🕒'], ['completed', '✅'], ['failed', '❌'], ['cancelled', '⏹'],
-]);
-const TOPIC_TITLE_MAX = 40;
-const CURRENT_TOPIC_MARKER = '▶ ';
-/** Not U+0020: a space-indented `n.` line renders as a Markdown list in Teams. */
-const TOPIC_INDENT = '\u2002\u2002';
-
-/** `now` / `Nm` / `Nh` / `Nd` since `ms`; undefined when the time is unknown. */
-export function formatRelativeAge(ms: number | undefined, now: number): string | undefined {
-    if (ms === undefined) return undefined;
-    const minutes = Math.floor(Math.max(0, now - ms) / 60_000);
-    if (minutes < 1) return 'now';
-    if (minutes < 60) return `${minutes}m`;
-    const hours = Math.floor(minutes / 60);
-    return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
-}
-
-function truncateTitle(text: string): string {
-    const chars = Array.from(text.replace(/\s+/g, ' ').trim());
-    return chars.length > TOPIC_TITLE_MAX ? `${chars.slice(0, TOPIC_TITLE_MAX - 1).join('').trimEnd()}…` : chars.join('');
-}
-
-/** Phone-friendly topic list shared by local and remote `list topics`. */
-export function formatTopicList(topics: readonly TopicSummary[], options: TopicListOptions): string {
-    const lines = topics.map((topic, i) => {
-        const title = truncateTitle(topic.title ?? topic.customTitle ?? topic.promptPreview ?? '') || '(untitled)';
-        const marker = (options.isCurrent?.(topic) ?? (topic.id === options.currentId)) ? CURRENT_TOPIC_MARKER : TOPIC_INDENT;
-        return [
-            `${marker}${i + 1}. ${TOPIC_STATUS_EMOJI.get(topic.status ?? '') ?? '❔'} ${options.escape(title)}${options.labelQueued && topic.status === 'queued' ? ' (queued)' : ''}`,
-            options.repoName ? options.escape(options.repoName(topic)) : undefined,
-            formatRelativeAge(topicActivityMs(topic), options.now),
-            options.verbose ? options.code(options.selectionId?.(topic) ?? topic.id) : undefined,
-        ].filter(Boolean).join(' · ');
-    });
-    return [options.header, ...lines, options.footer].join('\n');
-}
-
-/** Footer for a selectable (local) topic list; `prefix` is `/` where commands need it. */
-export function localTopicListFooter(code: (text: string) => string, verbose: boolean | undefined, prefix = ''): string {
-    const select = `Reply ${code(`${prefix}select topic <n>`)}`;
-    return verbose ? select : `${select} · ${code(`${prefix}list topics -v`)} for ids`;
+/** The configured servers and their repos, as the list and reference lookups read them. */
+async function readRemotes(directory: MessagingRemoteDirectory): Promise<{ servers: ChatRemoteServer[]; repos: ChatRemoteRepo[] }> {
+    const listing = await directory.list();
+    return {
+        servers: listing.servers.flatMap(({ serverId, server, serverKind, online }) =>
+            serverId ? [{ id: serverId, name: server, kind: serverKind, online }] : []),
+        repos: listing.entries.flatMap(entry => {
+            const key = entry.type === 'repo' ? parseRemoteCloneKey(entry.id) : null;
+            return key ? [{ ...key, name: entry.name, online: entry.online }] : [];
+        }),
+    };
 }
 
 export async function listRemotesReply(
     directory: MessagingRemoteDirectory | undefined,
     slot: RemoteRefSlot | undefined,
-    { strong, escape }: RemoteBrowseFormat,
+    format: ChatTextFormat,
 ): Promise<string> {
     if (!directory) return REMOTES_UNAVAILABLE_REPLY;
-    let listing;
+    let remotes;
     try {
-        listing = await directory.list();
+        remotes = await readRemotes(directory);
     } catch (error) {
         console.error('[messaging] Listing remote servers failed:', error);
         return 'Could not list remote servers. Please try again later.';
     }
-    const servers = listing.servers.filter(server => server.serverId);
-    if (!servers.length) return 'No remote servers configured.';
-    const refs: RemoteRepoRef[] = [];
-    const lines = [strong('Remote servers')];
-    servers.forEach((server, i) => {
-        lines.push(`${i + 1}. ${escape(server.server)} (${server.serverKind}) — ${server.online ? 'online' : 'offline'}`);
-        if (!server.online) return;
-        const repos = listing.entries.filter(entry =>
-            entry.type === 'repo' && entry.online && parseRemoteCloneKey(entry.id)?.serverId === server.serverId);
-        if (!repos.length) lines.push('   (no repos)');
-        repos.forEach((entry, j) => {
-            const ref = `${i + 1}.${j + 1}`;
-            refs.push({ ref, serverId: server.serverId!, server: server.server, workspaceId: parseRemoteCloneKey(entry.id)!.workspaceId, name: entry.name });
-            lines.push(`   ${ref} ${escape(entry.name)}`);
-        });
-    });
-    slot?.set(refs);
-    return lines.join('\n');
+    const { reply, refs } = formatRemotes(remotes.servers, remotes.repos, format);
+    if (remotes.servers.length) slot?.set(refs);
+    return reply;
 }
 
 async function resolveRemoteRef(
@@ -164,25 +81,9 @@ async function resolveRemoteRef(
     slot: RemoteRefSlot | undefined,
     arg: string,
 ): Promise<RemoteRepoRef | string> {
-    if (/^\d+\.\d+$/.test(arg)) {
-        const refs = slot?.get();
-        if (!refs) return REMOTE_LISTING_MISSING_REPLY;
-        return refs.find(ref => ref.ref === arg) ?? REMOTE_REPO_NOT_FOUND_REPLY;
-    }
-    const at = arg.lastIndexOf('@');
-    const name = arg.slice(0, at).toLowerCase();
-    const serverName = arg.slice(at + 1).toLowerCase();
-    const listing = await directory.list();
-    const server = listing.servers.find(s => s.serverId && s.server.toLowerCase() === serverName);
-    if (!server) return REMOTE_REPO_NOT_FOUND_REPLY;
-    if (!server.online) return `${server.server} is offline.`;
-    for (const entry of listing.entries) {
-        const key = parseRemoteCloneKey(entry.id);
-        if (key && entry.type === 'repo' && key.serverId === server.serverId && entry.name.toLowerCase() === name) {
-            return { ref: arg, serverId: key.serverId, server: server.server, workspaceId: key.workspaceId, name: entry.name };
-        }
-    }
-    return REMOTE_REPO_NOT_FOUND_REPLY;
+    if (isNumberedRemote(arg)) return findNumberedRemote(arg, slot?.get());
+    const { servers, repos } = await readRemotes(directory);
+    return findNamedRemote(arg, servers, repos);
 }
 
 /** `list topics <n.m|name@server> [-v]`: the remote repo's most recent chats, read-only. */
@@ -190,7 +91,7 @@ export async function listRemoteTopicsReply(
     directory: MessagingRemoteDirectory | undefined,
     slot: RemoteRefSlot | undefined,
     arg: string,
-    { strong, code, escape }: RemoteBrowseFormat,
+    format: ChatTextFormat,
     { verbose, now = Date.now() }: { verbose?: boolean; now?: number } = {},
 ): Promise<string> {
     if (!directory) return REMOTES_UNAVAILABLE_REPLY;
@@ -198,12 +99,8 @@ export async function listRemoteTopicsReply(
     try {
         target = await resolveRemoteRef(directory, slot, arg);
         if (typeof target === 'string') return target;
-        const topics = await directory.listRemoteChats(target.serverId, target.workspaceId, TOPIC_LIST_LIMIT);
-        const header = `${strong('Topics')} · ${escape(target.name)} @ ${escape(target.server)}`;
-        const footer = verbose ? 'Read-only' : `Read-only · ${code(`list topics ${arg} -v`)} for ids`;
-        const text = topics.length ? formatTopicList(sortTopicsByActivity(topics.slice(0, TOPIC_LIST_LIMIT)),
-            { header, footer, verbose, now, strong, code, escape }) : `${header}\nNo chat topics found.`;
-        return text;
+        const topics = await directory.listRemoteChats(target.serverId, target.workspaceId, REMOTE_TOPIC_LIMIT);
+        return formatRemoteTopics(target, arg, topics, format, { verbose, now });
     } catch (error) {
         console.error('[messaging] Listing remote topics failed:', error);
         const server = typeof target === 'object' ? target.server : undefined;

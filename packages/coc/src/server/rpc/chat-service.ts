@@ -6,7 +6,7 @@ import type { ChatActivityWatch } from './chat-activity';
 import type { LaunchChatTerminal } from '../processes/process-resume-handler';
 import type { CopilotCliSessionOps } from '../copilot-cli-sessions';
 import { create, equals, type JsonObject } from '@bufbuild/protobuf';
-import { projectAccessOf, type ProjectAccessApproval } from '../workspaces/project-access';
+import { projectAccessOf, type ProjectAccessApproval } from '@plusplusoneplusplus/coc-native';
 import { answeredQuestionsOf, askUserAnswersOf, withAskUserAnswers, type AskUserAnswerNote } from '../llm-tools/ask-user-answers';
 import { stripInjectedUserBlocks } from '../executors/title-generator';
 import { attachedFileBlocks, chatDisplayTitle, latestChecklist, parseThreadResultPayload, stripAttachedFileBlocks, THREAD_RESULT_PREFIX, threadResultEntries, type AttachedFileBlock } from '@plusplusoneplusplus/coc-native';

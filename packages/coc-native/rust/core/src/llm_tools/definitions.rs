@@ -12,10 +12,13 @@ static DEFINITIONS: LazyLock<Js> = LazyLock::new(|| {
 /// `{ description?, parameters }` of a tool; `None` when there is none.
 ///
 /// `add_sandbox_repo` takes `options.repos`, the names it may add; `ask_user`
-/// offers `sensitive-input` questions with `options.sensitive`. The three
+/// offers `sensitive-input` questions with `options.sensitive`;
+/// `send_message` is a project thread's with `options.projectThread`. The three
 /// server tools have no description here: coc's `server/servers` words it for
 /// them and for its MCP server.
 pub fn definition(tool: &str, options: &Js) -> Option<Js> {
+    let in_thread = tool == "send_message" && options.prop("projectThread").truthy();
+    let tool = if in_thread { "send_message.projectThread" } else { tool };
     let mut definition = DEFINITIONS.get(tool)?.clone();
     if tool == "add_sandbox_repo" {
         let repos = options.prop("repos");

@@ -12,7 +12,7 @@ import { SqliteQueuePersistence } from '../../../src/server/queue/sqlite-queue-p
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { getRepoDataPath } from '../../../src/server/paths';
 import { TeamsMessagingManager } from '../../../src/server/messaging/teams-messaging-manager';
-import { TeamsUserStateStore } from '../../../src/server/messaging/teams-user-state';
+import { TeamsUserStateStore } from '@plusplusoneplusplus/coc-native';
 import { createTeamsMessaging } from '../../../src/server/messaging/teams-messaging-handler';
 
 vi.mock('node:fs', async importOriginal => {

@@ -2,16 +2,23 @@
 //! under `<dataDir>/repos/<groupId>/`, every change made to it, and the
 //! read-only / read-write access rules between groups. Was coc's
 //! `server/workspaces/repo-group-workspace.ts`, `repo-group-access-policy.ts`,
-//! `repo-group-exclusive-writer.ts` and `project-order-store.ts`.
+//! `repo-group-exclusive-writer.ts` and `project-order-store.ts`, and the
+//! project context, access request, chat context, extensions and remote repo
+//! mention files beside them.
 //!
 //! The workspace registry stays with the caller: operations that need it take
 //! a snapshot (`Registry`). Files cross as ordered JSON trees, so what the
 //! TypeScript wrote is what this writes, byte for byte.
 
 pub mod access;
+pub mod chat_context;
+pub mod context;
+pub mod extensions;
 pub mod file;
 pub mod ops;
 pub mod order;
+pub mod project_access;
+pub mod remote_refs;
 pub mod values;
 
 use crate::forge_skills::node_fs;
@@ -78,6 +85,8 @@ pub struct Workspace {
     pub name: String,
     pub root_path: String,
     pub is_virtual: bool,
+    /// The checkout's git remote, when the caller's snapshot has it.
+    pub remote_url: Option<String>,
 }
 
 /// A snapshot of the caller's workspace registry, in its order.
@@ -99,6 +108,7 @@ impl Registry {
                     name: text(item, "name"),
                     root_path: text(item, "rootPath"),
                     is_virtual: item.prop("virtual").truthy(),
+                    remote_url: Some(text(item, "remoteUrl")).filter(|url| !url.is_empty()),
                 })
                 .collect(),
         )

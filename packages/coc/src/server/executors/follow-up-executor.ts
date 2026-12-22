@@ -9,7 +9,7 @@
  * Must NOT create new processes — it appends to an existing one.
  */
 
-import { isMessagingJobOrigin } from '../messaging/job-notices';
+import { isMessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
 import * as os from 'os';
 import * as path from 'path';
 import type {

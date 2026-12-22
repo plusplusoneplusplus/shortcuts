@@ -177,7 +177,8 @@ export function messagingModeSpecs(): MessagingModeSpec[] {
     return loadNativeConnector().messagingModeSpecs().map(spec => ({ mode: spec.mode as MessagingChatMode, summary: spec.summary }));
 }
 
-function renderHelp(segments: Bindings.NativeHelpSegment[], format: MessagingHelpFormat): string {
+/** Apply a caller's styling to segments; also used by `messaging-commands.ts`. */
+export function renderHelp(segments: Bindings.NativeHelpSegment[], format: MessagingHelpFormat): string {
     const plain = (text: string) => text;
     const escape = format.escape ?? plain;
     return segments.map(segment => {

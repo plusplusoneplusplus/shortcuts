@@ -10,28 +10,42 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { createRequire } from 'node:module';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import * as access from '../src/project-access';
+import * as chatContext from '../src/project-chat-context';
+import * as context from '../src/project-context';
+import * as extensions from '../src/project-extensions';
+import * as remoteRefs from '../src/remote-repo-refs';
 import * as api from '../src/repo-groups';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const FIXTURE = path.join(__dirname, '..', 'rust', 'core', 'tests', 'fixtures', 'repo_groups');
 const { createStore, drive } = createRequire(__filename)(path.join(FIXTURE, 'drive.cjs'));
+const allApis = { ...api, ...access, ...chatContext, ...context, ...extensions, ...remoteRefs };
 const golden: {
-    scenarios: Array<{ name: string; files: Record<string, string>; links?: Record<string, string>; workspaces: any[]; ops: any[] }>;
+    scenarios: Array<{ name: string; dataDir?: string; files: Record<string, string>; links?: Record<string, string>; workspaces: any[]; ops: any[] }>;
     values: Array<{ fn: string; args: unknown[]; result: unknown }>;
 } = JSON.parse(fs.readFileSync(path.join(FIXTURE, 'golden.json'), 'utf8'));
+const contextGolden: Pick<typeof golden, 'scenarios'> = JSON.parse(fs.readFileSync(path.join(FIXTURE, 'context-golden.json'), 'utf8'));
 
 let root: string;
+const builtinOs: typeof os = createRequire(__filename)('node:os');
+const { hostname, homedir } = builtinOs;
 
 beforeEach(() => {
     root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'repo-groups-')));
+    builtinOs.hostname = () => 'test-host';
+    builtinOs.homedir = () => path.join(root, 'home');
+    syncBuiltinESMExports();
     vi.useFakeTimers({ toFake: ['Date'] });
 });
 
 afterEach(() => {
+    Object.assign(builtinOs, { hostname, homedir });
+    syncBuiltinESMExports();
     vi.useRealTimers();
     fs.rmSync(root, { recursive: true, force: true });
 });
@@ -64,7 +78,7 @@ function link(target: string, at: string): boolean {
 }
 
 describe('repo groups replay the pre-port golden', () => {
-    it.each(golden.scenarios)('$name', async ({ files, links, workspaces, ops }) => {
+    it.each([...golden.scenarios, ...contextGolden.scenarios])('$name', async ({ dataDir, files, links, workspaces, ops }) => {
         for (const [name, text] of Object.entries(files)) {
             const target = path.join(root, name);
             fs.mkdirSync(name.endsWith('/') ? target : path.dirname(target), { recursive: true });
@@ -79,7 +93,7 @@ describe('repo groups replay the pre-port golden', () => {
             vi.setSystemTime(new Date(step.now));
             const actual: { result?: unknown; error?: unknown } = {};
             try {
-                actual.result = mask(await drive(api, root, store, fill(step.op)));
+                actual.result = mask(await drive(allApis, path.join(root, dataDir ?? ''), store, fill(step.op)));
             } catch (error: any) {
                 const { statusCode, code, details } = error;
                 // coc turns the conflict into its APIError.

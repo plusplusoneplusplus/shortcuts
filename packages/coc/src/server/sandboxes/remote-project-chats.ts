@@ -37,7 +37,7 @@ import { DocumentCollection } from '../storage/document-collection';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { projectFilesRoot, readRepoGroup } from '../workspaces/repo-group-workspace';
 import { resolveProjectFilePath } from '@plusplusoneplusplus/coc-native';
-import { listProjectContext } from '../workspaces/project-context';
+import { listProjectContext } from '@plusplusoneplusplus/coc-native';
 import { RemoteChatAdmissionError, type RemoteServerSource, type WorkspaceDirectory } from '../servers/workspace-directory';
 import { buildChatTaskSpec, type SendToConversationEffortTier } from '../llm-tools/send-to-conversation-tool';
 import type { ChatProvider } from '../tasks/task-types';
