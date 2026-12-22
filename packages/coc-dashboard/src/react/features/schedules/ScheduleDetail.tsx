@@ -4,6 +4,7 @@ import { StatusBadge, failureLabel } from './ScheduleStatusBadge';
 import { RunHistoryList } from '../chat/RunHistoryList';
 import type { Schedule, RunRecord } from './scheduleTypes';
 import { describeScheduleNextRun, describeScheduleTriggers, normalizePromptScheduleMode } from './scheduleTypes';
+import { timeUntil } from './scheduleClock';
 import { ScheduleForm, scheduleFormValues } from './ScheduleForm';
 import { ScheduleTriggersCard } from './ScheduleTriggersCard';
 import { useState, useCallback, useMemo } from 'react';
@@ -221,7 +222,7 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
                                 {schedule.isRunning
                                     ? 'Running now…'
                                     : schedule.status === 'active' && schedule.nextRun
-                                        ? (<><span className="text-[#656d76] dark:text-[#848484]">Next run:</span>{' '}<b className="text-[#1f2328] dark:text-[#cccccc] font-semibold">{formatRelativeTime(schedule.nextRun)}</b></>)
+                                        ? (<><span className="text-[#656d76] dark:text-[#848484]">Next run:</span>{' '}<b className="text-[#1f2328] dark:text-[#cccccc] font-semibold">{timeUntil(schedule.nextRun)}</b></>)
                                         : schedule.status === 'paused'
                                             ? 'Paused'
                                             : ''}

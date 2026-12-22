@@ -14,6 +14,17 @@ export interface ScheduleClockOptions {
     now?: Date;
 }
 
+export function timeUntil(iso: string | null | undefined, now = Date.now()): string {
+    const t = Date.parse(iso ?? '');
+    if (!Number.isFinite(t)) return '';
+    const diff = t - now;
+    if (diff <= 30_000) return 'due now';
+    const minutes = Math.round(diff / 60_000);
+    if (minutes < 60) return `in ${minutes}m`;
+    const hours = Math.round(minutes / 60);
+    return hours < 48 ? `in ${hours}h` : `in ${Math.round(hours / 24)}d`;
+}
+
 const CLOCK_TIME = /\b(\d{2}):(\d{2})\b/;
 
 export function browserTimeZone(): string | undefined {

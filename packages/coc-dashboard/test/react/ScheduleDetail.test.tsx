@@ -299,14 +299,23 @@ describe('ScheduleDetail — header zone', () => {
         expect(nextRun.textContent).toContain('Next run:');
     });
 
-    it('shows the shared relative next-run label', async () => {
-        const ScheduleDetail = await getScheduleDetail();
-        render(
-            <Wrap>
-                <ScheduleDetail {...renderDetail({ ...MOCK_SCHEDULE, nextRun: '2026-01-02T03:04:05.000Z' })} />
-            </Wrap>,
-        );
-        expect(screen.getByTestId('schedule-next-run').textContent).toContain('rel:2026-01-02T03:04:05.000Z');
+    it.each([
+        ['30 seconds away', 30_000],
+        ['one minute overdue', -60_000],
+    ])('shows due now when the next run is %s', async (_label, offsetMs) => {
+        const now = Date.parse('2026-01-02T03:04:05.000Z');
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+        try {
+            const ScheduleDetail = await getScheduleDetail();
+            render(
+                <Wrap>
+                    <ScheduleDetail {...renderDetail({ ...MOCK_SCHEDULE, nextRun: new Date(now + offsetMs).toISOString() })} />
+                </Wrap>,
+            );
+            expect(screen.getByTestId('schedule-next-run').textContent).toBe('Next run: due now');
+        } finally {
+            clock.mockRestore();
+        }
     });
 
     it('keeps prompt text out of the breadcrumb', async () => {
