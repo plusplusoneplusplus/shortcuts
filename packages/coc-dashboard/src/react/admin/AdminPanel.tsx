@@ -92,7 +92,7 @@ const SkillsView = lazy(() => import('../features/skills/SkillsView').then(m => 
 const LogsView = lazy(() => import('../features/logs/LogsView').then(m => ({ default: m.LogsView })));
 const UsageStatsView = lazy(() => import('../features/stats/UsageStatsView').then(m => ({ default: m.UsageStatsView })));
 const ServersView = lazy(() => import('../features/servers/ServersView').then(m => ({ default: m.ServersView })));
-const ProviderModelsSection = lazy(() => import('../features/models/ProviderModelsSection').then(m => ({ default: m.ProviderModelsSection })));
+const ModelsPage = lazy(() => import('./ModelsPage').then(m => ({ default: m.ModelsPage })));
 const DreamsView = lazy(() => import('../features/dreams/DreamsView').then(m => ({ default: m.DreamsView })));
 const DreamsSettingsCard = lazy(() => import('../features/dreams/DreamsView').then(m => ({ default: m.DreamsSettingsCard })));
 
@@ -219,8 +219,8 @@ export function AdminPanel() {
     // Chat Style section — the default style plus (later) per-style prompt text. Kept out of the registry-driven
     // Features card because the prompt editors are multiline free text.
     const chatStyle = useAdminChatStyleSettings({ addToast });
-    // AI Provider page (Agents tab) — default provider, enable
-    // flags, Auto routing, availability, SDK install polling, and quotas.
+    // AI Providers page — what new chats use, provider switches, availability,
+    // installs and usage. The Models page reads the same switches.
     const providers = useAdminProviderSettings({
         addToast,
         quotaActive: activeTab === 'agents',
@@ -239,7 +239,6 @@ export function AdminPanel() {
     useAdminDirtyGuard('chat', { label: 'Chat', dirty: configFormCtl.chatDirty, saving: configFormCtl.chatSaving, save: configFormCtl.handleSaveChat });
     useAdminDirtyGuard('chat-style', { label: 'Chat style', dirty: chatStyle.dirty, saving: chatStyle.saving, save: chatStyle.handleSave });
     useAdminDirtyGuard('appearance', { label: 'Appearance', dirty: prefsCtl.appearanceDirty, saving: prefsCtl.appearanceSaving, save: prefsCtl.handleSaveAppearance });
-    useAdminDirtyGuard('default-provider', { label: 'AI Provider', dirty: providers.defaultProviderDirty, saving: providers.defaultProviderSaving, save: providers.handleSaveDefaultProvider });
     useAdminDirtyGuard('dreams', { label: 'Dreams', dirty: dreams.dreamsDirty, saving: dreams.dreamsSaving, save: dreams.handleSaveDreams });
     useAdminDirtyGuard('server-name', { label: 'Server name', dirty: serverRuntime.serverNameDirty, saving: serverRuntime.serverNameSaving, save: serverRuntime.handleSaveServerName });
     const dirtyFeatureTabs = GUARDED_FEATURE_TABS.filter(({ tab }) => features.isTabDirty(tab));
@@ -944,7 +943,7 @@ export function AdminPanel() {
                                 </header>
                             )}
 
-                            <FeatureTip tipId="admin-intro" />
+                            <FeatureTip tipId="admin-intro" className="mb-4" />
 
                             {/* ── Settings tab ── */}
                             {activeTab === 'settings' && (
@@ -1021,35 +1020,14 @@ export function AdminPanel() {
                             )}
 
 
-                            {activeTab === 'agents' && (
-                                <AIProviderPage
-                                    defaultProvider={providers.defaultProvider}
-                                    setDefaultProvider={providers.setDefaultProvider}
-                                    codexEnabled={providers.codexEnabled}
-                                    setCodexEnabled={providers.setCodexEnabled}
-                                    claudeEnabled={providers.claudeEnabled}
-                                    setClaudeEnabled={providers.setClaudeEnabled}
-                                    freehandEnabled={providers.freehandEnabled}
-                                    setFreehandEnabled={providers.setFreehandEnabled}
-                                    autoAgentProviderRoutingEnabled={providers.autoAgentProviderRoutingEnabled}
-                                    setAutoAgentProviderRoutingEnabled={providers.setAutoAgentProviderRoutingEnabled}
-                                    autoRoutingConfig={providers.autoRoutingConfig}
-                                    setAutoRoutingConfig={providers.setAutoRoutingConfig}
-                                    providerAvailability={providers.providerAvailability}
-                                    sdkInstallStatuses={providers.sdkInstallStatuses}
-                                    sdkInstallErrors={providers.sdkInstallErrors}
-                                    onInstallSdk={providers.handleInstallSdk}
-                                    dirty={providers.defaultProviderDirty}
-                                    saving={providers.defaultProviderSaving}
-                                    onSave={providers.handleSaveDefaultProvider}
-                                    onCancel={providers.handleCancelDefaultProvider}
-                                    quotaData={providers.quotaData}
-                                    quotaLoading={providers.quotaLoading}
-                                    quotaError={providers.quotaError}
-                                    onRefreshQuota={providers.handleRefreshQuota}
-                                    sources={sources}
-                                />
-                            )}
+                            {/* ── AI providers, Models ── shown once the config loads: their changes save at once. */}
+                            {(activeTab === 'agents' || activeTab === 'models') && (configLoading
+                                ? <div className="ar-section ar-hstack ar-muted"><Spinner size="sm" /> Loading…</div>
+                                : configError
+                                    ? <div className="ar-section" style={{ color: 'var(--ar-danger)' }}>{configError}</div>
+                                    : activeTab === 'agents'
+                                        ? <AIProviderPage providers={providers} />
+                                        : <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" /> Loading…</div>}><ModelsPage providers={providers} /></Suspense>)}
 
                             {/* Messages on/off sits above the connection card so it's the first thing on the page. */}
                             {activeTab === 'messaging' && !configLoading && !configError && renderMessagesToggle()}

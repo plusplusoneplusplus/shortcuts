@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { buildChatToolBundle } from '../../../src/server/executors/chat-tool-builder';
+import { buildChatToolBundle, OPEN_PAGE_GUIDANCE } from '../../../src/server/executors/chat-tool-builder';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { CONFIG_FILE_NAME } from '../../../src/config';
 import { BrowserToolStateStore } from '../../../src/server/llm-tools/browser-tools';
@@ -61,6 +61,24 @@ describe('buildChatToolBundle', () => {
         expect(buildChatToolBundle(options).tools.map(tool => tool.name)).toContain('browser');
         enabled = false;
         expect(buildChatToolBundle(options).tools.map(tool => tool.name)).not.toContain('browser');
+    });
+    it('tells the agent to open the page it builds, unless that is off, in browser mode or without page input', () => {
+        const options = {
+            dataDir: tmpDir, workspaceId: WS_ID, processId: 'browser-process', store: makeStore(),
+            browserRuntime: { getEnabled: () => true, execute: vi.fn() },
+            browserState: new BrowserToolStateStore(tmpDir),
+            canvasToolsEnabled: false, kustoToolsEnabled: false, systemOneToolEnabled: false,
+        };
+        const guided = (more = {}) => buildChatToolBundle({ ...options, ...more }).toolGuidance.includes(OPEN_PAGE_GUIDANCE);
+        expect(guided()).toBe(true);
+        expect(guided({ browserRuntime: { getEnabled: () => false, execute: vi.fn() } })).toBe(false);
+        expect(guided({ includeCanvasTools: false })).toBe(false);
+        expect(guided({ browserInputAllowed: false })).toBe(false);
+        writeRepoPreferences(tmpDir, WS_ID, { disabledLlmTools: ['browser'] });
+        expect(guided()).toBe(false);
+        writeRepoPreferences(tmpDir, WS_ID, { disabledLlmTools: [] });
+        fs.writeFileSync(path.join(tmpDir, 'config.yaml'), 'browserControl:\n  openPagesEnabled: false\n');
+        expect(guided()).toBe(false);
     });
     let tmpDir: string;
 

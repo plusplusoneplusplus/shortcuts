@@ -1223,7 +1223,7 @@ describe('settings section hash routing', () => {
 
 describe('admin sub-tab deep-link parsing', () => {
     it('VALID_ADMIN_SUB_TABS contains all admin tabs', () => {
-        expect(VALID_ADMIN_SUB_TABS).toEqual(new Set(['settings', 'providers', 'data', 'server', 'prompts', 'agents', 'whatsapp', 'browser', 'sandboxes', 'voice', 'plugins', 'phones']));
+        expect(VALID_ADMIN_SUB_TABS).toEqual(new Set(['settings', 'providers', 'data', 'server', 'phones', 'prompts', 'agents', 'models', 'whatsapp', 'browser', 'sandboxes', 'voice', 'plugins']));
     });
 
     it('returns "settings" for #admin/settings', () => {
@@ -1244,6 +1244,10 @@ describe('admin sub-tab deep-link parsing', () => {
 
     it('returns "prompts" for #admin/prompts', () => {
         expect(parseAdminSubTab('#admin/prompts')).toBe('prompts');
+    });
+
+    it('ignores a query after the sub-tab', () => {
+        expect(parseAdminSubTab('#admin/models?provider=claude')).toBe('models');
     });
 
     it('returns null for #admin (no sub-tab)', () => {

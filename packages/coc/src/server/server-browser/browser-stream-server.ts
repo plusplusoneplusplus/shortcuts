@@ -6,7 +6,8 @@ import type { BROWSER_STREAM_OFF, BrowserStreamClientMessage, BrowserStreamServe
 import { getServerLogger } from '../logging/server-logger';
 import { isValidPinsCommand, type BrowserAnnotationTab } from '../../browser-control';
 import type { ServerBrowser } from './server-browser';
-import { serverBrowserChatKey } from './server-browser-runtime';
+import { serverBrowserChatKey, signedInWindowKey } from './server-browser-runtime';
+import { SignedInWindows, type SignedInWindowLimits } from './signed-in-windows';
 import type { ServerBrowserTab } from './server-browser-tab';
 import type { FrameViewer } from './tab-screencast';
 
@@ -17,10 +18,14 @@ const HEARTBEAT_MS = 30_000;
 const TABS_DELAY_MS = 30;
 /** Pages change their title without any event, so a watched one is asked. */
 const TITLE_MS = 1000;
+const MAX_SHARED_COOKIES = 500;
+const SHARING_OFF = 'Sharing sign-ins is turned off on this server (Admin > Browser)';
 
 interface Viewer {
     socket: WebSocket;
     chat: string;
+    /** The signed-in window this viewer shared or resumed; no other viewer learns that it exists. */
+    signedIn?: string;
     alive: boolean;
     watching?: { tab: ServerBrowserTab; frames: FrameViewer; titles: ReturnType<typeof setInterval> };
     /** The comment mode this viewer opened. */
@@ -38,11 +43,15 @@ export class BrowserStreamServer {
     private readonly viewers = new Set<Viewer>();
     private readonly heartbeat: ReturnType<typeof setInterval>;
     private readonly offChange: () => void;
+    private readonly signedIn: SignedInWindows;
 
-    constructor(private readonly store: Pick<ProcessStore, 'getProcess'>, private readonly browser: ServerBrowser, private readonly enabled: () => boolean,
-        private readonly commentsEnabled: () => boolean = () => true) {
+    constructor(
+        private readonly store: Pick<ProcessStore, 'getProcess'>, private readonly browser: ServerBrowser, private readonly enabled: () => boolean,
+        private readonly commentsEnabled: () => boolean = () => true, private readonly sharing: () => boolean = () => false, limits?: SignedInWindowLimits,
+    ) {
+        this.signedIn = new SignedInWindows(browser, limits);
         this.offChange = browser.onChange(chat => {
-            for (const viewer of this.viewers) if (viewer.chat === chat) this.sendTabsSoon(viewer);
+            for (const viewer of this.viewers) if (viewer.chat === chat || viewer.signedIn === chat) this.sendTabsSoon(viewer);
         });
         this.heartbeat = setInterval(() => this.beat(), HEARTBEAT_MS);
         this.heartbeat.unref();
@@ -52,8 +61,9 @@ export class BrowserStreamServer {
         this.wss.handleUpgrade(request, socket, head, ws => { void this.connect(ws, request); });
     }
 
-    /** Disconnects viewers after the server's own browser was turned off. */
+    /** Disconnects viewers after the server's own browser was turned off, and ends shared sign-ins once those are off. */
     syncEnabled(): void {
+        if (!this.enabled() || !this.sharing()) void this.signedIn.endAll();
         if (!this.enabled()) for (const viewer of this.viewers) viewer.socket.close(STREAM_OFF, 'Server browser is off');
     }
 
@@ -86,6 +96,7 @@ export class BrowserStreamServer {
         socket.on('close', () => {
             this.viewers.delete(connected);
             this.unwatch(connected);
+            this.leaveSignedIn(connected);
             void connected.comments?.mode.stop().catch(() => {});
         });
         this.sendTabs(connected);
@@ -99,7 +110,7 @@ export class BrowserStreamServer {
             viewer.watching?.tab.screencast.drawn(viewer.watching.frames);
             return;
         }
-        const { tab } = message;
+        const tab = 'tab' in message ? message.tab : null;
         this.handle(viewer, message).catch((error: unknown) => {
             // Input and frames of a page that just closed or moved on are not worth a message.
             if (tab === null || message.type === 'input' || message.type === 'watch') return;
@@ -114,8 +125,31 @@ export class BrowserStreamServer {
             if (tab.state().url === 'about:blank') await tab.navigate(message.url);
             return;
         }
+        if (message.type === 'share') {
+            const { key, url, cookies } = message;
+            if (!this.sharing()) throw new Error(SHARING_OFF);
+            if (typeof key !== 'string' || key.length < 32 || !Array.isArray(cookies) || cookies.length > MAX_SHARED_COOKIES) throw new Error('Invalid sign-in');
+            const window = this.joinSignedIn(viewer, key);
+            await this.signedIn.share(window, url, cookies);
+            // The viewer may have gone while the page opened.
+            this.signedIn.watched(window, this.viewed(window));
+            this.send(viewer, { type: 'shared', tab: message.tab });
+            return;
+        }
+        if (message.type === 'resume') {
+            const window = signedInWindowKey(viewer.chat, message.key);
+            if (!this.signedIn.has(window)) return;
+            this.joinSignedIn(viewer, message.key);
+            this.signedIn.watched(window, true);
+            this.sendTabs(viewer);
+            return;
+        }
+        if (message.type === 'stopSharing') {
+            if (viewer.signedIn) await this.signedIn.end(viewer.signedIn);
+            return;
+        }
         if (message.type === 'watch') this.unwatch(viewer);
-        const tab = this.browser.currentTabs(viewer.chat).find(tab => tab.view === message.tab);
+        const tab = this.tabs(viewer).find(tab => tab.view === message.tab);
         if (!tab) return;
         switch (message.type) {
             case 'watch': {
@@ -171,6 +205,27 @@ export class BrowserStreamServer {
         void watching?.tab.screencast.unwatch(watching.frames).catch(() => {});
     }
 
+    /** The chat's pages, plus those of the viewer's own signed-in window. */
+    private tabs({ chat, signedIn }: Viewer): ServerBrowserTab[] {
+        return [...this.browser.currentTabs(chat), ...(signedIn ? this.browser.currentTabs(signedIn) : [])];
+    }
+
+    private joinSignedIn(viewer: Viewer, secret: string): string {
+        const window = signedInWindowKey(viewer.chat, secret);
+        if (viewer.signedIn !== window) this.leaveSignedIn(viewer);
+        return viewer.signedIn = window;
+    }
+
+    private leaveSignedIn(viewer: Viewer): void {
+        const window = viewer.signedIn;
+        viewer.signedIn = undefined;
+        if (window && !this.viewed(window)) this.signedIn.watched(window, false);
+    }
+
+    private viewed(window: string): boolean {
+        return [...this.viewers].some(viewer => viewer.signedIn === window);
+    }
+
     private sendTabsSoon(viewer: Viewer): void {
         viewer.tabsTimer ??= setTimeout(() => this.sendTabs(viewer), TABS_DELAY_MS);
     }
@@ -178,7 +233,7 @@ export class BrowserStreamServer {
     private sendTabs(viewer: Viewer): void {
         viewer.tabsTimer = undefined;
         // A page that is still opening has no address yet.
-        const tabs = this.browser.currentTabs(viewer.chat).map(tab => tab.state()).filter(tab => tab.url !== 'about:blank');
+        const tabs = this.tabs(viewer).map(tab => tab.state()).filter(tab => tab.url !== 'about:blank');
         this.send(viewer, { type: 'tabs', tabs, comments: this.commentsEnabled() });
     }
 

@@ -194,6 +194,7 @@ export interface RuntimeDashboardConfig {
     browserAnnotationEnabled?: boolean;
     browserHumanTakeoverEnabled?: boolean;
     serverBrowserEnabled?: boolean;
+    browserShareSignInEnabled?: boolean;
     mcpOauthEnabled: boolean;
     codexEnabled: boolean;
     claudeEnabled: boolean;

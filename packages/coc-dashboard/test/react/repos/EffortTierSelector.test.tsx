@@ -181,7 +181,7 @@ describe('Configure tiers action', () => {
         const configure = screen.getByRole('button', { name: 'Configure tiers…' });
         expect(configure.closest('[role="listbox"]')).toBeNull();
         fireEvent.click(configure);
-        expect(window.location.hash).toBe('#admin/agents?section=effort-tiers&provider=codex');
+        expect(window.location.hash).toBe('#admin/models?section=effort-tiers&provider=codex');
         expect(onChange).not.toHaveBeenCalled();
         expect(onSubmit).not.toHaveBeenCalled();
         expect(screen.getByLabelText('Draft')).toHaveValue('Keep my unsent draft');
@@ -202,7 +202,7 @@ describe('Configure tiers action', () => {
         expect(trigger).toHaveFocus();
         expect(screen.queryByTestId('effort-tier-menu')).toBeNull();
         await userEvent.keyboard('{ArrowDown}{End}{Enter}');
-        expect(window.location.hash).toBe('#admin/agents?section=effort-tiers&provider=copilot');
+        expect(window.location.hash).toBe('#admin/models?section=effort-tiers&provider=copilot');
         expect(onChange).not.toHaveBeenCalled();
     });
 

@@ -713,3 +713,20 @@ describe('desktop annotation IPC', () => {
         expect(notifications(spa)).toEqual([]);
     });
 });
+
+describe('sharing a sign-in', () => {
+    it('asks in a native dialog that names the site and the server, with Cancel as the default', async () => {
+        const spa = owner(1), foreign = owner(2, 'https://foreign.test/');
+        await invoke(policy.BROWSER_VIEW_OPEN_CHANNEL, spa.event, 'tab', 'https://app.example.com/', 'w');
+        mocks.sinks.at(-1).documentCommitted('https://app.example.com/', 'App');
+        mocks.views.at(-1).cdp.mockResolvedValue({ cookies: [{ name: 'sid', value: 'v', domain: 'app.example.com', path: '/', secure: true, httpOnly: true, session: true, expires: -1 }] });
+        const share = (event: unknown) => invoke(policy.BROWSER_SHARE_SIGN_IN_CHANNEL, event, 'tab', 'w', 'devbox');
+        expect(await share(foreign.event)).toEqual({ ok: false, reason: 'no-window' });
+        expect(await share({ ...spa.event, senderFrame: {} })).toEqual({ ok: false, reason: 'no-window' });
+        expect(mocks.dialog).not.toHaveBeenCalled();
+        expect(await share(spa.event)).toEqual({ ok: false, reason: 'cancelled' });
+        expect(mocks.dialog).toHaveBeenCalledWith(spa.window, expect.objectContaining({ message: 'Share your example.com sign-in with devbox?', defaultId: 0, cancelId: 0 }));
+        mocks.dialog.mockResolvedValueOnce({ response: 1 });
+        expect(await share(spa.event)).toMatchObject({ ok: true, site: 'example.com', cookies: [{ name: 'sid', domain: 'app.example.com' }] });
+    });
+});

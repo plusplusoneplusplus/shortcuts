@@ -1785,7 +1785,7 @@ describe('NewChatArea', () => {
             const selected = screen.getByTestId('effort-tier-selector').getAttribute('data-tier-value');
             fireEvent.click(screen.getByTestId('effort-tier-trigger-btn'));
             fireEvent.click(screen.getByTestId('effort-tier-configure'));
-            expect(window.location.hash).toBe('#admin/agents?section=effort-tiers&provider=copilot');
+            expect(window.location.hash).toBe('#admin/models?section=effort-tiers&provider=copilot');
             expect(input.value).toBe('Keep this draft');
             expect(screen.getByTestId('effort-tier-selector')).toHaveAttribute('data-tier-value', selected);
             expect(submit).not.toHaveBeenCalled();

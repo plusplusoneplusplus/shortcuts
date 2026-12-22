@@ -1483,8 +1483,8 @@
       "runtimeFlag": "browserAnnotationEnabled",
       "ui": {
         "group": "browserAutomation",
-        "hint": "Select page elements or areas and attach screenshot comments to chat messages in desktop browser tabs.",
-        "label": "Browser annotations",
+        "hint": "Pick elements or areas of a page in the browser and leave comments for the AI, with screenshots.",
+        "label": "Comment on web pages",
         "order": 18,
         "tab": "browser",
         "testId": "toggle-browser-annotation-enabled"
@@ -1508,6 +1508,45 @@
         "order": 19,
         "tab": "browser",
         "testId": "toggle-server-browser-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "browserControl.shareSignInEnabled",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "browserShareSignInEnabled",
+      "ui": {
+        "badge": "experimental",
+        "dependsOn": "browserControl.serverBrowserEnabled",
+        "group": "browserAutomation",
+        "hint": "Accept a site's sign-in that you share from the desktop app's browser. It opens in a separate window that the agent's browser tool cannot use, and is kept only in memory until you stop sharing, for 8 hours at most. Commands on this server run as the same user, so share only with a server you trust.",
+        "label": "Accept shared sign-ins",
+        "order": 20,
+        "tab": "browser",
+        "testId": "toggle-browser-share-sign-in-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "browserControl.openPagesEnabled",
+      "default": true,
+      "runtime": "live",
+      "ui": {
+        "badge": "experimental",
+        "dependsOn": "browserControl.enabled",
+        "group": "browserAutomation",
+        "hint": "When the AI builds a web page, it opens the page beside the chat, without /browser. Your keyboard stays where it is.",
+        "label": "Open the page the AI is building",
+        "order": 22,
+        "tab": "browser",
+        "testId": "toggle-browser-open-pages-enabled"
       },
       "value": {
         "kind": "boolean"
@@ -1773,18 +1812,6 @@
       "key": "claude.baseUrl",
       "default": "",
       "runtime": "live",
-      "ui": {
-        "control": {
-          "placeholder": "Default (Anthropic)",
-          "type": "text"
-        },
-        "group": "aiModes",
-        "hint": "Send Claude requests through a proxy such as CoC Proxy. Leave empty to use Claude directly.",
-        "label": "Claude proxy URL",
-        "order": 42.5,
-        "tab": "ai",
-        "testId": "input-claude-base-url"
-      },
       "value": {
         "kind": "custom"
       },
@@ -2246,7 +2273,7 @@
         "group": "browserAutomation",
         "hint": "Lets the AI ask for a secret (browser login cookies) with an ask_user sensitive-input question. You paste it in the CoC desktop dashboard and it goes straight to the desktop browser; the AI and server only get a count.",
         "label": "Sensitive input for ask_user",
-        "order": 20,
+        "order": 21,
         "tab": "browser",
         "testId": "toggle-sensitive-input-enabled"
       },

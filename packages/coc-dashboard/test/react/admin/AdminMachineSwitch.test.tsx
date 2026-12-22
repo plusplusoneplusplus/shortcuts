@@ -448,7 +448,7 @@ describe('Admin shell integration', () => {
 
 describe('owner-scoped Configure tiers entry', () => {
     it('mounts configuration only on the exact registered owner and performs no writes', async () => {
-        window.location.hash = `#admin/agents?section=effort-tiers&owner=${encodeURIComponent(B)}`;
+        window.location.hash = `#admin/models?section=effort-tiers&owner=${encodeURIComponent(B)}`;
         render(<Shell><ConfigProbe /></Shell>);
         expect(await screen.findByText('remote-b|remote')).toBeTruthy();
         expect(calls.some(call => call.url === '/api/admin/config')).toBe(false);
@@ -457,7 +457,7 @@ describe('owner-scoped Configure tiers entry', () => {
     });
 
     it('keeps an unknown owner unavailable without mounting local configuration', async () => {
-        window.location.hash = '#admin/agents?section=effort-tiers&owner=https%3A%2F%2Funknown.example';
+        window.location.hash = '#admin/models?section=effort-tiers&owner=https%3A%2F%2Funknown.example';
         render(<Shell><ConfigProbe /></Shell>);
         await screen.findByText(/no longer registered/);
         expect(screen.queryByTestId('probe')).toBeNull();
