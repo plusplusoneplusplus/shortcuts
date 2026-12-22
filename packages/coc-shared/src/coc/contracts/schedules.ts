@@ -40,6 +40,8 @@ export interface Schedule {
   status: ScheduleStatus;
   isRunning: boolean;
   nextRun: string | null;
+  /** Latest run returned with the schedule listing, when available. */
+  lastRun?: ScheduleRunRecord;
   createdAt: string;
   outputFolder?: string;
   model?: string;

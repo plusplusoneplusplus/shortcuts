@@ -72,8 +72,9 @@ export function scheduleOf(a: Automation): Schedule {
     const cron = a.triggers.find(t => t.kind.case === 'cron');
     const api = a.triggers.find(t => t.kind.case === 'api');
     const action = a.action;
+    const scheduleId = decodeAutomationId(a.id)?.scheduleId ?? a.id;
     return {
-        id: decodeAutomationId(a.id)?.scheduleId ?? a.id,
+        id: scheduleId,
         name: a.name,
         target: action?.prompt ?? '',
         targetType: action?.kind === AutomationActionKind.SCRIPT ? 'script' : 'prompt',
@@ -91,6 +92,7 @@ export function scheduleOf(a: Automation): Schedule {
         status: a.state === AutomationState.PAUSED ? 'paused' : a.state === AutomationState.STOPPED ? 'stopped' : 'active',
         isRunning: a.running,
         nextRun: iso(a.nextRunAt) ?? null,
+        ...(a.lastRun ? { lastRun: scheduleRunOf(a.lastRun, scheduleId) } : {}),
         createdAt: iso(a.createdAt) ?? '',
         ...(action?.outputFolder ? { outputFolder: action.outputFolder } : {}),
         ...(action?.model ? { model: action.model } : {}),
@@ -161,7 +163,7 @@ export function schedulesApi(client: Pick<CocClient, 'options'>): SchedulesApi {
     const one = (a: Automation | undefined) => ({ schedule: scheduleOf(a!) });
     const api: SchedulesApi = {
         async list(workspaceId: string): Promise<Schedule[]> {
-            const { automations } = await rpc.listAutomations({ ...automationScope(workspaceId), projectOnly: true, skipLastRun: true });
+            const { automations } = await rpc.listAutomations({ ...automationScope(workspaceId), projectOnly: true });
             return automations.map(scheduleOf);
         },
         async create(workspaceId: string, request: CreateScheduleRequest): Promise<{ schedule: Schedule }> {
