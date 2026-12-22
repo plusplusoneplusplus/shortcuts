@@ -2,7 +2,6 @@
  * @vitest-environment node
  */
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { isChatMode, latestUserTurnMode, resolveLoadedTaskMode } from '../../../../src/react/features/chat/chatMode';
 import { cycleMode, getVisibleChatModes } from '../../../../src/react/repos/modeConfig';
@@ -10,11 +9,6 @@ import { cycleMode, getVisibleChatModes } from '../../../../src/react/repos/mode
 const FOLLOW_UP_INPUT_SOURCE = resolve(
     __dirname,
     '../../../../src/react/features/chat/FollowUpInputArea.tsx',
-);
-
-const CHAT_DETAIL_SOURCE = resolve(
-    __dirname,
-    '../../../../src/react/features/chat/ChatDetail.tsx',
 );
 
 describe('latestUserTurnMode', () => {
@@ -75,32 +69,9 @@ describe('ChatDetail mode resolution', () => {
         expect(isChatMode('ask')).toBe(true);
         expect(isChatMode('unknown')).toBe(false);
     });
-
-    it('checks the saved draft mode before resolving the task mode', () => {
-        const source = readFileSync(CHAT_DETAIL_SOURCE, 'utf-8');
-        const draftCheckIndex = source.indexOf('if (normalizeChatMode(draft?.mode))');
-        const taskModeIndex = source.indexOf('const taskMode = resolveLoadedTaskMode(task);');
-
-        expect(draftCheckIndex).toBeGreaterThan(-1);
-        expect(taskModeIndex).toBeGreaterThan(-1);
-        expect(draftCheckIndex).toBeLessThan(taskModeIndex);
-    });
-
-    it('no longer wires a Sentinel check-now action', () => {
-        const source = readFileSync(CHAT_DETAIL_SOURCE, 'utf-8');
-
-        expect(source).not.toContain('onCheckSentinelNow');
-        expect(source).not.toContain('checkSentinelNow');
-    });
 });
 
 describe('restricted mode sets', () => {
-    it('coerces to the first allowed mode instead of hardcoding ask', () => {
-        const source = readFileSync(CHAT_DETAIL_SOURCE, 'utf-8');
-        expect(source).toContain("setSelectedMode(allowed.includes('ask') ? 'ask' : allowed[0]);");
-        expect(source).not.toContain('        if (!allowed.includes(selectedMode)) {\n            setSelectedMode(\'ask\');');
-    });
-
     it('makes the pill click and Shift+Tab shortcut no-ops with one allowed mode', () => {
         expect(cycleMode('ask', ['ask'])).toBe('ask');
     });

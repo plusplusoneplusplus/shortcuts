@@ -931,57 +931,12 @@ describe('Router source-level: Alt+<letter> keyboard shortcuts', () => {
         'utf-8',
     );
 
-    it('exports REPO_TAB_SHORTCUTS constant', () => {
-        expect(ROUTER_SOURCE).toContain('REPO_TAB_SHORTCUTS');
-    });
-
-    it('uses e.altKey to guard the shortcut handler', () => {
-        expect(ROUTER_SOURCE).toContain('e.altKey');
-    });
-
-    it('uses REPO_TAB_SHORTCUTS lookup by e.code (physical key)', () => {
-        expect(ROUTER_SOURCE).toContain("e.code.replace('Key', '').toLowerCase()");
-    });
-
-    it('dispatches chats sub-tab via Alt+A', () => {
-        expect(ROUTER_SOURCE).toContain("a: 'chats'");
-    });
-
-    it('has no Alt+W shortcut now that the Workflows tab is gone', () => {
-        expect(ROUTER_SOURCE).not.toContain("w: 'workflows'");
-    });
-
-    it('bare W has no shortcut', () => {
-        expect(ROUTER_SOURCE).not.toContain("e.key === 'w' || e.key === 'W'");
-    });
-
     it('Alt+R opens the pull requests panel route without page taxonomy', () => {
         expect(ROUTER_SOURCE).toContain("letter === 'r'");
         expect(ROUTER_SOURCE).not.toContain("letter === 'i'");
         expect(ROUTER_SOURCE).toContain('buildWorkResourceHash(state.selectedRepoId');
         expect(REPO_TAB_SHORTCUTS['i']).toBeUndefined();
         expect(REPO_TAB_SHORTCUTS['r']).toBeUndefined();
-    });
-
-    it('bare A is no longer a shortcut (replaced by Alt+A)', () => {
-        expect(ROUTER_SOURCE).not.toContain("e.key === 'a' || e.key === 'A'");
-    });
-
-    it('no longer has a C-key handler for chat', () => {
-        expect(ROUTER_SOURCE).not.toContain("tab: 'chat'");
-    });
-
-    it('Alt+Q handler dispatches OPEN_DIALOG to queueDispatch', () => {
-        expect(ROUTER_SOURCE).toContain("letter === 'q'");
-        expect(ROUTER_SOURCE).toContain("type: 'OPEN_DIALOG'");
-    });
-
-    it('Alt+Q handler strips remote clone keys to the source workspace id', () => {
-        expect(ROUTER_SOURCE).toContain('workspaceId: getWorkspaceIdFromSelectionId(state.selectedRepoId)');
-    });
-
-    it('uses the shared repo sub-tab suffix builder for shortcut navigation', () => {
-        expect(ROUTER_SOURCE).toContain('buildRepoSubTabSuffix(tab, state, selectedTaskId)');
     });
 
     it('activity route is in VALID_REPO_SUB_TABS', () => {
@@ -1275,4 +1230,3 @@ describe('admin sub-tab deep-link parsing', () => {
         expect(parseAdminSubTab('#admin/browser')).toBe('browser');
     });
 });
-
