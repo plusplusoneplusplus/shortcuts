@@ -11,6 +11,7 @@ import { textareaAnswerError, isDraftEdited } from '@plusplusoneplusplus/coc-sha
 import { AskUserMarkdown } from './AskUserMarkdown';
 import { DangerousCommandApprovalCard } from './DangerousCommandApprovalCard';
 import { LlmToolApprovalCard } from './LlmToolApprovalCard';
+import { ProjectAccessCard } from './ProjectAccessCard';
 import { canRunSensitiveInputSink, runSensitiveInputSink } from './sensitiveInputSink';
 import {
     clearAskUserDraft,
@@ -181,15 +182,15 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
         ? answers[question.questionId].disposition !== 'answer' || !canRunSensitiveInputSink(question) || !!secrets[question.questionId]
         : isAnswerComplete(question, answers[question.questionId]));
 
-    const submitAll = useCallback(async (skipAll = false) => {
-        if (submittingRef.current || responseAcceptedRef.current || (!skipAll && !canSubmitAll)) {
+    const submitAll = useCallback(async (skipAll = false, picked?: AnswerInit) => {
+        if (submittingRef.current || responseAcceptedRef.current || (!skipAll && !picked && !canSubmitAll)) {
             return;
         }
         submittingRef.current = true;
         setSubmitting(true);
         try {
-            const responses: AnswerInit[] = [];
-            for (const question of batch.questions) {
+            const responses: AnswerInit[] = picked ? [picked] : [];
+            for (const question of picked ? [] : batch.questions) {
                 const state = answers[question.questionId];
                 if (skipAll) {
                     responses.push({ questionId: question.questionId, skipped: true });
@@ -232,6 +233,18 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
             void submitAll();
         }
     };
+
+    const [first] = batch.questions;
+    if (first?.approval?.kind === 'project-access') {
+        return (
+            <ProjectAccessCard
+                approval={first.approval}
+                options={first.options ?? []}
+                disabled={submissionDisabled}
+                onAnswer={value => void submitAll(false, { questionId: first.questionId, ...answerValue(value) })}
+            />
+        );
+    }
 
     return (
         <div className="mx-2 my-3 overflow-hidden rounded-md border border-[#5b4bdb]/30 bg-[#f0f6ff] dark:bg-[#1a2332] px-2.5 py-2 shadow-sm" data-testid="ask-user-inline">

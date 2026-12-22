@@ -1132,6 +1132,7 @@ timeout: 300
                 'voice:',
                 '  enabled: true',
                 '  sounds: false',
+                '  aiFixes: false',
                 '  engine: foundry-local',
                 '  model: small.en',
                 '  whisperPath: /opt/whisper/whisper-cli',
@@ -1796,6 +1797,7 @@ timeout: 300
                     "enabled": true,
                   },
                   "voice": {
+                    "aiFixes": true,
                     "enabled": false,
                     "engine": "whisper-cpp",
                     "foundryModel": "whisper-tiny",
@@ -1948,6 +1950,7 @@ timeout: 300
                   "timeout": "file",
                   "toolCompactness": "file",
                   "vimNavigation.enabled": "file",
+                  "voice.aiFixes": "default",
                   "voice.enabled": "default",
                   "voice.engine": "default",
                   "voice.foundryModel": "default",

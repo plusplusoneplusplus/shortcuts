@@ -6,6 +6,7 @@ import type { ChatActivityWatch } from './chat-activity';
 import type { LaunchChatTerminal } from '../processes/process-resume-handler';
 import type { CopilotCliSessionOps } from '../copilot-cli-sessions';
 import { create, equals, type JsonObject } from '@bufbuild/protobuf';
+import { projectAccessOf, type ProjectAccessApproval } from '../workspaces/project-access';
 import { answeredQuestionsOf, askUserAnswersOf, withAskUserAnswers, type AskUserAnswerNote } from '../llm-tools/ask-user-answers';
 import { stripInjectedUserBlocks } from '../executors/title-generator';
 import { attachedFileBlocks, chatDisplayTitle, stripAttachedFileBlocks, type AttachedFileBlock } from '@plusplusoneplusplus/coc-native';
@@ -14,7 +15,7 @@ import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@conne
 import {
     commandsFor, MessageView,
     AttachmentSchema, AutoCompactSchema, ChatNoteSchema, ChatPadSchema, CompactState, RestartResumeSchema, ChatKind, ChatMode, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, DeliveryMode, MessageSchema, ModelChoiceSchema, PartSchema,
-    PartUpdateSchema, QueuedMessageSchema, QuestionSchema, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
+    PartUpdateSchema, QueuedMessageSchema, QuestionSchema, ContextKind, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
     snippetAround, snippetFromMarked, limitToolOutputs, limitPartToolOutput, withAttachmentRefs, findAttachment, attachmentIdOf,
     commandCompactionPart, isCompactionResultTurn, providerCompactionPart, sandboxRunLocation, serverRunLocation,
     type Answer, type Attachment, type Chat, type RunLocation, type ChatSearchResult, type ListChatsRequest, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type QueueTask, type UsageLimit,
@@ -334,6 +335,16 @@ function modelOf(process: Pick<AIProcess, 'metadata' | 'conversationTurns'> | un
     return provider || model ? create(ModelChoiceSchema, { provider, model, effort }) : undefined;
 }
 
+const ACCESS_KIND = { folder: ContextKind.FOLDER, github: ContextKind.GITHUB, ado: ContextKind.ADO, git: ContextKind.GIT } as const;
+
+/** What a project access card asks to add. */
+function projectAccessPart(approval: ProjectAccessApproval | undefined) {
+    return approval ? { projectAccess: {
+        kind: ACCESS_KIND[approval.item], name: approval.name, location: approval.location, machine: approval.machine ?? '',
+        branch: approval.branch ?? '', readOnly: approval.readOnly, projectName: approval.projectName,
+    } } : {};
+}
+
 function questionOf(q: PendingAskUserQuestion): Question {
     const sensitive = q.type === 'sensitive-input';
     const options = sensitive ? [] : q.type === 'yes-no' || q.type === 'confirm'
@@ -346,6 +357,7 @@ function questionOf(q: PendingAskUserQuestion): Question {
         recommended: q.type === 'select' || q.type === 'multi-select' ? q.recommended ?? -1 : -1,
         allowText: !sensitive && (q.type === 'text' || q.type === 'textarea' || options.length === 0),
         multiple: q.type === 'multi-select',
+        ...projectAccessPart(projectAccessOf(q)),
     });
 }
 
@@ -541,7 +553,7 @@ export function turnToMessage(
                 parts.push(create(PartSchema, { id: `question-${q.questionId}`, kind: { case: 'question', value: create(QuestionSchema, {
                     id: q.questionId, text: q.question, options: q.options, recommended: -1,
                     allowText: q.type !== 'yes-no' && q.type !== 'confirm' && q.type !== 'select' && q.type !== 'multi-select',
-                    answer: q.answer, multiple: q.multiple,
+                    answer: q.answer, multiple: q.multiple, ...projectAccessPart(q.projectAccess),
                 }) } }));
             }
         }
