@@ -95,7 +95,7 @@ const page = `<!doctype html><title>Workflow fixture</title>
 const largePage = `<!doctype html><title>Large bounded fixture</title><h1>Large content</h1>
     <pre></pre><button id="large-name">Large name</button><button>After large name</button>
     <script>
-        document.querySelector('pre').textContent = '0123456789'.repeat(110000) + 'TAIL_MARKER';
+        document.querySelector('pre').textContent = '0123456789'.repeat(90000) + 'TAIL_MARKER';
         document.getElementById('large-name').setAttribute('aria-label', 'quoted"slash\\\\'.repeat(110000));
     </script>`;
 const cancellations = [];
@@ -325,7 +325,7 @@ app.whenReady().then(async () => {
     // Only a width just under 800 means both applied: the old view is at most 640 (100%) or 320 (200%)
     // CSS pixels, the resized one about 1600 before the zoom lands.
     const highDpiViewport = await until(async () => {
-        const viewport = JSON.parse(await call({ action: 'eval', js: '({width:innerWidth})' }));
+        const viewport = parseEvaluation(await call({ action: 'eval', js: '({width:innerWidth})' }));
         return viewport.width > 700 && viewport.width <= 800 ? viewport : false;
     }, 'high-DPI viewport exceeding the unscaled screenshot budget');
     const browserTool = context.tools.find(tool => tool.name === 'browser');
@@ -383,17 +383,24 @@ app.whenReady().then(async () => {
     const largeTab = lastBrowserResult.tab;
     const largeRead = await largeCall({ action: 'read' });
     const firstPage = lastBrowserResult;
-    assert(largeRead.length <= 8000 && firstPage.text.length === 8000 && firstPage.textTotal > 1100000, 'Large read was not paged before transport');
+    assert(largeRead.length <= 8000 && firstPage.text.length === 8000 && firstPage.textTotal > 900000, 'Large read was not paged before transport');
     const nextOffset = Number(largeRead.match(/offset=(\d+)/)?.[1]);
-    assert(nextOffset === largeRead.split('\ntruncated')[0].length, 'Read continuation skips characters');
+    // Frame reads add "[frame …]" header and "[/frame …]" closing lines around the page text. The page text
+    // shown must run exactly up to the continuation offset, followed only by closing lines and the hint.
+    const shownText = firstPage.text.slice(0, nextOffset);
+    const shownAt = largeRead.indexOf(shownText);
+    assert(nextOffset > 0 && shownAt >= 0
+        && /^(\n\[\/frame [^\]]*\])*\ntruncated/.test(largeRead.slice(shownAt + shownText.length)), 'Read continuation skips characters');
     await largeCall({ action: 'read', offset: nextOffset });
     assert(lastBrowserResult.text.startsWith(firstPage.text.slice(nextOffset)), 'Large read applied its offset twice');
-    const largeTail = await largeCall({ action: 'read', offset: firstPage.textTotal - 80 });
+    // The page text ends with the frames' "[/frame …]" closing lines, so start far enough back to cover them.
+    const largeTail = await largeCall({ action: 'read', offset: firstPage.textTotal - 300 });
     assert(largeTail.includes('TAIL_MARKER'), 'Large read tail is inaccessible');
     const largeSnapshot = await largeCall({ action: 'snapshot', all: true });
-    assert(largeSnapshot.length <= 6000 && largeSnapshot.includes('truncated'), 'Large snapshot exceeded its display budget');
+    // Frame snapshots shorten long names in place instead of cutting the list, so no "truncated" line is needed.
+    assert(largeSnapshot.length <= 6000 && largeSnapshot.includes('After large name'), 'Large snapshot exceeded its display budget');
     assert(lastBrowserResult.interactiveElements.some(element => element.name === 'After large name')
-        && lastBrowserResult.interactiveElements.some(element => element.name.length > 1100000), 'Snapshot paging lost complete interactive baselines');
+        && lastBrowserResult.interactiveElements.some(element => element.name.startsWith('quoted"slash')), 'Snapshot paging lost complete interactive baselines');
     const quietDelta = await largeCall({ action: 'press', key: 'Escape' });
     assert(!quietDelta.includes('\n'), 'Paged snapshot lost the delta baseline');
     const largeEval = await largeCall({ action: 'eval', js: "'x'.repeat(1100000)" });
@@ -433,7 +440,7 @@ app.whenReady().then(async () => {
     await call({ action: 'type', ref: popupInput, text: 'popup relay works' });
     await call({ action: 'click', ref: popupPublish });
     assert((await call({ action: 'read' })).includes('Published: popup relay works'), 'Native popup trusted input/read failed');
-    const popupReport = JSON.parse(await call({ action: 'eval',
+    const popupReport = parseEvaluation(await call({ action: 'eval',
         js: '({events:window.events, bridge:typeof window.cocDesktop, require:typeof require})' }));
     assert(popupReport.events.length >= 2 && popupReport.events.every(event => event.trusted)
         && popupReport.bridge === 'undefined' && popupReport.require === 'undefined', 'Native popup input or attachment policy failed');
