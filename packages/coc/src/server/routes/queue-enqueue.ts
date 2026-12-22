@@ -34,6 +34,7 @@ import { isAutoProviderRoutingRequested } from '../tasks/auto-provider-routing';
 import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
 import { claimRepoGroupOrchestrator, isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
+import { unavailableCopilotModel } from '../processes/unavailable-model';
 
 type ResolvedDefaultProviderResolution = AutoProviderResolutionResult & { provider: ChatProvider };
 
@@ -149,6 +150,8 @@ export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
         if (!source) {
             throw new QueueOpError(404, 'Task not found');
         }
+        const failedTask = source;
+        const failedProcess = sourceProcess;
 
         // A follow-up turn's failure restarts the chat's original task: its
         // payload carries the first message and the chat's settings.
@@ -195,7 +198,15 @@ export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
 
         const sourceProvider = resolveChatProvider(payload.provider)
             ?? resolveChatProvider(sourceProcess?.metadata?.provider);
-        const switchProvider = requestedProvider !== undefined && requestedProvider !== sourceProvider;
+        const failure = failedProcess?.status === 'failed' ? failedProcess
+            : sourceProcess?.status === 'failed' ? sourceProcess : failedProcess;
+        const unavailableModel = unavailableCopilotModel(
+            failure?.metadata?.provider ?? sourceProvider,
+            failure?.status ?? failedTask.status,
+            failure?.error ?? failedTask.error,
+        );
+        const switchProvider = requestedProvider !== undefined
+            && requestedProvider !== (unavailableModel ? 'copilot' : sourceProvider);
         if (switchProvider) {
             const unsupported = getRestartUnsupportedReason(source.type, payload);
             if (unsupported) {
@@ -223,6 +234,16 @@ export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
                 if (Object.keys(rest).length > 0) payload.context = rest;
                 else delete payload.context;
             }
+        }
+        if (!switchProvider && unavailableModel) {
+            payload.provider = 'copilot';
+            delete payload.model;
+            delete payload.reasoningEffort;
+            config.model = 'auto';
+            delete config.reasoningEffort;
+            delete config.effortTier;
+            delete config.afterEffortTier;
+            delete config.customModelEffort;
         }
         const sourceProcessId = sourceProcess?.id ?? toQueueProcessId(String(source.id ?? bareId));
         if (payload.kind === 'chat') payload.restartedFrom = sourceProcessId;

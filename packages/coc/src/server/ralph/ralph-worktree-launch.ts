@@ -14,7 +14,7 @@
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { WorktreeExecutionRequest, WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 import { GitWorktreeService } from '../worktree/worktree-service';
-import { RalphSessionStore } from './ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 
 export interface CreateRalphLaunchWorktreeInput {
     /** Validated opt-in worktree request (undefined = not requested / opted out). */

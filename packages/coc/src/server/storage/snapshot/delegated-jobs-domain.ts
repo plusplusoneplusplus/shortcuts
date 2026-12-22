@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { deleteStorageFiles, deleteStorageFilesIfPresent, type NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { REMOTE_DELEGATION_REQUESTS_FILE } from '../../delegation/remote-delegation-request-store';
 import { REMOTE_DELEGATION_ADMISSIONS_FILE } from '../../delegation/remote-delegation-admission-store';
@@ -28,15 +28,7 @@ export function createTeamsChannelBindingsDomain(): StorageSnapshotDomain<string
             return { plan: fs.existsSync(file) ? [file] : [], counts: {}, errors: [] };
         },
         executeWipe(_ctx, files, result) {
-            for (const file of files ?? []) {
-                try {
-                    fs.unlinkSync(file);
-                } catch (error) {
-                    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
-                        result.errors.push(`Failed to delete Teams channel bindings: ${getErrorMessage(error)}`);
-                    }
-                }
-            }
+            result.errors.push(...deleteStorageFilesIfPresent(files ?? [], 'Failed to delete Teams channel bindings: '));
         },
     };
 }
@@ -144,13 +136,7 @@ function createMachineLocalRepoFileDomain(id: string, ...filenames: string[]): S
             return { plan: filenames.flatMap(filename => listRepoFiles(ctx.dataDir, filename)), counts: {}, errors: [] };
         },
         executeWipe(_ctx, files, result) {
-            for (const file of files ?? []) {
-                try {
-                    fs.unlinkSync(file);
-                } catch (error) {
-                    result.errors.push(`Failed to delete ${file}: ${getErrorMessage(error)}`);
-                }
-            }
+            result.errors.push(...deleteStorageFiles(files ?? [], 'Failed to delete '));
         },
     };
 }

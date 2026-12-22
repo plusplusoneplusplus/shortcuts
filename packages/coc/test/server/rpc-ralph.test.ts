@@ -7,7 +7,7 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { RalphStartSchema, RunAutomationRequestSchema } from '@plusplusoneplusplus/coc-api';
 import { createRalphAutomations as createRalphRpc, ralphAutomationId, ralphKeyOf } from '../../src/server/rpc/ralph-automations';
 import { RalphOpError } from '../../src/server/ralph/ralph-op-error';
-import { RalphSessionStore } from '../../src/server/ralph/ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import type { RalphSessionOps } from '../../src/server/ralph/ralph-session-ops';
 
 function fakeOps(overrides: Partial<RalphSessionOps> = {}): RalphSessionOps {

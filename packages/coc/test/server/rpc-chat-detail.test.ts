@@ -38,6 +38,17 @@ describe('chat decisions', () => {
 });
 
 describe('chat detail', () => {
+    it('marks unavailable Copilot models only on failed full records', () => {
+        const record = {
+            status: 'failed', error: 'Model "claude-sonnet-4.6" is not available',
+            metadata: { provider: 'copilot' },
+        };
+        expect(chatDetailToProto(record, { full: true }).extra?.unavailableModel).toBe('claude-sonnet-4.6');
+        expect(chatDetailToProto({ ...record, metadata: { provider: 'claude' } }, { full: true }).extra?.unavailableModel).toBeUndefined();
+        expect(chatDetailToProto({ ...record, error: 'Connection failed' }, { full: true }).extra?.unavailableModel).toBeUndefined();
+        expect(chatDetailToProto({ ...record, status: 'cancelled' }, { full: true }).extra?.unavailableModel).toBeUndefined();
+    });
+
     it('rebuilds a summaries entry', () => {
         const entry = {
             id: 'c', workspaceId: 'ws', status: 'running', type: 'chat', startTime: '2026-12-14T10:00:00.000Z', promptPreview: 'p',

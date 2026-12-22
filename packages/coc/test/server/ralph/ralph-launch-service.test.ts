@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { launchRalphSession, type RalphLaunchDeps } from '../../../src/server/ralph/ralph-launch-service';
-import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { RALPH_DEFAULT_MAX_ITERATIONS } from '../../../src/server/preferences-handler';
 
 describe('launchRalphSession', () => {

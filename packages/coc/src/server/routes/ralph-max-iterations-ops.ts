@@ -15,7 +15,7 @@
 
 import { RalphOpError } from '../ralph/ralph-op-error';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { RalphSessionStore } from '../ralph/ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import type { RalphSessionRecord } from '../ralph/types';
 import { RALPH_RESUME_HARD_CAP } from './ralph-route-utils';
 

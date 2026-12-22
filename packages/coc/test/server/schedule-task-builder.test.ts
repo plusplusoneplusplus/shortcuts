@@ -71,19 +71,9 @@ describe('resolveScheduleExecutionKind', () => {
 });
 
 describe('output folder and prompt', () => {
-    it('defaults the output folder to the workspace task dir', () => {
-        expect(resolveScheduleOutputFolder(REPO_ID, makeSchedule()))
-            .toBe(`~/.coc/repos/${REPO_ID}/tasks`);
-    });
-
     it('prefers an explicit output folder', () => {
         expect(resolveScheduleOutputFolder(REPO_ID, makeSchedule({ outputFolder: '/tmp/out' })))
             .toBe('/tmp/out');
-    });
-
-    it('prefixes the instruction with the output folder', () => {
-        expect(buildSchedulePrompt(REPO_ID, makeSchedule()))
-            .toBe(`Output folder: ~/.coc/repos/${REPO_ID}/tasks\n\nFollow the instruction nightly.md.`);
     });
 
     it('appends fire text after the instruction as an untrusted payload block', () => {

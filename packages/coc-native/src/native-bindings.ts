@@ -2024,6 +2024,12 @@ export declare function batchRelocateAnchorPositions(content: string, anchors: A
 /** Most specific matching pattern, or undefined. */
 export declare function bestLanguageServerPattern(patterns: Array<string>, filePath: string): string | null
 
+/**
+ * The repository identity a branch-merged lookup reads; undefined for an
+ * unsupported URL.
+ */
+export declare function branchMergedTarget(repoUrl: string): NativeBranchMergedTarget | null
+
 export interface BrowserAnnotationComment {
   number: number
   comment: string
@@ -2143,9 +2149,6 @@ export interface BrowserTakeoverState {
   reason?: string
   error?: string
 }
-
-/** One bounded excerpt section per failed job; undefined when no job has a log. */
-export declare function buildCiFailureExcerpt(jobs: Array<NativeCiExcerptJob>, maxLines: number, maxJobLines: number): string | null
 
 /** `mode` is `mixed`, `rerun-unavailable` or `already-rerun`. */
 export declare function buildCiInfraSection(prNumber: string, mode: string, jobs: Array<NativeCiInfraFailedJob>): string
@@ -2307,9 +2310,6 @@ export interface CiFixOtherChecks {
 
 /** Stable key of a workflow run across attempts. */
 export declare function ciRunKey(run: NativeGithubActionsRun): string
-
-/** Classify a failed job from the failing part of its log and label its excerpt section. */
-export declare function classifyCiFailedJob(job: NativeCiFailedJobLog): NativeCiClassifiedJob
 
 /** The short CI infrastructure reason of a failed job, or undefined for a real failure. */
 export declare function classifyCiInfraFailure(evidence: NativeCiJobFailureEvidence): string | null
@@ -3404,6 +3404,12 @@ export declare function extractTextFromSelection(content: string, startLine: num
 
 /** The index in `jobs` of the failed job behind a failing check, if any. */
 export declare function failedJobIndexForCheck(check: NativeCiCheck, jobs: Array<NativeCiFailedJob>): number | null
+
+/**
+ * Download the failed-job logs of each run, classify the jobs and cut the
+ * excerpt. Never rejects: a failing run is skipped and named in `debug`.
+ */
+export declare function fetchCiFailureLogs(runs: NativeCiRunToken[], maxLines: number, maxJobLines: number, fetch?: ((request: string) => Promise<string>) | undefined | null): Promise<NativeCiLogsFetch>
 
 /** A scored path plus the positions the client highlights. */
 export interface FileMatch {
@@ -4945,6 +4951,12 @@ export interface NativeAutocompleteOptions {
   includeGlobalHistory?: boolean
 }
 
+export interface NativeBranchMergedTarget {
+  pr: PrIdentity
+  /** The repository the merged-PR list call takes. */
+  repo: string
+}
+
 /**
  * The workspaces and items one topic changed in since the subscription last
  * sent it. Empty when a change named none (meaning any).
@@ -4966,11 +4978,6 @@ export interface NativeCiCheck {
   name: string
   status: string
   detailsUrl?: string
-}
-
-export interface NativeCiClassifiedJob {
-  label: string
-  infraReason?: string
 }
 
 export interface NativeCiCountEntry {
@@ -5018,28 +5025,11 @@ export interface NativeCiEvaluationStep {
   runs?: Array<NativeCiRunRef>
 }
 
-export interface NativeCiExcerptJob {
-  label: string
-  log: string
-}
-
 export interface NativeCiFailedJob {
   name: string
   jobId?: string
   run: NativeCiRunRef
   infraReason?: string
-}
-
-/**
- * A failed job as the jobs API lists it, with its (trimmed) log and,
- * when the log is empty, its check-run annotations.
- */
-export interface NativeCiFailedJobLog {
-  name: string
-  runId: string
-  steps?: Array<NativeCiJobStep>
-  log: string
-  annotations?: Array<string>
 }
 
 export interface NativeCiFailureLogs {
@@ -5075,6 +5065,12 @@ export interface NativeCiJobStep {
 export interface NativeCiKeyedText {
   key: string
   text: string
+}
+
+/** The failed jobs found (undefined when none) and the lines for the debug log. */
+export interface NativeCiLogsFetch {
+  logs?: NativeCiFailureLogs
+  debug: Array<string>
 }
 
 export interface NativeCiMergeability {
@@ -5121,6 +5117,12 @@ export interface NativeCiRunRef {
   runId: string
   attempt?: number
   completed?: boolean
+}
+
+/** A failing workflow run and the token to read it with. */
+export interface NativeCiRunToken {
+  run: NativeGithubActionsRun
+  token: string
 }
 
 export interface NativeCiSnapshot {
@@ -5487,6 +5489,39 @@ export interface NativePromptCompletion {
   source: string
 }
 
+/** A PR read, reduced to what its snapshot reads. `raw` fields cross as JSON text. */
+export interface NativePrReadResult {
+  status: string
+  title?: string
+  /** `{ mergeCommitSha, lastMergeCommitId, additions, deletions, changedFiles }`. */
+  rawJson: string
+  /** `mergedAt.getTime()` when it is a `Date`. */
+  mergedAtMs?: number
+}
+
+/** The service that reads a PR and the remote URL its credentials are for. */
+export interface NativePrServicePlan {
+  remoteUrl: string
+  provider: 'github' | 'ado'
+  /** GitHub: the owner. */
+  owner?: string
+  /** Azure DevOps: the organization URL (always the PR's own organization). */
+  orgUrl?: string
+  project?: string
+  repo?: string
+}
+
+export interface NativePrStatusSnapshot {
+  status: string
+  title: string
+  url: string
+  mergeCommit?: string
+  additions?: number
+  deletions?: number
+  changedFiles?: number
+  mergedAt?: string
+}
+
 /**
  * One PTY event. `kind` is `"data"` (with `data`) or `"exit"` (with
  * `exitCode`, and `signal` on Unix, `0` for a normal exit).
@@ -5777,6 +5812,11 @@ export interface NativeSeenPeerEvent {
   result?: string
 }
 
+export interface NativeSettledWake {
+  id: string
+  note: string
+}
+
 export interface NativeSqliteReadStats {
   rows: Array<Record<string, number | string | Buffer | null>>
   vmSteps: number
@@ -5967,6 +6007,14 @@ export interface NativeTriggerTickRoute {
   error?: string
 }
 
+/** An agent wake-up of the owner thread; `firesAtMs` is `Date.parse(firesAt)`. */
+export interface NativeWakeCandidate {
+  id: string
+  status: string
+  firesAt: string
+  firesAtMs: number
+}
+
 export interface NativeWakeupEntry {
   id: string
   processId: string
@@ -6131,6 +6179,93 @@ export interface NotesEntryOptions {
 export interface NotesFileContent {
   content: string
   mtimeMs: number
+}
+
+/** Commit everything, or only `paths` as a named checkpoint. */
+export declare function notesGitCommit(notesDir: string, message?: string | undefined | null, paths?: Array<string> | undefined | null): Promise<NotesGitCommitOutcome>
+
+/** What a commit did; `hash` and `message` only when it committed. */
+export interface NotesGitCommitOutcome {
+  committed: boolean
+  hash?: string
+  message?: string
+}
+
+/** Remove the repo's `.git`; the notes stay. */
+export declare function notesGitDeinit(notesDir: string): Promise<void>
+
+/** The working tree's changes, or one commit's. */
+export declare function notesGitDiff(notesDir: string, hash?: string | undefined | null): Promise<Array<NotesGitDiffEntry>>
+
+/** `NotesGitDiffFile`. */
+export interface NotesGitDiffEntry {
+  path: string
+  status: string
+  diff: string
+}
+
+/** Commits that touched one file (`limit` 1–200). */
+export declare function notesGitFileLog(notesDir: string, relPath: string, limit: number): Promise<Array<NotesGitFileVersion>>
+
+/** `NoteFileVersion`. */
+export interface NotesGitFileVersion {
+  hash: string
+  shortHash: string
+  message: string
+  date: string
+  isNamedCheckpoint: boolean
+}
+
+/** Create the folder and initialize the repo (idempotent). */
+export declare function notesGitInit(notesDir: string): Promise<void>
+
+/** One page of history (`limit` 1–100, 0 or NaN: 20); failures are `[]`. */
+export declare function notesGitLog(notesDir: string, limit: number, offset: number): Promise<Array<NotesGitLogItem>>
+
+/** `NotesGitLogEntry`. */
+export interface NotesGitLogItem {
+  hash: string
+  shortHash: string
+  message: string
+  date: string
+  filesChanged: number
+}
+
+/** A file's text at a revision. */
+export declare function notesGitReadRevision(notesDir: string, hash: string, relPath: string): Promise<string>
+
+/** Wipe the notes folder and clone the origin into it; answers the branch. */
+export declare function notesGitResetFromOrigin(notesDir: string, remoteUrl: string, branch?: string | undefined | null): Promise<string>
+
+/** Overwrite a file with its text at a revision; answers its `mtimeMs`. */
+export declare function notesGitRestoreFile(notesDir: string, relPath: string, hash: string): Promise<number>
+
+/** Working-tree status; a missing folder or repo is `initialized: false`. */
+export declare function notesGitStatus(notesDir: string): Promise<NotesGitStatusResult>
+
+/** `NotesGitStatus`. */
+export interface NotesGitStatusResult {
+  initialized: boolean
+  branch: string
+  clean: boolean
+  staged: Array<string>
+  unstaged: Array<string>
+  untracked: Array<string>
+  totalChanges: number
+  hasUpstream: boolean
+  ahead?: number
+  behind?: number
+}
+
+/** Commit, rebase onto `origin/<branch>` and push. */
+export declare function notesGitSync(notesDir: string, remoteUrl: string, branch?: string | undefined | null): Promise<NotesGitSyncOutcome>
+
+/** `NotesGitSyncResult`. */
+export interface NotesGitSyncOutcome {
+  branch: string
+  committed: boolean
+  pulled: boolean
+  pushed: boolean
 }
 
 /** Filesystem policy for one resolved Notes root. */
@@ -6556,6 +6691,16 @@ export declare function providersTokenCall(op: string, argsJson: string): Promis
  */
 export declare function providersTokenSync(op: string, argsJson: string): string
 
+/** `repoPath.split('/').pop()`. */
+export declare function prRepoName(repoPath: string): string
+
+export declare function prServicePlan(provider: string, host: string, repoPath: string): NativePrServicePlan
+
+/** The earliest pending wake-up and the note it runs with. */
+export declare function prSettledWake(candidates: Array<NativeWakeCandidate>, status: string, prNumber: string): NativeSettledWake | null
+
+export declare function prStatusSnapshot(provider: string, url: string, result: NativePrReadResult): NativePrStatusSnapshot
+
 export interface PullRequestChatContext {
   prId: string
   repoId?: string
@@ -6827,6 +6972,23 @@ export declare function ralphParseProgressSections(progressMd: string): string
 
 /** `parseRalphSubmitResult`, as JSON. */
 export declare function ralphParseSubmitResult(response: string, jsonError: (arg: string) => string): string
+
+/** `getSessionDir` and the three file paths under it. */
+export declare function ralphSessionPaths(dataDir: string, workspaceId: string, sessionId: string): RalphSessionPaths
+
+/** The paths of one Ralph session, as `path.join` builds them on this host. */
+export interface RalphSessionPaths {
+  sessionDir: string
+  progressPath: string
+  contextPath: string
+  recordPath: string
+}
+
+/**
+ * Runs one store operation (`op` names the TypeScript method; see
+ * `session_store::run`). `now_iso` stands in for arguments left out.
+ */
+export declare function ralphSessionStoreRun(dataDir: string, opJson: string, nowIso: string): Promise<string>
 
 /** `RALPH_SYNTHESIS_HINT_MAX_LENGTH`. */
 export declare function ralphSynthesisHintMaxLength(): number
@@ -7128,6 +7290,12 @@ export declare function repoScheduleId(file: string): string
  * `null`.
  */
 export declare function repoScheduleOnBlockError(eventsJson?: string | undefined | null): string | null
+
+/**
+ * Re-run the failed jobs of a run. Resolves the failure message, or
+ * undefined once GitHub accepted it.
+ */
+export declare function rerunCiFailedJobs(run: NativeGithubActionsRun, token: string, fetch?: ((request: string) => Promise<string>) | undefined | null): Promise<string | undefined>
 
 export interface ResidualTask {
   type?: string
@@ -7568,6 +7736,96 @@ export interface StoppedChatResumeState {
   failedAt?: string
   sdkSessionId?: string
 }
+
+/** The image blob entries of every `<dataDir>/blobs/*.images.json`. */
+export declare function storageCollectBlobs(dataDir: string): StorageCollected
+
+/** A collect pass: the snapshots as JSON array text, and the warnings. */
+export interface StorageCollected {
+  itemsJson: string
+  warnings: Array<StorageMessage>
+  thrown?: StorageThrown
+}
+
+/** The queue snapshots of every repo's `queues.json`. */
+export declare function storageCollectQueues(dataDir: string): StorageCollected
+
+/**
+ * Remove each directory recursively (missing ones are fine); one
+ * `<prefix><path>: <message>` per failure.
+ */
+export declare function storageDeleteDirectories(dirs: Array<string>, prefix: string): Array<string>
+
+/** Unlink one file: its Node error message, or `null`. */
+export declare function storageDeleteFile(file: string): string | null
+
+/** Unlink each file; one `<prefix><path>: <message>` per failure. */
+export declare function storageDeleteFiles(files: Array<string>, prefix: string): Array<string>
+
+/** Unlink each file, a missing one not failing; one `<prefix><message>` per failure. */
+export declare function storageDeleteFilesMissingOk(files: Array<string>, prefix: string): Array<string>
+
+/** True when `path` exists and is a directory. Never throws. */
+export declare function storageIsDirectory(path: string): boolean
+
+/** Sorted `<dataDir>/blobs/*.images.json` paths. */
+export declare function storageListBlobFiles(dataDir: string): Array<string>
+
+/** Every repo data directory under `<dataDir>/repos`, sorted by repo id. */
+export declare function storageListRepoDirs(dataDir: string): Array<StorageRepoDir>
+
+/** Existing `<repoDir>/<filename>` paths across every repo directory. */
+export declare function storageListRepoFiles(dataDir: string, filename: string): Array<string>
+
+/**
+ * A warning or error: `text`, or `prefix` followed by the message
+ * `JSON.parse(json)` throws.
+ */
+export interface StorageMessage {
+  text?: string
+  prefix?: string
+  json?: string
+}
+
+/** `<dataDir>/config.yaml` and `<dataDir>/skills`, those that exist. */
+export declare function storagePreservedFiles(dataDir: string): Array<string>
+
+/** A repo's root path from its `queues.json`, or `""`. */
+export declare function storageReadRepoRootPath(repoDir: string): string
+
+/** A per-repo data directory, `<dataDir>/repos/<repoId>`. */
+export interface StorageRepoDir {
+  repoId: string
+  dir: string
+}
+
+/** A restore pass: how many files were written, and the errors. */
+export interface StorageRestored {
+  written: number
+  errors: Array<StorageMessage>
+  thrown?: StorageThrown
+}
+
+/** An exception to rethrow: a `TypeError` or an `Error` with this message. */
+export interface StorageThrown {
+  typeError: boolean
+  message: string
+}
+
+/**
+ * The first problem with an export payload (given as `JSON.stringify`
+ * text), or `null` when it is valid.
+ */
+export declare function storageValidateExportPayload(payloadJson: string): string | null
+
+/** Restore image blob entries (`mode` `replace` or `merge`). */
+export declare function storageWriteBlobs(dataDir: string, itemsJson: string, mode: string): StorageRestored
+
+/**
+ * Restore queue snapshots (`mode` `replace` or `merge`); `savedAt` stamps
+ * every file written.
+ */
+export declare function storageWriteQueues(dataDir: string, itemsJson: string, mode: string, savedAt: string): StorageRestored
 
 export declare function stripAttachedFileBlocks(text: string): string
 

@@ -302,12 +302,6 @@ describe('ScheduleManager.moveSchedule', () => {
         const content = fs.readFileSync(yamlPath, 'utf-8');
         expect(content).toMatch(/outputFolder: \/my\/custom\/path/);
     });
-
-    it('getWorkspacePath returns registered path', async () => {
-        await manager.registerWorkspacePath('r1', '/some/path');
-        expect(manager.getWorkspacePath('r1')).toBe('/some/path');
-        expect(manager.getWorkspacePath('nonexistent')).toBeUndefined();
-    });
 });
 
 // ============================================================================

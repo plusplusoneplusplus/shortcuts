@@ -71,7 +71,7 @@ describe('desktop native WKWebView packaging contract', () => {
         const profile = path.join(os.tmpdir(), `skiff-test-${process.pid}`);
         const run = spawnSync(helper, [profile], { input: '{"id":1,"op":"quit"}\n', encoding: 'utf8', timeout: 10_000 });
         expect(run.status).toBe(0);
-        expect(run.stdout.trim().split('\n').map(line => JSON.parse(line))).toEqual([{ event: 'ready' }, { id: 1, ok: true }]);
+        expect(run.stdout.trim().split('\n').map(line => JSON.parse(line))).toEqual([{ event: 'ready', engine: 'wkwebview', protocol: 1 }, { id: 1, ok: true }]);
     });
 
     it.skipIf(!supportedMacos || !helper)('places overlay panels from main-pushed bounds, parent state and background control', async () => {
@@ -119,9 +119,14 @@ describe('desktop native WKWebView packaging contract', () => {
             expect(await send({ op: 'focus', viewId: 'v1' })).toMatchObject({ ok: false });
             expect(await state()).toMatchObject({ mode: 'hidden', visible: false });
             await send({ op: 'bounds', viewId: 'v1', bounds });
-            await send({ op: 'parent', viewId: 'v1', visible: true, parentWindow: 2_000_000_000 });
+            expect(await state()).toMatchObject({ mode: 'shown', frame: bounds });
+            // An empty place is no place, on both systems.
+            expect(await send({ op: 'bounds', viewId: 'v1', bounds: { x: 0, y: 0, width: 0, height: 10 } })).toMatchObject({ ok: true });
+            expect(await state()).toMatchObject({ mode: 'hidden', visible: false });
+            await send({ op: 'bounds', viewId: 'v1', bounds });
+            await send({ op: 'parent', viewId: 'v1', visible: true, parent: '2000000000' });
             expect(await state()).toMatchObject({ mode: 'hidden', parentOnActiveSpace: false });
-            expect(await send({ op: 'bounds', viewId: 'v1', bounds: { x: 0, y: 0, width: 0, height: 10 } })).toMatchObject({ ok: false });
+            expect(await send({ op: 'bounds', viewId: 'v1', bounds: { x: 0, y: 0, width: 0.5, height: 10 } })).toMatchObject({ ok: false, reason: 'invalid' });
             expect(await send({ op: 'view-state', viewId: 'missing' })).toMatchObject({ ok: false, reason: 'not-found' });
             await send({ op: 'close', viewId: 'v1' });
             expect(await send({ op: 'view-state', viewId: 'v1' })).toMatchObject({ ok: false });

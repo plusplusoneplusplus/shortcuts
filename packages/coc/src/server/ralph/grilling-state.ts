@@ -6,7 +6,7 @@ import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { z } from 'zod';
 import { getNotesRoot } from '../notes/notes-paths';
 import { getRalphContext } from '@plusplusoneplusplus/coc-native';
-import { RalphSessionStore } from './ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { RALPH_DEFAULT_MAX_ITERATIONS, readRepoPreferences } from '../preferences-handler';
 import { processOperationAdmission } from '../processes/process-operation-admission';
 

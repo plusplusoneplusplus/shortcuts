@@ -1,34 +1,33 @@
 /**
  * Shared filesystem helpers for storage snapshot domains.
  *
- * Low-level directory scanning, JSON reads, and error formatting used
- * by more than one domain. Domain policy (what to collect, merge, or delete)
- * stays in the domain modules; only mechanics live here.
+ * The data-dir layout (repo directories, per-repo files, blob files) and the
+ * file deletions live in coc-native's storage snapshot capability; this
+ * module keeps the guarded JSON read and message formatting the preferences
+ * domain and the schedule repository use.
  */
 
 import * as fs from 'fs';
-import * as path from 'path';
+import {
+    isStorageDirectory,
+    listStorageBlobFiles,
+    listStorageRepoDirs,
+    listStorageRepoFiles,
+    readStorageRepoRootPath,
+    type StorageRepoDir,
+} from '@plusplusoneplusplus/coc-native';
 import { getErrorMessage } from '../../shared/fs-utils';
 
 export { getErrorMessage };
 
 /** A per-repo data directory under `<dataDir>/repos/<repoId>`. */
-export interface RepoDir {
-    repoId: string;
-    dir: string;
-}
+export type RepoDir = StorageRepoDir;
 
 /** Result of a guarded JSON read: either the parsed value or the thrown error. */
 export type JsonReadResult<T> = { ok: true; value: T } | { ok: false; error: unknown };
 
 /** True when `dir` exists and is a directory. Never throws. */
-export function isDirectory(dir: string): boolean {
-    try {
-        return fs.existsSync(dir) && fs.statSync(dir).isDirectory();
-    } catch {
-        return false;
-    }
-}
+export const isDirectory: (dir: string) => boolean = isStorageDirectory;
 
 /** True when `value` is a non-array object. */
 export function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -45,44 +44,16 @@ export function readJsonFile<T>(filePath: string): JsonReadResult<T> {
 }
 
 /** List every repo data directory under `<dataDir>/repos`, sorted by repo id. */
-export function listRepoDirs(dataDir: string): RepoDir[] {
-    const reposDir = path.join(dataDir, 'repos');
-    if (!isDirectory(reposDir)) { return []; }
-
-    return fs.readdirSync(reposDir)
-        .sort()
-        .map(name => ({ repoId: name, dir: path.join(reposDir, name) }))
-        .filter(repo => isDirectory(repo.dir));
-}
+export const listRepoDirs: (dataDir: string) => RepoDir[] = listStorageRepoDirs;
 
 /** Existing `<repoDir>/<filename>` paths across every repo directory. */
-export function listRepoFiles(dataDir: string, filename: string): string[] {
-    return listRepoDirs(dataDir)
-        .map(repo => path.join(repo.dir, filename))
-        .filter(filePath => fs.existsSync(filePath));
-}
+export const listRepoFiles: (dataDir: string, filename: string) => string[] = listStorageRepoFiles;
 
 /** Sorted `*.images.json` blob file paths under `<dataDir>/blobs`. */
-export function listBlobFiles(dataDir: string): string[] {
-    const blobsDir = path.join(dataDir, 'blobs');
-    if (!isDirectory(blobsDir)) { return []; }
-    return fs.readdirSync(blobsDir)
-        .filter(f => f.endsWith('.images.json'))
-        .sort()
-        .map(f => path.join(blobsDir, f));
-}
+export const listBlobFiles: (dataDir: string) => string[] = listStorageBlobFiles;
 
 /** Read a repo's root path from its `queues.json`, or '' when unavailable. */
-export function readRepoRootPathFromQueueFile(repoDir: string): string {
-    const queueFile = path.join(repoDir, 'queues.json');
-    try {
-        if (!fs.existsSync(queueFile)) { return ''; }
-        const q = JSON.parse(fs.readFileSync(queueFile, 'utf-8')) as { repoRootPath?: unknown };
-        return typeof q.repoRootPath === 'string' ? q.repoRootPath : '';
-    } catch {
-        return '';
-    }
-}
+export const readRepoRootPathFromQueueFile: (repoDir: string) => string = readStorageRepoRootPath;
 
 /** A uniform "skipped corrupt file" warning string. */
 export function skippedWarning(label: string, filePath: string, err: unknown): string {

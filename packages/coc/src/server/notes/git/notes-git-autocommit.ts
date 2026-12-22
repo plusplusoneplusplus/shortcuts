@@ -1,15 +1,15 @@
 /**
  * Notes Git Auto-Commit — in-process background timer.
  *
- * `NotesAutoCommitTimer` runs `NotesGitService.commit()` on a `setInterval`
+ * `NotesAutoCommitTimer` runs the native notes repo's commit on a `setInterval`
  * so auto-commits are silent (no shell scripts, no Activity-tab entries).
  * Calls `.unref()` on the interval so the timer does not block process exit.
  */
 
-import { NotesGitService } from './notes-git-service';
+import { notesGitRepo } from '@plusplusoneplusplus/coc-native';
 
 /**
- * In-process background timer that calls `NotesGitService.commit()` at a regular interval.
+ * In-process background timer that commits the notes repo at a regular interval.
  *
  * Lifecycle:
  *   1. `new NotesAutoCommitTimer(notesDir, intervalMs)`
@@ -55,9 +55,8 @@ export class NotesAutoCommitTimer {
 
     async runOnce(): Promise<void> {
         try {
-            const service = new NotesGitService(this.notesDir);
             const timestamp = new Date().toISOString();
-            const result = await service.commit(`auto: ${timestamp}`);
+            const result = await notesGitRepo(this.notesDir).commit(`auto: ${timestamp}`);
             if (result.committed) {
                 this.lastCommittedAt = timestamp;
             }

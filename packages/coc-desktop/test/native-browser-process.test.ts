@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { WebView2Process } from '../src/webview2-process';
+import { NativeHelperProcess } from '../src/native-browser-process';
 import { parseBrowserCookies } from '../src/browser-cookie-import';
 
 const mocks = vi.hoisted(() => ({ spawn: vi.fn() }));
@@ -25,7 +25,7 @@ describe('WebView2 UI-process transport', () => {
         const native = child();
         mocks.spawn.mockReturnValue(native);
         const failure = vi.fn();
-        const transport = new WebView2Process(() => 'native-host', 'profile', vi.fn(), failure);
+        const transport = new NativeHelperProcess('WebView2', () => 'native-host', 'profile', vi.fn(), failure);
         const open = transport.request('open', { viewId: 'owned-view', url: 'https://example.test/' });
         expect(native.stdin.write).not.toHaveBeenCalled();
         native.stdout.emit('data', '{"event":"rea');
@@ -48,13 +48,13 @@ describe('WebView2 UI-process transport', () => {
     });
 
     it.each([
-        [{}, 'runtime-crashed'],
-        [{ reasons: ['evaluation-failed'] }, 'evaluation-failed'],
+        [{ reasons: [] }, 'runtime-crashed'],
+        [{}, 'evaluation-failed'],
     ])('keeps only the helper reasons it declares (%o)', async (options, expected) => {
         const native = child();
         mocks.spawn.mockReturnValue(native);
         const failure = vi.fn();
-        const transport = new WebView2Process(() => 'native-host', 'profile', vi.fn(), failure, options);
+        const transport = new NativeHelperProcess('WebView2', () => 'native-host', 'profile', vi.fn(), failure, options);
         const opening = transport.request('open', { viewId: 'owner:tab' });
         native.stdout.emit('data', '{"event":"ready"}\n');
         await vi.waitFor(() => expect(native.stdin.write).toHaveBeenCalledTimes(1));
@@ -77,7 +77,7 @@ describe('WebView2 UI-process transport', () => {
         const native = child();
         mocks.spawn.mockReturnValue(native);
         const failure = vi.fn();
-        const transport = new WebView2Process(() => 'native-host', 'profile', vi.fn(), failure);
+        const transport = new NativeHelperProcess('WebView2', () => 'native-host', 'profile', vi.fn(), failure);
         const open = transport.request('open');
         native.stdout.emit('data', '{"id":0,"ok":false,"reason":"missing-runtime","message":"Install the runtime, then retry."}\n');
         await expect(open).rejects.toMatchObject({ reason: 'missing-runtime' });
@@ -89,7 +89,7 @@ describe('WebView2 UI-process transport', () => {
         let available = false;
         const native = child();
         mocks.spawn.mockReturnValue(native);
-        const transport = new WebView2Process(() => { if (!available) throw new Error('Native capability missing.'); return 'native-host'; }, 'profile', vi.fn(), vi.fn());
+        const transport = new NativeHelperProcess('WebView2', () => { if (!available) throw new Error('Native capability missing.'); return 'native-host'; }, 'profile', vi.fn(), vi.fn());
         await expect(transport.request('open')).rejects.toMatchObject({ reason: 'native-unavailable' });
         available = true;
         const retry = transport.request('open');
@@ -106,7 +106,7 @@ describe('WebView2 UI-process transport', () => {
         const second = child();
         mocks.spawn.mockReturnValueOnce(first).mockReturnValueOnce(second);
         const events = vi.fn();
-        const transport = new WebView2Process(() => 'native-host', 'profile', events, vi.fn());
+        const transport = new NativeHelperProcess('WebView2', () => 'native-host', 'profile', events, vi.fn());
         const open = transport.request('open');
         first.stdout.emit('data', '{"event":"ready"}\n');
         await vi.waitFor(() => expect(first.stdin.write).toHaveBeenCalled());
@@ -127,7 +127,7 @@ describe('WebView2 UI-process transport', () => {
     it('rejects invalid native messages and cleans startup timers', async () => {
         const native = child();
         mocks.spawn.mockReturnValue(native);
-        const transport = new WebView2Process(() => 'native-host', 'profile', vi.fn(), vi.fn());
+        const transport = new NativeHelperProcess('WebView2', () => 'native-host', 'profile', vi.fn(), vi.fn());
         const open = transport.request('open');
         native.stdout.emit('data', 'malformed\n');
         await expect(open).rejects.toMatchObject({ reason: 'runtime-crashed' });
@@ -139,7 +139,7 @@ it('cold-starts the helper and preserves quoted cookie values in the JSON transp
     const native = child();
     mocks.spawn.mockReturnValue(native);
     const failure = vi.fn();
-    const transport = new WebView2Process(() => 'native-host', 'profile', vi.fn(), failure);
+    const transport = new NativeHelperProcess('WebView2', () => 'native-host', 'profile', vi.fn(), failure);
     const cookies = parseBrowserCookies('app.example.com', String.raw`[{"name":"fixture_session","value":"\"fixture\\segment\""}]`);
     const importing = transport.request('import-profile-cookies', { cookies });
     native.stdout.emit('data', '{"event":"ready"}\n');
@@ -153,13 +153,13 @@ it('cold-starts the helper and preserves quoted cookie values in the JSON transp
 });
 
 // Exercise the actual framed transport, not a mock of request().
-describe('WebView2 CDP transport', () => {
+describe('Page command transport', () => {
     async function started() {
         vi.useFakeTimers();
         const native = child();
         mocks.spawn.mockReturnValue(native);
         const failure = vi.fn();
-        const transport = new WebView2Process(() => 'native-host', 'profile', vi.fn(), failure);
+        const transport = new NativeHelperProcess('WebView2', () => 'native-host', 'profile', vi.fn(), failure);
         const opening = transport.request('open', { viewId: 'owner:tab' });
         native.stdout.emit('data', '{"event":"ready"}\n');
         await Promise.resolve();
@@ -169,37 +169,37 @@ describe('WebView2 CDP transport', () => {
         return { native, transport, failure };
     }
 
-    it('correlates concurrent out-of-order JSON results and preserves protocol errors', async () => {
+    it('correlates concurrent out-of-order JSON results and preserves refusals', async () => {
         const { native, transport, failure } = await started();
-        const first = transport.request('cdp', { viewId: 'owner:a', method: 'Runtime.evaluate', params: { expression: '6 * 7' } });
-        const second = transport.request('cdp', { viewId: 'owner:b', method: 'Page.captureScreenshot', params: {} });
+        const first = transport.request('evaluate', { viewId: 'owner:a', expression: '6 * 7' });
+        const second = transport.request('evaluate', { viewId: 'owner:b', expression: '1' });
         await Promise.resolve();
         const requests = native.stdin.write.mock.calls.map(([line]) => JSON.parse(line));
         expect(requests).toEqual([
-            { id: 2, op: 'cdp', viewId: 'owner:a', method: 'Runtime.evaluate', params: { expression: '6 * 7' } },
-            { id: 3, op: 'cdp', viewId: 'owner:b', method: 'Page.captureScreenshot', params: {} },
+            { id: 2, op: 'evaluate', viewId: 'owner:a', expression: '6 * 7' },
+            { id: 3, op: 'evaluate', viewId: 'owner:b', expression: '1' },
         ]);
         native.stdout.emit('data', '{"id":3,"ok":true,"result":{"data":"jpeg"}}\n{"id":2,"ok":true,"result":{"result":{"value":42}}}\n');
         await expect(first).resolves.toEqual({ result: { value: 42 } });
         await expect(second).resolves.toEqual({ data: 'jpeg' });
-        const invalid = transport.request('cdp', { viewId: 'owner:a', method: 'Bad.command' });
+        const invalid = transport.request('evaluate', { viewId: 'owner:a', expression: ')' });
         await Promise.resolve();
-        native.stdout.emit('data', '{"id":4,"ok":false,"reason":"invalid","message":"Unknown protocol method"}\n');
-        await expect(invalid).rejects.toThrow('Unknown protocol method');
+        native.stdout.emit('data', '{"id":4,"ok":false,"reason":"invalid","message":"Unknown command"}\n');
+        await expect(invalid).rejects.toThrow('Unknown command');
         expect(failure).not.toHaveBeenCalled();
         expect(vi.getTimerCount()).toBe(0);
     });
 
-    it('times out one CDP request, ignores its late reply and leaves other tabs running', async () => {
+    it('times out one page request, ignores its late reply and leaves other tabs running', async () => {
         const { native, transport, failure } = await started();
-        const pending = transport.request('cdp', { viewId: 'owner:a', method: 'Runtime.evaluate' });
+        const pending = transport.request('evaluate', { viewId: 'owner:a', expression: '1' });
         const rejected = expect(pending).rejects.toThrow('timed out after 60s');
         await vi.advanceTimersByTimeAsync(60_000);
         await rejected;
         expect(native.kill).not.toHaveBeenCalled();
         expect(failure).not.toHaveBeenCalled();
         native.stdout.emit('data', '{"id":2,"ok":true,"result":"late"}\n');
-        const next = transport.request('cdp', { viewId: 'owner:b', method: 'Runtime.evaluate' });
+        const next = transport.request('evaluate', { viewId: 'owner:b', expression: '1' });
         await Promise.resolve();
         native.stdout.emit('data', '{"id":3,"ok":true,"result":null}\n');
         await expect(next).resolves.toBeNull();
@@ -217,8 +217,8 @@ describe('WebView2 CDP transport', () => {
             native.stdout.emit('data', line.slice(1_500_000));
         } else native.stdout.emit('data', line);
         await expect(capture).resolves.toBe(image);
-        const cdp = transport.request('cdp', { viewId: 'owner:b', method: 'Runtime.evaluate' });
-        const rejected = expect(cdp).rejects.toThrow('transport limit');
+        const next = transport.request('evaluate', { viewId: 'owner:b', expression: '1' });
+        const rejected = expect(next).rejects.toThrow('transport limit');
         await Promise.resolve();
         native.stdout.emit('data', JSON.stringify({ id: 3, ok: true, result: image }) + '\n');
         await rejected;
@@ -240,7 +240,7 @@ describe('WebView2 CDP transport', () => {
         }
         await rejected;
         native.stdout.emit('data', '{"id":2,"ok":true,"result":"late"}\n');
-        const other = transport.request('cdp', { viewId: 'owner:b', method: 'Runtime.evaluate' });
+        const other = transport.request('evaluate', { viewId: 'owner:b', expression: '1' });
         await Promise.resolve();
         native.stdout.emit('data', '{"id":3,"ok":true,"result":42}\n');
         await expect(other).resolves.toBe(42);
@@ -249,40 +249,10 @@ describe('WebView2 CDP transport', () => {
         expect(vi.getTimerCount()).toBe(0);
     });
 
-    it.each([false, true])('rejects only the owned detached session and preserves root/other-view work (dispatched: %s)', async dispatched => {
-        const { native, transport } = await started();
-        const detached = transport.request('cdp', { viewId: 'owner:a', sessionId: 'child', method: 'Runtime.evaluate' });
-        const rejected = expect(detached).rejects.toThrow('session detached');
-        const root = transport.request('cdp', { viewId: 'owner:a', method: 'Runtime.evaluate' });
-        const other = transport.request('cdp', { viewId: 'owner:b', sessionId: 'child', method: 'Runtime.evaluate' });
-        if (dispatched) await Promise.resolve();
-        transport.rejectSession('owner:a', 'child');
-        await Promise.resolve();
-        await rejected;
-        for (const [line] of native.stdin.write.mock.calls) {
-            const message = JSON.parse(line);
-            native.stdout.emit('data', JSON.stringify({ id: message.id, ok: true, result: message.viewId }) + '\n');
-        }
-        await expect(root).resolves.toBe('owner:a');
-        await expect(other).resolves.toBe('owner:b');
-        expect(vi.getTimerCount()).toBe(0);
-    });
-
-    it('preserves explicit unsupported-runtime errors from subscription requests without killing the helper', async () => {
-        const { native, transport, failure } = await started();
-        const subscription = transport.request('cdp-subscribe', { viewId: 'owner:a', method: 'Page.frameAttached', enabled: true });
-        await Promise.resolve();
-        native.stdout.emit('data', '{"id":2,"ok":false,"reason":"native-unavailable","message":"unsupported-runtime: session events unavailable; selected engine unchanged."}\n');
-        await expect(subscription).rejects.toMatchObject({ reason: 'native-unavailable', message: expect.stringContaining('unsupported-runtime') });
-        expect(native.kill).not.toHaveBeenCalled();
-        expect(failure).not.toHaveBeenCalled();
-        expect(vi.getTimerCount()).toBe(0);
-    });
-
     it.each([false, true])('rejects an oversized result only and drains its frame (fragmented: %s)', async fragmented => {
         const { native, transport, failure } = await started();
-        const large = transport.request('cdp', { viewId: 'owner:a', method: 'Runtime.evaluate' });
-        const other = transport.request('cdp', { viewId: 'owner:b', method: 'Runtime.evaluate' });
+        const large = transport.request('evaluate', { viewId: 'owner:a', expression: '1' });
+        const other = transport.request('evaluate', { viewId: 'owner:b', expression: '1' });
         const rejected = expect(large).rejects.toThrow('exceeds the transport limit');
         await Promise.resolve();
         const line = JSON.stringify({ id: 2, ok: true, result: { result: { value: 'x'.repeat(1100000) } } }) + '\n';
@@ -302,7 +272,7 @@ describe('WebView2 CDP transport', () => {
 
     it('bounds individual frames rather than a coalesced batch of valid replies', async () => {
         const { native, transport, failure } = await started();
-        const calls = [1, 2, 3].map(view => transport.request('cdp', { viewId: `owner:${view}`, method: 'Runtime.evaluate' }));
+        const calls = [1, 2, 3].map(view => transport.request('evaluate', { viewId: `owner:${view}`, expression: '1' }));
         await Promise.resolve();
         native.stdout.emit('data', calls.map((_, index) => JSON.stringify({ id: index + 2, ok: true, result: 'x'.repeat(500000) }) + '\n').join(''));
         expect(await Promise.all(calls)).toEqual(['x'.repeat(500000), 'x'.repeat(500000), 'x'.repeat(500000)]);
@@ -313,7 +283,7 @@ describe('WebView2 CDP transport', () => {
 
     it('measures overflow in UTF-8 bytes rather than UTF-16 characters', async () => {
         const { native, transport, failure } = await started();
-        const request = transport.request('cdp', { viewId: 'owner:a', method: 'Runtime.evaluate' });
+        const request = transport.request('evaluate', { viewId: 'owner:a', expression: '1' });
         const rejected = expect(request).rejects.toThrow('exceeds the transport limit');
         await Promise.resolve();
         native.stdout.emit('data', JSON.stringify({ id: 2, ok: true, result: '\u4e00'.repeat(400000) }) + '\n');
@@ -325,11 +295,11 @@ describe('WebView2 CDP transport', () => {
 
     it('rejects oversized commands before stdin without terminating other views', async () => {
         const { native, transport, failure } = await started();
-        await expect(transport.request('cdp', { viewId: 'owner:a', method: 'Input.insertText', params: { text: 'x'.repeat(1100000) } }))
+        await expect(transport.request('evaluate', { viewId: 'owner:a', expression: 'x'.repeat(1100000) }))
             .rejects.toThrow('command exceeds the transport limit');
         expect(native.stdin.write).not.toHaveBeenCalled();
         expect(vi.getTimerCount()).toBe(0);
-        const next = transport.request('cdp', { viewId: 'owner:b', method: 'Runtime.evaluate', params: { expression: '42' } });
+        const next = transport.request('evaluate', { viewId: 'owner:b', expression: '42' });
         await Promise.resolve();
         native.stdout.emit('data', '{"id":3,"ok":true,"result":{"result":{"value":42}}}\n');
         await expect(next).resolves.toEqual({ result: { value: 42 } });
@@ -340,7 +310,7 @@ describe('WebView2 CDP transport', () => {
 
     it('rejects on tab close including a close racing command admission', async () => {
         const { native, transport } = await started();
-        const pending = transport.request('cdp', { viewId: 'owner:a', method: 'Runtime.evaluate' });
+        const pending = transport.request('evaluate', { viewId: 'owner:a', expression: '1' });
         const rejected = expect(pending).rejects.toMatchObject({ reason: 'not-found' });
         transport.rejectView('owner:a');
         const closing = transport.request('close', { viewId: 'owner:a' });
@@ -355,7 +325,7 @@ describe('WebView2 CDP transport', () => {
 
     it('rejects an already dispatched call on close and ignores its late result', async () => {
         const { native, transport } = await started();
-        const pending = transport.request('cdp', { viewId: 'owner:a', method: 'Runtime.evaluate' });
+        const pending = transport.request('evaluate', { viewId: 'owner:a', expression: '1' });
         const rejected = expect(pending).rejects.toMatchObject({ reason: 'not-found' });
         await Promise.resolve();
         transport.rejectView('owner:a');
@@ -364,14 +334,14 @@ describe('WebView2 CDP transport', () => {
         expect(vi.getTimerCount()).toBe(0);
     });
 
-    it.each([false, true])('rejects native popup close during CDP (dispatched: %s) without disturbing its opener', async dispatched => {
+    it.each([false, true])('rejects native popup close during a command (dispatched: %s) without disturbing its opener', async dispatched => {
         const { native, transport, failure } = await started();
-        const popup = transport.request('cdp', { viewId: 'owner:tab:popup:1', method: 'Runtime.evaluate' });
+        const popup = transport.request('evaluate', { viewId: 'owner:tab:popup:1', expression: '1' });
         const rejected = expect(popup).rejects.toMatchObject({ reason: 'not-found' });
         if (dispatched) await Promise.resolve();
         native.stdout.emit('data', '{"event":"popup-closed","viewId":"owner:tab:popup:1","rootId":"owner:tab"}\n');
         await rejected;
-        const root = transport.request('cdp', { viewId: 'owner:tab', method: 'Runtime.evaluate' });
+        const root = transport.request('evaluate', { viewId: 'owner:tab', expression: '1' });
         await Promise.resolve();
         const request = JSON.parse(native.stdin.write.mock.calls.at(-1)![0]);
         native.stdout.emit('data', JSON.stringify({ id: request.id, ok: true, result: { result: { value: 42 } } }) + '\n');
@@ -383,8 +353,8 @@ describe('WebView2 CDP transport', () => {
 
     it('rejects only the crashed page, then rejects all work on helper exit', async () => {
         const { native, transport } = await started();
-        const a = transport.request('cdp', { viewId: 'owner:a', method: 'Runtime.evaluate' });
-        const b = transport.request('cdp', { viewId: 'owner:b', method: 'Runtime.evaluate' });
+        const a = transport.request('evaluate', { viewId: 'owner:a', expression: '1' });
+        const b = transport.request('evaluate', { viewId: 'owner:b', expression: '1' });
         const rejectedA = expect(a).rejects.toThrow('Page crashed');
         const rejectedB = expect(b).rejects.toMatchObject({ reason: 'runtime-crashed' });
         await Promise.resolve();
@@ -396,9 +366,9 @@ describe('WebView2 CDP transport', () => {
         expect(vi.getTimerCount()).toBe(0);
     });
 
-    it('rejects a page crash racing admission before writing a CDP command', async () => {
+    it('rejects a page crash racing admission before writing a command', async () => {
         const { native, transport } = await started();
-        const pending = transport.request('cdp', { viewId: 'owner:a', method: 'Runtime.evaluate' });
+        const pending = transport.request('evaluate', { viewId: 'owner:a', expression: '1' });
         const rejected = expect(pending).rejects.toThrow('Page crashed');
         native.stdout.emit('data', '{"event":"state","viewId":"owner:a","state":{"errorCode":"runtime-crashed","error":"Page crashed"}}\n');
         await rejected;
@@ -406,9 +376,9 @@ describe('WebView2 CDP transport', () => {
         expect(vi.getTimerCount()).toBe(0);
     });
 
-    it('rejects pending CDP immediately when disposing the helper', async () => {
+    it('rejects pending work immediately when disposing the helper', async () => {
         const { native, transport } = await started();
-        const pending = transport.request('cdp', { viewId: 'owner:a', method: 'Runtime.evaluate' });
+        const pending = transport.request('evaluate', { viewId: 'owner:a', expression: '1' });
         const rejected = expect(pending).rejects.toThrow('host is closing');
         await Promise.resolve();
         native.stdin.write.mockImplementation(() => { native.exitCode = 0; native.emit('exit', 0, null); });
