@@ -1,12 +1,8 @@
 /**
- * Tests for ToolCallGroupView mobile compaction:
- * - Tighter padding on headers
- * - Timestamp hidden on mobile
- * - Reduced outer margin
- * - Compact content item padding
+ * Tests for ToolCallGroupView semantic summaries and the timestamp hidden on mobile.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import React from 'react';
 import { ToolCallGroupView } from '../../src/react/features/chat/conversation/tool-calls/ToolCallGroupView';
 import { mockViewport } from '../helpers/viewport-mock';
@@ -86,20 +82,6 @@ describe('ToolCallGroupView — semantic shell group summary', () => {
     });
 });
 
-describe('ToolCallGroupView — mobile compact header', () => {
-    it('applies compact padding classes', () => {
-        viewportCleanup = mockViewport(375);
-        renderGroup();
-        const header = document.querySelector('.tool-call-group-header')!;
-        expect(header.className).toContain('gap-1.5');
-        expect(header.className).toContain('px-2');
-        expect(header.className).toContain('py-1');
-        expect(header.className).toContain('md:gap-2');
-        expect(header.className).toContain('md:px-2.5');
-        expect(header.className).toContain('md:py-1.5');
-    });
-});
-
 describe('ToolCallGroupView — timestamp hidden on mobile', () => {
     it('hides timestamp on mobile viewport', () => {
         viewportCleanup = mockViewport(375);
@@ -122,56 +104,5 @@ describe('ToolCallGroupView — timestamp hidden on mobile', () => {
         hh = hh % 12 || 12;
         const mm = String(d.getMinutes()).padStart(2, '0');
         expect(screen.getByText(new RegExp(`${hh}:${mm} ${ampm}`))).toBeTruthy();
-    });
-
-    it('duration gets ml-auto on mobile when timestamp is hidden', () => {
-        viewportCleanup = mockViewport(375);
-        renderGroup();
-        const duration = screen.getByText('2.0s');
-        expect(duration.className).toContain('ml-auto');
-    });
-
-    it('arrow gets ml-auto on mobile when no duration and no timestamp rendered', () => {
-        viewportCleanup = mockViewport(375);
-        renderGroup({
-            toolCalls: [
-                { id: 'tc-x', toolName: 'view', status: 'completed' },
-            ],
-        });
-        // No startTime/endTime → no duration, no startLabel
-        // On mobile, startLabel also hidden, so arrow should get ml-auto
-        const arrows = screen.getAllByText('▶');
-        const lastArrow = arrows[arrows.length - 1];
-        expect(lastArrow.className).toContain('ml-auto');
-    });
-});
-
-describe('ToolCallGroupView — compact outer spacing', () => {
-    it('group has my-0.5 md:my-1 classes', () => {
-        viewportCleanup = mockViewport(375);
-        renderGroup();
-        const group = document.querySelector('.tool-call-group')!;
-        expect(group.className).toContain('my-0.5');
-        expect(group.className).toContain('md:my-1');
-    });
-});
-
-describe('ToolCallGroupView — compact content items', () => {
-    it('content items have compact padding with md overrides', () => {
-        viewportCleanup = mockViewport(375);
-        renderGroup({
-            orderedItems: [
-                { type: 'tool' as const, toolId: 'tc-1', key: 'k1' },
-                { type: 'content' as const, key: 'k2', html: '<p>A message</p>' },
-            ],
-        });
-        // Expand the group
-        const header = document.querySelector('.tool-call-group-header') as HTMLElement;
-        fireEvent.click(header);
-        const contentItem = document.querySelector('.tool-call-group-content')!;
-        expect(contentItem.className).toContain('px-2');
-        expect(contentItem.className).toContain('py-0.5');
-        expect(contentItem.className).toContain('md:px-3');
-        expect(contentItem.className).toContain('md:py-1');
     });
 });

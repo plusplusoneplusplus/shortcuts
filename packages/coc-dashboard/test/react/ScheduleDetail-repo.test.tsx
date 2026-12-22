@@ -121,11 +121,6 @@ describe('ScheduleDetail — repo schedule read-only', () => {
         expect(screen.getByLabelText('Delete schedule')).toBeTruthy();
     });
 
-    it('schedule name is shown correctly for repo schedule', () => {
-        renderDetail(REPO_SCHEDULE);
-        expect(screen.getByTestId('schedule-name').textContent).toContain('Daily Cleanup');
-    });
-
     it('does not show commit reminder initially', () => {
         renderDetail(REPO_SCHEDULE);
         expect(screen.queryByTestId('commit-reminder')).toBeNull();

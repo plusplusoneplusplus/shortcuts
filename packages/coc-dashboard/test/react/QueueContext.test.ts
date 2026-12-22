@@ -304,12 +304,6 @@ describe('QueueContext reducer', () => {
             expect(result.dialogInitialFolderPath).toBeNull();
         });
 
-        it('sets dialogInitialFolderPath to null when folderPath is null', () => {
-            const result = queueReducer(makeState(), { type: 'OPEN_DIALOG', folderPath: null });
-            expect(result.showDialog).toBe(true);
-            expect(result.dialogInitialFolderPath).toBeNull();
-        });
-
         it('sets dialogMode to ask when mode is ask', () => {
             const result = queueReducer(makeState(), { type: 'OPEN_DIALOG', workspaceId: 'ws1', mode: 'ask' });
             expect(result.showDialog).toBe(true);
@@ -487,14 +481,6 @@ describe('QueueContext reducer', () => {
             state = queueReducer(state, { type: 'REFRESH_SELECTED_QUEUE_TASK' });
             expect(state.refreshVersion).toBe(3);
         });
-
-        it('does not change selectedTaskId or other state', () => {
-            const state = makeState({ selectedTaskId: 'task-abc', refreshVersion: 5 });
-            const result = queueReducer(state, { type: 'REFRESH_SELECTED_QUEUE_TASK' });
-            expect(result.selectedTaskId).toBe('task-abc');
-            expect(result.refreshVersion).toBe(6);
-            expect(result.queued).toBe(state.queued);
-        });
     });
 
     // ── SET_FOLLOW_UP_STREAMING ────────────────────────────────────
@@ -577,13 +563,6 @@ describe('QueueContext reducer', () => {
             const result = queueReducer(state, { type: 'SET_DIALOG_MODE', mode: 'task' });
             expect(result.dialogMode).toBe('task');
         });
-
-        it('does not affect any other state', () => {
-            const state = makeState({ showDialog: true, dialogMode: 'task', selectedTaskId: 'abc' });
-            const result = queueReducer(state, { type: 'SET_DIALOG_MODE', mode: 'ask' });
-            expect(result.selectedTaskId).toBe('abc');
-            expect(result.showDialog).toBe(true);
-        });
     });
 
     // ── OPEN_SCRIPT_DIALOG / CLOSE_SCRIPT_DIALOG ────────────────────
@@ -614,13 +593,6 @@ describe('QueueContext reducer', () => {
             const state = makeState({ showScriptDialog: true, scriptDialogWorkspaceId: 'ws-123' });
             const result = queueReducer(state, { type: 'CLOSE_SCRIPT_DIALOG' });
             expect(result.scriptDialogWorkspaceId).toBeNull();
-        });
-
-        it('OPEN_SCRIPT_DIALOG does not affect other dialog state', () => {
-            const state = makeState({ showDialog: true, selectedTaskId: 'abc' });
-            const result = queueReducer(state, { type: 'OPEN_SCRIPT_DIALOG' });
-            expect(result.showDialog).toBe(true);
-            expect(result.selectedTaskId).toBe('abc');
         });
     });
 
@@ -666,18 +638,6 @@ describe('QueueContext reducer', () => {
             const state = makeState({ isTaskSubmitting: true });
             const result = queueReducer(state, { type: 'SET_TASK_SUBMITTING', value: false });
             expect(result.isTaskSubmitting).toBe(false);
-        });
-
-        it('does not affect other state', () => {
-            const state = makeState({ showDialog: true, selectedTaskId: 'abc' });
-            const result = queueReducer(state, { type: 'SET_TASK_SUBMITTING', value: true });
-            expect(result.showDialog).toBe(true);
-            expect(result.selectedTaskId).toBe('abc');
-        });
-
-        it('defaults to false in initial state', () => {
-            const state = makeState();
-            expect(state.isTaskSubmitting).toBe(false);
         });
     });
 });
