@@ -52,12 +52,12 @@ export type {
 } from '../sdks/auth-sdk/node/src/index';
 
 export {
-    loadNativeMessaging, loadNativeStore, loadNativeTeams, MessageStore, MessagingError, NativeTeamsError, TeamsIc3Session,
-    WhatsAppConnector,
+    loadNativeMessaging, loadNativeStore, loadNativeTeams, MessageStore, MessagingError, MockTeamsServer, NativeTeamsError,
+    TeamsIc3Session, WhatsAppConnector,
 } from '../sdks/messaging-sdk/node/src/index';
 export type {
     ConnectorStatus, ImageDownloadOptions, MessagingConnector, MessagingConnectorOptions, MessagingDelivery,
-    MessagingErrorCode, MessagingInboundImage, MessagingInboundMessage, MessagingMention, MessagingOutboundMedia,
+    MessagingErrorCode, MessagingInboundImage, MockTeamsMessage, MockTeamsRequest, MessagingInboundMessage, MessagingMention, MessagingOutboundMedia,
     MessagingPairingChallenge, MessagingRequestOptions, MessagingSendOptions, MessagingTarget,
     MessagingWhatsAppMetadata, NativeTeamsDelivery, NativeTeamsErrorCode, TeamsIc3Account, TeamsIc3Chat,
     TeamsIc3Credential, TeamsIc3CredentialProvider, TeamsIc3Cursor, TeamsIc3LiveEvent, TeamsIc3Message,
