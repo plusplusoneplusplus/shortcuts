@@ -14,7 +14,7 @@ import {
     resolveWorkspace,
     topicActivityMs,
 } from '../../../src/server/messaging/chat-target';
-import { GLOBAL_WORKSPACE_ID } from '../../../src/server/workspaces/global-workspace';
+import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 
 const BOUNDED = { limit: TOPIC_LIST_LIMIT, exclude: ['conversation', 'toolCalls'] };
 

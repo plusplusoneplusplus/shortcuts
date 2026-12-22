@@ -3,10 +3,8 @@
  * ProjectService.ListRepos `all`, UpdateRepo and ListRepos `discover_path`.
  */
 import { BranchService } from '@plusplusoneplusplus/coc-native';
-import * as fs from 'fs';
-import * as path from 'path';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-native';
+import { findUnregisteredRepos, hasGitDirectory } from '@plusplusoneplusplus/coc-native';
 import { gitInfoCache, type GitInfoResult } from '../git/git-info-cache';
 import { resolveHostCopyPath } from '../host-copy-path';
 import { detectWslWorkspace } from '../wsl-workspace';
@@ -18,14 +16,6 @@ let _branchService: BranchService | undefined;
 function getBranchService(): BranchService {
     if (!_branchService) { _branchService = new BranchService(); }
     return _branchService;
-}
-
-export function hasGitDirectory(rootPath: string): boolean {
-    try {
-        return fs.existsSync(resolvePathForHostFilesystem(rootPath, ['.git']));
-    } catch {
-        return false;
-    }
 }
 
 /**
@@ -128,33 +118,9 @@ export async function listWorkspaceEntries(store: ProcessStore, dataDir: string 
     });
 }
 
-export class DiscoverReposError extends Error {}
-
 /** Git repos in `dirPath` (itself and direct children) that aren't registered yet. */
 export async function discoverRepos(store: ProcessStore, dirPath: string): Promise<{ path: string; name: string }[]> {
-    if (!dirPath.trim()) {throw new DiscoverReposError('path is required');}
-    const resolvedPath = path.resolve(dirPath);
-    if (!fs.existsSync(resolvedPath)) {throw new DiscoverReposError('path does not exist');}
-    let entries: fs.Dirent[];
-    try {
-        if (!fs.statSync(resolvedPath).isDirectory()) {throw new DiscoverReposError('path is not a directory');}
-        entries = fs.readdirSync(resolvedPath, { withFileTypes: true });
-    } catch (error) {
-        if (error instanceof DiscoverReposError) {throw error;}
-        throw new DiscoverReposError('unable to read directory');
-    }
-    const registered = new Set((await store.getWorkspaces()).map(ws => path.resolve(ws.rootPath)));
-    const repos: { path: string; name: string }[] = [];
-    if (fs.existsSync(path.join(resolvedPath, '.git')) && !registered.has(resolvedPath)) {
-        repos.push({ path: resolvedPath, name: path.basename(resolvedPath) });
-    }
-    for (const entry of entries) {
-        if (!entry.isDirectory()) {continue;}
-        const childPath = path.join(resolvedPath, entry.name);
-        if (!fs.existsSync(path.join(childPath, '.git')) || registered.has(path.resolve(childPath))) {continue;}
-        repos.push({ path: childPath, name: path.basename(childPath) });
-    }
-    return repos;
+    return findUnregisteredRepos(dirPath, (await store.getWorkspaces()).map(ws => ws.rootPath));
 }
 
 /** Write workspace fields; the cached git info is dropped since root or remote may change. */

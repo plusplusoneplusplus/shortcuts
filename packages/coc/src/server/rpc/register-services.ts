@@ -37,7 +37,7 @@ import { registerSandboxService } from './sandbox-service';
 import { registerServerService, type ServerServiceDeps } from './server-service';
 import { registerSettingService, type SettingServiceDeps } from './setting-service';
 import { registerWorkItemService } from './work-item-service';
-import { createMyWorkOps } from '../workspaces/my-work-ops';
+import { createMyWorkOps } from '@plusplusoneplusplus/coc-native';
 import { createProjectSearchOps } from '../workspaces/project-search-ops';
 import { createCopilotCliSessionOps } from '../copilot-cli-sessions';
 

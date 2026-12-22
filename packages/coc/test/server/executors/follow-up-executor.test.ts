@@ -134,7 +134,8 @@ vi.mock('../../../src/server/streaming/sse-handler', () => ({
 }));
 
 const mockResolveTaskRoot = vi.fn().mockReturnValue({ absolutePath: '/tasks-root' });
-vi.mock('../../../src/server/tasks/task-root-resolver', () => ({
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     resolveTaskRoot: (...args: any[]) => mockResolveTaskRoot(...args),
 }));
 

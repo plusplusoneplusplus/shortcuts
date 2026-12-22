@@ -8,12 +8,12 @@
 import * as path from 'path';
 import type { MultiRepoQueueRouter } from '../../queue/multi-repo-queue-router';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { resolveTaskRoot } from '../task-root-resolver';
+import { resolveTaskRoot } from '@plusplusoneplusplus/coc-native';
 import { TaskCommentsManager } from './task-comments-manager';
 import type { TaskComment, DocumentContext } from './task-comments-manager';
 import { relocateCommentsIfNeeded } from './task-comments-relocation';
 import { buildEnrichedPrompt, buildAIPrompt, DEFAULT_AI_COMMANDS } from './task-comments-ai';
-import { buildDocumentResolvePrompt, enqueueCommentResolution, taskCommentResolveItem } from '../../comments/comment-resolution';
+import { buildDocumentResolvePrompt, enqueueCommentResolution, taskCommentResolveItem } from '@plusplusoneplusplus/coc-native';
 import type { CommentKindHandler } from '../../comments/comment-ops';
 
 // Re-export types and classes so existing importers don't break

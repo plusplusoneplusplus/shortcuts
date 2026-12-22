@@ -13,7 +13,7 @@ import { SqliteProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge'
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
 import { writeRepoPreferences } from '../../src/server/preferences-handler';
-import { encodeRootPath } from '../../src/server/notes/notes-root-resolver';
+import { encodeRootPath } from '@plusplusoneplusplus/coc-native';
 import { commentsUrl, commentUrl, commentActionUrl } from '../helpers/comment-urls';
 import { commentRequest, isCommentUrl } from '../helpers/comment-rpc-request';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';

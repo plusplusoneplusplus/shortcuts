@@ -28,7 +28,7 @@ import { FollowUpExecutor } from '../../../src/server/executors/follow-up-execut
 import type { ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';
 import { createRepoGroup, updateRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 import { REPO_GROUP_CONTEXT_TAG } from '../../../src/server/workspaces/repo-group-chat-context';
-import { projectFilesContextSection } from '../../../src/server/workspaces/project-files';
+import { projectFilesContextSection } from '@plusplusoneplusplus/coc-native';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { nestRuntime, type FlatExecutorOptions } from './runtime-options-helper';
@@ -55,7 +55,8 @@ vi.mock('../../../src/server/executors/image-store', () => ({
 }));
 
 const mockResolveTaskRoot = vi.fn().mockReturnValue({ absolutePath: '/tasks-root' });
-vi.mock('../../../src/server/tasks/task-root-resolver', () => ({
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     resolveTaskRoot: (...args: any[]) => mockResolveTaskRoot(...args),
 }));
 

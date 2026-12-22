@@ -18,7 +18,7 @@ import { readRepoPreferences } from '../preferences-handler';
 import { SYSTEM_FOLDER_NAMES } from './notes-constants';
 import { NoteAttachmentError, saveNoteAttachment } from './notes-image-handler';
 import { NoteChatBindingStore } from './note-chat-binding-store';
-import { isRootResolveError, resolveNotesRoot } from './notes-root-resolver';
+import { isRootResolveError, resolveNotesRoot } from '@plusplusoneplusplus/coc-native';
 import type { NotesSearchService } from './notes-search-service';
 import { shapeNotesTree, type TreeNode } from './notes-tree';
 

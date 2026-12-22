@@ -19,7 +19,7 @@ import { GraphClient } from '@plusplusoneplusplus/coc-native';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { TeamsAttemptStore, type TeamsAttempt, type TeamsFailureCategory, type TeamsAttemptResult, type TeamsEventType, type TeamsSkipReason } from './teams-attempt-store';
 import { TeamsBindingReleaseError, type TeamsAnswerRelay } from './teams-answer-relay';
-import { escapeTeamsHtml, formatTeamsOutbound, type TeamsOutboundSource } from './teams-outbound-format';
+import { escapeTeamsHtml, formatTeamsOutbound, type TeamsOutboundSource } from '@plusplusoneplusplus/coc-native';
 import { DEFAULT_CONFIG } from '../../config';
 
 // ── Persisted Config ─────────────────────────────────────────

@@ -18,7 +18,7 @@ import {
     seedMyWorkDefaultNotes,
     MY_WORK_WORKSPACE_ID,
     MY_WORK_WORKSPACE_NAME,
-} from '../../src/server/workspaces/my-work-workspace';
+} from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 
 describe('ensureMyWorkWorkspace', () => {

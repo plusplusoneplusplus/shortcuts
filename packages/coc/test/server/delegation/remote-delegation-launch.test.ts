@@ -18,7 +18,7 @@ import { createRemoteDelegationLaunch } from '../../../src/server/delegation/rem
 import { REMOTE_DELEGATION_LAUNCH_PATH, REMOTE_DELEGATION_RECEIPT_PATH,
     registerRemoteDelegationRoutes } from '../helpers/remote-delegation-routes';
 import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
-import { RalphGrillingStore } from '../../../src/server/ralph/grilling-state';
+import { RalphGrillingStore } from '@plusplusoneplusplus/coc-native';
 import { createRouter, type Route } from '../../../src/server/shared/router';
 import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
 import { sharedTestDatabase } from '../../helpers/test-database';

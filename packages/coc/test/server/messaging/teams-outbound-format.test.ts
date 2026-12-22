@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { escapeTeamsMarkdown, formatTeamsOutbound, teamsCodeSpan } from '../../../src/server/messaging/teams-outbound-format';
+import { escapeTeamsMarkdown, formatTeamsOutbound, teamsCodeSpan } from '@plusplusoneplusplus/coc-native';
 
 describe('formatTeamsOutbound', () => {
     it('renders repository rows as ordered Teams HTML without Markdown delimiters', () => {
