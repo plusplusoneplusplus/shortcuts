@@ -1,12 +1,11 @@
 import { createContext, useContext } from 'react';
-import type { RemoteServerRuntimeStatus } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** Whether the project list is still loading, failed to load, or answered. An empty list means "no projects" only when `ready`. */
 export type ProjectListState = 'loading' | 'error' | 'ready';
 
 export interface ProjectListStatus {
     state: ProjectListState;
-    retry?: (serverId?: string, fallbackStatus?: RemoteServerRuntimeStatus) => void | Promise<void>;
+    retry?: (serverId?: string) => void | Promise<void>;
 }
 
 const READY: ProjectListStatus = { state: 'ready' };

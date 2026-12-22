@@ -59,7 +59,7 @@ export function ProjectsListView({ projectSections, statuses, statusesReady = tr
     statusesReady?: boolean;
     onNewProject: () => void;
     /** Reload the project lists (Retry on a remote server whose list failed to load). */
-    onRetry?: (serverId?: string, fallbackStatus?: ProjectSection['connection']) => void | Promise<void>;
+    onRetry?: (serverId?: string) => void | Promise<void>;
     /** True until the first project list arrives; keeps "No projects yet" from flashing. */
     loading?: boolean;
     /** True when the project list could not be loaded; shows the error instead of "No projects yet". */

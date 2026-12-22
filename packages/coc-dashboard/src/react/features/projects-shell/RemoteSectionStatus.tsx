@@ -5,13 +5,14 @@
  */
 
 import { useCallback, useSyncExternalStore, type ReactNode } from 'react';
-import { requestRemoteWatchRetry, useRemoteConnection, useRemoteServerEntry } from '../remote-shell/remoteConnectionStatus';
+import { getRemoteServerEntry, requestRemoteWatchRetry, subscribeRemoteStatus, useRemoteConnection, useRemoteServerEntry, type RemoteServerConnectionEntry } from '../remote-shell/remoteConnectionStatus';
 import { OFFLINE_SETTLE_MS, useDelayedFlag } from '../remote-shell/useDelayedFlag';
 import type { ProjectSection } from './projectsModel';
 
 interface RemoteRetryState {
     retrying: boolean;
     error?: string;
+    lastErrorAtStart?: string;
 }
 
 const IDLE_RETRY_STATE: RemoteRetryState = { retrying: false };
@@ -33,16 +34,28 @@ function subscribeRetryState(listener: () => void): () => void {
     return () => { retryListeners.delete(listener); };
 }
 
+subscribeRemoteStatus(() => {
+    let changed = false;
+    for (const [key, state] of retryStates) {
+        if (state.error && getRemoteServerEntry(key)?.status === 'online') {
+            retryStates.set(key, state.retrying ? { retrying: true } : IDLE_RETRY_STATE);
+            changed = true;
+        }
+    }
+    if (changed) emitRetryState();
+});
+
 function retryErrorMessage(error: unknown): string {
     if (error instanceof Error && error.message.trim()) return error.message.trim();
     if (typeof error === 'string' && error.trim()) return error.trim();
     return 'Could not reconnect to this server.';
 }
 
-function runSharedRetry(key: string, operation: () => void | Promise<void>): Promise<void> {
+function runSharedRetry(key: string, serverId: string | undefined, operation: () => void | Promise<void>): Promise<void> {
     const active = retryPromises.get(key);
     if (active) return active;
 
+    const lastErrorAtStart = getRemoteServerEntry(serverId)?.lastError;
     setRetryState(key, { retrying: true });
     let result: void | Promise<void>;
     try {
@@ -51,15 +64,23 @@ function runSharedRetry(key: string, operation: () => void | Promise<void>): Pro
         result = Promise.reject(error);
     }
     const attempt = Promise.resolve(result).catch(error => {
-        setRetryState(key, { retrying: true, error: retryErrorMessage(error) });
+        if (getRemoteServerEntry(serverId)?.status !== 'online') {
+            setRetryState(key, { retrying: true, error: retryErrorMessage(error), lastErrorAtStart });
+        }
         throw error;
     }).finally(() => {
         retryPromises.delete(key);
-        const error = retryStates.get(key)?.error;
-        setRetryState(key, { retrying: false, ...(error ? { error } : {}) });
+        const state = retryStates.get(key);
+        setRetryState(key, state?.error ? { ...state, retrying: false } : IDLE_RETRY_STATE);
     });
     retryPromises.set(key, attempt);
     return attempt;
+}
+
+function failureReason(state: RemoteRetryState, server: RemoteServerConnectionEntry | undefined): string | undefined {
+    const serverError = server?.status === 'failed' ? server.lastError : undefined;
+    if (serverError && (!state.error || serverError !== state.lastErrorAtStart)) return serverError;
+    return state.error ?? serverError;
 }
 
 function useRemoteRetryState(key: string): RemoteRetryState {
@@ -102,7 +123,7 @@ export function useServerOffline(
 
 export function RemoteSectionBoundary({ section, onRetry, children }: {
     section: ProjectSection;
-    onRetry?: (serverId?: string, fallbackStatus?: ProjectSection['connection']) => void | Promise<void>;
+    onRetry?: (serverId?: string) => void | Promise<void>;
     children: (state: RemoteSectionState) => ReactNode;
 }) {
     const offline = useServerOffline({ ...section, unreachable: section.remote && !!section.error?.unreachable }) && section.remote;
@@ -111,12 +132,12 @@ export function RemoteSectionBoundary({ section, onRetry, children }: {
     const server = useRemoteServerEntry(section.serverId);
     const retry = useCallback(() => {
         if (!onRetry) { return; }
-        void runSharedRetry(key, () => {
+        void runSharedRetry(key, section.serverId, () => {
             requestRemoteWatchRetry();
-            return onRetry(section.serverId, section.connection);
+            return onRetry(section.serverId);
         }).catch(() => {});
-    }, [key, onRetry, section.serverId, section.connection]);
-    return <>{children({ offline, retrying: retryState.retrying, reason: retryState.error ?? server?.lastError, retry })}</>;
+    }, [key, onRetry, section.serverId]);
+    return <>{children({ offline, retrying: retryState.retrying, reason: failureReason(retryState, server), retry })}</>;
 }
 
 /** "Can't reach <server>" with Try again, or "Reconnecting…" while a try runs. */
@@ -140,7 +161,7 @@ export function ServerOfflineNote({ label, state, className }: { label: string; 
 /** Top of a remote project's page (and the thread open in it): the server is offline and what shows is what was loaded before. */
 export function ProjectServerOfflineBanner({ project, onRetry }: {
     project: { serverId?: string; serverLabel?: string; connection?: ProjectSection['connection']; baseUrl?: string };
-    onRetry?: (serverId?: string, fallbackStatus?: ProjectSection['connection']) => void | Promise<void>;
+    onRetry?: (serverId?: string) => void | Promise<void>;
 }) {
     const offline = useServerOffline(project);
     const label = project.serverLabel ?? 'this server';
@@ -151,12 +172,12 @@ export function ProjectServerOfflineBanner({ project, onRetry }: {
     if (!project.baseUrl || !offline) { return null; }
     const retry = () => {
         if (!onRetry) { return; }
-        void runSharedRetry(key, () => {
+        void runSharedRetry(key, project.serverId, () => {
             requestRemoteWatchRetry();
-            return onRetry(project.serverId, project.connection);
+            return onRetry(project.serverId);
         }).catch(() => {});
     };
-    const reason = retryState.error ?? server?.lastError;
+    const reason = failureReason(retryState, server);
     return (
         <div role="alert" data-testid="project-server-offline"
             className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-[#e5e5e5] bg-[#fff8e6] px-3.5 py-1.5 text-[12.5px] text-[#5c4300] dark:border-[#2b2b2b] dark:bg-[#2d2616] dark:text-[#e5c77a]">

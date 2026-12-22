@@ -73,7 +73,6 @@ import {
 import { isAdminShellHash } from '../../admin/adminDialogRoute';
 import { reconnectServer } from '../../utils/serverRegistry';
 import { getRemoteServerEntry } from '../remote-shell/remoteConnectionStatus';
-import type { RemoteServerRuntimeStatus } from '@plusplusoneplusplus/coc-shared/coc';
 
 /**
  * The shell's route. Admin is an overlay over the current view, so an admin hash keeps the route underneath: the open
@@ -103,11 +102,10 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const { state } = useApp();
     const { repos, loading: reposLoading, loadError: reposLoadError = false, remoteGroupWorkspaces, remoteFailures = NO_REMOTE_FAILURES, fetchRepos } = useRepos();
     const listState = projectListState(reposLoading, reposLoadError);
-    const retryProjectServer = useCallback(async (serverId?: string, fallbackStatus?: RemoteServerRuntimeStatus) => {
+    const retryProjectServer = useCallback(async (serverId?: string) => {
         const server = getRemoteServerEntry(serverId);
         try {
-            const alreadyConnecting = server?.status === 'connecting' || fallbackStatus === 'connecting';
-            if (serverId && server && server.kind !== 'url' && !alreadyConnecting) {
+            if (serverId && server && server.kind !== 'url' && server.status !== 'connecting') {
                 await reconnectServer(serverId);
             }
         } finally {

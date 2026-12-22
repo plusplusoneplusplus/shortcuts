@@ -12,6 +12,7 @@ import { resetRemoteConnectionStoreForTests, setRemoteServerStatuses } from '../
 
 const repos = vi.hoisted(() => ({
     remoteFailures: [] as unknown[],
+    remoteGroupWorkspaces: [] as unknown[],
     fetchRepos: vi.fn(async () => {}),
 }));
 const registry = vi.hoisted(() => ({ reconnectServer: vi.fn() }));
@@ -19,7 +20,7 @@ vi.mock('../../../../src/react/contexts/AppContext', () => ({
     useApp: () => ({ state: { workspaces: [] }, dispatch: vi.fn() }),
 }));
 vi.mock('../../../../src/react/contexts/ReposContext', () => ({
-    useRepos: () => ({ repos: [], remoteGroupWorkspaces: [], loading: false, remoteFailures: repos.remoteFailures, fetchRepos: repos.fetchRepos }),
+    useRepos: () => ({ repos: [], remoteGroupWorkspaces: repos.remoteGroupWorkspaces, loading: false, remoteFailures: repos.remoteFailures, fetchRepos: repos.fetchRepos }),
 }));
 vi.mock('../../../../src/react/hooks/ui/useBreakpoint', () => ({
     useBreakpoint: () => ({ isMobile: false, isTablet: false, isDesktop: true, breakpoint: 'desktop' }),
@@ -61,6 +62,7 @@ describe('ProjectsShell — remote server whose project list failed', () => {
     afterEach(() => {
         window.location.hash = '';
         repos.remoteFailures = [];
+        repos.remoteGroupWorkspaces = [];
         repos.fetchRepos.mockClear();
         registry.reconnectServer.mockReset().mockResolvedValue({ serverId: 'arm', kind: 'ssh', status: 'online' });
         resetRemoteConnectionStoreForTests();
@@ -137,6 +139,18 @@ describe('ProjectsShell — remote server whose project list failed', () => {
         fireEvent.click(screen.getAllByTestId('projects-section-retry')[0]);
         await waitFor(() => expect(repos.fetchRepos).toHaveBeenCalledOnce());
         expect(registry.reconnectServer).not.toHaveBeenCalled();
+    });
+
+    it('reconnects when the live status is failed even if the project still says connecting', async () => {
+        repos.remoteGroupWorkspaces = [{
+            id: 'group-r', name: 'Remote project', virtual: true, baseUrl: 'http://arm',
+            remote: { serverId: 'arm', serverLabel: 'ubuntu-arm', connection: 'connecting' },
+        }];
+        setRemoteServerStatuses([{ serverId: 'arm', label: 'ubuntu-arm', status: 'failed', kind: 'ssh' }]);
+        window.location.hash = '#projects';
+        render(<ProjectsShell onAdminOpen={vi.fn()} />);
+        fireEvent.click(screen.getAllByTestId('projects-section-retry')[0]);
+        await waitFor(() => expect(registry.reconnectServer).toHaveBeenCalledWith('arm'));
     });
 
     it('shares one in-flight reconnect between duplicate notes and keeps both pending', async () => {
