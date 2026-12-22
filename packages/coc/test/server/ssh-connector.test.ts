@@ -118,6 +118,81 @@ describe('SshConnector', () => {
         connector.dispose();
     });
 
+    it.each([
+        {
+            stage: 'has not connected',
+            chunks: ['debug1: Connecting to ubuntu-arm port 22.', '\n'],
+            expected: "My SSH Server doesn't answer over SSH. It may be off, asleep or not on the network.",
+        },
+        {
+            stage: 'has connected but not signed in',
+            chunks: ['debug1: Connection estab', 'lished.\n'],
+            expected: "Connected to My SSH Server, but SSH sign-in didn't finish.",
+        },
+        {
+            stage: 'has a tunnel but no healthy CoC answer',
+            chunks: [
+                'debug1: Connection established.\n',
+                'debug1: Local forwarding listening on 127.0.0.1 port 4000.\ndebug1: Entering interactive ',
+                'session.\n',
+            ],
+            expected: "Connected to My SSH Server, but CoC isn't answering there.",
+        },
+    ])('reports when SSH $stage at readiness timeout, including split lines', async ({ chunks, expected }) => {
+        const child = new FakeChild();
+        const connector = new SshConnector({
+            processStarter: vi.fn(() => {
+                setTimeout(() => chunks.forEach(chunk => child.stderr.emit('data', chunk)), 0);
+                return child;
+            }),
+            healthChecker: async () => false,
+            readinessTimeoutMs: 25,
+            readinessPollMs: 2,
+        });
+
+        await expect(connector.connect(makeServer())).rejects.toThrow(expected);
+        expect(connector.getState('srv-1')?.lastError).toBe(expected);
+        expect(expected).not.toMatch(/ubuntu-arm|@|\.ssh|\/Users\//);
+        connector.dispose();
+    });
+
+    it('keeps the existing timeout when ssh has emitted no debug lines', async () => {
+        const connector = new SshConnector({
+            processStarter: vi.fn(() => new FakeChild()),
+            healthChecker: async () => { throw new Error('fetch failed'); },
+            readinessTimeoutMs: 10,
+            readinessPollMs: 2,
+        });
+
+        await expect(connector.connect(makeServer())).rejects.toThrow(
+            'SSH tunnel did not become healthy within 10ms: fetch failed',
+        );
+        connector.dispose();
+    });
+
+    it.each([
+        'Host key verification failed.',
+        'Permission denied (publickey).',
+        'ssh: Could not resolve hostname ubuntu-arm: Name or service not known',
+    ])('keeps SSH error output instead of replacing it with a readiness timeout: %s', async output => {
+        const child = new FakeChild();
+        const connector = new SshConnector({
+            processStarter: vi.fn(() => {
+                setTimeout(() => {
+                    child.stderr.emit('data', `${output}\n`);
+                    child.emit('exit', 255, null);
+                }, 0);
+                return child;
+            }),
+            healthChecker: async () => false,
+            readinessTimeoutMs: 60_000,
+            readinessPollMs: 5,
+        });
+
+        await expect(connector.connect(makeServer())).rejects.toThrow(output);
+        connector.dispose();
+    });
+
     it('binary-not-found: surfaces "ssh binary not found on PATH" when process emits ENOENT error', async () => {
         const child = new FakeChild();
         const connector = new SshConnector({
