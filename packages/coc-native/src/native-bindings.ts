@@ -716,6 +716,23 @@ export declare class NativeDevTunnelHostRecovery {
   probeResult(hosts?: number | undefined | null): boolean
 }
 
+/** The dream lists over one shared `NativeDatabaseHandle`. */
+export declare class NativeDreamStoreHandle {
+  /** Creates the `documents` table when it is missing. */
+  constructor(database: NativeDatabaseHandle)
+  /**
+   * Pins `Date.now()` and the id suffixes of the next operations (golden
+   * replays); `null` returns to the wall clock.
+   */
+  setClockForTesting(nowMs?: number | undefined | null, suffixes?: Array<string> | undefined | null): void
+  /**
+   * The JSON of one operation's arguments, answered as an envelope.
+   * `op` is the TypeScript method name; `args` its arguments as a JSON
+   * array.
+   */
+  callJson(op: string, argsJson: string): string
+}
+
 /** A running language server. Dropping it kills the process tree. */
 export declare class NativeLanguageServerConnection {
   /**
@@ -3173,6 +3190,45 @@ export declare function diffDictationFixes(dictated: string, sent: string): Arra
  * snapshot map and `pageJson` the items, as JSON text.
  */
 export declare function diffRepoEventItems(kind: string, repo: string, previousJson: string, pageJson: string, newSince: string, nowMs: number): string
+
+/**
+ * The critic's answer applied to the normalized candidates, as an
+ * envelope of `{ accepted, rejected }`.
+ */
+export declare function dreamsApplyCriticResponse(candidatesJson: string, raw: string): string
+
+/** `buildDreamAnalysisPrompt` over its options' JSON. */
+export declare function dreamsBuildAnalysisPrompt(optionsJson: string): string
+
+/** One entry's eligible conversation or skip reason, as an envelope. */
+export declare function dreamsBuildConversation(workspaceId: string, entryJson: string, turnsJson: string, coveredJson: string): string
+
+/** `buildDreamCriticPrompt` over its options' JSON. */
+export declare function dreamsBuildCriticPrompt(optionsJson: string): string
+
+/** `buildDreamDedupFingerprint`. */
+export declare function dreamsBuildDedupFingerprint(category: string, observedPattern: string, recommendation: string): string
+
+/** The idle check's decision from what the caller read. */
+export declare function dreamsCheckIdleReadiness(inputJson: string): string
+
+/** `normalizeDreamAnalysisCandidates`, as an envelope. */
+export declare function dreamsNormalizeAnalysisCandidates(raw: string, optionsJson: string): string
+
+/** `parseDreamCriticResponse`, as an envelope. */
+export declare function dreamsParseCriticResponse(raw: string): string
+
+/** The selection plan, as an envelope. */
+export declare function dreamsPlanSelection(optionsJson: string): string
+
+/** `prefilterDreamCandidate` as JSON: `{ accepted, candidate | reasons }`. */
+export declare function dreamsPrefilterCandidate(inputJson: string): string
+
+/** The run and scheduler limits. */
+export declare function dreamsResolveLimits(inputJson: string): string
+
+/** Why an entry is skipped before its turns are read, or `null`. */
+export declare function dreamsScreenEntry(workspaceId: string, entryJson: string): string | null
 
 /** A staged "effective skills" folder (`core::skills::effective`). */
 export interface EffectiveSkillsFolder {

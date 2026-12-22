@@ -1,8 +1,8 @@
 import { getServerLogger } from '../logging/server-logger';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
-import type { DreamIdleCheckResult, DreamRunRequestOptions } from './dream-runner';
+import { resolveDreamLimits, type DreamIdleCheckResult } from '@plusplusoneplusplus/coc-native';
+import type { DreamRunRequestOptions } from './dream-runner';
 
-export const DEFAULT_DREAM_IDLE_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 export const DREAM_IDLE_JOB_ID = 'dreams:idle';
 
 export type DreamIdleSchedulerReason = 'startup' | 'interval';
@@ -45,7 +45,10 @@ export class DreamIdleScheduler {
         this.checkIdleReadiness = options.checkIdleReadiness;
         this.enqueueIdleRun = options.enqueueIdleRun;
         this.getRunOptions = options.getRunOptions;
-        this.intervalMs = normalizeIntervalMs(options.intervalMs);
+        // At least a second, five minutes by default.
+        this.intervalMs = resolveDreamLimits(
+            options.intervalMs !== undefined ? { idleCheckIntervalMs: options.intervalMs } : {},
+        ).idleCheckIntervalMs;
         this.scheduler = options.scheduler;
         this.onRunResult = options.onRunResult;
         this.onRunError = options.onRunError;
@@ -100,11 +103,4 @@ export class DreamIdleScheduler {
             this.inFlightWorkspaceIds.delete(normalizedWorkspaceId);
         }
     }
-}
-
-function normalizeIntervalMs(value: number | undefined): number {
-    if (value === undefined || !Number.isFinite(value)) {
-        return DEFAULT_DREAM_IDLE_CHECK_INTERVAL_MS;
-    }
-    return Math.max(1_000, Math.trunc(value));
 }

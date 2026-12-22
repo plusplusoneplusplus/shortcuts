@@ -1,26 +1,28 @@
+/**
+ * DreamStore behaviour as coc uses it (moved from coc with the store). The
+ * byte-level parity with the TypeScript it replaced is in
+ * dreams-boundary.test.ts.
+ */
+
 import { describe, expect, it } from 'vitest';
-import * as fs from 'fs/promises';
-import * as os from 'os';
-import * as path from 'path';
-import { getRepoDataPath } from '@plusplusoneplusplus/forge';
 import {
     buildDreamDedupFingerprint,
     DreamCandidatePrefilterError,
     DreamStore,
     prefilterDreamCandidate,
-} from '../../src/server/dreams/dream-store';
-import type { CreateDreamCandidateInput } from '../../src/server/dreams/types';
-import { sharedTestDatabase } from '../helpers/test-database';
+    type CreateDreamCandidateInput,
+} from '../src/dreams';
+import { NativeDatabase } from '../src/sqlite';
 
 const WORKSPACE_ID = 'ws-dream-store-test';
 const OTHER_WORKSPACE_ID = 'ws-dream-store-other';
 
-async function withTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-dream-store-'));
+async function withDb<T>(fn: (db: NativeDatabase) => Promise<T>): Promise<T> {
+    const db = new NativeDatabase(':memory:');
     try {
-        return await fn(dir);
+        return await fn(db);
     } finally {
-        await fs.rm(dir, { recursive: true, force: true });
+        db.close();
     }
 }
 
@@ -43,16 +45,14 @@ function candidate(overrides: Partial<CreateDreamCandidateInput> = {}): CreateDr
 }
 
 describe('DreamStore', () => {
-    it('persists candidates under repo-scoped dream storage', async () => {
-        await withTempDir(async (dataDir) => {
-            const store = new DreamStore({ db: sharedTestDatabase(dataDir) });
+    it('persists candidates in the shared database across store instances', async () => {
+        await withDb(async (db) => {
+            const store = new DreamStore({ db: db });
             const created = await store.createCandidate(candidate());
 
-            // Cards live in the SQLite documents table, not in dreams/cards.json.
-            await expect(fs.stat(getRepoDataPath(dataDir, WORKSPACE_ID, 'dreams'))).rejects.toMatchObject({ code: 'ENOENT' });
             expect(await store.listCards(OTHER_WORKSPACE_ID)).toEqual([]);
 
-            const restartedStore = new DreamStore({ db: sharedTestDatabase(dataDir) });
+            const restartedStore = new DreamStore({ db: db });
             const loaded = await restartedStore.getCard(WORKSPACE_ID, created.id);
             expect(loaded).toMatchObject({
                 id: created.id,
@@ -70,8 +70,8 @@ describe('DreamStore', () => {
     });
 
     it('rejects candidates missing deterministic prefilter requirements', async () => {
-        await withTempDir(async (dataDir) => {
-            const store = new DreamStore({ db: sharedTestDatabase(dataDir) });
+        await withDb(async (db) => {
+            const store = new DreamStore({ db: db });
             const invalid = {
                 ...candidate(),
                 category: 'random-thought',
@@ -96,8 +96,8 @@ describe('DreamStore', () => {
     });
 
     it('supports review lifecycle transitions while hiding non-visible cards by default', async () => {
-        await withTempDir(async (dataDir) => {
-            const store = new DreamStore({ db: sharedTestDatabase(dataDir) });
+        await withDb(async (db) => {
+            const store = new DreamStore({ db: db });
             const first = await store.createCandidate(candidate());
             const visible = await store.promoteCandidate(WORKSPACE_ID, first.id, {
                 criticRationale: 'Evidence is concrete and recommendation is actionable.',
@@ -151,8 +151,8 @@ describe('DreamStore', () => {
     });
 
     it('deduplicates visible promotion against hidden history in the same workspace only', async () => {
-        await withTempDir(async (dataDir) => {
-            const store = new DreamStore({ db: sharedTestDatabase(dataDir) });
+        await withDb(async (db) => {
+            const store = new DreamStore({ db: db });
             const original = await store.createCandidate(candidate());
             await store.promoteCandidate(WORKSPACE_ID, original.id);
             await store.dismissCard(WORKSPACE_ID, original.id);
@@ -180,8 +180,8 @@ describe('DreamStore', () => {
     });
 
     it('records completed dream run coverage for incremental future passes', async () => {
-        await withTempDir(async (dataDir) => {
-            const store = new DreamStore({ db: sharedTestDatabase(dataDir) });
+        await withDb(async (db) => {
+            const store = new DreamStore({ db: db });
             const run = await store.createRun({
                 workspaceId: WORKSPACE_ID,
                 trigger: 'manual',
