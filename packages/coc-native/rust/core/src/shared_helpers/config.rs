@@ -238,6 +238,9 @@ fn normalize_style_overrides(value: &Value) -> Value {
     }
 }
 
+/// Empty, https anywhere, or http on this machine: requests carry a credential.
+const CLAUDE_BASE_URL: &str = r"^(?:https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~/-]*)?|http://(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~/-]*)?)?$";
+
 fn custom(key: &str, value: &Value, ordered_keys: &Value) -> Option<String> {
     match key {
         "agentProviderRouting.auto" => validate_auto(value),
@@ -263,6 +266,14 @@ fn custom(key: &str, value: &Value, ordered_keys: &Value) -> Option<String> {
             .then(|| "Select one dispatcher skill by name, not a file path.".into())
         }
         "features.chatStylePrompts" => validate_style_overrides(value, ordered_keys),
+        "claude.baseUrl" => {
+            let valid = string(value)
+                && regex::Regex::new(CLAUDE_BASE_URL).is_ok_and(|url| url.is_match(&text(value)));
+            (!valid).then(|| {
+                "Enter an https:// address, or http:// for this computer (localhost or 127.0.0.1)."
+                    .into()
+            })
+        }
         _ => None,
     }
 }

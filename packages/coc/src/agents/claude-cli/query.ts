@@ -15,6 +15,7 @@
 
 import { existsSync } from 'fs';
 import { ClaudeCliConnection, type ClaudeCliMessage } from '@plusplusoneplusplus/coc-native';
+import { claudeProcessEnv } from './base-url';
 
 /** The SDK release whose wire behaviour this client follows (and whose CLI binary it runs). */
 export const CLAUDE_AGENT_SDK_VERSION = '0.3.327';
@@ -242,7 +243,7 @@ function mergeSandbox(
 /** The CLI's environment: the caller's (or this process's) plus the SDK's markers. */
 export function buildClaudeCliEnv(env: Record<string, string | undefined> | undefined): Record<string, string> {
     const out: Record<string, string> = {};
-    for (const [key, value] of Object.entries(env ?? process.env)) if (value !== undefined) out[key] = value;
+    for (const [key, value] of Object.entries(env ?? claudeProcessEnv())) if (value !== undefined) out[key] = value;
     out.CLAUDE_CODE_ENTRYPOINT ||= 'sdk-ts';
     out.CLAUDE_AGENT_SDK_VERSION ||= CLAUDE_AGENT_SDK_VERSION;
     if (!Object.keys(out).some(key => key.toUpperCase() === 'CLAUDE_CODE_SDK_READS_SESSION_STATE')) {

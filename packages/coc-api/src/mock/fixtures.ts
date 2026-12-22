@@ -2,6 +2,7 @@ import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { ChatKind, ChatMode, ChatSchema, ChatState, CompactionPhase, CompactionSource, MessageSchema, Role, ToolCallStatus, ChecklistItemStatus, type Chat, type Message } from '../gen/coc/v1/chat_pb';
 import { sandboxRunLocation, serverRunLocation } from '../run-location';
+import { addToolMeanings } from '../tool-meaning';
 import { recordDocumentId } from '../document-ids';
 import { ModelChoiceSchema } from '../gen/coc/v1/common_pb';
 import { ChecksState, PullRequestState } from '../gen/coc/v1/pull_request_pb';
@@ -71,9 +72,19 @@ export function defaultMockData(now: Date = new Date()): MockData {
             runLocation: serverRunLocation(MOCK_MACHINE), ...rest });
     };
     const chats = [
-        chat({ id: 'chat-coc-project', kind: ChatKind.PROJECT_CHAT, projectId: 'proj-coc', title: 'CoC', preview: 'Started two threads for the iOS app.', minutesAgo: 2 }),
+        chat({ id: 'chat-coc-project', kind: ChatKind.PROJECT_CHAT, projectId: 'proj-coc', title: 'CoC', preview: 'Started two threads for the iOS app.', minutesAgo: 2,
+            checklist: { title: 'iOS app', items: [
+                { text: 'Protos', status: ChecklistItemStatus.DONE },
+                { text: 'Live data', status: ChecklistItemStatus.IN_PROGRESS },
+                { text: 'App icon', status: ChecklistItemStatus.PENDING },
+            ] } }),
         chat({ id: 'chat-coc-api', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Move the API to Protobuf', state: ChatState.WORKING, statusLine: 'Running tests', minutesAgo: 1,
             workRepoIds: ['repo-shortcuts'],
+            checklist: { items: [
+                { text: 'Write the chat protos', status: ChecklistItemStatus.DONE },
+                { text: 'Running the contract tests', status: ChecklistItemStatus.IN_PROGRESS },
+                { text: 'Open the PR', status: ChecklistItemStatus.PENDING },
+            ] },
             // Runs in its own sandbox on this server; compacted once by /compact.
             runLocation: sandboxRunLocation({ machine: MOCK_MACHINE, sandboxId: 'sbxapi', branch: 'coc/move-api-to-protobuf', sandboxStatus: 'ready' }),
             compaction: { state: 'completed', startedAt: at(4), completedAt: at(4), messagesRemoved: 42, tokensRemoved: 61000, summary: 'Protos for Project, Chat and Provider are done; contract tests next.' },
@@ -207,5 +218,6 @@ export function defaultMockData(now: Date = new Date()): MockData {
             triggers: [cron('0 21 * * *', 'At 21:00')], action: prompt('Ask me how my day went.'), nextRunAt: at(-600), createdAt: at(40000) }),
     ];
 
+    for (const message of messages) {addToolMeanings(message.parts);}
     return { projects, repos, runServerIds, chats, messages, providers, documents, automations, defaultProvider: 'claude' };
 }
