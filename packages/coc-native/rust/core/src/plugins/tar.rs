@@ -186,11 +186,14 @@ fn symlink(target: &str, at: &str, _resolved: &str) -> std::io::Result<()> {
     }
     #[cfg(windows)]
     {
-        // Node picks a directory link when the target is a directory.
+        // Like Node: a Windows link target needs `\` separators (a relative
+        // `../shared` never resolves), and a directory target gets a
+        // directory link.
+        let target = target.replace('/', "\\");
         if std::path::Path::new(_resolved).is_dir() {
-            std::os::windows::fs::symlink_dir(target, at)
+            std::os::windows::fs::symlink_dir(&target, at)
         } else {
-            std::os::windows::fs::symlink_file(target, at)
+            std::os::windows::fs::symlink_file(&target, at)
         }
     }
 }
