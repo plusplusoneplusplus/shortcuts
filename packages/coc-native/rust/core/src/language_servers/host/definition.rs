@@ -50,6 +50,8 @@ pub(super) struct Prepared {
     /// The session opens a document itself when the editor has none open:
     /// `tsserver` answers `workspace/symbol` only from a loaded project.
     pub primes: bool,
+    /// The server only answers when asked for diagnostics.
+    pub pull_diagnostics: bool,
 }
 
 impl Definition {
@@ -113,6 +115,7 @@ impl Definition {
             unavailable_detail: None,
             recovery_command: None,
             primes: false,
+            pull_diagnostics: false,
         };
         let Ok(Some(runtime)) = prepare_runtime(&self.view, root_path, &ctx, facts) else {
             return prepared;
@@ -128,6 +131,7 @@ impl Definition {
         prepared.runtime_label = Some(runtime.runtime_label);
         prepared.command_label = Some(runtime.command_label);
         prepared.primes = runtime.adapter == "typescript";
+        prepared.pull_diagnostics = runtime.pull_diagnostics;
         if runtime.adapter != "python" {
             prepared.unavailable_detail = runtime.notes.map(|notes| notes.join(" "));
             prepared.recovery_command = runtime.recovery_command;

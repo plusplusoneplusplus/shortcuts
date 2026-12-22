@@ -362,6 +362,30 @@ describe('a running server', () => {
     });
 });
 
+describe('a C# server CoC installed', () => {
+    // The fake server is a shell script, which only POSIX runs without a shell.
+    it.skipIf(process.platform === 'win32')('asks it for the diagnostics it never sends', async () => {
+        harness = new HostHarness();
+        const root = harness.tempDir();
+        fs.writeFileSync(path.join(root, 'App.csproj'), '');
+        fs.writeFileSync(path.join(root, 'Program.cs'), '');
+        const server = path.join(harness.dataDir, 'language-servers', 'csharp', 'bin', 'roslyn-language-server');
+        const script = path.resolve(__dirname, '../../../../coc-native/test/fixtures/lsp/pull-diagnostics-server.cjs');
+        fs.mkdirSync(path.dirname(server), { recursive: true });
+        fs.writeFileSync(server, `#!/bin/sh\nexec "${process.execPath}" "${script}"\n`, { mode: 0o755 });
+
+        const client = harness.connect(WS, root);
+        const attached = (await client.tryAttach('Program.cs')).find((m) => m.definitionId === 'csharp')!;
+        await client.status(attached, 'ready');
+        const uri = browserDocumentUri(WS, 'Program.cs');
+        client.notify(attached, 'textDocument/didOpen', {
+            textDocument: { uri, languageId: 'csharp', version: 1, text: 'broken' },
+        });
+        const published = await client.next((m) => m.method === 'textDocument/publishDiagnostics', 'diagnostics');
+        expect(published.params).toMatchObject({ uri, diagnostics: [{ message: 'broken' }] });
+    });
+});
+
 describe('priming a TypeScript project', () => {
     it('opens a project file for a workspace query only while no editor document is open', async () => {
         const { root, connect } = start([]);

@@ -80,5 +80,5 @@ fn says_which_package_manager_is_missing_and_what_cannot_be_installed() {
     let dir = tempfile::tempdir().unwrap();
     let message = finish(begin(dir.path(), "csharp", &[], LIMIT)).unwrap_err();
     assert!(message.contains("dotnet"), "{message}");
-    assert!(finish(begin(dir.path(), "java", &[], LIMIT)).is_err());
+    assert!(finish(begin(dir.path(), "kotlin", &[], LIMIT)).is_err());
 }

@@ -18,6 +18,9 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use super::pull_diagnostics::{
+    announce, PullDiagnostics, PUBLISH_METHOD, PULL_METHOD, REFRESH_METHOD,
+};
 use crate::child_process;
 use crate::codex::wire::js_string;
 use crate::jsonrpc_stdio::wire::{
@@ -271,6 +274,12 @@ struct State {
     closed: bool,
     /// The process exited; nothing more will be delivered.
     exited: bool,
+    /// Set for a server that must be asked for diagnostics.
+    pull: Option<PullDiagnostics>,
+    /// Refresh requests to acknowledge and diagnostics requests to abandon,
+    /// sent by the timer thread: a received event cannot send.
+    refreshed: Vec<String>,
+    outdated: Vec<u32>,
 }
 
 struct Shared {
@@ -293,12 +302,52 @@ impl Shared {
         }
     }
 
+    /// Handles an event that belongs to `pull`: true when the host must not
+    /// see it.
+    fn take_pull_event(
+        state: &mut State,
+        event: &Event<LspPayload, LspOutcome>,
+        out: &mut Vec<LspEvent>,
+    ) -> bool {
+        if state.closed {
+            return false;
+        }
+        let Some(pull) = &mut state.pull else {
+            return false;
+        };
+        match event {
+            Event::Request { id, method, .. } if method == REFRESH_METHOD => {
+                state.outdated.extend(pull.refresh(Instant::now()));
+                state.refreshed.push(id.clone());
+                true
+            }
+            Event::Response { id, outcome } => {
+                let reply = match outcome {
+                    Ok(result) => Ok(result.as_deref()),
+                    Err(error) => Err(error.code.as_deref()),
+                };
+                let Some(params) = pull.answered(*id, reply, Instant::now()) else {
+                    return false;
+                };
+                if params.is_some() {
+                    out.push(LspEvent::Notification { method: PUBLISH_METHOD.into(), params });
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
     fn on_events(&self, events: Vec<Event<LspPayload, LspOutcome>>) {
         let mut out = Vec::with_capacity(events.len());
         let mut exited = false;
+        let pulling;
         {
             let mut state = lock(&self.state);
             for event in events {
+                if Self::take_pull_event(&mut state, &event, &mut out) {
+                    continue;
+                }
                 match event {
                     Event::Notification { params: LspPayload::Report(message), .. } => {
                         if !state.closed {
@@ -335,8 +384,9 @@ impl Shared {
                     }
                 }
             }
+            pulling = state.pull.is_some();
         }
-        if exited {
+        if exited || pulling {
             self.timers.notify_all();
         }
         self.emit(out);
@@ -388,6 +438,14 @@ impl LspClient {
         Ok(Self { connection, shared, default_timeout_ms })
     }
 
+    /// Asks this server for diagnostics as documents change and delivers the
+    /// answers as `textDocument/publishDiagnostics`, for a server that never
+    /// publishes them itself. Call before `initialize`, which then announces
+    /// the capability.
+    pub fn enable_pull_diagnostics(&self) {
+        lock(&self.shared.state).pull = Some(PullDiagnostics::default());
+    }
+
     pub fn pid(&self) -> u32 {
         self.connection.pid()
     }
@@ -405,8 +463,12 @@ impl LspClient {
         if state.closed {
             return Err(CallError::Closed(String::new()));
         }
+        let announced = match params {
+            Some(params) if method == "initialize" && state.pull.is_some() => announce(params),
+            _ => None,
+        };
         // Registered before the bytes leave, so the reply cannot outrun it.
-        let id = self.connection.request(method, params)?;
+        let id = self.connection.request(method, announced.as_deref().or(params))?;
         let timeout_ms = timeout_ms.unwrap_or(self.default_timeout_ms);
         let mut entry = Pending {
             method: method.to_owned(),
@@ -430,6 +492,14 @@ impl LspClient {
             return Ok(false);
         }
         self.connection.notify(method, params)?;
+        // After the notification itself, so the server answers for this text.
+        let mut state = lock(&self.shared.state);
+        if let Some(pull) = &mut state.pull {
+            let outdated = pull.sent(method, params, Instant::now());
+            state.outdated.extend(outdated);
+            drop(state);
+            self.shared.timers.notify_all();
+        }
         Ok(true)
     }
 
@@ -520,6 +590,25 @@ fn send_cancel(connection: &jsonrpc_stdio::Connection<Lsp>, id: u32) {
     let _ = connection.notify("$/cancelRequest", Some(&format!("{{\"id\":{id}}}")));
 }
 
+/// Sends what pull diagnostics owe the server by `now`.
+fn send_pulls(state: &mut State, connection: &jsonrpc_stdio::Connection<Lsp>, now: Instant) {
+    for id in std::mem::take(&mut state.outdated) {
+        send_cancel(connection, id);
+    }
+    for id in std::mem::take(&mut state.refreshed) {
+        let _ = connection.respond(&id, "null");
+    }
+    let Some(pull) = &mut state.pull else {
+        return;
+    };
+    for (uri, params) in pull.take_due(now) {
+        // Still locked, so the reply cannot outrun the registration.
+        if let Ok(id) = connection.request(PULL_METHOD, Some(&params)) {
+            pull.requested(&uri, id);
+        }
+    }
+}
+
 /// Fails each request whose deadline passed with a `timeout` and asks the
 /// server to abandon it, until the host closes the connection.
 fn run_timers(shared: &Shared, connection: &jsonrpc_stdio::Connection<Lsp>) {
@@ -529,6 +618,7 @@ fn run_timers(shared: &Shared, connection: &jsonrpc_stdio::Connection<Lsp>) {
             return;
         }
         let now = Instant::now();
+        send_pulls(&mut state, connection, now);
         let mut expired: Vec<u32> = state
             .pending
             .iter()
@@ -564,7 +654,12 @@ fn run_timers(shared: &Shared, connection: &jsonrpc_stdio::Connection<Lsp>) {
             state = lock(&shared.state);
             continue;
         }
-        let next = state.pending.values().filter_map(Pending::deadline).min();
+        let next = state
+            .pending
+            .values()
+            .filter_map(Pending::deadline)
+            .chain(state.pull.as_ref().and_then(PullDiagnostics::next_due))
+            .min();
         state = match next {
             Some(deadline) => {
                 let wait = deadline.saturating_duration_since(now);
