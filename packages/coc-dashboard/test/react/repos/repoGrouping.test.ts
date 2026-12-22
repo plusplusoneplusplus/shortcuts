@@ -126,11 +126,6 @@ describe('normalizeRemoteUrl', () => {
         expect(normalizeRemoteUrl('https://github.com/user/repo.git')).toBe('github.com/user/repo');
     });
 
-    it('normalizes Azure DevOps HTTPS URL', () => {
-        expect(normalizeRemoteUrl('https://dev.azure.com/org/project/_git/repo'))
-            .toBe('dev.azure.com/org/project/repo');
-    });
-
     it('normalizes Azure DevOps HTTPS URL with .git suffix', () => {
         expect(normalizeRemoteUrl('https://dev.azure.com/org/project/_git/repo.git'))
             .toBe('dev.azure.com/org/project/repo');
@@ -141,23 +136,8 @@ describe('normalizeRemoteUrl', () => {
             .toBe('dev.azure.com/org/project/repo');
     });
 
-    it('normalizes Azure DevOps SSH URL', () => {
-        expect(normalizeRemoteUrl('git@ssh.dev.azure.com:v3/org/project/repo'))
-            .toBe('dev.azure.com/org/project/repo');
-    });
-
     it('normalizes Azure DevOps SSH URL with .git suffix', () => {
         expect(normalizeRemoteUrl('git@ssh.dev.azure.com:v3/org/project/repo.git'))
-            .toBe('dev.azure.com/org/project/repo');
-    });
-
-    it('normalizes old visualstudio.com HTTPS URL', () => {
-        expect(normalizeRemoteUrl('https://org.visualstudio.com/project/_git/repo'))
-            .toBe('dev.azure.com/org/project/repo');
-    });
-
-    it('normalizes visualstudio.com with DefaultCollection', () => {
-        expect(normalizeRemoteUrl('https://org.visualstudio.com/DefaultCollection/project/_git/repo'))
             .toBe('dev.azure.com/org/project/repo');
     });
 

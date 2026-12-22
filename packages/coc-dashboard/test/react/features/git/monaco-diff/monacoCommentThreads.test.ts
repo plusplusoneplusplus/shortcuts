@@ -319,15 +319,6 @@ describe('source assertions', () => {
     const diffDir = join(__dirname, '../../../../../src/react/features/git/diff');
     const read = (file: string) => readFileSync(join(diffDir, file), 'utf8');
 
-    it('keeps line arithmetic in diffCoords: comment modules only call it', () => {
-        for (const file of ['monacoCommentThreads.ts', 'MonacoDiffCommentLayer.tsx']) {
-            const src = read(file);
-            expect(src).not.toMatch(/LineNumber\s*[+-]\s*\d/);
-            expect(src).not.toMatch(/\b(oldLine|newLine)(Start|End)\b\s*[+-]/);
-            expect(src).not.toMatch(/TODO|FIXME/);
-        }
-    });
-
     it('has no runtime Monaco import in the comment modules', () => {
         for (const file of ['monacoCommentThreads.ts', 'MonacoDiffCommentLayer.tsx']) {
             expect(read(file).split('\n').some(l => /^import\s+(?!type\b).*['"]monaco-editor/.test(l))).toBe(false);

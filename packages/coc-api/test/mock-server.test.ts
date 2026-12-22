@@ -1154,6 +1154,7 @@ describe('mock CoC server: extensions and slash commands', () => {
         expect(available.filter(x => !x.installed).map(x => [x.id, x.supported])).toEqual([
             ['plugin:docs-writer@claude-plugins', true], ['plugin:lsp-pack@claude-plugins', false],
         ]);
+        expect((await extensions().getExtension({ id: 'plugin:docs-writer@claude-plugins' })).extension).toMatchObject({ installed: false, skills: ['docs'], hooks: true });
         const installed = await extensions().installExtension({ kind: ExtensionKind.PLUGIN, source: 'docs-writer@claude-plugins' });
         expect([installed.extension?.installed, installed.extension?.enabled]).toEqual([true, true]);
         await expect(extensions().installExtension({ kind: ExtensionKind.PLUGIN, source: 'lsp-pack@claude-plugins' })).rejects.toMatchObject({ code: Code.FailedPrecondition });

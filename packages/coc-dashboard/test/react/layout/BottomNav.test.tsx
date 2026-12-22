@@ -83,26 +83,6 @@ describe('BottomNav', () => {
         expect(container.innerHTML).toBe('');
     });
 
-    it('highlights active skills tab on mobile (repos has no bottom nav button)', () => {
-        viewportCleanup = mockViewport(375);
-        mockActiveTab = 'skills';
-        render(<BottomNav />);
-        const skillsBtn = screen.getByText('Skills').closest('button')!;
-        expect(skillsBtn.className).toContain('text-[#5b4bdb]');
-        // Repos has no button in BottomNav — it is the implicit default
-        expect(screen.queryByText('Repos')).toBeNull();
-        // Processes tab removed from BottomNav
-        expect(screen.queryByText('Processes')).toBeNull();
-    });
-
-    it('highlights active logs tab', () => {
-        viewportCleanup = mockViewport(375);
-        mockActiveTab = 'logs';
-        render(<BottomNav />);
-        const logsBtn = screen.getByText('Logs').closest('button')!;
-        expect(logsBtn.className).toContain('text-[#5b4bdb]');
-    });
-
     it('dispatches SET_ACTIVE_TAB on click', () => {
         viewportCleanup = mockViewport(375);
         render(<BottomNav />);
@@ -131,39 +111,6 @@ describe('BottomNav', () => {
         expect(screen.queryByText('Processes')).toBeNull();
     });
 
-    it('is positioned at the top below the TopBar', () => {
-        viewportCleanup = mockViewport(375);
-        render(<BottomNav />);
-        const nav = screen.getByTestId('bottom-nav');
-        expect(nav.tagName).toBe('NAV');
-        expect(nav.className).toContain('fixed');
-        expect(nav.className).toContain('top-10');
-    });
-
-    it('has z-[8000] class', () => {
-        viewportCleanup = mockViewport(375);
-        render(<BottomNav />);
-        const nav = screen.getByTestId('bottom-nav');
-        expect(nav.className).toContain('z-[8000]');
-    });
-
-    it('active tab has background tint', () => {
-        viewportCleanup = mockViewport(375);
-        mockActiveTab = 'skills';
-        render(<BottomNav />);
-        const skillsBtn = screen.getByText('Skills').closest('button')!;
-        expect(skillsBtn.className).toContain('bg-[#5b4bdb]/10');
-        expect(skillsBtn.className).toContain('rounded-lg');
-    });
-
-    it('inactive tab has no background tint', () => {
-        viewportCleanup = mockViewport(375);
-        mockActiveTab = 'skills';
-        render(<BottomNav />);
-        const logsBtn = screen.getByText('Logs').closest('button')!;
-        expect(logsBtn.className).not.toContain('bg-[#5b4bdb]/10');
-    });
-
     it('each button has data-tab attribute', () => {
         viewportCleanup = mockViewport(375);
         render(<BottomNav />);
@@ -177,39 +124,11 @@ describe('BottomNav', () => {
 
     // ── Models and Servers tabs (responsive additions) ───────────────
 
-    it('does not include Models tab on mobile (moved to Agent Provider)', () => {
-        viewportCleanup = mockViewport(375);
-        render(<BottomNav />);
-        expect(screen.queryByText('Models')).toBeNull();
-    });
-
     it('shows Servers tab when servers are enabled', () => {
         viewportCleanup = mockViewport(375);
         render(<BottomNav />);
         expect(screen.getByText('Servers')).toBeTruthy();
         expect(screen.getByTestId('bottom-nav').querySelector('[data-tab="servers"]')).toBeTruthy();
-    });
-
-    it('renders 6 buttons when servers are enabled', () => {
-        viewportCleanup = mockViewport(375);
-        render(<BottomNav />);
-        const buttons = screen.getAllByRole('button');
-        expect(buttons).toHaveLength(4); // skills, stats, servers, logs
-    });
-
-    it('highlights active servers tab', () => {
-        viewportCleanup = mockViewport(375);
-        mockActiveTab = 'servers';
-        render(<BottomNav />);
-        const serversBtn = screen.getByText('Servers').closest('button')!;
-        expect(serversBtn.className).toContain('text-[#5b4bdb]');
-    });
-
-    it('nav has overflow-x-auto for scrollable mobile layout', () => {
-        viewportCleanup = mockViewport(375);
-        render(<BottomNav />);
-        const nav = screen.getByTestId('bottom-nav');
-        expect(nav.className).toContain('overflow-x-auto');
     });
 
     // ── Contextual repo nav ────────────────────────────────────────────

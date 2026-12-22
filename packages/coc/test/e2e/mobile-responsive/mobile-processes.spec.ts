@@ -30,23 +30,6 @@ test.describe('Mobile Processes', () => {
         expect(itemBox!.width).toBeGreaterThan(300);
     });
 
-    test('mobile: process list shows all seeded items', async ({ page, serverUrl }) => {
-        const wsId = 'ws-mob-proc-2';
-        await seedWorkspace(serverUrl, wsId, 'mob-proc-repo-2');
-        await seedQueueTasks(serverUrl, [
-            { type: 'chat', displayName: 'T1', repoId: wsId },
-            { type: 'chat', displayName: 'T2', repoId: wsId },
-            { type: 'chat', displayName: 'T3', repoId: wsId },
-            { type: 'chat', displayName: 'T4', repoId: wsId },
-            { type: 'chat', displayName: 'T5', repoId: wsId },
-        ]);
-        await page.goto(`${serverUrl}/#repos/${wsId}/activity`);
-
-        await expect(page.locator('[data-task-id]').first()).toBeVisible({ timeout: 10000 });
-        const count = await page.locator('[data-task-id]').count();
-        expect(count).toBeGreaterThanOrEqual(1);
-    });
-
     test('mobile: tap process opens full-screen detail with back button', async ({ page, serverUrl }) => {
         const wsId = 'ws-mob-proc-3';
         await seedWorkspace(serverUrl, wsId, 'mob-proc-repo-3');
@@ -84,51 +67,5 @@ test.describe('Mobile Processes', () => {
         await expect(page.getByTestId('split-workspace-chat')).toBeVisible();
         await expect(page.getByTestId('activity-chat-detail')).toBeHidden();
         await expect(page.locator('[data-task-id]').first()).toBeVisible({ timeout: 5000 });
-    });
-
-    test('mobile: queue task list renders on activity tab', async ({ page, serverUrl }) => {
-        // The queue filter dropdown was retired in favor of the scope
-        // segmented control (chats / automations / all); this test now just
-        // confirms that the queue task list renders on mobile.
-        const wsId = 'ws-mob-proc-5';
-        await seedWorkspace(serverUrl, wsId, 'mob-proc-repo-5');
-        await seedQueueTasks(serverUrl, [
-            { type: 'chat', displayName: 'T1', repoId: wsId },
-            { type: 'chat', displayName: 'T2', repoId: wsId },
-        ]);
-        await page.goto(`${serverUrl}/#repos/${wsId}/activity`);
-
-        await expect(page.locator('[data-task-id]').first()).toBeVisible({ timeout: 10000 });
-        await expect(page.locator('[data-testid="queue-filter-dropdown"]')).toHaveCount(0);
-    });
-
-    test('mobile: search input is accessible', async ({ page, serverUrl }) => {
-        const wsId = 'ws-mob-proc-6';
-        await seedWorkspace(serverUrl, wsId, 'mob-proc-repo-6');
-        await seedQueueTask(serverUrl, { type: 'chat', displayName: 'Search Test', repoId: wsId });
-        await page.goto(`${serverUrl}/#repos/${wsId}/activity`);
-
-        await expect(page.locator('[data-task-id]').first()).toBeVisible({ timeout: 10000 });
-        // Queue view is accessible — task list renders correctly on mobile
-        const item = page.locator('[data-task-id]').first();
-        const box = await item.boundingBox();
-        expect(box!.width).toBeGreaterThan(280);
-    });
-
-    test('mobile: mixed-type queue list renders on mobile', async ({ page, serverUrl }) => {
-        // The activity tab no longer renders a type filter dropdown — task
-        // type narrowing is handled by the scope segmented control. This
-        // test now just confirms the mixed-type queue list renders.
-        const wsId = 'ws-mob-proc-7';
-        await seedWorkspace(serverUrl, wsId, 'mob-proc-repo-7');
-        await seedQueueTasks(serverUrl, [
-            { type: 'chat', displayName: 'Chat Task', repoId: wsId },
-            { type: 'run-workflow', displayName: 'Workflow Task', repoId: wsId },
-        ]);
-        await page.goto(`${serverUrl}/#repos/${wsId}/activity`);
-
-        await expect(page.locator('[data-task-id]').first()).toBeVisible({ timeout: 10000 });
-        const count = await page.locator('[data-task-id]').count();
-        expect(count).toBeGreaterThanOrEqual(1);
     });
 });

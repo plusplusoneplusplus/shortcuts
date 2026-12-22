@@ -132,6 +132,8 @@ pub struct BrowserCommandResult {
     pub value_truncated: Option<bool>,
     #[napi(js_name = "handoffNote", ts_type = "string")]
     pub handoff_note: Option<String>,
+    #[napi(js_name = "lateBlock", ts_type = "string")]
+    pub late_block: Option<String>,
     #[napi(js_name = "image", ts_type = "{ data: string; mimeType: 'image/jpeg' | 'image/png' }")]
     pub image: Option<serde_json::Value>,
 }

@@ -461,17 +461,6 @@ describe('UnifiedRightPanel', () => {
         expect(input).toHaveValue('pending');
     });
 
-    it('always offers Notes and Settings, whatever the runtime config carries', async () => {
-        applyRuntimeConfigPatch({ panelSettingsEnabled: false, notesEnabled: false } as Record<string, unknown>);
-        render(<WorkspaceSettingsProvider ownerKey={WS} renderPage={() => null}>
-            <UnifiedRightPanel workspaceId={WS} dock={dockStub()} />
-        </WorkspaceSettingsProvider>);
-        await act(async () => { fireEvent.click(screen.getByTestId('unified-panel-open-menu')); });
-        expect(screen.getByTestId('unified-panel-open-notes')).toBeTruthy();
-        expect(screen.getByTestId('unified-panel-open-settings')).toBeTruthy();
-        _resetRuntimeConfig();
-    });
-
     it('lets an outside link open and refocus the same Settings tab with its pending draft', async () => {
         render(<WorkspaceSettingsProvider ownerKey={WS} renderPage={() => <input aria-label="Shared settings" />}>
             <UnifiedRightPanel workspaceId={WS} routingRef={null} chatId="chat-1" dock={dockStub()} />

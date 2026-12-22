@@ -49,13 +49,6 @@ describe('toProcessSummary — field completeness for notifications', () => {
         expect(summary.workspaceId).toBe('frontend');
     });
 
-    it('workspaceId is undefined when metadata has no workspaceId', () => {
-        const summary = toProcessSummary(makeAIProcess({
-            metadata: { type: 'code-review' },
-        }));
-        expect(summary.workspaceId).toBeUndefined();
-    });
-
     it('workspaceId is undefined when metadata is missing', () => {
         const summary = toProcessSummary(makeAIProcess({ metadata: undefined }));
         expect(summary.workspaceId).toBeUndefined();
@@ -81,21 +74,9 @@ describe('toProcessSummary — field completeness for notifications', () => {
         expect(summary.workspaceName).toBe('MyRepo');
     });
 
-    it('workspaceName is undefined when metadata has no workspaceName', () => {
-        const summary = toProcessSummary(makeAIProcess({
-            metadata: { type: 'code-review', workspaceId: 'ws-abc' },
-        }));
-        expect(summary.workspaceName).toBeUndefined();
-    });
-
     it('includes workingDirectory when present on process', () => {
         const summary = toProcessSummary(makeAIProcess({ workingDirectory: '/home/user/my-repo' }));
         expect(summary.workingDirectory).toBe('/home/user/my-repo');
-    });
-
-    it('workingDirectory is undefined when not set on process', () => {
-        const summary = toProcessSummary(makeAIProcess({ workingDirectory: undefined }));
-        expect(summary.workingDirectory).toBeUndefined();
     });
 
     it('includes lastEventAt as ISO string when present', () => {

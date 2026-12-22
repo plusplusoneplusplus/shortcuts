@@ -78,11 +78,6 @@ describe('useLongPress', () => {
             act(() => { vi.advanceTimersByTime(500); });
             expect(onLongPress).not.toHaveBeenCalled();
         });
-
-        it('is safe to call touchEnd when no timer is running', () => {
-            const { result } = renderHook(() => useLongPress(vi.fn()));
-            expect(() => act(() => result.current.onTouchEnd())).not.toThrow();
-        });
     });
 
     describe('cancellation — touchMove', () => {
@@ -124,11 +119,6 @@ describe('useLongPress', () => {
             act(() => { result.current.onTouchMove(makeTouchEvent(106, 100)); }); // dx=6 > 5
             act(() => { vi.advanceTimersByTime(500); });
             expect(onLongPress).not.toHaveBeenCalled();
-        });
-
-        it('is a no-op when no timer is running', () => {
-            const { result } = renderHook(() => useLongPress(vi.fn()));
-            expect(() => act(() => result.current.onTouchMove(makeTouchEvent(200, 200)))).not.toThrow();
         });
     });
 

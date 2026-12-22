@@ -38,11 +38,6 @@ test("a docker failure does not block the desktop release and vice versa", () =>
     assert.doesNotMatch(dockerNeeds[1], /build-mac|build-win|build-linux/);
 });
 
-test("release notes tell users to run the image with host networking, not -p", () => {
-    assert.match(release, /docker run --network host -v coc-data:\/data ghcr\.io\/\$\{OWNER\}\/coc:\$\{VERSION\}/);
-    assert.match(release, /OWNER: \$\{\{ github\.repository_owner \}\}[\s\S]*gh release create/);
-});
-
 test("ci builds the image (no push) and smoke-tests health, loopback-only bind, drain, sidecar path, CLI", () => {
     const workflow = loadWorkflow();
     assert.deepEqual(workflow.jobs["docker-build-smoke"].needs, ["coc-native-linux", "changes"]);

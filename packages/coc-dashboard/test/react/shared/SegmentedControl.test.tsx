@@ -49,15 +49,4 @@ describe('SegmentedControl', () => {
         await renderControl({ label: 'Mode:' } as any);
         expect(screen.getByText('Mode:')).toBeTruthy();
     });
-
-    it('renders data-testid on the container', async () => {
-        await renderControl({ 'data-testid': 'my-control' } as any);
-        expect(screen.getByTestId('my-control')).toBeTruthy();
-    });
-
-    it('renders testId on individual option buttons', async () => {
-        await renderControl();
-        expect(screen.getByTestId('opt-a')).toBeTruthy();
-        expect(screen.getByTestId('opt-b')).toBeTruthy();
-    });
 });

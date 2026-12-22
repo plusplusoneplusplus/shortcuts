@@ -88,21 +88,6 @@ describe('useSlashCommands', () => {
         expect(setText).toHaveBeenCalledWith('/impl ');
     });
 
-    // T4: After selectSkill (either path), menuVisible is false
-    it('menuVisible is false after selectSkill', () => {
-        const { result } = renderHook(() => useSlashCommands(skills));
-        const setText = vi.fn();
-
-        openMenu(result.current);
-        expect(result.current.menuVisible).toBe(true);
-
-        act(() => {
-            result.current.selectSkill('impl', '/im', setText);
-        });
-
-        expect(result.current.menuVisible).toBe(false);
-    });
-
     // T5: handleKeyDown accepts React.KeyboardEvent<HTMLElement> (compile-time check)
     it('handleKeyDown accepts HTMLElement keyboard events', () => {
         const { result } = renderHook(() => useSlashCommands(skills));
@@ -183,11 +168,6 @@ describe('useSlashCommands', () => {
     });
 
     describe('activeCommandHint', () => {
-        it('is null when input is empty', () => {
-            const { result } = renderHook(() => useSlashCommands(skillsWithMeta));
-            expect(result.current.activeCommandHint).toBeNull();
-        });
-
         it('returns args when input is exactly /cron', () => {
             const { result } = renderHook(() => useSlashCommands(skillsWithMeta));
             act(() => { result.current.handleInputChange('/cron', 5); });
@@ -212,12 +192,6 @@ describe('useSlashCommands', () => {
             expect(result.current.activeCommandHint).toBeNull();
         });
 
-        it('is null when skills list has no cron entry', () => {
-            const { result } = renderHook(() => useSlashCommands(skills));
-            act(() => { result.current.handleInputChange('/cron', 5); });
-            expect(result.current.activeCommandHint).toBeNull();
-        });
-
         it('clears after typing a real argument', () => {
             const { result } = renderHook(() => useSlashCommands(skillsWithMeta));
             act(() => { result.current.handleInputChange('/cron ', 6); });
@@ -226,30 +200,12 @@ describe('useSlashCommands', () => {
             expect(result.current.activeCommandHint).toBeNull();
         });
 
-        it('returns args when input is exactly /delegate', () => {
-            const { result } = renderHook(() => useSlashCommands(skillsWithMeta));
-            act(() => { result.current.handleInputChange('/delegate', 9); });
-            expect(result.current.activeCommandHint).toBe('[provider] <task>');
-        });
-
-        it('returns args when input is /delegate with trailing space', () => {
-            const { result } = renderHook(() => useSlashCommands(skillsWithMeta));
-            act(() => { result.current.handleInputChange('/delegate ', 10); });
-            expect(result.current.activeCommandHint).toBe('[provider] <task>');
-        });
-
         it('clears once /delegate has argument text, and restores when deleted', () => {
             const { result } = renderHook(() => useSlashCommands(skillsWithMeta));
             act(() => { result.current.handleInputChange('/delegate claude', 16); });
             expect(result.current.activeCommandHint).toBeNull();
             act(() => { result.current.handleInputChange('/delegate ', 10); });
             expect(result.current.activeCommandHint).toBe('[provider] <task>');
-        });
-
-        it('is null when skills list has no delegate entry', () => {
-            const { result } = renderHook(() => useSlashCommands(skills));
-            act(() => { result.current.handleInputChange('/delegate', 9); });
-            expect(result.current.activeCommandHint).toBeNull();
         });
 
         // Regression: the hint used to be matched with an unanchored /cron

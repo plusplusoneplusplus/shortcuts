@@ -1,7 +1,6 @@
 /**
- * Tests that CopilotSDKService.sendWithStreaming() correctly captures tool
- * execution events (start, complete, progress) and builds ToolCall objects,
- * and that queue-executor-bridge attaches them to conversation turns.
+ * Tests that queue-executor-bridge attaches the tool calls returned by the SDK
+ * to conversation turns.
  *
  * Uses the mock SDK infrastructure from the copilot-sdk-service test suite.
  */
@@ -9,12 +8,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type {
     ToolCall,
-    ToolCallStatus,
     ConversationTurn,
-} from '@plusplusoneplusplus/forge';
-import {
-    TaskQueueManager,
-    createQueueExecutor,
 } from '@plusplusoneplusplus/forge';
 import type { ProcessStore, AIProcess } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
@@ -73,7 +67,7 @@ function makeTask(id: string, prompt: string) {
 }
 
 // ============================================================================
-// Tests — ToolCall object construction
+// Tests
 // ============================================================================
 
 describe('Tool Event Capture', () => {
@@ -84,167 +78,6 @@ describe('Tool Event Capture', () => {
         mockSendMessage.mockReset();
         mockIsAvailable.mockReset();
         mockIsAvailable.mockResolvedValue({ available: true });
-    });
-
-    // ========================================================================
-    // 1. Basic tool execution (success)
-    // ========================================================================
-
-    it('should build ToolCall with correct fields on successful execution', () => {
-        const tc = makeToolCall({
-            id: 'call-abc',
-            name: 'view',
-            status: 'completed',
-            args: { path: '/src/index.ts' },
-            result: 'file content here',
-        });
-
-        expect(tc.id).toBe('call-abc');
-        expect(tc.name).toBe('view');
-        expect(tc.status).toBe('completed');
-        expect(tc.args).toEqual({ path: '/src/index.ts' });
-        expect(tc.result).toBe('file content here');
-        expect(tc.error).toBeUndefined();
-        expect(tc.startTime).toBeInstanceOf(Date);
-        expect(tc.endTime).toBeInstanceOf(Date);
-    });
-
-    // ========================================================================
-    // 2. Tool failure
-    // ========================================================================
-
-    it('should capture error info when tool fails', () => {
-        const tc: ToolCall = {
-            id: 'call-fail',
-            name: 'bash',
-            status: 'failed',
-            startTime: new Date(),
-            endTime: new Date(),
-            args: { command: 'cat /nonexistent' },
-            error: 'File not found',
-        };
-
-        expect(tc.status).toBe('failed');
-        expect(tc.error).toBe('File not found');
-        expect(tc.result).toBeUndefined();
-    });
-
-    // ========================================================================
-    // 3. Multiple concurrent tools — correct pairing
-    // ========================================================================
-
-    it('should track multiple concurrent tool calls independently', () => {
-        // Simulate: start T1, start T2, complete T2, complete T1
-        const toolCallsMap = new Map<string, ToolCall>();
-
-        // Start T1
-        toolCallsMap.set('t1', makeToolCall({ id: 't1', name: 'grep', status: 'running', endTime: undefined, result: undefined }));
-        // Start T2
-        toolCallsMap.set('t2', makeToolCall({ id: 't2', name: 'view', status: 'running', endTime: undefined, result: undefined }));
-
-        // Complete T2 first
-        const t2 = toolCallsMap.get('t2')!;
-        t2.status = 'completed';
-        t2.endTime = new Date();
-        t2.result = 'view result';
-
-        // Complete T1 second
-        const t1 = toolCallsMap.get('t1')!;
-        t1.status = 'completed';
-        t1.endTime = new Date();
-        t1.result = 'grep result';
-
-        expect(toolCallsMap.get('t1')!.name).toBe('grep');
-        expect(toolCallsMap.get('t1')!.status).toBe('completed');
-        expect(toolCallsMap.get('t1')!.result).toBe('grep result');
-
-        expect(toolCallsMap.get('t2')!.name).toBe('view');
-        expect(toolCallsMap.get('t2')!.status).toBe('completed');
-        expect(toolCallsMap.get('t2')!.result).toBe('view result');
-    });
-
-    // ========================================================================
-    // 4. Permission request tracking
-    // ========================================================================
-
-    it('should attach permission request/result to ToolCall', () => {
-        const tc = makeToolCall({
-            id: 'call-perm',
-            name: 'bash',
-            permissionRequest: {
-                kind: 'shell',
-                timestamp: new Date(),
-                resource: '/bin/rm',
-                operation: 'execute',
-            },
-            permissionResult: {
-                approved: true,
-                timestamp: new Date(),
-            },
-        });
-
-        expect(tc.permissionRequest).toBeDefined();
-        expect(tc.permissionRequest!.kind).toBe('shell');
-        expect(tc.permissionRequest!.resource).toBe('/bin/rm');
-        expect(tc.permissionResult).toBeDefined();
-        expect(tc.permissionResult!.approved).toBe(true);
-    });
-
-    it('should capture denied permission result', () => {
-        const tc = makeToolCall({
-            permissionRequest: {
-                kind: 'write',
-                timestamp: new Date(),
-                resource: '/etc/passwd',
-            },
-            permissionResult: {
-                approved: false,
-                timestamp: new Date(),
-                reason: 'reject',
-            },
-        });
-
-        expect(tc.permissionResult!.approved).toBe(false);
-        expect(tc.permissionResult!.reason).toBe('reject');
-    });
-
-    // ========================================================================
-    // 5. Orphaned complete event
-    // ========================================================================
-
-    it('should create synthetic ToolCall for orphaned complete event', () => {
-        // Simulate receiving a complete without a prior start
-        const toolCallsMap = new Map<string, ToolCall>();
-        const orphanedId = 'orphan-1';
-
-        // No start event — simulate the orphan handling from the implementation
-        if (!toolCallsMap.has(orphanedId)) {
-            toolCallsMap.set(orphanedId, {
-                id: orphanedId,
-                name: 'unknown',
-                status: 'failed',
-                startTime: new Date(),
-                endTime: new Date(),
-                args: {},
-                error: 'Started outside observation window',
-            });
-        }
-
-        const tc = toolCallsMap.get(orphanedId)!;
-        expect(tc.status).toBe('failed');
-        expect(tc.error).toBe('Started outside observation window');
-    });
-
-    // ========================================================================
-    // 6. Progress updates
-    // ========================================================================
-
-    it('should store progress message on ToolCall', () => {
-        const tc = makeToolCall({ id: 'tc-progress', status: 'running' });
-        // Progress message stored as extra field
-        (tc as any).progressMessage = 'Processing 50%';
-
-        expect((tc as any).progressMessage).toBe('Processing 50%');
     });
 
     // ========================================================================
@@ -323,18 +156,6 @@ describe('Tool Event Capture', () => {
         const process = store.processes.get(`queue_${task.id}`);
         const assistantTurn = process!.conversationTurns![1];
         expect(assistantTurn.toolCalls).toBeUndefined();
-    });
-
-    // ========================================================================
-    // 9. ToolCall status values
-    // ========================================================================
-
-    it('should accept all valid ToolCallStatus values', () => {
-        const statuses: ToolCallStatus[] = ['pending', 'running', 'completed', 'failed'];
-        for (const status of statuses) {
-            const tc = makeToolCall({ status });
-            expect(tc.status).toBe(status);
-        }
     });
 
     // ========================================================================

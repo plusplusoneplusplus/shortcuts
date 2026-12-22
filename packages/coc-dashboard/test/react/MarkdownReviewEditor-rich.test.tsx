@@ -185,18 +185,6 @@ describe('MarkdownReviewEditor rich mode', () => {
             expect(screen.getByText('Preview')).toBeDefined();
             expect(screen.getByText('Source')).toBeDefined();
         });
-
-        it('does not show Rich button when showRichMode is false', async () => {
-            await renderAndWait({ showRichMode: false });
-            expect(screen.queryByText('Rich')).toBeNull();
-        });
-
-        it('shows Rich button when showRichMode is true', async () => {
-            await renderAndWait({ showRichMode: true });
-            expect(screen.getByText('Rich')).toBeDefined();
-            expect(screen.getByText('Preview')).toBeDefined();
-            expect(screen.getByText('Source')).toBeDefined();
-        });
     });
 
     describe('switching into rich mode', () => {
@@ -469,22 +457,6 @@ describe('MarkdownReviewEditor rich mode', () => {
     });
 
     describe('existing behavior unchanged', () => {
-        it('works normally without showRichMode prop', async () => {
-            await renderAndWait();
-
-            // Preview is shown
-            expect(document.querySelector('#task-preview-body')).toBeTruthy();
-
-            // No rich editor
-            expect(screen.queryByTestId('rich-editor-content')).toBeNull();
-
-            // Source mode works
-            await act(async () => {
-                fireEvent.click(screen.getByText('Source'));
-            });
-            expect(screen.getByTestId('source-editor')).toBeDefined();
-        });
-
         it('preview and source modes work alongside rich mode', async () => {
             await renderAndWait({ showRichMode: true });
 

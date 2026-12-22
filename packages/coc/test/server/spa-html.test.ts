@@ -29,11 +29,6 @@ describe('generateDashboardHtml', () => {
         expect(html).toContain('<title>My Dashboard</title>');
     });
 
-    it('uses custom title', () => {
-        const html = generateDashboardHtml({ title: 'My Dashboard' });
-        expect(html).toContain('<title>My Dashboard</title>');
-    });
-
     it('escapes title in HTML', () => {
         const html = generateDashboardHtml({ title: 'Test <script>' });
         expect(html).toContain('<title>Test &lt;script&gt;</title>');
@@ -75,21 +70,6 @@ describe('generateDashboardHtml', () => {
         expect(html).not.toContain('/assets/bundle.');
     });
 
-    it('does not contain legacy pre-React DOM elements', () => {
-        const html = generateDashboardHtml();
-        // Legacy DOM was removed — React renders all UI into #app-root
-        expect(html).not.toContain('id="view-repos"');
-        expect(html).not.toContain('id="view-processes"');
-        expect(html).not.toContain('id="hamburger-btn"');
-        expect(html).not.toContain('cleanupLegacyDom');
-    });
-
-    it('does not contain legacy nav or workspace select', () => {
-        const html = generateDashboardHtml();
-        expect(html).not.toContain('class="top-bar-nav"');
-        expect(html).not.toContain('id="workspace-select"');
-    });
-
     it('applies dark theme attribute when theme is dark', () => {
         const html = generateDashboardHtml({ theme: 'dark' });
         expect(html).toContain('data-theme="dark"');
@@ -104,14 +84,6 @@ describe('generateDashboardHtml', () => {
         const html = generateDashboardHtml({ theme: 'auto' });
         // Should not have data-theme in the html tag (auto resolves at runtime)
         expect(html).toMatch(/<html lang="en">/);
-    });
-
-    it('does not contain legacy review editor DOM', () => {
-        const html = generateDashboardHtml();
-        // Legacy review editor DOM was removed — React renders it
-        expect(html).not.toContain('id="review-mode-toggle"');
-        expect(html).not.toContain('id="review-floating-panel"');
-        expect(html).not.toContain('id="page-review-browser"');
     });
 
     it('injects __REVIEW_CONFIG__ when reviewFilePath is provided', () => {

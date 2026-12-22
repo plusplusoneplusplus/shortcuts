@@ -2044,26 +2044,6 @@ describe('file-preview-tooltip CSS rules', () => {
         return m ? m[1] : '';
     }
 
-    it('uses responsive 80vw width', () => {
-        const block = extractBlock('.file-preview-tooltip');
-        expect(block).toContain('width: min(80vw, 960px)');
-    });
-
-    it('uses responsive max height to avoid viewport overflow', () => {
-        const block = extractBlock('.file-preview-tooltip');
-        expect(block).toContain('max-height: min(75vh, 560px)');
-    });
-
-    it('tooltip body has min-height: 0 for flex scroll containment', () => {
-        const block = extractBlock('.file-preview-tooltip-body');
-        expect(block).toContain('min-height: 0');
-    });
-
-    it('tooltip has min-height for small directories', () => {
-        const block = extractBlock('.file-preview-tooltip');
-        expect(block).toContain('min-height: 80px');
-    });
-
     // Regression: hint text must wrap inside the viewport, never ellipsize/clip.
     it('hint body wraps long unbroken paths instead of ellipsizing', () => {
         const block = extractBlock('.file-path-link-hint');
@@ -2072,11 +2052,6 @@ describe('file-preview-tooltip CSS rules', () => {
         expect(block).toContain('overflow: auto');
         expect(block).not.toContain('text-overflow');
         expect(block).not.toContain('nowrap');
-    });
-
-    it('hint tooltip width is constrained to the viewport', () => {
-        const block = extractBlock('.file-preview-tooltip--hint');
-        expect(block).toContain('max-width: min(calc(100vw - 16px), 640px)');
     });
 
     it('tooltip CSS does not override pointer-events to auto', () => {

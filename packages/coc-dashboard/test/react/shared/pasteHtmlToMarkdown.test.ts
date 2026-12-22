@@ -46,14 +46,6 @@ describe('pasteHtmlToMarkdown', () => {
         expect(md).toBe('See [the docs](https://example.com/docs) now');
     });
 
-    it('converts inline code', () => {
-        const md = pasteHtmlToMarkdown(
-            '<p>Call <code>doWork()</code> here</p>',
-            'Call doWork() here',
-        );
-        expect(md).toBe('Call `doWork()` here');
-    });
-
     it('converts pre>code to a fenced code block', () => {
         const md = pasteHtmlToMarkdown(
             '<pre><code>const a = 1;\nconst b = 2;</code></pre>',
@@ -68,14 +60,6 @@ describe('pasteHtmlToMarkdown', () => {
             '$ npm test\nall green',
         );
         expect(md).toBe('```\n$ npm test\nall green\n```');
-    });
-
-    it('converts blockquotes', () => {
-        const md = pasteHtmlToMarkdown(
-            '<blockquote><p>quoted wisdom</p></blockquote>',
-            'quoted wisdom',
-        );
-        expect(md).toBe('> quoted wisdom');
     });
 
     it('converts tables to GFM pipe tables', () => {

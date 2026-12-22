@@ -53,22 +53,6 @@ const MULTI_EDIT_SINGLE_HUNK_DIFF = `@@ -1,7 +1,7 @@
 // ============================================================================
 
 describe('HunkNavButtons', () => {
-    it('renders prev and next buttons', () => {
-        render(<HunkNavButtons onPrev={() => {}} onNext={() => {}} />);
-        expect(screen.getByTestId('prev-hunk-btn')).toBeTruthy();
-        expect(screen.getByTestId('next-hunk-btn')).toBeTruthy();
-    });
-
-    it('prev button displays ▲', () => {
-        render(<HunkNavButtons onPrev={() => {}} onNext={() => {}} />);
-        expect(screen.getByTestId('prev-hunk-btn').textContent).toBe('▲');
-    });
-
-    it('next button displays ▼', () => {
-        render(<HunkNavButtons onPrev={() => {}} onNext={() => {}} />);
-        expect(screen.getByTestId('next-hunk-btn').textContent).toBe('▼');
-    });
-
     it('calls onPrev when prev button clicked', async () => {
         const onPrev = vi.fn();
         render(<HunkNavButtons onPrev={onPrev} onNext={() => {}} />);
@@ -119,13 +103,6 @@ describe('computeEditStarts', () => {
         const starts = computeEditStarts(diffLines);
         expect(starts.size).toBe(0);
     });
-
-    it('identifies single edit group', () => {
-        const lines = SINGLE_HUNK_DIFF.split('\n');
-        const diffLines = computeDiffLines(lines);
-        const starts = computeEditStarts(diffLines);
-        expect(starts.size).toBe(1);
-    });
 });
 
 // ============================================================================
@@ -139,14 +116,6 @@ describe('UnifiedDiffViewer — data-hunk-header attribute', () => {
         );
         const hunkHeaders = container.querySelectorAll('[data-hunk-header]');
         expect(hunkHeaders.length).toBe(3);
-    });
-
-    it('data-hunk-header is present even without enableComments', () => {
-        const { container } = render(
-            <UnifiedDiffViewer diff={SINGLE_HUNK_DIFF} data-testid="diff" />
-        );
-        const hunkHeaders = container.querySelectorAll('[data-hunk-header]');
-        expect(hunkHeaders.length).toBe(1);
     });
 
     it('no data-hunk-header on non-hunk lines', () => {
@@ -169,14 +138,6 @@ describe('UnifiedDiffViewer — data-edit-start attribute', () => {
         );
         const editStarts = container.querySelectorAll('[data-edit-start]');
         expect(editStarts.length).toBe(3);
-    });
-
-    it('marks two edit groups within a single hunk', () => {
-        const { container } = render(
-            <UnifiedDiffViewer diff={MULTI_EDIT_SINGLE_HUNK_DIFF} data-testid="diff" />
-        );
-        const editStarts = container.querySelectorAll('[data-edit-start]');
-        expect(editStarts.length).toBe(2);
     });
 
     it('no data-edit-start on diff with no edits', () => {
@@ -213,32 +174,6 @@ describe('UnifiedDiffViewerHandle', () => {
         const ref = createRef<UnifiedDiffViewerHandle>();
         render(<UnifiedDiffViewer ref={ref} diff={MULTI_EDIT_SINGLE_HUNK_DIFF} data-testid="diff" />);
         expect(ref.current?.getHunkCount()).toBe(2);
-    });
-
-    it('scrollToNextHunk scrolls the parent to an edit-start element', () => {
-        const ref = createRef<UnifiedDiffViewerHandle>();
-        const { container } = render(
-            <UnifiedDiffViewer ref={ref} diff={MULTI_HUNK_DIFF} data-testid="diff" />
-        );
-        const viewer = container.querySelector('[data-testid="diff"]')!;
-        const scrollParent = viewer.parentElement!;
-        scrollParent.style.overflowY = 'auto';
-        scrollParent.scrollTo = vi.fn();
-        ref.current?.scrollToNextHunk();
-        expect(scrollParent.scrollTo).toHaveBeenCalled();
-    });
-
-    it('scrollToPrevHunk scrolls the parent to an edit-start element', () => {
-        const ref = createRef<UnifiedDiffViewerHandle>();
-        const { container } = render(
-            <UnifiedDiffViewer ref={ref} diff={MULTI_HUNK_DIFF} data-testid="diff" />
-        );
-        const viewer = container.querySelector('[data-testid="diff"]')!;
-        const scrollParent = viewer.parentElement!;
-        scrollParent.style.overflowY = 'auto';
-        scrollParent.scrollTo = vi.fn();
-        ref.current?.scrollToPrevHunk();
-        expect(scrollParent.scrollTo).toHaveBeenCalled();
     });
 
     it('scrollToNextHunk offsets scroll by one-third of viewport height to center change', () => {

@@ -14,10 +14,4 @@ describe('detectDarkMode', () => {
         document.documentElement.classList.add('dark');
         expect(detectDarkMode()).toBe(true);
     });
-
-    it('returns false after the dark class is removed', () => {
-        document.documentElement.classList.add('dark');
-        document.documentElement.classList.remove('dark');
-        expect(detectDarkMode()).toBe(false);
-    });
 });

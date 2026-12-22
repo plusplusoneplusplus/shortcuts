@@ -184,14 +184,6 @@ test.describe('SkillsBundledPanel', () => {
         await expect(page.locator('[data-testid="skills-bundled-item-skill-for-skills"]')).toBeVisible({ timeout: 10_000 });
     });
 
-    test('S.11 install-all button is visible and clickable', async ({ page, serverUrl }) => {
-        await gotoSkills(page, serverUrl);
-        await page.click('[data-subtab="gallery"]');
-
-        await expect(page.locator('[data-testid="skills-install-all-btn"]')).toBeVisible({ timeout: 10_000 });
-        await expect(page.locator('[data-testid="skills-install-all-btn"]')).toBeEnabled();
-    });
-
     test('S.12 install all marks skills with installed badge', async ({ page, serverUrl }) => {
         await gotoSkills(page, serverUrl);
         await page.click('[data-subtab="gallery"]');

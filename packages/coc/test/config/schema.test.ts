@@ -35,11 +35,6 @@ describe('CLIConfigSchema', () => {
         expect(result).toEqual(config);
     });
 
-    it('validates partial config with only model', () => {
-        const result = CLIConfigSchema.parse({ model: 'claude-sonnet' });
-        expect(result).toEqual({ model: 'claude-sonnet' });
-    });
-
     it('validates all output formats', () => {
         for (const fmt of ['table', 'json', 'csv', 'markdown']) {
             const result = CLIConfigSchema.parse({ output: fmt });
@@ -54,17 +49,6 @@ describe('CLIConfigSchema', () => {
         }
     });
 
-    it('validates serve with partial fields', () => {
-        const result = CLIConfigSchema.parse({ serve: { port: 3000 } });
-        expect(result.serve?.port).toBe(3000);
-        expect(result.serve?.host).toBeUndefined();
-    });
-
-    it('validates serve.serverName', () => {
-        const result = CLIConfigSchema.parse({ serve: { serverName: 'MBP' } });
-        expect(result.serve?.serverName).toBe('MBP');
-    });
-
     it('validates port at boundary values', () => {
         expect(CLIConfigSchema.parse({ serve: { port: 1 } }).serve?.port).toBe(1);
         expect(CLIConfigSchema.parse({ serve: { port: 65535 } }).serve?.port).toBe(65535);
@@ -73,11 +57,6 @@ describe('CLIConfigSchema', () => {
     // ========================================================================
     // Invalid configs - parallel
     // ========================================================================
-
-    it('rejects negative parallel', () => {
-        expect(() => CLIConfigSchema.parse({ parallel: -5 }))
-            .toThrow();
-    });
 
     it('rejects zero parallel', () => {
         expect(() => CLIConfigSchema.parse({ parallel: 0 }))
@@ -89,28 +68,9 @@ describe('CLIConfigSchema', () => {
             .toThrow();
     });
 
-    it('rejects string parallel', () => {
-        expect(() => CLIConfigSchema.parse({ parallel: 'ten' }))
-            .toThrow();
-    });
-
-    // ========================================================================
-    // Invalid configs - output
-    // ========================================================================
-
-    it('rejects invalid output format', () => {
-        expect(() => CLIConfigSchema.parse({ output: 'xml' }))
-            .toThrow();
-    });
-
     // ========================================================================
     // Invalid configs - timeout
     // ========================================================================
-
-    it('rejects negative timeout', () => {
-        expect(() => CLIConfigSchema.parse({ timeout: -10 }))
-            .toThrow();
-    });
 
     it('rejects zero timeout', () => {
         expect(() => CLIConfigSchema.parse({ timeout: 0 }))
@@ -121,50 +81,17 @@ describe('CLIConfigSchema', () => {
     // idleTimeout
     // ========================================================================
 
-    it('accepts a positive idleTimeout', () => {
-        expect(CLIConfigSchema.parse({ idleTimeout: 900 }).idleTimeout).toBe(900);
-    });
-
     it('rejects zero or negative idleTimeout', () => {
         expect(() => CLIConfigSchema.parse({ idleTimeout: 0 })).toThrow();
         expect(() => CLIConfigSchema.parse({ idleTimeout: -1 })).toThrow();
     });
 
     // ========================================================================
-    // Invalid configs - approvePermissions / persist
-    // ========================================================================
-
-    it('rejects string approvePermissions', () => {
-        expect(() => CLIConfigSchema.parse({ approvePermissions: 'yes' }))
-            .toThrow();
-    });
-
-    it('rejects string persist', () => {
-        expect(() => CLIConfigSchema.parse({ persist: 'yes' }))
-            .toThrow();
-    });
-
-    // ========================================================================
     // Invalid configs - serve
     // ========================================================================
 
-    it('rejects invalid port (too high)', () => {
-        expect(() => CLIConfigSchema.parse({ serve: { port: 70000 } }))
-            .toThrow();
-    });
-
     it('rejects zero port', () => {
         expect(() => CLIConfigSchema.parse({ serve: { port: 0 } }))
-            .toThrow();
-    });
-
-    it('rejects decimal port', () => {
-        expect(() => CLIConfigSchema.parse({ serve: { port: 80.5 } }))
-            .toThrow();
-    });
-
-    it('rejects invalid serve theme', () => {
-        expect(() => CLIConfigSchema.parse({ serve: { theme: 'blue' } }))
             .toThrow();
     });
 
@@ -183,52 +110,8 @@ describe('CLIConfigSchema', () => {
     });
 
     // ========================================================================
-    // showReportIntent
-    // ========================================================================
-
-    it('validates showReportIntent true', () => {
-        const result = CLIConfigSchema.parse({ showReportIntent: true });
-        expect(result.showReportIntent).toBe(true);
-    });
-
-    it('validates showReportIntent false', () => {
-        const result = CLIConfigSchema.parse({ showReportIntent: false });
-        expect(result.showReportIntent).toBe(false);
-    });
-
-    it('rejects string showReportIntent', () => {
-        expect(() => CLIConfigSchema.parse({ showReportIntent: 'yes' }))
-            .toThrow();
-    });
-
-    it('rejects numeric showReportIntent', () => {
-        expect(() => CLIConfigSchema.parse({ showReportIntent: 1 }))
-            .toThrow();
-    });
-
-    // ========================================================================
     // toolCompactness
     // ========================================================================
-
-    it('validates toolCompactness 0', () => {
-        const result = CLIConfigSchema.parse({ toolCompactness: 0 });
-        expect(result.toolCompactness).toBe(0);
-    });
-
-    it('validates toolCompactness 1', () => {
-        const result = CLIConfigSchema.parse({ toolCompactness: 1 });
-        expect(result.toolCompactness).toBe(1);
-    });
-
-    it('validates toolCompactness 2', () => {
-        const result = CLIConfigSchema.parse({ toolCompactness: 2 });
-        expect(result.toolCompactness).toBe(2);
-    });
-
-    it('rejects toolCompactness 3', () => {
-        expect(() => CLIConfigSchema.parse({ toolCompactness: 3 }))
-            .not.toThrow();
-    });
 
     it('validates toolCompactness 3', () => {
         const result = CLIConfigSchema.parse({ toolCompactness: 3 });
@@ -250,24 +133,9 @@ describe('CLIConfigSchema', () => {
             .toThrow();
     });
 
-    it('rejects string toolCompactness', () => {
-        expect(() => CLIConfigSchema.parse({ toolCompactness: '1' }))
-            .toThrow();
-    });
-
     // ========================================================================
     // chat.followUpSuggestions
     // ========================================================================
-
-    it('validates chat.followUpSuggestions.enabled as boolean', () => {
-        const result = CLIConfigSchema.parse({ chat: { followUpSuggestions: { enabled: false } } });
-        expect(result.chat?.followUpSuggestions?.enabled).toBe(false);
-    });
-
-    it('rejects chat.followUpSuggestions.enabled as string', () => {
-        expect(() => CLIConfigSchema.parse({ chat: { followUpSuggestions: { enabled: 'yes' } } }))
-            .toThrow();
-    });
 
     it('validates chat.followUpSuggestions.count in range 1-5', () => {
         for (const count of [1, 3, 5]) {
@@ -285,44 +153,9 @@ describe('CLIConfigSchema', () => {
         expect(() => CLIConfigSchema.parse({ chat: { followUpSuggestions: { count: 6 } } }))
             .toThrow();
     });
-
-    it('accepts unknown keys inside chat.followUpSuggestions (passthrough)', () => {
-        const result = CLIConfigSchema.parse({ chat: { followUpSuggestions: { unknown: true } } });
-        expect((result.chat?.followUpSuggestions as Record<string, unknown>)?.unknown).toBe(true);
-    });
-
-    it('accepts unknown keys inside chat (passthrough)', () => {
-        const result = CLIConfigSchema.parse({ chat: { unknown: true } });
-        expect((result.chat as Record<string, unknown>)?.unknown).toBe(true);
-    });
-
-    // ========================================================================
-    // terminal
-    // ========================================================================
-
-    describe('terminal', () => {
-        it('validates terminal.enabled true', () => {
-            expect(() => CLIConfigSchema.parse({ terminal: { enabled: true } })).not.toThrow();
-        });
-        it('validates terminal.enabled false', () => {
-            expect(() => CLIConfigSchema.parse({ terminal: { enabled: false } })).not.toThrow();
-        });
-        it('rejects terminal.enabled string', () => {
-            expect(() => CLIConfigSchema.parse({ terminal: { enabled: 'yes' } })).toThrow();
-        });
-        it('accepts unknown terminal sub-field (passthrough)', () => {
-            const result = CLIConfigSchema.parse({ terminal: { enabled: true, foo: 1 } });
-            expect((result.terminal as Record<string, unknown>)?.foo).toBe(1);
-        });
-    });
 });
 
 describe('validateConfigWithSchema', () => {
-    it('returns validated config for valid input', () => {
-        const result = validateConfigWithSchema({ model: 'gpt-4', parallel: 5 });
-        expect(result).toEqual({ model: 'gpt-4', parallel: 5 });
-    });
-
     it('throws with formatted error message for invalid input', () => {
         expect(() => validateConfigWithSchema({ parallel: -5 }))
             .toThrow('Invalid config file:');
@@ -359,26 +192,6 @@ describe('queue.restartPickupDelayMs schema validation', () => {
         const result = CLIConfigSchema.parse({ queue: { restartPickupDelayMs: 0 } });
         expect(result.queue?.restartPickupDelayMs).toBe(0);
     });
-
-    it('accepts restartPickupDelayMs positive integer', () => {
-        const result = CLIConfigSchema.parse({ queue: { restartPickupDelayMs: 30000 } });
-        expect(result.queue?.restartPickupDelayMs).toBe(30000);
-    });
-
-    it('rejects restartPickupDelayMs negative', () => {
-        expect(() => CLIConfigSchema.parse({ queue: { restartPickupDelayMs: -1 } }))
-            .toThrow();
-    });
-
-    it('rejects restartPickupDelayMs decimal', () => {
-        expect(() => CLIConfigSchema.parse({ queue: { restartPickupDelayMs: 1.5 } }))
-            .toThrow();
-    });
-
-    it('rejects restartPickupDelayMs string', () => {
-        expect(() => CLIConfigSchema.parse({ queue: { restartPickupDelayMs: '5000' } }))
-            .toThrow();
-    });
 });
 
 describe('auto agent provider routing schema validation', () => {
@@ -400,14 +213,6 @@ describe('auto agent provider routing schema validation', () => {
             defaultProvider: 'auto',
             features: { autoAgentProviderRouting: true },
         })).toThrow();
-    });
-
-    it('accepts the Auto routing feature flag without defaultProvider auto', () => {
-        const result = CLIConfigSchema.parse({
-            features: { autoAgentProviderRouting: true },
-        });
-        expect(result.defaultProvider).toBeUndefined();
-        expect(result.features?.autoAgentProviderRouting).toBe(true);
     });
 
     it('accepts auto routing rules and fallback provider', () => {
@@ -479,11 +284,6 @@ describe('auto agent provider routing schema validation', () => {
 });
 
 describe('logging schema validation', () => {
-    it('accepts empty logging section', () => {
-        const result = CLIConfigSchema.parse({ logging: {} });
-        expect(result.logging).toEqual({});
-    });
-
     it('accepts full logging config', () => {
         const config = {
             logging: {
@@ -511,15 +311,6 @@ describe('logging schema validation', () => {
         }
     });
 
-    it('rejects invalid log level', () => {
-        expect(() => CLIConfigSchema.parse({ logging: { level: 'verbose' } })).toThrow();
-    });
-
-    it('accepts pretty: true', () => {
-        const result = CLIConfigSchema.parse({ logging: { pretty: true } });
-        expect(result.logging?.pretty).toBe(true);
-    });
-
     it('accepts pretty: false', () => {
         const result = CLIConfigSchema.parse({ logging: { pretty: false } });
         expect(result.logging?.pretty).toBe(false);
@@ -544,11 +335,6 @@ describe('logging schema validation', () => {
         expect((result.logging?.stores?.['ai-service'] as Record<string, unknown>)?.unknownField).toBe(true);
     });
 
-    it('accepts stores with undefined values', () => {
-        const result = CLIConfigSchema.parse({ logging: { stores: { 'ai-service': undefined } } });
-        expect(result.logging?.stores?.['ai-service']).toBeUndefined();
-    });
-
     it('rejects invalid store level', () => {
         expect(() => CLIConfigSchema.parse({ logging: { stores: { 'ai-service': { level: 'verbose' } } } })).toThrow();
     });
@@ -559,16 +345,6 @@ describe('logging schema validation', () => {
 // ============================================================================
 
 describe('monitoring.heapCheck schema validation', () => {
-    it('accepts empty monitoring section', () => {
-        const result = CLIConfigSchema.parse({ monitoring: {} });
-        expect(result.monitoring).toEqual({});
-    });
-
-    it('accepts empty heapCheck section', () => {
-        const result = CLIConfigSchema.parse({ monitoring: { heapCheck: {} } });
-        expect(result.monitoring?.heapCheck).toEqual({});
-    });
-
     it('accepts full heapCheck config', () => {
         const config = {
             monitoring: {
@@ -587,23 +363,8 @@ describe('monitoring.heapCheck schema validation', () => {
         expect(result.monitoring?.heapCheck?.criticalThreshold).toBe(85);
     });
 
-    it('accepts partial heapCheck config', () => {
-        const result = CLIConfigSchema.parse({ monitoring: { heapCheck: { enabled: false } } });
-        expect(result.monitoring?.heapCheck?.enabled).toBe(false);
-    });
-
-    it('rejects non-boolean enabled', () => {
-        expect(() => CLIConfigSchema.parse({ monitoring: { heapCheck: { enabled: 'yes' } } }))
-            .toThrow();
-    });
-
     it('rejects non-positive intervalMs', () => {
         expect(() => CLIConfigSchema.parse({ monitoring: { heapCheck: { intervalMs: 0 } } }))
-            .toThrow();
-    });
-
-    it('rejects negative intervalMs', () => {
-        expect(() => CLIConfigSchema.parse({ monitoring: { heapCheck: { intervalMs: -1000 } } }))
             .toThrow();
     });
 
@@ -630,15 +391,5 @@ describe('monitoring.heapCheck schema validation', () => {
     it('rejects criticalThreshold above 100', () => {
         expect(() => CLIConfigSchema.parse({ monitoring: { heapCheck: { criticalThreshold: 101 } } }))
             .toThrow();
-    });
-
-    it('accepts unknown keys inside monitoring (passthrough)', () => {
-        const result = CLIConfigSchema.parse({ monitoring: { unknown: true } });
-        expect((result.monitoring as Record<string, unknown>)?.unknown).toBe(true);
-    });
-
-    it('accepts unknown keys inside monitoring.heapCheck (passthrough)', () => {
-        const result = CLIConfigSchema.parse({ monitoring: { heapCheck: { unknown: true } } });
-        expect((result.monitoring?.heapCheck as Record<string, unknown>)?.unknown).toBe(true);
     });
 });

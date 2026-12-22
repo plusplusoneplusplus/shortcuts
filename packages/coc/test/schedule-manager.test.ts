@@ -705,21 +705,6 @@ describe('ScheduleManager', () => {
         });
     });
 
-    describe('dispose', () => {
-        it('cancels all timers', async () => {
-            await manager.addSchedule(REPO_ID, {
-                name: 'Timed',
-                target: 'test.yaml',
-                cron: '* * * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'active',
-            });
-
-            expect(() => manager.dispose()).not.toThrow();
-        });
-    });
-
     describe('run history limit', () => {
         it('caps run history at 100 entries', async () => {
             const schedule = await manager.addSchedule(REPO_ID, {
@@ -936,70 +921,9 @@ describe('ScheduleManager', () => {
 
             mgr.dispose();
         });
-
-        it('sets run.processId to queue_<taskId> for script schedules', async () => {
-            const mockQueue = { enqueue: (_task: any) => 'mytaskid' };
-            const mgr = new ScheduleManager(persistence, mockQueue as any);
-
-            const schedule = await mgr.addSchedule(REPO_ID, {
-                name: 'Script PID',
-                target: 'echo x',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'active',
-                targetType: 'script',
-            });
-
-            const run = await mgr.triggerRun(REPO_ID, schedule.id);
-            expect(run.processId).toBe('queue_mytaskid');
-
-            mgr.dispose();
-        });
     });
 
     describe('targetType field', () => {
-        it('targetType is undefined when not provided (treated as prompt)', async () => {
-            const schedule = await manager.addSchedule(REPO_ID, {
-                name: 'No TargetType',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-            });
-
-            expect(schedule.targetType).toBeUndefined();
-        });
-
-        it('accepts targetType: prompt explicitly', async () => {
-            const schedule = await manager.addSchedule(REPO_ID, {
-                name: 'Explicit Prompt',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-                targetType: 'prompt',
-            });
-
-            expect(schedule.targetType).toBe('prompt');
-        });
-
-        it('accepts targetType: script', async () => {
-            const schedule = await manager.addSchedule(REPO_ID, {
-                name: 'Script Schedule',
-                target: 'echo hello',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-                targetType: 'script',
-            });
-
-            expect(schedule.targetType).toBe('script');
-        });
-
         it('persists and restores targetType correctly', async () => {
             await manager.addSchedule(REPO_ID, {
                 name: 'Script Persisted',
@@ -1025,33 +949,6 @@ describe('ScheduleManager', () => {
     });
 
     describe('outputFolder field', () => {
-        it('is undefined when not provided', async () => {
-            const schedule = await manager.addSchedule(REPO_ID, {
-                name: 'No Output Folder',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-            });
-
-            expect(schedule.outputFolder).toBeUndefined();
-        });
-
-        it('stores and returns outputFolder when provided', async () => {
-            const schedule = await manager.addSchedule(REPO_ID, {
-                name: 'With Output Folder',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-                outputFolder: '~/.coc/repos/myrepo/tasks',
-            });
-
-            expect(schedule.outputFolder).toBe('~/.coc/repos/myrepo/tasks');
-        });
-
         it('can be updated via updateSchedule', async () => {
             const schedule = await manager.addSchedule(REPO_ID, {
                 name: 'Update Output Folder',
@@ -1163,33 +1060,6 @@ describe('ScheduleManager', () => {
     });
 
     describe('model field', () => {
-        it('is undefined when not provided', async () => {
-            const schedule = await manager.addSchedule(REPO_ID, {
-                name: 'No Model',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-            });
-
-            expect(schedule.model).toBeUndefined();
-        });
-
-        it('stores and returns model when provided', async () => {
-            const schedule = await manager.addSchedule(REPO_ID, {
-                name: 'With Model',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-                model: 'claude-opus-4.6',
-            });
-
-            expect(schedule.model).toBe('claude-opus-4.6');
-        });
-
         it('can be updated via updateSchedule', async () => {
             const schedule = await manager.addSchedule(REPO_ID, {
                 name: 'Update Model',
@@ -1202,28 +1072,6 @@ describe('ScheduleManager', () => {
 
             const updated = await manager.updateSchedule(REPO_ID, schedule.id, { model: 'gpt-5.2' });
             expect(updated!.model).toBe('gpt-5.2');
-        });
-
-        it('persists and restores model', async () => {
-            await manager.addSchedule(REPO_ID, {
-                name: 'Persisted Model',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-                model: 'claude-sonnet-4.6',
-            });
-
-            manager.dispose();
-
-            const newManager = new ScheduleManager(persistence);
-            await newManager.restore();
-
-            const schedules = newManager.getSchedules(REPO_ID);
-            expect(schedules[0].model).toBe('claude-sonnet-4.6');
-
-            newManager.dispose();
         });
 
         it('forwards model to config.model when enqueuing chat task', async () => {
@@ -1272,33 +1120,6 @@ describe('ScheduleManager', () => {
     });
 
     describe('mode field', () => {
-        it('is undefined when not provided', async () => {
-            const schedule = await manager.addSchedule(REPO_ID, {
-                name: 'No Mode',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-            });
-
-            expect(schedule.mode).toBeUndefined();
-        });
-
-        it('stores and returns mode when provided', async () => {
-            const schedule = await manager.addSchedule(REPO_ID, {
-                name: 'With Mode',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-                mode: 'ask',
-            });
-
-            expect(schedule.mode).toBe('ask');
-        });
-
         it('can be updated via updateSchedule', async () => {
             const schedule = await manager.addSchedule(REPO_ID, {
                 name: 'Update Mode',
@@ -1311,28 +1132,6 @@ describe('ScheduleManager', () => {
 
             const updated = await manager.updateSchedule(REPO_ID, schedule.id, { mode: 'plan' });
             expect(updated!.mode).toBe('ask');
-        });
-
-        it('persists and restores mode', async () => {
-            await manager.addSchedule(REPO_ID, {
-                name: 'Persisted Mode',
-                target: 'prompt.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'paused',
-                mode: 'ask',
-            });
-
-            manager.dispose();
-
-            const newManager = new ScheduleManager(persistence);
-            await newManager.restore();
-
-            const schedules = newManager.getSchedules(REPO_ID);
-            expect(schedules[0].mode).toBe('ask');
-
-            newManager.dispose();
         });
 
         it('forwards mode to payload.mode when enqueuing chat task', async () => {

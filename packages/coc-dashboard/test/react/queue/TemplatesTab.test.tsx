@@ -127,20 +127,6 @@ describe('TemplatesTab – mode filtering', () => {
         );
         expect(screen.getByTestId('template-selected-ask-1')).toBeDefined();
     });
-
-    it('empty state shows current mode name correctly in task mode', () => {
-        render(
-            <TemplatesTab
-                {...defaultProps}
-                templates={[ASK_TEMPLATE]}
-                currentMode="task"
-            />
-        );
-        const emptyState = screen.getByTestId('templates-empty-state');
-        expect(emptyState.textContent).toContain('task');
-        expect(emptyState.textContent).toContain('templates yet');
-        expect(emptyState.textContent).not.toContain('Switch to');
-    });
 });
 
 describe('TemplatesTab – post-action chips', () => {

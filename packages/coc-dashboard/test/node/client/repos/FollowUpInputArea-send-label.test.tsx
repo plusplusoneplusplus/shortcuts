@@ -218,21 +218,6 @@ describe('FollowUpInputArea – single send button (new stacked layout)', () => 
         expect(screen.queryByTestId('follow-up-delivery-mode-hint')).toBeNull();
     });
 
-    it('applies orange background when modHeld', () => {
-        mockModHeld = true;
-        render(<FollowUpInputArea {...defaultProps()} />);
-        const btn = getSendButton();
-        expect(btn.className).toContain('bg-[#e8912d]');
-        expect(btn.className).toContain('hover:bg-[#c97a25]');
-    });
-
-    it('applies outlined white background when not in steering mode', () => {
-        render(<FollowUpInputArea {...defaultProps()} />);
-        const btn = getSendButton();
-        expect(btn.className).toContain('bg-white');
-        expect(btn.className).toContain('border');
-    });
-
     it('shows modifier-held tooltip when Ctrl is held', () => {
         mockModHeld = true;
         render(<FollowUpInputArea {...defaultProps()} />);

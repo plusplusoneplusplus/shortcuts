@@ -3,7 +3,7 @@
  * was handled by the classic RepoTabStrip in the TopBar next, which was in
  * turn graduated away by the remote-first desktop shell.
  *
- * These tests verify that the sidebar is absent and that the `remote-chip`
+ * These tests verify that the `remote-chip`
  * picker in TopBar's `RemoteShellHeader` (always rendered on desktop,
  * regardless of the active top-level tab) is the current, reachable way to
  * add and switch repos.
@@ -34,25 +34,10 @@ function createTempRepo(tmpDir: string, name: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Mini sidebar is absent on all non-repos pages
+// 1. Workspace picker on non-repos pages
 // ---------------------------------------------------------------------------
 
-test.describe('MiniReposSidebar – Absent from persistent rail', () => {
-    // The standalone Processes tab and `[data-tab="processes"]` button were
-    // removed; tests that previously exercised the Processes view now navigate
-    // to the Skills tab (via the Admin Tools sidebar) to verify the mini
-    // sidebar / workspace-picker behaviour on a non-Repos top-level page.
-    test('MRS.1 mini-repos-sidebar is not rendered on a non-repos tab', async ({ page, serverUrl }) => {
-        await page.goto(serverUrl);
-        await page.click('#admin-toggle');
-        await expect(page.locator('#view-admin')).toBeVisible({ timeout: 10_000 });
-        await page.click('#skills-toggle');
-        await expect(page.locator('#view-skills')).toBeVisible({ timeout: 10_000 });
-
-        await expect(page.locator('[data-testid="mini-repos-sidebar"]')).toHaveCount(0);
-        await expect(page.locator('[data-testid="persistent-mini-sidebar"]')).toHaveCount(0);
-    });
-
+test.describe('Workspace picker on non-repos pages', () => {
     test('MRS.2 remote-chip picker is visible on a non-repos tab', async ({ page, serverUrl }) => {
         // The Admin dialog is a modal overlay (not a page navigation), so the
         // chip underneath is visible-but-not-interactable while it's open —

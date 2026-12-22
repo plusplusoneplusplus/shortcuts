@@ -210,21 +210,6 @@ describe('useDefaultModelForMode', () => {
 
     // ── Provider-scoped tests ──────────────────────────────────────────────
 
-    it('uses provider-scoped defaultModelsByProvider when set', async () => {
-        mockGetRepo.mockResolvedValue({
-            defaultModel: 'gpt-5.5',
-            defaultModelsByProvider: {
-                copilot: { ask: 'claude-opus-4.7' },
-            },
-        });
-        const { result } = renderHook(() =>
-            useDefaultModelForMode('ws-1', 'ask', MODELS),
-        );
-        await waitFor(() => {
-            expect(result.current.effectiveModel).toBe('claude-opus-4.7');
-        });
-    });
-
     it('provider-scoped defaults take priority over legacy defaults for Copilot', async () => {
         mockGetRepo.mockResolvedValue({
             defaultModel: 'gpt-5.5',

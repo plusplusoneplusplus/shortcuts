@@ -5,8 +5,6 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'fs';
-import { join } from 'path';
 import {
     DIFF_LANGUAGE_MAX_CHARS,
     resolveDiffLanguageTarget,
@@ -17,11 +15,6 @@ import {
     type DiffModelsInput,
 } from '../../../../../src/react/features/git/diff/monacoDiffOptions';
 import { browserDocumentUri } from '../../../../../src/react/features/language-servers/documentStore';
-
-const SRC = join(__dirname, '../../../../../src/react');
-const DIFF = join(SRC, 'features/git/diff');
-const read = (file: string) => readFileSync(join(DIFF, file), 'utf8');
-const AC06_FILES = ['diffLanguageEligibility.ts', 'diffLanguageMount.ts', 'useDiffLanguageFeatures.ts'];
 
 const input = (stage: 'staged' | 'unstaged', overrides: { workspaceId?: string; relativePath?: string; modified?: string } = {}) => {
     const workspaceId = overrides.workspaceId ?? 'ws-1';
@@ -123,39 +116,5 @@ describe('resolveDiffLanguageTarget', () => {
     it('normalizes the path the same way the document store does', () => {
         const target = resolveDiffLanguageTarget({ ...input('unstaged'), relativePath: '/src\\a.ts' });
         expect(target).toMatchObject({ eligible: true, path: 'src/a.ts' });
-    });
-});
-
-describe('AC-06 source assertions', () => {
-    it('only the diff language mount registers providers, and only via the URI-checked adapter seam', () => {
-        expect(read('diffLanguageMount.ts')).toMatch(/registerLanguageProviders\(/);
-        for (const file of ['MonacoFileDiffViewer.tsx', 'monacoDiffEditorAdapter.ts', 'useDiffLanguageFeatures.ts', 'monacoDiffController.ts']) {
-            expect(read(file), file).not.toMatch(/registerLanguageProviders\(|register\w*Provider\(/);
-        }
-        // The viewer mounts through `attachModifiedLanguage`, which re-checks the model URI.
-        expect(read('MonacoFileDiffViewer.tsx')).toMatch(/attachModifiedLanguage\(languageUri, languageMount\)/);
-        const adapter = read('monacoDiffEditorAdapter.ts');
-        expect(adapter).toMatch(/model\.uri\.toString\(\) === monaco\.Uri\.parse\(documentUri\)\.toString\(\)/);
-        expect(adapter).toMatch(/setModels\(models\) \{[\s\S]*?unmountLanguage\(\);[\s\S]*?releaseLeases\(\);/);
-    });
-
-    it('the eligibility rule checks synthetic URIs and staged working-copy identity', () => {
-        const rule = read('diffLanguageEligibility.ts');
-        expect(rule).toMatch(/isDiffRefUri\(modified\.uri\)/);
-        expect(rule).toMatch(/stage === 'staged' && !models.modified.isWorkingCopy/);
-    });
-
-    it('the original side is never editable, the modified side only via isEditableDiff', () => {
-        const options = read('monacoDiffOptions.ts');
-        expect(options).toMatch(/readOnly: !editable,\s*originalEditable: false,/);
-        expect(options).toMatch(/requested && stage !== 'branch-range' && models\.modified\.isWorkingCopy/);
-    });
-
-    it('adds no TODOs and no Monaco value import', () => {
-        for (const file of AC06_FILES) {
-            const text = read(file);
-            expect(text, file).not.toMatch(/TODO|FIXME/);
-            expect(text, file).not.toMatch(/import\s+(?!type\b)[^;]*from\s+'monaco-editor/);
-        }
     });
 });

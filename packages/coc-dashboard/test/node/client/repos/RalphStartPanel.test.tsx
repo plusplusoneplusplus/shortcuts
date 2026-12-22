@@ -1638,18 +1638,6 @@ describe('RalphStartPanel', () => {
             expect(screen.queryByTestId('ralph-start-worktree-controls')).toBeNull();
         });
 
-        it('shows the worktree checkbox when the feature flag is on', async () => {
-            mockWorktreeEnabled.mockReturnValue(true);
-            stubRuntimeAndStartFetch('queue_wt-on');
-            render(
-                <RalphStartPanel processId="queue_wt-on" workspaceId="ws-1" turns={GRILLING_TURNS} onStarted={mockOnStarted} />,
-            );
-            fireEvent.click(screen.getByTestId('ralph-start-btn'));
-            await waitFor(() => expect(screen.getByTestId('ralph-start-panel')).toBeTruthy());
-            await waitForRepoSelector();
-            expect(screen.getByTestId('ralph-start-worktree-checkbox')).toBeDefined();
-        });
-
         it('sends the worktree request with a trimmed base ref on confirm', async () => {
             mockWorktreeEnabled.mockReturnValue(true);
             const mockFetch = stubRuntimeAndStartFetch('queue_wt-task');

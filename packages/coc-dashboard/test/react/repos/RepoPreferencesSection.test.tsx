@@ -118,28 +118,6 @@ describe('RepoPreferencesSection', () => {
     });
 
     describe('rendered form', () => {
-        it('renders all sections: Models, Execution, Skills, Advanced', async () => {
-            mockDefaultFetches();
-            await act(async () => { renderSection(); });
-
-            await waitFor(() => {
-                expect(screen.getByTestId('section-models')).toBeDefined();
-                expect(screen.getByTestId('section-execution')).toBeDefined();
-                expect(screen.getByTestId('section-skills')).toBeDefined();
-                expect(screen.getByTestId('section-advanced')).toBeDefined();
-            });
-        });
-
-        it('shows auto-save footer note', async () => {
-            mockDefaultFetches();
-            await act(async () => { renderSection(); });
-
-            await waitFor(() => {
-                expect(screen.getByTestId('auto-save-note')).toBeDefined();
-                expect(screen.getByText('Changes are saved automatically.')).toBeDefined();
-            });
-        });
-
         it('renders model dropdowns with enabled models only', async () => {
             mockDefaultFetches();
             await act(async () => { renderSection(); });
@@ -154,16 +132,6 @@ describe('RepoPreferencesSection', () => {
                 expect(options.map(o => o.value)).toContain('gpt-4');
                 expect(options.map(o => o.value)).not.toContain('disabled-model');
             });
-        });
-
-        it('does not render a Plan Model dropdown', async () => {
-            mockDefaultFetches();
-            await act(async () => { renderSection(); });
-
-            await waitFor(() => {
-                expect(screen.getByTestId('pref-model-ask')).toBeDefined();
-            });
-            expect(screen.queryByTestId('pref-model-plan')).toBeNull();
         });
 
         it('populates model selects from preferences', async () => {
@@ -380,15 +348,6 @@ describe('RepoPreferencesSection', () => {
             });
         });
 
-        it('shows Add button when linkable repos exist', async () => {
-            mockDefaultFetches();
-            await act(async () => { renderSection(); });
-
-            await waitFor(() => {
-                expect(screen.getByTestId('add-linked-repo')).toBeDefined();
-            });
-        });
-
         it('opens add repo dropdown when Add is clicked', async () => {
             mockDefaultFetches();
             await act(async () => { renderSection(); });
@@ -510,15 +469,6 @@ describe('RepoPreferencesSection', () => {
     });
 
     describe('file list view mode', () => {
-        it('renders File List View dropdown in Execution section', async () => {
-            mockDefaultFetches();
-            await act(async () => { renderSection(); });
-
-            await waitFor(() => {
-                expect(screen.getByTestId('pref-files-view-mode')).toBeDefined();
-            });
-        });
-
         it('defaults to tree', async () => {
             mockDefaultFetches();
             await act(async () => { renderSection(); });

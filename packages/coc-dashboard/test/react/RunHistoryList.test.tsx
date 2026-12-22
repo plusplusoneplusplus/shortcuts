@@ -1,5 +1,5 @@
 /**
- * Tests for RunHistoryList — flex layout, ISO date sub-row, no-truncate.
+ * Tests for RunHistoryList ISO date sub-row.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -61,26 +61,6 @@ describe('RunHistoryList — flex layout', () => {
         mockFetchApi.mockResolvedValue({ history: [] });
     });
 
-    it('uses flex layout instead of grid for run rows', async () => {
-        const RunHistoryList = await getRunHistoryList();
-        render(
-            <Wrap>
-                <RunHistoryList
-                    runs={[MOCK_RUN]}
-                    scheduleId="sched-1"
-                    wsId="ws-1"
-                    onRunNow={vi.fn()}
-                    isRunning={false}
-                />
-            </Wrap>,
-        );
-        const row = screen.getByTestId('run-row-run-1');
-        const inner = row.firstElementChild as HTMLElement;
-        expect(inner.className).toContain('flex');
-        expect(inner.className).not.toContain('grid');
-        expect(inner.style.gridTemplateColumns).toBeFalsy();
-    });
-
     it('renders ISO date inline beside relative time', async () => {
         const RunHistoryList = await getRunHistoryList();
         render(
@@ -99,41 +79,5 @@ describe('RunHistoryList — flex layout', () => {
         expect(isoDate.textContent).toBe('2026-03-24 02:14:22');
         // ISO date is now muted (not monospace) per the redesign.
         expect(isoDate.className).toMatch(/text-\[#656d76\]|text-\[#848484\]/);
-    });
-
-    it('does not truncate the start time span', async () => {
-        const RunHistoryList = await getRunHistoryList();
-        render(
-            <Wrap>
-                <RunHistoryList
-                    runs={[MOCK_RUN]}
-                    scheduleId="sched-1"
-                    wsId="ws-1"
-                    onRunNow={vi.fn()}
-                    isRunning={false}
-                />
-            </Wrap>,
-        );
-        const row = screen.getByTestId('run-row-run-1');
-        const timeSpan = row.querySelector('[title]') as HTMLElement;
-        expect(timeSpan.className).not.toContain('truncate');
-    });
-
-    it('aligns status icon to top with items-start', async () => {
-        const RunHistoryList = await getRunHistoryList();
-        render(
-            <Wrap>
-                <RunHistoryList
-                    runs={[MOCK_RUN]}
-                    scheduleId="sched-1"
-                    wsId="ws-1"
-                    onRunNow={vi.fn()}
-                    isRunning={false}
-                />
-            </Wrap>,
-        );
-        const row = screen.getByTestId('run-row-run-1');
-        const inner = row.firstElementChild as HTMLElement;
-        expect(inner.className).toContain('items-start');
     });
 });

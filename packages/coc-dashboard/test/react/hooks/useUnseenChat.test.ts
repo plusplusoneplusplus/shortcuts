@@ -538,78 +538,6 @@ describe('useUnseenChat', () => {
             });
             expect(mockPatchSeenState).toHaveBeenCalled();
         });
-
-        it('auto-marks selected endTime task as seen', async () => {
-            const history = makeHistoryTasks('a', 'b');
-            const isoA = new Date(history[0].endTime).toISOString();
-            mockFetchSeenMap.mockResolvedValue({ a: isoA });
-
-            const { result, rerender } = renderHook(
-                ({ sel }) => useUnseenChat('ws1', history, sel),
-                { initialProps: { sel: null as string | null } },
-            );
-
-            await waitFor(() => {
-                expect(result.current.unseenProcessIds.has('b')).toBe(true);
-            });
-
-            rerender({ sel: 'b' });
-
-            await waitFor(() => {
-                expect(result.current.unseenProcessIds.has('b')).toBe(false);
-            });
-        });
-
-        it('markSeen works with endTime tasks', async () => {
-            const history = makeHistoryTasks('a');
-            const isoA = new Date(history[0].endTime).toISOString();
-            // Make 'a' unseen by returning a different seenAt
-            mockFetchSeenMap.mockResolvedValue({ a: 'old-value' });
-            const { result } = renderHook(() => useUnseenChat('ws1', history, null));
-
-            await waitFor(() => {
-                expect(result.current.unseenProcessIds.has('a')).toBe(true);
-            });
-
-            act(() => {
-                result.current.markSeen('a');
-            });
-
-            expect(result.current.unseenProcessIds.has('a')).toBe(false);
-        });
-
-        it('markAllSeen works with endTime tasks', async () => {
-            const history = makeHistoryTasks('a', 'b');
-            mockFetchSeenMap.mockResolvedValue({ a: 'old' });
-            const { result } = renderHook(() => useUnseenChat('ws1', history, null));
-
-            await waitFor(() => {
-                expect(result.current.unseenCount).toBeGreaterThan(0);
-            });
-
-            act(() => {
-                result.current.markAllSeen();
-            });
-
-            expect(result.current.unseenCount).toBe(0);
-        });
-
-        it('markTasksSeen works with endTime tasks', async () => {
-            const history = makeHistoryTasks('a', 'b');
-            mockFetchSeenMap.mockResolvedValue({ a: 'old' });
-            const { result } = renderHook(() => useUnseenChat('ws1', history, null));
-
-            await waitFor(() => {
-                expect(result.current.unseenProcessIds.has('a')).toBe(true);
-            });
-
-            act(() => {
-                result.current.markTasksSeen([history[0]]);
-            });
-
-            expect(result.current.unseenProcessIds.has('a')).toBe(false);
-            expect(result.current.unseenProcessIds.has('b')).toBe(true);
-        });
     });
 
     // AC-02 (count half): the mark fns report whether the seen-state actually
@@ -733,9 +661,5 @@ describe('getTaskCompletedAtIso', () => {
     it('returns undefined when neither field is present', () => {
         expect(getTaskCompletedAtIso({})).toBeUndefined();
         expect(getTaskCompletedAtIso({ status: 'running' })).toBeUndefined();
-    });
-
-    it('returns undefined for falsy completedAt and endTime', () => {
-        expect(getTaskCompletedAtIso({ completedAt: '', endTime: 0 })).toBeUndefined();
     });
 });

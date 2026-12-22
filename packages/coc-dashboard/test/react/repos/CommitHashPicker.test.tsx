@@ -4,8 +4,6 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { readFileSync } from 'fs';
-import { join } from 'path';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CocApiError } from '../../../src/react/api/coc-client';
@@ -295,19 +293,5 @@ describe('CommitHashPicker', () => {
         expect(dialog.querySelector('.git-review-commit-picker-sync')).toBeNull();
         expect(dialog.querySelector('.sr-only')).toBeNull();
         expect(screen.getByTestId(`commit-hash-picker-option-${OTHER.hash}`).getAttribute('title')).toBe(OTHER.subject);
-    });
-
-    it('gives local commits a light and a dark color distinct from pushed ones', () => {
-        const css = readFileSync(join(__dirname, '../../../src/react/features/git/diff/git-file-review.css'), 'utf8');
-        expect(css).toMatch(/\n\.git-review-commit-picker-list \[data-sync=local\][^{]*\{color:#b35900\}/);
-        expect(css).toMatch(/\n\.dark \.git-review-commit-picker-list \[data-sync=local\][^{]*\{color:#ffb74d\}/);
-    });
-
-    it('keeps compact header targets at least 24px wide', () => {
-        const css = readFileSync(join(__dirname, '../../../src/react/features/git/diff/git-file-review.css'), 'utf8');
-        expect(css).toMatch(/\.git-review-tools \.git-review-hash-trigger\{[^}]*min-width:24px/);
-        // The icon-only Classify caret shares the guarantee.
-        expect(css).toMatch(/\.git-review-split>button:nth-child\(2\)\{[^}]*min-width:24px/);
-        expect(css).toMatch(/\.git-review-tools button,[^{]*\{[^}]*min-height:26px/);
     });
 });

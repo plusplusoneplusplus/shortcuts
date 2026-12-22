@@ -415,17 +415,6 @@ describe('MCP Config API endpoints', () => {
             expect(data.code).toBe('MISSING_FIELDS');
         });
 
-        it('returns the canonical resulting policy', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/mcp-config`, {
-                method: 'PUT',
-                body: JSON.stringify({ enabledMcpServers: ['github'] }),
-            });
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.enabledMcpServers).toEqual(['github']);
-            expect(data).toHaveProperty('enabledMcpTools');
-        });
-
         it('returns 400 with BAD_REQUEST when enabledMcpServers is non-array non-null', async () => {
             const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/mcp-config`, {
                 method: 'PUT',

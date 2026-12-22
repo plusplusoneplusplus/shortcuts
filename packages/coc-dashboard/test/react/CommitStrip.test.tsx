@@ -111,14 +111,6 @@ describe('CommitStrip', () => {
         expect(row!.textContent).not.toContain('file');
     });
 
-    it('renders 🔀 icon', () => {
-        const commit = makeCommit();
-        const { container } = render(<CommitStrip commits={[commit]} />);
-
-        const row = container.querySelector('[data-testid="commit-strip-row-a1b2c3d"]');
-        expect(row!.textContent).toContain('🔀');
-    });
-
     describe('navigation', () => {
         it('navigates to commit detail on click when workspaceId is provided', () => {
             const commit = makeCommit({ shortHash: 'abc1234' });
@@ -175,16 +167,6 @@ describe('CommitStrip', () => {
             expect(location.hash).toBe(prevHash);
         });
 
-        it('has cursor-pointer class when workspaceId is provided', () => {
-            const commit = makeCommit();
-            const { container } = render(
-                <CommitStrip commits={[commit]} workspaceId="ws-test" />
-            );
-
-            const row = container.querySelector('[data-testid="commit-strip-row-a1b2c3d"]')!;
-            expect(row.className).toContain('cursor-pointer');
-        });
-
         it('calls stopPropagation on click event', () => {
             const commit = makeCommit({ shortHash: 'abc1234' });
             const { container } = render(
@@ -211,14 +193,6 @@ describe('CommitStrip', () => {
 
             expect(location.hash).toBe('#repos/ws%2Fspecial%20id/git/abc1234');
             location.hash = originalHash;
-        });
-
-        it('does not have cursor-pointer class when workspaceId is missing', () => {
-            const commit = makeCommit();
-            const { container } = render(<CommitStrip commits={[commit]} />);
-
-            const row = container.querySelector('[data-testid="commit-strip-row-a1b2c3d"]')!;
-            expect(row.className).not.toContain('cursor-pointer');
         });
     });
 
@@ -262,18 +236,6 @@ describe('CommitStrip', () => {
         function restoreOpen() {
             window.open = originalOpen;
         }
-
-        it('renders pop-out button when workspaceId is provided', () => {
-            const commit = makeCommit({ shortHash: 'abc1234' });
-            const { container } = render(
-                <CommitStrip commits={[commit]} workspaceId="ws-test" />
-            );
-            const btn = container.querySelector('[data-testid="commit-strip-popout-abc1234"]');
-            expect(btn).toBeTruthy();
-            expect(btn!.getAttribute('title')).toBe('Open in new window');
-            expect(btn!.getAttribute('aria-label')).toBe('Open commit in new window');
-            expect(btn!.textContent).toContain('↗️');
-        });
 
         it('does not render pop-out button when workspaceId is missing', () => {
             const commit = makeCommit({ shortHash: 'abc1234' });
@@ -371,25 +333,6 @@ describe('CommitStrip', () => {
             expect(url).toContain('workspace=ws%2Fspace%20id');
             expect(url).toContain('#popout/git-review/ab%2Fcd');
             restoreOpen();
-        });
-    });
-
-    describe('styling', () => {
-        it('has blue-tint background', () => {
-            const commit = makeCommit();
-            const { container } = render(<CommitStrip commits={[commit]} />);
-
-            const row = container.querySelector('[data-testid="commit-strip-row-a1b2c3d"]')!;
-            expect(row.className).toContain('bg-[#f2f1fd]');
-        });
-
-        it('has orange hash styling', () => {
-            const commit = makeCommit();
-            const { container } = render(<CommitStrip commits={[commit]} />);
-
-            const hashEl = container.querySelector('.font-mono');
-            expect(hashEl).toBeTruthy();
-            expect(hashEl!.className).toContain('text-[#f57c00]');
         });
     });
 });

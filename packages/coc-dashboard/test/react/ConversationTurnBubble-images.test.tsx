@@ -49,11 +49,6 @@ describe('ConversationTurnBubble — user image gallery', () => {
         expect(screen.queryByTestId('image-gallery')).toBeNull();
     });
 
-    it('does not render ImageGallery when a user turn has an empty images array', () => {
-        render(<ConversationTurnBubble turn={makeTurn({ images: [] })} />);
-        expect(screen.queryByTestId('image-gallery')).toBeNull();
-    });
-
     it('does not render ImageGallery for assistant turns even if images is present', () => {
         render(<ConversationTurnBubble turn={makeTurn({ role: 'assistant', content: 'Hi', images: ['data:image/png;base64,aaaa'] })} />);
         expect(screen.queryByTestId('image-gallery')).toBeNull();

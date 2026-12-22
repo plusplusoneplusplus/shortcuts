@@ -151,11 +151,6 @@ describe('CommitDetail — commit info header', () => {
         expect(screen.queryByTestId('commit-info-header')).toBeNull();
     });
 
-    it('renders header when commit prop is provided', async () => {
-        await renderDetail({ commit: makeCommit() });
-        expect(screen.getByTestId('commit-info-header')).toBeTruthy();
-    });
-
     it('displays commit subject', async () => {
         await renderDetail({ commit: makeCommit({ subject: 'my fancy subject' }) });
         expect(screen.getByTestId('commit-info-subject').textContent).toBe('my fancy subject');

@@ -275,12 +275,14 @@ dependencies = [
 name = "coc-native"
 version = "0.1.0"
 dependencies = [
+ "coc-api",
  "coc-api-core",
  "coc-base",
  "coc-native-core",
  "napi",
  "napi-build",
  "napi-derive",
+ "parking_lot",
  "serde_json",
 ]
 
@@ -291,6 +293,7 @@ dependencies = [
  "base64 0.22.1",
  "blake3",
  "bytes",
+ "coc-api",
  "coc-api-core",
  "coc-base",
  "dbus-secret-service",

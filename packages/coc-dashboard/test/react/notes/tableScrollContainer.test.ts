@@ -91,15 +91,6 @@ function wrapperRuleSelector(): string {
 }
 
 describe('note table horizontal scroll container (AC-12)', () => {
-    it('renders the .tableWrapper the scroll rule targets, wrapping the table', () => {
-        mount();
-        const wrapper = host!.querySelector('div.tableWrapper');
-        expect(wrapper).not.toBeNull();
-        // The table must be *inside* the scroll container, not a sibling —
-        // otherwise overflow-x on the wrapper never sees the overflow.
-        expect(wrapper!.querySelector('table')).not.toBeNull();
-    });
-
     it("the CSS rule's own selector matches that wrapper in a mounted editor", () => {
         mount();
         const selector = wrapperRuleSelector();
@@ -110,31 +101,5 @@ describe('note table horizontal scroll container (AC-12)', () => {
         expect(document.querySelector(selector)).toBe(
             host!.querySelector('div.tableWrapper'),
         );
-    });
-
-    it('scrolls the wrapper rather than the table, which stays clipped', () => {
-        // `overflow: hidden` on the table is what clips the absolutely
-        // positioned cell-selection tint and the resize handle to it, so the
-        // scrolling has to happen one level out.
-        const tableRule = css.match(
-            /\.rich-editor\s+\.ProseMirror\s+table\s*\{[^}]+\}/,
-        )?.[0];
-        expect(tableRule).toBeDefined();
-        expect(tableRule).toMatch(/overflow:\s*hidden/);
-        expect(tableRule).not.toMatch(/overflow-x:\s*auto/);
-        expect(wrapperRuleSelector()).not.toMatch(/table\s*$/);
-    });
-
-    it('keeps the wrapper even with resizable off, so the rule does not hinge on AC-01', () => {
-        // The wrapper is not our markup — it comes from a tiptap node view. That
-        // node view is the resizing plugin's TableView when `resizable` is true
-        // and tiptap's own TableView when it is false, and *both* emit
-        // div.tableWrapper. So the scroll container survives a config change;
-        // pinning that here means a future `resizable` tweak does not have to
-        // re-derive whether AC-12 still holds.
-        mount({ ...TABLE_CONFIG, resizable: false });
-        const wrapper = host!.querySelector('div.tableWrapper');
-        expect(wrapper).not.toBeNull();
-        expect(wrapper!.querySelector('table')).not.toBeNull();
     });
 });

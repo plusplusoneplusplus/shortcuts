@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { NativeDatabase as Database, SqliteTaskGroupStore } from '@plusplusoneplusplus/coc-native';
+import { NativeDatabase as Database, DreamStore, SqliteTaskGroupStore } from '@plusplusoneplusplus/coc-native';
 import { initializeDatabase } from '@plusplusoneplusplus/forge';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { TaskGroupService } from '../../src/server/task-groups/task-group-service';
@@ -17,7 +17,6 @@ import {
     registerRalphSessionChangeListener,
     unregisterRalphSessionChangeListener,
 } from '../../src/server/ralph/ralph-session-store';
-import { DreamStore } from '../../src/server/dreams/dream-store';
 import { sharedTestDatabase } from '../helpers/test-database';
 
 const WS = 'ws-sync';

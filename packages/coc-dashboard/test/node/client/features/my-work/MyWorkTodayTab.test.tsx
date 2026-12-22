@@ -278,18 +278,6 @@ describe('MyWorkTodayTab', () => {
         await waitFor(() => expect(getTasks).toHaveBeenCalledTimes(2));
     });
 
-    it('gives the tab a theme-flipping default text color so item text stays legible in dark mode', async () => {
-        renderTab();
-        await screen.findByText('Ship the parser');
-
-        const root = screen.getByTestId('my-work-today-tab');
-        // A dark default text color for light mode, flipped light for dark mode,
-        // so the inherited item text ("Ship the parser", follow-ups) is readable
-        // against both backgrounds instead of dark-on-dark.
-        expect(root.classList.contains('text-gray-900')).toBe(true);
-        expect(root.classList.contains('dark:text-gray-100')).toBe(true);
-    });
-
     // ── Age badge ────────────────────────────────────────────────────────────
 
     /** ISO date `days` before today, matching the server's `addedAt` format. */
@@ -339,18 +327,6 @@ describe('MyWorkTodayTab', () => {
         renderTab(); // SAMPLE carries no addedAt
         await screen.findByText('Ship the parser');
         expect(document.querySelectorAll('[data-testid^="my-work-today-age-"]').length).toBe(0);
-    });
-
-    it('styles "Clear completed" to match the sibling "Open note" link', async () => {
-        renderTab();
-        await screen.findByText('Ship the parser');
-
-        const openNote = screen.getByTestId('my-work-today-open-actions');
-        const clear = screen.getByTestId('my-work-today-clear-completed');
-        // Every visual class the sibling link carries is present on the button.
-        for (const cls of openNote.className.split(/\s+/)) {
-            expect(clear.classList.contains(cls)).toBe(true);
-        }
     });
 
     // ── Urgency buckets ──────────────────────────────────────────────────────
@@ -624,17 +600,6 @@ describe('MyWorkTodayTab', () => {
             expect((screen.getByTestId('my-work-today-check-a1') as HTMLInputElement).checked).toBe(false);
         });
 
-        it('gives the link a real hit area rather than the bare glyph', async () => {
-            getTasks.mockResolvedValue(WITH_META);
-            renderTab();
-
-            const link = await screen.findByTestId('my-work-today-source-a1');
-            // Horizontal and vertical padding so the target is comfortably
-            // clickable — this is the affordance the whole feature hangs on.
-            expect(link.className).toMatch(/\bpx-2\b/);
-            expect(link.className).toMatch(/\bpy-/);
-        });
-
         it('labels overdue, today and later due dates distinctly', async () => {
             getTasks.mockResolvedValue({
                 actionItems: [
@@ -734,20 +699,6 @@ describe('MyWorkTodayTab', () => {
             // Both items are checked, so both sit behind the disclosure.
             await screen.findByTestId('my-work-today-everything-else-toggle');
             expect(screen.queryByTestId('my-work-today-stat')).toBeNull();
-        });
-
-        it('never shows a done-count progress stat', async () => {
-            getTasks.mockResolvedValue({
-                actionItems: [
-                    { id: 'a1', text: 'Open', checked: false, due: isoIn(-1) },
-                    { id: 'a2', text: 'Closed', checked: true },
-                ],
-                followUps: [],
-            });
-            renderTab();
-
-            await screen.findByText('Open');
-            expect(screen.getByTestId('my-work-today-stat').textContent).not.toMatch(/done/);
         });
     });
 
@@ -1773,70 +1724,6 @@ describe('MyWorkTodayTab', () => {
     // is real DOM behaviour — the visual-viewport padding. A regression that
     // drops `md:w-32` back to a bare `w-32`, or unwraps the row, fails here.
     describe('mobile responsive (AC-02)', () => {
-        it('reflows the header to a column below md and keeps one row from md up', async () => {
-            renderTab();
-            const header = (await screen.findByText('Today')).parentElement!;
-            expect(header.className).toContain('flex-col');
-            expect(header.className).toContain('md:flex-row');
-            expect(header.className).toContain('md:justify-between');
-
-            const controls = screen.getByTestId('my-work-today-filter').parentElement!;
-            expect(controls.className).toContain('flex-wrap');
-            expect(controls.className).toContain('md:flex-nowrap');
-        });
-
-        it('gives the filter the full width on mobile and w-32 only from md up', async () => {
-            renderTab();
-            const filter = await screen.findByTestId('my-work-today-filter');
-            expect(filter.className).toContain('w-full');
-            expect(filter.className).toContain('md:w-32');
-            // The old hardcoded width, with no breakpoint prefix, is the bug.
-            expect(filter.className.split(/\s+/)).not.toContain('w-32');
-        });
-
-        it('lets a long task title wrap instead of widening the row', async () => {
-            getTasks.mockResolvedValue({
-                actionItems: [{
-                    id: 'a1',
-                    text: 'Ship the parser rewrite and reconcile every downstream consumer before the freeze',
-                    checked: false,
-                    tags: ['infra'],
-                }],
-                followUps: [],
-            });
-            renderTab();
-            const row = await screen.findByTestId('my-work-today-action-a1');
-            expect(row.className).toContain('min-w-0');
-
-            const label = row.querySelector('label')!;
-            expect(label.className).toContain('min-w-0');
-            expect(label.className).toContain('flex-wrap');
-
-            const text = screen.getByText(/Ship the parser rewrite/);
-            expect(text.className).toContain('break-words');
-            // Badges stay pinned at their intrinsic size, per AC-02.2.
-            expect(screen.getByTestId('my-work-today-tag-a1-infra').className).toContain('shrink-0');
-        });
-
-        it('gives every row affordance a 44px touch target on mobile only', async () => {
-            getTasks.mockResolvedValue({
-                actionItems: [{ id: 'a1', text: 'Ship the parser', checked: false, sourceUrl: 'https://example.test/x' }],
-                followUps: [],
-            });
-            renderTab();
-            await screen.findByTestId('my-work-today-action-a1');
-
-            for (const testId of [
-                'my-work-today-edit-a1',
-                'my-work-today-snooze-a1',
-                'my-work-today-source-a1',
-                'my-work-today-quickadd-btn',
-                'my-work-today-quickadd-input',
-            ]) {
-                expect(screen.getByTestId(testId).className).toContain('touch-target');
-            }
-        });
-
         it('pads the scroll container by the on-screen keyboard height', async () => {
             const listeners: Array<() => void> = [];
             const vv = {

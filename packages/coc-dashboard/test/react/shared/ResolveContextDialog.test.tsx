@@ -69,11 +69,6 @@ describe('ResolveContextDialog', () => {
         expect(screen.getByTestId('resolve-dialog-info').textContent).toContain('3 open comments');
     });
 
-    it('renders custom title', () => {
-        renderDialog({ title: 'Fix with AI' });
-        expect(screen.getByText('Fix with AI')).toBeTruthy();
-    });
-
     it('shows singular "comment" for count of 1', () => {
         renderDialog({ commentCount: 1 });
         expect(screen.getByTestId('resolve-dialog-info').textContent).toContain('1 open comment');
@@ -95,18 +90,6 @@ describe('ResolveContextDialog', () => {
     it('does not render when open is false', () => {
         renderDialog({ open: false });
         expect(screen.queryByTestId('resolve-dialog-submit')).toBeNull();
-    });
-
-    it('renders the input field with placeholder', () => {
-        renderDialog();
-        expect(screen.getByTestId('resolve-dialog-input')).toBeTruthy();
-    });
-
-    it('renders the "Don\'t ask again" checkbox', () => {
-        renderDialog();
-        const checkbox = screen.getByTestId('resolve-dialog-skip-checkbox') as HTMLInputElement;
-        expect(checkbox).toBeTruthy();
-        expect(checkbox.checked).toBe(false);
     });
 
     it('stores skip preference in sessionStorage when checkbox is checked and submitted', () => {

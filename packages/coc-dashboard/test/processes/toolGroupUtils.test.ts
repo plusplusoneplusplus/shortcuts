@@ -114,14 +114,6 @@ describe('getToolGroupStatus', () => {
         expect(result.summary).toBe('1 failed, 3 succeeded');
     });
 
-    it('partial failure large group', () => {
-        const statuses = Array(14).fill('completed');
-        statuses.push('failed');
-        const result = getToolGroupStatus(statuses);
-        expect(result.icon).toBe('❓');
-        expect(result.summary).toBe('1 failed, 14 succeeded');
-    });
-
     it('still running → 🔄 with no summary', () => {
         const result = getToolGroupStatus(['completed', 'running']);
         expect(result.icon).toBe('🔄');

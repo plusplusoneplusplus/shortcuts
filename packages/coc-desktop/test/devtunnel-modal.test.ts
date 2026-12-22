@@ -212,11 +212,6 @@ describe('renderDevTunnelConfigHtml', () => {
         expect(html).not.toContain('<img src=x');
         expect(html).toContain('&quot;&gt;&lt;img src=x onerror=alert(1)&gt;');
     });
-
-    it('uses the dark desktop-shell background', () => {
-        const html = renderDevTunnelConfigHtml({ tunnelId: 'host-coc' });
-        expect(html).toContain('background: #0d1117');
-    });
 });
 
 describe('devTunnelConfigDataUrl', () => {

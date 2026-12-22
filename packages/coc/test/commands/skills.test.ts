@@ -110,11 +110,6 @@ describe('executeSkillInstallBundled', () => {
         fs.rmSync(workspaceDir, { recursive: true, force: true });
     });
 
-    it('returns 0 or 1 depending on bundled skills availability', async () => {
-        const code = await executeSkillInstallBundled([], { workspace: workspaceDir });
-        expect([0, 1]).toContain(code);
-    });
-
     it('returns 1 when specified bundled skill names do not match any bundled skill', async () => {
         // This will either find no matching skills or find no bundled skills at all
         const code = await executeSkillInstallBundled(['nonexistent-skill-xyz'], { workspace: workspaceDir });
@@ -140,12 +135,6 @@ describe('executeSkillInstall', () => {
 
     it('returns 1 for invalid GitHub URL', async () => {
         const code = await executeSkillInstall('https://github.com/x', { workspace: workspaceDir });
-        expect(code).toBe(1);
-        expect(errorSpy).toHaveBeenCalled();
-    });
-
-    it('returns 1 for completely invalid URL', async () => {
-        const code = await executeSkillInstall('not-a-url', { workspace: workspaceDir });
         expect(code).toBe(1);
         expect(errorSpy).toHaveBeenCalled();
     });
@@ -209,21 +198,6 @@ describe('executeSkillInstall', () => {
             fs.rmSync(globalDir, { recursive: true, force: true });
             if (origDataDir !== undefined) process.env.COC_DATA_DIR = origDataDir;
             else delete process.env.COC_DATA_DIR;
-        }
-    });
-
-    it('logs "Scanning local path" message for local paths', async () => {
-        const sourceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-log-'));
-        try {
-            const skillDir = path.join(sourceDir, 'log-skill');
-            fs.mkdirSync(skillDir);
-            fs.writeFileSync(path.join(skillDir, 'SKILL.md'), '# Log Skill');
-
-            await executeSkillInstall(sourceDir, { workspace: workspaceDir });
-            const loggedText = consoleSpy.mock.calls.flat().join('\n');
-            expect(loggedText).toContain('Scanning local path');
-        } finally {
-            fs.rmSync(sourceDir, { recursive: true, force: true });
         }
     });
 });

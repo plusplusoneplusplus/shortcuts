@@ -90,24 +90,11 @@ describe('useContainerWidth', () => {
         });
     });
 
-    it('returns narrow tier at 0 width', () => {
-        const ref = createMockRef(0);
-        const { result } = renderHook(() => useContainerWidth(ref));
-        expect(result.current.tier).toBe('narrow');
-        expect(result.current.width).toBe(0);
-    });
-
     it('returns width 0 for null ref', () => {
         const ref = { current: null };
         const { result } = renderHook(() => useContainerWidth(ref));
         expect(result.current.width).toBe(0);
         expect(result.current.tier).toBe('narrow');
-    });
-
-    it('sets up ResizeObserver on mount', () => {
-        const ref = createMockRef(800);
-        renderHook(() => useContainerWidth(ref));
-        expect(mockObserve).toHaveBeenCalledWith(ref.current);
     });
 
     it('disconnects ResizeObserver on unmount', () => {

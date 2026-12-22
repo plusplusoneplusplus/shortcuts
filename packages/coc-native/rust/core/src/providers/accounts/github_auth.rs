@@ -1,6 +1,5 @@
-//! GitHub sign-in over the OAuth device flow, and token checks, with plain
-//! REST calls (no gh CLI). The device flow needs only a client id: the user
-//! approves a short code on GitHub, so it works the same on a remote server.
+//! GitHub token checks with plain REST calls (no gh CLI). Sign-in, renewal and
+//! token storage live in auth-sdk.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -10,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use crate::providers::ProviderError;
 
@@ -44,9 +43,6 @@ pub type AccountsFetch = Arc<
         + Send
         + Sync,
 >;
-
-/// Scopes CoC asks for: clone/push/PRs, org membership, workflow files.
-pub const DEFAULT_GITHUB_SCOPES: [&str; 3] = ["repo", "read:org", "workflow"];
 
 const TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -100,36 +96,6 @@ pub fn github_api_base(host: &str) -> String {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct GitHubDeviceCode {
-    pub device_code: String,
-    pub user_code: String,
-    pub verification_uri: String,
-    /// Seconds until the code expires.
-    pub expires_in: i64,
-    /// Minimum seconds between polls.
-    pub interval: i64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "state", rename_all = "lowercase")]
-pub enum GitHubDevicePoll {
-    Pending {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        interval: Option<i64>,
-    },
-    Approved {
-        token: String,
-        scopes: Vec<String>,
-    },
-    Expired,
-    Denied,
-    Error {
-        message: String,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct GitHubAccountUser {
     pub login: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -176,176 +142,6 @@ impl From<GitHubAuthError> for ProviderError {
             },
             None => ProviderError::Other { message: error.message },
         }
-    }
-}
-
-/// `Number(value)` for a JSON value, with NaN as `None`.
-fn js_number(value: Option<&Value>) -> Option<f64> {
-    match value? {
-        Value::Number(n) => n.as_f64(),
-        Value::String(s) => {
-            let t = s.trim();
-            if t.is_empty() {
-                Some(0.0)
-            } else {
-                t.parse().ok()
-            }
-        }
-        Value::Bool(b) => Some(f64::from(u8::from(*b))),
-        Value::Null => Some(0.0),
-        _ => None,
-    }
-}
-
-/// `Number(value) || fallback`.
-fn number_or(value: Option<&Value>, fallback: i64) -> i64 {
-    match js_number(value) {
-        Some(n) if n != 0.0 && n.is_finite() => n as i64,
-        _ => fallback,
-    }
-}
-
-fn form_encode(form: &[(&str, String)]) -> String {
-    let mut ser = url::form_urlencoded::Serializer::new(String::new());
-    for (k, v) in form {
-        ser.append_pair(k, v);
-    }
-    ser.finish()
-}
-
-async fn post_form(
-    fetch: &AccountsFetch,
-    url: String,
-    form: &[(&str, String)],
-) -> Result<Map<String, Value>, GitHubAuthError> {
-    let response = fetch(FetchRequest {
-        url,
-        method: "POST".into(),
-        headers: vec![
-            ("Accept".into(), "application/json".into()),
-            ("Content-Type".into(), "application/x-www-form-urlencoded".into()),
-        ],
-        body: Some(form_encode(form)),
-    })
-    .await
-    .map_err(|m| GitHubAuthError::new(m, None))?;
-    let body = match serde_json::from_str::<Value>(&response.body) {
-        Ok(Value::Object(map)) => map,
-        _ => Map::new(),
-    };
-    if !response.ok() && !body.get("error").is_some_and(Value::is_string) {
-        return Err(GitHubAuthError::new(
-            format!("GitHub sign-in request failed (HTTP {}).", response.status),
-            Some(response.status),
-        ));
-    }
-    Ok(body)
-}
-
-fn text_of(value: Option<&Value>) -> Option<String> {
-    match value? {
-        Value::Null => None,
-        Value::String(s) => Some(s.clone()),
-        other => Some(other.to_string()),
-    }
-}
-
-#[derive(Clone, Default)]
-pub struct StartDeviceFlowOptions {
-    pub client_id: String,
-    /// Default `github.com`.
-    pub host: Option<String>,
-    /// Default [`DEFAULT_GITHUB_SCOPES`].
-    pub scopes: Option<Vec<String>>,
-    /// Default [`reqwest_fetch`].
-    pub fetch: Option<AccountsFetch>,
-}
-
-/// Start a device-flow sign-in.
-pub async fn start_github_device_flow(
-    options: StartDeviceFlowOptions,
-) -> Result<GitHubDeviceCode, GitHubAuthError> {
-    let host = options.host.unwrap_or_else(|| "github.com".into());
-    let fetch = options.fetch.unwrap_or_else(reqwest_fetch);
-    let scopes = options
-        .scopes
-        .unwrap_or_else(|| DEFAULT_GITHUB_SCOPES.iter().map(|s| s.to_string()).collect());
-    let body = post_form(
-        &fetch,
-        format!("https://{host}/login/device/code"),
-        &[("client_id", options.client_id), ("scope", scopes.join(" "))],
-    )
-    .await?;
-    if body.get("error").is_some_and(Value::is_string) {
-        // `device_flow_disabled` / `incorrect_client_credentials`: the OAuth App is not set up.
-        let detail = text_of(body.get("error_description").filter(|v| !v.is_null()))
-            .or_else(|| text_of(body.get("error")))
-            .unwrap_or_default();
-        return Err(GitHubAuthError::new(format!("GitHub refused the sign-in: {detail}"), None));
-    }
-    let str_field = |k: &str| body.get(k).and_then(Value::as_str).map(str::to_string);
-    let (Some(device_code), Some(user_code), Some(verification_uri)) =
-        (str_field("device_code"), str_field("user_code"), str_field("verification_uri"))
-    else {
-        return Err(GitHubAuthError::new("GitHub returned an invalid device code response.", None));
-    };
-    Ok(GitHubDeviceCode {
-        device_code,
-        user_code,
-        verification_uri,
-        expires_in: number_or(body.get("expires_in"), 900),
-        interval: number_or(body.get("interval"), 5),
-    })
-}
-
-#[derive(Clone, Default)]
-pub struct PollDeviceFlowOptions {
-    pub client_id: String,
-    pub device_code: String,
-    pub host: Option<String>,
-    pub fetch: Option<AccountsFetch>,
-}
-
-/// Ask once whether the user approved the code. Callers wait `interval`
-/// seconds between polls.
-pub async fn poll_github_device_flow(options: PollDeviceFlowOptions) -> GitHubDevicePoll {
-    let host = options.host.unwrap_or_else(|| "github.com".into());
-    let fetch = options.fetch.unwrap_or_else(reqwest_fetch);
-    let body = match post_form(
-        &fetch,
-        format!("https://{host}/login/oauth/access_token"),
-        &[
-            ("client_id", options.client_id),
-            ("device_code", options.device_code),
-            ("grant_type", "urn:ietf:params:oauth:grant-type:device_code".into()),
-        ],
-    )
-    .await
-    {
-        Ok(body) => body,
-        Err(error) => return GitHubDevicePoll::Error { message: error.message },
-    };
-    if let Some(token) = body.get("access_token").and_then(Value::as_str).filter(|t| !t.is_empty())
-    {
-        let scopes = body
-            .get("scope")
-            .and_then(Value::as_str)
-            .map(|s| s.split([' ', ',']).filter(|p| !p.is_empty()).map(str::to_string).collect())
-            .unwrap_or_default();
-        return GitHubDevicePoll::Approved { token: token.to_string(), scopes };
-    }
-    match body.get("error").and_then(Value::as_str) {
-        Some("authorization_pending") => GitHubDevicePoll::Pending { interval: None },
-        Some("slow_down") => GitHubDevicePoll::Pending {
-            interval: Some(number_or(body.get("interval"), 0)).filter(|n| *n != 0),
-        },
-        Some("expired_token") => GitHubDevicePoll::Expired,
-        Some("access_denied") => GitHubDevicePoll::Denied,
-        _ => GitHubDevicePoll::Error {
-            message: text_of(body.get("error_description").filter(|v| !v.is_null()))
-                .or_else(|| text_of(body.get("error").filter(|v| !v.is_null())))
-                .unwrap_or_else(|| "Unknown response".into()),
-        },
     }
 }
 
@@ -430,116 +226,6 @@ mod tests {
             Box::pin(async move { Ok(response) })
         });
         (fetch, calls)
-    }
-
-    fn form(request: &FetchRequest) -> HashMap<String, String> {
-        url::form_urlencoded::parse(request.body.as_deref().unwrap().as_bytes())
-            .into_owned()
-            .collect()
-    }
-
-    #[tokio::test]
-    async fn starts_with_client_id_and_scopes() {
-        let (fetch, calls) = fake(
-            200,
-            json!({ "device_code": "dc", "user_code": "ABCD-1234", "verification_uri": "https://github.com/login/device", "expires_in": 899, "interval": 5 }),
-            &[],
-        );
-        let code = start_github_device_flow(StartDeviceFlowOptions {
-            client_id: "cid".into(),
-            fetch: Some(fetch),
-            ..Default::default()
-        })
-        .await
-        .unwrap();
-        assert_eq!(
-            code,
-            GitHubDeviceCode {
-                device_code: "dc".into(),
-                user_code: "ABCD-1234".into(),
-                verification_uri: "https://github.com/login/device".into(),
-                expires_in: 899,
-                interval: 5
-            }
-        );
-        let calls = calls.lock();
-        assert_eq!(calls[0].url, "https://github.com/login/device/code");
-        assert_eq!(form(&calls[0])["client_id"], "cid");
-        assert_eq!(form(&calls[0])["scope"], "repo read:org workflow");
-    }
-
-    #[tokio::test]
-    async fn enterprise_host_and_disabled_flow() {
-        let (fetch, calls) = fake(
-            400,
-            json!({ "error": "device_flow_disabled", "error_description": "Device Flow must be explicitly enabled" }),
-            &[],
-        );
-        let error = start_github_device_flow(StartDeviceFlowOptions {
-            client_id: "cid".into(),
-            host: Some("ghe.test".into()),
-            fetch: Some(fetch),
-            ..Default::default()
-        })
-        .await
-        .unwrap_err();
-        assert!(error.message.contains("Device Flow must be explicitly enabled"));
-        assert_eq!(calls.lock()[0].url, "https://ghe.test/login/device/code");
-    }
-
-    #[tokio::test]
-    async fn poll_states() {
-        let cases = [
-            (
-                json!({ "error": "authorization_pending" }),
-                GitHubDevicePoll::Pending { interval: None },
-            ),
-            (
-                json!({ "error": "slow_down", "interval": 10 }),
-                GitHubDevicePoll::Pending { interval: Some(10) },
-            ),
-            (json!({ "error": "expired_token" }), GitHubDevicePoll::Expired),
-            (json!({ "error": "access_denied" }), GitHubDevicePoll::Denied),
-            (
-                json!({ "access_token": "gho_x", "scope": "repo,read:org" }),
-                GitHubDevicePoll::Approved {
-                    token: "gho_x".into(),
-                    scopes: vec!["repo".into(), "read:org".into()],
-                },
-            ),
-            (
-                json!({ "error": "weird", "error_description": "odd" }),
-                GitHubDevicePoll::Error { message: "odd".into() },
-            ),
-        ];
-        for (body, expected) in cases {
-            let (fetch, calls) = fake(200, body.clone(), &[]);
-            let got = poll_github_device_flow(PollDeviceFlowOptions {
-                client_id: "cid".into(),
-                device_code: "dc".into(),
-                fetch: Some(fetch),
-                ..Default::default()
-            })
-            .await;
-            assert_eq!(got, expected, "{body}");
-            assert_eq!(
-                form(&calls.lock()[0])["grant_type"],
-                "urn:ietf:params:oauth:grant-type:device_code"
-            );
-        }
-    }
-
-    #[tokio::test]
-    async fn poll_network_failure_is_an_error_state() {
-        let fetch: AccountsFetch = Arc::new(|_| Box::pin(async { Err("offline".to_string()) }));
-        let got = poll_github_device_flow(PollDeviceFlowOptions {
-            client_id: "cid".into(),
-            device_code: "dc".into(),
-            fetch: Some(fetch),
-            ..Default::default()
-        })
-        .await;
-        assert_eq!(got, GitHubDevicePoll::Error { message: "offline".into() });
     }
 
     #[tokio::test]

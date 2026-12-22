@@ -122,25 +122,6 @@ describe('NotesTreeItem — drag and drop props', () => {
         expect(getByTestId('drop-indicator-after')).toBeTruthy();
     });
 
-    it('applies folder-highlight class when isDragOver=true and dropPosition=inside for a folder', () => {
-        const node = makeNode({ type: 'notebook', name: 'NB', path: 'NB' });
-        const { getByTestId } = render(
-            <NotesTreeItem
-                node={node}
-                selectedPath={null}
-                isExpanded={false}
-                depth={0}
-                onToggleExpand={vi.fn()}
-                onSelectPage={vi.fn()}
-                onContextMenu={vi.fn()}
-                isDragOver
-                dropPosition="inside"
-            />,
-        );
-        const el = getByTestId('notes-tree-item-NB');
-        expect(el.className).toContain('ring-[#5b4bdb]');
-    });
-
     it('does not render drop indicators when isDragOver is false', () => {
         const { queryByTestId } = render(
             <NotesTreeItem

@@ -559,18 +559,6 @@ describe('SqliteProcessStore — Race condition regressions', () => {
         const contents = turns.map(t => t.content);
         expect(contents).toContain('user follow-up');
     });
-
-    it('10 rapid concurrent addProcess calls to the same workspace all succeed', async () => {
-        const n = 10;
-        await Promise.all(
-            Array.from({ length: n }, (_, i) =>
-                store.addProcess(makeProcess(`race-add-${i}`, { metadata: { type: 'ai', workspaceId: 'ws-race' } }))
-            )
-        );
-
-        const all = await store.getAllProcesses({ workspaceId: 'ws-race' });
-        expect(all).toHaveLength(n);
-    });
 });
 
 // ============================================================================

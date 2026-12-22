@@ -18,7 +18,9 @@ export function fakePluginsApi(initial: PluginsState) {
     const api = {
         list: vi.fn(async () => structuredClone(holder.state)),
         catalog: vi.fn(async () => ({ plugins: [] as Awaited<ReturnType<PluginsApi['catalog']>>['plugins'] })),
+        details: vi.fn(async (id: string) => ({ id, name: id.split('@')[0], marketplace: id.split('@')[1], installed: false, supported: true, components: pluginComponents() })),
         addMarketplace: vi.fn(),
+        setMarketplaceAutoUpdate: vi.fn(async () => {}),
         refreshMarketplace: vi.fn(),
         removeMarketplace: vi.fn(async () => {}),
         install: vi.fn(),

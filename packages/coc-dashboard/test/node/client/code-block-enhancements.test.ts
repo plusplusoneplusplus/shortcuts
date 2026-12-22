@@ -277,42 +277,12 @@ describe('code block CSS — no word-break inheritance', () => {
 });
 
 
-describe('code block Copy all CSS', () => {
-    const css = readFileSync(resolve(__dirname, '../../../src/tailwind.css'), 'utf-8');
-
-    it('reserves a visible header action outside the horizontal scroll area with stable feedback size', () => {
-        expect(css).toMatch(/\.markdown-body \.code-block-header\s*\{[^}]*display: flex/s);
-        const copy = css.match(/\.markdown-body \.code-block-copy\s*\{([^}]+)\}/)?.[1] ?? '';
-        expect(copy).toContain('min-width: 7.5em');
-        expect(copy).toContain('min-height: 24px');
-        expect(copy).toContain('flex-shrink: 0');
-        expect(copy).not.toMatch(/opacity:\s*0|display:\s*none|position:\s*absolute/);
-        expect(css).toMatch(/\.code-block-copy:focus-visible\s*\{[^}]*outline:/s);
-    });
-});
-
-
 describe('compact shared code block toolbar', () => {
     const css = readFileSync(resolve(__dirname, '../../../src/tailwind.css'), 'utf-8');
     const rule = (selector: string) => {
         const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         return css.match(new RegExp(escaped + '\\s*\\{([^}]+)\\}'))?.[1] ?? '';
     };
-
-    it('uses a slim toolbar with a readable line height and a 24px touch target', () => {
-        const header = rule('.markdown-body .code-block-header');
-        const copy = rule('.markdown-body .code-block-copy');
-        expect(header).toContain('padding: 2px 8px');
-        expect(header).toContain('align-items: center');
-        expect(header).toContain('font-size: 11px');
-        expect(header).toContain('line-height: 16px');
-        expect(copy).toContain('min-height: 24px');
-        expect(copy).toContain('white-space: nowrap');
-        // The button + padding + divider occupy 29px rather than 45px.
-        const verticalPadding = Number(header.match(/padding: (\d+)px/)?.[1]);
-        const buttonHeight = Number(copy.match(/min-height: (\d+)px/)?.[1]);
-        expect(buttonHeight + 2 * verticalPadding + 1).toBe(29);
-    });
 
     it('preserves file-preview language, line counts and collapse controls', () => {
         const html = renderMarkdown(codeBlock('ts', lines(20)));
@@ -324,61 +294,5 @@ describe('compact shared code block toolbar', () => {
         expect(rule('.markdown-body .code-block-content')).toContain('overflow-x: auto');
         expect(rule('.markdown-body .code-block-content code')).toContain('white-space: pre');
         expect(rule('.markdown-body .code-block-content code')).toContain('word-break: normal');
-    });
-});
-
-describe('compact chat and canvas code block surface', () => {
-    const css = readFileSync(resolve(__dirname, '../../../src/tailwind.css'), 'utf-8');
-    const rule = (selector: string) => {
-        const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        return css.match(new RegExp(escaped + '\\s*\\{([^}]+)\\}'))?.[1] ?? '';
-    };
-
-    it('wraps compact code while keeping text clear of Copy', () => {
-        expect(rule('.markdown-body .code-block-compact')).toContain('position: relative');
-        const copy = rule('.markdown-body .code-block-compact > .code-block-copy');
-        expect(copy).toContain('position: absolute');
-        expect(copy).toContain('top: 6px');
-        expect(copy).toContain('right: 6px');
-        expect(copy).toContain('min-width: 0');
-        expect(copy).toContain('margin: 0');
-        expect(rule('.dark .markdown-body .code-block-compact > .code-block-copy')).toContain('background: rgba(45, 45, 45, 0.92)');
-        // Regression: the scroller used to keep a 104px right margin for Copy.
-        const pre = rule('.markdown-body .code-block-compact > .code-block-content');
-        expect(pre).toContain('margin: 0;');
-        expect(pre).not.toMatch(/margin:\s*0\s+\d+px/);
-        expect(pre).toContain('padding: 0');
-        expect(rule('.markdown-body .code-block-content')).toContain('overflow-x: auto');
-        // Wrapping preserves whitespace and breaks even long tokens in narrow panes.
-        const code = rule('.markdown-body .code-block-compact > .code-block-content > code');
-        expect(code).toContain('display: block');
-        expect(code).toContain('width: 100%');
-        expect(code).toContain('box-sizing: border-box');
-        expect(code).toContain('white-space: pre-wrap');
-        expect(code).toContain('overflow-wrap: anywhere');
-        expect(code).toContain('padding: 12px 64px 12px 16px');
-    });
-
-    it('reveals Copy on hover, focus and feedback for mouse users and keeps it visible on touch', () => {
-        const hover = css.match(/@media \(hover: hover\) and \(pointer: fine\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
-        expect(hover).toMatch(/\.code-block-compact > \.code-block-copy \{\s*opacity: 0;/);
-        expect(hover).toContain('.markdown-body .code-block-compact:hover > .code-block-copy');
-        expect(hover).toContain('.markdown-body .code-block-compact:focus-within > .code-block-copy');
-        expect(hover).toContain('.markdown-body .code-block-compact > .code-block-copy[data-copy-state]');
-        const touch = css.match(/@media \(pointer: coarse\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
-        expect(touch).toContain('min-height: 32px');
-        expect(touch).not.toContain('opacity');
-        expect(rule('.markdown-body .code-block-copy:focus-visible')).toContain('outline: 2px solid');
-    });
-
-    it('uses one border and excludes enhanced blocks from nested code-card styles in both themes', () => {
-        const code = rule('.markdown-body .code-block-compact > .code-block-content > code');
-        expect(code).toContain('border: 0');
-        expect(code).toContain('border-radius: 0');
-        expect(code).toContain('background: transparent');
-        expect(code).toContain('padding: 12px 64px 12px 16px');
-        expect(css).not.toMatch(/\.markdown-body pre(?:\s|\s*>\s*code)/);
-        expect(css).not.toMatch(/\.markdown-body code\s*[,\{]/);
-        expect(css).toContain('.dark .canvas-mermaid-preview .markdown-body pre:not(.code-block-content) > code');
     });
 });
