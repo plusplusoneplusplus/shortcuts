@@ -5,12 +5,15 @@
  * the same command vector works with `shell: false` on every supported host.
  */
 
+import {
+    normalizeRelativePath,
+    type LanguageServerDefinition,
+    type LanguageServerJsonValue as JsonValue,
+} from '@plusplusoneplusplus/coc-native';
 import { createRequire } from 'module';
 import * as fs from 'fs';
 import * as path from 'path';
-import { normalizeRelativePath } from './file-match';
 import { findExecutableOnPath } from './rust-adapter';
-import type { JsonValue, LanguageServerDefinition } from './types';
 
 const PYRIGHT_SERVER_SPECIFIER = 'pyright/langserver.index.js';
 const PYRIGHT_SERVER_PARTS = ['node_modules', 'pyright', 'langserver.index.js'] as const;

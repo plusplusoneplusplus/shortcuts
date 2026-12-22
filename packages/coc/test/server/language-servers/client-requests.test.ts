@@ -7,6 +7,7 @@
  * installs the handlers on every connection rather than answering -32601.
  */
 
+import type { LanguageServerDefinition, LanguageServerJsonValue as JsonValue } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -18,7 +19,6 @@ import {
     resolveConfigurationSection,
 } from '../../../src/server/language-servers/client-requests';
 import { LanguageServerSession } from '../../../src/server/language-servers/session';
-import type { LanguageServerDefinition, JsonValue } from '../../../src/server/language-servers/types';
 import { safeRm } from '../../helpers/safe-rm';
 
 const FIXTURE_SERVER = path.join(__dirname, 'fixtures', 'echo-language-server.mjs');

@@ -1672,6 +1672,9 @@ export interface BaseAnchorData {
 
 export declare function batchRelocateAnchorPositions(content: string, anchors: Array<BaseAnchorData>, options?: AnchorMatchConfig | undefined | null): Array<AnchorRelocationResult>
 
+/** Most specific matching pattern, or undefined. */
+export declare function bestLanguageServerPattern(patterns: Array<string>, filePath: string): string | null
+
 export interface BrowserAnnotationComment {
   number: number
   comment: string
@@ -2689,6 +2692,9 @@ export declare function describeCronExpression(expr: string): string
 export declare function detectEmphasis(text: string): MarkdownEmphasis
 
 export declare function detectHeadingLevel(line: string): number
+
+/** Ids of the candidates the workspace appears to use, in candidate order. */
+export declare function detectLanguageServerLanguages(workspaceRoot: string, candidates: Array<LanguageServerDetectionCandidate>, maxDepth?: number | undefined | null, maxEntries?: number | undefined | null): Array<string>
 
 export declare function detectLineType(line: string, inCodeBlock: boolean): 'heading' | 'blockquote' | 'unordered-list' | 'ordered-list' | 'task-list' | 'horizontal-rule' | 'code-fence-start' | 'code-fence-end' | 'table-row' | 'paragraph' | 'empty'
 
@@ -4001,6 +4007,79 @@ export declare function isWslUncPath(p: string): boolean
 
 export declare function knownReasoningEfforts(): Array<ReasoningEffort>
 
+/** Built-in definitions as a JSON array, in preset order. */
+export declare function languageServerBuiltInDefinitions(): string
+
+/** The parts of a definition detection reads. */
+export interface LanguageServerDetectionCandidate {
+  id: string
+  rootMarkers?: Array<string>
+  filePatterns?: Array<string>
+}
+
+/** Detection's excluded directories and default limits. */
+export declare function languageServerDetectionLimits(): LanguageServerDetectionLimits
+
+/** Detection's fixed limits. */
+export interface LanguageServerDetectionLimits {
+  excludedDirectories: Array<string>
+  maxDepth: number
+  maxEntries: number
+}
+
+/** One inherited environment variable, in key order. */
+export interface LanguageServerEnvEntry {
+  key: string
+  value?: string
+}
+
+/** Lowercase extension with its dot, or `""`. */
+export declare function languageServerFileExtension(filePath: string): string
+
+/**
+ * The `PATH` entry a server environment sets, or undefined when the
+ * workspace adds no folders.
+ */
+export declare function languageServerPathEntry(searchPaths: Array<string>, win32: boolean, env: Array<LanguageServerEnvEntry>, homeDir: string): LanguageServerPathEntry | null
+
+/** The `PATH` variable a server environment sets. */
+export interface LanguageServerPathEntry {
+  key: string
+  value: string
+}
+
+/** Literal (non-wildcard) UTF-16 units in a pattern. */
+export declare function languageServerPatternSpecificity(pattern: string): number
+
+/** One existence check of the project-root walk. */
+export interface LanguageServerRootProbe {
+  /** The root when `candidate` exists. */
+  dir: string
+  candidate: string
+}
+
+/**
+ * The resolved workspace root and the marker probes from the file's
+ * directory up to it, for a caller that checks existence itself.
+ */
+export declare function languageServerRootProbes(rootMarkers: Array<string>, workspaceRoot: string, relativePath: string, cwd: string): LanguageServerRootWalk
+
+/** The workspace root and the probes of the walk towards it. */
+export interface LanguageServerRootWalk {
+  root: string
+  probes: Array<LanguageServerRootProbe>
+}
+
+/** The parts of a definition selection reads. */
+export interface LanguageServerSelectionCandidate {
+  id: string
+  filePatterns: Array<string>
+  priority?: number
+}
+
+/** Ids of the presets whose server is found on the host. */
+export declare function languageServerToolchainPresetIds(): Array<string>
+
 export declare function levenshteinDistance(a: string, b: string): number
 
 export interface LineColumn {
@@ -4066,6 +4145,9 @@ export interface MarkdownHighlightResult {
  */
 export declare function matchDangerousCommand(command: string): DangerousCommandVerdict
 
+/** True when the workspace-relative path matches the glob pattern. */
+export declare function matchesLanguageServerPattern(pattern: string, filePath: string): boolean
+
 /** One file's servers (`MCPConfigLoadResult`, servers as JSON text). */
 export interface McpConfigFileLoad {
   success: boolean
@@ -4113,6 +4195,9 @@ export interface McpSkippedServer {
   /** `not-an-object`, or `unsupported` (no `command`, no `http`/`sse` `url`). */
   reason: 'not-an-object' | 'unsupported'
 }
+
+/** Built-ins layered with a JSON array of workspace definitions; JSON array. */
+export declare function mergeLanguageServerDefinitions(configuredJson: string): string
 
 /**
  * Merge `{ name: config }` JSON objects, later ones winning; `explicitJson`
@@ -4792,6 +4877,9 @@ export declare function normalizeExecutionPath(pathLike: string): string
 
 /** `normalizeExecutionPathAsync`. */
 export declare function normalizeExecutionPathAsync(pathLike: string): Promise<string>
+
+/** The POSIX workspace-relative form used for matching. */
+export declare function normalizeLanguageServerPath(filePath: string): string
 
 /** Normalize a Git URL for grouping, preserving casing and Azure DevOps aliases. */
 export declare function normalizeRemoteUrl(raw: string): string
@@ -5757,6 +5845,15 @@ export declare function resolveCanonicalOriginId(input: CanonicalOriginInput): s
  */
 export declare function resolveDevTunnelDurationMs(setting: string, raw?: string | undefined | null): number
 
+/** LSP language id from the extension map, else the first language id. */
+export declare function resolveLanguageServerLanguageId(languageIds: Array<string>, extensionLanguageIds: Record<string, string> | undefined | null, relativePath: string): string | null
+
+/**
+ * Nearest directory from the file up to the workspace root holding a root
+ * marker on disk, or the workspace root.
+ */
+export declare function resolveLanguageServerRoot(rootMarkers: Array<string>, workspaceRoot: string, relativePath: string, cwd: string): string
+
 /** `resolvePathForHostFilesystem`. */
 export declare function resolvePathForHostFilesystem(basePath: string, segments?: Array<string> | undefined | null): string
 
@@ -6044,6 +6141,12 @@ export interface SearchContentOptions {
 
 /** The public URL for `port` in captured `devtunnel host` output. */
 export declare function selectDevTunnelUrl(text: string, port: number): string | null
+
+/** Indexes of the candidates that claim the file, in preference order. */
+export declare function selectLanguageServersForFile(candidates: Array<LanguageServerSelectionCandidate>, relativePath: string): Array<number>
+
+/** Indexes of every candidate in preference order, ignoring file patterns. */
+export declare function selectLanguageServersForWorkspace(candidates: Array<LanguageServerSelectionCandidate>): Array<number>
 
 /**
  * A tool result (JSON text) as `{ content: [...] }` JSON text when it holds
@@ -6449,6 +6552,18 @@ export interface UsageStatsTotals {
  * TypeScript never returned from.
  */
 export declare function validateCronExpression(expr: string): void
+
+/** Validate one definition given as JSON; `{ok, definition}` or `{ok, errors}` JSON. */
+export declare function validateLanguageServerDefinitionJson(rawJson: string): string
+
+/** Validate a JSON list of definitions; `{definitions, errors}` JSON. */
+export declare function validateLanguageServerDefinitionsJson(rawJson: string): string
+
+/**
+ * Validate search paths given as JSON for Windows (`win32`) or POSIX rules;
+ * `{searchPaths, errors}` JSON.
+ */
+export declare function validateLanguageServerSearchPaths(rawJson: string, win32: boolean): string
 
 /**
  * `invalid` or `size-limit` for an outbound attachment that must not be

@@ -1,5 +1,5 @@
 /**
- * Discovery for presets CoC does not bundle (see `TOOLCHAIN_PRESETS`).
+ * Discovery for presets CoC does not bundle (see `toolchainLanguageServerPresets()`).
  *
  * Each server is looked up on the effective PATH (which already carries the
  * workspace search paths), then in CoC's own managed install (see
@@ -13,27 +13,12 @@
  * through a shell.
  */
 
+import { toolchainLanguageServerPresets, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { managedServerDirs } from './installer';
 import { findExecutableOnPath } from './rust-adapter';
-import {
-    CSHARP_PRESET,
-    GO_PRESET,
-    JAVA_PRESET,
-    KOTLIN_PRESET,
-    LUA_PRESET,
-    PHP_PRESET,
-    RUBY_PRESET,
-    SHELL_PRESET,
-    SWIFT_PRESET,
-    TERRAFORM_PRESET,
-    TOOLCHAIN_PRESETS,
-    YAML_PRESET,
-    ZIG_PRESET,
-} from './presets';
-import type { LanguageServerDefinition } from './types';
 
 export interface ToolchainRuntimeDeps {
     resolveOnPath?: (command: string) => string | undefined;
@@ -102,7 +87,7 @@ function npmSpec(npmPackage: string): ToolchainSpec {
 }
 
 const TOOLCHAINS: Record<string, ToolchainSpec> = {
-    [GO_PRESET.id]: {
+    ['go']: {
         dirs: ({ env, home, pathApi }) => [
             env.GOBIN,
             env.GOPATH ? pathApi.join(env.GOPATH.split(pathApi.delimiter)[0], 'bin') : undefined,
@@ -110,38 +95,38 @@ const TOOLCHAINS: Record<string, ToolchainSpec> = {
         ],
         install: () => 'go install golang.org/x/tools/gopls@latest',
     },
-    [CSHARP_PRESET.id]: {
+    ['csharp']: {
         dirs: ({ home, pathApi }) => [pathApi.join(home, '.dotnet', 'tools')],
         install: () => 'dotnet tool install --global csharp-ls',
     },
-    [JAVA_PRESET.id]: {
+    ['java']: {
         install: brewOnMac('jdtls'),
         homepage: 'https://github.com/eclipse-jdtls/eclipse.jdt.ls',
     },
-    [KOTLIN_PRESET.id]: {
+    ['kotlin']: {
         install: brewOnMac('kotlin-language-server'),
         homepage: 'https://github.com/fwcd/kotlin-language-server',
     },
-    [SWIFT_PRESET.id]: {
+    ['swift']: {
         install: (platform) => (platform === 'darwin' ? 'xcode-select --install' : undefined),
         homepage: 'https://www.swift.org/install/',
     },
-    [RUBY_PRESET.id]: {
+    ['ruby']: {
         dirs: ({ home, pathApi }) => [pathApi.join(home, '.rbenv', 'shims')],
         install: () => 'gem install ruby-lsp',
     },
-    [PHP_PRESET.id]: npmSpec('intelephense'),
-    [SHELL_PRESET.id]: npmSpec('bash-language-server'),
-    [YAML_PRESET.id]: npmSpec('yaml-language-server'),
-    [LUA_PRESET.id]: {
+    ['php']: npmSpec('intelephense'),
+    ['shell']: npmSpec('bash-language-server'),
+    ['yaml']: npmSpec('yaml-language-server'),
+    ['lua']: {
         install: brewOnMac('lua-language-server'),
         homepage: 'https://luals.github.io/#install',
     },
-    [TERRAFORM_PRESET.id]: {
+    ['terraform']: {
         install: brewOnMac('hashicorp/tap/terraform-ls'),
         homepage: 'https://github.com/hashicorp/terraform-ls',
     },
-    [ZIG_PRESET.id]: {
+    ['zig']: {
         install: brewOnMac('zls'),
         homepage: 'https://github.com/zigtools/zls',
     },
@@ -155,12 +140,8 @@ export function claimsToolchain(definition: LanguageServerDefinition): boolean {
     }
     // Repointing a preset at another executable is an explicit choice that
     // discovery must not undo.
-    return definition.command === PRESET_COMMANDS.get(definition.id);
+    return toolchainLanguageServerPresets().some((preset) => preset.id === definition.id && preset.command === definition.command);
 }
-
-const PRESET_COMMANDS: ReadonlyMap<string, string> = new Map(
-    TOOLCHAIN_PRESETS.map((preset) => [preset.id, preset.command]),
-);
 
 export function resolveToolchainRuntime(
     definition: LanguageServerDefinition,

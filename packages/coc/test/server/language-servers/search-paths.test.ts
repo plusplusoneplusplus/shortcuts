@@ -7,12 +7,16 @@
  * process, and the tools that process runs itself.
  */
 
+import {
+    buildLanguageServerEnv,
+    languageServerPreset,
+    type LanguageServerDefinition,
+} from '@plusplusoneplusplus/coc-native';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { LanguageServerManager } from '../../../src/server/language-servers/manager';
-import { RUST_PRESET } from '../../../src/server/language-servers/presets';
 import {
     readLanguageServerConfig,
     readLanguageServerConfigWithStatus,
@@ -20,12 +24,6 @@ import {
     getLanguageServerConfigPath,
 } from '../../../src/server/language-servers/repository';
 import { resolveRustRuntime } from '../../../src/server/language-servers/rust-adapter';
-import {
-    MAX_SEARCH_PATHS,
-    buildLanguageServerEnv,
-    validateSearchPaths,
-} from '../../../src/server/language-servers/search-paths';
-import type { LanguageServerDefinition } from '../../../src/server/language-servers/types';
 import { safeRm } from '../../helpers/safe-rm';
 
 const FIXTURE_SERVER = path.join(__dirname, 'fixtures', 'echo-language-server.mjs');
@@ -52,63 +50,6 @@ function writeScript(dir: string, name: string, body: string): string {
     fs.writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
     return file;
 }
-
-describe('validateSearchPaths', () => {
-    it('accepts absolute folders and ~ on POSIX, trimming and dropping duplicates', () => {
-        expect(validateSearchPaths(['  /opt/tools/bin ', '~/.cargo/bin', '~', '/opt/tools/bin'], { platform: 'linux' }))
-            .toEqual({ searchPaths: ['/opt/tools/bin', '~/.cargo/bin', '~'], errors: [] });
-    });
-
-    it('rejects relative, empty, joined and control-character entries by index', () => {
-        const { searchPaths, errors } = validateSearchPaths(
-            ['bin', '', '/a:/b', '/ok', '/bad\nline', 42],
-            { platform: 'darwin' },
-        );
-        expect(searchPaths).toEqual(['/ok']);
-        expect(errors.map((e) => e.field)).toEqual(['0', '1', '2', '4', '5']);
-        expect(errors[0].message).toMatch(/absolute/);
-        expect(errors[2].message).toMatch(/one folder per entry/i);
-    });
-
-    it('applies Windows rules: drive letters are absolute, ";" joins folders', () => {
-        expect(validateSearchPaths(['C:\\Users\\me\\.cargo\\bin', '~\\bin'], { platform: 'win32' }).errors).toEqual([]);
-        const { errors } = validateSearchPaths(['C:\\a;C:\\b', 'relative\\bin', 'C:relative'], { platform: 'win32' });
-        expect(errors.map((e) => e.field)).toEqual(['0', '1', '2']);
-    });
-
-    it('caps the number of entries and rejects a non-list', () => {
-        const many = Array.from({ length: MAX_SEARCH_PATHS + 1 }, (_, i) => `/p${i}`);
-        expect(validateSearchPaths(many, { platform: 'linux' }).errors[0]).toMatchObject({ field: '' });
-        expect(validateSearchPaths('/a', { platform: 'linux' }).errors).toHaveLength(1);
-    });
-});
-
-describe('buildLanguageServerEnv', () => {
-    it('returns undefined when nothing is configured so the environment is inherited unchanged', () => {
-        expect(buildLanguageServerEnv(undefined)).toBeUndefined();
-        expect(buildLanguageServerEnv([])).toBeUndefined();
-    });
-
-    it('puts expanded search paths before the inherited PATH and keeps other variables', () => {
-        const base = { PATH: '/usr/bin:/bin', HOME: '/home/me', CARGO_HOME: '/home/me/.cargo' };
-        const env = buildLanguageServerEnv(['~/.cargo/bin', '/opt/bin'], { env: base, platform: 'linux', homeDir: '/home/me' });
-        expect(env).toEqual({ ...base, PATH: '/home/me/.cargo/bin:/opt/bin:/usr/bin:/bin' });
-        expect(base.PATH).toBe('/usr/bin:/bin');
-    });
-
-    it('works when the inherited environment has no PATH at all', () => {
-        expect(buildLanguageServerEnv(['/opt/bin'], { env: {}, platform: 'darwin', homeDir: '/h' })).toEqual({ PATH: '/opt/bin' });
-    });
-
-    it('keeps the inherited Windows PATH key spelling and uses ";"', () => {
-        const env = buildLanguageServerEnv(['~\\.cargo\\bin'], {
-            env: { Path: 'C:\\Windows', SystemRoot: 'C:\\Windows' },
-            platform: 'win32',
-            homeDir: 'C:\\Users\\me',
-        });
-        expect(env).toEqual({ Path: 'C:\\Users\\me\\.cargo\\bin;C:\\Windows', SystemRoot: 'C:\\Windows' });
-    });
-});
 
 describe('search paths in workspace config', () => {
     it('persists normalized paths and keeps the last valid config on an invalid write', () => {
@@ -142,10 +83,10 @@ describe.skipIf(process.platform === 'win32')('runtime with a missing inherited 
         writeScript(toolDir, 'rustup', `[ "$1 $2" = "which rust-analyzer" ] && echo "${analyzer}"`);
         const root = tempDir('coc-lsp-rust-root-');
 
-        const without = resolveRustRuntime(RUST_PRESET, root, { env: buildLanguageServerEnv([], { env: {} }) ?? {} });
+        const without = resolveRustRuntime(languageServerPreset('rust'), root, { env: buildLanguageServerEnv([], { env: {} }) ?? {} });
         expect(without.origin).toBe('unavailable');
 
-        const runtime = resolveRustRuntime(RUST_PRESET, root, { env: buildLanguageServerEnv([toolDir], { env: {} }) });
+        const runtime = resolveRustRuntime(languageServerPreset('rust'), root, { env: buildLanguageServerEnv([toolDir], { env: {} }) });
         expect(runtime).toMatchObject({ command: analyzer, origin: 'rustup' });
     });
 
