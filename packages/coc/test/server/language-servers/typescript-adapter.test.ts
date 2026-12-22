@@ -1,3 +1,4 @@
+import { languageServerPreset, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as nodeFs from 'fs';
 import * as os from 'os';
@@ -10,8 +11,6 @@ import {
     resolveTypeScriptRuntime,
 } from '../../../src/server/language-servers/typescript-adapter';
 import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
-import { TYPESCRIPT_PRESET } from '../../../src/server/language-servers/presets';
-import type { LanguageServerDefinition } from '../../../src/server/language-servers/types';
 
 const NODE = path.join(path.sep, 'usr', 'bin', 'node');
 
@@ -31,7 +30,7 @@ function fakeFs(files: Record<string, unknown>) {
 }
 
 function preset(overrides: Partial<LanguageServerDefinition> = {}): LanguageServerDefinition {
-    return { ...TYPESCRIPT_PRESET, ...overrides };
+    return { ...languageServerPreset('typescript'), ...overrides };
 }
 
 const workspaceRoot = abs('repos', 'app');

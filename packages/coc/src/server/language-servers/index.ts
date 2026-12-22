@@ -1,24 +1,4 @@
-export type {
-    JsonValue,
-    LanguageServerDefinition,
-    LanguageServerDefinitionError,
-    LanguageServerDefinitionValidation,
-} from './types';
-export { validateLanguageServerDefinition, validateLanguageServerDefinitions } from './definition-schema';
-export { bestMatchingPattern, fileExtension, matchesPattern, normalizeRelativePath, patternSpecificity } from './file-match';
-export {
-    definitionMatchesFile,
-    resolveLanguageId,
-    resolveServerRoot,
-    selectDefinitionForFile,
-} from './selection';
-export {
-    PYTHON_PRESET,
-    RUST_PRESET,
-    TYPESCRIPT_PRESET,
-    builtInLanguageServerDefinitions,
-    mergeWithBuiltIns,
-} from './presets';
+export type { LanguageServerPrimeDocument } from './types';
 export type {
     LanguageServerConfig,
     LanguageServerConfigChangedEvent,
@@ -37,14 +17,6 @@ export {
     resolveLanguageServerDefinitionsFromConfig,
     writeLanguageServerConfig,
 } from './repository';
-export type { DetectLanguagesOptions } from './detection';
-export {
-    DETECTION_EXCLUDED_DIRECTORIES,
-    DETECTION_MAX_DEPTH,
-    DETECTION_MAX_ENTRIES,
-    detectWorkspaceLanguages,
-    detectableLanguageServerDefinitions,
-} from './detection';
 export type { PreparedDefinition, PrepareDefinitionDeps } from './adapters';
 export { prepareDefinitionForRoot, resolveDefinitionRoot } from './adapters';
 export type { TypeScriptRuntime, TypeScriptRuntimeDeps, TypeScriptRuntimeOrigin } from './typescript-adapter';

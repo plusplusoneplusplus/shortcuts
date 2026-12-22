@@ -16,11 +16,11 @@ import { leadToFirstHit, onePerChat, snippetParts } from './searchSnippets';
 import { OPEN_QUICK_SWITCHER_EVENT } from './quickSwitcherEvents';
 import { LOCAL_SANDBOX_SERVER_ID, type ProcessSearchResult } from '@plusplusoneplusplus/coc-shared/coc';
 import type { SandboxThread } from '@plusplusoneplusplus/coc-api';
-import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
-import { isoTime } from '../../utils/protoTime';
 import { getHostname } from '../../utils/config';
 import { formatLastUsed, loadQuickSwitcherRecents, recordQuickSwitcherVisit } from './quickSwitcherRecents';
-import { getRepoGroup, listSandboxThreads } from '../../repos/repoGroupService';
+import { getRepoGroup, listSandboxThreads, type ProjectThreadsState } from '../../repos/repoGroupService';
+import { panelThreads } from '../../features/projects-shell/ProjectView';
+import type { ShellProject } from '../../features/projects-shell/projectsModel';
 import {
     applyQuickSwitcherRecents,
     asProjectChat,
@@ -47,6 +47,10 @@ export function toChatInput(entry: Record<string, unknown> | null | undefined): 
     const id = str(entry.id);
     const workspaceId = str(entry.workspaceId);
     if (!id || !workspaceId) return null;
+    const rawResolution = entry.resolution;
+    const resolution = rawResolution && typeof rawResolution === 'object' && 'resolved' in rawResolution && 'at' in rawResolution
+        && typeof rawResolution.resolved === 'boolean' && typeof rawResolution.at === 'string'
+        ? { resolved: rawResolution.resolved, at: rawResolution.at } : undefined;
     return {
         id, workspaceId,
         title: str(entry.title), customTitle: str(entry.customTitle), promptPreview: str(entry.promptPreview),
@@ -54,6 +58,8 @@ export function toChatInput(entry: Record<string, unknown> | null | undefined): 
         parentProcessId: str(entry.parentProcessId), archived: entry.archived === true,
         status: str(entry.status), startTime: str(entry.startTime), usageLimitRetryAt: str(entry.usageLimitRetryAt),
         pendingAskUserCount: typeof entry.pendingAskUserCount === 'number' ? entry.pendingAskUserCount : undefined,
+        openDecisionCount: typeof entry.openDecisionCount === 'number' ? entry.openDecisionCount : undefined,
+        liveStatus: str(entry.liveStatus), lastReplyPreview: str(entry.lastReplyPreview), resolution,
     };
 }
 
@@ -85,17 +91,17 @@ function sandboxWhere(link: Pick<SandboxThread, 'serverId' | 'serverLabel'>): st
 }
 
 /** A project's sandbox thread links as search rows: each link's chat and the other chats in its sandbox. */
-export function sandboxThreadInputs(project: { selectionId: string; name: string }, links: readonly SandboxThread[]): QuickSwitcherSandboxThreadInput[] {
-    return links.flatMap(link => {
-        const base = { projectSelectionId: project.selectionId, projectName: project.name, where: sandboxWhere(link) };
-        const updated = isoTime(link.updatedAt);
-        return [
-            { ...base, threadId: `sandbox:${link.id}`, ...(link.chatId ? { chatId: link.chatId } : {}), title: link.title || 'Untitled thread', activityAt: isoTime(link.activityAt) ?? updated },
-            ...link.sandboxChats.map(chat => ({
-                ...base, threadId: `sandbox:${link.id}:${chat.chatId}`, chatId: chat.chatId,
-                title: chatDisplayTitle(chat) || 'Untitled chat', activityAt: isoTime(chat.activityAt) ?? updated,
-            })),
-        ];
+export function sandboxThreadInputs(project: ShellProject, links: readonly SandboxThread[], threads?: ProjectThreadsState): QuickSwitcherSandboxThreadInput[] {
+    const byId = new Map(links.map(link => [link.id, link]));
+    return panelThreads([], { kind: 'project', project }, null, { sandbox: links, threads }).flatMap(thread => {
+        const link = thread.linkId ? byId.get(thread.linkId) : undefined;
+        if (!link) return [];
+        const chatId = thread.processId || link.chatId;
+        return [{
+            projectSelectionId: project.selectionId, projectName: project.name, where: sandboxWhere(link),
+            threadId: thread.id, ...(chatId ? { chatId } : {}), title: thread.title || 'Untitled thread',
+            activityAt: thread.activityAt, state: thread.state, resolved: thread.resolved,
+        }];
     });
 }
 
@@ -111,13 +117,20 @@ export function useLocalSandboxThreads(projects: readonly { workspaceId: string;
         let live = true;
         for (const line of key.split('\n')) {
             const [workspaceId, selectionId, name] = line.split('\u0000');
+            const project: ShellProject = { workspaceId, selectionId, name, kind: 'group' };
             listSandboxThreads(workspaceId)
-                .then(links => { if (live) setFound(prev => new Map(prev).set(workspaceId, sandboxThreadInputs({ selectionId, name }, links))); })
+                .then(async links => {
+                    const threads = links.length
+                        ? await getRepoGroup(workspaceId).then(details => ({ adoptedAt: details.adoptedAt, threadMarks: details.threadMarks })).catch(() => undefined)
+                        : undefined;
+                    return { links, threads };
+                })
+                .then(({ links, threads }) => { if (live) setFound(prev => new Map(prev).set(workspaceId, sandboxThreadInputs(project, links, threads))); })
                 .catch(() => { /* no sandbox threads for this project */ });
         }
         return () => { live = false; };
     }, [key]);
-    return useMemo(() => [...found.values()].flat(), [found]);
+    return useMemo(() => key ? key.split('\n').flatMap(line => found.get(line.split('\u0000')[0]) ?? []) : [], [found, key]);
 }
 
 /** Whether the project page shows its Threads panel (Tailwind `lg`, as the project page checks). */

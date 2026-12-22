@@ -1,10 +1,13 @@
+import {
+    mergeWithBuiltIns,
+    validateLanguageServerDefinitions,
+    validateSearchPaths,
+    type LanguageServerDefinition,
+    type LanguageServerDefinitionError,
+} from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
 import * as path from 'path';
 import { getRepoDataPath } from '../paths';
-import { validateLanguageServerDefinitions } from './definition-schema';
-import { mergeWithBuiltIns } from './presets';
-import { validateSearchPaths } from './search-paths';
-import type { LanguageServerDefinition, LanguageServerDefinitionError } from './types';
 
 /** Name of the language-server configuration file within a repo's data directory. */
 export const LANGUAGE_SERVERS_FILE_NAME = 'language-servers.json';
@@ -226,7 +229,7 @@ export function validateDisabledIds(raw: unknown): { disabled: string[]; errors:
     return { disabled, errors };
 }
 
-/** Same shape as a definition id (see `definition-schema.ts`). */
+/** Same shape as a definition id (see `validateLanguageServerDefinition` in coc-native). */
 const DISABLED_ID_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
 
 function withOptionalLists(

@@ -11,6 +11,7 @@
  * container relay can replace the process without touching this lifecycle.
  */
 
+import type { LanguageServerDefinition, LanguageServerJsonValue as JsonValue } from '@plusplusoneplusplus/coc-native';
 import { spawn } from 'child_process';
 import type { ChildProcessWithoutNullStreams } from 'child_process';
 import * as path from 'path';
@@ -20,7 +21,7 @@ import type { DynamicRegistration } from './client-requests';
 import { LanguageServerConnection, LanguageServerRequestError } from './connection';
 import type { ServerNotificationHandler, ServerRequestHandler, SendRequestOptions } from './connection';
 import { textDocumentUri } from './uri-mapping';
-import type { JsonValue, LanguageServerDefinition, LanguageServerPrimeDocument } from './types';
+import type { LanguageServerPrimeDocument } from './types';
 
 /**
  * Concise state shown next to the editor.

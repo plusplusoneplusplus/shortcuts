@@ -8,6 +8,7 @@
  * `COC_REQUIRE_CLANGD=1` to turn a missing runtime into a failure.
  */
 
+import { languageServerPreset } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
 import * as http from 'http';
 import * as os from 'os';
@@ -18,7 +19,6 @@ import { pathToFileURL } from 'url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
 import { resolveClangdRuntime } from '../../../src/server/language-servers/clangd-adapter';
-import { CLANGD_PRESET } from '../../../src/server/language-servers/presets';
 import { LanguageServerSession } from '../../../src/server/language-servers/session';
 import { LanguageServerManager } from '../../../src/server/language-servers/manager';
 import { writeLanguageServerConfig } from '../../../src/server/language-servers/repository';
@@ -44,8 +44,8 @@ int run() {
     return gadget.measure();
 }
 `;
-const REQUEST_TIMEOUT_MS = CLANGD_PRESET.requestTimeoutMs ?? 120_000;
-const runtime = resolveClangdRuntime(CLANGD_PRESET);
+const REQUEST_TIMEOUT_MS = languageServerPreset('clangd').requestTimeoutMs ?? 120_000;
+const runtime = resolveClangdRuntime(languageServerPreset('clangd'));
 if (runtime.origin === 'unavailable' && process.env.COC_REQUIRE_CLANGD === '1') {
     throw new Error('COC_REQUIRE_CLANGD=1 but clangd was not found');
 }
@@ -97,7 +97,7 @@ describeWithClangd('real clangd semantic tokens', () => {
         fs.writeFileSync(path.join(root, '.clangd'), '{}\n');
         fs.writeFileSync(path.join(root, 'widget.cpp'), SOURCE);
         const prepared = prepareDefinitionForRoot({
-            ...CLANGD_PRESET,
+            ...languageServerPreset('clangd'),
             initializationOptions: { fallbackFlags: ['-std=c++17'] },
         }, root);
         session = new LanguageServerSession({
@@ -200,7 +200,7 @@ describeWithClangd('real clangd semantic tokens for an external header', () => {
         fs.writeFileSync(path.join(external, 'sprocket.hpp'), HEADER);
         expect(writeLanguageServerConfig(dataDir, WORKSPACE_ID, {
             definitions: [{
-                ...CLANGD_PRESET,
+                ...languageServerPreset('clangd'),
                 initializationOptions: { fallbackFlags: ['-std=c++17', `-I${external}`] },
             }],
         }).ok).toBe(true);
@@ -237,7 +237,7 @@ describeWithClangd('real clangd semantic tokens for an external header', () => {
         await next('lsp-attached', message => message.requestId === 'a1' && message.complete, 60_000);
         const attached = await next(
             'lsp-attached',
-            message => message.requestId === 'a1' && message.definitionId === CLANGD_PRESET.id,
+            message => message.requestId === 'a1' && message.definitionId === languageServerPreset('clangd').id,
         );
         const ready = await next(
             'lsp-status',

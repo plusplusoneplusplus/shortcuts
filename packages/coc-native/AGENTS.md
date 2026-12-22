@@ -66,6 +66,12 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - `triggers` holds the decisions of coc's PR auto-repair triggers (`packages/coc/src/server/triggers`): the `ci-failure` evaluator, the CI infrastructure-failure classifier, the failed-job log excerpt and the texts around the repair prompts. `evaluate_ci_failure` is pure: it decides the tick, or asks for the failing jobs' logs or for infra-failed runs to be re-run; `evaluateCiFailure` in `src/triggers.ts` answers through the caller's callbacks and asks again. The next monitor event is an ordered patch (fields in the order the old TypeScript first set them), so `{ ...event, ...patch }` keeps the persisted key order. Provider calls (checks, job logs, reruns) and the trigger manager stay in coc. `rust/core/tests/fixtures/triggers/golden.json` pins the TypeScript it replaced (`tests/triggers.rs`, `test/triggers-boundary.test.ts`).
 - `store::trigger` owns the `triggers` rows (`NativeTriggerStore`): it creates the table, adds the Sentinel to-do columns to older ones and enforces the 50-active-trigger limit. coc's `TriggerStore` serializes and parses the JSON columns.
 
+### Language servers
+
+- `language_servers` owns the language-server definition model for `packages/coc/src/server/language-servers`: the built-in presets (`presets.json`), the definition schema with zod 4's messages, glob matching (JavaScript `RegExp` semantics over UTF-16), server selection, project-root walks, workspace search paths and the bounded detection scan. The host, sessions, adapters and JSON-RPC stay in coc.
+- Definitions cross as JSON text and keep their key order; free-form values (`initializationOptions`, `settings`) pass through as raw JSON. Selection answers indexes so callers keep their own objects.
+- `rust/core/tests/fixtures/language_servers/golden.json` pins the TypeScript it replaced; `tests/language_servers.rs` and `test/language-servers-boundary.test.ts` replay it.
+
 ### Crons and schedules
 
 - `store::cron` and `store::schedule_run` own the `crons`, `wakeups` and `schedule_runs` rows; `schedules` owns the cron tick and lifecycle rules, repo schedule files (`on:` blocks, defaults, ids) and the machine-local `repo-schedule-overrides.json`. coc keeps the timers, the queue enqueue, events and the js-yaml parse: repo schedule documents cross as JSON text so key order survives. `src/schedules.ts` parses dates with `Date` rules before they cross. `rust/core/tests/fixtures/schedules/golden.json` pins the TypeScript it replaced.

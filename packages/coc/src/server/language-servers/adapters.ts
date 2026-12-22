@@ -11,22 +11,25 @@
  * an explicit choice, and preparation must not undo it.
  */
 
+import {
+    languageServerPreset,
+    resolveServerRoot,
+    type LanguageServerDefinition,
+} from '@plusplusoneplusplus/coc-native';
 import { applyClangdRuntime, resolveClangdRuntime, resolveClangdServerRoot } from './clangd-adapter';
 import type { ClangdRuntimeDeps } from './clangd-adapter';
-import { CLANGD_PRESET, COC_SYMBOLS_PRESET, PYTHON_PRESET, RUST_PRESET, TYPESCRIPT_PRESET } from './presets';
 import { resolvePrimeDocument } from './prime-document';
 import { applyPythonRuntime, resolvePythonRuntime, resolvePythonServerRoot } from './python-adapter';
 import type { PythonRuntimeDeps } from './python-adapter';
 import { applyRustRuntime, resolveRustRuntime, resolveRustServerRoot } from './rust-adapter';
 import type { RustRuntimeDeps } from './rust-adapter';
-import { resolveServerRoot } from './selection';
 import { applySymbolsRuntime, resolveSymbolsRuntime } from './symbols-adapter';
 import type { SymbolsRuntimeDeps } from './symbols-adapter';
 import { applyToolchainRuntime, claimsToolchain, resolveToolchainRuntime } from './toolchain-adapter';
 import type { ToolchainRuntimeDeps } from './toolchain-adapter';
 import { applyTypeScriptRuntime, resolveTypeScriptRuntime } from './typescript-adapter';
 import type { TypeScriptRuntimeDeps } from './typescript-adapter';
-import type { LanguageServerDefinition, LanguageServerPrimeDocument } from './types';
+import type { LanguageServerPrimeDocument } from './types';
 
 export interface PreparedDefinition {
     /** The definition to start, with any resolved executable applied. */
@@ -65,7 +68,7 @@ export function resolveDefinitionRoot(
     relativePath: string,
     deps: PrepareDefinitionDeps = {},
 ): string {
-    if (definition.id === RUST_PRESET.id && definition.builtIn === true) {
+    if (definition.id === 'rust' && definition.builtIn === true) {
         return resolveRustServerRoot(definition, workspaceRoot, relativePath, deps);
     }
     if (claimsPython(definition)) {
@@ -102,7 +105,7 @@ function prepareRuntime(
         return {
             definition: applyTypeScriptRuntime(definition, runtime),
             runtimeLabel: runtime.label,
-            commandLabel: TYPESCRIPT_PRESET.command,
+            commandLabel: languageServerPreset('typescript').command,
             notes: runtime.notes,
             // `tsserver` answers `workspace/symbol` only from the project of
             // the first open file, so Go To All finds nothing until one is
@@ -115,7 +118,7 @@ function prepareRuntime(
         return {
             definition: applyRustRuntime(definition, runtime),
             runtimeLabel: runtime.label,
-            commandLabel: RUST_PRESET.command,
+            commandLabel: languageServerPreset('rust').command,
             notes: runtime.notes,
             recoveryCommand: runtime.recoveryCommand,
         };
@@ -125,7 +128,7 @@ function prepareRuntime(
         return {
             definition: applyPythonRuntime(definition, runtime, rootPath, deps),
             runtimeLabel: runtime.label,
-            commandLabel: PYTHON_PRESET.command,
+            commandLabel: languageServerPreset('python').command,
         };
     }
     if (claimsSymbols(definition)) {
@@ -133,7 +136,7 @@ function prepareRuntime(
         return {
             definition: applySymbolsRuntime(definition, runtime),
             runtimeLabel: runtime.label,
-            commandLabel: COC_SYMBOLS_PRESET.command,
+            commandLabel: languageServerPreset('coc-symbols').command,
             notes: runtime.notes,
             recoveryCommand: runtime.recoveryCommand,
         };
@@ -143,7 +146,7 @@ function prepareRuntime(
         return {
             definition: applyClangdRuntime(definition, runtime),
             runtimeLabel: runtime.label,
-            commandLabel: CLANGD_PRESET.command,
+            commandLabel: languageServerPreset('clangd').command,
             notes: runtime.notes,
             recoveryCommand: runtime.recoveryCommand,
         };
@@ -163,36 +166,36 @@ function prepareRuntime(
 
 function claimsTypeScript(definition: LanguageServerDefinition): boolean {
     return (
-        definition.id === TYPESCRIPT_PRESET.id &&
+        definition.id === 'typescript' &&
         definition.builtIn === true &&
-        definition.command === TYPESCRIPT_PRESET.command
+        definition.command === languageServerPreset('typescript').command
     );
 }
 
 function claimsRust(definition: LanguageServerDefinition): boolean {
-    return definition.id === RUST_PRESET.id && definition.builtIn === true && definition.command === RUST_PRESET.command;
+    return definition.id === 'rust' && definition.builtIn === true && definition.command === languageServerPreset('rust').command;
 }
 
 function claimsPython(definition: LanguageServerDefinition): boolean {
     return (
-        definition.id === PYTHON_PRESET.id &&
+        definition.id === 'python' &&
         definition.builtIn === true &&
-        definition.command === PYTHON_PRESET.command
+        definition.command === languageServerPreset('python').command
     );
 }
 
 function claimsSymbols(definition: LanguageServerDefinition): boolean {
     return (
-        definition.id === COC_SYMBOLS_PRESET.id &&
+        definition.id === 'coc-symbols' &&
         definition.builtIn === true &&
-        definition.command === COC_SYMBOLS_PRESET.command
+        definition.command === languageServerPreset('coc-symbols').command
     );
 }
 
 function claimsClangd(definition: LanguageServerDefinition): boolean {
     return (
-        definition.id === CLANGD_PRESET.id &&
+        definition.id === 'clangd' &&
         definition.builtIn === true &&
-        definition.command === CLANGD_PRESET.command
+        definition.command === languageServerPreset('clangd').command
     );
 }
