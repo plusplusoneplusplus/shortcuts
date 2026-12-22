@@ -3,9 +3,12 @@
  * queries, in Rust over a shared {@link NativeDatabase}.
  *
  * Every call is synchronous and runs on the database's writer connection, so
- * it joins an enclosing `NativeDatabase.transaction`. Rows come back as plain
- * SQLite rows; mapping them to domain objects stays with the caller (forge's
- * `SqliteProcessStore`). There is no JavaScript fallback.
+ * it joins an enclosing `NativeDatabase.transaction` (`…Async` reads run on a
+ * native worker). The row methods return plain SQLite rows; the domain
+ * methods take and return forge's `AIProcess`, `ConversationTurn` and
+ * `WorkspaceInfo` shapes, mapped in Rust (`rust/core/src/store/domain.rs`):
+ * only turning stored date strings into `Date`s happens here. There is no
+ * JavaScript fallback.
  *
  * A turn's tool args and results are stored once per turn: inserts pack the
  * `tool_calls` and `timeline` columns and every turn read resolves them
@@ -35,6 +38,119 @@ export type NativePromptAutocompleteQuery = Bindings.NativePromptAutocompleteQue
 export type NativeRelayProjection = Bindings.NativeRelayProjection;
 export type NativeStorageCounts = Bindings.NativeStorageCounts;
 export type NativeCompactionBatch = Bindings.NativeCompactionBatch;
+export type NativeForkOptions = Bindings.NativeForkOptions;
+export type NativeResetStart = Bindings.NativeResetStart;
+export type NativeAutocompleteOptions = Bindings.NativeAutocompleteOptions;
+
+/** One prompt history entry for autocomplete. */
+export interface NativePromptAutocompleteItem {
+    text: string;
+    source: 'initial' | 'follow-up';
+    workspaceId?: string;
+    processId?: string;
+    timestamp: string;
+    /** The text starts with the trimmed prefix, ignoring case. */
+    prefixMatch: boolean;
+}
+
+/** Prompt history around a typed prefix. */
+export interface NativePromptAutocompleteContext {
+    exactPrefixMatches: NativePromptAutocompleteItem[];
+    recentWorkspacePrompts: NativePromptAutocompleteItem[];
+    recentProcessTurns: NativePromptAutocompleteItem[];
+    historyFingerprint: string;
+}
+
+/** A process, turn or workspace in forge's domain shape, `Date` fields revived. */
+export type NativeDomainObject = Record<string, any>;
+
+/** A history page: `process.conversationTurns` is `turns`. */
+export interface NativeDomainHistoryPage {
+    process: NativeDomainObject;
+    turns: NativeDomainObject[];
+    hasMore: boolean;
+    totalTurns: number;
+    historyRevision: number;
+}
+
+/** Fields of a process the store writes; everything else is left out of the JSON sent. */
+const PROCESS_FIELDS = ['id', 'type', 'promptPreview', 'fullPrompt', 'status', 'startTime', 'endTime', 'error', 'result',
+    'resultFilePath', 'rawStdoutFilePath', 'metadata', 'groupMetadata', 'codeReviewMetadata', 'discoveryMetadata',
+    'codeReviewGroupMetadata', 'structuredResult', 'parentProcessId', 'sdkSessionId', 'activeProviderSession', 'backend',
+    'workingDirectory', 'title', 'customTitle', 'lastMessagePreview', 'tokenLimit', 'currentTokens', 'systemTokens',
+    'toolDefinitionsTokens', 'conversationTokens', 'cumulativeTokenUsage', 'stale', 'dataFilePath', 'pendingMessages',
+    'pendingAskUser', 'pendingAskUserAnswer', 'decisions', 'lastEventAt', 'pinnedAt', 'archived'] as const;
+
+/** Fields of a conversation turn the store writes. */
+const TURN_FIELDS = ['turnIndex', 'role', 'content', 'timestamp', 'streaming', 'interrupted', 'interruptionReason',
+    'toolCalls', 'timeline', 'images', 'historical', 'suggestions', 'tokenUsage', 'pasteExternalized', 'model', 'mode',
+    'sdkEventId', 'displayOnly', 'compactionSummary', 'repoGroupContext', 'chatModeContext', 'provider', 'segmentId',
+    'relayRequestId', 'turnSource', 'deletedAt', 'pinnedAt', 'archived'] as const;
+
+function pick(value: object, fields: readonly string[]): Record<string, unknown> {
+    const source = value as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const field of fields) if (field in source) out[field] = source[field];
+    return out;
+}
+
+/** A stored date, or the epoch when it is missing or does not parse. */
+function safeDate(value: unknown): Date {
+    if (!value) return new Date(0);
+    const date = new Date(value as string);
+    return isNaN(date.getTime()) ? new Date(0) : date;
+}
+
+function safeDateOptional(value: unknown): Date | undefined {
+    if (!value) return undefined;
+    const date = new Date(value as string);
+    return isNaN(date.getTime()) ? undefined : date;
+}
+
+function reviveToolCall(call: NativeDomainObject): void {
+    call.startTime = safeDate(call.startTime);
+    if ('endTime' in call) call.endTime = safeDateOptional(call.endTime);
+    if (call.permissionRequest) call.permissionRequest.timestamp = safeDate(call.permissionRequest.timestamp);
+    if (call.permissionResult) call.permissionResult.timestamp = safeDate(call.permissionResult.timestamp);
+}
+
+function reviveTurn(turn: NativeDomainObject): NativeDomainObject {
+    turn.timestamp = new Date(turn.timestamp);
+    if (turn.toolCalls) for (const call of turn.toolCalls) reviveToolCall(call);
+    for (const item of turn.timeline) {
+        item.timestamp = safeDate(item.timestamp);
+        if (item.toolCall) reviveToolCall(item.toolCall);
+    }
+    if ('deletedAt' in turn) turn.deletedAt = new Date(turn.deletedAt);
+    if ('pinnedAt' in turn) turn.pinnedAt = new Date(turn.pinnedAt);
+    return turn;
+}
+
+function reviveProcess(process: NativeDomainObject): NativeDomainObject {
+    process.startTime = new Date(process.startTime);
+    if ('endTime' in process) process.endTime = new Date(process.endTime);
+    if ('lastEventAt' in process) process.lastEventAt = new Date(process.lastEventAt);
+    if (process.conversationTurns) for (const turn of process.conversationTurns) reviveTurn(turn);
+    return process;
+}
+
+function processFromJson(json: string | null): NativeDomainObject | undefined {
+    return json === null ? undefined : reviveProcess(JSON.parse(json));
+}
+
+function turnsFromJson(json: string): NativeDomainObject[] {
+    const turns = JSON.parse(json) as NativeDomainObject[];
+    for (const turn of turns) reviveTurn(turn);
+    return turns;
+}
+
+async function nativeAsync<T>(operation: () => Promise<T>): Promise<T> {
+    try {
+        return await operation();
+    } catch (error) {
+        return withSqliteError(() => { throw error; });
+    }
+}
 
 /** Rows of `text`, `source`, `workspaceId`, `processId` and `timestamp`, newest first. */
 export interface NativePromptAutocompleteRows {
@@ -55,7 +171,7 @@ function isProcessStoreAddon(addon: unknown): addon is NativeProcessStoreAddon {
     return (
         typeof candidate?.NativeProcessStoreHandle === 'function' &&
         // The last capability added; a binary without it predates the full store.
-        typeof candidate.NativeProcessStoreHandle.prototype?.compactTurnToolOutput === 'function' &&
+        typeof candidate.NativeProcessStoreHandle.prototype?.promptAutocompleteContextJson === 'function' &&
         typeof candidate.initializeProcessDatabase === 'function' &&
         typeof candidate.processSchemaInfo === 'function'
     );
@@ -429,5 +545,134 @@ export class NativeProcessStore {
 
     public getRelayRequestProjection(processId: string, relayRequestId: string): NativeRelayProjection {
         return withSqliteError(() => this.handle.getRelayRequestProjection(processId, relayRequestId));
+    }
+
+    // ── Domain objects (store::domain) ──────────────────────────────────
+
+    /** The process and every turn, on a native worker. */
+    public async getDomainProcess(id: string): Promise<NativeDomainObject | undefined> {
+        return processFromJson(await nativeAsync(() => this.handle.getProcessJsonAsync(id)));
+    }
+
+    /** The process without turns; `info` leaves out the full prompt and results. */
+    public getDomainProcessHead(id: string, info: boolean): NativeDomainObject | undefined {
+        return processFromJson(withSqliteError(() => this.handle.getProcessHeadJson(id, info)));
+    }
+
+    public getDomainProcessBySdkSessionId(sdkSessionId: string): NativeDomainObject | undefined {
+        return processFromJson(withSqliteError(() => this.handle.getProcessBySdkSessionIdJson(sdkSessionId)));
+    }
+
+    /** A page of history on a native worker; `undefined` for a missing process or another workspace's. */
+    public async getDomainHistory(
+        id: string,
+        workspaceId: string | undefined,
+        limit: number,
+        beforeTurnIndex?: number,
+        light?: boolean,
+    ): Promise<NativeDomainHistoryPage | undefined> {
+        const json = await nativeAsync(() => this.handle.getProcessHistoryJsonAsync(id, workspaceId, limit, beforeTurnIndex, light));
+        if (json === null) return undefined;
+        const page = JSON.parse(json) as NativeDomainHistoryPage;
+        reviveProcess(page.process);
+        for (const turn of page.turns) reviveTurn(turn);
+        page.process.conversationTurns = page.turns;
+        return page;
+    }
+
+    /** Every turn of a process, soft-deleted ones included. */
+    public getDomainTurns(processId: string): NativeDomainObject[] {
+        return turnsFromJson(withSqliteError(() => this.handle.getTurnsJson(processId)));
+    }
+
+    public getDomainPinnedTurns(processId: string): NativeDomainObject[] {
+        return turnsFromJson(withSqliteError(() => this.handle.getPinnedTurnsJson(processId)));
+    }
+
+    /** Hard-delete turns from `fromTurnIndex` on and return them in order. */
+    public truncateDomainTurns(processId: string, fromTurnIndex: number): NativeDomainObject[] {
+        return turnsFromJson(withSqliteError(() => this.handle.truncateTurnsJson(processId, fromTurnIndex)));
+    }
+
+    /** A process's turns on a read connection. */
+    public async getDomainConversationTurns(processId: string): Promise<NativeDomainObject[]> {
+        return turnsFromJson(await nativeAsync(() => this.handle.getConversationTurnsJsonAsync(processId)));
+    }
+
+    /**
+     * Processes on a read connection. `filter.excludeConversation` leaves out
+     * turns, `fullPrompt` and `result`; `withoutToolCalls` each turn's `toolCalls`.
+     */
+    public async getDomainProcesses(filter: NativeProcessFilter, withoutToolCalls: boolean): Promise<NativeDomainObject[]> {
+        const processes = JSON.parse(await nativeAsync(() => this.handle.getAllProcessesJsonAsync(filter, withoutToolCalls))) as NativeDomainObject[];
+        for (const process of processes) reviveProcess(process);
+        return processes;
+    }
+
+    /** Insert a process and its `conversationTurns` in one transaction. */
+    public insertDomainProcess(process: object): void {
+        const turns = (process as { conversationTurns?: object[] }).conversationTurns ?? [];
+        const json = JSON.stringify(pick(process, PROCESS_FIELDS));
+        const turnsJson = JSON.stringify(turns.map(turn => pick(turn, TURN_FIELDS)));
+        withSqliteError(() => this.handle.insertProcessJson(json, turnsJson));
+    }
+
+    public insertDomainTurn(processId: string, turn: object): void {
+        withSqliteError(() => this.handle.insertTurnJson(processId, JSON.stringify(pick(turn, TURN_FIELDS))));
+    }
+
+    /**
+     * Apply a partial process update. Metadata fields merge into the stored
+     * envelope; a bare `sdkSessionId` also moves the active binding. False
+     * when there was nothing to write.
+     */
+    public updateDomainProcess(id: string, updates: object): boolean {
+        const fields = pick(updates, PROCESS_FIELDS);
+        return withSqliteError(() => this.handle.updateProcessJson(id, JSON.stringify(fields), Object.keys(fields)));
+    }
+
+    public getDomainWorkspaces(): NativeDomainObject[] {
+        return JSON.parse(withSqliteError(() => this.handle.getWorkspacesJson()));
+    }
+
+    public registerDomainWorkspace(workspace: object): void {
+        withSqliteError(() => this.handle.registerWorkspaceJson(JSON.stringify(workspace)));
+    }
+
+    /** Apply a workspace update; the workspace afterwards, `undefined` when missing. */
+    public updateDomainWorkspace(id: string, updates: object): NativeDomainObject | undefined {
+        const json = withSqliteError(() => this.handle.updateWorkspaceJson(id, JSON.stringify(updates), Object.keys(updates)));
+        return json === null ? undefined : JSON.parse(json);
+    }
+
+    /** Create or update the live assistant turn on a native worker; `timeline` holds domain items. */
+    public async upsertDomainStreamingTurn(processId: string, content: string, streaming: boolean, timeline: readonly object[], timestamp: string): Promise<void> {
+        const json = JSON.stringify(timeline);
+        await nativeAsync(() => this.handle.upsertStreamingTurnJson(processId, content, streaming, json, timestamp));
+    }
+
+    /** Copy a process (turns through `upToTurnIndex`) as a finished chat; the copy with its turns. */
+    public forkProcess(sourceId: string, newId: string, upToTurnIndex: number | undefined, options: NativeForkOptions): NativeDomainObject {
+        const json = withSqliteError(() => this.handle.forkProcessJson(sourceId, newId, upToTurnIndex, options, new Date().toISOString()));
+        return reviveProcess(JSON.parse(json));
+    }
+
+    /** Clear the transcript, results and native-session binding; false for a missing process. */
+    public resetConversation(id: string, start?: NativeResetStart): boolean {
+        return withSqliteError(() => this.handle.resetConversation(id, start));
+    }
+
+    /** Rebuild previews that start with an injected block; how many were repaired. */
+    public repairInjectedPromptPreviews(): number {
+        return withSqliteError(() => this.handle.repairInjectedPromptPreviews());
+    }
+
+    /** The completion suffix for a typed prefix, or `undefined`. */
+    public promptCompletion(prefix: string, minPrefixLen: number): NativePromptCompletion | undefined {
+        return withSqliteError(() => this.handle.promptCompletion(prefix, minPrefixLen) ?? undefined);
+    }
+
+    public promptAutocompleteContext(prefix: string, options: NativeAutocompleteOptions): NativePromptAutocompleteContext {
+        return JSON.parse(withSqliteError(() => this.handle.promptAutocompleteContextJson(prefix, options)));
     }
 }

@@ -2,8 +2,8 @@
  * Core AI process interface definitions.
  *
  * Defines the domain objects used to track AI processes, conversation turns,
- * tool calls, and related state — with no serialization logic. Serialization
- * helpers live in `process-serialization.ts`.
+ * tool calls, and related state — with no serialization logic. The process
+ * store maps them to and from rows in coc-native (`store::domain`).
  */
 
 import { AIBackendType } from './types';

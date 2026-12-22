@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore } from '../src/sqlite-process-store';
 import { initializeDatabase, SCHEMA_VERSION } from '../src/sqlite-schema';
-import { serializeProcess, deserializeProcess } from '../src/ai/process-serialization';
 import type { AIProcess, TurnSource } from '../src/ai/process-interfaces';
 
 describe('durable trigger wake turn identity', () => {
@@ -25,12 +24,6 @@ describe('durable trigger wake turn identity', () => {
         store = new SqliteProcessStore({ dbPath: path.join(directory, 'processes.db') });
     });
     afterEach(() => { store.close(); fs.rmSync(directory, { recursive: true, force: true }); });
-
-    it('round-trips attribution through JSON serialization', () => {
-        const serialized = serializeProcess(process);
-        expect(serialized.conversationTurns?.[0].turnSource).toEqual(source);
-        expect(deserializeProcess(serialized).conversationTurns?.[0].turnSource).toEqual(source);
-    });
 
     it('retains identity on SQLite reads, forks and database reopen', async () => {
         await store.addProcess(process);

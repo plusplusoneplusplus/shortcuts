@@ -6,11 +6,15 @@
 //! the queue and task-group stores'. All run on the database's writer
 //! connection, synchronously, so a TypeScript `db.transaction` around them
 //! keeps its atomicity. `tool_output` packs each turn's shared tool args and
-//! results on insert and resolves them on every turn read. Row-to-domain mapping (dates, JSON envelopes,
-//! booleans) and the change event bus stay in TypeScript.
+//! results on insert and resolves them on every turn read. `domain` maps rows
+//! to and from forge's domain JSON (metadata envelope, flags, tool calls) and
+//! `process_ops` answers in it; turning date strings into `Date`s and the
+//! change event bus stay in TypeScript.
 
 pub mod conversation;
+pub mod domain;
 pub mod process;
+pub mod process_ops;
 pub mod prompt_history;
 pub mod queue;
 pub mod relay;

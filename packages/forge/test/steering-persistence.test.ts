@@ -4,7 +4,6 @@ import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SqliteProcessStore } from '../src/sqlite-process-store';
 import type { TimelineItem } from '../src/ai/process-interfaces';
-import { deserializeProcess, serializeProcess } from '../src/ai/process-serialization';
 
 const directories: string[] = [];
 
@@ -53,9 +52,6 @@ describe('durable steering metadata (sqlite)', () => {
             const turns = await store.getConversationTurns('steering');
             expect(turns![0]).toMatchObject({ optimisticId: 'steer-id', steered: true });
             expect(turns![1].timeline).toEqual(timeline);
-            const roundTrip = deserializeProcess(JSON.parse(JSON.stringify(serializeProcess(process))));
-            expect(roundTrip.conversationTurns![0]).toMatchObject({ optimisticId: 'steer-id', steered: true });
-            expect(roundTrip.conversationTurns![1].timeline).toEqual(timeline);
         } finally {
             store.close();
         }

@@ -786,6 +786,46 @@ export declare class NativeProcessStoreHandle {
   compactTurnToolOutput(afterId: number, batchSize: number): NativeCompactionBatch
   /** Drop the fields the final turn holds from up to `batchSize` stored results after `afterRowId`.  */
   compactProcessResults(afterRowId: number, batchSize: number): NativeCompactionBatch
+  /** The process and every turn, as `AIProcess` JSON, on a libuv worker.  */
+  getProcessJsonAsync(id: string): Promise<string | null>
+  /** The process without turns; `info` leaves out the full prompt and results.  */
+  getProcessHeadJson(id: string, info: boolean): string | null
+  getProcessBySdkSessionIdJson(sdkSessionId: string): string | null
+  /** `{ process, turns, hasMore, totalTurns, historyRevision }` on a libuv worker.  */
+  getProcessHistoryJsonAsync(id: string, workspaceId: string | undefined | null, limit: number, beforeTurnIndex?: number | undefined | null, light?: boolean | undefined | null): Promise<string | null>
+  getTurnsJson(processId: string): string
+  getPinnedTurnsJson(processId: string): string
+  /** Hard-delete the turns at or after `fromTurnIndex`; the removed turns.  */
+  truncateTurnsJson(processId: string, fromTurnIndex: number): string
+  /** A process's turns on a read connection.  */
+  getConversationTurnsJsonAsync(processId: string): Promise<string>
+  /** `getAllProcesses` on a read connection, as an `AIProcess[]` JSON.  */
+  getAllProcessesJsonAsync(filter: NativeProcessReadFilter | undefined | null, withoutToolCalls: boolean): Promise<string>
+  /** Insert `JSON.stringify(process)` (without turns) and `JSON.stringify(turns)`.  */
+  insertProcessJson(process: string, turns: string): void
+  insertTurnJson(processId: string, turn: string): void
+  /** * Apply `JSON.stringify(updates)`; `keys` is `Object.keys(updates)`.
+   * False when there was nothing to write.
+   */
+  updateProcessJson(id: string, updates: string, keys: Array<string>): boolean
+  getWorkspacesJson(): string
+  registerWorkspaceJson(workspace: string): void
+  /** Apply a workspace update; the workspace afterwards, or null when missing.  */
+  updateWorkspaceJson(id: string, updates: string, keys: Array<string>): string | null
+  /** * Create or update the process's live assistant turn on a libuv worker;
+   * `timeline` is `JSON.stringify` of its domain timeline items.
+   */
+  upsertStreamingTurnJson(processId: string, content: string, streaming: boolean, timeline: string, timestamp: string): Promise<void>
+  /** Copy a process as a finished chat stamped `now`; the copy with its turns.  */
+  forkProcessJson(sourceId: string, newId: string, upToTurnIndex: number | undefined | null, options: NativeForkOptions, now: string): string
+  /** Clear a conversation; false for a missing process.  */
+  resetConversation(id: string, start?: NativeResetStart | undefined | null): boolean
+  /** Rebuild previews that start with an injected block; how many were repaired.  */
+  repairInjectedPromptPreviews(): number
+  /** The completion suffix for a typed prefix, or null.  */
+  promptCompletion(prefix: string, minPrefixLen: number): NativePromptCompletion | null
+  /** forge's `PromptAutocompleteContext` as JSON.  */
+  promptAutocompleteContextJson(prefix: string, options?: NativeAutocompleteOptions | undefined | null): string
 }
 
 export declare class NativePty {
@@ -4078,6 +4118,13 @@ export declare function moveProjectToFront(current: Array<string>, id: string): 
  */
 export declare function moveProjectToPlace(current: Array<string>, id: string, place: number): Array<string>
 
+export interface NativeAutocompleteOptions {
+  workspaceId?: string
+  processId?: string
+  limit?: number
+  includeGlobalHistory?: boolean
+}
+
 /**
  * The workspaces and items one topic changed in since the subscription last
  * sent it. Empty when a change named none (meaning any).
@@ -4166,6 +4213,12 @@ export interface NativeFollowUpFacts {
   plainWhileIdle: boolean
   review: boolean
   waitingInput: boolean
+}
+
+export interface NativeForkOptions {
+  workspaceId?: string
+  workingDirectory?: string
+  keepTitle?: boolean
 }
 
 /** A help entry supplied by a consumer with its own grammar. */
@@ -4374,6 +4427,12 @@ export interface NativeRelayProjection {
   closed: boolean
   answer?: string
   failure?: NativeRelayFailure
+}
+
+export interface NativeResetStart {
+  provider: string
+  model?: string
+  reasoningEffort?: string
 }
 
 export interface NativeRunResult {
