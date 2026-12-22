@@ -14,6 +14,7 @@ import { botControlSourceLabel, readBotControl } from '../../../utils/botControl
 import { resolveActiveChatProvider } from '../../../utils/providerSelection';
 import { CopyIcon } from '../icons/ChatMenuIcons';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
+import { locale, tr } from '../../../../i18n';
 
 const RALPH_FIELD_TRUNCATE = 200;
 
@@ -48,16 +49,16 @@ export interface MetaRow {
 }
 
 const SUMMARY_ROW_LABELS = new Set([
-    'Type',
-    'Status',
-    'Mode',
-    'Agent Provider',
-    'Model',
+    tr('chat.type'),
+    tr('chat.status'),
+    tr('chat.mode'),
+    tr('chat.agentProvider'),
+    tr('common.model'),
 ]);
 
-const TIME_ROW_LABELS = new Set(['Started', 'Ended', 'Duration']);
-const WORKSPACE_ROW_LABELS = new Set(['Working Directory', 'Workspace', 'Turns']);
-const RALPH_STATUS_ROW_LABELS = new Set(['Ralph · Phase', 'Ralph · Session ID', 'Ralph · Iteration']);
+const TIME_ROW_LABELS = new Set([tr('chat.started'), tr('chat.ended'), tr('chat.duration')]);
+const WORKSPACE_ROW_LABELS = new Set([tr('chat.workingDirectory'), tr('chat.workspace'), tr('chat.turns')]);
+const RALPH_STATUS_ROW_LABELS = new Set([tr('chat.ralphPhase'), tr('chat.ralphSessionId'), tr('chat.ralphIteration')]);
 
 function toStringValue(value: unknown): string | null {
     if (value == null) return null;
@@ -76,14 +77,14 @@ function formatTimestamp(value: unknown): string | null {
     if (!raw) return null;
     const date = new Date(raw);
     if (Number.isNaN(date.getTime())) return raw;
-    return date.toLocaleString();
+    return date.toLocaleString(locale);
 }
 
 function formatInteger(value: number): string {
-    return Math.max(0, value).toLocaleString();
+    return Math.max(0, value).toLocaleString(locale);
 }
 
-const REASONING_EFFORT_DEFAULT = 'Default';
+const REASONING_EFFORT_DEFAULT = tr('common.default');
 
 /**
  * Display label for the conversation's recorded response style. The server records a style on every turn, so a
@@ -98,13 +99,13 @@ function formatReasoningEffort(value: unknown): string {
     if (!raw) return REASONING_EFFORT_DEFAULT;
     switch (raw.toLowerCase()) {
         case 'low':
-            return 'Low';
+            return tr('chat.low');
         case 'medium':
-            return 'Medium';
+            return tr('chat.medium');
         case 'high':
-            return 'High';
+            return tr('chat.high');
         case 'xhigh':
-            return 'X High';
+            return tr('chat.xHigh');
         default:
             return raw
                 .split(/[\s_-]+/)
@@ -124,10 +125,10 @@ function finiteUsd(value: number | undefined): number | undefined {
 }
 
 function describeUsdCostSource(source: ClientTokenUsage['displayedUsdCostSource']): string {
-    if (source === 'native') return 'native reported';
-    if (source === 'estimated') return 'pricing estimate';
+    if (source === 'native') return tr('chat.nativeReported');
+    if (source === 'estimated') return tr('chat.pricingEstimate');
     if (source === 'mixed') return 'mixed native/estimate';
-    return 'unknown source';
+    return tr('chat.unknownSource');
 }
 
 function getHttpUrl(value: string | undefined): string | null {
@@ -142,7 +143,7 @@ function getHttpUrl(value: string | undefined): string | null {
 }
 
 function pluralizeTurns(count: number): string {
-    return `${count.toLocaleString()} ${count === 1 ? 'turn' : 'turns'}`;
+    return `${count.toLocaleString(locale)} ${count === 1 ? 'turn' : 'turns'}`;
 }
 
 function readTokenUsage(value: unknown): ClientTokenUsage | null {
@@ -283,53 +284,53 @@ export function buildRows(process: any, turnsCount?: number): MetaRow[] {
     const duration = typeof process.duration === 'number' ? process.duration : computedDuration;
     const sessionId = getSessionIdFromProcess(process);
 
-    push('Process ID', process.id, { breakAll: true, mono: true });
-    push('Queue Task ID', queueTaskId, { breakAll: true, mono: true });
-    push('Type', process.type);
-    push('Status', process.status);
-    push('Model', process?.metadata?.model || process?.config?.model || process?.model || 'default');
-    push('Mode', process?.metadata?.mode || process?.mode);
-    push('Agent Provider', getAgentNameFromProcess(process));
-    push('Reasoning Effort', formatReasoningEffort(process?.config?.reasoningEffort || process?.metadata?.reasoningEffort));
-    push('Style', formatChatStyle(process?.metadata?.chatStyle));
-    push('Session ID', sessionId, { breakAll: true, mono: true, link: sessionId ? `#logs?sessionId=${encodeURIComponent(sessionId)}` : undefined });
-    push('Backend', process?.metadata?.backend);
+    push(tr('chat.processId'), process.id, { breakAll: true, mono: true });
+    push(tr('chat.queueTaskId'), queueTaskId, { breakAll: true, mono: true });
+    push(tr('chat.type'), process.type);
+    push(tr('chat.status'), process.status);
+    push(tr('common.model'), process?.metadata?.model || process?.config?.model || process?.model || 'default');
+    push(tr('chat.mode'), process?.metadata?.mode || process?.mode);
+    push(tr('chat.agentProvider'), getAgentNameFromProcess(process));
+    push(tr('chat.reasoningEffort2'), formatReasoningEffort(process?.config?.reasoningEffort || process?.metadata?.reasoningEffort));
+    push(tr('chat.style2'), formatChatStyle(process?.metadata?.chatStyle));
+    push(tr('chat.sessionId'), sessionId, { breakAll: true, mono: true, link: sessionId ? `#logs?sessionId=${encodeURIComponent(sessionId)}` : undefined });
+    push(tr('chat.backend'), process?.metadata?.backend);
     const control = readBotControl(process.botControl);
     if (control) {
-        push('Control', 'Bot-managed');
-        push('Source', botControlSourceLabel(control));
-        push('Controller', control.controllerLabel);
+        push(tr('chat.control'), tr('chat.botManaged'));
+        push(tr('chat.source'), botControlSourceLabel(control));
+        push(tr('chat.controller'), control.controllerLabel);
         if (control.externalThreadUrl) {
-            rows.push({ label: 'External thread', value: botControlSourceLabel(control), link: control.externalThreadUrl, external: true });
+            rows.push({ label: tr('chat.externalThread'), value: botControlSourceLabel(control), link: control.externalThreadUrl, external: true });
         }
     }
-    push('Started', formatTimestamp(startedAt));
-    push('Ended', formatTimestamp(endedAt));
-    push('Duration', duration != null ? formatDuration(duration) : null);
-    push('Working Directory', process.workingDirectory || process?.payload?.workingDirectory, { breakAll: true });
-    push('Workspace', process.workspaceName || process.workspaceId || process?.metadata?.workspaceId);
+    push(tr('chat.started'), formatTimestamp(startedAt));
+    push(tr('chat.ended'), formatTimestamp(endedAt));
+    push(tr('chat.duration'), duration != null ? formatDuration(duration) : null);
+    push(tr('chat.workingDirectory'), process.workingDirectory || process?.payload?.workingDirectory, { breakAll: true });
+    push(tr('chat.workspace'), process.workspaceName || process.workspaceId || process?.metadata?.workspaceId);
     if (typeof turnsCount === 'number' && turnsCount >= 0) {
-        push('Turns', turnsCount);
+        push(tr('chat.turns'), turnsCount);
     }
-    push('File Path', process.dataFilePath, { breakAll: true, mono: true });
+    push(tr('chat.filePath'), process.dataFilePath, { breakAll: true, mono: true });
 
     // The commit this conversation was created for — not the checkout's current
     // HEAD, which may have moved on since. Absent for ordinary chats.
     const commitChat = readCommitChatContext(process?.metadata?.commitChat);
     if (commitChat) {
-        push('Commit', commitChat.commitHash, { breakAll: true, mono: true });
-        push('Commit message', commitChat.commitMessage);
+        push(tr('chat.commit'), commitChat.commitHash, { breakAll: true, mono: true });
+        push(tr('chat.commitMessage'), commitChat.commitMessage);
     }
 
     const ralph = getRalphContext(process);
     if (ralph) {
-        push('Ralph · Phase', ralph.phase);
-        push('Ralph · Session ID', ralph.sessionId, { breakAll: true, mono: true });
+        push(tr('chat.ralphPhase'), ralph.phase);
+        push(tr('chat.ralphSessionId'), ralph.sessionId, { breakAll: true, mono: true });
         if (typeof ralph.currentIteration === 'number') {
-            push('Ralph · Iteration', ralph.currentIteration);
+            push(tr('chat.ralphIteration'), ralph.currentIteration);
         }
         if (ralph.originalGoal) {
-            push('Ralph · Goal', truncate(ralph.originalGoal, RALPH_FIELD_TRUNCATE), { breakAll: true });
+            push(tr('chat.ralphGoal'), truncate(ralph.originalGoal, RALPH_FIELD_TRUNCATE), { breakAll: true });
         }
     }
 
@@ -342,30 +343,30 @@ function findRow(rows: MetaRow[], label: string): MetaRow | undefined {
 
 export function buildSummaryItems(rows: MetaRow[]): string[] {
     const items: string[] = [];
-    for (const label of ['Type', 'Status', 'Mode', 'Agent Provider', 'Model']) {
+    for (const label of [tr('chat.type'), tr('chat.status'), tr('chat.mode'), tr('chat.agentProvider'), tr('common.model')]) {
         const row = findRow(rows, label);
         if (row) items.push(row.value);
     }
-    const effort = findRow(rows, 'Reasoning Effort');
-    if (effort) items.push(`effort ${effort.value}`);
+    const effort = findRow(rows, tr('chat.reasoningEffort2'));
+    if (effort) items.push(tr('chat.effortValue', { value: effort.value }));
     return items;
 }
 
 function buildTimeRow(rows: MetaRow[]): MetaRow | null {
-    const started = findRow(rows, 'Started')?.value;
-    const ended = findRow(rows, 'Ended')?.value;
-    const duration = findRow(rows, 'Duration')?.value;
+    const started = findRow(rows, tr('chat.started'))?.value;
+    const ended = findRow(rows, tr('chat.ended'))?.value;
+    const duration = findRow(rows, tr('chat.duration'))?.value;
     const parts: string[] = [];
     if (started && ended) {
         parts.push(`${started} → ${ended}`);
     } else if (started) {
-        parts.push(`started ${started}`);
+        parts.push(tr('chat.startedStarted', { started }));
     } else if (ended) {
-        parts.push(`ended ${ended}`);
+        parts.push(tr('chat.endedEnded', { ended }));
     }
     if (duration) parts.push(duration);
     if (parts.length === 0) return null;
-    return { label: 'Time', value: parts.join(' · ') };
+    return { label: tr('chat.time'), value: parts.join(' · ') };
 }
 
 function formatTurns(value: string): string {
@@ -373,13 +374,13 @@ function formatTurns(value: string): string {
     if (Number.isFinite(count)) {
         return `${value} ${count === 1 ? 'turn' : 'turns'}`;
     }
-    return `${value} turns`;
+    return tr('chat.valueTurns', { value });
 }
 
 function buildWorkspaceRow(rows: MetaRow[]): MetaRow | null {
-    const workspace = findRow(rows, 'Workspace')?.value;
-    const workingDirectory = findRow(rows, 'Working Directory')?.value;
-    const turns = findRow(rows, 'Turns')?.value;
+    const workspace = findRow(rows, tr('chat.workspace'))?.value;
+    const workingDirectory = findRow(rows, tr('chat.workingDirectory'))?.value;
+    const turns = findRow(rows, tr('chat.turns'))?.value;
     const parts = [
         workspace,
         workingDirectory,
@@ -387,19 +388,19 @@ function buildWorkspaceRow(rows: MetaRow[]): MetaRow | null {
     ].filter((part): part is string => Boolean(part));
     if (parts.length === 0) return null;
     return {
-        label: workspace ? 'Workspace' : 'Context',
+        label: workspace ? tr('chat.workspace') : tr('chat.context'),
         value: parts.join(' · '),
         breakAll: Boolean(workingDirectory),
     };
 }
 
 function buildRalphRow(rows: MetaRow[]): MetaRow | null {
-    const phase = findRow(rows, 'Ralph · Phase')?.value;
-    const sessionId = findRow(rows, 'Ralph · Session ID')?.value;
-    const iteration = findRow(rows, 'Ralph · Iteration')?.value;
+    const phase = findRow(rows, tr('chat.ralphPhase'))?.value;
+    const sessionId = findRow(rows, tr('chat.ralphSessionId'))?.value;
+    const iteration = findRow(rows, tr('chat.ralphIteration'))?.value;
     const parts = [
         phase,
-        iteration ? `iteration ${iteration}` : undefined,
+        iteration ? tr('chat.iterationIteration2', { iteration }) : undefined,
         sessionId,
     ].filter((part): part is string => Boolean(part));
     if (parts.length === 0) return null;
@@ -429,27 +430,27 @@ function TokenUsageRows({ process }: { process: any }) {
     if (displayedUsd) {
         costSummaryParts.push(`${formatUsdCost(displayedUsd.usd)} (${describeUsdCostSource(displayedUsd.source)})`);
     } else {
-        costSummaryParts.push('pricing unavailable');
+        costSummaryParts.push(tr('chat.pricingUnavailable'));
     }
     if (unpricedTurnCount > 0) {
         costSummaryParts.push(estimate?.pricingUnavailable || !displayedUsd
-            ? `${pluralizeTurns(unpricedTurnCount)} unpriced`
-            : `partial — ${pluralizeTurns(unpricedTurnCount)} unpriced`);
+            ? tr('chat.unpricedTurnCountUnpriced', { unpricedTurnCount: pluralizeTurns(unpricedTurnCount) })
+            : tr('chat.partialUnpricedTurnCountUnpriced', { unpricedTurnCount: pluralizeTurns(unpricedTurnCount) }));
     }
 
     const costDetailParts = [
         ...(displayedUsd ? [
-            `Displayed USD: ${formatUsdCost(displayedUsd.usd)} (${describeUsdCostSource(displayedUsd.source)})`,
-        ] : ['Displayed USD: pricing unavailable']),
+            tr('chat.displayedUsdUsdSource', { usd: formatUsdCost(displayedUsd.usd), source: describeUsdCostSource(displayedUsd.source) }),
+        ] : [tr('chat.displayedUsdPricingUnavailable')]),
         ...(estimatedUsd !== undefined ? [
-            `Pricing-table estimate: ${formatUsdCost(estimatedUsd)}`,
+            tr('chat.pricingTableEstimateEstimatedUsd', { estimatedUsd: formatUsdCost(estimatedUsd) }),
         ] : []),
     ];
     if (costBreakdown) {
         costDetailParts.push(
             `Input: ${formatUsdCost(costBreakdown.inputUsd)}`,
-            `Cached input: ${formatUsdCost(costBreakdown.cachedInputUsd)}`,
-            `Cache write: ${formatUsdCost(costBreakdown.cacheWriteUsd)}`,
+            tr('chat.cachedInputCachedInputUsd', { cachedInputUsd: formatUsdCost(costBreakdown.cachedInputUsd) }),
+            tr('chat.cacheWriteCacheWriteUsd', { cacheWriteUsd: formatUsdCost(costBreakdown.cacheWriteUsd) }),
             `Output: ${formatUsdCost(costBreakdown.outputUsd)}`,
         );
     }
@@ -458,25 +459,25 @@ function TokenUsageRows({ process }: { process: any }) {
     return (
         <>
             <div className="contents">
-                <span className="text-[#848484]">Tokens</span>
+                <span className="text-[#848484]">{tr('chat.tokens')}</span>
                 <button
                     type="button"
                     className="text-left text-[#1e1e1e] dark:text-[#cccccc] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] transition-colors"
                     aria-expanded={tokensExpanded}
-                    title={tokensExpanded ? 'Collapse token breakdown' : 'Expand token breakdown'}
+                    title={tokensExpanded ? tr('chat.collapseTokenBreakdown') : tr('chat.expandTokenBreakdown')}
                     onClick={() => setTokensExpanded(value => !value)}
                 >
                     {tokensExpanded ? (
                         <span className="break-words">
-                            Input: {formatInteger(usage.inputTokens)} · Output: {formatInteger(usage.outputTokens)} · Cache read: {formatInteger(usage.cacheReadTokens)} · Cache write: {formatInteger(usage.cacheWriteTokens)} · Total: {formatInteger(usage.totalTokens)}
+                            {tr('chat.inputInputTokensOutputOutputTokensCacheRead', { inputTokens: formatInteger(usage.inputTokens), outputTokens: formatInteger(usage.outputTokens), cacheReadTokens: formatInteger(usage.cacheReadTokens), cacheWriteTokens: formatInteger(usage.cacheWriteTokens), totalTokens: formatInteger(usage.totalTokens) })}
                         </span>
                     ) : (
-                        <span>Total: {formatInteger(usage.totalTokens)}</span>
+                        <span>{tr('chat.totalTotalTokens', { totalTokens: formatInteger(usage.totalTokens) })}</span>
                     )}
                 </button>
             </div>
             <div className="contents">
-                <span className="text-[#848484]">USD cost</span>
+                <span className="text-[#848484]">{tr('chat.usdCost')}</span>
                 <span className="text-[#1e1e1e] dark:text-[#cccccc] break-words" title={costDetailParts.join(' · ') || undefined}>
                     {costSummaryParts.join(' · ')}
                     {pricingSource && (
@@ -490,10 +491,10 @@ function TokenUsageRows({ process }: { process: any }) {
                                     className="text-[#5b4bdb] dark:text-[#8577f5] hover:underline"
                                     title={pricingSource}
                                 >
-                                    Source
+                                    {tr('chat.source')}
                                 </a>
                             ) : (
-                                <>Source: {pricingSource}</>
+                                <>{tr('chat.sourcePricingSource', { pricingSource })}</>
                             )}
                         </span>
                     )}
@@ -504,7 +505,7 @@ function TokenUsageRows({ process }: { process: any }) {
 }
 
 function formatTtft(ms: number): string {
-    if (ms < 1000) return `${Math.round(ms)} ms`;
+    if (ms < 1000) return tr('chat.msMs', { ms: Math.round(ms) });
     return `${(ms / 1000).toFixed(1)}s`;
 }
 
@@ -514,19 +515,19 @@ function SessionPerformanceRows({ processId }: { processId: string | null }) {
 
     const parts: string[] = [];
     if (data.firstTurnTtftMs != null) {
-        parts.push(`First token: ${formatTtft(data.firstTurnTtftMs)}`);
+        parts.push(tr('chat.firstTokenFirstTurnTtftMs', { firstTurnTtftMs: formatTtft(data.firstTurnTtftMs) }));
     }
     if (data.medianTpsGeneration != null) {
-        parts.push(`Median TPS: ${data.medianTpsGeneration.toFixed(1)}`);
+        parts.push(tr('chat.medianTpsMedianTpsGeneration', { medianTpsGeneration: data.medianTpsGeneration.toFixed(1) }));
     }
     if (parts.length === 0) return null;
 
     return (
         <div className="contents">
-            <span className="text-[#848484]">Performance</span>
+            <span className="text-[#848484]">{tr('chat.performance')}</span>
             <span
                 className="text-[#1e1e1e] dark:text-[#cccccc] break-words"
-                title={`Across ${pluralizeTurns(data.turnCount)} · TTFT excludes queue wait · TPS is generation rate`}
+                title={tr('chat.acrossTurnCountTtftExcludesQueueWait', { turnCount: pluralizeTurns(data.turnCount) })}
             >
                 {parts.join(' · ')}
             </span>
@@ -571,7 +572,7 @@ export function buildCompactRows(rows: MetaRow[]): MetaRow[] {
         }
 
         if (row.label === 'Ralph · Goal') {
-            compactRows.push({ ...row, label: 'Goal' });
+            compactRows.push({ ...row, label: tr('chat.goal') });
             continue;
         }
 
@@ -678,11 +679,11 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
     const popoverContent = (
         <>
             <div className="flex min-w-0 items-center gap-1 mb-2 text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
-                <span className="min-w-0 truncate">Conversation metadata</span>
+                <span className="min-w-0 truncate">{tr('chat.conversationMetadata')}</span>
                 <button
                     type="button"
-                    aria-label="Copy metadata"
-                    title="Copy metadata"
+                    aria-label={tr('chat.copyMetadata')}
+                    title={tr('chat.copyMetadata')}
                     disabled={!process || copyStatus === 'copying'}
                     onClick={() => { void handleCopyMetadata(); }}
                     className="inline-flex shrink-0 items-center justify-center w-6 h-6 rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] disabled:opacity-50 transition-colors"
@@ -692,13 +693,13 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
             </div>
             {copyStatus && (
                 <div role={copyStatus === 'failed' ? 'alert' : 'status'} className="mb-2 text-xs text-[#848484]">
-                    {copyStatus === 'copying' ? 'Copying metadata…' : copyStatus === 'copied' ? 'Metadata copied' : 'Could not copy metadata. Try again.'}
+                    {copyStatus === 'copying' ? tr('chat.copyingMetadata') : copyStatus === 'copied' ? tr('chat.metadataCopied') : tr('chat.couldNotCopyMetadataTryAgain')}
                 </div>
             )}
             {summaryItems.length > 0 && (
                 <div
                     className="mb-2 flex flex-wrap gap-1.5 text-[11px] leading-4"
-                    aria-label="Conversation summary"
+                    aria-label={tr('chat.conversationSummary')}
                     data-testid="conversation-metadata-summary"
                 >
                     {summaryItems.map((item, index) => (
@@ -729,9 +730,9 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
                                     target={row.external ? '_blank' : undefined}
                                     rel={row.external ? 'noopener noreferrer' : undefined}
                                     className="text-[#5b4bdb] dark:text-[#8577f5] hover:underline text-[10px]"
-                                    title={row.external ? 'Open external thread' : 'View logs for this session'}
+                                    title={row.external ? tr('chat.openExternalThread') : tr('chat.viewLogsForThisSession')}
                                 >
-                                    {row.external ? 'Open thread' : '🔍 logs'}
+                                    {row.external ? tr('chat.openThread') : tr('chat.logs')}
                                 </a>
                             </div>
                         ) : (
@@ -751,18 +752,18 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
                 <SessionPerformanceRows processId={toStringValue(process?.id)} />
                 {process?.metadata?.systemPrompt && (
                     <div className="contents">
-                        <span className="text-[#848484]">System</span>
+                        <span className="text-[#848484]">{tr('chat.system')}</span>
                         <div className="flex flex-wrap items-baseline gap-x-1.5">
                             <span className="text-[#1e1e1e] dark:text-[#cccccc]">
-                                {(process.metadata.systemPrompt as string).length.toLocaleString()} chars
+                                {tr('chat.countChars', { count: (process.metadata.systemPrompt as string).length.toLocaleString(locale) })}
                             </span>
                             <button
                                 type="button"
                                 className="text-[#5b4bdb] dark:text-[#8577f5] hover:underline text-[10px]"
-                                title="View full system prompt"
+                                title={tr('chat.viewFullSystemPrompt')}
                                 onClick={() => { setOpen(false); setSystemPromptOpen(true); }}
                             >
-                                👁 view
+                                {tr('chat.view2')}
                             </button>
                         </div>
                     </div>
@@ -779,11 +780,11 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
                                 void Promise.resolve(result).catch(error => console.error('Failed to start fresh chat:', error));
                                 setOpen(false);
                             }}
-                            title="Start an empty chat for this same lens context"
+                            title={tr('chat.startAnEmptyChatForThis')}
                             className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs text-[#5b4bdb] dark:text-[#8577f5] border border-[#5b4bdb] dark:border-[#8577f5] hover:bg-[#e8f0fb] dark:hover:bg-[#1a2a40] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                         >
                             <span>＋</span>
-                            New chat with same context
+                            {tr('chat.newChatWithSameContext')}
                         </button>
                     )}
                     {onFork && (
@@ -791,11 +792,11 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
                             type="button"
                             disabled={forking}
                             onClick={() => { onFork(); setOpen(false); }}
-                            title="Fork this conversation into a new independent chat"
+                            title={tr('chat.forkThisConversationIntoANew')}
                             className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs text-[#5b4bdb] dark:text-[#8577f5] border border-[#5b4bdb] dark:border-[#8577f5] hover:bg-[#e8f0fb] dark:hover:bg-[#1a2a40] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                         >
                             <span>🍴</span>
-                            {forking ? 'Forking…' : 'Fork'}
+                            {forking ? tr('chat.forking') : tr('chat.fork')}
                         </button>
                     )}
                 </div>
@@ -808,8 +809,8 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
             <button
                 ref={triggerRef}
                 type="button"
-                aria-label={open ? 'Hide conversation metadata' : 'Show conversation metadata'}
-                title="Conversation metadata"
+                aria-label={open ? tr('chat.hideConversationMetadata') : tr('chat.showConversationMetadata')}
+                title={tr('chat.conversationMetadata')}
                 className={triggerClassName ?? DEFAULT_TRIGGER_CLASS}
                 onClick={handleToggle}
             >
@@ -840,7 +841,7 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
             <Dialog
                 open={systemPromptOpen}
                 onClose={() => setSystemPromptOpen(false)}
-                title="System Prompt"
+                title={tr('chat.systemPrompt2')}
                 className="max-w-[700px]"
             >
                 <pre className="whitespace-pre-wrap break-words text-xs font-mono text-[#1e1e1e] dark:text-[#cccccc] overflow-y-auto max-h-[60vh] p-3 bg-[#f5f5f5] dark:bg-[#1e1e1e] rounded">

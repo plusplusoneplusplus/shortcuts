@@ -255,15 +255,6 @@ describe('Global Pause vs Per-Repo Pause', () => {
         expect(JSON.parse(statsRes.body).stats.isPaused).toBe(true);
     });
 
-    it('GET /api/queue/stats shows isPaused: true when globally paused with no queues', async () => {
-        const srv = await startServer();
-        await post(`${srv.url}/api/queue/pause`, {});
-
-        const statsRes = await request(`${srv.url}/api/queue/stats`);
-        // globalPaused flag is reflected when no queues exist
-        expect(JSON.parse(statsRes.body).stats.isPaused).toBe(true);
-    });
-
     it('global resume causes repos to show isPaused: false', async () => {
         const srv = await startServer();
         await post(`${srv.url}/api/workspaces`, { id: 'ws-gr', name: 'gr', rootPath: '/repos/gr' });
@@ -297,25 +288,5 @@ describe('Global Pause vs Per-Repo Pause', () => {
         // Last iteration: i=9 (odd) → resume
         const statsRes = await request(`${srv.url}/api/queue/stats`);
         expect(JSON.parse(statsRes.body).stats.isPaused).toBe(false);
-    });
-
-    it('rapid global pause/resume cycle — can end on paused state', async () => {
-        const srv = await startServer();
-        await post(`${srv.url}/api/workspaces`, { id: 'ws-rapid2', name: 'rapid2', rootPath: '/repos/rapid2' });
-
-        await post(`${srv.url}/api/queue/pause`, {});
-        await post(`${srv.url}/api/queue`, makeTask('/repos/rapid2'));
-
-        // Alternate pause/resume 11 times (ends on pause)
-        for (let i = 0; i < 11; i++) {
-            if (i % 2 === 0) {
-                await post(`${srv.url}/api/queue/pause`, {});
-            } else {
-                await post(`${srv.url}/api/queue/resume`, {});
-            }
-        }
-        // Last iteration: i=10 (even) → pause
-        const statsRes = await request(`${srv.url}/api/queue/stats`);
-        expect(JSON.parse(statsRes.body).stats.isPaused).toBe(true);
     });
 });

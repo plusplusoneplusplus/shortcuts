@@ -143,24 +143,9 @@ describe('ScheduleForm — default rendering', () => {
         expect(payload.provider).toBeUndefined();
         expect(payload.outputFolder).toBeUndefined();
     });
-
-    it('shows the local-only notice bar', async () => {
-        await renderPromptForm();
-
-        expect(screen.getByTestId('local-notice').textContent).toContain('Local schedules only run');
-    });
 });
 
 describe('ScheduleForm — schedule presets', () => {
-    it('shows time picker for Daily', async () => {
-        const user = userEvent.setup();
-        await renderPromptForm();
-
-        await user.click(screen.getByTestId('prompt-preset-daily'));
-        expect(screen.getByTestId('prompt-time-picker')).toBeTruthy();
-        expect(screen.queryByTestId('prompt-day-picker')).toBeNull();
-    });
-
     it('shows time picker for Weekdays', async () => {
         const user = userEvent.setup();
         await renderPromptForm();

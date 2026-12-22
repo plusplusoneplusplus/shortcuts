@@ -48,15 +48,6 @@ function renderInWhisper(extra: Partial<React.ComponentProps<typeof ToolCallGrou
 }
 
 describe('ToolCallGroupView — whisper-row variant', () => {
-    it('uses the surface background and rounded-md border in whisper variant', () => {
-        const { container } = renderInWhisper();
-        const card = container.querySelector('.tool-call-group--whisper');
-        expect(card).toBeTruthy();
-        expect(card?.className).toContain('bg-[#fafafa]');
-        expect(card?.className).toContain('rounded-md');
-        expect(card?.getAttribute('data-tool-variant')).toBe('whisper-row');
-    });
-
     it('renders a "Show" toggle pill in collapsed state', () => {
         const { getByTestId } = renderInWhisper();
         const toggle = getByTestId('whisper-group-toggle');
@@ -73,34 +64,6 @@ describe('ToolCallGroupView — whisper-row variant', () => {
         const toggle = getByTestId('whisper-group-toggle');
         expect(toggle.textContent?.includes('Hide')).toBe(true);
     });
-
-    it('omits the legacy category emoji icon in whisper variant', () => {
-        const { container } = renderInWhisper();
-        const header = container.querySelector('.tool-call-group-header')!;
-        // Legacy CATEGORY_ICONS would render emoji like 📄 — assert it's not present
-        expect(header.textContent ?? '').not.toMatch(/[📄✏️💻🤖]/);
-    });
-
-    it('renders body with white surface and reference border when expanded', () => {
-        const { container } = renderInWhisper();
-        const header = container.querySelector('.tool-call-group-header')!;
-        act(() => {
-            fireEvent.click(header);
-        });
-        const body = container.querySelector('.tool-call-group-body');
-        expect(body).toBeTruthy();
-        expect(body?.className).toContain('bg-white');
-        expect(body?.className).toContain('border-[#e5e7eb]');
-    });
-
-    it('inserts a "·" rule before duration with font-mono in whisper variant', () => {
-        const { container } = renderInWhisper();
-        const header = container.querySelector('.tool-call-group-header')!;
-        const duration = Array.from(header.querySelectorAll('span')).find((el) => /\d+(\.\d+)?s|ms/.test(el.textContent ?? ''));
-        expect(duration).toBeTruthy();
-        expect(duration?.className).toContain('font-mono');
-        expect(duration?.className).toContain("before:content-[\"·\"]");
-    });
 });
 
 describe('ToolCallGroupView — default (card) variant outside provider', () => {
@@ -114,11 +77,6 @@ describe('ToolCallGroupView — default (card) variant outside provider', () => 
             />
         );
     }
-
-    it('does not render the whisper card class', () => {
-        const { container } = renderDefault();
-        expect(container.querySelector('.tool-call-group--whisper')).toBeNull();
-    });
 
     it('does not render the Show/Hide pill toggle', () => {
         const { container } = renderDefault();

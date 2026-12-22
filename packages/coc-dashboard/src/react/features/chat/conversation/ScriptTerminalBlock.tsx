@@ -20,6 +20,7 @@
 import React from 'react';
 import { cn } from '../../../ui';
 import type { ParsedScriptOutput } from './scriptOutputParser';
+import { tr } from '../../../../i18n';
 
 interface ScriptTerminalBlockProps {
     parsed: ParsedScriptOutput;
@@ -155,7 +156,7 @@ export function ScriptTerminalBlock({ parsed, fallback }: ScriptTerminalBlockPro
                 {hasStderr && (
                     <>
                         <span className="block text-[#858585]" data-testid="script-terminal-stderr-header">
-                            stderr:
+                            {tr('chat.stderr')}
                         </span>
                         <span className="text-[#f48771]" data-testid="script-terminal-stderr">
                             {renderBody(stderrText, 'err')}
@@ -164,7 +165,7 @@ export function ScriptTerminalBlock({ parsed, fallback }: ScriptTerminalBlockPro
                 )}
                 {!usingFallback && !hasStdout && !hasStderr && (
                     <span className="text-[#858585] italic" data-testid="script-terminal-empty">
-                        (no output)
+                        {tr('chat.noOutput')}
                     </span>
                 )}
             </pre>

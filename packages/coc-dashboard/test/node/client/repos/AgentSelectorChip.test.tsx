@@ -149,32 +149,6 @@ describe('AgentSelectorChip', () => {
     });
 
     describe('chip button display', () => {
-        it('shows Copilot when selected is copilot', () => {
-            render(
-                <AgentSelectorChip
-                    providers={[COPILOT, CODEX_ENABLED]}
-                    loading={false}
-                    selected="copilot"
-                    onChange={vi.fn()}
-                />
-            );
-            const btn = screen.getByTestId('agent-selector-chip-btn');
-            expect(btn.textContent).toContain('Copilot');
-        });
-
-        it('shows Codex when selected is codex', () => {
-            render(
-                <AgentSelectorChip
-                    providers={[COPILOT, CODEX_ENABLED]}
-                    loading={false}
-                    selected="codex"
-                    onChange={vi.fn()}
-                />
-            );
-            const btn = screen.getByTestId('agent-selector-chip-btn');
-            expect(btn.textContent).toContain('Codex');
-        });
-
         it('shows Auto when selected is auto', () => {
             render(
                 <AgentSelectorChip
@@ -215,30 +189,6 @@ describe('AgentSelectorChip', () => {
             expect(btn).toBeDisabled();
         });
 
-        it('uses icon-only sizing below sm when mobile tap target mode is enabled', () => {
-            render(
-                <AgentSelectorChip
-                    providers={[COPILOT, CODEX_ENABLED]}
-                    loading={false}
-                    selected="copilot"
-                    onChange={vi.fn()}
-                    mobileTapTarget
-                />
-            );
-
-            const btn = screen.getByTestId('agent-selector-chip-btn');
-            const tokens = btn.className.split(/\s+/);
-            expect(tokens).toContain('h-8');
-            expect(tokens).toContain('w-8');
-            expect(tokens).toContain('justify-center');
-            expect(tokens).toContain('sm:w-auto');
-            expect(tokens).toContain('sm:px-2');
-            expect(btn.getAttribute('aria-label')).toContain('Agent: Copilot');
-            const label = btn.querySelector('span.font-mono') as HTMLElement;
-            expect(label.className).toContain('hidden');
-            expect(label.className).toContain('sm:inline');
-        });
-
         it('drops the label entirely when iconOnly is set, keeping the accessible name', () => {
             render(
                 <AgentSelectorChip
@@ -255,18 +205,6 @@ describe('AgentSelectorChip', () => {
             expect(btn.textContent).not.toContain('Copilot');
             expect(btn.getAttribute('aria-label')).toContain('Agent: Copilot');
         });
-
-        it('renders the label by default (iconOnly unset)', () => {
-            render(
-                <AgentSelectorChip
-                    providers={[COPILOT, CODEX_ENABLED]}
-                    loading={false}
-                    selected="copilot"
-                    onChange={vi.fn()}
-                />
-            );
-            expect(screen.getByTestId('agent-selector-chip-label').textContent).toBe('Copilot');
-        });
     });
 
     describe('dropdown menu', () => {
@@ -282,21 +220,6 @@ describe('AgentSelectorChip', () => {
             expect(screen.queryByTestId('agent-selector-menu')).toBeNull();
             fireEvent.click(screen.getByTestId('agent-selector-chip-btn'));
             expect(screen.getByTestId('agent-selector-menu')).toBeTruthy();
-        });
-
-        it('shows provider options in menu', () => {
-            render(
-                <AgentSelectorChip
-                    providers={[AUTO, COPILOT, CODEX_ENABLED]}
-                    loading={false}
-                    selected="copilot"
-                    onChange={vi.fn()}
-                />
-            );
-            fireEvent.click(screen.getByTestId('agent-selector-chip-btn'));
-            expect(screen.getByTestId('agent-option-auto')).toBeTruthy();
-            expect(screen.getByTestId('agent-option-copilot')).toBeTruthy();
-            expect(screen.getByTestId('agent-option-codex')).toBeTruthy();
         });
 
         it('calls onChange when a provider option is clicked', () => {

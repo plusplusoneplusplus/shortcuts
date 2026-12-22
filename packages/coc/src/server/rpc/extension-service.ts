@@ -18,8 +18,8 @@ import { AccountNotSignedInError } from '../accounts/accounts-service';
 import type { LanguageServerOps } from '../language-servers';
 import { createLanguageServerRpcs } from './language-server-extensions';
 import {
-    getPluginService, GLOBAL_SKILLS_PLUGIN_ID, PluginService, pluginSkillDirectories, PluginInputError, PluginNotFoundError, PluginSourceAccessError,
-    type EnablementScope, type InstalledPlugin, type MarketplaceEntry, type MarketplaceRecord, type PluginService as PluginStore,
+    getPluginService, GLOBAL_SKILLS_PLUGIN_ID, PluginService, pluginSourceUrl, pluginSkillDirectories, PluginInputError, PluginNotFoundError, PluginSourceAccessError,
+    type EnablementScope, type InstalledPlugin, type MarketplaceEntry, type MarketplaceRecord, type PluginManifestSummary, type PluginService as PluginStore,
 } from '../plugins';
 import type { SkillOps } from '../skills/skill-ops';
 import type { LlmToolExtensions } from './llm-tool-extensions';
@@ -89,14 +89,18 @@ function pluginSource(p: InstalledPlugin): string {
 }
 
 /** An installed plugin for a project/chat: chat beats project beats global; on by default. */
-export function pluginExtension(p: InstalledPlugin, e: Enablement, projectId: string, chatId: string): Extension {
+export function pluginExtension(p: InstalledPlugin, e: Enablement, projectId: string, chatId: string, marketplace?: MarketplaceRecord): Extension {
     const chat = chatId ? e.chats?.[chatId]?.[p.id] : undefined;
     const project = projectId ? e.projects?.[projectId]?.[p.id] : undefined;
     const global = e.global?.[p.id];
     const c = p.manifest.components;
+    const entry = marketplace?.catalog.find(x => x.name === p.name);
     return create(ExtensionSchema, {
         id: pluginExtensionId(p.id), kind: ExtensionKind.PLUGIN, name: p.name, marketplace: p.marketplace,
-        description: p.manifest.description ?? '', version: p.version ?? p.manifest.version ?? ('sha' in p.source ? p.source.sha.slice(0, 7) : ''),
+        description: p.manifest.description ?? entry?.description ?? '', category: entry?.category ?? '',
+        displayName: p.manifest.displayName ?? entry?.displayName ?? '', author: p.manifest.author ?? entry?.author ?? '',
+        homepage: p.manifest.homepage ?? entry?.homepage ?? pluginSourceUrl(p.source, marketplace) ?? '',
+        version: p.version ?? p.manifest.version ?? ('sha' in p.source ? p.source.sha.slice(0, 7) : ''),
         source: pluginSource(p), installed: true, supported: true, updatedAt: time(p.updatedAt),
         providers: [...p.manifest.providers], enabled: chat ?? project ?? global ?? true,
         globalSetting: setting(global), projectSetting: setting(project), chatSetting: setting(chat),
@@ -145,11 +149,18 @@ export function marketplaceExtension(m: MarketplaceRecord): Extension {
     });
 }
 
-function catalogExtension(entry: CatalogEntry): Extension {
+function catalogExtension(entry: CatalogEntry, marketplace?: MarketplaceRecord, manifest?: PluginManifestSummary): Extension {
+    const c = manifest?.components;
     return create(ExtensionSchema, {
         id: pluginExtensionId(entry.id), kind: ExtensionKind.PLUGIN, name: entry.name, marketplace: entry.marketplace,
-        description: entry.description ?? '', version: entry.version ?? '', category: entry.category ?? '',
+        description: entry.description ?? manifest?.description ?? '', version: manifest?.version ?? entry.version ?? '', category: entry.category ?? '',
+        displayName: entry.displayName ?? manifest?.displayName ?? '', author: entry.author ?? manifest?.author ?? '',
+        homepage: entry.homepage ?? manifest?.homepage ?? pluginSourceUrl(entry.source, marketplace) ?? '',
         source: entry.marketplace, installed: false, supported: entry.supported,
+        ...(manifest && c ? {
+            providers: [...manifest.providers], skills: c.skills, commands: c.commands, agents: c.agents, mcpServers: c.mcpServers,
+            hooks: c.hooks, lspServers: c.lspServers, programs: c.bin,
+        } : {}),
     });
 }
 
@@ -188,7 +199,15 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
         }
         const plugin = (await s.list()).find(p => p.id === id);
         if (!plugin) {throw new ConnectError(`plugin ${id} not found`, Code.NotFound);}
-        return pluginExtension(plugin, await s.enablement(), projectId, chatId);
+        const marketplace = (await s.listMarketplaces()).find(m => m.name === plugin.marketplace);
+        return pluginExtension(plugin, await s.enablement(), projectId, chatId, marketplace);
+    };
+    /** A catalog plugin that is not installed, with what installing it would add; undefined when it is not one. */
+    const catalogView = async (s: PluginStore, id: string) => {
+        const entry = (await s.browse()).find(e => e.id === id && !e.installed);
+        if (!entry) {return undefined;}
+        const marketplace = (await s.listMarketplaces()).find(m => m.name === entry.marketplace);
+        return catalogExtension(entry, marketplace, entry.supported ? await s.preview(id) : undefined);
     };
     const marketplaceView = async (s: PluginStore, name: string) => {
         const m = (await s.listMarketplaces()).find(x => x.name === name);
@@ -208,8 +227,9 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
                 if (forwarded) {
                     extensions.push(...forwarded.plugins.map(p => forwardedPluginExtension(p, enablement, req.projectId, req.chatId)));
                 } else {
-                    extensions.push(...(await s.list()).map(p => pluginExtension(p, enablement, req.projectId, req.chatId)));
-                    if (req.available) {extensions.push(...(await s.browse()).filter(e => !e.installed).map(catalogExtension));}
+                    const markets = new Map((await s.listMarketplaces()).map(m => [m.name, m]));
+                    extensions.push(...(await s.list()).map(p => pluginExtension(p, enablement, req.projectId, req.chatId, markets.get(p.marketplace))));
+                    if (req.available) {extensions.push(...(await s.browse()).filter(e => !e.installed).map(e => catalogExtension(e, markets.get(e.marketplace))));}
                 }
             }
             if (kinds.includes(ExtensionKind.MARKETPLACE)) {extensions.push(...(await s.listMarketplaces()).map(marketplaceExtension));}
@@ -218,7 +238,9 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
 
         getExtension: guarded(async (s, req: GetExtensionRequest) => {
             const { kind, key } = parseId(req.id);
-            return { extension: kind === ExtensionKind.PLUGIN ? await pluginView(s, key, req.projectId, req.chatId) : await marketplaceView(s, key) };
+            if (kind !== ExtensionKind.PLUGIN) {return { extension: await marketplaceView(s, key) };}
+            const offered = req.projectId || req.chatId ? undefined : await catalogView(s, key);
+            return { extension: offered ?? await pluginView(s, key, req.projectId, req.chatId) };
         }),
 
         installExtension: guarded(async (s, req: InstallExtensionRequest) => {

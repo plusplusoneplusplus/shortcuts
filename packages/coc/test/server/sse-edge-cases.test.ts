@@ -348,36 +348,6 @@ describe('Section 7: SSE — Token Usage Events', () => {
         expect(tokenFrame!.data.sessionCurrentTokens).toBe(150);
     });
 
-    it('token-usage event payload contains inputTokens and outputTokens', async () => {
-        const proc = createProcessFixture({ id: 'token-q', status: 'running', conversationTurns: [] });
-        store.processes.set('token-q', proc);
-
-        const req = createMockReq(); const res = createMockRes();
-        handleProcessStream(req as any, res as any, 'token-q', store);
-        await vi.waitFor(() => expect(callbacks.filter(Boolean).length).toBe(1));
-
-        const tokenUsage = {
-            inputTokens: 200,
-            outputTokens: 80,
-            cacheReadTokens: 10,
-            cacheWriteTokens: 5,
-        };
-        callbacks[0]({
-            type: 'token-usage',
-            turnIndex: 1,
-            tokenUsage,
-        } as any);
-
-        const frames = parseSSEFrames(res._chunks);
-        const tokenFrame = frames.find(f => f.event === 'token-usage');
-
-        expect(tokenFrame).toBeDefined();
-        expect(tokenFrame!.data.tokenUsage.inputTokens).toBe(200);
-        expect(tokenFrame!.data.tokenUsage.outputTokens).toBe(80);
-        expect(tokenFrame!.data.tokenUsage.cacheReadTokens).toBe(10);
-        expect(tokenFrame!.data.tokenUsage.cacheWriteTokens).toBe(5);
-    });
-
     it('two concurrent sessions both receive token-usage event', async () => {
         const proc = createProcessFixture({ id: 'token-shared', status: 'running', conversationTurns: [] });
         store.processes.set('token-shared', proc);

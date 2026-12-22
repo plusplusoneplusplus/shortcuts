@@ -8,11 +8,6 @@ import {
 } from '../../../src/react/features/chat/sessionContextDrag';
 
 describe('useAttachedContext', () => {
-    it('starts with empty items', () => {
-        const { result } = renderHook(() => useAttachedContext());
-        expect(result.current.items).toEqual([]);
-    });
-
     it('adds a context item', () => {
         const { result } = renderHook(() => useAttachedContext());
         act(() => {
@@ -161,15 +156,6 @@ describe('useAttachedContext', () => {
             result.current.add(0, 'assistant', 'Line one\nLine two\nLine three');
         });
         expect(result.current.items[0].preview).toBe('Line one Line two Line three');
-    });
-
-    it('adds multiple items', () => {
-        const { result } = renderHook(() => useAttachedContext());
-        act(() => {
-            result.current.add(1, 'user', 'First');
-            result.current.add(2, 'assistant', 'Second');
-        });
-        expect(result.current.items).toHaveLength(2);
     });
 
     it('removes an item by id', () => {

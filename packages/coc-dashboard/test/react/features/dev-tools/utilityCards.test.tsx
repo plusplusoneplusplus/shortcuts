@@ -41,11 +41,6 @@ describe('BaseConverterCard', () => {
         expect(text('base-error')).toContain('not a valid digit in base 2');
         expect(screen.queryByTestId('base-presets')).toBeNull();
     });
-
-    it('copies without throwing in a clipboard-less environment', () => {
-        render(<BaseConverterCard />);
-        expect(() => fireEvent.click(screen.getByTestId('base-copy'))).not.toThrow();
-    });
 });
 
 describe('EncodersCard', () => {

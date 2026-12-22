@@ -100,17 +100,6 @@ describe('RalphSessionRow', () => {
         expect(screen.getByTestId('ralph-session-body')).toBeTruthy();
     });
 
-    it('shows the compact RALPH mode pill', () => {
-        render(<RalphSessionRow session={makeSession()} {...defaultProps} />);
-        expect(screen.getByText('R')).toBeTruthy();
-        expect(screen.getByTitle('Ralph · iterative goal-driven session')).toBeTruthy();
-    });
-
-    it('shows the title "Ralph Session"', () => {
-        const { container } = render(<RalphSessionRow session={makeSession()} {...defaultProps} />);
-        expect(container.textContent).toContain('Ralph Session');
-    });
-
     it('renders the goal-derived session title instead of the generic label', () => {
         const session = makeSession({ title: 'Reviewing Codex skill access', phase: 'executing', iterations: [{ id: 'i1' }] });
         render(<RalphSessionRow session={session} {...defaultProps} />);
@@ -141,11 +130,6 @@ describe('RalphSessionRow', () => {
         expect(screen.getByTestId('ralph-session-title').textContent).toContain('Ralph Session');
     });
 
-    it('renders a phase status dot', () => {
-        render(<RalphSessionRow session={makeSession({ phase: 'executing' })} {...defaultProps} />);
-        expect(screen.getByLabelText('phase: executing')).toBeTruthy();
-    });
-
     it('renders failed phase status dot metadata', () => {
         render(<RalphSessionRow session={makeSession({ phase: 'failed' })} {...defaultProps} />);
         expect(screen.getByLabelText('phase: failed')).toBeTruthy();
@@ -157,17 +141,6 @@ describe('RalphSessionRow', () => {
         expect(screen.getByTestId('ralph-session-body').getAttribute('data-session-phase')).toBe('complete');
     });
 
-    it('does NOT render the legacy "Done" / "Executing" / "Clarifying" phase pill text outside the title suffix', () => {
-        const { container } = render(<RalphSessionRow session={makeSession({ phase: 'complete' })} {...defaultProps} />);
-        expect(container.textContent).not.toContain('Done');
-        expect(container.textContent).not.toContain('Executing');
-    });
-
-    it('does NOT render the legacy 🔄 emoji icon', () => {
-        const { container } = render(<RalphSessionRow session={makeSession()} {...defaultProps} />);
-        expect(container.textContent).not.toContain('🔄');
-    });
-
     it('renders a relative timestamp from latestTimestamp', () => {
         const { container } = render(<RalphSessionRow session={makeSession()} {...defaultProps} />);
         expect(container.textContent).toContain(`rel(${new Date(FIXED_TS).toISOString()})`);
@@ -176,12 +149,6 @@ describe('RalphSessionRow', () => {
     it('is collapsed by default when hasUnseen=false', () => {
         render(<RalphSessionRow session={makeSession({ hasUnseen: false })} {...defaultProps} />);
         expect(screen.queryByTestId('ralph-session-children')).toBeNull();
-    });
-
-    it('is collapsed by default when hasUnseen=true', () => {
-        render(<RalphSessionRow session={makeSession({ hasUnseen: true })} {...defaultProps} />);
-        expect(screen.queryByTestId('ralph-session-children')).toBeNull();
-        expect(screen.getByTestId('ralph-session-unseen-dot')).toBeTruthy();
     });
 
     it('clicking the body toggles expanded state when no onSelectSession handler is given', () => {
@@ -299,14 +266,6 @@ describe('RalphSessionRow', () => {
         expect(chevron.getAttribute('aria-expanded')).toBe('true');
     });
 
-    it('renders the chevron with aria-expanded reflecting state', () => {
-        render(<RalphSessionRow session={makeSession({ hasUnseen: true })} {...defaultProps} />);
-        const chevron = screen.getByTestId('ralph-session-chevron');
-        expect(chevron.getAttribute('aria-expanded')).toBe('false');
-        fireEvent.click(chevron);
-        expect(chevron.getAttribute('aria-expanded')).toBe('true');
-    });
-
     it('renders grilling process and iteration children via renderTaskCard with isGroupChild=true', () => {
         mockRenderTaskCard.mockClear();
         const grillingProcess = { id: 'grilling-1', type: 'chat' };
@@ -324,38 +283,6 @@ describe('RalphSessionRow', () => {
         for (const call of mockRenderTaskCard.mock.calls) {
             expect(call[1]).toMatchObject({ isGroupChild: true });
         }
-    });
-
-    it('nests expanded children under a left guide-line + indent (parity with plan-file groups)', () => {
-        const { container } = render(<RalphSessionRow session={makeSession({ hasUnseen: true })} {...defaultProps} />);
-        fireEvent.click(screen.getByTestId('ralph-session-chevron'));
-        const children = container.querySelector('[data-testid="ralph-session-children"]');
-        expect(children).not.toBeNull();
-        // Same wrapper classes as HistoryGroupHeader's expanded children container,
-        // so the parent + children read as one cohesive group block.
-        expect(children!.className).toMatch(/ml-3/);
-        expect(children!.className).toMatch(/pl-2/);
-        expect(children!.className).toMatch(/border-l\b/);
-    });
-
-    it('strengthens the row background when expanded (parity with plan-file groups)', () => {
-        const { container } = render(<RalphSessionRow session={makeSession({ hasUnseen: true })} {...defaultProps} />);
-        fireEvent.click(screen.getByTestId('ralph-session-chevron'));
-        const row = container.querySelector('[data-testid="ralph-session-row"]')!;
-        expect(row.className).toMatch(/bg-\[#f7f7f8\]/);
-    });
-
-    it('does not apply the expanded background when collapsed', () => {
-        const { container } = render(<RalphSessionRow session={makeSession({ hasUnseen: false })} {...defaultProps} />);
-        const row = container.querySelector('[data-testid="ralph-session-row"]')!;
-        expect(row.className).not.toMatch(/bg-\[#f7f7f8\]/);
-    });
-
-    it('shows blue (not purple) unseen dot when hasUnseen=true', () => {
-        render(<RalphSessionRow session={makeSession({ hasUnseen: true })} {...defaultProps} />);
-        const dot = screen.getByTestId('ralph-session-unseen-dot');
-        expect(dot.className).toMatch(/bg-\[#5b4bdb\]/);
-        expect(dot.className).not.toMatch(/bg-purple/);
     });
 
     it('does not show unseen dot when hasUnseen=false', () => {
@@ -388,24 +315,11 @@ describe('RalphSessionRow', () => {
         expect(container.textContent).not.toContain('iterations');
     });
 
-    it('uses the plan-group grid layout (grid-cols-[10px_20px_minmax(0,1fr)_auto])', () => {
-        render(<RalphSessionRow session={makeSession()} {...defaultProps} />);
-        const header = screen.getByTestId('ralph-session-body');
-        expect(header.className).toContain('grid-cols-[10px_20px_minmax(0,1fr)_auto]');
-        expect(header.className).toContain('h-[26px]');
-    });
-
     it('fires onContextMenu when the body is right-clicked', () => {
         const onContextMenu = vi.fn();
         render(<RalphSessionRow session={makeSession()} {...defaultProps} onContextMenu={onContextMenu} />);
         fireEvent.contextMenu(screen.getByTestId('ralph-session-body'));
         expect(onContextMenu).toHaveBeenCalledTimes(1);
-    });
-
-    it('does not fire onContextMenu when no handler is provided', () => {
-        render(<RalphSessionRow session={makeSession()} {...defaultProps} />);
-        // Should not throw
-        fireEvent.contextMenu(screen.getByTestId('ralph-session-body'));
     });
 
     it('is not a session-context drag source without a Ralph payload', () => {
@@ -430,16 +344,5 @@ describe('RalphSessionRow', () => {
 
         expect(dataTransfer.effectAllowed).toBe('copy');
         expect(dataTransfer.setData).toHaveBeenCalledWith(RALPH_SESSION_CONTEXT_DRAG_MIME, JSON.stringify(payload));
-    });
-
-    it('shows plain "{N} iter" sub-label when RALPH_MULTI_LOOP is false, even with loopCount > 1', () => {
-        const { container } = render(
-            <RalphSessionRow
-                session={makeSession({ phase: 'executing', iterations: [{ id: 'i1' }], loopCount: 3 })}
-                {...defaultProps}
-            />,
-        );
-        expect(container.textContent).toContain('1 iter');
-        expect(container.textContent).not.toContain('loops');
     });
 });

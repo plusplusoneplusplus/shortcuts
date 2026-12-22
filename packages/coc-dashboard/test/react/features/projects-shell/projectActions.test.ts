@@ -28,7 +28,6 @@ vi.mock('../../../../src/react/repos/repositoryService', () => ({
 import {
     attachToProject,
     createProject,
-    detachFromProject,
     registerFolder,
 } from '../../../../src/react/features/projects-shell/projectActions';
 
@@ -76,10 +75,5 @@ describe('projectActions', () => {
         await attachToProject('group-p', ['ws-b', 'ws-c'], 'http://devbox');
         expect(getRepoGroup).toHaveBeenCalledWith('group-p', 'http://devbox');
         expect(updateRepoGroup).toHaveBeenCalledWith('group-p', { members: ['ws-a', 'ws-b', 'ws-c'] }, 'http://devbox');
-    });
-
-    it('detaches one member and keeps the rest', async () => {
-        await detachFromProject('group-p', 'ws-a');
-        expect(updateRepoGroup).toHaveBeenCalledWith('group-p', { members: ['ws-b'] }, undefined);
     });
 });

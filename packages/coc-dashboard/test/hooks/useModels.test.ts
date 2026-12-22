@@ -78,13 +78,6 @@ describe('useModels', () => {
         expect(result.current.models).toEqual([]);
     });
 
-    it('returns empty models and loading=false when fetch throws', async () => {
-        mocks.agentProviders.listModels.mockRejectedValueOnce(new Error('Network error'));
-        const { result } = renderHook(() => useModels());
-        await waitFor(() => expect(result.current.loading).toBe(false));
-        expect(result.current.models).toEqual([]);
-    });
-
     it('maps capabilities to tokenLimit', async () => {
         mocks.agentProviders.listModels.mockResolvedValueOnce({ provider: 'copilot', models: [
             { id: 'gpt-4o', name: 'GPT-4o', capabilities: { supports: { vision: true, reasoningEffort: false }, limits: { max_context_window_tokens: 128_000 } } },

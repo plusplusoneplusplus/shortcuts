@@ -72,9 +72,4 @@ describe('StorageSection', () => {
             expect(screen.getByText(/Unable to load storage status/)).toBeTruthy();
         });
     });
-
-    it('exports a default component (for lazy loading)', async () => {
-        const mod = await import('../../../../src/react/admin/StorageSection');
-        expect(typeof mod.default).toBe('function');
-    });
 });

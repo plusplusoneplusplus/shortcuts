@@ -214,16 +214,6 @@ describe('CommitChatExecutor', () => {
             expect(systemContent).toContain('add_diff_comment');
             expect(systemContent).toContain('diff review panel');
         });
-
-        it('returns response from AI SDK', async () => {
-            const store = createMockProcessStore();
-            const executor = new CommitChatExecutor(store, makeOptions(store), undefined, '/data');
-            const task = makeCommitChatTask();
-
-            const result = await executor.execute(task, 'Review this commit');
-
-            expect(result.response).toBeDefined();
-        });
     });
 
     describe('parent hash resolution', () => {

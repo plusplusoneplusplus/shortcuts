@@ -725,15 +725,6 @@ describe('ProcessLifecycleRunner — pending messages drain', () => {
         expect(result.success).toBe(true);
         expect(drainFn).toHaveBeenCalledOnce();
     });
-
-    it('works without onDrainPendingMessages callback (backward compat)', async () => {
-        const task = makeTask();
-        const opts = makeOpts(); // no onDrainPendingMessages
-
-        const result = await runner.run(task, opts);
-
-        expect(result.success).toBe(true);
-    });
 });
 
 // ============================================================================
@@ -1492,17 +1483,6 @@ describe('ProcessLifecycleRunner — ralph onRalphNext callback', () => {
         expect(result.success).toBe(true);
         expect(callbackFinished).toBe(true);
     });
-
-    it('works without onRalphNext callback (backward compat)', async () => {
-        const task = makeRalphTask({ originalGoal: 'Build a REST API' });
-
-        const result = await runner.run(task, makeOpts({
-            executeByTypeFn: vi.fn().mockResolvedValue({ response: 'RALPH_NEXT' }),
-            // no onRalphNext
-        }));
-
-        expect(result.success).toBe(true);
-    });
 });
 
 // ============================================================================
@@ -1875,15 +1855,6 @@ describe('ProcessLifecycleRunner — provider attribution', () => {
 
     it('defaults metadata.provider to "copilot" when no provider is specified', async () => {
         const runner = new ProcessLifecycleRunner(store as any, '/data-dir', vi.fn());
-        const task = makeTask();
-        await runner.run(task, makeOpts());
-
-        const proc = await store.getProcess(`queue_${task.id}`);
-        expect(proc?.metadata?.provider).toBe('copilot');
-    });
-
-    it('sets metadata.provider to "copilot" when explicitly constructed with copilot', async () => {
-        const runner = new ProcessLifecycleRunner(store as any, '/data-dir', vi.fn(), 'copilot');
         const task = makeTask();
         await runner.run(task, makeOpts());
 

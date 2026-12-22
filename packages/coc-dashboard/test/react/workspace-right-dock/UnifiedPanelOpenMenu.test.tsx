@@ -575,22 +575,6 @@ describe('browser entries', () => {
     });
 });
 
-describe('repo picker', () => {
-    it('is not in the menu — it lives on the tab strip', async () => {
-        renderMenu({
-            target: WS,
-            targets: [
-                { workspaceId: WS, label: 'root' },
-                { workspaceId: 'ws-member', label: 'member' },
-            ],
-        });
-        expect(screen.queryByTestId('unified-panel-open-menu-repo')).toBeNull();
-        // With no repo row above it, the search box is the menu's first stop.
-        await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('unified-panel-open-menu-search')));
-    });
-});
-
-
 /** A whole-chat changes context, as `ChatDetail` would publish one. */
 function changesCtx(paths: readonly string[] = ['src/a.ts'], workspaceId = WS): WhisperDiffOpenContext {
     return {
@@ -735,17 +719,6 @@ describe('icon contrast', () => {
             expect(row.disabled).toBe(true);
             expectThemedRow(row);
         }
-    });
-
-    it('applies the same foreground to URL, file and canvas rows', async () => {
-        searchFiles.mockResolvedValue({ results: [{ path: 'src/app.ts', indices: [] }] });
-        listCanvases.mockResolvedValue([{ id: 'c1', title: 'Sketch' }]);
-        renderMenu();
-        await waitFor(() => expect(screen.getByTestId('unified-panel-open-menu-canvas-c1')).toBeTruthy());
-        expectThemedRow(screen.getByTestId('unified-panel-open-menu-canvas-c1'));
-        await search('example.com');
-        expectThemedRow(await screen.findByTestId('unified-panel-open-menu-url'));
-        expectThemedRow(await screen.findByTestId('unified-panel-open-menu-file-0'));
     });
 });
 

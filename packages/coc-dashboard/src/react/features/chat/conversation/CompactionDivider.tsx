@@ -1,9 +1,10 @@
 import React from 'react';
 import { WavyDivider } from './DateDivider';
 import { CompactionSummaryDisclosure } from './CompactionSummaryDisclosure';
+import { tr } from '../../../../i18n';
 
 /** What a finished compaction reads as in the conversation, like the Claude app. */
-export const COMPACTION_DIVIDER_LABEL = 'Earlier messages summarized';
+export const COMPACTION_DIVIDER_LABEL = tr('chat.earlierMessagesSummarized');
 
 /**
  * The display-only turn the server appends after a `/compact` (manual or queued). It carries only the counts line

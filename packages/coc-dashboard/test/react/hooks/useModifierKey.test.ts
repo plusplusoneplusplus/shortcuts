@@ -8,11 +8,6 @@ function fireKey(type: 'keydown' | 'keyup', key: string) {
 }
 
 describe('useModifierKey', () => {
-    it('returns false initially', () => {
-        const { result } = renderHook(() => useModifierKey());
-        expect(result.current).toBe(false);
-    });
-
     it('returns true after Control keydown', () => {
         const { result } = renderHook(() => useModifierKey());
         act(() => fireKey('keydown', 'Control'));

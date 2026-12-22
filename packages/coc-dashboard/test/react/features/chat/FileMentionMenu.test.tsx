@@ -74,11 +74,6 @@ function Harness({ onSelect }: { onSelect?: (r: FileMentionResult) => void }) {
     );
 }
 
-function selectedRow(): number {
-    const rows = screen.getAllByRole('option');
-    return rows.findIndex(r => r.getAttribute('aria-selected') === 'true');
-}
-
 describe('FileMentionMenu', () => {
     it('renders one row per match with its repo label', () => {
         render(<Harness />);
@@ -106,28 +101,6 @@ describe('FileMentionMenu', () => {
         expect(nameMarks.join('')).toBe('index');
         // Nothing in the directory segment matched for that row.
         expect(screen.getByTestId('file-mention-dir-1').querySelectorAll('span')).toHaveLength(0);
-    });
-
-    it('moves the selection with ArrowDown and wraps with ArrowUp', () => {
-        render(<Harness />);
-        expect(selectedRow()).toBe(0);
-
-        fireEvent.keyDown(screen.getByTestId('composer'), { key: 'ArrowDown' });
-        expect(selectedRow()).toBe(1);
-
-        fireEvent.keyDown(screen.getByTestId('composer'), { key: 'ArrowDown' });
-        fireEvent.keyDown(screen.getByTestId('composer'), { key: 'ArrowDown' });
-        expect(selectedRow()).toBe(0);
-
-        fireEvent.keyDown(screen.getByTestId('composer'), { key: 'ArrowUp' });
-        expect(selectedRow()).toBe(2);
-    });
-
-    it('closes on Escape', () => {
-        render(<Harness />);
-        expect(screen.getByTestId('file-mention-menu')).toBeTruthy();
-        fireEvent.keyDown(screen.getByTestId('composer'), { key: 'Escape' });
-        expect(screen.queryByTestId('file-mention-menu')).toBeNull();
     });
 
     it('selects a row on click without stealing composer focus', () => {

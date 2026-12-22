@@ -7,6 +7,7 @@
  */
 
 import { useState } from 'react';
+import { tr } from '../../../i18n';
 
 interface LlmToolApproval {
     kind: 'llm-tool';
@@ -51,10 +52,10 @@ export function LlmToolApprovalCard({ approval }: LlmToolApprovalCardProps) {
                 >
                     {approval.toolName}
                 </span>
-                <span className="text-[11px] text-sky-900/70 dark:text-sky-100/70">requires approval in this repo</span>
+                <span className="text-[11px] text-sky-900/70 dark:text-sky-100/70">{tr('chat.requiresApprovalInThisRepo')}</span>
             </div>
             <div className="mt-2">
-                <span className={LABEL_CLASS}>Arguments</span>
+                <span className={LABEL_CLASS}>{tr('chat.arguments')}</span>
                 <pre className={ARGS_CLASS} data-testid="llm-tool-approval-args">{shown}</pre>
                 {foldable && (
                     <button
@@ -63,12 +64,12 @@ export function LlmToolApprovalCard({ approval }: LlmToolApprovalCardProps) {
                         className="mt-1 text-[11px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]"
                         data-testid="llm-tool-approval-args-toggle"
                     >
-                        {expanded ? 'Show less' : `Show ${hiddenCount} more line${hiddenCount === 1 ? '' : 's'}`}
+                        {expanded ? tr('common.showLess') : tr('chat.showCountMoreLines', { count: hiddenCount })}
                     </button>
                 )}
                 {approval.argsTruncated && (
                     <p className="mt-1 text-[11px] text-sky-900/70 dark:text-sky-100/70" data-testid="llm-tool-approval-args-truncated">
-                        Arguments were too large to show in full and have been cut short.
+                        {tr('chat.argumentsWereTooLargeToShow')}
                     </p>
                 )}
             </div>

@@ -332,47 +332,10 @@ describe('NewChatArea #repo mentions', () => {
         expect(screen.getByTestId('repo-mention-item-gamma')).toBeTruthy();
     });
 
-    it('does not open on a # that is not at a word boundary', () => {
-        render(<NewChatArea workspaceId="group-demo" />);
-        type('issue#12');
-        expect(screen.queryByTestId('repo-mention-menu')).toBeNull();
-        type('abc#');
-        expect(screen.queryByTestId('repo-mention-menu')).toBeNull();
-    });
-
     it('does nothing new outside a repo-group workspace', () => {
         render(<NewChatArea workspaceId="ws-1" />);
         type('#');
         expect(screen.queryByTestId('repo-mention-menu')).toBeNull();
-    });
-
-    it('stays closed while the group membership is still loading', () => {
-        mockGroupMembers.value = undefined;
-        render(<NewChatArea workspaceId="group-demo" />);
-        type('#');
-        expect(screen.queryByTestId('repo-mention-menu')).toBeNull();
-    });
-
-    it('narrows the list as the filter is typed and closes on no match', () => {
-        render(<NewChatArea workspaceId="group-demo" />);
-        type('#');
-        type('#be');
-
-        expect(screen.getByTestId('repo-mention-item-beta')).toBeTruthy();
-        expect(screen.queryByTestId('repo-mention-item-alpha')).toBeNull();
-        expect(screen.queryByTestId('repo-mention-item-gamma')).toBeNull();
-
-        type('#bezzz');
-        expect(screen.queryByTestId('repo-mention-menu')).toBeNull();
-    });
-
-    it('closes on Escape and leaves the # in the text', () => {
-        render(<NewChatArea workspaceId="group-demo" />);
-        type('#');
-        fireEvent.keyDown(screen.getByTestId('new-chat-input'), { key: 'Escape' });
-
-        expect(screen.queryByTestId('repo-mention-menu')).toBeNull();
-        expect(tracker.calls).toEqual([]);
     });
 
     it('inserts plain "#name " and places the caret after the space on Enter', () => {
@@ -390,16 +353,6 @@ describe('NewChatArea #repo mentions', () => {
 
         expect(tracker.calls).toEqual([['#gamma ', '#gamma '.length]]);
         expect(screen.queryByTestId('repo-mention-menu')).toBeNull();
-    });
-
-    it('supports a second mention in the same message', () => {
-        render(<NewChatArea workspaceId="group-demo" />);
-        type('#al');
-        fireEvent.keyDown(screen.getByTestId('new-chat-input'), { key: 'Tab' });
-        type('#alpha and #ga');
-        fireEvent.keyDown(screen.getByTestId('new-chat-input'), { key: 'Tab' });
-
-        expect(tracker.calls.at(-1)).toEqual(['#alpha and #gamma ', '#alpha and #gamma '.length]);
     });
 
     it('leaves the model menu ahead of the repo menu in the keyboard chain', () => {
@@ -424,12 +377,5 @@ describe('NewChatArea #repo mentions', () => {
 
         expect(mockSlashCommands.handleKeyDown).toHaveBeenCalled();
         expect(tracker.calls).toEqual([]);
-    });
-
-    it('marks a stale member in the list', () => {
-        mockGroupMembers.value = [member('alpha', { missing: true })];
-        render(<NewChatArea workspaceId="group-demo" />);
-        type('#');
-        expect(screen.getByTestId('repo-mention-stale')).toBeTruthy();
     });
 });

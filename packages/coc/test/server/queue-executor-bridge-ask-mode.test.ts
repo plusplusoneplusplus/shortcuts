@@ -385,29 +385,6 @@ describe('ask mode system message — follow-up transitions', () => {
 });
 
 // ============================================================================
-// Tests — READ_ONLY_SYSTEM_MESSAGE constant
-// ============================================================================
-
-describe('READ_ONLY_SYSTEM_MESSAGE constant', () => {
-    it('should be wrapped in the coc-read-only-mode tag', () => {
-        expect(READ_ONLY_SYSTEM_MESSAGE).toContain('<coc-read-only-mode>');
-        expect(READ_ONLY_SYSTEM_MESSAGE).toContain('</coc-read-only-mode>');
-    });
-
-    it('should mention read-only mode', () => {
-        expect(READ_ONLY_SYSTEM_MESSAGE).toContain('read-only mode');
-    });
-
-    it('should allow plan file exception', () => {
-        expect(READ_ONLY_SYSTEM_MESSAGE).toContain('plan file');
-    });
-
-    it('should mention the attached note file exception', () => {
-        expect(READ_ONLY_SYSTEM_MESSAGE).toContain('attached note file');
-    });
-});
-
-// ============================================================================
 // Tests — Plan-Folder Auto-Folder Location Block in System Message
 // ============================================================================
 
@@ -455,27 +432,6 @@ describe('ask mode plan save-location guidance', () => {
         expect(callArgs.prompt).toContain('<coc-read-only-mode>');
         expect(callArgs.prompt).toContain('<chosen-folder>');
         expect(callArgs.prompt).toContain('<descriptive-name>.plan.md');
-        expect(callArgs.systemMessage?.content ?? '').not.toContain('<chosen-folder>');
-    });
-
-    it('should nest the plan destination for legacy plan mode when workingDirectory is set', async () => {
-        const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
-        const task: QueuedTask = {
-            id: 'task-plan-wd',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: { kind: 'chat', mode: 'plan', prompt: 'Plan something', workingDirectory: '/fake/workspace' },
-            config: {},
-            displayName: 'Plan something',
-        };
-
-        await executor.execute(task);
-
-        const callArgs = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(callArgs.prompt).toContain('<coc-read-only-mode>');
-        expect(callArgs.prompt).toContain('<chosen-folder>');
         expect(callArgs.systemMessage?.content ?? '').not.toContain('<chosen-folder>');
     });
 

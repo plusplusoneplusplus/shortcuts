@@ -12,6 +12,7 @@ import {
 } from '../conversation/tool-calls/buildWhisperCombinedDiff';
 import type { WhisperDiffOpenContext } from '../conversation/tool-calls/WhisperCollapsedGroup';
 import { computeFileEditTotals, type FileEdit } from '../conversation/tool-calls/toolGroupUtils';
+import { tr } from '../../../../i18n';
 
 export type WhisperDiffStatus = 'idle' | 'success' | 'empty';
 
@@ -112,7 +113,7 @@ export function useWhisperDiffState(
             view,
             files: ctx.files,
             focusPath: ctx.focusPath,
-            error: hasDiff ? '' : 'No diff is available for these files.',
+            error: hasDiff ? '' : tr('chat.noDiffIsAvailableForThese'),
             ...(ctx.workspaceId === undefined ? {} : { workspaceId: ctx.workspaceId }),
             ...(selectionKey === undefined
                 ? {}

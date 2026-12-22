@@ -121,7 +121,7 @@ export function getDashboardBuildId(): string {
 /** Matches `/assets/bundle.<hash>.css|js`. */
 export const DASHBOARD_ASSET_PATH = /^\/assets\/bundle\.([0-9a-f]{16})\.(css|js)$/;
 
-let cachedETag: { hash: string; cssMtime: number; jsMtime: number; configRevision: number } | null = null;
+let cachedETag: { hash: string; cssMtime: number; jsMtime: number; pageRevision: string } | null = null;
 
 /**
  * Nonce unique to this server process.  Included in the ETag so that every
@@ -133,22 +133,22 @@ const processNonce = crypto.randomBytes(4).toString('hex');
 
 /**
  * Compute a short SHA-256 ETag from the bundle CSS + JS content plus a
- * per-process nonce and optional config revision.  The nonce ensures that
- * a server restart always invalidates the browser cache; the config
- * revision ensures that admin config changes invalidate cached SPA HTML
- * containing stale feature flags.
+ * per-process nonce and optional page revision.  The nonce ensures that
+ * a server restart always invalidates the browser cache; the page
+ * revision ensures that admin config and language changes invalidate cached
+ * SPA HTML containing stale values.
  * Cached alongside mtime + revision — only rehashed when files or revision change.
  */
-export function getBundleETag(configRevision?: number): string {
+export function getBundleETag(pageRevision: number | string = 0): string {
     const css = (cachedCss = readBundleFile(bundleCssPath, cachedCss));
     const js = (cachedJs = readBundleFile(bundleJsPath, cachedJs));
-    const rev = configRevision ?? 0;
-    if (cachedETag && cachedETag.cssMtime === css.mtime && cachedETag.jsMtime === js.mtime && cachedETag.configRevision === rev) {
+    const rev = String(pageRevision);
+    if (cachedETag && cachedETag.cssMtime === css.mtime && cachedETag.jsMtime === js.mtime && cachedETag.pageRevision === rev) {
         return cachedETag.hash;
     }
-    const hash = crypto.createHash('sha256').update(css.bytes).update(js.bytes).update(processNonce).update(String(rev)).digest('hex').slice(0, 16);
+    const hash = crypto.createHash('sha256').update(css.bytes).update(js.bytes).update(processNonce).update(rev).digest('hex').slice(0, 16);
     const etag = `"${hash}"`;
-    cachedETag = { hash: etag, cssMtime: css.mtime, jsMtime: js.mtime, configRevision: rev };
+    cachedETag = { hash: etag, cssMtime: css.mtime, jsMtime: js.mtime, pageRevision: rev };
     return etag;
 }
 
@@ -162,6 +162,7 @@ export function generateDashboardHtml(options: DashboardOptions = {}): string {
         hostname,
         title = hostname ? `CoC @ ${hostname}` : 'CoC (Copilot Of Copilot)',
         theme = 'auto',
+        language = 'auto',
         wsPath = '/ws',
         apiBasePath = '/api',
         features,
@@ -199,6 +200,7 @@ ${getBundleCss()}
             buildId: '${escapeHtml(getDashboardBuildId())}'${hostname ? `,
             hostname: '${escapeHtml(hostname)}'` : ''}${bindAddress ? `,
             bindAddress: '${escapeHtml(bindAddress)}'` : ''},
+            language: '${language}',
             features: ${safeJsonForScript(features)}
         };
     </script>${reviewFilePath ? `

@@ -9,10 +9,9 @@
  * orchestration code.
  */
 
-import type { TaskGroupStatus } from '@plusplusoneplusplus/coc-native';
+import type { DreamRunRecord, TaskGroupStatus } from '@plusplusoneplusplus/coc-native';
 import type { TaskGroupService } from './task-group-service';
 import type { RalphSessionRecord } from '../ralph/types';
-import type { DreamRunRecord } from '../dreams/types';
 
 export const TASK_GROUP_TYPE_RALPH = 'ralph';
 export const TASK_GROUP_TYPE_DREAM = 'dream';

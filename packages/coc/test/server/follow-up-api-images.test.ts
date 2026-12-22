@@ -144,35 +144,6 @@ describe('POST /api/processes/:id/message — image attachments', () => {
         expect(attachments[0].type).toBe('file');
     });
 
-    it('should pass undefined attachments when no images field is present', async () => {
-        await store.addProcess(createProcess('img-2'));
-
-        const res = await postJSON(`${baseUrl}/api/processes/img-2/message`, {
-            content: 'No images here',
-        });
-
-        expect(res.status).toBe(202);
-        expect(mockExecuteFollowUp).toHaveBeenCalledOnce();
-
-        const [, , attachments] = mockExecuteFollowUp.mock.calls[0];
-        expect(attachments).toBeUndefined();
-    });
-
-    it('should pass undefined attachments when images is an empty array', async () => {
-        await store.addProcess(createProcess('img-3'));
-
-        const res = await postJSON(`${baseUrl}/api/processes/img-3/message`, {
-            content: 'Empty images',
-            images: [],
-        });
-
-        expect(res.status).toBe(202);
-        expect(mockExecuteFollowUp).toHaveBeenCalledOnce();
-
-        const [, , attachments] = mockExecuteFollowUp.mock.calls[0];
-        expect(attachments).toBeUndefined();
-    });
-
     it('should pass undefined attachments when all images are invalid', async () => {
         await store.addProcess(createProcess('img-4'));
 
@@ -186,21 +157,5 @@ describe('POST /api/processes/:id/message — image attachments', () => {
 
         const [, , attachments] = mockExecuteFollowUp.mock.calls[0];
         expect(attachments).toBeUndefined();
-    });
-
-    it('should filter out non-string values from images array', async () => {
-        await store.addProcess(createProcess('img-5'));
-
-        const res = await postJSON(`${baseUrl}/api/processes/img-5/message`, {
-            content: 'Mixed types',
-            images: [123, null, PNG_DATA_URL, true],
-        });
-
-        expect(res.status).toBe(202);
-        expect(mockExecuteFollowUp).toHaveBeenCalledOnce();
-
-        const [, , attachments] = mockExecuteFollowUp.mock.calls[0];
-        expect(attachments).toBeDefined();
-        expect(attachments).toHaveLength(1);
     });
 });

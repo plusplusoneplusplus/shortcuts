@@ -1,5 +1,8 @@
+import * as fs from 'node:fs';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BrowserCommand, BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc';
 import { findChromium } from '../../../src/server/server-browser/chromium-executable';
@@ -77,11 +80,14 @@ describe.skipIf(!installedChromium())('ServerBrowserRuntime with Chromium', () =
                     <a href="/second" target="_blank">New window</a>
                     <input aria-label="Name" oninput="out.textContent='Hello '+this.value"><p id="out"></p>
                     <button onclick="document.cookie='seen=1'; alert('hi'); out.textContent='Alerted '+confirm('sure?')">Alert</button>`,
+                '/late': `<title>Late</title><button onclick="setTimeout(() => { location.href = 'https://outside.invalid/' }, 300)">Leave later</button>
+                    <a href="/second">Second page</a><form action="/second"><input aria-label="Search"></form><form action="https://outside.invalid/"><input aria-label="Send out"></form>`,
                 '/second': '<title>Second</title><h1>Second page</h1><p>cookies: <span id="c"></span></p><script>c.textContent=document.cookie||"none"</script>',
             };
             // Slower than the wait for a navigation to begin.
             if (request.url === '/redirect') { setTimeout(() => response.writeHead(302, { location: 'https://outside.invalid/' }).end(), 150); return; }
-            response.writeHead(pages[request.url!] ? 200 : 404, { 'content-type': 'text/html' }).end(pages[request.url!] ?? 'missing');
+            const page = pages[request.url!.replace(/\?.*/, '')];
+            response.writeHead(page ? 200 : 404, { 'content-type': 'text/html' }).end(page ?? 'missing');
         });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -119,6 +125,30 @@ describe.skipIf(!installedChromium())('ServerBrowserRuntime with Chromium', () =
         await expect(run({ action: 'open', url: 'http://127.0.0.1:1/' })).rejects.toThrow('Could not open http://127.0.0.1:1/');
     });
 
+    it('mentions a page blocked after its command ended in the next one, without failing it', async () => {
+        await run({ action: 'open', url: `${base}/second` });
+        const next: [string, () => Promise<BrowserCommand>, string][] = [
+            ['click', async () => ({ action: 'click', ref: await ref('Second page') }), 'Second'],
+            ['form submit', async () => ({ action: 'type', ref: await ref('Search'), text: 'a', submit: true }), 'Second'],
+            ['key press', async () => ({ action: 'press', key: 'Tab' }), 'Late'],
+            ['back', async () => ({ action: 'navigate', direction: 'back' }), 'Second'],
+            ['reload', async () => ({ action: 'navigate', direction: 'reload' }), 'Late'],
+            ['snapshot', async () => ({ action: 'snapshot' }), 'Late'],
+        ];
+        for (const [name, command, title] of next) {
+            await run({ action: 'open', url: `${base}/late` });
+            const prepared = await command();
+            expect(await run({ action: 'click', ref: await ref('Leave later') }), name).not.toHaveProperty('lateBlock');
+            const tab = browser.currentTabs(serverBrowserChatKey('ws', 'p'))[0];
+            await vi.waitFor(() => expect(tab).toHaveProperty('blockedUrl', 'https://outside.invalid/'), { timeout: 5000 });
+            expect(await run(prepared), name).toMatchObject({ title, lateBlock: expect.stringContaining('Blocked: https://outside.invalid/') });
+            expect(await run({ action: 'snapshot' }), name).not.toHaveProperty('lateBlock');
+        }
+        // What the command itself sends outside still fails it.
+        await run({ action: 'open', url: `${base}/late` });
+        await expect(run({ action: 'type', ref: await ref('Send out'), text: 'a', submit: true })).rejects.toThrow('Blocked: https://outside.invalid/');
+    });
+
     it('answers dialogs and lists popups as tabs', async () => {
         await run({ action: 'open', url: `${base}/` });
         await run({ action: 'click', ref: await ref('Alert') });
@@ -153,6 +183,33 @@ describe.skipIf(!installedChromium())('ServerBrowserRuntime with Chromium', () =
         runtime = new ServerBrowserRuntime(desktop(), browser, () => true);
         expect((await runtime.execute('ws', 'p', { action: 'open', url: `${base}/` })).title).toBe('Home');
         await vi.waitFor(() => expect(browser.running).toBe(false), { timeout: 10_000 });
+    });
+
+    // On a busy Windows machine Chromium's helpers outlive it like this; the stand-in for that is a shell script.
+    it.skipIf(process.platform === 'win32')('does not wait for helpers that outlive Chromium when it stops or crashes', async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-chromium-test-'));
+        const executable = path.join(dir, 'chromium');
+        const pid = path.join(dir, 'pid');
+        fs.writeFileSync(executable, `#!/bin/sh\nsleep 20 &\necho $$ > '${pid}'\nexec '${findChromium()}' "$@"\n`, { mode: 0o755 });
+        const start = (idleStopMs?: number) => {
+            browser = new ServerBrowser({ executable: () => executable, args: ['--no-sandbox'], idleStopMs });
+            runtime = new ServerBrowserRuntime(desktop(), browser, () => true);
+        };
+        start(1500);
+        await run({ action: 'open', url: `${base}/` });
+        await vi.waitFor(() => expect(browser.running).toBe(false), { timeout: 8000 });
+        expect((await run({ action: 'open', url: `${base}/second` })).title).toBe('Second');
+
+        await browser.stop();
+        start();
+        const waiting = (await browser.openTab('other')).cdp('Runtime.evaluate', { expression: 'new Promise(() => {})', awaitPromise: true });
+        // Not `Browser.crash`, which takes seconds to end Chromium on some machines.
+        process.kill(Number(fs.readFileSync(pid, 'utf8')), 'SIGKILL');
+        await expect(waiting).rejects.toThrow('Chromium stopped (SIGKILL)');
+        expect(browser.running).toBe(false);
+        expect((await run({ action: 'open', url: `${base}/second` })).title).toBe('Second');
+        await browser.stop();
+        fs.rmSync(dir, { recursive: true });
     });
 
     it('gives a command that arrives while the browser stops a new one', async () => {

@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromDate, timestampDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type HandlerContext, type ServiceImpl } from '@connectrpc/connect';
 import {
-    ChannelPostSchema, ChannelSchema, ChatMessageSchema, ConversationKind, TeamSchema, ConversationReadSchema, MessageDeletedSchema, ReconcileSchema, ConversationSchema, GroupAlerts, MessagingNotificationSchema, MessagingProvider,
+    ChannelPostSchema, ChannelSchema, ChatAttachmentSchema, ChatMessageSchema, ConversationKind, TeamSchema, ConversationReadSchema, MessageDeletedSchema, ReconcileSchema, ConversationSchema, GroupAlerts, MessagingNotificationSchema, MessagingProvider,
     MessageSearchHitSchema, MessagingService, MessagingState, NotifyPolicySchema,
     type ChatMessage, type Conversation, type NotifyPolicy, type Team, type WatchMessagesRequest, type WatchMessagesResponse,
 } from '../gen/coc/v1/messaging_pb';
@@ -135,11 +135,15 @@ export class MockMessaging {
         for (const listener of [...this.listeners]) {listener(event);}
     }
 
-    add(conversationId: string, senderId: string, senderName: string, text: string, threadRootId = ''): ChatMessage {
+    /** Images sent to the mock, by attachment id. */
+    readonly images = new Map<string, { data: Uint8Array; mimeType: string }>();
+
+    add(conversationId: string, senderId: string, senderName: string, text: string, threadRootId = '',
+        extras: Partial<Pick<ChatMessage, 'replyToId' | 'attachments' | 'mentionUserIds'>> = {}): ChatMessage {
         const conversation = this.conversation(conversationId);
         const message = create(ChatMessageSchema, {
             id: String(5000 + this.nextId++), conversationId, threadRootId, senderId, senderName, fromMe: senderId === ME,
-            sentAt: timestampFromDate(new Date()), text,
+            sentAt: timestampFromDate(new Date()), text, ...extras,
         });
         this.messages.push(message);
         conversation.lastMessage = message;
@@ -251,9 +255,22 @@ export function createMockMessagingService(state: MockMessaging): ServiceImpl<ty
             return { hits };
         },
         sendChatMessage: (req) => {
-            required(req.text, 'text');
-            const message = state.add(required(req.conversationId, 'conversation_id'), ME, 'Me', req.text, req.threadRootId);
+            if (req.images.length === 0) {required(req.text, 'text');}
+            if (req.images.length > 10) {throw new ConnectError('at most 10 images', Code.InvalidArgument);}
+            const attachments = req.images.map(image => {
+                const id = `mock-image-${state.images.size + 1}`;
+                state.images.set(id, { data: image.data, mimeType: image.mimeType });
+                return create(ChatAttachmentSchema, { id, kind: 'image', name: image.filename });
+            });
+            const message = state.add(required(req.conversationId, 'conversation_id'), ME, 'Me', req.text, req.threadRootId, {
+                replyToId: req.quote?.messageId ?? '', attachments, mentionUserIds: req.mentions.map(m => m.userId),
+            });
             return { messageId: message.id };
+        },
+        getChatImage: (req) => {
+            const image = state.images.get(required(req.attachmentId, 'attachment_id'));
+            if (!image) {throw new ConnectError('image not found', Code.NotFound);}
+            return { data: image.data, mimeType: image.mimeType };
         },
         editChatMessage: (req) => {
             const message = state.message(required(req.conversationId, 'conversation_id'), required(req.messageId, 'message_id'));

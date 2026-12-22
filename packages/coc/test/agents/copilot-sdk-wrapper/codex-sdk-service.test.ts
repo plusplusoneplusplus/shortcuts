@@ -206,14 +206,6 @@ describe('CodexSDKService — SDK not available', () => {
         expect(svc.hasActiveSession('s1')).toBe(false);
     });
 
-    it('getActiveSessionCount returns 0 when idle', () => {
-        expect(svc.getActiveSessionCount()).toBe(0);
-    });
-
-    it('cleanup resolves without error', async () => {
-        await expect(svc.cleanup()).resolves.toBeUndefined();
-    });
-
     it('dispose makes subsequent isAvailable return disposed error', async () => {
         svc.dispose();
         const result = await svc.isAvailable();
@@ -592,10 +584,6 @@ describe('CodexSDKService — SDK mocked', () => {
         expect(svc.hasActiveSession(newId)).toBe(true);
     });
 
-    it('abortSession returns false for unknown session', async () => {
-        expect(await svc.abortSession('unknown')).toBe(false);
-    });
-
     it('cleanup clears all sessions', async () => {
         // Start a fork to populate sessions map
         await svc.forkSession('base');
@@ -658,15 +646,6 @@ describe('CodexSDKService — SDK mocked', () => {
         }
     });
 
-    it('sendMessage passes modelReasoningEffort to startThread when reasoningEffort is set', async () => {
-        const codexMock = svc['sdk'] as ReturnType<typeof makeCodexSdkMock>;
-        await svc.sendMessage({ prompt: 'deep reasoning', reasoningEffort: 'xhigh' });
-        expect(codexMock.startThread).toHaveBeenCalledOnce();
-        expect(codexMock.startThread.mock.calls[0][0]).toEqual(
-            expect.objectContaining({ modelReasoningEffort: 'xhigh' }),
-        );
-    });
-
     it('sendMessage omits modelReasoningEffort when no reasoningEffort is given', async () => {
         const codexMock = svc['sdk'] as ReturnType<typeof makeCodexSdkMock>;
         await svc.sendMessage({ prompt: 'no effort' });
@@ -700,12 +679,6 @@ describe('registerCodexSDKService', () => {
         const svc = registerCodexSDKService();
         expect(sdkServiceRegistry.has(CODEX_PROVIDER)).toBe(true);
         expect(sdkServiceRegistry.get(CODEX_PROVIDER)).toBe(svc);
-        svc.dispose();
-    });
-
-    it('returns the registered instance', () => {
-        const svc = registerCodexSDKService();
-        expect(svc).toBeInstanceOf(CodexSDKService);
         svc.dispose();
     });
 

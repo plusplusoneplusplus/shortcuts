@@ -27,6 +27,7 @@ import { reviewFileParts } from '../../git/diff/gitReviewFiles';
 import { useDiffViewMode } from '../../git/hooks/useDiffViewMode';
 import type { CombinedWhisperDiffView, WhisperDiffState } from './useWhisperDiffState';
 import { buildWhisperReviewEntries, whisperReviewContentKey, type WhisperReviewEntry } from './whisperReviewModel';
+import { tr } from '../../../../i18n';
 
 /** "N files (+X −Y)" — mirrors the popover footer's totals formatting. */
 function combinedTotalsLabel(view: CombinedWhisperDiffView): string {
@@ -35,7 +36,7 @@ function combinedTotalsLabel(view: CombinedWhisperDiffView): string {
     if (totalInsertions > 0) parts.push(`+${totalInsertions}`);
     if (totalDeletions > 0) parts.push(`−${totalDeletions}`);
     const totals = parts.length ? ` (${parts.join(' ')})` : '';
-    return `${fileCount} file${fileCount !== 1 ? 's' : ''}${totals}`;
+    return tr('chat.countFilesTotals', { count: fileCount, totals });
 }
 
 export interface WhisperDiffPanelProps {
@@ -78,9 +79,9 @@ export function WhisperDiffPanel({ state, workspaceRootPath, onClose, createDiff
                 selectedPath={focused}
                 header={{
                     identity: <span className="git-review-muted" data-testid="whisper-diff-totals">{combinedTotalsLabel(state.view)}</span>,
-                    actions: [{ id: 'close', label: 'Close', icon: <span aria-hidden="true">✕</span>, onClick: onClose, testId: 'whisper-diff-close-btn' }],
+                    actions: [{ id: 'close', label: tr('common.close'), icon: <span aria-hidden="true">✕</span>, onClick: onClose, testId: 'whisper-diff-close-btn' }],
                 }}
-                renderEmpty={<div className="git-review-empty" data-testid="whisper-diff-empty">{state.error || 'No file changes.'}</div>}
+                renderEmpty={<div className="git-review-empty" data-testid="whisper-diff-empty">{state.error || tr('chat.noFileChanges')}</div>}
                 renderFile={context => {
                     const entry = byPath.get(context.file.path);
                     return entry ? (
@@ -99,8 +100,8 @@ export function WhisperDiffPanel({ state, workspaceRootPath, onClose, createDiff
 }
 
 const NOTICE: Record<'deleted' | 'unavailable', string> = {
-    deleted: 'A later command deleted this file. No diff was captured for it.',
-    unavailable: 'This change recorded no line content, so no diff is available.',
+    deleted: tr('chat.aLaterCommandDeletedThisFile'),
+    unavailable: tr('chat.thisChangeRecordedNoLineContent'),
 };
 
 function WhisperFileDiff({ entry, context, workspaceId, createDiffEditor }: {
@@ -134,7 +135,7 @@ function WhisperFileDiff({ entry, context, workspaceId, createDiffEditor }: {
                 )}
                 {content.kind === 'patch' && (
                     <div role="note" className="shrink-0 px-2 py-1 text-xs text-[#616161] dark:text-[#bbb]" data-testid="whisper-diff-patch-only">
-                        Only the edited snippets were captured for this change, so the full file is not shown.
+                        {tr('chat.onlyTheEditedSnippetsWereCaptured')}
                     </div>
                 )}
                 {showEditor ? (

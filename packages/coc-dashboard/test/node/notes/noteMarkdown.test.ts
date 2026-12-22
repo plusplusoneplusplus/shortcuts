@@ -168,10 +168,6 @@ describe('noteLinkLabel', () => {
         expect(noteLinkLabel('My Notebook/Notes.md')).toBe('Notes');
     });
 
-    it('returns basename without extension for simple path', () => {
-        expect(noteLinkLabel('File.md')).toBe('File');
-    });
-
     it('appends heading with § separator', () => {
         expect(noteLinkLabel('Page.md', 'intro')).toBe('Page § intro');
     });

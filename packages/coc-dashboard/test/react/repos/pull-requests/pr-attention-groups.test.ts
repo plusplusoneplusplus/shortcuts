@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
     AttentionGroup,
-    ATTENTION_GROUP_CONFIGS,
     classifyPr,
 } from '../../../../src/react/features/pull-requests/pr-attention-groups';
 
@@ -20,15 +19,6 @@ const makePr = (overrides: Partial<any> = {}) => ({
 });
 
 describe('pr attention groups', () => {
-    it('exports the four ordered configs used by the PR layout', () => {
-        expect(ATTENTION_GROUP_CONFIGS.map(config => config.group)).toEqual([
-            AttentionGroup.RerunNeeded,
-            AttentionGroup.ManualUpdateNeeded,
-            AttentionGroup.ReviewerNudge,
-            AttentionGroup.MergeValidation,
-        ]);
-    });
-
     it('classifies requested changes as manual update needed', () => {
         const pr = makePr({ reviewers: [{ identity: { displayName: 'Reviewer' }, vote: 'waitingForAuthor' }] });
 

@@ -3,13 +3,14 @@ import { cn } from '../../ui/cn';
 import { ImageGallery } from '../../ui/ImageGallery';
 import type { QueuedMessage } from '../../utils/chatUtils';
 import { relayItemsFromTurn, relayPreview, relayTargetText } from './conversation/relayMessages';
+import { tr } from '../../../i18n';
 
 /** What a queued thread result shows instead of its wrapper text, like the finished row in the chat. */
 function queuedResultLabel(content: string): string | undefined {
     const items = relayItemsFromTurn({ role: 'user', content }).filter(item => item.kind === 'result');
     if (items.length === 0) {return undefined;}
     const preview = items.length === 1 ? relayPreview(items[0].content) : undefined;
-    const label = `Result from ${items.map(item => relayTargetText(item.target)).join(', ')}`;
+    const label = tr('chat.resultFromValue', { value: items.map(item => relayTargetText(item.target)).join(', ') });
     return preview ? `${label} · ${preview}` : label;
 }
 
@@ -59,8 +60,8 @@ function QueuedItem({ msg, onCancel }: QueuedItemProps) {
                             'dark:hover:bg-[#3a1a1a] dark:hover:text-[#f87171]',
                             'transition-colors',
                         )}
-                        title="Cancel queued message"
-                        aria-label="Cancel queued message"
+                        title={tr('chat.cancelQueuedMessage')}
+                        aria-label={tr('chat.cancelQueuedMessage')}
                         onClick={handleCancel}
                         data-testid="queued-item-cancel"
                     >
@@ -95,7 +96,7 @@ export function QueuedFollowUps({ queue, onCancel }: QueuedFollowUpsProps) {
         <section
             className="queued mt-3 mb-1.5 ml-9"
             data-testid="queued-followups"
-            aria-label="Queued follow-up messages"
+            aria-label={tr('chat.queuedFollowUpMessages')}
         >
             <div
                 className={cn(
@@ -105,7 +106,7 @@ export function QueuedFollowUps({ queue, onCancel }: QueuedFollowUpsProps) {
                 )}
                 data-testid="queued-label"
             >
-                Queued · {queue.length}
+                {tr('chat.queuedCount', { count: queue.length })}
             </div>
             <div role="list">
                 {queue.map(msg => (

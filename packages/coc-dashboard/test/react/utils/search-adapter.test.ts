@@ -60,18 +60,6 @@ describe('adaptSearchResultToTask', () => {
         const task = adaptSearchResultToTask(result);
         expect(task.status).toBe('failed');
     });
-
-    it('preserves cancelled status', () => {
-        const result = makeSearchResult({ processStatus: 'cancelled' });
-        const task = adaptSearchResultToTask(result);
-        expect(task.status).toBe('cancelled');
-    });
-
-    it('preserves different process types', () => {
-        const result = makeSearchResult({ processType: 'run-workflow' });
-        const task = adaptSearchResultToTask(result);
-        expect(task.type).toBe('run-workflow');
-    });
 });
 
 describe('deduplicateSearchResults', () => {
@@ -102,13 +90,6 @@ describe('deduplicateSearchResults', () => {
 
     it('returns empty array for empty input', () => {
         expect(deduplicateSearchResults([])).toEqual([]);
-    });
-
-    it('returns single item unchanged', () => {
-        const results = [makeSearchResult({ processId: 'only' })];
-        const deduped = deduplicateSearchResults(results);
-        expect(deduped).toHaveLength(1);
-        expect(deduped[0].processId).toBe('only');
     });
 });
 

@@ -54,11 +54,6 @@ describe('CronCard', () => {
         fireEvent.change(screen.getByTestId('cron-input'), { target: { value: '0 0 31 2 *' } });
         expect(text('cron-runs-empty')).toContain('never fires');
     });
-
-    it('copies without throwing in a clipboard-less environment', () => {
-        render(<CronCard />);
-        expect(() => fireEvent.click(screen.getByTestId('cron-copy-description'))).not.toThrow();
-    });
 });
 
 describe('HashCard', () => {
@@ -127,10 +122,5 @@ describe('JwtDecoderCard', () => {
         fireEvent.change(screen.getByTestId('jwt-input'), { target: { value: 'not-a-jwt' } });
         expect(text('jwt-error')).toContain('3 dot-separated segments');
         expect(screen.queryByTestId('jwt-header')).toBeNull();
-    });
-
-    it('copies without throwing in a clipboard-less environment', () => {
-        render(<JwtDecoderCard />);
-        expect(() => fireEvent.click(screen.getByTestId('jwt-copy-payload'))).not.toThrow();
     });
 });

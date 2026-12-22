@@ -9,7 +9,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import {
-    PickerEmpty,
     PickerRow,
     PickerSection,
     RepoPickerPopover,
@@ -71,20 +70,6 @@ describe('RepoPickerPopover', () => {
     });
 });
 
-describe('PickerSection', () => {
-    it('renders its uppercase label', () => {
-        render(<PickerSection label="Recent remotes" />);
-        expect(screen.getByText('Recent remotes')).toBeTruthy();
-    });
-});
-
-describe('PickerEmpty', () => {
-    it('renders its children', () => {
-        render(<PickerEmpty>No remotes found</PickerEmpty>);
-        expect(screen.getByText('No remotes found')).toBeTruthy();
-    });
-});
-
 describe('PickerRow', () => {
     it('renders name and sublabel and fires onClick', () => {
         const onClick = vi.fn();
@@ -102,13 +87,6 @@ describe('PickerRow', () => {
         expect(row.getAttribute('data-remote-key')).toBe('github.com/acme/forge');
         expect(row.getAttribute('data-active')).toBe('true');
         expect(row.querySelector('span[aria-hidden]')).not.toBeNull();
-    });
-
-    it('omits data-active and data-remote-key when not provided (repo rows)', () => {
-        render(<PickerRow testId="row" name="local" />);
-        const row = screen.getByTestId('row');
-        expect(row.hasAttribute('data-active')).toBe(false);
-        expect(row.hasAttribute('data-remote-key')).toBe(false);
     });
 
     it('disables the row and blocks clicks when offline', () => {
@@ -139,11 +117,6 @@ describe('PickerRow', () => {
         fireEvent.click(menu);
         expect(onMenu).toHaveBeenCalledTimes(1);
         expect(onClick).not.toHaveBeenCalled();
-    });
-
-    it('renders trailing badges', () => {
-        render(<PickerRow testId="row" name="repo" badges={<span data-testid="row-badge">2</span>} />);
-        expect(screen.getByTestId('row-badge')).toBeTruthy();
     });
 });
 

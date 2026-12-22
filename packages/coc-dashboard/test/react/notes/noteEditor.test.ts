@@ -22,10 +22,6 @@ function makeEditor() {
 }
 
 describe('noteEditor table extensions', () => {
-    it('initialises Tiptap editor with table extensions without errors', () => {
-        expect(() => makeEditor()).not.toThrow();
-    });
-
     it('accepts HTML table content via setContent() without silently dropping it', () => {
         const editor = makeEditor();
         const html = '<table><tbody><tr><td>Alpha</td><td>Beta</td></tr></tbody></table>';
@@ -55,10 +51,6 @@ describe('noteEditor table extensions', () => {
 });
 
 describe('noteEditor highlight extension', () => {
-    it('initialises with Highlight extension without errors', () => {
-        expect(() => makeEditor()).not.toThrow();
-    });
-
     it('preserves <mark> content via setContent() and getHTML()', () => {
         const editor = makeEditor();
         editor.commands.setContent('<p><mark>highlighted</mark></p>');

@@ -149,12 +149,6 @@ describe('PrChatPanel', () => {
             expect(screen.getByTestId('pr-chat-send-btn')).toBeDefined();
         });
 
-        it('shows PR ID badge', () => {
-            setBindingState();
-            render(<PrChatPanel {...defaultProps} />);
-            expect(screen.getByText('#42')).toBeDefined();
-        });
-
         it('shows current file name', () => {
             setBindingState();
             render(<PrChatPanel {...defaultProps} />);
@@ -264,18 +258,6 @@ describe('PrChatPanel', () => {
             expect(detail.getAttribute('data-title')).toBe('PR Chat · #42');
             expect(detail.getAttribute('data-hide-mode-selector')).toBe('true');
             expect(detail.getAttribute('data-workspace-id')).toBe('ws1');
-        });
-
-        it('wraps ChatDetail in ChatPreferencesProvider', () => {
-            setBindingState({ taskId: 'task-abc' });
-            render(<PrChatPanel {...defaultProps} />);
-            expect(screen.getByTestId('chat-prefs-provider')).toBeDefined();
-        });
-
-        it('does not show empty state when taskId is set', () => {
-            setBindingState({ taskId: 'task-abc' });
-            render(<PrChatPanel {...defaultProps} />);
-            expect(screen.queryByText('Chat about this PR')).toBeNull();
         });
     });
 

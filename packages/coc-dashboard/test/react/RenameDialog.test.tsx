@@ -37,27 +37,12 @@ describe('RenameDialog', () => {
         expect(container.innerHTML).toBe('');
     });
 
-    it('renders dialog with title "Rename Chat" when open', () => {
-        render(
-            <RenameDialog open={true} currentTitle="My Chat" onConfirm={onConfirm} onCancel={onCancel} />
-        );
-        expect(screen.getByText('Rename Chat')).toBeTruthy();
-    });
-
     it('pre-fills input with currentTitle', () => {
         render(
             <RenameDialog open={true} currentTitle="Existing Title" onConfirm={onConfirm} onCancel={onCancel} />
         );
         const input = screen.getByPlaceholderText('Chat title') as HTMLInputElement;
         expect(input.value).toBe('Existing Title');
-    });
-
-    it('renders Cancel and Rename buttons', () => {
-        render(
-            <RenameDialog open={true} currentTitle="X" onConfirm={onConfirm} onCancel={onCancel} />
-        );
-        expect(screen.getByText('Cancel')).toBeTruthy();
-        expect(screen.getByText('Rename')).toBeTruthy();
     });
 
     // ── Confirm ────────────────────────────────────────────────────────

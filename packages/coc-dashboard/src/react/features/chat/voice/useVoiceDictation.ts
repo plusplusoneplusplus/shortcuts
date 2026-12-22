@@ -18,6 +18,7 @@ import { getRawApiBase } from '../../../utils/config';
 import { downsample, encodeWav16 } from './wav-encoder';
 import { PhraseSegmenter, chunkLevels, dictationPrompt, finalPassAudio } from './live-dictation';
 import { START_CUE_GUARD_MS, playDictationCue } from './dictation-sounds';
+import { tr } from '../../../../i18n';
 
 export type VoiceDictationState = 'idle' | 'recording' | 'transcribing';
 
@@ -69,7 +70,7 @@ export async function transcribeWav(wav: ArrayBuffer, prompt = '', context = '')
     try {
         return (await localServer().transcribeVoice({ audio: new Uint8Array(wav), prompt, context })).text;
     } catch (err) {
-        throw new Error(ConnectError.from(err).rawMessage || 'Transcription failed');
+        throw new Error(ConnectError.from(err).rawMessage || tr('chat.transcriptionFailed'));
     }
 }
 
@@ -271,7 +272,7 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
         if (recorderRef.current) return;
         setError(null);
         if (!navigator.mediaDevices?.getUserMedia) {
-            setError('Microphone access is not available here.');
+            setError(tr('chat.microphoneAccessIsNotAvailableHere'));
             playDictationCue('error');
             return;
         }
@@ -279,7 +280,7 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
         try {
             stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
         } catch {
-            setError('Microphone access was denied. Allow it in your system settings, then try again.');
+            setError(tr('chat.microphoneAccessWasDeniedAllowIt'));
             playDictationCue('error');
             return;
         }

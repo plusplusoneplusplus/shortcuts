@@ -11,6 +11,7 @@ import { FileSchema, recordDocumentId, type File, type SandboxArtifact, type San
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { isLocalSandboxChat, sandboxChatRoute } from './RemoteProjectChats';
 import { remoteChatHash, type ShellProject } from './projectsModel';
+import { tr } from '../../../i18n';
 
 export interface ThreadArtifactFile {
     file: File;
@@ -32,7 +33,7 @@ export function sandboxThreadArtifacts(project: ShellProject, links: readonly Sa
         const chats: Array<{ chatId: string; title: string; hash: string; artifacts: readonly SandboxArtifact[] }> = [
             { chatId: link.chatId, title: link.title, hash: remoteChatHash(project.selectionId, link.id), artifacts: link.artifacts },
             ...link.sandboxChats.map(c => ({
-                chatId: c.chatId, title: chatDisplayTitle(c) || 'Untitled chat', hash: remoteChatHash(project.selectionId, link.id, c.chatId), artifacts: c.artifacts,
+                chatId: c.chatId, title: chatDisplayTitle(c) || tr('projects.untitledChat'), hash: remoteChatHash(project.selectionId, link.id, c.chatId), artifacts: c.artifacts,
             })),
         ];
         for (const { chatId, title, hash, artifacts } of chats) {

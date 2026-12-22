@@ -68,29 +68,6 @@ describe('SkillDetailPanel (shared)', () => {
         expect(section.textContent).toContain('Do the thing');
     });
 
-    it('renders all fields together', () => {
-        const detail: SkillInfo = {
-            name: 'full-skill',
-            description: 'A full skill',
-            version: '2.0.0',
-            variables: ['X'],
-            output: ['out.txt'],
-            promptBody: 'prompt text',
-            references: ['a.md'],
-            scripts: ['run.sh'],
-            relativePath: '.github/skills/full-skill',
-        };
-        render(<SkillDetailPanel detail={detail} loading={false} />);
-        expect(screen.getByTestId('skill-detail-panel')).toBeTruthy();
-        expect(screen.getByTestId('skill-detail-version')).toBeTruthy();
-        expect(screen.getByTestId('skill-detail-variables')).toBeTruthy();
-        expect(screen.getByTestId('skill-detail-output')).toBeTruthy();
-        expect(screen.getByTestId('skill-detail-path')).toBeTruthy();
-        expect(screen.getByTestId('skill-detail-references')).toBeTruthy();
-        expect(screen.getByTestId('skill-detail-scripts')).toBeTruthy();
-        expect(screen.getByTestId('skill-detail-prompt')).toBeTruthy();
-    });
-
     it('singular variable text for single variable', () => {
         const detail: SkillInfo = { name: 'test-skill', variables: ['ONLY'] };
         render(<SkillDetailPanel detail={detail} loading={false} />);

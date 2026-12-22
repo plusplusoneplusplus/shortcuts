@@ -1,21 +1,18 @@
 /** Pure helpers for the Plugins admin page. */
 
 import type { CatalogEntryView, InstalledPluginView, MarketplaceView, PluginComponentsView, PluginsState } from './pluginsApi';
-
-function plural(n: number, word: string): string {
-    return `${n} ${word}${n === 1 ? '' : 's'}`;
-}
+import { tr } from '../../../i18n';
 
 /** "3 skills · 1 MCP server · hooks" — empty string when the plugin has nothing. */
 export function componentSummary(c: PluginComponentsView): string {
     const parts: string[] = [];
-    if (c.skills.length) parts.push(plural(c.skills.length, 'skill'));
-    if (c.agents.length) parts.push(plural(c.agents.length, 'agent'));
-    if (c.commands.length) parts.push(plural(c.commands.length, 'command'));
-    if (c.mcpServers.length) parts.push(plural(c.mcpServers.length, 'MCP server'));
-    if (c.lspServers) parts.push('LSP servers');
-    if (c.hooks) parts.push('hooks');
-    if (c.bin) parts.push('programs');
+    if (c.skills.length) parts.push(tr('admin.skillCount', { count: c.skills.length }));
+    if (c.agents.length) parts.push(tr('admin.agentCount', { count: c.agents.length }));
+    if (c.commands.length) parts.push(tr('admin.commandCount', { count: c.commands.length }));
+    if (c.mcpServers.length) parts.push(tr('admin.mcpServerCount', { count: c.mcpServers.length }));
+    if (c.lspServers) parts.push(tr('admin.lspServers'));
+    if (c.hooks) parts.push(tr('admin.hooksPart'));
+    if (c.bin) parts.push(tr('admin.programsPart'));
     return parts.join(' · ');
 }
 
@@ -35,9 +32,9 @@ export function marketplaceSourceLabel(m: MarketplaceView): string {
 
 /** Well-known public marketplaces offered as one-click adds. */
 export const SUGGESTED_MARKETPLACES: ReadonlyArray<{ source: string; label: string; description: string }> = [
-    { source: 'anthropics/claude-plugins-official', label: 'Claude Code plugins', description: "Anthropic's official Claude Code marketplace." },
-    { source: 'github/copilot-plugins', label: 'Copilot plugins', description: "GitHub's official Copilot plugin marketplace." },
-    { source: 'github/awesome-copilot', label: 'Awesome Copilot', description: 'Community Copilot plugins curated by GitHub.' },
+    { source: 'anthropics/claude-plugins-official', label: tr('admin.claudeCodePlugins'), description: tr('admin.anthropicsOfficialClaudeCodeMarketplace') },
+    { source: 'github/copilot-plugins', label: tr('admin.copilotPlugins'), description: tr('admin.gitHubsOfficialCopilotPluginMarketplace') },
+    { source: 'github/awesome-copilot', label: tr('admin.awesomeCopilot'), description: tr('admin.communityCopilotPluginsCuratedByGitHub') },
 ];
 
 function repoKey(source: string): string {
@@ -56,20 +53,52 @@ function versionText(version: string): string {
 }
 
 export function versionLabel(p: Pick<InstalledPluginView, 'version'>): string {
-    return p.version ? versionText(p.version) : 'local';
+    return p.version ? versionText(p.version) : tr('admin.localVersion');
 }
 
 export function updateLabel(p: InstalledPluginView): string | null {
     if (!p.update) return null;
-    const to = p.update.version && p.update.version !== 'new' ? versionText(p.update.version) : 'new version';
-    return `Update to ${to}`;
+    const to = p.update.version && p.update.version !== 'new' ? versionText(p.update.version) : tr('admin.newVersion');
+    return tr('admin.updateToTo', { to });
 }
 
-/** Case-insensitive match on name, description, category and marketplace. */
-export function filterCatalog(entries: CatalogEntryView[], query: string): CatalogEntryView[] {
-    const q = query.trim().toLowerCase();
-    if (!q) return entries;
-    return entries.filter(e => [e.name, e.description, e.category, e.marketplace].some(v => v?.toLowerCase().includes(q)));
+/** The name to show for a plugin. */
+export function pluginTitle(p: { name: string; displayName?: string }): string {
+    return p.displayName || p.name;
+}
+
+export interface CatalogFilter { query?: string; marketplace?: string; category?: string }
+
+/** Lowercase without spaces, dashes and underscores, so "work iq" finds "work-iq". */
+const squash = (text: string | undefined) => (text ?? '').toLowerCase().replace(/[\s_-]+/g, '');
+
+/** Entries that match every filter; ones whose name matches the query come first. */
+export function filterCatalog<T extends Pick<CatalogEntryView, 'name' | 'displayName' | 'description' | 'category' | 'marketplace' | 'author'>>(entries: T[], { query = '', marketplace, category }: CatalogFilter): T[] {
+    const q = squash(query);
+    const kept = entries.filter(e => (!marketplace || e.marketplace === marketplace) && (!category || e.category?.toLowerCase() === category));
+    if (!q) return kept;
+    const inName = (e: T) => squash(e.name).includes(q) || squash(e.displayName).includes(q);
+    const named = kept.filter(inName);
+    const others = kept.filter(e => !inName(e) && [e.description, e.category, e.marketplace, e.author].some(v => squash(v).includes(q)));
+    return [...named, ...others];
+}
+
+/** Categories in use, lowercased, the biggest first. */
+export function catalogCategories(entries: Pick<CatalogEntryView, 'category'>[]): string[] {
+    const counts = new Map<string, number>();
+    for (const { category } of entries) {
+        if (category) counts.set(category.toLowerCase(), (counts.get(category.toLowerCase()) ?? 0) + 1);
+    }
+    return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name]) => name);
+}
+
+/** What a plugin adds, as titled lists for the details dialog. */
+export function componentGroups(c: PluginComponentsView): Array<{ title: string; names: string[] }> {
+    const runs = [...(c.hooks ? [tr('admin.hooks')] : []), ...(c.lspServers ? [tr('admin.languageServers')] : []), ...(c.bin ? [tr('admin.programs')] : [])];
+    return [
+        { title: tr('admin.skills'), names: c.skills }, { title: tr('admin.agents'), names: c.agents }, { title: tr('admin.commands'), names: c.commands },
+        { title: tr('admin.mcpServers'), names: c.mcpServers }, { title: tr('admin.alsoRuns'), names: runs },
+    ].filter(g => g.names.length > 0);
 }
 
 /** Whether a plugin is on for a chat: chat beats project beats global; default on (mirrors the server). */

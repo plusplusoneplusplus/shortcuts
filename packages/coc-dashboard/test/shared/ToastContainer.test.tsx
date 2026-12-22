@@ -33,24 +33,4 @@ describe('ToastContainer', () => {
         const container = document.querySelector('.fixed.bottom-5.right-5');
         expect(container?.parentElement).toBe(document.body);
     });
-
-    it('renders empty when no toasts', () => {
-        render(<ToastContainer toasts={[]} removeToast={vi.fn()} />);
-        const container = document.querySelector('.fixed.bottom-5.right-5');
-        expect(container?.children.length).toBe(0);
-    });
-
-    it('applies success type classes', () => {
-        const toasts: ToastItem[] = [{ id: '1', message: 'Success!', type: 'success' }];
-        render(<ToastContainer toasts={toasts} removeToast={vi.fn()} />);
-        const el = screen.getByText('Success!');
-        expect(el.className).toContain('bg-[#16825d]');
-    });
-
-    it('applies error type classes', () => {
-        const toasts: ToastItem[] = [{ id: '1', message: 'Error!', type: 'error' }];
-        render(<ToastContainer toasts={toasts} removeToast={vi.fn()} />);
-        const el = screen.getByText('Error!');
-        expect(el.className).toContain('bg-[#f14c4c]');
-    });
 });

@@ -204,15 +204,6 @@ describe('NotesView — navigation history', () => {
         expect(btn).toBeDisabled();
     });
 
-    it('back button in sidebar is enabled after navigation', () => {
-        render(<NotesView workspaceId="ws1" initialNotePath="Page1" />);
-
-        act(() => { capturedOnSelectPage?.('Page2'); });
-
-        const btn = screen.getByTestId('notes-back-btn');
-        expect(btn).not.toBeDisabled();
-    });
-
     it('clicking back button navigates to previous note', () => {
         render(<NotesView workspaceId="ws1" initialNotePath="Page1" />);
 
@@ -348,13 +339,6 @@ describe('NotesView — navigation history', () => {
     it('next button in sidebar is disabled when canGoForward is false', () => {
         render(<NotesView workspaceId="ws1" initialNotePath="Page1" />);
         expect(screen.getByTestId('notes-next-btn')).toBeDisabled();
-    });
-
-    it('next button in sidebar is enabled after going back', () => {
-        render(<NotesView workspaceId="ws1" initialNotePath="Page1" />);
-        act(() => { capturedOnSelectPage?.('Page2'); });
-        act(() => { capturedOnGoBack?.(); });
-        expect(screen.getByTestId('notes-next-btn')).not.toBeDisabled();
     });
 
     it('clicking next button navigates forward to the next note', () => {

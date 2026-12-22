@@ -5,6 +5,7 @@ import {
     CONTEXT_POPOVER_CLASS, CONTEXT_TRIGGER_CLASS, ContextAutoCompactBadge, ContextThresholdMarker, ContextUsageBreakdown,
     formatTokenCount, useContextUsagePopover, type ContextAutoCompact,
 } from '../../ui/ContextUsagePopover';
+import { tr } from '../../../i18n';
 
 export interface ComposerMetaStripProps {
     /** Working directory the chat operates in (typically the workspace root). */
@@ -89,8 +90,8 @@ export function ComposerMetaStrip({
         ctxPct > 60 ? 'text-[#e8912d] dark:text-[#cca700]' :
                       'text-[#16825d] dark:text-[#89d185]';
     const ctxTitle = knownLimit
-        ? `Context window: ${formatTokenCount(ctxUsed)} / ${formatTokenCount(ctxLimit)} (${ctxPct.toFixed(1)}%)${sessionModel ? ` · ${sessionModel}` : ''}${autoCompact ? ` · ${autoCompact.label}` : ''}`
-        : `Context window: limit unknown${autoCompact ? ` · ${autoCompact.label}` : ''}`;
+        ? tr('chat.contextWindowCtxUsedCtxLimitCtxPctValue', { ctxUsed: formatTokenCount(ctxUsed), ctxLimit: formatTokenCount(ctxLimit), ctxPct: ctxPct.toFixed(1), value: sessionModel ? ` · ${sessionModel}` : '', value2: autoCompact ? ` · ${autoCompact.label}` : '' })
+        : tr('chat.contextWindowLimitUnknownValue', { value: autoCompact ? ` · ${autoCompact.label}` : '' });
 
     // Breakdown availability (when the active provider reports it)
     const hasBreakdown =
@@ -109,10 +110,10 @@ export function ComposerMetaStrip({
     const otherPct = hasBreakdown && showCtx ? Math.max(0, ctxPct - knownPct) : 0;
 
     const breakdownRows = hasBreakdown ? [
-        { label: 'System prompt',    tokens: sessionSystemTokens!,       dotClass: 'bg-purple-500 dark:bg-purple-400' },
-        { label: 'Tool definitions', tokens: sessionToolTokens!,         dotClass: 'bg-blue-500 dark:bg-blue-400' },
-        { label: 'Conversation',     tokens: sessionConversationTokens!, dotClass: 'bg-green-500 dark:bg-green-400' },
-        { label: 'Other',            tokens: otherTokens,                dotClass: 'bg-gray-400 dark:bg-gray-500' },
+        { label: tr('chat.systemPrompt'),    tokens: sessionSystemTokens!,       dotClass: 'bg-purple-500 dark:bg-purple-400' },
+        { label: tr('chat.toolDefinitions'), tokens: sessionToolTokens!,         dotClass: 'bg-blue-500 dark:bg-blue-400' },
+        { label: tr('chat.conversation'),     tokens: sessionConversationTokens!, dotClass: 'bg-green-500 dark:bg-green-400' },
+        { label: tr('chat.other'),            tokens: otherTokens,                dotClass: 'bg-gray-400 dark:bg-gray-500' },
     ] : [];
 
     if (!hasCwd && !showCtx && !showProvider) return null;
@@ -138,7 +139,7 @@ export function ComposerMetaStrip({
                     data-testid="composer-cwd-group"
                 >
                 <span
-                    title={`Working directory: ${trimmedCwd}`}
+                    title={tr('chat.workingDirectoryTrimmedCwd', { trimmedCwd })}
                     data-testid="composer-cwd-chip"
                     className="inline-flex items-center gap-1 h-[22px] px-2 rounded-sm border border-transparent text-[11px] text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:border-[#e0e0e0] dark:hover:border-[#3c3c3c] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] whitespace-nowrap min-w-0 transition-colors"
                 >
@@ -146,7 +147,7 @@ export function ComposerMetaStrip({
                         <path d="M2 4a1 1 0 0 1 1-1h3.5l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4z" />
                     </svg>
                     {!compact && (
-                        <span aria-hidden="true" className="hidden sm:inline font-mono text-[9px] uppercase tracking-wider opacity-60">cwd</span>
+                        <span aria-hidden="true" className="hidden sm:inline font-mono text-[9px] uppercase tracking-wider opacity-60">{tr('chat.cwd')}</span>
                     )}
                     <code data-testid="composer-cwd-path" className="font-mono text-[10.5px] text-[#1e1e1e] dark:text-[#cccccc] truncate">
                         {compact ? basename(trimmedCwd!) : shortenPath(trimmedCwd!)}
@@ -175,7 +176,7 @@ export function ComposerMetaStrip({
                             compact ? 'hidden' : '[@container_(max-width:159px)]:hidden',
                         )}
                     >
-                        ctx
+                        {tr('chat.ctx')}
                     </span>
                     <span
                         data-testid="composer-ctx-bar"
@@ -240,7 +241,7 @@ export function ComposerMetaStrip({
                             className={cn(CONTEXT_POPOVER_CLASS, autoCompact && 'w-[260px] max-w-[calc(100vw-1rem)]')}
                             data-testid="composer-ctx-breakdown-popover"
                             role={autoCompact ? 'dialog' : undefined}
-                            aria-label={autoCompact ? 'Context usage' : undefined}
+                            aria-label={autoCompact ? tr('chat.contextUsage') : undefined}
                             {...ctxPopover.popoverProps}
                         >
                             <ContextUsageBreakdown used={ctxUsed} limit={ctxLimit || undefined} pct={knownLimit ? ctxPct : undefined} rows={breakdownRows}
@@ -254,7 +255,7 @@ export function ComposerMetaStrip({
             )}
             {showProvider && (
                 <span
-                    title={`Active AI provider: ${providerLabel}`}
+                    title={tr('chat.activeAiProviderProviderLabel', { providerLabel })}
                     data-testid="composer-provider-badge"
                     className={activeProvider === 'claude'
                         ? 'inline-flex items-center gap-1 h-[22px] px-2 rounded-sm border border-violet-400/30 dark:border-violet-500/30 bg-violet-500/8 dark:bg-violet-500/8 text-[11px] text-violet-700 dark:text-violet-400 flex-shrink-0'

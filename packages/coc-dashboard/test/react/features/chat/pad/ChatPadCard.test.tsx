@@ -263,14 +263,6 @@ describe('ChatPadCard', () => {
         expect(screen.getByTestId('chat-pad-card')).toBeTruthy();
         expect(screen.getByTestId('chat-pad-add')).toBeTruthy();
     });
-
-    it('caps its height at half the conversation and scrolls inside', () => {
-        const rows = Array.from({ length: 60 }, (_, i) => row(`r${i}`, `Key ${i}`, `value ${i}`));
-        renderPad({ rows, note: '', revision: 1 });
-        expect(screen.getByTestId('chat-pad-card').style.maxHeight).toBe('50%');
-        expect(screen.getByTestId('chat-pad-body').className).toContain('chat-pad-body');
-        expect(screen.getAllByTestId('chat-pad-key')).toHaveLength(60);
-    });
 });
 
 describe('ChatPadCard on mobile', () => {

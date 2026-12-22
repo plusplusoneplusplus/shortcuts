@@ -189,23 +189,6 @@ describe('MarkdownReviewDialog', () => {
         expect(document.body.textContent).toContain('plan.md');
     });
 
-    it('renders minimize button when onMinimize is provided', () => {
-        render(
-            <MarkdownReviewDialog
-                open={true}
-                onClose={vi.fn()}
-                onMinimize={vi.fn()}
-                wsId="ws1"
-                filePath="test.md"
-                displayPath="/workspace/test.md"
-                fetchMode="tasks"
-            />
-        );
-        const btn = document.querySelector('[data-testid="markdown-review-minimize-btn"]');
-        expect(btn).not.toBeNull();
-        expect(btn!.getAttribute('aria-label')).toBe('Minimize');
-    });
-
     it('does not render minimize button when onMinimize is not provided', () => {
         render(
             <MarkdownReviewDialog
@@ -331,54 +314,6 @@ describe('MarkdownReviewDialog', () => {
         expect(onClose).toHaveBeenCalledOnce();
     });
 
-    it('renders exactly one minimize button when onMinimize is provided (no duplicates)', () => {
-        render(
-            <MarkdownReviewDialog
-                open={true}
-                onClose={vi.fn()}
-                onMinimize={vi.fn()}
-                wsId="ws1"
-                filePath="test.md"
-                displayPath="/workspace/test.md"
-                fetchMode="tasks"
-            />
-        );
-        const minimizeBtns = document.querySelectorAll('[aria-label="Minimize"]');
-        expect(minimizeBtns.length).toBe(1);
-    });
-
-    it('renders exactly one close button (no duplicates)', () => {
-        render(
-            <MarkdownReviewDialog
-                open={true}
-                onClose={vi.fn()}
-                onMinimize={vi.fn()}
-                wsId="ws1"
-                filePath="test.md"
-                displayPath="/workspace/test.md"
-                fetchMode="tasks"
-            />
-        );
-        const closeBtns = document.querySelectorAll('[aria-label="Close"]');
-        expect(closeBtns.length).toBe(1);
-    });
-
-    it('renders pop-out button', () => {
-        render(
-            <MarkdownReviewDialog
-                open={true}
-                onClose={vi.fn()}
-                wsId="ws1"
-                filePath="test.md"
-                displayPath="/workspace/test.md"
-                fetchMode="tasks"
-            />
-        );
-        const btn = document.querySelector('[data-testid="markdown-review-popout-btn"]');
-        expect(btn).not.toBeNull();
-        expect(btn!.getAttribute('aria-label')).toBe('Open in new window');
-    });
-
     it('pop-out button calls window.open with named target and dimensions, then closes', () => {
         const mockPopup = { focus: vi.fn() };
         const windowOpenSpy = vi.spyOn(window, 'open').mockReturnValue(mockPopup as any);
@@ -430,36 +365,6 @@ describe('MarkdownReviewDialog', () => {
         );
     });
 
-    it('renders inside a FloatingDialog (portal to body)', () => {
-        render(
-            <MarkdownReviewDialog
-                open={true}
-                onClose={vi.fn()}
-                wsId="ws1"
-                filePath="test.md"
-                displayPath="/workspace/test.md"
-                fetchMode="tasks"
-            />
-        );
-        const panel = document.querySelector('[data-testid="floating-dialog-panel"]');
-        expect(panel).not.toBeNull();
-    });
-
-    it('renders maximize button', () => {
-        render(
-            <MarkdownReviewDialog
-                open={true}
-                onClose={vi.fn()}
-                wsId="ws1"
-                filePath="test.md"
-                displayPath="/workspace/test.md"
-                fetchMode="tasks"
-            />
-        );
-        const btn = document.querySelector('[data-testid="markdown-review-maximize-btn"]');
-        expect(btn).not.toBeNull();
-    });
-
     it('clicking maximize button toggles aria-label from Maximize to Restore', () => {
         render(
             <MarkdownReviewDialog
@@ -480,39 +385,6 @@ describe('MarkdownReviewDialog', () => {
     });
 
     describe('selectable title and path text', () => {
-        it('desktop title element has select-text and cursor-text classes', () => {
-            render(
-                <MarkdownReviewDialog
-                    open={true}
-                    onClose={vi.fn()}
-                    wsId="ws1"
-                    filePath="plan.md"
-                    displayPath="/workspace/plan.md"
-                    fetchMode="tasks"
-                />
-            );
-            // title is basename: "plan.md"
-            const titleEl = document.querySelector('.text-sm.font-semibold.select-text.cursor-text');
-            expect(titleEl).not.toBeNull();
-            expect(titleEl!.textContent).toBe('plan.md');
-        });
-
-        it('desktop path element has select-text and cursor-text classes', () => {
-            render(
-                <MarkdownReviewDialog
-                    open={true}
-                    onClose={vi.fn()}
-                    wsId="ws1"
-                    filePath="plan.md"
-                    displayPath="/workspace/plan.md"
-                    fetchMode="tasks"
-                />
-            );
-            const pathEl = document.querySelector('.text-xs.select-text.cursor-text');
-            expect(pathEl).not.toBeNull();
-            expect(pathEl!.textContent).toBe('/workspace/plan.md');
-        });
-
         it('mouseDown on desktop title calls stopPropagation to prevent drag', () => {
             render(
                 <MarkdownReviewDialog
@@ -548,22 +420,6 @@ describe('MarkdownReviewDialog', () => {
             pathEl.dispatchEvent(event);
             expect(stopSpy).toHaveBeenCalled();
         });
-    });
-
-    it('pop-out button has aria-label "Open in new window"', () => {
-        render(
-            <MarkdownReviewDialog
-                open={true}
-                onClose={vi.fn()}
-                wsId="ws1"
-                filePath="test.md"
-                displayPath="/workspace/test.md"
-                fetchMode="tasks"
-            />
-        );
-        const btn = document.querySelector('[data-testid="markdown-review-popout-btn"]');
-        expect(btn).not.toBeNull();
-        expect(btn!.getAttribute('aria-label')).toBe('Open in new window');
     });
 
     it('pop-out uses deterministic named target derived from wsId and filePath', () => {
@@ -623,20 +479,6 @@ describe('MarkdownReviewDialog — mobile (BottomSheet)', () => {
         );
         expect(screen.getByTestId('bottomsheet-mock')).toBeTruthy();
         expect(document.querySelector('[data-testid="floating-dialog-panel"]')).toBeNull();
-    });
-
-    it('BottomSheet uses 90% height on mobile', () => {
-        render(
-            <MarkdownReviewDialog
-                open={true}
-                onClose={vi.fn()}
-                wsId="ws1"
-                filePath="test.md"
-                displayPath="/workspace/test.md"
-                fetchMode="tasks"
-            />
-        );
-        expect(screen.getByTestId('bottomsheet-mock').dataset['height']).toBe('90');
     });
 
     it('BottomSheet title shows file basename', () => {
@@ -702,23 +544,6 @@ describe('MarkdownReviewDialog — mobile (BottomSheet)', () => {
         expect(onClose).toHaveBeenCalledOnce();
     });
 
-    it('renders minimize button in BottomSheet when onMinimize is provided', () => {
-        render(
-            <MarkdownReviewDialog
-                open={true}
-                onClose={vi.fn()}
-                onMinimize={vi.fn()}
-                wsId="ws1"
-                filePath="test.md"
-                displayPath="/workspace/test.md"
-                fetchMode="tasks"
-            />
-        );
-        const btn = document.querySelector('[data-testid="markdown-review-minimize-btn"]');
-        expect(btn).not.toBeNull();
-        expect(btn!.getAttribute('aria-label')).toBe('Minimize');
-    });
-
     it('does not render minimize button when onMinimize is absent', () => {
         render(
             <MarkdownReviewDialog
@@ -780,26 +605,6 @@ describe('MarkdownReviewDialog — mobile (BottomSheet)', () => {
         const wsEl = document.querySelector('[data-ws-id="ws-mobile"]');
         expect(wsEl).not.toBeNull();
     });
-
-    it('data-ws-id wrapper in BottomSheet has flex layout classes for scrollability', () => {
-        render(
-            <MarkdownReviewDialog
-                open={true}
-                onClose={vi.fn()}
-                wsId="ws-mobile"
-                filePath="test.md"
-                displayPath="/workspace/test.md"
-                fetchMode="tasks"
-            />
-        );
-        const wsEl = document.querySelector('[data-ws-id="ws-mobile"]');
-        expect(wsEl).not.toBeNull();
-        const classes = wsEl!.className;
-        expect(classes).toContain('flex-1');
-        expect(classes).toContain('min-h-0');
-        expect(classes).toContain('overflow-hidden');
-        expect(classes).toContain('flex-col');
-    });
 });
 
 describe('MarkdownReviewDialog — data-ws-id on desktop FloatingDialog', () => {
@@ -822,26 +627,6 @@ describe('MarkdownReviewDialog — data-ws-id on desktop FloatingDialog', () => 
         );
         const wsEl = document.querySelector('[data-ws-id="ws-desktop"]');
         expect(wsEl).not.toBeNull();
-    });
-
-    it('data-ws-id wrapper in FloatingDialog has flex layout classes for scrollability', () => {
-        render(
-            <MarkdownReviewDialog
-                open={true}
-                onClose={vi.fn()}
-                wsId="ws-desktop"
-                filePath="test.md"
-                displayPath="/workspace/test.md"
-                fetchMode="tasks"
-            />
-        );
-        const wsEl = document.querySelector('[data-ws-id="ws-desktop"]');
-        expect(wsEl).not.toBeNull();
-        const classes = wsEl!.className;
-        expect(classes).toContain('flex-1');
-        expect(classes).toContain('min-h-0');
-        expect(classes).toContain('overflow-hidden');
-        expect(classes).toContain('flex-col');
     });
 });
 

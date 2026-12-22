@@ -70,10 +70,6 @@ describe('buildOverflowItems', () => {
         expect(items.find(i => i.key === 'pin-conversation')?.disabled).toBe(true);
     });
 
-    it('preserves existing conditions (no pin row without a toggle handler)', () => {
-        expect(buildOverflowItems('medium', props({ onTogglePin: undefined })).map(i => i.key)).not.toContain('pin-conversation');
-    });
-
     it.each(['wide', 'medium', 'narrow'] as const)('offers Show pad at %s tier only when onShowPad is set', (tier) => {
         const onShowPad = vi.fn();
         const item = buildOverflowItems(tier, props({ onShowPad })).find(i => i.key === 'show-pad');

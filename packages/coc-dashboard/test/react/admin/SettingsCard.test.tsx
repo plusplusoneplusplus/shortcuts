@@ -31,15 +31,6 @@ describe('SettingsCard', () => {
         expect(screen.getByText('Global')).toBeDefined();
     });
 
-    it('renders Save button when onSave is provided', () => {
-        render(
-            <SettingsCard title="T" onSave={() => {}} data-testid="card">
-                <span />
-            </SettingsCard>,
-        );
-        expect(screen.getByTestId('card-save')).toBeDefined();
-    });
-
     it('Save button is disabled when not dirty', () => {
         render(
             <SettingsCard title="T" onSave={() => {}} dirty={false} data-testid="card">

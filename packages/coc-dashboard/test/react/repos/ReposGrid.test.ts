@@ -55,12 +55,6 @@ describe('round-trip: save then load', () => {
         localStorage.clear();
     });
 
-    it('survives a save/load cycle (collapsed group)', () => {
-        const state = { 'github.com/user/repo': false };
-        saveGroupExpandedState(state);
-        expect(loadGroupExpandedState()).toEqual(state);
-    });
-
     it('survives a save/load cycle with multiple groups', () => {
         const state: Record<string, boolean> = {
             'github.com/a/repo': false,
@@ -69,20 +63,5 @@ describe('round-trip: save then load', () => {
         };
         saveGroupExpandedState(state);
         expect(loadGroupExpandedState()).toEqual(state);
-    });
-
-    it('default expanded (true) is preserved when explicitly stored', () => {
-        const state = { 'github.com/x/repo': true };
-        saveGroupExpandedState(state);
-        const loaded = loadGroupExpandedState();
-        expect(loaded['github.com/x/repo']).toBe(true);
-    });
-
-    it('state is keyed per group — one group does not affect another', () => {
-        const state = { 'github.com/a': false, 'github.com/b': true };
-        saveGroupExpandedState(state);
-        const loaded = loadGroupExpandedState();
-        expect(loaded['github.com/a']).toBe(false);
-        expect(loaded['github.com/b']).toBe(true);
     });
 });

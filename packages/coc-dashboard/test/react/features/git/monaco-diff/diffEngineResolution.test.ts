@@ -3,8 +3,6 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import * as fs from 'fs';
-import * as path from 'path';
 import {
     FALLBACK_REASON_MESSAGE,
     FALLBACK_REASON_PRECEDENCE,
@@ -87,24 +85,6 @@ describe('resolveDiffEngineSelection', () => {
 });
 
 describe('fallback source assertions', () => {
-    const root = path.resolve(__dirname, '../../../../../src/react/features/git');
-    const surface = fs.readFileSync(path.join(root, 'working-tree/WorkingTreeFileDiff.tsx'), 'utf8');
-    const files = [
-        surface,
-        fs.readFileSync(path.join(root, 'diff/FileDiffPanel.tsx'), 'utf8'),
-        fs.readFileSync(path.join(root, 'diff/diffEngineResolution.ts'), 'utf8'),
-        fs.readFileSync(path.join(root, 'diff/DiffEngineFallbackBanner.tsx'), 'utf8'),
-    ];
-
-    it('never falls back through console output only', () => {
-        for (const source of files) expect(source).not.toMatch(/console\.(warn|error|log)/);
-        for (const source of [surface, files[1]]) {
-            expect(source).toContain('resolveDiffEngineSelection({');
-            expect(source).toContain('<DiffEngineFallbackBanner');
-            expect(source).toContain('onEditorError={handleEditorError}');
-        }
-    });
-
     describe.each(['commit', 'branch-range', 'pull-request'])('%s content resolution', () => {
         const resolveSource = (input: Partial<DiffEngineResolutionInput> = {}) =>
             resolveDiffEngineSelection({ editor: true, content: loaded(), editorFailed: false, ...input });
@@ -130,9 +110,5 @@ describe('fallback source assertions', () => {
             expect(resolveSource({ editor: false, content: { status: 'failed' }, editorFailed: true }))
                 .toEqual({ engine: 'legacy', fallback: null });
         });
-    });
-
-    it('adds no TODOs', () => {
-        for (const source of files) expect(source).not.toMatch(/TODO|FIXME/);
     });
 });

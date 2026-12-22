@@ -8,6 +8,7 @@ description = "Native primitives for CoC file-path and Notes content indexes"
 
 [dependencies]
 # The Verus-proved queue pick and conversation chain tail (see api-core/src/queue_pick.rs).
+coc-api = { path = "../api" }
 coc-api-core = { path = "../api-core" }
 grep-matcher = "0.1.9"
 grep-regex = "0.1.14"
@@ -89,6 +90,9 @@ bytes = "1"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
+# `isRustupProxy` compares the PATH hit with rustup as one file (dev and
+# inode, or volume and file index on Windows); already in the tree under ignore.
+same-file = "1"
 coc-base = { path = "../base" }
 
 [dev-dependencies]

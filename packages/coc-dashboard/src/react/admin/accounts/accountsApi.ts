@@ -12,6 +12,7 @@ import {
 } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from '../../api/coc-client';
 import { createRpcClient } from '../../api/rpc';
+import { tr } from '../../../i18n';
 
 export interface ConnectedAccountView {
     id: string;
@@ -79,7 +80,7 @@ function toView(a: Account): ConnectedAccountView {
 }
 
 function toSession(s: AccountSignIn | undefined): SignInSession {
-    if (!s) {throw new Error('The server did not answer a sign-in');}
+    if (!s) {throw new Error(tr('admin.theServerDidNotAnswerA'));}
     const status: SignInStatus = s.state === AccountSignInState.WAITING
         ? { state: 'waiting', userCode: s.userCode, verificationUri: s.verificationUri, expiresAt: Number(s.expiresAt) }
         : s.state === AccountSignInState.DONE && s.account ? { state: 'done', account: toView(s.account) }
@@ -116,12 +117,12 @@ export function accountsApi(client: Pick<CocClient, 'options'>) {
     const rpc = createRpcClient(SettingService, { apiBase: `${baseUrl ?? ''}${apiBasePath ?? '/api'}`, fetch: clientFetch });
     const account = async (source: Parameters<typeof rpc.createAccount>[0]['source']) => {
         const answer = await rpc.createAccount({ source });
-        if (!answer.account) {throw new Error('The server did not answer an account');}
+        if (!answer.account) {throw new Error(tr('admin.theServerDidNotAnswerAn'));}
         return toView(answer.account);
     };
     const withAccess = async (source: Parameters<typeof rpc.createAccount>[0]['source']) => {
         const answer = await rpc.createAccount({ source });
-        if (!answer.account) {throw new Error('The server did not answer an account');}
+        if (!answer.account) {throw new Error(tr('admin.theServerDidNotAnswerAn'));}
         return { account: toView(answer.account), access: toAccess(answer.access) };
     };
     const signIn = async (source: Parameters<typeof rpc.createAccount>[0]['source']) => toSession((await rpc.createAccount({ source })).signIn);

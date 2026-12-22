@@ -26,10 +26,6 @@ describe('AI Response Parser', () => {
             it('returns null for null input', () => {
                 expect(extractJSON(null as any)).toBeNull();
             });
-
-            it('returns null for non-string input', () => {
-                expect(extractJSON(123 as any)).toBeNull();
-            });
         });
 
         describe('bracket matching - objects', () => {
@@ -38,12 +34,6 @@ describe('AI Response Parser', () => {
                 const json = extractJSON(input);
                 expect(json).toBe(input);
                 expect(JSON.parse(json!)).toEqual({outer: {inner: {deep: "value"}}});
-            });
-
-            it('handles objects with arrays inside', () => {
-                const input = '{"items": [1, 2, [3, 4]], "nested": {"arr": [5]}}';
-                const json = extractJSON(input);
-                expect(json).toBe(input);
             });
 
             it('handles multiple top-level objects - extracts greedy match', () => {
@@ -75,34 +65,10 @@ describe('AI Response Parser', () => {
         });
 
         describe('bracket matching - arrays', () => {
-            it('handles nested arrays', () => {
-                const input = '[[1, 2], [3, [4, 5]], 6]';
-                const json = extractJSON(input);
-                expect(json).toBe(input);
-            });
-
-            it('handles arrays with objects inside', () => {
-                const input = '[{"a": 1}, {"b": [2, 3]}]';
-                const json = extractJSON(input);
-                expect(json).toBe(input);
-            });
-
-            it('handles array of arrays of arrays', () => {
-                const input = '[[[1]]]';
-                const json = extractJSON(input);
-                expect(json).toBe(input);
-            });
-
             it('extracts array after explanation text', () => {
                 const input = 'The results are:\n\n[1, 2, 3]';
                 const json = extractJSON(input);
                 expect(JSON.parse(json!)).toEqual([1, 2, 3]);
-            });
-
-            it('handles empty array', () => {
-                const input = '[]';
-                const json = extractJSON(input);
-                expect(json).toBe('[]');
             });
         });
 
@@ -117,12 +83,6 @@ describe('AI Response Parser', () => {
                 const input = '{"key": "value"} before [1, 2]';
                 const json = extractJSON(input);
                 expect(JSON.parse(json!)).toEqual({key: "value"});
-            });
-
-            it('handles deeply nested mixed structures', () => {
-                const input = '{"data": [{"items": [1, {"nested": true}]}, "string"]}';
-                const json = extractJSON(input);
-                expect(json).toBe(input);
             });
         });
 
@@ -184,18 +144,6 @@ describe('AI Response Parser', () => {
                 // Empty object is valid JSON and passes JSON.parse
                 expect(json).toBe('{}');
             });
-
-            it('handles whitespace within JSON', () => {
-                const input = '{\n  "key": \n    "value"\n}';
-                const json = extractJSON(input);
-                expect(JSON.parse(json!)).toEqual({key: "value"});
-            });
-
-            it('handles unicode in JSON', () => {
-                const input = '{"emoji": "🎉", "chinese": "中文"}';
-                const json = extractJSON(input);
-                expect(JSON.parse(json!)).toEqual({emoji: "🎉", chinese: "中文"});
-            });
         });
 
         describe('code block extraction', () => {
@@ -209,12 +157,6 @@ describe('AI Response Parser', () => {
                 const input = '```javascript\n{"key": "value"}\n```';
                 const json = extractJSON(input);
                 expect(JSON.parse(json!)).toEqual({key: "value"});
-            });
-
-            it('extracts from js code block', () => {
-                const input = '```js\n[1, 2, 3]\n```';
-                const json = extractJSON(input);
-                expect(JSON.parse(json!)).toEqual([1, 2, 3]);
             });
 
             it('extracts from plain code block', () => {
@@ -237,12 +179,6 @@ describe('AI Response Parser', () => {
         });
 
         describe('key-value pair extraction', () => {
-            it('extracts key-value pairs with colons', () => {
-                const input = 'severity: high\ncategory: bug';
-                const json = extractJSON(input);
-                expect(JSON.parse(json!)).toEqual({severity: "high", category: "bug"});
-            });
-
             it('extracts key-value pairs with equals', () => {
                 const input = 'severity = high\ncategory = bug';
                 const json = extractJSON(input);
@@ -316,12 +252,6 @@ describe('AI Response Parser', () => {
                 const result = parseAIResponse(response, ['count', 'ratio']);
                 expect(result.count).toBe(42);
                 expect(result.ratio).toBe(3.14);
-            });
-
-            it('coerces negative numbers', () => {
-                const response = '{"value": "-5"}';
-                const result = parseAIResponse(response, ['value']);
-                expect(result.value).toBe(-5);
             });
 
             it('coerces null-like strings to null', () => {

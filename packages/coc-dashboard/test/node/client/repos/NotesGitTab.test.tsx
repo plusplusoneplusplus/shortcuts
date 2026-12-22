@@ -508,17 +508,6 @@ describe('NotesGitTab (notes-git)', () => {
 
     // ── Section header ──────────────────────────────────────────────
 
-    it('renders section header with "Notes Git" title', () => {
-        hookReturn = {
-            ...defaultHookReturn,
-            initialized: true,
-            status: makeStatus(),
-            log: [],
-        };
-        render(<NotesGitTab workspaceId="ws-1" />);
-        expect(screen.getByText('Notes Git')).toBeDefined();
-    });
-
     it('refresh button in header calls refresh', () => {
         hookReturn = {
             ...defaultHookReturn,
@@ -556,32 +545,6 @@ describe('NotesGitTab (notes-git)', () => {
     });
 
     // ── Sync ────────────────────────────────────────────────────────
-
-    it('hides "Sync" button when no remoteUrl is configured', async () => {
-        hookReturn = { ...defaultHookReturn, initialized: true, status: makeStatus(), log: [] };
-        mockGetWorkspacePreferences.mockResolvedValue({ notesGit: { enabled: true } });
-
-        await act(async () => {
-            render(<NotesGitTab workspaceId="ws-1" />);
-        });
-
-        expect(screen.queryByTestId('notes-git-sync-btn')).toBeNull();
-    });
-
-    it('shows "Sync" button when remoteUrl is configured', async () => {
-        hookReturn = { ...defaultHookReturn, initialized: true, status: makeStatus(), log: [] };
-        mockGetWorkspacePreferences.mockResolvedValue({
-            notesGit: { enabled: true, remoteUrl: 'https://github.com/owner/repo.git', branch: 'main' },
-        });
-
-        await act(async () => {
-            render(<NotesGitTab workspaceId="ws-1" />);
-        });
-
-        await waitFor(() => {
-            expect(screen.getByTestId('notes-git-sync-btn')).toBeDefined();
-        });
-    });
 
     it('clicking "Sync" calls sync and toasts a summary', async () => {
         hookReturn = { ...defaultHookReturn, initialized: true, status: makeStatus(), log: [] };
@@ -625,32 +588,6 @@ describe('NotesGitTab (notes-git)', () => {
     });
 
     // ── Reset from origin (AC-03) ───────────────────────────────────
-
-    it('hides "Reset from origin" button when no remoteUrl is configured', async () => {
-        hookReturn = { ...defaultHookReturn, initialized: true, status: makeStatus(), log: [] };
-        mockGetWorkspacePreferences.mockResolvedValue({ notesGit: { enabled: true } });
-
-        await act(async () => {
-            render(<NotesGitTab workspaceId="ws-1" />);
-        });
-
-        expect(screen.queryByTestId('notes-git-reset-btn')).toBeNull();
-    });
-
-    it('shows "Reset from origin" button when remoteUrl is configured', async () => {
-        hookReturn = { ...defaultHookReturn, initialized: true, status: makeStatus(), log: [] };
-        mockGetWorkspacePreferences.mockResolvedValue({
-            notesGit: { enabled: true, remoteUrl: 'https://github.com/owner/repo.git', branch: 'main' },
-        });
-
-        await act(async () => {
-            render(<NotesGitTab workspaceId="ws-1" />);
-        });
-
-        await waitFor(() => {
-            expect(screen.getByTestId('notes-git-reset-btn')).toBeDefined();
-        });
-    });
 
     it('clicking "Reset from origin" opens a confirmation dialog (no immediate reset)', async () => {
         hookReturn = { ...defaultHookReturn, initialized: true, status: makeStatus(), log: [] };

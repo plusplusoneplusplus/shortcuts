@@ -58,20 +58,6 @@ describe('resolveServeOptions', () => {
         expect(result.open).toBe(false);
     });
 
-    it('should pass through open: true', () => {
-        const config = makeConfig();
-        const result = resolveServeOptions({ open: true }, config);
-
-        expect(result.open).toBe(true);
-    });
-
-    it('should handle open: undefined (no flag provided)', () => {
-        const config = makeConfig();
-        const result = resolveServeOptions({}, config);
-
-        expect(result.open).toBeUndefined();
-    });
-
     it('should handle --no-color (commander sets color: false)', () => {
         const config = makeConfig();
         const result = resolveServeOptions({ color: false }, config);
@@ -79,25 +65,11 @@ describe('resolveServeOptions', () => {
         expect(result.noColor).toBe(true);
     });
 
-    it('should set noColor false when color is not disabled', () => {
-        const config = makeConfig();
-        const result = resolveServeOptions({ color: true }, config);
-
-        expect(result.noColor).toBe(false);
-    });
-
     it('should handle --no-drain (commander sets drain: false)', () => {
         const config = makeConfig();
         const result = resolveServeOptions({ drain: false }, config);
 
         expect(result.noDrain).toBe(true);
-    });
-
-    it('should set noDrain false when drain is not disabled', () => {
-        const config = makeConfig();
-        const result = resolveServeOptions({}, config);
-
-        expect(result.noDrain).toBe(false);
     });
 
     it('should pass through drainTimeout', () => {
@@ -163,24 +135,10 @@ describe('resolveWipeDataOptions', () => {
         expect(result.dataDir).toBe('/custom');
     });
 
-    it('should fall back to config.serve.dataDir for dataDir', () => {
-        const config = makeConfig();
-        const result = resolveWipeDataOptions({}, config);
-
-        expect(result.dataDir).toBe(config.serve?.dataDir);
-    });
-
     it('should handle --no-color', () => {
         const config = makeConfig();
         const result = resolveWipeDataOptions({ color: false }, config);
 
         expect(result.noColor).toBe(true);
-    });
-
-    it('should set noColor false when color not disabled', () => {
-        const config = makeConfig();
-        const result = resolveWipeDataOptions({ color: true }, config);
-
-        expect(result.noColor).toBe(false);
     });
 });

@@ -1,17 +1,27 @@
+import {
+    applyDreamCriticResponse,
+    buildDreamAnalysisPrompt,
+    buildDreamCriticPrompt,
+    normalizeDreamAnalysisCandidates,
+    type DreamAnalysisPolicy,
+    type DreamAnalysisRejection,
+    type DreamCard,
+    type DreamConversationSelection,
+    type DreamRelatedRecord,
+    type DreamSourceRange,
+    type DreamValidatedCandidate,
+} from '@plusplusoneplusplus/coc-native';
 import type { ChatProvider, ReasoningEffort } from '../tasks/task-types';
 import type { DreamInternalProcessPurpose, DreamInternalStepRunner } from './dream-internal-process';
-import { prefilterDreamCandidate } from './dream-store';
-import type {
-    CreateDreamCandidateInput,
-    DreamCard,
-    DreamSourceRange,
-} from './types';
-import type { DreamConversationSelection } from './dream-source-selector';
-import { parseAiJsonObject } from '../shared/ai-json';
+
+/**
+ * The dream analysis run: the analyzer step, then the critic step over the
+ * candidates that pass the deterministic prefilter. The prompts, the parsing
+ * of both answers and the prefilter run in coc-native (`dreams`); this keeps
+ * the AI steps.
+ */
 
 export const DEFAULT_DREAM_ANALYSIS_TIMEOUT_MS = 3_600_000;
-export const DEFAULT_DREAM_CONFIDENCE_THRESHOLD = 0.85;
-export const DEFAULT_DREAM_MAX_CANDIDATES = 8;
 
 /**
  * Resolves the system prompt for a dream internal step from the bundled `dream`
@@ -20,23 +30,6 @@ export const DEFAULT_DREAM_MAX_CANDIDATES = 8;
  * the single source of truth, resolved server-side and used verbatim.
  */
 export type DreamSystemPromptResolver = (section: DreamInternalProcessPurpose) => string;
-
-type CriticVerdict = 'accept' | 'reject' | 'duplicate';
-
-export interface DreamRelatedRecord {
-    kind: 'dream-card' | 'work-item' | 'skill-hardening-record';
-    id: string;
-    status?: string;
-    title?: string;
-    summary: string;
-    recommendation?: string;
-    dedupFingerprint?: string;
-}
-
-export interface DreamAnalysisPolicy {
-    confidenceThreshold?: number;
-    maxCandidates?: number;
-}
 
 export interface DreamAnalyzerOptions extends DreamAnalysisPolicy {
     runInternalStep: DreamInternalStepRunner;
@@ -55,38 +48,6 @@ export interface DreamAnalyzerOptions extends DreamAnalysisPolicy {
     onInternalProcessStarted?: (purpose: DreamInternalProcessPurpose, processId: string) => void;
 }
 
-export interface NormalizedDreamAnalysisCandidate {
-    candidate: CreateDreamCandidateInput & { dedupFingerprint: string };
-    originalIndex: number;
-}
-
-export interface DreamAnalysisRejection {
-    stage: 'prefilter' | 'critic';
-    candidateIndex: number;
-    reason: string;
-    dedupFingerprint?: string;
-    duplicateOfCardId?: string;
-}
-
-export interface DreamCriticDecision {
-    candidateIndex: number;
-    verdict: CriticVerdict;
-    rationale: string;
-    dedupRationale?: string;
-    duplicateOfCardId?: string;
-}
-
-export interface DreamValidatedCandidate extends NormalizedDreamAnalysisCandidate {
-    criticRationale: string;
-    dedupRationale?: string;
-}
-
-export interface DreamCandidateNormalizationResult {
-    candidates: NormalizedDreamAnalysisCandidate[];
-    rejected: DreamAnalysisRejection[];
-    rawCandidateCount: number;
-}
-
 export interface DreamAnalysisResult {
     analyzerProcessId?: string;
     criticProcessId?: string;
@@ -97,343 +58,8 @@ export interface DreamAnalysisResult {
     sourceRanges: DreamSourceRange[];
 }
 
-interface ParseCandidateOptions extends DreamAnalysisPolicy {
-    workspaceId: string;
-    runId?: string;
-    allowedSourceRanges: readonly DreamSourceRange[];
-}
-
-
-function clampConfidenceThreshold(value: number | undefined): number {
-    if (value === undefined) return DEFAULT_DREAM_CONFIDENCE_THRESHOLD;
-    if (!Number.isFinite(value)) return DEFAULT_DREAM_CONFIDENCE_THRESHOLD;
-    return Math.min(1, Math.max(0, value));
-}
-
-function clampMaxCandidates(value: number | undefined): number {
-    if (value === undefined) return DEFAULT_DREAM_MAX_CANDIDATES;
-    if (!Number.isFinite(value)) return DEFAULT_DREAM_MAX_CANDIDATES;
-    return Math.max(1, Math.trunc(value));
-}
-
-function isRangeContained(range: DreamSourceRange, allowedRange: DreamSourceRange): boolean {
-    return range.processId === allowedRange.processId
-        && range.startTurnIndex >= allowedRange.startTurnIndex
-        && range.endTurnIndex <= allowedRange.endTurnIndex;
-}
-
-function assertSourceRangesAllowed(
-    sourceRanges: readonly DreamSourceRange[],
-    allowedSourceRanges: readonly DreamSourceRange[],
-): string | undefined {
-    const invalid = sourceRanges.find(range =>
-        !allowedSourceRanges.some(allowedRange => isRangeContained(range, allowedRange))
-    );
-    return invalid
-        ? `source range ${invalid.processId}:${invalid.startTurnIndex}-${invalid.endTurnIndex} was not in the eligible source selection`
-        : undefined;
-}
-
 function flattenSelectionSourceRanges(selection: DreamConversationSelection): DreamSourceRange[] {
     return selection.conversations.flatMap(conversation => conversation.sourceRanges);
-}
-
-function truncateForPrompt(value: string, maxChars = 2_000): string {
-    if (value.length <= maxChars) return value;
-    return `${value.slice(0, maxChars - 16)}\n[truncated]`;
-}
-
-function formatSourceRanges(ranges: readonly DreamSourceRange[]): string {
-    return ranges
-        .map(range => `${range.processId}:${range.startTurnIndex}-${range.endTurnIndex}`)
-        .join(', ');
-}
-
-function formatSelectionForPrompt(selection: DreamConversationSelection): string {
-    return selection.conversations.map((conversation, index) => {
-        const title = conversation.title?.trim() || conversation.promptPreview || conversation.processId;
-        const turns = conversation.turns.map(turn =>
-            `  - turn ${turn.turnIndex} (${turn.role}, ${turn.timestamp}): ${truncateForPrompt(turn.content)}`
-        ).join('\n');
-        return [
-            `Conversation ${index + 1}`,
-            `processId: ${conversation.processId}`,
-            `title: ${title}`,
-            `activityAt: ${conversation.activityAt}`,
-            `eligibleSourceRanges: ${formatSourceRanges(conversation.sourceRanges)}`,
-            'visibleUncoveredTurns:',
-            turns,
-        ].join('\n');
-    }).join('\n\n---\n\n');
-}
-
-export function buildDreamAnalysisPrompt(options: {
-    workspaceId: string;
-    runId?: string;
-    selection: DreamConversationSelection;
-    policy?: DreamAnalysisPolicy;
-}): string {
-    const confidenceThreshold = clampConfidenceThreshold(options.policy?.confidenceThreshold);
-    const maxCandidates = clampMaxCandidates(options.policy?.maxCandidates);
-    return [
-        `Workspace ID: ${options.workspaceId}`,
-        ...(options.runId ? [`Dream run ID: ${options.runId}`] : []),
-        `Minimum confidence for candidates: ${confidenceThreshold}`,
-        `Maximum candidates to return: ${maxCandidates}`,
-        `Scanned completed processes: ${options.selection.scannedProcessCount}`,
-        `Skipped selection counts: ${JSON.stringify(options.selection.skipped)}`,
-        '',
-        'Eligible source conversations:',
-        formatSelectionForPrompt(options.selection),
-    ].join('\n');
-}
-
-function buildExistingCardRecords(cards: readonly DreamCard[]): DreamRelatedRecord[] {
-    return cards.map(card => ({
-        kind: 'dream-card',
-        id: card.id,
-        status: card.status,
-        title: card.observedPattern,
-        summary: card.whyItMatters,
-        recommendation: card.recommendation,
-        dedupFingerprint: card.dedupFingerprint,
-    }));
-}
-
-function formatRelatedRecords(records: readonly DreamRelatedRecord[]): string {
-    if (records.length === 0) {
-        return 'None provided.';
-    }
-    return records.map((record, index) => {
-        const fields = [
-            `Record ${index + 1}`,
-            `kind: ${record.kind}`,
-            `id: ${record.id}`,
-            ...(record.status ? [`status: ${record.status}`] : []),
-            ...(record.title ? [`title: ${record.title}`] : []),
-            ...(record.dedupFingerprint ? [`dedupFingerprint: ${record.dedupFingerprint}`] : []),
-            `summary: ${record.summary}`,
-            ...(record.recommendation ? [`recommendation: ${record.recommendation}`] : []),
-        ];
-        return fields.join('\n');
-    }).join('\n\n');
-}
-
-export function buildDreamCriticPrompt(options: {
-    candidates: readonly NormalizedDreamAnalysisCandidate[];
-    existingCards?: readonly DreamCard[];
-    relatedRecords?: readonly DreamRelatedRecord[];
-}): string {
-    const records = [
-        ...buildExistingCardRecords(options.existingCards ?? []),
-        ...(options.relatedRecords ?? []),
-    ];
-    const candidateBlock = options.candidates.map(candidate => {
-        const c = candidate.candidate;
-        return [
-            `Candidate index: ${candidate.originalIndex}`,
-            `category: ${c.category}`,
-            `dedupFingerprint: ${c.dedupFingerprint}`,
-            `sourceRanges: ${formatSourceRanges(c.sourceRanges)}`,
-            `observedPattern: ${c.observedPattern}`,
-            `whyItMatters: ${c.whyItMatters}`,
-            `recommendation: ${c.recommendation}`,
-            `expectedImpact: ${c.expectedImpact}`,
-            `confidence: ${c.confidence}`,
-            `notAlreadyCoveredRationale: ${c.notAlreadyCoveredRationale}`,
-        ].join('\n');
-    }).join('\n\n---\n\n');
-    return [
-        'Candidate dream cards to validate:',
-        candidateBlock,
-        '',
-        'Existing dream cards, active work items, and skill-hardening records to deduplicate against:',
-        formatRelatedRecords(records),
-    ].join('\n');
-}
-
-export function normalizeDreamAnalysisCandidates(
-    raw: string,
-    options: ParseCandidateOptions,
-): DreamCandidateNormalizationResult {
-    const obj = parseAiJsonObject(raw, 'Dream analysis response');
-    const rawCandidates = obj.candidates;
-    if (!Array.isArray(rawCandidates)) {
-        throw new Error('AI Dream analysis response must include a candidates array');
-    }
-
-    const confidenceThreshold = clampConfidenceThreshold(options.confidenceThreshold);
-    const maxCandidates = clampMaxCandidates(options.maxCandidates);
-    const candidates: NormalizedDreamAnalysisCandidate[] = [];
-    const rejected: DreamAnalysisRejection[] = [];
-
-    rawCandidates.forEach((rawCandidate, index) => {
-        if (!rawCandidate || typeof rawCandidate !== 'object' || Array.isArray(rawCandidate)) {
-            rejected.push({
-                stage: 'prefilter',
-                candidateIndex: index,
-                reason: 'candidate must be an object',
-            });
-            return;
-        }
-        const candidateRecord = rawCandidate as Record<string, unknown>;
-        const candidateInput = {
-            workspaceId: options.workspaceId,
-            ...(options.runId ? { runId: options.runId } : {}),
-            category: candidateRecord.category,
-            sourceRanges: candidateRecord.sourceRanges,
-            observedPattern: candidateRecord.observedPattern,
-            whyItMatters: candidateRecord.whyItMatters,
-            recommendation: candidateRecord.recommendation,
-            expectedImpact: candidateRecord.expectedImpact,
-            confidence: candidateRecord.confidence,
-            dedupFingerprint: candidateRecord.dedupFingerprint,
-            notAlreadyCoveredRationale: candidateRecord.notAlreadyCoveredRationale,
-        } as CreateDreamCandidateInput;
-
-        const prefilter = prefilterDreamCandidate(candidateInput);
-        if (!prefilter.accepted) {
-            rejected.push({
-                stage: 'prefilter',
-                candidateIndex: index,
-                reason: prefilter.reasons.join('; '),
-            });
-            return;
-        }
-
-        if (prefilter.candidate.confidence < confidenceThreshold) {
-            rejected.push({
-                stage: 'prefilter',
-                candidateIndex: index,
-                reason: `confidence ${prefilter.candidate.confidence} is below threshold ${confidenceThreshold}`,
-                dedupFingerprint: prefilter.candidate.dedupFingerprint,
-            });
-            return;
-        }
-
-        const sourceError = assertSourceRangesAllowed(prefilter.candidate.sourceRanges, options.allowedSourceRanges);
-        if (sourceError) {
-            rejected.push({
-                stage: 'prefilter',
-                candidateIndex: index,
-                reason: sourceError,
-                dedupFingerprint: prefilter.candidate.dedupFingerprint,
-            });
-            return;
-        }
-
-        if (candidates.length >= maxCandidates) {
-            rejected.push({
-                stage: 'prefilter',
-                candidateIndex: index,
-                reason: `candidate limit ${maxCandidates} already reached`,
-                dedupFingerprint: prefilter.candidate.dedupFingerprint,
-            });
-            return;
-        }
-
-        candidates.push({
-            candidate: prefilter.candidate,
-            originalIndex: index,
-        });
-    });
-
-    return {
-        candidates,
-        rejected,
-        rawCandidateCount: rawCandidates.length,
-    };
-}
-
-function isCriticVerdict(value: unknown): value is CriticVerdict {
-    return value === 'accept' || value === 'reject' || value === 'duplicate';
-}
-
-export function parseDreamCriticResponse(raw: string): DreamCriticDecision[] {
-    const obj = parseAiJsonObject(raw, 'Dream critic response');
-    const decisions = obj.decisions;
-    if (!Array.isArray(decisions)) {
-        throw new Error('AI Dream critic response must include a decisions array');
-    }
-
-    return decisions.map((rawDecision, index): DreamCriticDecision => {
-        if (!rawDecision || typeof rawDecision !== 'object' || Array.isArray(rawDecision)) {
-            throw new Error(`critic decisions[${index}] must be an object`);
-        }
-        const decision = rawDecision as Record<string, unknown>;
-        const candidateIndex = decision.candidateIndex;
-        if (!Number.isInteger(candidateIndex) || (candidateIndex as number) < 0) {
-            throw new Error(`critic decisions[${index}].candidateIndex must be a non-negative integer`);
-        }
-        if (!isCriticVerdict(decision.verdict)) {
-            throw new Error(`critic decisions[${index}].verdict must be accept, reject, or duplicate`);
-        }
-        const rationale = typeof decision.rationale === 'string' ? decision.rationale.trim() : '';
-        if (!rationale) {
-            throw new Error(`critic decisions[${index}].rationale is required`);
-        }
-        const dedupRationale = typeof decision.dedupRationale === 'string' && decision.dedupRationale.trim()
-            ? decision.dedupRationale.trim()
-            : undefined;
-        const duplicateOfCardId = typeof decision.duplicateOfCardId === 'string' && decision.duplicateOfCardId.trim()
-            ? decision.duplicateOfCardId.trim()
-            : undefined;
-        if (decision.verdict === 'duplicate' && !dedupRationale) {
-            throw new Error(`critic decisions[${index}].dedupRationale is required for duplicate verdicts`);
-        }
-        return {
-            candidateIndex: candidateIndex as number,
-            verdict: decision.verdict,
-            rationale,
-            ...(dedupRationale ? { dedupRationale } : {}),
-            ...(duplicateOfCardId ? { duplicateOfCardId } : {}),
-        };
-    });
-}
-
-function applyCriticDecisions(
-    candidates: readonly NormalizedDreamAnalysisCandidate[],
-    decisions: readonly DreamCriticDecision[],
-): { accepted: DreamValidatedCandidate[]; rejected: DreamAnalysisRejection[] } {
-    const decisionsByIndex = new Map(decisions.map(decision => [decision.candidateIndex, decision]));
-    const accepted: DreamValidatedCandidate[] = [];
-    const rejected: DreamAnalysisRejection[] = [];
-
-    for (const candidate of candidates) {
-        const decision = decisionsByIndex.get(candidate.originalIndex);
-        if (!decision) {
-            rejected.push({
-                stage: 'critic',
-                candidateIndex: candidate.originalIndex,
-                reason: 'critic omitted a decision for this candidate',
-                dedupFingerprint: candidate.candidate.dedupFingerprint,
-            });
-            continue;
-        }
-        if (decision.verdict === 'accept') {
-            accepted.push({
-                ...candidate,
-                candidate: {
-                    ...candidate.candidate,
-                    criticRationale: decision.rationale,
-                    ...(decision.dedupRationale ? { dedupRationale: decision.dedupRationale } : {}),
-                },
-                criticRationale: decision.rationale,
-                ...(decision.dedupRationale ? { dedupRationale: decision.dedupRationale } : {}),
-            });
-            continue;
-        }
-
-        rejected.push({
-            stage: 'critic',
-            candidateIndex: candidate.originalIndex,
-            reason: decision.rationale,
-            dedupFingerprint: candidate.candidate.dedupFingerprint,
-            ...(decision.duplicateOfCardId ? { duplicateOfCardId: decision.duplicateOfCardId } : {}),
-        });
-    }
-
-    return { accepted, rejected };
 }
 
 export async function analyzeDreamConversations(options: DreamAnalyzerOptions): Promise<DreamAnalysisResult> {
@@ -524,8 +150,7 @@ export async function analyzeDreamConversations(options: DreamAnalyzerOptions): 
         onProcessStarted: processId => options.onInternalProcessStarted?.('critic', processId),
     });
     options.onInternalProcessStarted?.('critic', criticStep.processId);
-    const decisions = parseDreamCriticResponse(criticStep.response);
-    const critic = applyCriticDecisions(normalized.candidates, decisions);
+    const critic = applyDreamCriticResponse(normalized.candidates, criticStep.response);
 
     return {
         analyzerProcessId,

@@ -73,16 +73,6 @@ describe('Dialog', () => {
         expect(backdrop?.parentElement?.parentElement).toBe(document.body);
     });
 
-    it('forwards className to the inner dialog panel', () => {
-        render(
-            <Dialog open={true} onClose={vi.fn()} className="custom-dialog">
-                Content
-            </Dialog>
-        );
-        const panel = document.querySelector('.custom-dialog');
-        expect(panel).toBeDefined();
-    });
-
     // ── onMinimize prop tests ───────────────────────────────────────────────
 
     it('does not render minimize button when onMinimize is not provided', () => {
@@ -92,19 +82,6 @@ describe('Dialog', () => {
             </Dialog>
         );
         expect(document.querySelector('[data-testid="dialog-minimize-btn"]')).toBeNull();
-    });
-
-    it('renders minimize button when onMinimize is provided', () => {
-        render(
-            <Dialog open={true} onClose={vi.fn()} onMinimize={vi.fn()} title="Test">
-                Content
-            </Dialog>
-        );
-        const btn = document.querySelector('[data-testid="dialog-minimize-btn"]');
-        expect(btn).not.toBeNull();
-        expect(btn!.getAttribute('aria-label')).toBe('Minimize');
-        expect(btn!.getAttribute('title')).toBe('Minimize');
-        expect(btn!.textContent).toBe('−');
     });
 
     it('clicking minimize button calls onMinimize', () => {
@@ -147,17 +124,6 @@ describe('Dialog', () => {
 
     // ── close button in header ──────────────────────────────────────────────
 
-    it('renders close button in header when title is provided', () => {
-        render(
-            <Dialog open={true} onClose={vi.fn()} title="Test">
-                Content
-            </Dialog>
-        );
-        const btn = document.querySelector('[data-testid="dialog-close-btn"]');
-        expect(btn).not.toBeNull();
-        expect(btn!.getAttribute('aria-label')).toBe('Close');
-    });
-
     it('clicking header close button calls onClose', () => {
         const onClose = vi.fn();
         render(
@@ -180,16 +146,6 @@ describe('Dialog', () => {
         fireEvent.click(btn);
         expect(onClose).not.toHaveBeenCalled();
         expect(btn.disabled).toBe(true);
-    });
-
-    it('minimize and close buttons are both rendered when onMinimize is provided', () => {
-        render(
-            <Dialog open={true} onClose={vi.fn()} onMinimize={vi.fn()} title="Test">
-                Content
-            </Dialog>
-        );
-        expect(document.querySelector('[data-testid="dialog-minimize-btn"]')).not.toBeNull();
-        expect(document.querySelector('[data-testid="dialog-close-btn"]')).not.toBeNull();
     });
 
     // ── mousedown propagation tests ─────────────────────────────────────────

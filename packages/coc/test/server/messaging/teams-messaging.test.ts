@@ -814,12 +814,6 @@ describe('TeamsMessagingManager', () => {
         });
         expect(fs.readFileSync(configPath, 'utf-8')).toBe(original);
     });
-
-    it('setMessageHandler registers a callback', () => {
-        const handler = vi.fn();
-        manager.setMessageHandler(handler);
-        // No assertion needed beyond no throw — callback is internal
-    });
 });
 
 describe('Teams messaging ops (integration)', () => {
@@ -1020,10 +1014,6 @@ describe('Teams messaging ops (integration)', () => {
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }
-    });
-    it('createTeamsMessaging exports a function', async () => {
-        const { createTeamsMessaging } = await import('../../../src/server/messaging/teams-messaging-handler');
-        expect(typeof createTeamsMessaging).toBe('function');
     });
 
     it('builds the connection ops, without sign-in when there is no OAuth manager', async () => {

@@ -147,24 +147,6 @@ describe('FollowUpInputArea – file attachments', () => {
         capturedAttachments = [];
     });
 
-    it('renders the attach button (paperclip icon)', () => {
-        render(<FollowUpInputArea {...defaultProps()} />);
-        const btn = screen.getByTestId('follow-up-attach-btn');
-        expect(btn).toBeTruthy();
-        // New stacked layout renders a paperclip SVG icon instead of text
-        expect(btn.querySelector('svg')).not.toBeNull();
-        expect(btn.getAttribute('aria-label')).toBe('Attach file');
-    });
-
-    it('renders hidden file input', () => {
-        render(<FollowUpInputArea {...defaultProps()} />);
-        const input = screen.getByTestId('follow-up-file-input-hidden');
-        expect(input).toBeTruthy();
-        expect(input.getAttribute('type')).toBe('file');
-        expect(input.hasAttribute('multiple')).toBe(true);
-        expect(input.className).toContain('hidden');
-    });
-
     it('clicking "+" triggers file input click', () => {
         render(<FollowUpInputArea {...defaultProps()} />);
         const fileInput = screen.getByTestId('follow-up-file-input-hidden') as HTMLInputElement;
@@ -223,11 +205,5 @@ describe('FollowUpInputArea – file attachments', () => {
     it('does not show attachment error when null', () => {
         render(<FollowUpInputArea {...defaultProps({ attachmentError: null })} />);
         expect(screen.queryByTestId('follow-up-attachment-error')).toBeNull();
-    });
-
-    it('renders empty AttachmentPreviews with no attachments', () => {
-        render(<FollowUpInputArea {...defaultProps({ attachments: [] })} />);
-        expect(screen.getByTestId('attachment-previews')).toBeTruthy();
-        expect(capturedAttachments).toHaveLength(0);
     });
 });

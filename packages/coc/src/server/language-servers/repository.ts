@@ -1,7 +1,7 @@
 import {
     mergeWithBuiltIns,
-    validateLanguageServerDefinitions,
-    validateSearchPaths,
+    normalizeLanguageServerConfig,
+    validateLanguageServerConfigForWrite,
     type LanguageServerDefinition,
     type LanguageServerDefinitionError,
 } from '@plusplusoneplusplus/coc-native';
@@ -97,57 +97,8 @@ export function readLanguageServerConfigWithStatus(
         if (!fs.existsSync(filePath)) {
             return { value: emptyConfig(), status: 'missing', warnings: [] };
         }
-        const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-            return invalidRead(filePath, 'invalid-shape', 'Language server config must contain a JSON object');
-        }
-        const obj = parsed as Record<string, unknown>;
-        const warnings: LanguageServerConfigWarning[] = [];
-
-        let definitions: LanguageServerDefinition[] = [];
-        if (obj.definitions !== undefined) {
-            const result = validateLanguageServerDefinitions(obj.definitions);
-            definitions = result.definitions;
-            for (const error of result.errors) {
-                warnings.push({
-                    filePath,
-                    kind: 'invalid-definition',
-                    message: error.field ? `${error.field}: ${error.message}` : error.message,
-                });
-            }
-        }
-
-        let searchPaths: string[] = [];
-        if (obj.searchPaths !== undefined) {
-            const result = validateSearchPaths(obj.searchPaths);
-            searchPaths = result.searchPaths;
-            for (const error of result.errors) {
-                warnings.push({
-                    filePath,
-                    kind: 'invalid-search-path',
-                    message: `searchPaths${error.field ? `.${error.field}` : ''}: ${error.message}`,
-                });
-            }
-        }
-
-        let disabled: string[] = [];
-        if (obj.disabled !== undefined) {
-            const result = validateDisabledIds(obj.disabled);
-            disabled = result.disabled;
-            for (const error of result.errors) {
-                warnings.push({
-                    filePath,
-                    kind: 'invalid-disabled',
-                    message: `disabled${error.field ? `.${error.field}` : ''}: ${error.message}`,
-                });
-            }
-        }
-
-        return {
-            value: withOptionalLists({ definitions }, searchPaths, disabled),
-            status: 'ok',
-            warnings,
-        };
+        const parsed: unknown = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+        return normalizeLanguageServerConfig(parsed, filePath);
     } catch (err) {
         return invalidRead(filePath, 'invalid-json', getErrorMessage(err));
     }
@@ -167,18 +118,11 @@ export function writeLanguageServerConfig(
     workspaceId: string,
     config: LanguageServerConfig,
 ): LanguageServerConfigWriteResult {
-    const { definitions, errors: definitionErrors } = validateLanguageServerDefinitions(config.definitions ?? []);
-    const { searchPaths, errors: searchPathErrors } = validateSearchPaths(config.searchPaths ?? []);
-    const { disabled, errors: disabledErrors } = validateDisabledIds(config.disabled ?? []);
-    const errors = [
-        ...definitionErrors.map((e) => ({ ...e, field: `definitions.${e.field}` })),
-        ...searchPathErrors.map((e) => ({ ...e, field: e.field ? `searchPaths.${e.field}` : 'searchPaths' })),
-        ...disabledErrors.map((e) => ({ ...e, field: e.field ? `disabled.${e.field}` : 'disabled' })),
-    ];
-    if (errors.length > 0) {
-        return { ok: false, errors };
+    const result = validateLanguageServerConfigForWrite(config);
+    if (!result.ok) {
+        return { ok: false, errors: result.errors };
     }
-    const validated = withOptionalLists({ definitions }, searchPaths, disabled);
+    const validated: LanguageServerConfig = result.config;
     const filePath = getLanguageServerConfigPath(dataDir, workspaceId);
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     const tmpPath = `${filePath}.tmp`;
@@ -206,42 +150,6 @@ export function resolveLanguageServerDefinitionsFromConfig(
 ): LanguageServerDefinition[] {
     const disabled = new Set(config.disabled ?? []);
     return mergeWithBuiltIns(config.definitions).filter((definition) => !disabled.has(definition.id));
-}
-
-/**
- * Validates a list of definition ids to turn off. Ids that name no
- * definition are kept: a custom definition may be added back later, and an
- * unknown id disables nothing.
- */
-export function validateDisabledIds(raw: unknown): { disabled: string[]; errors: LanguageServerDefinitionError[] } {
-    if (!Array.isArray(raw)) {
-        return { disabled: [], errors: [{ field: '', message: 'Disabled servers must be a list of ids' }] };
-    }
-    const disabled: string[] = [];
-    const errors: LanguageServerDefinitionError[] = [];
-    raw.forEach((entry, index) => {
-        if (typeof entry !== 'string' || !DISABLED_ID_PATTERN.test(entry)) {
-            errors.push({ field: String(index), message: 'Must be a language server id' });
-        } else if (!disabled.includes(entry)) {
-            disabled.push(entry);
-        }
-    });
-    return { disabled, errors };
-}
-
-/** Same shape as a definition id (see `validateLanguageServerDefinition` in coc-native). */
-const DISABLED_ID_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
-
-function withOptionalLists(
-    config: LanguageServerConfig,
-    searchPaths: string[],
-    disabled: string[],
-): LanguageServerConfig {
-    return {
-        ...config,
-        ...(searchPaths.length > 0 ? { searchPaths } : {}),
-        ...(disabled.length > 0 ? { disabled } : {}),
-    };
 }
 
 function invalidRead(

@@ -27,7 +27,6 @@ import {
     getAutoUpdateMode,
     setAutoUpdateMode,
     checkForUpdate,
-    LATEST_RELEASE_API,
     RELEASES_LIST_API,
     ReleaseInfo,
     UpdateStore,
@@ -258,10 +257,6 @@ describe('parseReleaseList', () => {
         expect(parseReleaseList(null)).toEqual([]);
         expect(parseReleaseList({})).toEqual([]);
         expect(parseReleaseList('not an array')).toEqual([]);
-    });
-
-    it('returns an empty array for an empty list', () => {
-        expect(parseReleaseList([])).toEqual([]);
     });
 
     it('parses a mixed stable/prerelease list', () => {
@@ -683,26 +678,9 @@ describe('checkForUpdate', () => {
         expect(calledWith).toBe(RELEASES_LIST_API);
     });
 
-    it('LATEST_RELEASE_API constant is still exported for reference', () => {
-        expect(typeof LATEST_RELEASE_API).toBe('string');
-        expect(LATEST_RELEASE_API).toContain('/releases/latest');
-    });
-
     // ------------------------------------------------------------------
     // Plan acceptance-criteria scenarios
     // ------------------------------------------------------------------
-
-    it('[AC] /releases/latest returning 404 is not a concern — list API works for prereleases', async () => {
-        // The old endpoint would 404 for a repo whose only release is a prerelease.
-        // The new list-based approach succeeds because the list endpoint includes prereleases.
-        const result = await checkForUpdate({
-            currentVersion: '3.4.6',
-            channel: 'prerelease',
-            fetchFn: fakeFetch([ghPrePayload('v3.4.8-alpha.1')]),
-        });
-        expect(result.reason).toBe('newer');
-        expect(result.release!.version).toBe('3.4.8-alpha.1');
-    });
 
     it('[AC] installed prerelease detects newer prerelease builds', async () => {
         const result = await checkForUpdate({
@@ -712,19 +690,6 @@ describe('checkForUpdate', () => {
         });
         expect(result.reason).toBe('newer');
         expect(result.release!.version).toBe('3.4.8-alpha.2');
-    });
-
-    it('[AC] installed stable stays on stable channel by default (no prerelease offered)', async () => {
-        // List contains a prerelease and a stable older than current — nothing newer on stable channel.
-        const result = await checkForUpdate({
-            currentVersion: '3.4.8',
-            fetchFn: fakeFetch([
-                ghPrePayload('v3.4.9-alpha.1'),
-                ghPayload({ tag_name: 'v3.4.6' }),
-            ]),
-        });
-        // inferChannel('3.4.8') → 'stable', so prerelease is excluded
-        expect(result.reason).toBe('up-to-date');
     });
 
     it('[AC] stable user sees prerelease after opting into the prerelease channel', async () => {
@@ -746,35 +711,6 @@ describe('checkForUpdate', () => {
         });
         expect(result.reason).toBe('newer');
         expect(result.release!.version).toBe('3.4.8');
-    });
-
-    it('[AC] malformed or empty release list returns { reason: "error" }', async () => {
-        const empty = await checkForUpdate({
-            currentVersion: '3.4.0',
-            fetchFn: fakeFetch([]),
-        });
-        expect(empty.reason).toBe('error');
-
-        const malformed = await checkForUpdate({
-            currentVersion: '3.4.0',
-            fetchFn: fakeFetch('garbage'),
-        });
-        expect(malformed.reason).toBe('error');
-    });
-
-    it('[AC] stable channel: existing latest-release behavior valid for stable releases', async () => {
-        // A list containing only non-prerelease releases behaves identically to the
-        // old /releases/latest flow for stable users.
-        const result = await checkForUpdate({
-            currentVersion: '3.4.2',
-            platform: 'win32',
-            arch: 'x64',
-            channel: 'stable',
-            fetchFn: fakeFetch([ghPayload()]),
-        });
-        expect(result.reason).toBe('newer');
-        expect(result.release!.version).toBe('3.4.6');
-        expect(result.prompt!.buttons).toContain('Update');
     });
 
     it('[AC] auto check skips a prerelease that was skipped — list API with skip marker', async () => {

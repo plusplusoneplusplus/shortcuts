@@ -18,6 +18,7 @@ import { isRepoGroupWorkspaceId } from '../../../repos/virtualWorkspaceIds';
 import { useRepoGroupMembers } from '../../../repos/useRepoGroupMembers';
 import { useResolveCloneBaseUrl } from '../../../repos/cloneRouting';
 import type { ChatAttachment } from '../../../types/attachments';
+import { tr } from '../../../../i18n';
 
 export interface InlineTurnEditorSubmission {
     /** Edited message text, read from the live editor. */
@@ -159,7 +160,7 @@ export function InlineTurnEditor({
                 pillPaths
                 disabled={pending}
                 ghostText={fileMentions.menuVisible ? undefined : (slashCommands.activeCommandHint ?? undefined)}
-                placeholder="Edit your message…"
+                placeholder={tr('chat.editYourMessage')}
                 className="w-full min-h-[32px] max-h-60 overflow-y-auto border-transparent bg-transparent px-1 py-1 text-[13px] focus:ring-transparent"
                 onChange={handleChange}
                 onKeyDown={handleKeyDown}
@@ -179,7 +180,7 @@ export function InlineTurnEditor({
                     disabled={pending}
                     data-testid="inline-turn-editor-save"
                 >
-                    {pending ? 'Sending…' : 'Save & Send'}
+                    {pending ? tr('chat.sending') : tr('chat.saveSend')}
                 </button>
                 <button
                     type="button"
@@ -188,13 +189,13 @@ export function InlineTurnEditor({
                     disabled={pending}
                     data-testid="inline-turn-editor-cancel"
                 >
-                    Cancel
+                    {tr('common.cancel')}
                 </button>
                 <button
                     type="button"
                     className="rounded px-1.5 py-1 text-[11px] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] disabled:opacity-60 disabled:cursor-not-allowed"
-                    title="Attach files"
-                    aria-label="Attach files"
+                    title={tr('chat.attachFiles')}
+                    aria-label={tr('chat.attachFiles')}
                     onClick={() => fileInputRef.current?.click()}
                     disabled={pending}
                     data-testid="inline-turn-editor-attach"
@@ -212,7 +213,7 @@ export function InlineTurnEditor({
                         e.target.value = '';
                     }}
                 />
-                <span className="ml-auto text-[10px] text-[#848484]">Enter to send · Esc to cancel</span>
+                <span className="ml-auto text-[10px] text-[#848484]">{tr('chat.enterToSendEscToCancel')}</span>
             </div>
             {inlineError && (
                 <div

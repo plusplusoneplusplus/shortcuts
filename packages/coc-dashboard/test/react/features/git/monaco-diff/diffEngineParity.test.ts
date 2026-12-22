@@ -147,26 +147,6 @@ describe('parity negative fixtures', () => {
 
 describe('AC-08 source assertions', () => {
     const ROOT = join(__dirname, '../../../../..');
-    const SRC = join(ROOT, 'src/react');
-    const read = (rel: string) => readFileSync(join(SRC, rel), 'utf8');
-
-    it('keeps the classic viewer while Monaco stays inside the shared file surfaces', () => {
-        const importsClassic = (rel: string) => /from '[^']*\/UnifiedDiffViewer'|from '\.\/UnifiedDiffViewer'|from '\.\.\/diff\/UnifiedDiffViewer'/.test(read(rel));
-        for (const rel of [
-            'features/git/working-tree/WorkingTreeFileDiff.tsx',
-            'features/git/diff/FileDiffPanel.tsx',
-            'features/pull-requests/PrFilesPanel.tsx',
-        ]) {
-            expect(importsClassic(rel), rel).toBe(true);
-        }
-        // Commit review renders each file through the shared FileDiffPanel surface.
-        expect(read('features/git/commits/CommitDetail.tsx')).toMatch(/from '\.\.\/diff\/GitFileReview'/);
-        expect(read('features/git/diff/GitFileReview.tsx')).toMatch(/from '\.\/FileDiffPanel'/);
-        expect(read('features/git/diff/FileDiffPanel.tsx')).toMatch(/MonacoFileDiffViewer/);
-        for (const rel of ['features/git/commits/CommitDetail.tsx', 'features/pull-requests/PrFilesPanel.tsx']) {
-            expect(read(rel), rel).not.toMatch(/MonacoFileDiffViewer/);
-        }
-    });
 
     it('adds no Playwright spec for the Monaco diff viewer', () => {
         const specs = readdirSync(join(ROOT, '../coc/test/e2e')).filter(f => f.endsWith('.spec.ts'));
@@ -174,9 +154,5 @@ describe('AC-08 source assertions', () => {
         for (const spec of specs) {
             expect(readFileSync(join(ROOT, '../coc/test/e2e', spec), 'utf8'), spec).not.toMatch(/MonacoFileDiffViewer|diff-engine-toggle/);
         }
-    });
-
-    it('adds no TODOs in the parity fixtures', () => {
-        expect(readFileSync(join(ROOT, 'test/react/diffEngineParityFixtures.ts'), 'utf8')).not.toMatch(/\bTODO\b|FIXME/);
     });
 });

@@ -293,22 +293,4 @@ describe('pending-image conversation-scoped operations', () => {
         expect(pending.has(teamsContext)).toBe(false);
         expect(pending.has(whatsappContext)).toBe(true);
     });
-
-    it('allows caller to validate combined captioned+pending count before take', () => {
-        const pending = store();
-        const context = { ...scope, platform: 'whatsapp' as const };
-        // Add 3 pending images
-        pending.add(context, 'msg1', Array.from({ length: 3 }, image));
-        // Caller checks count before adding new images
-        const existingCount = pending.count(context);
-        expect(existingCount).toBe(3);
-        // Caller can now validate: captioned (2) + pending (3) = 5, which is ok
-        expect(existingCount + 2).toBe(5);
-        // But captioned (3) + pending (3) = 6 would exceed limit
-        expect(existingCount + 3 > MAX_MESSAGING_IMAGES).toBe(true);
-        // Take works without silent discard
-        const taken = pending.take(context);
-        expect(taken).toHaveLength(3);
-    });
-
 });

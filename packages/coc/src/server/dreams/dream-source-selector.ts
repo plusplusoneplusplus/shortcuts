@@ -4,43 +4,20 @@ import type {
     ProcessIndexEntry,
     ProcessStore,
 } from '@plusplusoneplusplus/forge';
-import type { DreamSourceRange } from './types';
-import { clampIntegerLimit } from '../core/limit-utils';
+import {
+    buildDreamConversation,
+    planDreamSelection,
+    screenDreamEntry,
+    type DreamConversationSelection,
+    type DreamEligibleConversation,
+    type DreamSourceRange,
+} from '@plusplusoneplusplus/coc-native';
 
-export interface DreamEligibleTurn {
-    turnIndex: number;
-    role: 'user' | 'assistant';
-    content: string;
-    timestamp: string;
-}
-
-export interface DreamEligibleConversation {
-    processId: string;
-    workspaceId: string;
-    title?: string;
-    promptPreview: string;
-    startTime: string;
-    endTime?: string;
-    activityAt: string;
-    sourceRanges: DreamSourceRange[];
-    turns: DreamEligibleTurn[];
-    uncoveredTurnCount: number;
-    visibleTurnCount: number;
-}
-
-export interface DreamConversationSelection {
-    workspaceId: string;
-    conversations: DreamEligibleConversation[];
-    scannedProcessCount: number;
-    skipped: {
-        wrongWorkspace: number;
-        nonCompleted: number;
-        archived: number;
-        missingProcess: number;
-        noVisibleTurns: number;
-        fullyCovered: number;
-    };
-}
+/**
+ * Loads a workspace's recent completed conversations for a dream run. Which
+ * entries and turns are eligible is decided in coc-native (`dreams`); this
+ * reads the process store.
+ */
 
 export interface SelectEligibleDreamConversationsOptions {
     store: ProcessStore;
@@ -56,10 +33,6 @@ interface LoadedProcessEntry {
     entry: ProcessIndexEntry;
     process?: AIProcess;
 }
-
-const DEFAULT_LIMIT = 20;
-const MAX_FETCH_LIMIT = 100;
-const FETCH_MULTIPLIER = 3;
 
 function isoFromDate(value: Date | undefined): string | undefined {
     return value instanceof Date && Number.isFinite(value.getTime()) ? value.toISOString() : undefined;
@@ -147,90 +120,16 @@ async function loadTurns(
     return process?.conversationTurns;
 }
 
-function isVisibleDreamTurn(turn: ConversationTurn): boolean {
-    return !turn.deletedAt
-        && !turn.archived
-        && !turn.streaming
-        && !turn.interrupted
-        && turn.content.trim().length > 0;
-}
-
-function normalizeCoveredRanges(ranges: readonly DreamSourceRange[] | undefined): Map<string, DreamSourceRange[]> {
-    const byProcess = new Map<string, DreamSourceRange[]>();
-    for (const range of ranges ?? []) {
-        const processId = range.processId.trim();
-        if (!processId) {
-            throw new Error('coveredRanges entries must include processId');
-        }
-        if (!Number.isInteger(range.startTurnIndex) || range.startTurnIndex < 0) {
-            throw new Error('coveredRanges entries must include a non-negative startTurnIndex');
-        }
-        if (!Number.isInteger(range.endTurnIndex) || range.endTurnIndex < range.startTurnIndex) {
-            throw new Error('coveredRanges entries must include endTurnIndex >= startTurnIndex');
-        }
-        const normalized: DreamSourceRange = {
-            processId,
-            startTurnIndex: range.startTurnIndex,
-            endTurnIndex: range.endTurnIndex,
-        };
-        const existing = byProcess.get(processId);
-        if (existing) {
-            existing.push(normalized);
-        } else {
-            byProcess.set(processId, [normalized]);
-        }
-    }
-    return byProcess;
-}
-
-function isTurnCovered(turn: ConversationTurn, coveredRanges: readonly DreamSourceRange[]): boolean {
-    return coveredRanges.some(range =>
-        turn.turnIndex >= range.startTurnIndex && turn.turnIndex <= range.endTurnIndex
-    );
-}
-
-function buildContiguousSourceRanges(processId: string, turns: readonly DreamEligibleTurn[]): DreamSourceRange[] {
-    const ranges: DreamSourceRange[] = [];
-    for (const turn of turns) {
-        const previous = ranges[ranges.length - 1];
-        if (previous && previous.endTurnIndex + 1 === turn.turnIndex) {
-            previous.endTurnIndex = turn.turnIndex;
-            continue;
-        }
-        ranges.push({
-            processId,
-            startTurnIndex: turn.turnIndex,
-            endTurnIndex: turn.turnIndex,
-        });
-    }
-    return ranges;
-}
-
-function toEligibleTurn(turn: ConversationTurn): DreamEligibleTurn {
-    return {
-        turnIndex: turn.turnIndex,
-        role: turn.role,
-        content: turn.content.trim(),
-        timestamp: turn.timestamp.toISOString(),
-    };
-}
-
-function activityAt(entry: ProcessIndexEntry): string {
-    return entry.activityAt ?? entry.lastEventAt ?? entry.endTime ?? entry.startTime;
-}
-
 export async function selectEligibleDreamConversations(
     options: SelectEligibleDreamConversationsOptions,
 ): Promise<DreamConversationSelection> {
-    const workspaceId = options.workspaceId.trim();
-    if (!workspaceId) {
-        throw new Error('workspaceId is required');
-    }
-
-    const limit = clampIntegerLimit(options.limit, DEFAULT_LIMIT, 1, MAX_FETCH_LIMIT);
-    const fetchLimit = Math.min(MAX_FETCH_LIMIT, Math.max(limit, limit * FETCH_MULTIPLIER));
-    const coveredRangesByProcess = normalizeCoveredRanges(options.coveredRanges);
-    const loadedEntries = await loadRecentCompletedProcesses(options.store, workspaceId, options, fetchLimit);
+    const plan = planDreamSelection({
+        workspaceId: options.workspaceId,
+        ...(options.limit !== undefined ? { limit: options.limit } : {}),
+        ...(options.coveredRanges ? { coveredRanges: options.coveredRanges } : {}),
+    });
+    const { workspaceId } = plan;
+    const loadedEntries = await loadRecentCompletedProcesses(options.store, workspaceId, options, plan.fetchLimit);
     const conversations: DreamEligibleConversation[] = [];
     const skipped = {
         wrongWorkspace: 0,
@@ -243,16 +142,9 @@ export async function selectEligibleDreamConversations(
 
     for (const loaded of loadedEntries) {
         const { entry } = loaded;
-        if (entry.workspaceId !== workspaceId) {
-            skipped.wrongWorkspace += 1;
-            continue;
-        }
-        if (entry.status !== 'completed') {
-            skipped.nonCompleted += 1;
-            continue;
-        }
-        if (entry.archived) {
-            skipped.archived += 1;
+        const screened = screenDreamEntry(workspaceId, entry);
+        if (screened) {
+            skipped[screened] += 1;
             continue;
         }
 
@@ -262,37 +154,14 @@ export async function selectEligibleDreamConversations(
             continue;
         }
 
-        const visibleTurns = turns
-            .filter(isVisibleDreamTurn)
-            .sort((a, b) => a.turnIndex - b.turnIndex);
-        if (visibleTurns.length === 0) {
-            skipped.noVisibleTurns += 1;
+        const outcome = buildDreamConversation(workspaceId, entry, turns, plan.coveredRanges.get(entry.id) ?? []);
+        if ('skip' in outcome) {
+            skipped[outcome.skip] += 1;
             continue;
         }
+        conversations.push(outcome.conversation);
 
-        const processCoveredRanges = coveredRangesByProcess.get(entry.id) ?? [];
-        const uncoveredTurns = visibleTurns.filter(turn => !isTurnCovered(turn, processCoveredRanges));
-        if (uncoveredTurns.length === 0) {
-            skipped.fullyCovered += 1;
-            continue;
-        }
-
-        const eligibleTurns = uncoveredTurns.map(toEligibleTurn);
-        conversations.push({
-            processId: entry.id,
-            workspaceId,
-            ...(entry.title ? { title: entry.title } : {}),
-            promptPreview: entry.promptPreview,
-            startTime: entry.startTime,
-            ...(entry.endTime ? { endTime: entry.endTime } : {}),
-            activityAt: activityAt(entry),
-            sourceRanges: buildContiguousSourceRanges(entry.id, eligibleTurns),
-            turns: eligibleTurns,
-            uncoveredTurnCount: eligibleTurns.length,
-            visibleTurnCount: visibleTurns.length,
-        });
-
-        if (conversations.length >= limit) {
+        if (conversations.length >= plan.limit) {
             break;
         }
     }

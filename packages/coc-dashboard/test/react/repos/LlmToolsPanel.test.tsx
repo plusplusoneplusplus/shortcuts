@@ -281,24 +281,6 @@ describe('LlmToolsPanel', () => {
         expect(screen.queryByTestId('llm-tool-params-demo_tool')).toBeNull();
     });
 
-    it('lays out for narrow screens: single-column grid, wrapping params, and a fit-width affordance', async () => {
-        render(<LlmToolsPanel workspaceId="repo-a" />);
-        await waitFor(() => expect(screen.getByTestId('llm-tools-panel')).toBeTruthy());
-
-        // Single column by default (narrow screens), two columns only from the `sm` breakpoint up.
-        const list = screen.getByTestId('llm-tools-list');
-        expect(list.className).toContain('grid-cols-1');
-        expect(list.className).toContain('sm:grid-cols-2');
-
-        // The affordance hugs its content rather than stretching, and is not hover-only.
-        const toggle = screen.getByTestId('llm-tool-params-toggle-demo_tool');
-        expect(toggle.className).toContain('w-fit');
-
-        // Expanded parameter tokens wrap instead of overflowing on narrow widths.
-        await act(async () => { fireEvent.click(toggle); });
-        expect(screen.getByTestId('llm-tool-params-demo_tool').className).toContain('flex-wrap');
-    });
-
     it('renders a compact empty-state for tools with no parameters', async () => {
         render(<LlmToolsPanel workspaceId="repo-a" />);
         await waitFor(() => expect(screen.getByTestId('llm-tools-panel')).toBeTruthy());

@@ -30,32 +30,6 @@ describe('table rendering', () => {
             expect(html).toContain('25');
         });
 
-        it('wraps table in md-table-container div', () => {
-            const md = '| A | B |\n| --- | --- |\n| 1 | 2 |';
-            const html = renderMarkdown(md);
-
-            expect(html).toContain('md-table-container');
-        });
-
-        it('renders a single-row table', () => {
-            const md = '| Header |\n| --- |\n| Value |';
-            const html = renderMarkdown(md);
-
-            expect(html).toContain('md-table');
-            expect(html).toContain('Header');
-            expect(html).toContain('Value');
-        });
-
-        it('renders a table with many columns', () => {
-            const md = '| A | B | C | D | E |\n| --- | --- | --- | --- | --- |\n| 1 | 2 | 3 | 4 | 5 |';
-            const html = renderMarkdown(md);
-
-            expect(html).toContain('md-table');
-            for (const col of ['A', 'B', 'C', 'D', 'E']) {
-                expect(html).toContain(col);
-            }
-        });
-
         it('renders header row distinct from body rows (thead/tbody)', () => {
             const md = '| H1 | H2 |\n| --- | --- |\n| D1 | D2 |';
             const html = renderMarkdown(md);
@@ -181,13 +155,6 @@ describe('table rendering', () => {
             expect(html).toContain('data-table-markdown=');
             expect(html).toContain('Name');
             expect(html).toContain('Value');
-        });
-
-        it('copy button has correct title attribute', () => {
-            const md = '| X |\n| --- |\n| y |';
-            const html = renderMarkdown(md);
-
-            expect(html).toContain('title="Copy as Markdown"');
         });
     });
 

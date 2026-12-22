@@ -27,6 +27,9 @@ export interface PluginManifestSummary {
     name: string;
     version?: string;
     description?: string;
+    displayName?: string;
+    author?: string;
+    homepage?: string;
     format: PluginFormat;
     components: PluginComponents;
     /** Providers that can load this folder. */
@@ -44,6 +47,10 @@ export interface MarketplaceEntry {
     description?: string;
     version?: string;
     category?: string;
+    displayName?: string;
+    author?: string;
+    /** An https page about the plugin. */
+    homepage?: string;
     source: PluginSourceSpec;
 }
 
@@ -69,6 +76,13 @@ export const MARKETPLACE_FILES = [
     '.agents/plugins/marketplace.json',
 ] as const;
 
+/** JSON files `readPluginManifest` reads. Everything it looks at is at most three levels deep. */
+export const PLUGIN_JSON_FILES = [
+    'plugin.json', '.claude-plugin/plugin.json', '.plugin/plugin.json', '.github/plugin/plugin.json', '.codex-plugin/plugin.json',
+    '.mcp.json', 'mcp.json', '.github/mcp.json',
+] as const;
+export const PLUGIN_MAX_DEPTH = 3;
+
 /** Plugin and marketplace names: what all three providers accept. */
 export function isValidPluginName(name: unknown): name is string {
     return typeof name === 'string' && /^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/i.test(name) && !name.includes('..');
@@ -93,6 +107,14 @@ async function listDir(dir: string): Promise<import('fs').Dirent[]> {
 
 function str(value: unknown): string | undefined {
     return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+/** Display-only fields plugin manifests and marketplace entries share. */
+function displayFields(raw: Record<string, unknown> | undefined): { displayName?: string; author?: string; homepage?: string } {
+    const author = str(raw?.author) ?? str((raw?.author as Record<string, unknown> | undefined)?.name);
+    const homepage = [str(raw?.homepage), str(raw?.repository)].find(url => url && /^https:\/\/\S+$/i.test(url));
+    const displayName = str(raw?.displayName);
+    return { ...(displayName ? { displayName } : {}), ...(author ? { author } : {}), ...(homepage ? { homepage } : {}) };
 }
 
 /** `owner/repo`, `https://github.com/owner/repo(.git)` -> parts; anything else -> null. */
@@ -151,6 +173,7 @@ export async function readMarketplace(root: string): Promise<MarketplaceCatalog>
                 ...(str(e.description) ? { description: str(e.description) } : {}),
                 ...(str(e.version) ? { version: str(e.version) } : {}),
                 ...(str(e.category) ? { category: str(e.category) } : {}),
+                ...displayFields(e),
                 source: parsePluginSource(e.source, pluginRoot),
             });
         }
@@ -184,7 +207,9 @@ async function mcpNames(files: string[], inline: unknown): Promise<string[]> {
 
 /**
  * Detect a plugin folder's format and list its components. Throws when the
- * folder holds no manifest and no component at all (not a plugin).
+ * folder holds no manifest and no component at all (not a plugin). `fallbackName`
+ * is used when the manifest has no name or one that is no folder name, such as
+ * "github/advanced-security".
  */
 export async function readPluginManifest(dir: string, fallbackName?: string): Promise<PluginManifestSummary> {
     const root = await readJson(path.join(dir, 'plugin.json'));
@@ -227,11 +252,12 @@ export async function readPluginManifest(dir: string, fallbackName?: string): Pr
         || components.mcpServers.length || components.hooks || components.lspServers;
     if (format === 'none' && !hasAny) throw new PluginInputError('Not a plugin: no plugin.json and no skills, agents, commands, hooks or MCP servers');
 
-    const name = str(manifest?.name) ?? fallbackName ?? path.basename(dir);
+    const own = str(manifest?.name);
+    const name = own && (isValidPluginName(own) || !fallbackName) ? own : fallbackName ?? path.basename(dir);
     if (!isValidPluginName(name)) throw new PluginInputError(`Invalid plugin name "${name}"`);
     const version = str(manifest?.version);
     const description = str(manifest?.description);
     // Copilot reads `.claude-plugin/` too; neither CLI reads a Codex-only manifest.
     const providers: PluginProvider[] = format === 'codex' ? [] : ['claude', 'copilot'];
-    return { name, ...(version ? { version } : {}), ...(description ? { description } : {}), format, components, providers };
+    return { name, ...(version ? { version } : {}), ...(description ? { description } : {}), ...displayFields(manifest), format, components, providers };
 }

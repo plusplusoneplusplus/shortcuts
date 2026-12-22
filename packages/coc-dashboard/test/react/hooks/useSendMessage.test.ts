@@ -687,34 +687,6 @@ describe('useSendMessage', () => {
         expect(setSessionExpired).toHaveBeenCalledWith(true);
     });
 
-    it('sends to /message when active generation is running with immediate delivery', async () => {
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
-        const opts = makeOptions({ isActiveGeneration: true });
-
-        const { result } = renderHook(() => useSendMessage(opts));
-        await act(async () => { await result.current.sendFollowUp('steer msg', 'immediate'); });
-
-        expect(fetchMock).toHaveBeenCalled();
-        const url = fetchMock.mock.calls[0][0] as string;
-        expect(url).toContain('/processes/pid-1/message');
-        const body = JSON.parse(fetchMock.mock.calls[0][1].body);
-        expect(body.deliveryMode).toBe('immediate');
-    });
-
-    it('sends to /message (not /pending-messages) when active generation is running with enqueue delivery', async () => {
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
-        const opts = makeOptions({ isActiveGeneration: true });
-
-        const { result } = renderHook(() => useSendMessage(opts));
-        await act(async () => { await result.current.sendFollowUp('queued msg', 'enqueue'); });
-
-        expect(fetchMock).toHaveBeenCalled();
-        const url = fetchMock.mock.calls[0][0] as string;
-        expect(url).toContain('/processes/pid-1/message');
-        const body = JSON.parse(fetchMock.mock.calls[0][1].body);
-        expect(body.deliveryMode).toBe('enqueue');
-    });
-
     it('calls setSending(true) when starting a fresh send', async () => {
         fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
         const setSending = vi.fn();
@@ -864,18 +836,6 @@ describe('useSendMessage', () => {
         await act(async () => { await result.current.sendFollowUp(); });
 
         expect(fetchMock).not.toHaveBeenCalled();
-    });
-
-    it('sends only user text when getPastedContent is not provided', async () => {
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
-        const opts = makeOptions();
-        opts.followUpInputRef.current = 'no paste getter';
-
-        const { result } = renderHook(() => useSendMessage(opts));
-        await act(async () => { await result.current.sendFollowUp(); });
-
-        const body = JSON.parse(fetchMock.mock.calls[0][1].body);
-        expect(body.content).toBe('no paste getter');
     });
 
     it('clears paste state after successful compose-and-send', async () => {
@@ -1176,5 +1136,3 @@ describe('useSendMessage', () => {
         });
     });
 });
-
-

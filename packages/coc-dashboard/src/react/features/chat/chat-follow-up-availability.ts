@@ -5,6 +5,7 @@
 
 import { getSessionIdFromProcess } from './conversation/ConversationMetadataPopover';
 import type { QueuedMessage } from '../../utils/chatUtils';
+import { tr } from '../../../i18n';
 
 export interface FollowUpAvailabilityInput {
     effectiveStatus: string | undefined;
@@ -49,14 +50,14 @@ export function deriveFollowUpAvailability({ effectiveStatus, processDetails, ta
         ?.trim() ?? null;
     const cancelledWithoutResumeSession = effectiveStatus === 'cancelled' && processDetails !== null && !savedSdkSessionId;
     const nonRetryableFollowUpError = stoppedChatResumeUnavailableError ?? (cancelledWithoutResumeSession
-        ? 'This stopped chat cannot be continued because no SDK session was saved. Start a new chat manually.'
+        ? tr('chat.thisStoppedChatCannotBeContinued')
         : null);
     const inputDisabled = loading || isPending || isCancelling || sessionExpired || !!nonRetryableFollowUpError;
-    const disabledPlaceholder = loading ? 'Loading conversation...'
-        : nonRetryableFollowUpError ? 'Cannot continue this stopped chat.'
-            : sessionExpired ? 'Session expired.'
+    const disabledPlaceholder = loading ? tr('chat.loadingConversation')
+        : nonRetryableFollowUpError ? tr('chat.cannotContinueThisStoppedChat')
+            : sessionExpired ? tr('chat.sessionExpired')
                 : isCancelling ? 'Stopping...'
-                    : isPending ? 'Waiting to start...'
+                    : isPending ? tr('chat.waitingToStart')
                         : null;
     const isCanonicalFork = typeof processDetails?.metadata?.forkSourceId === 'string';
     const noSessionForFollowUp = isTerminal

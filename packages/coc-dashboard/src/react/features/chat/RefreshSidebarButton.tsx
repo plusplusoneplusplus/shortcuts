@@ -1,11 +1,12 @@
 import { cn } from '../../ui';
+import { tr } from '../../../i18n';
 
 export function RefreshSidebarButton({ busy, onRefresh }: { busy: boolean; onRefresh: () => Promise<void> }) {
     return <button
         type="button"
         data-testid="split-workspace-left-refresh"
-        aria-label="Refresh sidebar"
-        title="Refresh chats and Git status"
+        aria-label={tr('chat.refreshSidebar')}
+        title={tr('chat.refreshChatsAndGitStatus')}
         aria-busy={busy}
         disabled={busy}
         className="flex h-7 w-7 items-center justify-center rounded text-[#848484] transition-colors hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 disabled:opacity-50"

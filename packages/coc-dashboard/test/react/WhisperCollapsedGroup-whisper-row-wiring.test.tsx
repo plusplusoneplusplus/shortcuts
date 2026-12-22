@@ -1,8 +1,7 @@
 /**
  * Tests that WhisperCollapsedGroup wires the ToolCallVariantProvider
  * around its expanded body, so that nested ToolCallView / ToolCallGroupView
- * adopt the "whisper-row" variant. Also asserts the expanded body uses the
- * white surface background per the reference design.
+ * adopt the "whisper-row" variant.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -119,26 +118,6 @@ describe('WhisperCollapsedGroup — variant wiring', () => {
         const kinds = container.querySelectorAll('[data-testid="tool-call-kind"]');
         expect(kinds.length).toBeGreaterThanOrEqual(2);
         expect(container.querySelector('.tool-call-card')).toBeNull();
-    });
-
-    it('paints the expanded body with white surface', () => {
-        const { getByTestId } = render(
-            <WhisperCollapsedGroup
-                precedingChunks={precedingChunks as any}
-                summary={makeSummary()}
-                toolById={toolById}
-                toolsWithChildren={new Set()}
-                toolParentById={new Map()}
-                isStreaming={false}
-                groupSingleLineMessages={false}
-                renderToolTree={renderToolTree}
-            />
-        );
-        act(() => {
-            fireEvent.click(getByTestId('whisper-toggle'));
-        });
-        const expanded = getByTestId('whisper-expanded-content');
-        expect(expanded.className).toContain('bg-white');
     });
 
     it('keeps the collapsed header (with hover counts) untouched in card variant', () => {

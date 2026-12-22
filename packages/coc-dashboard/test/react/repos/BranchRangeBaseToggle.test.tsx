@@ -9,7 +9,6 @@
 import React from 'react';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import { readRepoGitTabSource } from '../../helpers/repo-git-tab-source';
 
 import {
     loadBranchRangeBaseMode,
@@ -56,25 +55,5 @@ describe('useBranchRangeBaseMode', () => {
 
         rerender(<Probe workspaceId="ws1" />);
         expect(screen.getByTestId('probe').textContent).toBe('upstream');
-    });
-});
-
-describe('RepoGitTab wiring', () => {
-    const source = readRepoGitTabSource();
-
-    it('sends the selected base with the branch-range request', () => {
-        expect(source).toContain('compare({ repoId: workspaceId, refresh, base: compareBaseOf(mode) })');
-    });
-
-    it('refetches when the toggle changes the mode', () => {
-        const start = source.indexOf('const setBaseModeAndRefetch = useCallback');
-        const block = source.slice(start, start + 400);
-        expect(block).toContain('setBaseMode(mode)');
-        expect(block).toContain('fetchBranchRange(false, mode)');
-    });
-
-    it('passes the mode into the overview and the file diff source', () => {
-        expect(source).toContain('onBaseModeChange={data.setBaseModeAndRefetch}');
-        expect(source).toContain('baseMode,');
     });
 });

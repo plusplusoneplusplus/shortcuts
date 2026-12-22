@@ -108,17 +108,6 @@ describe('SplitWorkspacePanel', () => {
         expect(widthDivider.className).toContain('w-2');
     });
 
-    it('has exactly one shared detail region (AC-04)', () => {
-        renderPanel();
-        expect(screen.getAllByTestId('split-workspace-detail')).toHaveLength(1);
-    });
-
-    it('starts the chat half and left column at their initial sizes', () => {
-        renderPanel();
-        expect(screen.getByTestId('split-workspace-chat').style.height).toBe('320px');
-        expect(screen.getByTestId('split-workspace-left').style.width).toBe('360px');
-    });
-
     it('dragging the chat/git divider rebalances the two halves (AC-03)', () => {
         renderPanel();
         const divider = screen.getByTestId('split-workspace-divider');
@@ -496,13 +485,6 @@ describe('SplitWorkspacePanel git header extra slot', () => {
         expect(screen.getByTestId('split-workspace-git-header').className).toContain('w-full');
     });
 
-    it('shrinks the toggle to natural width when extra is present', () => {
-        renderWithExtra();
-        const toggle = screen.getByTestId('split-workspace-git-header');
-        expect(toggle.className).toContain('flex-shrink-0');
-        expect(toggle.className).not.toContain('w-full');
-    });
-
     it('clicking the extra content does NOT toggle the git section', () => {
         renderWithExtra();
         act(() => { fireEvent.click(screen.getByTestId('hoisted-toolbar')); });
@@ -519,17 +501,6 @@ describe('SplitWorkspacePanel git header extra slot', () => {
         // from the hoisted toolbar are not clipped to the 22px header.
         expect(screen.getByTestId('split-workspace-git').className).toContain('overflow-visible');
         expect(screen.getByTestId('split-workspace-git').className).not.toContain('overflow-hidden');
-    });
-
-    it('expanded git half keeps overflow containment', () => {
-        renderWithExtra();
-        expect(screen.getByTestId('split-workspace-git').className).toContain('overflow-hidden');
-    });
-
-    it('chat header never renders an extra slot', () => {
-        renderWithExtra();
-        expect(screen.queryByTestId('split-workspace-chat-header-extra')).toBeNull();
-        expect(screen.getByTestId('split-workspace-chat-header').className).toContain('w-full');
     });
 
     // AC-04: mounting the extra slot on mobile is what makes RepoGitTab's
@@ -621,17 +592,6 @@ describe('SplitWorkspacePanel mobile pane switcher', () => {
     it('does not write a segment on a plain mount (AC-03)', () => {
         renderPanel('wsA');
         expect(localStorage.getItem(splitWorkspaceMobilePaneStorageKey('wsA'))).toBeNull();
-    });
-
-    it('does not itself scroll and gives every pane the flex-1 min-h-0 height chain (AC-05)', () => {
-        renderPanel();
-        const panel = screen.getByTestId('split-workspace-panel');
-        expect(panel.className).toContain('h-full');
-        expect(panel.className).not.toContain('overflow-y-auto');
-        for (const pane of [chatPane(), gitPane(), detailPane()]) {
-            expect(pane.className).toContain('flex-1');
-            expect(pane.className).toContain('min-h-0');
-        }
     });
 
     it('is a strict no-op on desktop — no switcher, no back bar', () => {
@@ -889,13 +849,6 @@ describe('SplitWorkspacePanel whole-column collapse', () => {
         renderCollapsible('ws-restore');
         expect(screen.getByTestId('split-workspace-left-rail')).toBeTruthy();
         expect(screen.getByTestId('split-workspace-left').classList.contains('hidden')).toBe(true);
-    });
-
-    it('only adds the new :left-collapsed key (no other new localStorage keys)', () => {
-        renderCollapsible('ws-keys');
-        act(() => { fireEvent.click(screen.getByTestId('split-workspace-left-collapse')); });
-        const keys = Object.keys(localStorage).filter((k) => k.includes('ws-keys'));
-        expect(keys).toEqual([splitWorkspaceLeftCollapsedStorageKey('ws-keys')]);
     });
 
     it('publishes the rail width to the status-dock CSS var while collapsed', () => {

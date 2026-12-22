@@ -150,22 +150,6 @@ describe('EnqueueDialog — document context mode', () => {
         expect(chip.textContent).toContain('feature.plan.md');
     });
 
-    it('shows "Run Skill" as dialog title when context files are present', async () => {
-        render(
-            <Wrap>
-                <DialogOpener
-                    contextFiles={['/home/user/my-repo/tasks/feature.plan.md']}
-                    contextTaskName="feature"
-                />
-                <EnqueueDialog />
-            </Wrap>,
-        );
-
-        await waitFor(() => {
-            expect(screen.getByText('Run Skill')).toBeTruthy();
-        });
-    });
-
     it('removes a context file chip when ✕ is clicked', async () => {
         render(
             <Wrap>

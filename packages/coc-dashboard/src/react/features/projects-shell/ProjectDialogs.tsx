@@ -7,6 +7,7 @@ import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { attachToProject, createProject, registerFolder, startProjectWithGoal } from './projectActions';
 import type { ShellProject } from './projectsModel';
+import { tr } from '../../../i18n';
 
 interface PickerProps {
     exclude: ReadonlySet<string>;
@@ -24,9 +25,9 @@ function RepoAndFolderPicker({ exclude, picked, onToggle, folder, onFolder }: Pi
     return (
         <div className="flex flex-col gap-3">
             <fieldset className="flex flex-col gap-1">
-                <legend className="mb-1 text-[12px] font-semibold text-[#1e1e1e] dark:text-[#cccccc]">Repos and folders on this machine</legend>
+                <legend className="mb-1 text-[12px] font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('projects.reposAndFoldersOnThisMachine')}</legend>
                 <div className="max-h-48 overflow-y-auto rounded-md border border-[#e0e0e0] p-1 dark:border-[#3c3c3c]" data-testid="projects-repo-picker">
-                    {repos.length === 0 && <div className="px-2 py-1 text-[12px] text-[#616161]">None registered yet. Add a folder below.</div>}
+                    {repos.length === 0 && <div className="px-2 py-1 text-[12px] text-[#616161]">{tr('projects.noneRegisteredYetAddAFolder')}</div>}
                     {repos.map((ws: any) => (
                         <label key={ws.id} className="flex items-center gap-2 rounded px-2 py-1 text-[13px] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e]">
                             <input type="checkbox" checked={picked.has(ws.id)} onChange={() => onToggle(ws.id)} data-testid="projects-repo-option" />
@@ -37,7 +38,7 @@ function RepoAndFolderPicker({ exclude, picked, onToggle, folder, onFolder }: Pi
                 </div>
             </fieldset>
             <label className="flex flex-col gap-1 text-[12px] font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
-                Add a folder by path (optional)
+                {tr('projects.addAFolderByPathOptional')}
                 <input value={folder} onChange={e => onFolder(e.target.value)} placeholder="/path/to/folder" data-testid="projects-folder-input"
                     className="rounded-md border border-[#d4d4d4] bg-white px-2 py-1.5 text-[13px] font-normal dark:border-[#3c3c3c] dark:bg-[#1e1e1e]" />
             </label>
@@ -101,7 +102,7 @@ export function NewProjectDialog({ open, onClose, onCreated }: { open: boolean; 
         picker.setError(null);
         let created: string | null = null;
         try {
-            if (!name.trim()) throw new Error('Enter a project name.');
+            if (!name.trim()) throw new Error(tr('projects.enterAProjectName'));
             const members = await collectMembers(picker.picked, picker.folder, dispatch);
             const ws = await createProject(name, members);
             dispatch({ type: 'WORKSPACE_REGISTERED', workspace: ws });
@@ -109,10 +110,10 @@ export function NewProjectDialog({ open, onClose, onCreated }: { open: boolean; 
             if (startCoordinator && goal.trim()) await startProjectWithGoal(ws.id, goal, files);
             onCreated(ws.id);
         } catch (err) {
-            const message = getSpaCocClientErrorMessage(err, 'Could not create the project.');
+            const message = getSpaCocClientErrorMessage(err, tr('projects.couldNotCreateTheProject'));
             if (created) {
                 // The project exists; only the goal hand-off failed. Open it anyway.
-                picker.setError(`The project was created, but its chat did not start: ${message}`);
+                picker.setError(tr('projects.theProjectWasCreatedButIts', { message }));
                 onCreated(created);
                 return;
             }
@@ -121,38 +122,38 @@ export function NewProjectDialog({ open, onClose, onCreated }: { open: boolean; 
         }
     };
 
-    const submitLabel = picker.busy ? 'Creating…' : (startCoordinator && goal.trim() ? 'Create and start' : 'Create project');
+    const submitLabel = picker.busy ? tr('projects.creating') : (startCoordinator && goal.trim() ? tr('projects.createAndStart') : tr('projects.createProject'));
     return (
-        <Dialog open={open} onClose={onClose} title="New project" id="projects-new-project-dialog"
+        <Dialog open={open} onClose={onClose} title={tr('projects.newProject')} id="projects-new-project-dialog"
             footer={<>
-                <Button variant="secondary" onClick={onClose}>Cancel</Button>
+                <Button variant="secondary" onClick={onClose}>{tr('common.cancel')}</Button>
                 <Button variant="primary" onClick={submit} disabled={picker.busy} data-testid="projects-create-submit">{submitLabel}</Button>
             </>}>
             <div className="flex flex-col gap-3 text-[13px]">
                 <label className="flex flex-col gap-1 text-[12px] font-semibold">
-                    Name
+                    {tr('common.name')}
                     <input autoFocus value={name} onChange={e => setName(e.target.value)} data-testid="projects-name-input"
                         className="rounded-md border border-[#d4d4d4] bg-white px-2 py-1.5 text-[13px] font-normal dark:border-[#3c3c3c] dark:bg-[#1e1e1e]" />
                 </label>
                 <div className="flex flex-col gap-1">
-                    <label htmlFor="projects-goal-input" className="text-[12px] font-semibold">What do you want to work on?</label>
+                    <label htmlFor="projects-goal-input" className="text-[12px] font-semibold">{tr('projects.whatDoYouWantToWork')}</label>
                     <div onDragOver={e => { e.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)}
                         onDrop={e => { e.preventDefault(); setDragging(false); addFiles(e.dataTransfer.files); }}
                         data-testid="projects-goal-dropzone"
                         className={`flex flex-col rounded-md border bg-white dark:bg-[#1e1e1e] ${dragging ? 'border-[#5b4bdb] dark:border-[#8577f5]' : 'border-[#d4d4d4] dark:border-[#3c3c3c]'}`}>
                         <textarea id="projects-goal-input" value={goal} onChange={e => setGoal(e.target.value)} rows={4} data-testid="projects-goal-input"
-                            placeholder="Describe the goal. Drop files here to add them to the project."
+                            placeholder={tr('projects.describeTheGoalDropFilesHere')}
                             className="resize-y rounded-md border-0 bg-transparent px-2 py-1.5 text-[13px] outline-none" />
                         <div className="flex flex-wrap items-center gap-1.5 border-t border-[#ececec] px-2 py-1.5 dark:border-[#2b2b2b]">
                             {files.map(f => (
                                 <span key={f.name} className="inline-flex items-center gap-1 rounded bg-[#f3f3f3] px-1.5 py-0.5 text-[12px] dark:bg-[#2a2d2e]" data-testid="projects-goal-file">
                                     {f.name}
-                                    <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(prev => prev.filter(x => x !== f))}
+                                    <button type="button" aria-label={tr('projects.removeName', { name: f.name })} onClick={() => setFiles(prev => prev.filter(x => x !== f))}
                                         className="border-0 bg-transparent p-0 text-[#616161] hover:text-[#1e1e1e] dark:text-[#a0a0a0]">×</button>
                                 </span>
                             ))}
                             <label className="cursor-pointer text-[12px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]">
-                                Add files
+                                {tr('projects.addFiles')}
                                 <input type="file" multiple className="hidden" data-testid="projects-goal-file-input" onChange={e => { addFiles(e.target.files); e.target.value = ''; }} />
                             </label>
                         </div>
@@ -160,12 +161,12 @@ export function NewProjectDialog({ open, onClose, onCreated }: { open: boolean; 
                 </div>
                 <label className="flex items-center gap-2 text-[12.5px]">
                     <input type="checkbox" checked={startCoordinator} onChange={e => setStartCoordinator(e.target.checked)} data-testid="projects-start-coordinator" />
-                    Start the project chat on this goal when the project is created
+                    {tr('projects.startTheProjectChatOnThis')}
                 </label>
                 {showRepos
                     ? <RepoAndFolderPicker exclude={empty} picked={picker.picked} onToggle={picker.toggle} folder={picker.folder} onFolder={picker.setFolder} />
                     : <button type="button" onClick={() => setShowRepos(true)} data-testid="projects-show-repos"
-                        className="self-start border-0 bg-transparent p-0 text-[12.5px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]">Add repos or folders (optional)</button>}
+                        className="self-start border-0 bg-transparent p-0 text-[12.5px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]">{tr('projects.addReposOrFoldersOptional')}</button>}
                 {picker.error && <div role="alert" className="text-[12px] text-[#dc2626]">{picker.error}</div>}
             </div>
         </Dialog>
@@ -192,7 +193,7 @@ export function AttachDialog({ open, project, members, onClose, onAttached }: {
         picker.setError(null);
         try {
             const ids = await collectMembers(picker.picked, picker.folder, dispatch);
-            if (ids.length === 0) throw new Error('Pick a repo or enter a folder path.');
+            if (ids.length === 0) throw new Error(tr('projects.pickARepoOrEnterA'));
             if (single) {
                 const ws = await createProject(name, [project.workspaceId, ...ids]);
                 dispatch({ type: 'WORKSPACE_REGISTERED', workspace: ws });
@@ -202,23 +203,23 @@ export function AttachDialog({ open, project, members, onClose, onAttached }: {
                 onAttached(project.selectionId);
             }
         } catch (err) {
-            picker.setError(getSpaCocClientErrorMessage(err, 'Could not attach.'));
+            picker.setError(getSpaCocClientErrorMessage(err, tr('projects.couldNotAttach')));
             picker.setBusy(false);
         }
     };
 
     return (
-        <Dialog open={open} onClose={onClose} title={`Attach to ${project.name}`} id="projects-attach-dialog"
+        <Dialog open={open} onClose={onClose} title={tr('projects.attachToName', { name: project.name })} id="projects-attach-dialog"
             footer={<>
-                <Button variant="secondary" onClick={onClose}>Cancel</Button>
-                <Button variant="primary" onClick={submit} disabled={picker.busy} data-testid="projects-attach-submit">{picker.busy ? 'Attaching…' : 'Attach'}</Button>
+                <Button variant="secondary" onClick={onClose}>{tr('common.cancel')}</Button>
+                <Button variant="primary" onClick={submit} disabled={picker.busy} data-testid="projects-attach-submit">{picker.busy ? tr('projects.attaching') : tr('projects.attach')}</Button>
             </>}>
             <div className="flex flex-col gap-3 text-[13px]">
                 {single && (
                     <>
-                        <p className="m-0 text-[#616161] dark:text-[#a0a0a0]">{project.name} is a single repo. Attaching makes a new multi-repo project that holds it and what you pick; its existing threads stay with the repo.</p>
+                        <p className="m-0 text-[#616161] dark:text-[#a0a0a0]">{tr('projects.nameIsASingleRepoAttaching', { name: project.name })}</p>
                         <label className="flex flex-col gap-1 text-[12px] font-semibold">
-                            New project name
+                            {tr('projects.newProjectName')}
                             <input value={name} onChange={e => setName(e.target.value)} data-testid="projects-attach-name"
                                 className="rounded-md border border-[#d4d4d4] bg-white px-2 py-1.5 text-[13px] font-normal dark:border-[#3c3c3c] dark:bg-[#1e1e1e]" />
                         </label>

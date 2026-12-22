@@ -279,13 +279,6 @@ describe('VirtualWorkspaceShellHeader', () => {
         expect(pill.getAttribute('aria-label')).toBe('Hosted in WSL (Ubuntu)');
     });
 
-    it('a native checkout of the same remote renders no WSL pill', () => {
-        const repos = [makeLocalRepo('ws-native', 'shortcuts', 'C:/src/shortcuts')];
-        render(<VirtualWorkspaceShellHeader config={makeConfig()} repos={repos} onSelectRepo={mockOnSelectRepo} />);
-        fireEvent.click(screen.getByTestId('demo-shell-identity'));
-        expect(screen.queryByTestId('wsl-badge')).toBeNull();
-    });
-
     it('keeps the offline pill on a WSL row', () => {
         const repo = makeRemoteRepo('ws-r-wsl', 'shortcuts', 'srv-1', 'Dev Server', 'offline');
         (repo.workspace as any).wsl = { distro: 'Ubuntu-24.04' };
@@ -357,14 +350,6 @@ describe('VirtualWorkspaceInlineHeader', () => {
         }
         expect(screen.getByTestId('demo-sync-btn')).toBeTruthy();
         expect(screen.getByTestId('demo-generate-btn')).toBeTruthy();
-    });
-
-    it('renders the active indicator span only on the active tab', () => {
-        mockActiveRepoSubTab = 'activity';
-        render(<VirtualWorkspaceInlineHeader config={makeConfig()} />);
-
-        expect(screen.getByTestId('demo-tab-activity').querySelector('span')).toBeTruthy();
-        expect(screen.getByTestId('demo-tab-notes').querySelector('span')).toBeNull();
     });
 
     it('switches sub-tab via dispatch + hash on click', () => {

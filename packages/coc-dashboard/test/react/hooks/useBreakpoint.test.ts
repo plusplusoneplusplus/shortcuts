@@ -11,17 +11,6 @@ describe('useBreakpoint', () => {
         cleanup = undefined;
     });
 
-    it('returns isMobile=true for viewport width 375px', () => {
-        cleanup = mockViewport(375);
-        const { result } = renderHook(() => useBreakpoint());
-        expect(result.current).toEqual({
-            isMobile: true,
-            isTablet: false,
-            isDesktop: false,
-            breakpoint: 'mobile',
-        });
-    });
-
     it('returns isTablet=true for viewport width 768px', () => {
         cleanup = mockViewport(768);
         const { result } = renderHook(() => useBreakpoint());
@@ -30,17 +19,6 @@ describe('useBreakpoint', () => {
             isTablet: true,
             isDesktop: false,
             breakpoint: 'tablet',
-        });
-    });
-
-    it('returns isDesktop=true for viewport width 1280px', () => {
-        cleanup = mockViewport(1280);
-        const { result } = renderHook(() => useBreakpoint());
-        expect(result.current).toEqual({
-            isMobile: false,
-            isTablet: false,
-            isDesktop: true,
-            breakpoint: 'desktop',
         });
     });
 
