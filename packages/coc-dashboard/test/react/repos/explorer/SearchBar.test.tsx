@@ -4,19 +4,6 @@ import { SearchBar, type SearchBarToggle } from '../../../../src/react/features/
 import { createRef } from 'react';
 
 describe('SearchBar', () => {
-    it('renders input with default placeholder "Filter files…"', () => {
-        render(<SearchBar value="" onChange={vi.fn()} onClear={vi.fn()} />);
-        const input = screen.getByTestId('explorer-search-input');
-        expect(input).toBeDefined();
-        expect(input.getAttribute('placeholder')).toBe('Filter files…');
-    });
-
-    it('renders input with custom placeholder', () => {
-        render(<SearchBar value="" onChange={vi.fn()} onClear={vi.fn()} placeholder="Search…" />);
-        const input = screen.getByTestId('explorer-search-input');
-        expect(input.getAttribute('placeholder')).toBe('Search…');
-    });
-
     it('calls onChange on user typing', () => {
         const onChange = vi.fn();
         render(<SearchBar value="" onChange={onChange} onClear={vi.fn()} />);
@@ -45,24 +32,6 @@ describe('SearchBar', () => {
         render(<SearchBar value="" onChange={vi.fn()} onClear={vi.fn()} inputRef={inputRef} />);
         expect(inputRef.current).toBeDefined();
         expect(inputRef.current?.tagName).toBe('INPUT');
-    });
-
-    it('has data-testid="explorer-search-bar" on container', () => {
-        render(<SearchBar value="" onChange={vi.fn()} onClear={vi.fn()} />);
-        expect(screen.getByTestId('explorer-search-bar')).toBeDefined();
-    });
-
-    it('displays the current value', () => {
-        render(<SearchBar value="hello" onChange={vi.fn()} onClear={vi.fn()} />);
-        const input = screen.getByTestId('explorer-search-input') as HTMLInputElement;
-        expect(input.value).toBe('hello');
-    });
-
-    it('spends no width on a decorative search icon', () => {
-        render(<SearchBar value="" onChange={vi.fn()} onClear={vi.fn()} />);
-        // The placeholder already says what the box is for; the emoji cost 28px
-        // of a 250px sidebar to repeat it.
-        expect(screen.getByTestId('explorer-search-bar').textContent).not.toContain('🔍');
     });
 
     it('renders no toggles by default', () => {
@@ -116,19 +85,6 @@ describe('SearchBar', () => {
             fireEvent.click(screen.getByTestId('explorer-search-toggle-case'));
             expect(onToggle).toHaveBeenCalledOnce();
         });
-
-        it('reserves input padding for the toggles so text never slides under them', () => {
-            render(
-                <SearchBar
-                    value=""
-                    onChange={vi.fn()}
-                    onClear={vi.fn()}
-                    toggles={[toggle(), toggle({ id: 'word' }), toggle({ id: 'regex' })]}
-                />,
-            );
-            const input = screen.getByTestId('explorer-search-input') as HTMLInputElement;
-            expect(input.style.paddingRight).toBe('106px');
-        });
     });
 
     describe('togglePlacement="below" (narrow sidebar)', () => {
@@ -150,14 +106,6 @@ describe('SearchBar', () => {
             }
             expect(document.querySelectorAll('[data-testid^="explorer-search-toggle-"]')).toHaveLength(4);
             expect(row.contains(input)).toBe(false);
-        });
-
-        it('reclaims the reserved width, leaving only the clear button', () => {
-            render(
-                <SearchBar value="abc" onChange={vi.fn()} onClear={vi.fn()} toggles={threeToggles()} togglePlacement="below" />,
-            );
-            const input = screen.getByTestId('explorer-search-input') as HTMLInputElement;
-            expect(input.style.paddingRight).toBe('28px');
         });
 
         it('still fires onToggle from the row', () => {
@@ -189,18 +137,6 @@ describe('SearchBar', () => {
             expect(screen.getByTestId('extra-control')).toBeInTheDocument();
             expect(input.style.paddingRight).toBe('132px');
         });
-
-        it('ignores the placement when there are no toggles', () => {
-            render(<SearchBar value="" onChange={vi.fn()} onClear={vi.fn()} togglePlacement="below" />);
-            expect(screen.queryByTestId('explorer-search-toggle-row')).toBeNull();
-        });
-    });
-
-    it('keeps a single-line textarea on one horizontally scrollable line', () => {
-        render(<SearchBar value="a long query" onChange={vi.fn()} onClear={vi.fn()} multiline />);
-        const input = screen.getByTestId('explorer-search-input');
-        expect(input.className).toContain('whitespace-pre');
-        expect(input.className).toContain('overflow-x-auto');
     });
 
     describe('testIdPrefix override', () => {

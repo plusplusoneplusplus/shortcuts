@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DreamIdleScheduler, DREAM_IDLE_JOB_ID } from '../../src/server/dreams/dream-idle-scheduler';
 import { BackgroundScheduler } from '../../src/server/schedule/background-scheduler';
-import type { DreamIdleCheckResult } from '../../src/server/dreams/dream-runner';
+import type { DreamIdleCheckResult } from '@plusplusoneplusplus/coc-native';
 
 async function flushPromises(): Promise<void> {
     for (let i = 0; i < 5; i += 1) {

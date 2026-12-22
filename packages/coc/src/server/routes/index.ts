@@ -40,6 +40,10 @@ import { cancelConversation } from '../processes/cancel-conversation';
 import { coerceChatStyle } from '../executors/chat-style-prompt';
 import { BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { createSendMessageCapability } from '../processes/send-message-capability';
+import type { PeerChannel } from '../peers/peer-channel';
+import { registerThreadMessages } from '../peers/thread-messages';
+import { registerSandboxChanges } from '../peers/sandbox-changes';
+import { registerThreadStart, THREAD_START, THREAD_START_TIMEOUT_MS, type ThreadStartResult } from '../peers/thread-start';
 import { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { RemoteDelegationRequestStore } from '../delegation/remote-delegation-request-store';
 import { createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING } from '../sandboxes/thread-run-reports';
@@ -108,7 +112,7 @@ import { DEFAULT_CONFIG, getResolvedConfigWithSource, loadConfigFile, writeConfi
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { type ChatMode, type ChatProvider } from '../tasks/task-types';
-import type { TerminalSessionManager } from '../terminal/index';
+import type { TerminalSessionManager } from '@plusplusoneplusplus/coc-native';
 import { createRemoteServers, type RemoteServers } from '../servers/remote-servers';
 import { createWorkspaceDirectory, type RemoteServerSource } from '../servers/workspace-directory';
 import { RemoteServerStore } from '../servers/remote-server-store';
@@ -204,6 +208,8 @@ export interface RegisterRoutesOptions {
     backgroundScheduler: BackgroundScheduler;
     /** Change signals for dashboards' `changes` streams (absent in some tests). */
     changeFeed?: ChangeFeed;
+    /** Typed events to and from other CoC servers (absent in some tests). */
+    peerChannel?: PeerChannel;
     bridge: MultiRepoQueueRouter;
     queueFacade: TaskQueueManager;
     scheduleManager: ScheduleManager;
@@ -1393,6 +1399,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         chatWorkspacePreparer.prepare = workspaceId => sandboxService.ensureReadyForWorkspace(workspaceId);
         bridge.setChatWorkspacePreparer(workspaceId => sandboxService.ensureReadyForWorkspace(workspaceId));
         sendToConversationRuntime.startSandboxThread = request => sandboxService.create(request);
+        // Other servers start their project threads here over the event channel.
+        if (opts.peerChannel) registerThreadStart(opts.peerChannel, request => sandboxService.create(request));
         sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };
         sendToConversationRuntime.updateServer = createServerActions({ remoteServers: remoteServerRuntime });
         const localSandboxClient = createLocalSandboxClient(sandboxRpc);
@@ -1458,8 +1466,16 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 return { status: found.status, ...(typeof relayRequestId === 'string' ? { relayRequestId } : {}) };
             },
         });
+        const peerChannel = opts.peerChannel;
         const remoteProjectChats = new RemoteProjectChats({
             dataDir,
+            peerThreads: peerChannel ? {
+                start: async (identity, body) => (await peerChannel.request<ThreadStartResult>(identity, THREAD_START, body, THREAD_START_TIMEOUT_MS))?.sandbox,
+            } : undefined,
+            pushesChanges: peerChannel ? serverId => {
+                const identity = remoteServerRuntime.list().find(server => server.id === serverId)?.serverIdentity;
+                return !!identity && peerChannel.status().some(link => link.peer === identity && link.connected && link.supported);
+            } : undefined,
             store,
             remoteServers: remoteServerRuntime,
             directory: workspaceDirectory,
@@ -1492,12 +1508,39 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         sandboxRpc.threads = remoteProjectChats;
         sandboxRpc.pinnedThreads = projectId => readRepoGroup(dataDir, projectId)?.pinnedThreads;
         // A project orchestrator's new threads start in the project's sandboxes.
+        sendToConversationRuntime.peers = opts.peerChannel;
         sendToConversationRuntime.projectThreads = {
             start: ({ projectId, requireSandbox, ...request }) => remoteProjectChats.startThread(projectId, request, requireSandbox),
             list: projectId => remoteProjectChats.list(projectId),
             reportingThread: (projectId, target) => remoteProjectChats.reportingThread(projectId, target),
             remoteThread: (projectId, target) => remoteProjectChats.remoteThread(projectId, target),
         };
+        // Messages from project threads on remote servers, and from a project
+        // owner into the sandbox threads this server hosts for it.
+        if (opts.peerChannel) {
+            const postRelayed = createSendMessageCapability(store, bridge, prepareChatWorkspace);
+            registerThreadMessages({
+                channel: opts.peerChannel,
+                projectChat: projectId => readRepoGroup(dataDir, projectId)?.orchestratorProcessId,
+                threadOnPeer: (projectId, sandboxId, peer) => remoteProjectChats.threadOnPeer(projectId, sandboxId, peer),
+                remoteThread: (projectId, target) => remoteProjectChats.remoteThread(projectId, target),
+                peerIdentity: serverId => remoteProjectChats.peerIdentity(serverId),
+                localChat: async chatId => {
+                    const proc = await store.getProcess(chatId).catch(() => undefined);
+                    const workspaceId = proc?.metadata?.workspaceId as string | undefined;
+                    if (!proc || !workspaceId) return proc ? {} : undefined;
+                    if (isRepoGroupWorkspaceId(workspaceId)) return { projectId: workspaceId };
+                    const record = isSandboxWorkspaceId(workspaceId) ? readSandboxRecordByWorkspace(store, workspaceId) : undefined;
+                    if (!record?.origin) return {};
+                    return record.local ? { projectId: record.origin.project } : { hostedFor: record.origin.server };
+                },
+                post: ({ processId, content, relayFrom }) => postRelayed({ processId, content, deliveryMode: 'steer', relayFrom }),
+            });
+            // Hosts push their sandbox changes: thread results and lists update at once.
+            if (opts.changeFeed) {
+                registerSandboxChanges({ channel: opts.peerChannel, feed: opts.changeFeed, report: () => remoteProjectChats.report() });
+            }
+        }
     }
 
     // Pause / resume / restart for projects (Projects look): holds the queues of

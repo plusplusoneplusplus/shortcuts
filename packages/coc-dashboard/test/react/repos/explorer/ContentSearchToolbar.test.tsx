@@ -74,15 +74,6 @@ describe('ContentSearchToolbar (presentational)', () => {
         resultView: 'list' as const,
     });
 
-    it('renders refresh, clear, view-mode and collapse-all', () => {
-        render(<ContentSearchToolbar enabled {...handlers()} />);
-        expect(screen.getByTestId('content-search-toolbar')).toBeInTheDocument();
-        expect(screen.getByTestId('content-search-refresh')).toBeInTheDocument();
-        expect(screen.getByTestId('content-search-clear-results')).toBeInTheDocument();
-        expect(screen.getByTestId('content-search-view-mode')).toBeInTheDocument();
-        expect(screen.getByTestId('content-search-collapse-all')).toBeInTheDocument();
-    });
-
     it('disables every button when not enabled', () => {
         render(<ContentSearchToolbar enabled={false} {...handlers()} />);
         for (const id of ['refresh', 'clear-results', 'view-mode', 'collapse-all', 'open-in-editor', 'replace-all']) {

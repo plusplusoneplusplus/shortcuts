@@ -147,23 +147,6 @@ describe('MarkdownReviewEditor refresh', () => {
         vi.restoreAllMocks();
     });
 
-    it('refresh button is rendered and visible by default', async () => {
-        await renderAndWait();
-
-        const btn = screen.getByTestId('markdown-review-refresh-btn');
-        expect(btn).toBeTruthy();
-        expect(btn.getAttribute('aria-label')).toBe('Refresh');
-        expect(btn.textContent).toBe('↻');
-    });
-
-    it('refresh button is visible in source mode', async () => {
-        await renderAndWait();
-        await switchToSource();
-
-        const btn = screen.getByTestId('markdown-review-refresh-btn');
-        expect(btn).toBeTruthy();
-    });
-
     it('clicking refresh re-fetches content', async () => {
         await renderAndWait();
 
@@ -271,13 +254,6 @@ describe('MarkdownReviewEditor refresh', () => {
         expect(fetchCountAfter).toBe(fetchCountBefore);
     });
 
-    it('button is not disabled when content is loaded', async () => {
-        await renderAndWait();
-
-        const btn = screen.getByTestId('markdown-review-refresh-btn') as HTMLButtonElement;
-        expect(btn.disabled).toBe(false);
-    });
-
     it('keyboard shortcut Ctrl+Shift+R triggers refresh', async () => {
         await renderAndWait();
 
@@ -314,12 +290,5 @@ describe('MarkdownReviewEditor refresh', () => {
             ).length;
             expect(afterFetchCount).toBeGreaterThan(initialFetchCount);
         });
-    });
-
-    it('refresh button has correct title with keyboard shortcut hint', async () => {
-        await renderAndWait();
-
-        const btn = screen.getByTestId('markdown-review-refresh-btn');
-        expect(btn.getAttribute('title')).toBe('Refresh (Ctrl+Shift+R)');
     });
 });

@@ -64,6 +64,8 @@ export const REMOTE_READ_TIMEOUT_MS = 15_000;
 
 export interface SourceReads<T> {
     items: T[];
+    /** Sources whose read completed successfully, including empty results. */
+    readSources: string[];
     /** Online connected servers whose read failed or timed out. */
     failedServers: string[];
     /** Connected servers known to be offline; they were not read. */
@@ -94,8 +96,9 @@ export async function readEverySource<T>(
     const items: T[] = [];
     const failed = new Set<string>();
     const offline = new Set<string>();
+    const readSources = new Set<string>();
     let pending = sources.length;
-    const snapshot = (): SourceReads<T> => ({ items: [...items], ...serverNames(), pending });
+    const snapshot = (): SourceReads<T> => ({ items: [...items], readSources: [...readSources], ...serverNames(), pending });
     const serverNames = () => {
         const names = splitServerNames([...offline], [...failed]);
         return { failedServers: names.failed, offlineServers: names.offline };
@@ -109,6 +112,7 @@ export async function readEverySource<T>(
         }
         try {
             items.push(...await withTimeout(Promise.resolve().then(() => read(source, (server, isOffline) => (isOffline ? offline : failed).add(server))), timeoutMs, timed(source)));
+            readSources.add(source.selectionId);
         } catch {
             if (source.serverLabel) failed.add(source.serverLabel);
         }

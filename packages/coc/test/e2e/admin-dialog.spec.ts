@@ -37,6 +37,24 @@ const SETTINGS_SUBTABS = [
     'providers',
 ] as const;
 
+test('a normal server name stays on one line at 1280px', async ({ page, serverUrl }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`${serverUrl}/#servers`);
+    const row = page.getByRole('button', { name: 'View This Server details' });
+    await expect(row).toBeVisible();
+    const title = page.getByTestId('server-detail-title');
+    if (!await title.isVisible()) {
+        await row.click();
+    }
+    await expect(title).toHaveText('This Server');
+    const lineCount = await title.evaluate(element => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return new Set(Array.from(range.getClientRects(), rect => rect.top)).size;
+    });
+    expect(lineCount).toBe(1);
+});
+
 const dialog = (page: Page) => page.locator('#admin-dialog');
 const adminShell = (page: Page) => page.locator('#view-admin');
 const mainPane = (page: Page) => page.locator('#admin-dialog .ar-main');

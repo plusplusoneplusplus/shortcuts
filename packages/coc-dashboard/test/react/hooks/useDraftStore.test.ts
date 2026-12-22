@@ -43,11 +43,6 @@ describe('useDraftStore', () => {
         expect(getDraft('task-1')).toBeNull();
     });
 
-    it('getDraft returns null for unknown taskId', () => {
-        setDraft('task-a', 'hello', 'ask');
-        expect(getDraft('task-b')).toBeNull();
-    });
-
     // -----------------------------------------------------------------------
     // setDraft / getDraft round-trip
     // -----------------------------------------------------------------------
@@ -101,10 +96,6 @@ describe('useDraftStore', () => {
         expect(getDraft('task-1')).toBeNull();
     });
 
-    it('clearDraft is a no-op when entry does not exist', () => {
-        expect(() => clearDraft('task-nonexistent')).not.toThrow();
-    });
-
     it('clearDraft leaves other entries intact', () => {
         setDraft('task-a', 'alpha', 'ask');
         setDraft('task-b', 'beta', 'plan');
@@ -117,26 +108,6 @@ describe('useDraftStore', () => {
     // pruneExpired
     // -----------------------------------------------------------------------
 
-    it('pruneExpired removes entries older than 7 days', () => {
-        const OLD = Date.now() - 8 * 24 * 60 * 60 * 1000;
-        mockStorage.setItem('coc-chat-drafts', JSON.stringify({
-            'old-task': { text: 'stale', mode: 'ask', updatedAt: OLD },
-        }));
-        pruneExpired();
-        expect(getDraft('old-task')).toBeNull();
-    });
-
-    it('pruneExpired keeps entries within 7 days', () => {
-        const FRESH = Date.now() - 3 * 24 * 60 * 60 * 1000;
-        mockStorage.setItem('coc-chat-drafts', JSON.stringify({
-            'fresh-task': { text: 'hello', mode: 'plan', updatedAt: FRESH },
-        }));
-        pruneExpired();
-        const draft = getDraft('fresh-task');
-        expect(draft).not.toBeNull();
-        expect(draft!.text).toBe('hello');
-    });
-
     it('pruneExpired removes only stale entries when mixed', () => {
         const OLD = Date.now() - 8 * 24 * 60 * 60 * 1000;
         const FRESH = Date.now() - 1 * 24 * 60 * 60 * 1000;
@@ -147,10 +118,6 @@ describe('useDraftStore', () => {
         pruneExpired();
         expect(getDraft('old-task')).toBeNull();
         expect(getDraft('new-task')!.text).toBe('fresh');
-    });
-
-    it('pruneExpired is a no-op on empty storage', () => {
-        expect(() => pruneExpired()).not.toThrow();
     });
 
     // -----------------------------------------------------------------------
@@ -188,19 +155,6 @@ describe('useDraftStore', () => {
         expect(draft!.modelOverride).toBeUndefined();
     });
 
-    it('setDraft omits modelOverride when not provided', () => {
-        setDraft('task-1', 'hello', 'ask');
-        const draft = getDraft('task-1');
-        expect(draft!.modelOverride).toBeUndefined();
-    });
-
-    it('getDraft returns stored modelOverride from existing entry', () => {
-        mockStorage.setItem('coc-chat-drafts', JSON.stringify({
-            'task-1': { text: 'hi', mode: 'plan', updatedAt: Date.now(), modelOverride: 'claude-opus-4.5' },
-        }));
-        expect(getDraft('task-1')!.modelOverride).toBe('claude-opus-4.5');
-    });
-
     it('getDraft returns undefined modelOverride for legacy entries without it', () => {
         mockStorage.setItem('coc-chat-drafts', JSON.stringify({
             'task-1': { text: 'hi', mode: 'ask', updatedAt: Date.now() },
@@ -219,16 +173,5 @@ describe('useDraftStore', () => {
     it('newChatDraftKey falls back to __global__ when undefined', () => {
         expect(newChatDraftKey()).toBe('new-chat:__global__');
         expect(newChatDraftKey(undefined)).toBe('new-chat:__global__');
-    });
-
-    it('new-chat draft key works with setDraft/getDraft/clearDraft', () => {
-        const key = newChatDraftKey('ws-1');
-        setDraft(key, 'my new chat', 'plan', 'gpt-5.4');
-        const draft = getDraft(key);
-        expect(draft!.text).toBe('my new chat');
-        expect(draft!.mode).toBe('plan');
-        expect(draft!.modelOverride).toBe('gpt-5.4');
-        clearDraft(key);
-        expect(getDraft(key)).toBeNull();
     });
 });

@@ -2,9 +2,10 @@
  * Connected GitHub and Azure DevOps accounts on this server: sign-in, the
  * registry, and the credential each remote should use.
  *
- * GitHub: CoC's own OAuth device flow (REST only, no gh CLI) or a pasted
- * token. Azure DevOps: accounts the Azure CLI already holds; CoC keeps only
- * which one to use and asks `az` for tokens.
+ * GitHub: auth-sdk's OAuth device flow (REST only, no gh CLI) or a pasted
+ * token; auth-sdk keeps and renews the tokens. Azure DevOps: accounts the
+ * Azure CLI already holds; CoC keeps only which one to use and asks `az` for
+ * tokens.
  */
 
 import * as childProcess from 'child_process';
@@ -17,11 +18,12 @@ import {
     normalizeRulePattern,
     parseAccountRemote,
     parseAzDeviceCodeMessage,
-    pollGitHubDeviceFlow,
     resolveAccount,
-    startGitHubDeviceFlow,
     ADO_HOST,
+    AuthError,
+    DEFAULT_GITHUB_SCOPES,
     GitHubAuthError,
+    GitHubDeviceSignIn,
     type AccountContext,
     type AccountsFetch,
     type AccountsFile,
@@ -29,6 +31,7 @@ import {
     type AzRunner,
     type AzureCliAccount,
     type ConnectedAccount,
+    type GitHubDeviceSignInOptions,
     type PullRequestsServiceOptions,
 } from '@plusplusoneplusplus/coc-native';
 import { readGitHubCredential } from '@plusplusoneplusplus/coc-native';
@@ -72,8 +75,11 @@ export interface SignInSession { id: string; provider: 'github' | 'ado'; host: s
 /** Runs `az login --use-device-code`; reports output as it arrives and resolves on exit. */
 export type AzLoginRunner = (onOutput: (text: string) => void) => { done: Promise<void>; cancel(): void };
 
+export type GitHubSignInFlow = Pick<GitHubDeviceSignIn, 'begin' | 'wait' | 'saveTo' | 'cancel'>;
+
 export interface AccountsServiceDeps {
     fetch?: AccountsFetch;
+    githubSignIn?: (options: GitHubDeviceSignInOptions) => GitHubSignInFlow;
     runAz?: AzRunner;
     azLogin?: AzLoginRunner;
     clientId?: () => string | undefined;
@@ -82,7 +88,6 @@ export interface AccountsServiceDeps {
     /** The token gh stored for one account (gh-cli import). */
     readGhToken?: (account: GhCliAccount) => Promise<string>;
     now?: () => number;
-    sleep?: (ms: number) => Promise<void>;
 }
 
 /** A GitHub token and the login it belongs to (unknown for the legacy token). */
@@ -117,23 +122,32 @@ export const defaultAzLogin: AzLoginRunner = onOutput => {
     return { done, cancel: () => child.kill() };
 };
 
+const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
+
+const SIGN_IN_ENDED: Partial<Record<AuthError['code'], string>> = {
+    TokenExpired: 'The code expired. Start again.',
+    AccessDenied: 'Sign-in was denied on GitHub.',
+    Cancelled: 'Sign-in was cancelled.',
+};
+
 const SESSION_TTL_MS = 30 * 60_000;
 
 export class AccountsService {
     readonly store: AccountsStore;
     private readonly sessions = new Map<string, SignInSession & { cancel?: () => void; endedAt?: number }>();
     private readonly fetch: AccountsFetch;
+    private readonly githubSignIn: (options: GitHubDeviceSignInOptions) => GitHubSignInFlow;
     private readonly runAz: AzRunner;
     private readonly azLogin: AzLoginRunner;
     private readonly clientId: () => string | undefined;
     private readonly listGhAccounts: () => Promise<GhCliAccount[]>;
     private readonly readGhToken: (account: GhCliAccount) => Promise<string>;
     private readonly now: () => number;
-    private readonly sleep: (ms: number) => Promise<void>;
 
     constructor(dataDir: string, deps: AccountsServiceDeps = {}) {
         this.store = new AccountsStore(dataDir);
         this.fetch = deps.fetch ?? (fetch as unknown as AccountsFetch);
+        this.githubSignIn = deps.githubSignIn ?? (options => new GitHubDeviceSignIn(options));
         this.runAz = deps.runAz ?? defaultAzRunner;
         this.azLogin = deps.azLogin ?? defaultAzLogin;
         this.clientId = deps.clientId ?? (() => githubClientId());
@@ -141,7 +155,6 @@ export class AccountsService {
         this.readGhToken = deps.readGhToken
             ?? (async account => (await readGitHubCredential({ source: 'gh-cli', account, timeoutMs: 10_000 })).token);
         this.now = deps.now ?? Date.now;
-        this.sleep = deps.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms).unref?.()));
     }
 
     // -- Registry --------------------------------------------------------------
@@ -157,23 +170,23 @@ export class AccountsService {
     }
 
     /** Add or refresh an account; the first account on a host becomes its default. */
-    private save(account: ConnectedAccount, token?: string): Promise<ConnectedAccount> {
-        return this.store.update((file, secrets) => {
+    private save(account: ConnectedAccount): Promise<ConnectedAccount> {
+        return this.store.update(file => {
             const existing = file.accounts.findIndex(a => a.id === account.id);
             const saved = existing >= 0 ? { ...file.accounts[existing], ...account, addedAt: file.accounts[existing].addedAt, needsSignIn: undefined } : account;
             if (existing >= 0) file.accounts[existing] = saved; else file.accounts.push(saved);
             if (!file.defaults[saved.host]) file.defaults[saved.host] = saved.login;
-            if (token) secrets[saved.id] = token;
             return saved;
         });
     }
 
     async remove(id: string): Promise<boolean> {
-        return this.store.update((file, secrets) => {
+        // The token first: if it can't be deleted, the account stays listed.
+        if ((await this.store.read()).accounts.some(a => a.id === id && a.provider === 'github')) await this.store.tokens.delete(id);
+        return this.store.update(file => {
             const account = file.accounts.find(a => a.id === id);
             if (!account) return false;
             file.accounts = file.accounts.filter(a => a.id !== id);
-            delete secrets[id];
             if (file.defaults[account.host]?.toLowerCase() === account.login.toLowerCase()) {
                 const next = file.accounts.find(a => a.host === account.host);
                 if (next) file.defaults[account.host] = next.login; else delete file.defaults[account.host];
@@ -248,7 +261,7 @@ export class AccountsService {
         const account = (await this.store.read()).accounts.find(a => a.id === id && a.provider === 'github');
         if (!account) return undefined;
         const token = await this.store.secret(account.id);
-        if (!token) throw new AccountNotSignedInError(account.host, account.login, 'its token is missing');
+        if (!token) throw new AccountNotSignedInError(account.host, account.login, 'its token is missing or has ended');
         const user = await fetchGitHubUser({ token, host: account.host, fetch: this.fetch });
         return this.inspectGitHubToken(token, { ...account, scopes: user.scopes }, repos);
     }
@@ -257,12 +270,24 @@ export class AccountsService {
 
     /** Add a pasted token: checks it with GitHub first. */
     async addGitHubToken(token: string, host = 'github.com'): Promise<ConnectedAccount> {
+        return this.connectGitHub(host, token, 'pat');
+    }
+
+    /** Check a token with GitHub, keep it, and save the account it belongs to. */
+    private async connectGitHub(
+        host: string,
+        token: string,
+        source: ConnectedAccount['source'],
+        grantedScopes: string[] = [],
+        keep: (id: string) => Promise<void> = id => this.store.tokens.save(id, host, token),
+    ): Promise<ConnectedAccount> {
         const user = await fetchGitHubUser({ token, host, fetch: this.fetch });
+        const id = accountId({ provider: 'github', host, login: user.login });
+        await keep(id);
         return this.save({
-            id: accountId({ provider: 'github', host, login: user.login }),
-            provider: 'github', host, login: user.login, displayName: user.name, avatarUrl: user.avatarUrl,
-            source: 'pat', scopes: user.scopes, addedAt: new Date(this.now()).toISOString(),
-        }, token);
+            id, provider: 'github', host, login: user.login, displayName: user.name, avatarUrl: user.avatarUrl,
+            source, scopes: grantedScopes.length ? grantedScopes : user.scopes, addedAt: new Date(this.now()).toISOString(),
+        });
     }
 
     /**
@@ -275,13 +300,7 @@ export class AccountsService {
         const failed: Array<GhCliAccount & { error: string }> = [];
         for (const account of await this.listGhAccounts()) {
             try {
-                const token = await this.readGhToken(account);
-                const user = await fetchGitHubUser({ token, host: account.host, fetch: this.fetch });
-                imported.push(await this.save({
-                    id: accountId({ provider: 'github', host: account.host, login: user.login }),
-                    provider: 'github', host: account.host, login: user.login, displayName: user.name, avatarUrl: user.avatarUrl,
-                    source: 'gh-cli', scopes: user.scopes, addedAt: new Date(this.now()).toISOString(),
-                }, token));
+                imported.push(await this.connectGitHub(account.host, await this.readGhToken(account), 'gh-cli'));
             } catch (error) {
                 failed.push({ ...account, error: error instanceof GitHubAuthError ? error.message : 'Could not read its token from the GitHub CLI sign-in.' });
             }
@@ -296,40 +315,23 @@ export class AccountsService {
             throw new GitHubAuthError('GitHub sign-in is not set up: CoC has no GitHub OAuth App client id (set COC_GITHUB_CLIENT_ID).');
         }
         this.prune();
-        const code = await startGitHubDeviceFlow({ clientId, host, fetch: this.fetch });
+        const flow = this.githubSignIn({ host, clientId, scopes: DEFAULT_GITHUB_SCOPES });
+        const code = await flow.begin().catch(error => {
+            throw new GitHubAuthError(`Could not start the GitHub sign-in on ${host}. Check that this server can reach it, and that the OAuth App's client id is right and has device flow on. (${messageOf(error)})`);
+        });
         const session: SignInSession & { cancel?: () => void } = {
             id: randomUUID(), provider: 'github', host,
-            status: { state: 'waiting', userCode: code.userCode, verificationUri: code.verificationUri, expiresAt: this.now() + code.expiresIn * 1000 },
+            status: { state: 'waiting', userCode: code.userCode, verificationUri: code.verificationUri, expiresAt: code.expiresAt },
+            cancel: () => flow.cancel(),
         };
-        let cancelled = false;
-        session.cancel = () => { cancelled = true; };
         this.sessions.set(session.id, session);
-        void (async () => {
-            let interval = code.interval;
-            const end = (status: SignInState) => { session.status = status; this.ended(session.id); };
-            while (!cancelled) {
-                await this.sleep(interval * 1000);
-                if (cancelled) return end({ state: 'failed', error: 'Sign-in was cancelled.' });
-                if (this.now() >= (session.status as { expiresAt: number }).expiresAt) return end({ state: 'failed', error: 'The code expired. Start again.' });
-                const poll = await pollGitHubDeviceFlow({ clientId, deviceCode: code.deviceCode, host, fetch: this.fetch });
-                if (poll.state === 'pending') { interval = poll.interval ?? interval; continue; }
-                if (poll.state === 'expired') return end({ state: 'failed', error: 'The code expired. Start again.' });
-                if (poll.state === 'denied') return end({ state: 'failed', error: 'Sign-in was denied on GitHub.' });
-                if (poll.state === 'error') return end({ state: 'failed', error: poll.message });
-                try {
-                    const user = await fetchGitHubUser({ token: poll.token, host, fetch: this.fetch });
-                    const account = await this.save({
-                        id: accountId({ provider: 'github', host, login: user.login }),
-                        provider: 'github', host, login: user.login, displayName: user.name, avatarUrl: user.avatarUrl,
-                        source: 'oauth', scopes: poll.scopes.length ? poll.scopes : user.scopes, addedAt: new Date(this.now()).toISOString(),
-                    }, poll.token);
-                    return end({ state: 'done', account });
-                } catch (error) {
-                    return end({ state: 'failed', error: error instanceof Error ? error.message : String(error) });
-                }
-            }
-            end({ state: 'failed', error: 'Sign-in was cancelled.' });
-        })();
+        void flow.wait()
+            .then(({ token, scopes }) => this.connectGitHub(host, token, 'oauth', scopes, id => flow.saveTo(this.store.tokens, id)))
+            .then<SignInState, SignInState>(
+                account => ({ state: 'done', account }),
+                error => ({ state: 'failed', error: SIGN_IN_ENDED[(error as AuthError).code] ?? messageOf(error) }),
+            )
+            .then(status => { session.status = status; this.ended(session.id); });
         return this.publicSession(session);
     }
 
@@ -429,7 +431,7 @@ export class AccountsService {
             return { account, adoAccount };
         }
         const token = await this.store.secret(account.id);
-        if (!token) throw new AccountNotSignedInError(account.host, account.login, 'its token is missing');
+        if (!token) throw new AccountNotSignedInError(account.host, account.login, 'its token is missing or has ended');
         return { account, githubToken: token };
     }
 
@@ -446,7 +448,7 @@ export class AccountsService {
                 .find(a => a.provider === 'github' && a.host === host && a.login.toLowerCase() === login.toLowerCase());
             if (!account) throw new AccountNotSignedInError(host, login, 'not connected');
             const token = await this.store.secret(account.id);
-            if (!token) throw new AccountNotSignedInError(host, login, 'its token is missing');
+            if (!token) throw new AccountNotSignedInError(host, login, 'its token is missing or has ended');
             return { host, login: account.login, token };
         }
         const { account, githubToken } = await this.credentialsFor(context);
@@ -457,7 +459,9 @@ export class AccountsService {
     async verifyGitHubAccounts(): Promise<void> {
         const { accounts } = await this.store.read();
         for (const account of accounts.filter(a => a.provider === 'github')) {
-            const token = await this.store.secret(account.id);
+            let token: string | undefined;
+            // A locked keychain says nothing about the sign-in: leave the account as it is.
+            try { token = await this.store.secret(account.id); } catch { continue; }
             let needsSignIn = !token;
             if (token) {
                 try { await fetchGitHubUser({ token, host: account.host, fetch: this.fetch }); } catch (error) {

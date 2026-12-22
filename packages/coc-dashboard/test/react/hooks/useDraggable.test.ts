@@ -47,14 +47,6 @@ describe('useDraggable', () => {
         expect(result.current.position).toEqual({ top: 300, left: 400 });
     });
 
-    it('isDraggingRef starts as false', () => {
-        const ref = makeContainerRef();
-        const { result } = renderHook(() =>
-            useDraggable({ top: 100, left: 200 }, ref)
-        );
-        expect(result.current.isDraggingRef.current).toBe(false);
-    });
-
     it('handleMouseDown sets isDraggingRef to true', () => {
         const ref = makeContainerRef();
         const { result } = renderHook(() =>

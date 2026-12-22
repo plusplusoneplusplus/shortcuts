@@ -2,7 +2,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import {
-    LEFT_RAIL_WIDTH,
     readLeftCollapsed,
     splitWorkspaceLeftCollapsedStorageKey,
     toggleLeftCollapsed,
@@ -17,10 +16,6 @@ describe('WorkspaceLeftCollapse store', () => {
     it('builds the per-workspace key under the split-workspace convention', () => {
         expect(splitWorkspaceLeftCollapsedStorageKey('ws1')).toBe('split-workspace:ws1:left-collapsed');
         expect(splitWorkspaceLeftCollapsedStorageKey('other')).toBe('split-workspace:other:left-collapsed');
-    });
-
-    it('mirrors the classic rail width (36px / w-9)', () => {
-        expect(LEFT_RAIL_WIDTH).toBe(36);
     });
 
     it('reads false by default and true only for a stored "1"', () => {

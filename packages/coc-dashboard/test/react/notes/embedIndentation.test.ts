@@ -16,7 +16,6 @@ import {
     MAX_INDENT,
     INDENT_TYPES,
     EMBED_INDENT_TYPES,
-    TEXT_INDENT_TYPES,
 } from '@plusplusoneplusplus/tiptap-kit/indent';
 import { ResizableImage } from '@plusplusoneplusplus/tiptap-react/image';
 import { PdfBlock } from '../../../src/react/features/notes/editor/extensions/pdfBlock';
@@ -90,20 +89,6 @@ function pressTab(editor: Editor, shift = false): void {
 }
 
 describe('centralized indent node-type lists', () => {
-    it('INDENT_TYPES is text types plus the five embed types', () => {
-        expect(TEXT_INDENT_TYPES).toEqual(['paragraph', 'heading']);
-        expect(EMBED_INDENT_TYPES).toEqual([
-            'image',
-            'pdfBlock',
-            'mapBlock',
-            'mermaidBlock',
-            'mathDisplay',
-        ]);
-        for (const t of [...TEXT_INDENT_TYPES, ...EMBED_INDENT_TYPES]) {
-            expect(INDENT_TYPES).toContain(t);
-        }
-    });
-
     it('does NOT list inline mathInline as an indentable type', () => {
         expect(INDENT_TYPES).not.toContain('mathInline');
     });

@@ -9,7 +9,7 @@
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { getServerLogger } from '../logging/server-logger';
-import type { TerminalSessionManager } from '../terminal/index';
+import type { TerminalSessionManager } from '@plusplusoneplusplus/coc-native';
 import type { TerminalWebSocketServer } from '../terminal/index';
 
 // ============================================================================

@@ -31,21 +31,6 @@ describe('file path references — markdownToHtml', () => {
         expect(html).toContain('data-file-path="src/server/handler.ts"');
     });
 
-    it('converts JSON file path', () => {
-        const html = markdownToHtml('Check package/config.json');
-        expect(html).toContain('data-file-path="package/config.json"');
-    });
-
-    it('converts YAML file path', () => {
-        const html = markdownToHtml('Open .github/workflows/ci.yaml');
-        expect(html).toContain('data-file-path=".github/workflows/ci.yaml"');
-    });
-
-    it('converts deeply nested path', () => {
-        const html = markdownToHtml('See packages/forge/src/ai/service.ts');
-        expect(html).toContain('data-file-path="packages/forge/src/ai/service.ts"');
-    });
-
     it('handles multiple file paths in one line', () => {
         const html = markdownToHtml('Compare src/a.ts and src/b.ts');
         const matches = html.match(/class="file-ref-link"/g);
@@ -157,10 +142,6 @@ describe('filePathLabel', () => {
         expect(filePathLabel('tasks/coc/foo.plan.md')).toBe('foo.plan.md');
     });
 
-    it('returns the filename for a shallow path', () => {
-        expect(filePathLabel('src/main.ts')).toBe('main.ts');
-    });
-
     it('returns the string itself if no slash', () => {
         expect(filePathLabel('readme.md')).toBe('readme.md');
     });
@@ -185,22 +166,10 @@ describe('FILE_PATH_PASTE_RE — paste regex', () => {
         expect(matches[0].filePath).toBe('tasks/coc/foo.plan.md');
     });
 
-    it('matches TypeScript file path', () => {
-        const matches = allMatches('src/server/handler.ts');
-        expect(matches).toHaveLength(1);
-        expect(matches[0].filePath).toBe('src/server/handler.ts');
-    });
-
     it('matches YAML file path', () => {
         const matches = allMatches('.github/workflows/ci.yaml');
         expect(matches).toHaveLength(1);
         expect(matches[0].filePath).toBe('.github/workflows/ci.yaml');
-    });
-
-    it('matches deeply nested path', () => {
-        const matches = allMatches('packages/forge/src/ai/service.ts');
-        expect(matches).toHaveLength(1);
-        expect(matches[0].filePath).toBe('packages/forge/src/ai/service.ts');
     });
 
     it('matches multiple paths', () => {

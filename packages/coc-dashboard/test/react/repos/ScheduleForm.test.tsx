@@ -11,13 +11,16 @@ import userEvent from '@testing-library/user-event';
 // Schedules: the SchedulesApi fake on the client each call was made through.
 vi.mock('../../../src/react/api/automations', () => ({ schedulesApi: (client: { schedules: unknown }) => client.schedules }));
 
-const { mockSchedulesClient, mockModelsClient, mockAgentProvidersClient } = vi.hoisted(() => ({
+const { mockSchedulesClient, mockRemoteSchedulesClient, mockModelsClient, mockAgentProvidersClient } = vi.hoisted(() => ({
     mockSchedulesClient: {
         create: vi.fn(),
         update: vi.fn(),
         disable: vi.fn(),
         move: vi.fn(),
         refine: vi.fn(),
+    },
+    mockRemoteSchedulesClient: {
+        update: vi.fn(),
     },
     mockModelsClient: {
         list: vi.fn(),
@@ -45,6 +48,9 @@ vi.mock('../../../src/react/utils/config', () => ({
 
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({ schedules: mockSchedulesClient, models: mockModelsClient, agentProviders: mockAgentProvidersClient }),
+    getCocClientFor: (baseUrl?: string) => baseUrl
+        ? { schedules: mockRemoteSchedulesClient, models: mockModelsClient, agentProviders: mockAgentProvidersClient }
+        : ({ schedules: mockSchedulesClient, models: mockModelsClient, agentProviders: mockAgentProvidersClient }),
 }));
 
 async function renderPromptForm(overrides: Partial<Parameters<typeof import('../../../src/react/features/schedules/ScheduleForm').ScheduleForm>[0]> = {}) {
@@ -73,6 +79,7 @@ beforeEach(() => {
     mockSchedulesClient.disable.mockResolvedValue({});
     mockSchedulesClient.move.mockResolvedValue({ schedule: { id: 'repo:new-sched-1', source: 'repo' } });
     mockSchedulesClient.refine.mockResolvedValue({ refined: 'Review all open PRs and report blockers.' });
+    mockRemoteSchedulesClient.update.mockResolvedValue({});
     mockModelsClient.list.mockResolvedValue([]);
     mockAgentProvidersClient.listModels.mockResolvedValue({ models: [] });
 });
@@ -136,24 +143,9 @@ describe('ScheduleForm — default rendering', () => {
         expect(payload.provider).toBeUndefined();
         expect(payload.outputFolder).toBeUndefined();
     });
-
-    it('shows the local-only notice bar', async () => {
-        await renderPromptForm();
-
-        expect(screen.getByTestId('local-notice').textContent).toContain('Local schedules only run');
-    });
 });
 
 describe('ScheduleForm — schedule presets', () => {
-    it('shows time picker for Daily', async () => {
-        const user = userEvent.setup();
-        await renderPromptForm();
-
-        await user.click(screen.getByTestId('prompt-preset-daily'));
-        expect(screen.getByTestId('prompt-time-picker')).toBeTruthy();
-        expect(screen.queryByTestId('prompt-day-picker')).toBeNull();
-    });
-
     it('shows time picker for Weekdays', async () => {
         const user = userEvent.setup();
         await renderPromptForm();
@@ -438,6 +430,57 @@ describe('ScheduleForm — edit mode', () => {
             target: 'Do work',
         }));
         expect(mockSchedulesClient.create).not.toHaveBeenCalled();
+    });
+
+    it('keeps unsaved edits and reports an error when the server rejects an update', async () => {
+        const user = userEvent.setup();
+        const { onCreated } = await renderPromptForm({
+            mode: 'edit',
+            scheduleId: 'sched-offline',
+            baseUrl: 'https://remote.test',
+            initialValues: {
+                name: 'Existing',
+                target: 'Original prompt',
+                cron: '0 9 * * *',
+            },
+        });
+        const instructions = screen.getByTestId('prompt-instructions-input');
+        await user.clear(instructions);
+        await user.type(instructions, 'Keep this unsaved prompt');
+        mockRemoteSchedulesClient.update.mockRejectedValueOnce(new Error('Server offline'));
+
+        await user.click(screen.getByRole('button', { name: /save/i }));
+
+        await waitFor(() => expect(mockRemoteSchedulesClient.update).toHaveBeenCalledWith(
+            'ws-test',
+            'sched-offline',
+            expect.objectContaining({ target: 'Keep this unsaved prompt' }),
+        ));
+        await waitFor(() => expect(screen.getByTestId('prompt-form-error').textContent).toBe('Server offline'));
+        expect(instructions).toHaveProperty('value', 'Keep this unsaved prompt');
+        expect(onCreated).not.toHaveBeenCalled();
+        expect(mockSchedulesClient.update).not.toHaveBeenCalled();
+    });
+
+    it('saves an edit through the schedule owner server', async () => {
+        const user = userEvent.setup();
+        const { onCreated } = await renderPromptForm({
+            mode: 'edit',
+            scheduleId: 'remote-sched',
+            baseUrl: 'https://remote.test',
+            initialValues: { name: 'Remote routine', target: 'Review remote work', cron: '0 9 * * *' },
+        });
+
+        await user.click(screen.getByRole('button', { name: /save/i }));
+
+        await waitFor(() => expect(mockRemoteSchedulesClient.update).toHaveBeenCalledWith(
+            'ws-test',
+            'remote-sched',
+            expect.objectContaining({ name: 'Remote routine', target: 'Review remote work' }),
+        ));
+        expect(mockSchedulesClient.update).not.toHaveBeenCalled();
+        expect(onCreated).toHaveBeenCalled();
+        expect(screen.queryByTestId('local-notice')).toBeNull();
     });
 
     it('opens a schedule without a cron as Manual and removes the cron when saved as Manual', async () => {

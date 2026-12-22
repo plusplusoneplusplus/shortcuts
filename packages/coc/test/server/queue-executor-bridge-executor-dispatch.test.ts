@@ -542,20 +542,6 @@ describe('CLITaskExecutor executor dispatch', () => {
             expect(mockAutopilotExecute).not.toHaveBeenCalled();
         });
 
-        it('normalizes legacy plan-mode chat task to ChatExecutor.execute()', async () => {
-            mockChatExecute.mockResolvedValue(chatResult);
-
-            const executor = new CLITaskExecutor(store);
-            const task = makeChatTask('plan');
-
-            const result = await executor.execute(task);
-
-            expect(result.success).toBe(true);
-            expect(mockChatExecute).toHaveBeenCalledOnce();
-            expect(mockChatExecute).toHaveBeenCalledWith(task, expect.any(String), undefined);
-            expect(mockAutopilotExecute).not.toHaveBeenCalled();
-        });
-
         it('delegates autopilot-mode chat task to AutopilotExecutor.execute()', async () => {
             mockAutopilotExecute.mockResolvedValue(chatResult);
 
@@ -586,22 +572,6 @@ describe('CLITaskExecutor executor dispatch', () => {
             );
         });
 
-        it('marks legacy plan-mode process as failed when ChatExecutor.execute() throws', async () => {
-            mockChatExecute.mockRejectedValue(new Error('Ask AI error'));
-
-            const executor = new CLITaskExecutor(store);
-            const task = makeChatTask('plan', 'plan-fail-1');
-
-            const result = await executor.execute(task);
-
-            expect(result.success).toBe(false);
-            expect(result.error?.message).toBe('Ask AI error');
-            expect(store.updateProcess).toHaveBeenCalledWith(
-                'queue_plan-fail-1',
-                expect.objectContaining({ status: 'failed' }),
-            );
-        });
-
         it('marks process as failed when AutopilotExecutor.execute() throws', async () => {
             mockAutopilotExecute.mockRejectedValue(new Error('Autopilot AI error'));
 
@@ -621,18 +591,6 @@ describe('CLITaskExecutor executor dispatch', () => {
         it('prevents ask-mode execution when task is cancelled', async () => {
             const executor = new CLITaskExecutor(store);
             const task = makeChatTask('ask', 'ask-cancel-1');
-            executor.cancel(task.id);
-
-            const result = await executor.execute(task);
-
-            expect(result.success).toBe(false);
-            expect(result.error?.message).toContain('cancelled');
-            expect(mockChatExecute).not.toHaveBeenCalled();
-        });
-
-        it('prevents legacy plan-mode execution when task is cancelled', async () => {
-            const executor = new CLITaskExecutor(store);
-            const task = makeChatTask('plan', 'plan-cancel-1');
             executor.cancel(task.id);
 
             const result = await executor.execute(task);

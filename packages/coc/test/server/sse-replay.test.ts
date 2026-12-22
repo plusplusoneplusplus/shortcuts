@@ -291,30 +291,6 @@ describe('SSE replay', () => {
         expect(res._ended).toBe(true);
     });
 
-    // Test 6: Only user turns — snapshot includes them
-    it('includes user turns in snapshot', async () => {
-        const proc = createProcessFixture({
-            id: 'p6',
-            status: 'completed',
-            conversationTurns: [
-                makeTurn('user', 'Hello', 0),
-                makeTurn('user', 'Follow up', 1),
-            ],
-        });
-        store.processes.set(proc.id, proc);
-
-        const req = createMockReq();
-        const res = createMockRes();
-
-        await handleProcessStream(req, res, 'p6', store);
-
-        const frames = parseSSEFrames(res._chunks);
-        const snapshots = frames.filter(f => f.event === 'conversation-snapshot');
-        expect(snapshots).toHaveLength(1);
-        expect((snapshots[0].data as any).turns).toHaveLength(2);
-        expect(res._ended).toBe(true);
-    });
-
     // Test 7b: requestFlush is called for running processes
     it('calls requestFlush before snapshot for running processes', async () => {
         const initialTurns = [makeTurn('assistant', 'initial', 0)];

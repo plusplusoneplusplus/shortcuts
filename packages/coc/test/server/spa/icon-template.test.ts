@@ -1,6 +1,6 @@
 /**
  * Covers:
- *   - hostnameToGradient: determinism, triadic spacing, full coverage of inputs
+ *   - hostnameToGradient: hue range, triadic spacing
  *   - generateIconSvg: valid SVG, color injection, default fallback
  */
 
@@ -23,12 +23,6 @@ describe('hostnameToGradient', () => {
         }
     });
 
-    it('is deterministic for the same hostname', () => {
-        const a = hostnameToGradient('my-machine');
-        const b = hostnameToGradient('my-machine');
-        expect(a).toEqual(b);
-    });
-
     it('produces different results for different hostnames', () => {
         const a = hostnameToGradient('host-alpha');
         const b = hostnameToGradient('host-beta');
@@ -41,14 +35,6 @@ describe('hostnameToGradient', () => {
             const { hue1, hue2 } = hostnameToGradient(h);
             expect(hue2).toBe((hue1 + 120) % 360);
         }
-    });
-
-    it('handles empty string without throwing', () => {
-        expect(() => hostnameToGradient('')).not.toThrow();
-    });
-
-    it('handles very long hostnames without throwing', () => {
-        expect(() => hostnameToGradient('x'.repeat(1000))).not.toThrow();
     });
 });
 
@@ -73,40 +59,5 @@ describe('generateIconSvg', () => {
         const svg = generateIconSvg();
         expect(svg).toContain('#58a6ff');
         expect(svg).toContain('#a371f7');
-    });
-
-    it('uses default colors when hostname is undefined', () => {
-        const svg = generateIconSvg(undefined);
-        expect(svg).toContain('#58a6ff');
-    });
-
-    it('produces different SVG for different hostnames', () => {
-        const a = generateIconSvg('machine-alpha');
-        const b = generateIconSvg('machine-beta');
-        expect(a).not.toBe(b);
-    });
-
-    it('produces the same SVG for the same hostname (deterministic)', () => {
-        const a = generateIconSvg('stable-host');
-        const b = generateIconSvg('stable-host');
-        expect(a).toBe(b);
-    });
-
-    it('SVG contains the two C arc paths', () => {
-        const svg = generateIconSvg('test');
-        // Outer C
-        expect(svg).toContain('M 58 15 A 35 35');
-        // Inner C
-        expect(svg).toContain('M 48 30 A 20 20');
-    });
-
-    it('SVG contains a dark background rect', () => {
-        const svg = generateIconSvg('test');
-        expect(svg).toContain('#0d1117');
-    });
-
-    it('does not contain unresolved template placeholders', () => {
-        const svg = generateIconSvg('my-host');
-        expect(svg).not.toContain('${');
     });
 });

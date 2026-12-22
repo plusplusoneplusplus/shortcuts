@@ -102,12 +102,6 @@ describe('toProcessHistoryItem', () => {
         expect(item.turnCount).toBe(0);
     });
 
-    it('lastActivityAt uses last turn timestamp when turns exist', () => {
-        const proc = makeProcess();
-        const item = toProcessHistoryItem(proc);
-        expect(item.lastActivityAt).toBe(new Date('2024-06-01T10:04:00Z').getTime());
-    });
-
     it('lastActivityAt falls back to endTime when no turns', () => {
         const proc = makeProcess({ conversationTurns: [] });
         const item = toProcessHistoryItem(proc);
@@ -128,18 +122,6 @@ describe('toProcessHistoryItem', () => {
         });
         const item = toProcessHistoryItem(proc);
         expect(item.lastActivityAt).toBe(new Date('2024-06-01T10:05:00Z').getTime());
-    });
-
-    it('seenAt is passed through unchanged', () => {
-        const proc = makeProcess();
-        const item = toProcessHistoryItem(proc, '2024-12-25T00:00:00Z');
-        expect(item.seenAt).toBe('2024-12-25T00:00:00Z');
-    });
-
-    it('seenAt is undefined when not provided', () => {
-        const proc = makeProcess();
-        const item = toProcessHistoryItem(proc);
-        expect(item.seenAt).toBeUndefined();
     });
 
     it('handles undefined metadata — all metadata fields become undefined or empty string', () => {

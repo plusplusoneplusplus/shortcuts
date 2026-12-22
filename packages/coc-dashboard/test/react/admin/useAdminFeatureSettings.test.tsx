@@ -284,8 +284,4 @@ describe('useAdminFeatureSettings', () => {
         expect(view.result.current.featureValues[boolDef.key]).toBe(original);
         expect(view.result.current.featuresDirty).toBe(false);
     });
-
-    it('keeps To-do layout unconditional and absent from Admin preferences', () => {
-        expect(FEATURES_CARD_SETTINGS.some(setting => setting.key === 'features.sentinelTodoSplitLayout')).toBe(false);
-    });
 });

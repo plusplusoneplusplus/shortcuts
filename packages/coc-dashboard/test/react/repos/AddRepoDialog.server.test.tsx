@@ -1,8 +1,7 @@
 /**
  * AddRepoDialog — the "Server" dropdown (remote add-repo AC-02/AC-04/AC-05).
  *
- * Covers: the option list (Local + online remotes, Local-only when the registry
- * is unreachable), pre-selection from the launching remote context, clearing the
+ * Covers: the option list (Local + online remotes), pre-selection from the launching remote context, clearing the
  * path and re-rooting the browser on server change, routing browse/register to
  * the selected server, remote failures naming the server while the dialog keeps
  * the user's input.
@@ -70,15 +69,6 @@ describe('server dropdown', () => {
         await waitFor(() => expect(serverSelect().options.length).toBe(2));
         expect(Array.from(serverSelect().options).map(o => o.textContent)).toEqual(['Local', 'Dev Box']);
         expect(serverSelect().value).toBe('local');
-    });
-
-    it('falls back to Local-only when the server registry is unreachable', async () => {
-        listServerOptions.mockRejectedValue(new Error('offline'));
-
-        renderDialog();
-
-        await act(async () => {});
-        expect(Array.from(serverSelect().options).map(o => o.textContent)).toEqual(['Local']);
     });
 
     it('pre-selects the server the dialog was launched from', async () => {

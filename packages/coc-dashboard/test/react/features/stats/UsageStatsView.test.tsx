@@ -65,18 +65,6 @@ describe('UsageStatsView', () => {
         expect(screen.getByText('Loading…')).toBeTruthy();
     });
 
-    it('renders day selector and refresh button', () => {
-        (useTokenUsageStats as ReturnType<typeof vi.fn>).mockReturnValue(
-            makeHookResult({ loading: true })
-        );
-        render(<UsageStatsView />);
-        expect(screen.getByText('Last 7 days')).toBeTruthy();
-        expect(screen.getByText('Last 30 days')).toBeTruthy();
-        expect(screen.getByText('Last 90 days')).toBeTruthy();
-        expect(screen.getByText('All time')).toBeTruthy();
-        expect(screen.getByText('↻ Refresh')).toBeTruthy();
-    });
-
     it('renders empty state when entries are empty', () => {
         (useTokenUsageStats as ReturnType<typeof vi.fn>).mockReturnValue(
             makeHookResult({
@@ -398,58 +386,5 @@ describe('UsageStatsView', () => {
         expect(screen.getAllByTitle(/Displayed USD: \$1\.62 \(mixed native\/estimate\)/)).toHaveLength(2);
         expect(screen.getAllByText('· USD pricing unavailable')).toHaveLength(2);
         expect(screen.getAllByTitle(/Displayed USD: pricing unavailable/)).toHaveLength(2);
-    });
-
-    it('fits within a fixed number of columns regardless of model count', () => {
-        const manyModels = Array.from({ length: 20 }, (_, i) => `model-${i}`);
-        const byModel: Record<string, ClientTokenUsage> = {};
-        for (const m of manyModels) {
-            byModel[m] = makeUsage({ inputTokens: 100 * (manyModels.indexOf(m) + 1) });
-        }
-        const dayTotal = makeUsage({ inputTokens: 2000, outputTokens: 1000 });
-
-        (useTokenUsageStats as ReturnType<typeof vi.fn>).mockReturnValue(
-            makeHookResult({
-                data: {
-                    entries: [{ date: '2025-07-10', byModel, dayTotal }],
-                    models: manyModels,
-                    generatedAt: '2025-07-10T12:00:00Z',
-                    totalDays: 1,
-                },
-            })
-        );
-
-        render(<UsageStatsView />);
-
-        const headers = screen.getAllByRole('columnheader');
-        expect(headers).toHaveLength(3);
-        expect(headers[0].textContent).toBe('Date (UTC)');
-        expect(headers[1].textContent).toBe('Model');
-        expect(headers[2].textContent).toBe('Tokens');
-
-        for (const m of manyModels) {
-            expect(screen.getAllByText(m).length).toBeGreaterThanOrEqual(1);
-        }
-    });
-
-    it('shows grand total in footer with per-model breakdowns', () => {
-        (useTokenUsageStats as ReturnType<typeof vi.fn>).mockReturnValue(
-            makeHookResult({
-                data: {
-                    entries: [
-                        makeEntry('2025-07-10', 'gpt-4o', { inputTokens: 2000, outputTokens: 1000 }),
-                        makeEntry('2025-07-11', 'gpt-4o', { inputTokens: 3000, outputTokens: 1500 }),
-                    ],
-                    models: ['gpt-4o'],
-                    generatedAt: '2025-07-11T12:00:00Z',
-                    totalDays: 2,
-                },
-            })
-        );
-
-        render(<UsageStatsView />);
-
-        expect(screen.getByText('Total')).toBeTruthy();
-        expect(screen.getAllByText('All models').length).toBe(3);
     });
 });

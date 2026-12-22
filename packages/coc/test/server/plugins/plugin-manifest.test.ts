@@ -95,6 +95,20 @@ describe('readMarketplace', () => {
         expect((await readMarketplace(dir)).plugins[0].source).toEqual({ kind: 'path', path: 'plugins/b' });
     });
 
+    it('reads the display name, author and homepage, keeping only https links', async () => {
+        write({ 'marketplace.json': { name: 'm', plugins: [
+            { name: 'a', source: './a', displayName: 'Plugin A', author: { name: 'Acme', email: 'x@example.com' }, homepage: 'https://acme.test/a' },
+            { name: 'b', source: './b', author: 'Solo', homepage: 'javascript:alert(1)', repository: 'https://github.com/solo/b' },
+            { name: 'c', source: './c', homepage: 'http://plain.test' },
+        ] } });
+        const [a, b, c] = (await readMarketplace(dir)).plugins;
+        expect(a).toMatchObject({ displayName: 'Plugin A', author: 'Acme', homepage: 'https://acme.test/a' });
+        expect(b).toMatchObject({ author: 'Solo', homepage: 'https://github.com/solo/b' });
+        expect(c).not.toHaveProperty('homepage');
+        write({ '.claude-plugin/plugin.json': { name: 'p', author: { name: 'Acme' } } });
+        expect(await readPluginManifest(dir)).toMatchObject({ author: 'Acme' });
+    });
+
     it('fails clearly when there is no marketplace file', async () => {
         await expect(readMarketplace(dir)).rejects.toThrow(/No marketplace file/);
     });

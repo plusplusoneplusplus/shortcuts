@@ -65,11 +65,43 @@ export function updateLabel(p: InstalledPluginView): string | null {
     return `Update to ${to}`;
 }
 
-/** Case-insensitive match on name, description, category and marketplace. */
-export function filterCatalog(entries: CatalogEntryView[], query: string): CatalogEntryView[] {
-    const q = query.trim().toLowerCase();
-    if (!q) return entries;
-    return entries.filter(e => [e.name, e.description, e.category, e.marketplace].some(v => v?.toLowerCase().includes(q)));
+/** The name to show for a plugin. */
+export function pluginTitle(p: { name: string; displayName?: string }): string {
+    return p.displayName || p.name;
+}
+
+export interface CatalogFilter { query?: string; marketplace?: string; category?: string }
+
+/** Lowercase without spaces, dashes and underscores, so "work iq" finds "work-iq". */
+const squash = (text: string | undefined) => (text ?? '').toLowerCase().replace(/[\s_-]+/g, '');
+
+/** Entries that match every filter; ones whose name matches the query come first. */
+export function filterCatalog<T extends Pick<CatalogEntryView, 'name' | 'displayName' | 'description' | 'category' | 'marketplace' | 'author'>>(entries: T[], { query = '', marketplace, category }: CatalogFilter): T[] {
+    const q = squash(query);
+    const kept = entries.filter(e => (!marketplace || e.marketplace === marketplace) && (!category || e.category?.toLowerCase() === category));
+    if (!q) return kept;
+    const inName = (e: T) => squash(e.name).includes(q) || squash(e.displayName).includes(q);
+    const named = kept.filter(inName);
+    const others = kept.filter(e => !inName(e) && [e.description, e.category, e.marketplace, e.author].some(v => squash(v).includes(q)));
+    return [...named, ...others];
+}
+
+/** Categories in use, lowercased, the biggest first. */
+export function catalogCategories(entries: Pick<CatalogEntryView, 'category'>[]): string[] {
+    const counts = new Map<string, number>();
+    for (const { category } of entries) {
+        if (category) counts.set(category.toLowerCase(), (counts.get(category.toLowerCase()) ?? 0) + 1);
+    }
+    return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name]) => name);
+}
+
+/** What a plugin adds, as titled lists for the details dialog. */
+export function componentGroups(c: PluginComponentsView): Array<{ title: string; names: string[] }> {
+    const runs = [...(c.hooks ? ['Hooks'] : []), ...(c.lspServers ? ['Language servers'] : []), ...(c.bin ? ['Programs'] : [])];
+    return [
+        { title: 'Skills', names: c.skills }, { title: 'Agents', names: c.agents }, { title: 'Commands', names: c.commands },
+        { title: 'MCP servers', names: c.mcpServers }, { title: 'Also runs', names: runs },
+    ].filter(g => g.names.length > 0);
 }
 
 /** Whether a plugin is on for a chat: chat beats project beats global; default on (mirrors the server). */

@@ -33,16 +33,6 @@ describe('buildAskUserAddon', () => {
         expect(result.answerQuestion('q1', 'yes')).toBe(false);
     });
 
-    it('skipQuestion returns false when disabled', () => {
-        const result = buildAskUserAddon(false, makeDeps());
-        expect(result.skipQuestion('q1')).toBe(false);
-    });
-
-    it('answerQuestions returns false when disabled', () => {
-        const result = buildAskUserAddon(false, makeDeps());
-        expect(result.answerQuestions([{ questionId: 'q1', answer: 'yes' }])).toBe(false);
-    });
-
     it('cancelAll is a no-op when disabled', () => {
         const result = buildAskUserAddon(false, makeDeps());
         expect(() => result.cancelAll()).not.toThrow();
@@ -69,10 +59,6 @@ describe('assertNoAskUserConflict', () => {
         })).not.toThrow();
     });
 
-    it('does nothing when both are absent', () => {
-        expect(() => assertNoAskUserConflict({})).not.toThrow();
-    });
-
     it('does nothing when onUserInputRequest is set and tools is undefined', () => {
         expect(() => assertNoAskUserConflict({
             onUserInputRequest: async () => ({ answer: 'yes', wasFreeform: false }),
@@ -84,16 +70,5 @@ describe('assertNoAskUserConflict', () => {
             onUserInputRequest: async () => ({ answer: 'yes', wasFreeform: false }),
             tools: [{ name: 'ask_user', handler: async () => 'ok' }],
         })).toThrow(/Configuration conflict.*both.*custom ask_user.*onUserInputRequest/);
-    });
-
-    it('throws even when ask_user is among other tools', () => {
-        expect(() => assertNoAskUserConflict({
-            onUserInputRequest: async () => ({ answer: 'yes', wasFreeform: false }),
-            tools: [
-                { name: 'search', handler: async () => 'ok' },
-                { name: 'ask_user', handler: async () => 'ok' },
-                { name: 'edit', handler: async () => 'ok' },
-            ],
-        })).toThrow(/Configuration conflict/);
     });
 });

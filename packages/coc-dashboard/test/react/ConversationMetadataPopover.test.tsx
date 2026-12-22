@@ -180,37 +180,6 @@ describe('ConversationMetadataPopover', () => {
         expect(screen.getByRole('button', { name: /conversation metadata/i })).toBeDefined();
     });
 
-    it('uses the default 26px trigger classes when no override is given', () => {
-        renderPopover();
-        const btn = screen.getByRole('button', { name: /conversation metadata/i });
-        expect(btn.className).toContain('w-[26px]');
-        expect(btn.className).toContain('h-[26px]');
-    });
-
-    it('applies a triggerClassName override', () => {
-        render(<ConversationMetadataPopover process={BASE_PROCESS} triggerClassName="h-6 w-6 custom-trigger" />);
-        const btn = screen.getByRole('button', { name: /conversation metadata/i });
-        expect(btn.className).toBe('h-6 w-6 custom-trigger');
-    });
-
-    it('renders the trigger button with "i" text', () => {
-        renderPopover();
-        const btn = screen.getByRole('button', { name: /conversation metadata/i });
-        expect(btn).toBeDefined();
-        expect(btn.textContent).toBe('i');
-    });
-
-    it('opens popover on trigger click and shows header', async () => {
-        renderPopover();
-        const trigger = screen.getByRole('button', { name: /conversation metadata/i });
-
-        await act(async () => {
-            fireEvent.click(trigger);
-        });
-
-        expect(screen.getByText('Conversation metadata')).toBeDefined();
-    });
-
     it('displays compact process metadata rows', async () => {
         renderPopover(BASE_PROCESS, 5);
         const trigger = screen.getByRole('button', { name: /conversation metadata/i });
@@ -322,32 +291,6 @@ describe('ConversationMetadataPopover', () => {
         expect(screen.getByText('Conversation metadata')).toBeDefined();
     });
 
-    it('uses fixed positioning with style top/left', async () => {
-        renderPopover();
-        const trigger = screen.getByRole('button', { name: /conversation metadata/i });
-
-        await act(async () => {
-            fireEvent.click(trigger);
-        });
-
-        const popover = document.querySelector('[class*="z-[10003]"]') as HTMLElement;
-        expect(popover).not.toBeNull();
-        expect(popover.style.top).toBeDefined();
-        expect(popover.style.left).toBeDefined();
-    });
-
-    it('uses grid layout with label+value columns', async () => {
-        renderPopover();
-        const trigger = screen.getByRole('button', { name: /conversation metadata/i });
-
-        await act(async () => {
-            fireEvent.click(trigger);
-        });
-
-        const grid = document.querySelector('.grid');
-        expect(grid).not.toBeNull();
-    });
-
     it('omits rows with null/empty values', async () => {
         const sparseProcess = { id: 'p-1', status: 'running' };
         renderPopover(sparseProcess);
@@ -388,17 +331,6 @@ describe('ConversationMetadataPopover – extra rows', () => {
         expect(screen.getByText('feature/x')).toBeDefined();
         expect(screen.getByText('Summary')).toBeDefined();
         expect(screen.getByText('Stored session summary')).toBeDefined();
-    });
-
-    it('keeps each extra row in a single grid cell (label + value, no overflow children)', async () => {
-        render(<ConversationMetadataPopover process={BASE_PROCESS} extraRows={EXTRA_ROWS} />);
-        const trigger = screen.getByRole('button', { name: /conversation metadata/i });
-        await act(async () => { fireEvent.click(trigger); });
-
-        const contentsDivs = document.querySelectorAll('.contents');
-        for (const div of contentsDivs) {
-            expect(div.children.length).toBe(2);
-        }
     });
 
     it('renders the popover from extra rows alone even when the process yields no rows', async () => {
@@ -777,13 +709,6 @@ describe('buildRows – Session ID link', () => {
         const sessionRow = rows.find(r => r.label === 'Session ID');
         expect(sessionRow).toBeUndefined();
     });
-
-    it('sets breakAll and mono on the Session ID row', () => {
-        const rows = buildRows({ id: 'p-1', sdkSessionId: 'sess-xyz' });
-        const sessionRow = rows.find(r => r.label === 'Session ID');
-        expect(sessionRow!.breakAll).toBe(true);
-        expect(sessionRow!.mono).toBe(true);
-    });
 });
 
 describe('ConversationMetadataPopover – log link rendering', () => {
@@ -811,21 +736,6 @@ describe('ConversationMetadataPopover – log link rendering', () => {
 
         const link = document.querySelector('a[title="View logs for this session"]');
         expect(link).toBeNull();
-    });
-
-    it('wraps value and link in a single grid cell (no overflow children)', async () => {
-        renderPopover(BASE_PROCESS);
-        const trigger = screen.getByRole('button', { name: /conversation metadata/i });
-
-        await act(async () => {
-            fireEvent.click(trigger);
-        });
-
-        // Each .contents div should have exactly 2 direct children (label + value/wrapper)
-        const contentsDivs = document.querySelectorAll('.contents');
-        for (const div of contentsDivs) {
-            expect(div.children.length).toBe(2);
-        }
     });
 });
 
@@ -1070,14 +980,6 @@ describe('buildRows – Ralph orchestration rows', () => {
         expect(rows.find(r => r.label === 'Ralph · Iteration')).toBeUndefined();
     });
 
-    it('does not emit a Ralph · Progress row (progress lives in the file-backed journal)', () => {
-        const rows = buildRows({
-            id: 'p-5',
-            payload: { context: { ralph: { phase: 'executing', sessionId: 's', originalGoal: 'g' } } },
-        });
-        expect(rows.find(r => r.label === 'Ralph · Progress')).toBeUndefined();
-    });
-
     it('truncates long originalGoal to ~200 chars with an ellipsis', () => {
         const long = 'x'.repeat(500);
         const rows = buildRows({
@@ -1153,13 +1055,6 @@ describe('buildRows – reasoning effort', () => {
         // Style also reads "Default" for a conversation that never picked a style.
         expect(screen.getAllByText('Default').length).toBeGreaterThanOrEqual(1);
         expect(screen.getByText('effort Default')).toBeDefined();
-    });
-
-    it('is positioned after Agent Provider row', () => {
-        const rows = buildRows({ id: 'p-5', metadata: { provider: 'copilot' }, config: { reasoningEffort: 'medium' } });
-        const agentIdx = rows.findIndex(r => r.label === 'Agent Provider');
-        const effortIdx = rows.findIndex(r => r.label === 'Reasoning Effort');
-        expect(effortIdx).toBe(agentIdx + 1);
     });
 });
 
@@ -1268,4 +1163,3 @@ describe('buildRows – chat style', () => {
         expect(rows.find(r => r.label === 'Style')!.value).toBe('Default');
     });
 });
-

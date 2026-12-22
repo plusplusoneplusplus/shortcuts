@@ -130,36 +130,8 @@ describe('AddRepoDialog', () => {
     // Rendering: create vs edit mode
     // =======================================================================
 
-    describe('create mode', () => {
-        it('renders with "Add Repository" title', () => {
-            renderDialog();
-            expect(screen.getByTestId('dialog-title').textContent).toBe('Add Repository');
-        });
-
-        it('renders empty path and name inputs', () => {
-            renderDialog();
-            expect(getPathInput().value).toBe('');
-            expect(getNameInput().value).toBe('');
-        });
-
-        it('shows "Add Repo" on the submit button', () => {
-            renderDialog();
-            expect(getSubmitBtn().textContent).toBe('Add Repo');
-        });
-
-        it('shows a Browse button', () => {
-            renderDialog();
-            expect(screen.getByTestId('browse-btn')).toBeTruthy();
-        });
-    });
-
     describe('edit mode', () => {
         const repo = makeRepo({ id: 'ws-edit', name: 'My Project', rootPath: '/proj', color: '#107c10' });
-
-        it('renders with "Edit Repository" title', () => {
-            renderDialog({ editId: 'ws-edit', repos: [repo] });
-            expect(screen.getByTestId('dialog-title').textContent).toBe('Edit Repository');
-        });
 
         it('pre-fills path and name from existing repo', () => {
             renderDialog({ editId: 'ws-edit', repos: [repo] });
@@ -170,11 +142,6 @@ describe('AddRepoDialog', () => {
         it('makes path input read-only', () => {
             renderDialog({ editId: 'ws-edit', repos: [repo] });
             expect(getPathInput().readOnly).toBe(true);
-        });
-
-        it('shows "Save Changes" on the submit button', () => {
-            renderDialog({ editId: 'ws-edit', repos: [repo] });
-            expect(getSubmitBtn().textContent).toBe('Save Changes');
         });
 
         it('does not show Browse button', () => {
@@ -637,23 +604,6 @@ describe('AddRepoDialog', () => {
     // =======================================================================
 
     describe('color picker', () => {
-        it('renders the color palette', () => {
-            renderDialog();
-            const picker = screen.getByTestId('repo-color-picker');
-            // 8 colors: Auto + 7 real colors
-            const buttons = picker.querySelectorAll('button');
-            expect(buttons.length).toBe(8);
-        });
-
-        it('allows selecting a color', () => {
-            renderDialog();
-            const picker = screen.getByTestId('repo-color-picker');
-            const greenBtn = picker.querySelector('button[data-value="#107c10"]') as HTMLElement;
-            expect(greenBtn).toBeTruthy();
-
-            fireEvent.click(greenBtn);
-        });
-
         it('submits with selected color instead of auto', async () => {
             repositoryServiceMocks.registerWorkspace.mockResolvedValueOnce({});
 

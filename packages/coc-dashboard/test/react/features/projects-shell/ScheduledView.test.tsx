@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { CronEntry, Schedule } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatWakeup } from '../../../../src/react/api/chatAutomations';
+import { timeUntil } from '../../../../src/react/features/schedules/scheduleClock';
 
 const list = vi.fn();
 const run = vi.fn();
@@ -32,7 +33,7 @@ vi.mock('../../../../src/react/api/cocClient', () => ({
     getSpaCocClientErrorMessage: (_err: unknown, fallback: string) => fallback,
 }));
 
-import { ScheduledView, loadAllSchedules, loadChatFollowUps, scheduleWhen, sortSchedules, timeUntil, wakeupWhen } from '../../../../src/react/features/projects-shell/ScheduledView';
+import { ScheduledView, loadAllSchedules, loadChatFollowUps, scheduleWhen, sortSchedules, wakeupWhen } from '../../../../src/react/features/projects-shell/ScheduledView';
 
 // Schedules: the SchedulesApi fake on the client each call was made through.
 vi.mock('../../../../src/react/api/automations', () => ({ schedulesApi: (client: { schedules: unknown }) => client.schedules }));
@@ -57,6 +58,7 @@ const remote = { workspaceId: 'group-p', selectionId: 'remote:arm:group-p', name
 
 describe('ScheduledView', () => {
     beforeEach(() => {
+        location.hash = '';
         for (const fn of [list, run, disable, enable, wakeupList, wakeupCancel, cronList, cronPause, cronResume, cronDelete]) fn.mockReset();
         remoteClients.clear();
         wakeupList.mockResolvedValue([]);
@@ -122,7 +124,17 @@ describe('ScheduledView', () => {
         expect(timeUntil('2026-01-01T05:00:00Z', now)).toBe('in 5h');
         expect(timeUntil('2026-01-05T00:00:00Z', now)).toBe('in 4d');
         expect(timeUntil('2025-12-31T00:00:00Z', now)).toBe('due now');
+        expect(timeUntil('2026-01-01T00:00:30Z', now)).toBe('due now');
+        expect(timeUntil('2026-01-01T00:00:31Z', now)).toBe('in 1m');
         expect(timeUntil(null, now)).toBe('');
+    });
+
+    it('uses the shared countdown for a schedule row next run', async () => {
+        const nextRun = new Date(Date.now() + 20 * 60 * 60_000 + 30 * 60_000).toISOString();
+        list.mockResolvedValue([schedule('s1', { nextRun })]);
+        render(<ScheduledView sources={[repo]} />);
+
+        await waitFor(() => expect(screen.getByTestId('projects-scheduled-run-summary').textContent).toBe('in 21h'));
     });
 
     it('sorts active first, then by next run, then by name', () => {
@@ -141,6 +153,7 @@ describe('ScheduledView', () => {
         expect(all.items.map(e => `${e.source.name}:${e.schedule.id}`)).toEqual(['No project:g']);
         // A local source that fails names no server.
         expect(all.failedServers).toEqual([]);
+        expect(all.readSources).toEqual([global.selectionId]);
     });
 
     it('names a connected server that fails or never answers, and keeps the rest', async () => {
@@ -154,6 +167,7 @@ describe('ScheduledView', () => {
         }, reads => progress.push(reads.items.map(e => e.schedule.id)), 20);
         expect(all.items.map(e => e.schedule.id)).toEqual(['g']);
         expect(all.failedServers).toEqual(['mac-mini', 'ubuntu-arm']);
+        expect(all.readSources).toEqual([global.selectionId]);
         expect(all.pending).toBe(0);
         // The local result showed before the slow server gave up.
         expect(progress[0]).toEqual(['g']);
@@ -191,17 +205,25 @@ describe('ScheduledView', () => {
     });
 
     it('runs, pauses and resumes from a row, and reloads', async () => {
-        list.mockImplementation(async (ws: string) => ws === 'ws-a' ? [schedule('s1', { name: 'Nightly' })] : []);
+        list.mockImplementation(async (ws: string) => ws === 'ws-a' ? [schedule('s1', {
+            name: 'Nightly',
+            nextRun: new Date(Date.now() + 22 * 60 * 60_000).toISOString(),
+            lastRun: { id: 'run-1', scheduleId: 's1', startedAt: new Date(Date.now() - 2 * 60 * 60_000).toISOString(), status: 'failed', trigger: 'cron' },
+        })] : []);
         run.mockResolvedValue({});
         disable.mockResolvedValue({});
         render(<ScheduledView sources={[global, repo]} />);
         await waitFor(() => expect(screen.getAllByTestId('projects-scheduled-row')).toHaveLength(1));
         expect(screen.getByText('Every day at 9:00 AM · web-app')).toBeTruthy();
+        expect(screen.getByTestId('projects-scheduled-open-detail').getAttribute('href')).toBe('#scheduled/ws-a/s1');
+        expect(screen.getByTestId('projects-scheduled-run-summary').textContent).toMatch(/^in 22h · failed 2h ago$/);
         fireEvent.click(screen.getByTestId('projects-scheduled-run'));
         await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Started "Nightly".'));
         expect(run).toHaveBeenCalledWith('ws-a', 's1');
+        expect(location.hash).toBe('');
         fireEvent.click(screen.getByTestId('projects-scheduled-toggle'));
         await waitFor(() => expect(disable).toHaveBeenCalledWith('ws-a', 's1'));
+        expect(location.hash).toBe('');
         expect(list.mock.calls.length).toBeGreaterThanOrEqual(6);
     });
 

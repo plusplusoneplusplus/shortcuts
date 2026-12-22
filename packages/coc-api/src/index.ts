@@ -13,6 +13,7 @@ export * from './gen/coc/v1/extension_pb';
 export * from './gen/coc/v1/file_pb';
 export * from './gen/coc/v1/git_pb';
 export * from './gen/coc/v1/messaging_pb';
+export * from './gen/coc/v1/peer_pb';
 export * from './gen/coc/v1/project_pb';
 export * from './gen/coc/v1/provider_pb';
 export * from './gen/coc/v1/pull_request_pb';

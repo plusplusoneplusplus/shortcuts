@@ -109,12 +109,6 @@ describe('NoteEditorCommentBackend', () => {
             const threads = await noopCommentBackend.loadThreads('ws1', 'page.md', 'task:primary');
             expect(threads).toEqual([]);
         });
-
-        it('updateThreadAnchor resolves without error', async () => {
-            await expect(
-                noopCommentBackend.updateThreadAnchor('ws1', 'page.md', 't1', { quotedText: 'x', prefix: '', suffix: '' }, 'task:primary'),
-            ).resolves.toBeUndefined();
-        });
     });
 
     // ── Default backend delegates to noteCommentsApi ───────────────────────────

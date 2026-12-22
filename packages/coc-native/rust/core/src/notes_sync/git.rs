@@ -1,0 +1,353 @@
+//! The git operations of the notes sync mirror, and every rule for reading
+//! git's answers.
+//!
+//! Replaces `SyncGitRepository` in `packages/coc/src/server/sync/sync-git.ts`.
+//! Each operation is the same sequence of commands it ran there, through a
+//! [`SyncGitRunner`]: the addon's runner (`execGitAsync`'s route, the
+//! repository's `safe.directory` entry, 120 s and 10 MiB per command), or a
+//! scripted one in tests. A failure is its `git <args> failed: <stderr>`
+//! text, which callers still read (`refusing to merge unrelated histories`).
+//! Logging stays with the caller: operations that logged return what
+//! happened instead.
+
+use crate::transcripts::turns::{is_js_space, js_trim};
+
+/// Milliseconds one sync command gets: `clone`, `fetch`, `pull` and `push`
+/// talk to a remote the user chose.
+pub const COMMAND_TIMEOUT_MS: u64 = 120_000;
+
+/// Bytes of output kept for a command whose answer is text.
+pub const TEXT_MAX_BUFFER: usize = 10 * 1024 * 1024;
+
+/// Runs git in the mirror.
+pub trait SyncGitRunner {
+    /// `git <args>`: stdout with one trailing line ending removed, or the
+    /// failure's message.
+    fn run(&mut self, args: &[String]) -> Result<String, String>;
+    /// A file's bytes at `rev`; `None` when the path is not a blob there.
+    fn file_bytes(&mut self, rev: &str, path: &str) -> Result<Option<Vec<u8>>, String>;
+}
+
+fn args(items: &[&str]) -> Vec<String> {
+    items.iter().map(|s| (*s).to_owned()).collect()
+}
+
+/// What `ensureRemote` did to `origin`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemoteChange {
+    Unchanged,
+    /// The URL drifted and was reset (logged "Updated sync repo remote URL").
+    Updated,
+    /// There was no `origin`; it was added.
+    Added,
+}
+
+impl RemoteChange {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RemoteChange::Unchanged => "unchanged",
+            RemoteChange::Updated => "updated",
+            RemoteChange::Added => "added",
+        }
+    }
+}
+
+/// The first `\s`-separated field of `ls-remote` output
+/// (`line.split(/\s+/)[0]?.trim()`).
+fn first_field(line: &str) -> &str {
+    let end = line.find(is_js_space).unwrap_or(line.len());
+    &line[..end]
+}
+
+/// `/^ref:\s+refs\/heads\/(\S+)\s+HEAD$/m` over `ls-remote --symref` output.
+pub fn parse_default_branch(out: &str) -> Option<String> {
+    let is_terminator = |c: char| matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}');
+    let mut starts = vec![0];
+    for (i, c) in out.char_indices() {
+        if is_terminator(c) {
+            starts.push(i + c.len_utf8());
+        }
+    }
+    let spaces = |s: &str| s.find(|c: char| !is_js_space(c)).unwrap_or(s.len());
+    for start in starts {
+        let Some(rest) = out[start..].strip_prefix("ref:") else {
+            continue;
+        };
+        let n = spaces(rest);
+        if n == 0 {
+            continue;
+        }
+        let Some(rest) = rest[n..].strip_prefix("refs/heads/") else {
+            continue;
+        };
+        let name_len = rest.find(is_js_space).unwrap_or(rest.len());
+        if name_len == 0 {
+            continue;
+        }
+        let (name, rest) = rest.split_at(name_len);
+        let n = spaces(rest);
+        if n == 0 {
+            continue;
+        }
+        let Some(rest) = rest[n..].strip_prefix("HEAD") else {
+            continue;
+        };
+        if rest.is_empty() || rest.starts_with(is_terminator) {
+            return Some(name.to_owned());
+        }
+    }
+    None
+}
+
+/// Paths `git status --porcelain` marks conflicted (UU/AA/DU/UD).
+pub fn parse_conflicted_files(status_output: &str) -> Vec<String> {
+    status_output
+        .split('\n')
+        .filter(|line| ["UU", "AA", "DU", "UD"].iter().any(|p| line.starts_with(p)))
+        .map(|line| {
+            let rest: String = line.chars().skip(3).collect();
+            js_trim(&rest).to_owned()
+        })
+        .collect()
+}
+
+/// The mirror's git operations over a runner.
+pub struct SyncGit<'a, R: SyncGitRunner> {
+    pub runner: &'a mut R,
+}
+
+impl<'a, R: SyncGitRunner> SyncGit<'a, R> {
+    pub fn new(runner: &'a mut R) -> Self {
+        SyncGit { runner }
+    }
+
+    fn run(&mut self, items: &[&str]) -> Result<String, String> {
+        self.runner.run(&args(items))
+    }
+
+    /// A worktree whose every ref resolves to an object the repo holds.
+    pub fn is_usable(&mut self) -> bool {
+        self.run(&["rev-parse", "--is-inside-work-tree"]).is_ok()
+            && self.run(&["for-each-ref"]).is_ok()
+    }
+
+    /// Point `origin` at `remote`: reset a drifted URL, or add a missing remote.
+    pub fn ensure_remote(&mut self, remote: &str) -> Result<RemoteChange, String> {
+        // A failed `set-url` falls through to `remote add`, as the old
+        // single `try` did.
+        let kept = match self.run(&["remote", "get-url", "origin"]) {
+            Ok(current) if current == remote => return Ok(RemoteChange::Unchanged),
+            Ok(_) => self.run(&["remote", "set-url", "origin", remote]).is_ok(),
+            Err(_) => false,
+        };
+        if kept {
+            return Ok(RemoteChange::Updated);
+        }
+        self.run(&["remote", "add", "origin", remote])?;
+        Ok(RemoteChange::Added)
+    }
+
+    /// Clone `remote` into the (empty) mirror directory.
+    pub fn clone_remote(&mut self, remote: &str) -> Result<(), String> {
+        self.run(&["clone", remote, "."]).map(|_| ())
+    }
+
+    /// Whether the remote has any commit; unreachable reads as `false`.
+    pub fn has_remote_commits(&mut self) -> bool {
+        self.run(&["ls-remote", "origin", "HEAD"]).is_ok_and(|line| !first_field(&line).is_empty())
+    }
+
+    /// Whether the remote's HEAD differs from the mirror's.
+    pub fn has_remote_changes(&mut self) -> bool {
+        let Ok(line) = self.run(&["ls-remote", "origin", "HEAD"]) else {
+            return false;
+        };
+        let remote_head = first_field(&line).to_owned();
+        if remote_head.is_empty() {
+            return false;
+        }
+        match self.run(&["rev-parse", "HEAD"]) {
+            Ok(local_head) => remote_head != local_head,
+            Err(_) => true,
+        }
+    }
+
+    /// Stage everything but the ignored names; whether anything is staged.
+    pub fn stage_all(&mut self, ignore: &[String]) -> Result<bool, String> {
+        let mut add = args(&["add", "-A", "--", "."]);
+        add.extend(ignore.iter().map(|name| format!(":(exclude){name}")));
+        self.runner.run(&add)?;
+        Ok(self.run(&["diff", "--cached", "--quiet"]).is_err())
+    }
+
+    pub fn commit(&mut self, message: &str) -> Result<(), String> {
+        self.run(&["commit", "-m", message]).map(|_| ())
+    }
+
+    /// Pull `origin/HEAD`. `Ok(true)` when the merge left conflicts (read
+    /// off the index), `Ok(false)` when it landed or there was nothing to
+    /// pull; any other failure is returned.
+    pub fn pull(&mut self) -> Result<bool, String> {
+        if self.run(&["ls-remote", "--heads", "origin"]).is_err() {
+            return Ok(false);
+        }
+        let Err(message) = self.run(&["pull", "--no-rebase", "origin", "HEAD"]) else {
+            return Ok(false);
+        };
+        if self.has_unmerged_paths() {
+            return Ok(true);
+        }
+        if message.contains("couldn't find remote ref")
+            || message.contains("no tracking information")
+        {
+            return Ok(false);
+        }
+        Err(message)
+    }
+
+    fn has_unmerged_paths(&mut self) -> bool {
+        self.run(&["ls-files", "--unmerged"]).is_ok_and(|out| !out.is_empty())
+    }
+
+    pub fn push(&mut self) -> Result<(), String> {
+        self.run(&["push", "-u", "origin", "HEAD"]).map(|_| ())
+    }
+
+    pub fn push_tag(&mut self, tag: &str) -> Result<(), String> {
+        self.run(&["push", "origin", &format!("refs/tags/{tag}")]).map(|_| ())
+    }
+
+    pub fn tag(&mut self, name: &str, rev: &str) -> Result<(), String> {
+        self.run(&["tag", name, rev]).map(|_| ())
+    }
+
+    pub fn head_sha(&mut self) -> Result<String, String> {
+        self.run(&["rev-parse", "HEAD"])
+    }
+
+    /// Fetch `origin/HEAD` and return the fetched tip.
+    pub fn fetch_head_sha(&mut self) -> Result<String, String> {
+        self.run(&["fetch", "origin", "HEAD"])?;
+        self.run(&["rev-parse", "FETCH_HEAD"])
+    }
+
+    /// A commit's whole tree as bytes, in `ls-tree` order, without any path
+    /// that has an ignored segment. A listed path that is not a blob (a
+    /// gitlink) fails: reconcile would read a missing note as a deletion.
+    pub fn read_tree(
+        &mut self,
+        rev: &str,
+        ignore: &[String],
+    ) -> Result<Vec<(String, Vec<u8>)>, String> {
+        let listing = self.run(&["ls-tree", "-r", "--name-only", "-z", rev])?;
+        let mut tree = Vec::new();
+        for file_path in listing.split('\0') {
+            if file_path.is_empty()
+                || file_path.split('/').any(|seg| ignore.iter().any(|i| i == seg))
+            {
+                continue;
+            }
+            match self.runner.file_bytes(rev, file_path)? {
+                Some(bytes) => tree.push((file_path.to_owned(), bytes)),
+                None => return Err(format!("git show {rev}:{file_path} failed: not a file")),
+            }
+        }
+        Ok(tree)
+    }
+
+    /// The branch the remote's HEAD points at; `None` when unreadable.
+    pub fn default_branch(&mut self) -> Option<String> {
+        let out = self.run(&["ls-remote", "--symref", "origin", "HEAD"]).ok()?;
+        parse_default_branch(&out)
+    }
+
+    pub fn set_head_to_branch(&mut self, branch: &str) -> Result<(), String> {
+        self.run(&["symbolic-ref", "HEAD", &format!("refs/heads/{branch}")]).map(|_| ())
+    }
+
+    pub fn reset_mixed(&mut self, rev: &str) -> Result<(), String> {
+        self.run(&["reset", "--mixed", rev]).map(|_| ())
+    }
+
+    pub fn conflicted_files(&mut self) -> Result<Vec<String>, String> {
+        Ok(parse_conflicted_files(&self.run(&["status", "--porcelain"])?))
+    }
+
+    pub fn add(&mut self, file: &str) -> Result<(), String> {
+        self.run(&["add", file]).map(|_| ())
+    }
+
+    /// Take the remote side of a conflicted path and stage it.
+    pub fn checkout_theirs(&mut self, file: &str) -> Result<(), String> {
+        self.run(&["checkout", "--theirs", file])?;
+        self.add(file)
+    }
+}
+
+/// One operation by name, as the addon dispatches it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SyncGitRequest {
+    IsUsable,
+    EnsureRemote { remote: String },
+    Clone { remote: String },
+    HasRemoteCommits,
+    HasRemoteChanges,
+    StageAll { ignore: Vec<String> },
+    Commit { message: String },
+    Pull,
+    Push,
+    PushTag { tag: String },
+    Tag { name: String, rev: String },
+    HeadSha,
+    FetchHeadSha,
+    ReadTree { rev: String, ignore: Vec<String> },
+    DefaultBranch,
+    SetHeadToBranch { branch: String },
+    ResetMixed { rev: String },
+    ConflictedFiles,
+    Add { file: String },
+    CheckoutTheirs { file: String },
+}
+
+/// What an operation answered.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SyncGitResponse {
+    Done,
+    Flag(bool),
+    Text(Option<String>),
+    Remote(RemoteChange),
+    Files(Vec<String>),
+    Tree(Vec<(String, Vec<u8>)>),
+}
+
+/// Run one request.
+pub fn run_request<R: SyncGitRunner>(
+    runner: &mut R,
+    request: &SyncGitRequest,
+) -> Result<SyncGitResponse, String> {
+    use SyncGitRequest as Q;
+    use SyncGitResponse as A;
+    let mut git = SyncGit::new(runner);
+    Ok(match request {
+        Q::IsUsable => A::Flag(git.is_usable()),
+        Q::EnsureRemote { remote } => A::Remote(git.ensure_remote(remote)?),
+        Q::Clone { remote } => git.clone_remote(remote).map(|_| A::Done)?,
+        Q::HasRemoteCommits => A::Flag(git.has_remote_commits()),
+        Q::HasRemoteChanges => A::Flag(git.has_remote_changes()),
+        Q::StageAll { ignore } => A::Flag(git.stage_all(ignore)?),
+        Q::Commit { message } => git.commit(message).map(|_| A::Done)?,
+        Q::Pull => A::Flag(git.pull()?),
+        Q::Push => git.push().map(|_| A::Done)?,
+        Q::PushTag { tag } => git.push_tag(tag).map(|_| A::Done)?,
+        Q::Tag { name, rev } => git.tag(name, rev).map(|_| A::Done)?,
+        Q::HeadSha => A::Text(Some(git.head_sha()?)),
+        Q::FetchHeadSha => A::Text(Some(git.fetch_head_sha()?)),
+        Q::ReadTree { rev, ignore } => A::Tree(git.read_tree(rev, ignore)?),
+        Q::DefaultBranch => A::Text(git.default_branch()),
+        Q::SetHeadToBranch { branch } => git.set_head_to_branch(branch).map(|_| A::Done)?,
+        Q::ResetMixed { rev } => git.reset_mixed(rev).map(|_| A::Done)?,
+        Q::ConflictedFiles => A::Files(git.conflicted_files()?),
+        Q::Add { file } => git.add(file).map(|_| A::Done)?,
+        Q::CheckoutTheirs { file } => git.checkout_theirs(file).map(|_| A::Done)?,
+    })
+}

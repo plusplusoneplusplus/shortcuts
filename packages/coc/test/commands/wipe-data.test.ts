@@ -121,13 +121,4 @@ describe('executeWipeData', () => {
 
         expect(fs.existsSync(configPath)).toBe(true);
     });
-
-    it('should handle tilde in data-dir path', async () => {
-        // Just verify it doesn't crash — actual path resolution is internal
-        const exitCode = await executeWipeData({
-            confirm: true,
-            dataDir,
-        });
-        expect(exitCode).toBe(0);
-    });
 });

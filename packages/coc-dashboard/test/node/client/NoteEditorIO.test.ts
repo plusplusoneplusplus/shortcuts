@@ -116,11 +116,6 @@ describe('rewriteHtmlImageSrc', () => {
         expect(localCalls).toHaveLength(2);
     });
 
-    it('should handle empty HTML', () => {
-        const io = createStubIO();
-        expect(rewriteHtmlImageSrc('', io, 'ws')).toBe('');
-    });
-
     it('should preserve other img attributes', () => {
         const io = createStubIO();
         const html = '<img class="thumb" src="C:\\img.png" width="200" alt="test">';

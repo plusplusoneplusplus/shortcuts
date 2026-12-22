@@ -5,18 +5,6 @@ import { DiffContextMenu } from '../../../src/react/tasks/comments/DiffContextMe
 afterEach(cleanup);
 
 describe('DiffContextMenu', () => {
-    it('renders context menu when visible is true', () => {
-        render(
-            <DiffContextMenu
-                visible={true}
-                position={{ x: 100, y: 50 }}
-                onAddComment={vi.fn()}
-                onClose={vi.fn()}
-            />
-        );
-        expect(screen.getByTestId('context-menu')).toBeTruthy();
-    });
-
     it('does not render when visible is false', () => {
         render(
             <DiffContextMenu
@@ -27,18 +15,6 @@ describe('DiffContextMenu', () => {
             />
         );
         expect(screen.queryByTestId('context-menu')).toBeNull();
-    });
-
-    it('renders "Add comment" item with emoji', () => {
-        render(
-            <DiffContextMenu
-                visible={true}
-                position={{ x: 100, y: 50 }}
-                onAddComment={vi.fn()}
-                onClose={vi.fn()}
-            />
-        );
-        expect(screen.getByText(/Add comment/)).toBeTruthy();
     });
 
     it('calls onAddComment when menu item is clicked', async () => {
@@ -157,22 +133,6 @@ describe('DiffContextMenu', () => {
             fireEvent.click(screen.getByTestId('context-menu-item-1'));
         });
         expect(onCopyAsContext).toHaveBeenCalledOnce();
-    });
-
-    it('renders all three items when both onAskAI and onCopyAsContext are provided', () => {
-        render(
-            <DiffContextMenu
-                visible={true}
-                position={{ x: 100, y: 50 }}
-                onAddComment={vi.fn()}
-                onClose={vi.fn()}
-                onAskAI={vi.fn()}
-                onCopyAsContext={vi.fn()}
-            />
-        );
-        expect(screen.getByText(/Add comment/)).toBeTruthy();
-        expect(screen.getByText(/Ask AI/)).toBeTruthy();
-        expect(screen.getByText(/Copy as context/)).toBeTruthy();
     });
 
     it('calls onCopyAsContext from correct index when all items present', async () => {

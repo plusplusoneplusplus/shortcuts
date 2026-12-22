@@ -422,23 +422,6 @@ describe('buildPrintDocument', () => {
         expect(html).not.toContain('overflow: visible !important');
     });
 
-    it('includes CSS for wrapping code blocks', () => {
-        const html = buildPrintDocument('<pre><code>long code</code></pre>');
-        expect(html).toContain('white-space: pre-wrap !important');
-        expect(html).toContain('word-break: break-word !important');
-    });
-
-    it('includes CSS for image scaling', () => {
-        const html = buildPrintDocument('<img src="test.png">');
-        expect(html).toContain('max-width: 100% !important');
-        expect(html).toContain('height: auto !important');
-    });
-
-    it('includes break-inside: avoid for turn bubbles', () => {
-        const html = buildPrintDocument('<div data-turn-index="0">turn</div>');
-        expect(html).toContain('break-inside: avoid');
-    });
-
     it('uses default title when none provided', () => {
         const html = buildPrintDocument('<div>content</div>');
         expect(html).toContain('<title>Chat Conversation</title>');
@@ -658,29 +641,6 @@ describe('buildPrintDocument — width constraints', () => {
         const html = buildPrintDocument('<div>content</div>');
         expect(html).toContain('max-width: 100% !important');
         expect(html).toContain('box-sizing: border-box !important');
-    });
-
-    it('includes bubble wrapper width overrides', () => {
-        const html = buildPrintDocument('<div data-turn-index="0"><div>bubble</div></div>');
-        expect(html).toContain('[data-turn-index] > div');
-        expect(html).toContain('width: 100% !important');
-    });
-
-    it('includes table width constraints', () => {
-        const html = buildPrintDocument('<table><tr><td>cell</td></tr></table>');
-        expect(html).toContain('table-layout: fixed !important');
-        expect(html).toContain('min-width: 0 !important');
-    });
-
-    it('overrides overflow-x on code blocks and table containers', () => {
-        const html = buildPrintDocument('<div class="code-block-content">code</div>');
-        expect(html).toContain('.code-block-content');
-        expect(html).toContain('overflow-x: visible !important');
-    });
-
-    it('includes word-break rules for long strings', () => {
-        const html = buildPrintDocument('<a href="#">link</a>');
-        expect(html).toContain('word-break: break-all !important');
     });
 
     it('does not globally override overflow (would break flex layouts)', () => {

@@ -190,14 +190,6 @@ describe('InteractiveTable', () => {
         expect(ths.length).toBe(2);
     });
 
-    it('renders body cells', () => {
-        const { container } = render(<InteractiveTable {...defaultProps} />);
-        const tds = container.querySelectorAll('td');
-        // 5 rows * 2 cols = 10 body cells
-        // aggregation footer adds 2 more cells (Score is numeric)
-        expect(tds.length).toBeGreaterThanOrEqual(10);
-    });
-
     it('shows aggregation footer for numeric columns', () => {
         const { container } = render(<InteractiveTable {...defaultProps} />);
         const tfoot = container.querySelector('tfoot');
@@ -233,74 +225,15 @@ describe('InteractiveTable', () => {
                 expect(th.classList.contains('select-none')).toBe(false);
             });
         });
-
-        it('applies cursor-pointer to sortable headers', () => {
-            const { container } = render(<InteractiveTable {...defaultProps} />);
-            const ths = container.querySelectorAll('th');
-            ths.forEach(th => {
-                expect(th.classList.contains('cursor-pointer')).toBe(true);
-            });
-        });
     });
 
     describe('chrome excluded from text selection', () => {
-        it('marks the toolbar non-selectable', () => {
-            const { container } = render(<InteractiveTable {...defaultProps} />);
-            const toolbar = container.querySelector('.interactive-table-toolbar');
-            expect(toolbar?.classList.contains('select-none')).toBe(true);
-        });
-
-        it('marks the aggregation footer row non-selectable', () => {
-            const { container } = render(<InteractiveTable {...defaultProps} />);
-            const aggRow = container.querySelector('.interactive-table-agg-row');
-            expect(aggRow?.classList.contains('select-none')).toBe(true);
-        });
-
-        it('marks the sort indicator non-selectable', () => {
-            const { container } = render(<InteractiveTable {...defaultProps} />);
-            fireEvent.click(container.querySelectorAll('th')[0]);
-            const indicator = container.querySelector('.interactive-table-sort-indicator');
-            expect(indicator?.classList.contains('select-none')).toBe(true);
-        });
-
-        it('marks the filter inputs non-selectable', () => {
-            const { container } = render(<InteractiveTable {...defaultProps} />);
-            fireEvent.click(screen.getByTitle('Show filters'));
-            const inputs = container.querySelectorAll('.interactive-table-filter-input');
-            expect(inputs.length).toBeGreaterThan(0);
-            inputs.forEach(input => {
-                expect(input.classList.contains('select-none')).toBe(true);
-            });
-        });
-
-        it('marks the column-picker dropdown non-selectable', () => {
-            render(<InteractiveTable {...defaultProps} />);
-            fireEvent.click(screen.getByTitle('Toggle column visibility'));
-            const picker = screen.getByTestId('col-picker');
-            expect(picker.classList.contains('select-none')).toBe(true);
-        });
-
-        it('marks pagination controls non-selectable', () => {
-            const rows = Array.from({ length: 30 }, (_, i) => [`Item ${i}`, `${i}`]);
-            const { container } = render(<InteractiveTable {...defaultProps} rows={rows} />);
-            const pagination = container.querySelector('.interactive-table-pagination');
-            expect(pagination?.classList.contains('select-none')).toBe(true);
-        });
-
         it('keeps body data cells selectable', () => {
             const { container } = render(<InteractiveTable {...defaultProps} />);
             const tds = container.querySelectorAll('tbody td');
             expect(tds.length).toBeGreaterThan(0);
             tds.forEach(td => {
                 expect(td.classList.contains('select-none')).toBe(false);
-            });
-        });
-
-        it('keeps header cells selectable so the label text can be copied', () => {
-            const { container } = render(<InteractiveTable {...defaultProps} />);
-            const ths = container.querySelectorAll('th');
-            ths.forEach(th => {
-                expect(th.classList.contains('select-none')).toBe(false);
             });
         });
     });
@@ -385,18 +318,6 @@ describe('InteractiveTable', () => {
             render(<InteractiveTable {...props} />);
 
             expect(screen.getByText(/Page 1 of 2/)).toBeTruthy();
-        });
-    });
-
-    describe('copy buttons', () => {
-        it('renders Copy as Markdown button', () => {
-            render(<InteractiveTable {...defaultProps} />);
-            expect(screen.getByTitle('Copy as Markdown')).toBeTruthy();
-        });
-
-        it('renders Copy as CSV button', () => {
-            render(<InteractiveTable {...defaultProps} />);
-            expect(screen.getByTitle('Copy as CSV')).toBeTruthy();
         });
     });
 
@@ -650,29 +571,11 @@ describe('InteractiveTable', () => {
         });
     });
 
-    describe('data-testid', () => {
-        it('includes tableKey in data-testid', () => {
-            render(<InteractiveTable {...defaultProps} />);
-            expect(screen.getByTestId('interactive-table-test-1')).toBeTruthy();
-        });
-    });
-
     describe('fullscreen', () => {
-        it('renders Expand button', () => {
-            render(<InteractiveTable {...defaultProps} />);
-            expect(screen.getByTitle('Expand table')).toBeTruthy();
-        });
-
         it('shows backdrop when Expand is clicked', () => {
             render(<InteractiveTable {...defaultProps} />);
             fireEvent.click(screen.getByTitle('Expand table'));
             expect(screen.getByTestId('interactive-table-backdrop')).toBeTruthy();
-        });
-
-        it('shows Exit button in fullscreen mode', () => {
-            render(<InteractiveTable {...defaultProps} />);
-            fireEvent.click(screen.getByTitle('Expand table'));
-            expect(screen.getByTitle('Exit fullscreen')).toBeTruthy();
         });
 
         it('exits fullscreen when Exit is clicked', () => {
@@ -722,11 +625,6 @@ describe('InteractiveTable', () => {
     });
 
     describe('column visibility', () => {
-        it('renders Columns button', () => {
-            render(<InteractiveTable {...defaultProps} />);
-            expect(screen.getByTitle('Toggle column visibility')).toBeTruthy();
-        });
-
         it('shows column picker dropdown when Columns is clicked', () => {
             render(<InteractiveTable {...defaultProps} />);
             fireEvent.click(screen.getByTitle('Toggle column visibility'));

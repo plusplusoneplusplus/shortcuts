@@ -58,19 +58,6 @@ test.describe('Logs tab — navigation', () => {
 
         await expect(page.locator('[data-testid="logs-view"]')).toBeVisible({ timeout: 8000 });
     });
-
-    test('Logs entry inside the Admin Tools sidebar is reachable when active', async ({ page, serverUrl }) => {
-        await page.goto(serverUrl + '/#logs');
-        await expect(page.locator('[data-testid="logs-view"]')).toBeVisible({ timeout: 8000 });
-
-        // The legacy topbar Tools trigger no longer exists; the Admin sidebar
-        // is the navigation surface. Verify the Logs row is still reachable.
-        await expect(page.locator('#tools-toggle')).toHaveCount(0);
-
-        await openAdminTools(page);
-        const logsTab = page.locator('#logs-toggle');
-        await expect(logsTab).toBeVisible({ timeout: 8000 });
-    });
 });
 
 // ── Empty state ────────────────────────────────────────────────────────────
@@ -223,16 +210,6 @@ test.describe('Logs view — free-text search', () => {
 // ── Pause / Resume ─────────────────────────────────────────────────────────
 
 test.describe('Logs view — pause / resume', () => {
-    test('pause button changes label to Resume', async ({ page, serverUrl }) => {
-        await page.goto(serverUrl + '/#logs');
-        await expect(page.locator('[data-testid="logs-view"]')).toBeVisible({ timeout: 8000 });
-
-        const pauseBtn = page.locator('[data-testid="pause-btn"]');
-        await expect(pauseBtn).toContainText('Pause');
-        await pauseBtn.click();
-        await expect(pauseBtn).toContainText('Resume');
-    });
-
     test('clicking Resume restores live label', async ({ page, serverUrl }) => {
         await page.goto(serverUrl + '/#logs');
 

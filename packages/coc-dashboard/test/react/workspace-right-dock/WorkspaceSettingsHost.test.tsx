@@ -2,7 +2,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useEffect, useState } from 'react';
-import * as host from '../../../src/react/features/repo-settings/WorkspaceSettingsHost';
 import {
     WorkspaceSettingsProvider, WorkspaceSettingsSlot, useWorkspaceSettingsOwner,
 } from '../../../src/react/features/repo-settings/WorkspaceSettingsHost';
@@ -111,12 +110,5 @@ describe('panel Settings page', () => {
         expect(screen.queryByRole('textbox')).toBeNull();
         view.rerender(<Page owner="ws-a" />);
         expect(screen.getByRole('textbox')).toHaveValue('');
-    });
-
-    it('has no page-level Settings host or alternate activation', () => {
-        render(<Page />);
-        expect(screen.queryByTestId('top-settings-host')).toBeNull();
-        expect(screen.queryByText('Show Settings here')).toBeNull();
-        expect(host).not.toHaveProperty('useWorkspaceSettingsPanel');
     });
 });

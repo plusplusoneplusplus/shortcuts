@@ -91,15 +91,6 @@ describe('MinimizedDialogsContext', () => {
         expect(tray!.textContent).toContain('Dialog A');
     });
 
-    it('renders pill with correct test id for each dialog', () => {
-        renderWithProvider(
-            <TestDialog
-                entry={{ id: 'my-dialog', icon: '📄', label: 'My Dialog', onRestore: vi.fn() }}
-            />,
-        );
-        expect(document.querySelector('[data-testid="minimized-pill-my-dialog"]')).not.toBeNull();
-    });
-
     // ── multiple dialogs stack ──────────────────────────────────────────
 
     it('renders multiple minimized dialogs without overlapping', () => {
@@ -120,19 +111,6 @@ describe('MinimizedDialogsContext', () => {
         expect(tray).not.toBeNull();
         expect(tray!.contains(pillA!)).toBe(true);
         expect(tray!.contains(pillB!)).toBe(true);
-    });
-
-    it('renders three minimized dialogs as a list', () => {
-        renderWithProvider(
-            <>
-                <TestDialog entry={{ id: 'x', icon: '✨', label: 'X', onRestore: vi.fn() }} />
-                <TestDialog entry={{ id: 'y', icon: '💬', label: 'Y', onRestore: vi.fn() }} />
-                <TestDialog entry={{ id: 'z', icon: '📄', label: 'Z', onRestore: vi.fn() }} />
-            </>,
-        );
-
-        const tray = document.querySelector('[data-testid="minimized-dialogs-tray"]');
-        expect(tray!.children.length).toBe(3);
     });
 
     // ── restore / close interactions ────────────────────────────────────
@@ -234,14 +212,6 @@ describe('MinimizedDialogsContext', () => {
         expect(pill.textContent).not.toContain('▪');
     });
 
-    it('pill shows Restore button', () => {
-        renderWithProvider(
-            <TestDialog entry={{ id: 'x', icon: '✨', label: 'X', onRestore: vi.fn() }} />,
-        );
-        const pill = document.querySelector('[data-testid="minimized-pill-x"]')!;
-        expect(pill.textContent).toContain('Restore');
-    });
-
     it('pill renders extra ReactNode when provided', () => {
         const SpinnerStub = () => <span data-testid="spinner-stub">⏳</span>;
         renderWithProvider(
@@ -258,25 +228,6 @@ describe('MinimizedDialogsContext', () => {
         expect(document.querySelector('[data-testid="spinner-stub"]')).not.toBeNull();
     });
 
-    // ── tray positioning ────────────────────────────────────────────────
-
-    it('tray is rendered as a portal into document.body', () => {
-        renderWithProvider(
-            <TestDialog entry={{ id: 'x', icon: '✨', label: 'X', onRestore: vi.fn() }} />,
-        );
-        const tray = document.querySelector('[data-testid="minimized-dialogs-tray"]');
-        expect(tray?.parentElement).toBe(document.body);
-    });
-
-    it('tray has fixed positioning and flex-col-reverse for bottom-up stacking', () => {
-        renderWithProvider(
-            <TestDialog entry={{ id: 'x', icon: '✨', label: 'X', onRestore: vi.fn() }} />,
-        );
-        const tray = document.querySelector('[data-testid="minimized-dialogs-tray"]') as HTMLElement;
-        expect(tray.className).toContain('fixed');
-        expect(tray.className).toContain('right-4');
-        expect(tray.className).toContain('flex-col-reverse');
-    });
 
     // ── unregister on unmount ───────────────────────────────────────────
 

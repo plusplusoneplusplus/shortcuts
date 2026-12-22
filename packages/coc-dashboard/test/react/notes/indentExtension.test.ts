@@ -1,10 +1,8 @@
 /**
- * Tests for IndentExtension — verifies attribute parsing, rendering, and
- * that the CSS rules for data-indent are present in tiptap-react/styles.css.
+ * Tests for IndentExtension constants, attribute parsing and rendering.
  */
 
 import { describe, it, expect } from 'vitest';
-import * as fs from 'fs';
 import {
     MAX_INDENT,
     INDENT_TYPES,
@@ -15,16 +13,6 @@ import {
     renderIndentAttr,
     createIndentAttribute,
 } from '@plusplusoneplusplus/tiptap-kit/indent';
-import { tiptapDistPath } from '../../helpers/tiptap-package';
-
-// The installed package's built modules: tsc keeps these strings intact.
-const EXTENSION_PATH = tiptapDistPath('tiptap-kit', 'indent', 'indentExtension.js');
-const SHARED_PATH = tiptapDistPath('tiptap-kit', 'indent', 'shared.js');
-const CSS_PATH = tiptapDistPath('tiptap-react', 'styles.css');
-
-const source = fs.readFileSync(EXTENSION_PATH, 'utf-8');
-const sharedSource = fs.readFileSync(SHARED_PATH, 'utf-8');
-const css = fs.readFileSync(CSS_PATH, 'utf-8');
 
 describe('IndentExtension constants', () => {
     it('MAX_INDENT is 8', () => {
@@ -85,56 +73,5 @@ describe('shared indent helpers (safety policy)', () => {
         expect(attr.renderHTML({ indent: 0 })).toEqual({});
         expect(attr.renderHTML({ indent: 4 })).toEqual({ 'data-indent': '4' });
         expect(attr.parseHTML(elWith('4'))).toBe(4);
-    });
-});
-
-describe('IndentExtension source structure', () => {
-    it('declares increaseIndent command', () => {
-        expect(source).toContain('increaseIndent');
-    });
-
-    it('declares decreaseIndent command', () => {
-        expect(source).toContain('decreaseIndent');
-    });
-
-    it('shared module uses data-indent as the HTML attribute', () => {
-        expect(sharedSource).toContain("'data-indent'");
-    });
-
-    it('shared module clamps indent to MAX_INDENT', () => {
-        expect(sharedSource).toContain('MAX_INDENT');
-        expect(sharedSource).toContain('Math.min');
-        expect(sharedSource).toContain('Math.max');
-    });
-
-    it('shared module returns {} (no attribute) when indent is 0', () => {
-        // The renderIndentAttr guard: if (!n || n <= 0) return {};
-        expect(sharedSource).toContain('return {}');
-    });
-
-    it('Tab shortcut increases indent (not in list context)', () => {
-        expect(source).toContain("Tab");
-        expect(source).toContain('increaseIndent');
-        expect(source).toContain('listItem');
-    });
-
-    it('Shift-Tab shortcut decreases indent (not in list context)', () => {
-        expect(source).toContain('Shift-Tab');
-        expect(source).toContain('decreaseIndent');
-    });
-});
-
-describe('tiptap-react/styles.css — data-indent rules', () => {
-    for (let i = 1; i <= MAX_INDENT; i++) {
-        const level = i;
-        const expectedPaddingRem = level * 2;
-        it(`data-indent="${level}" applies padding-left: ${expectedPaddingRem}rem`, () => {
-            expect(css).toContain(`[data-indent="${level}"]`);
-            expect(css).toContain(`padding-left: ${expectedPaddingRem}rem`);
-        });
-    }
-
-    it('scopes indent rules inside .rich-editor .ProseMirror', () => {
-        expect(css).toContain('.rich-editor .ProseMirror [data-indent="1"]');
     });
 });

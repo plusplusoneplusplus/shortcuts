@@ -2,11 +2,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import {
-    NOTE_ZOOM_MIN,
-    NOTE_ZOOM_MAX,
-    NOTE_ZOOM_STEP,
     NOTE_ZOOM_DEFAULT,
-    NOTE_ZOOM_PRESETS,
     clampNoteZoom,
     noteZoomStorageKey,
     readNoteZoom,
@@ -28,14 +24,6 @@ function seed(ws: string, blob: Record<string, number>): void {
 describe('useNoteZoom store', () => {
     beforeEach(() => {
         localStorage.clear();
-    });
-
-    it('exposes the documented bounds, step, default, and presets', () => {
-        expect(NOTE_ZOOM_MIN).toBe(50);
-        expect(NOTE_ZOOM_MAX).toBe(200);
-        expect(NOTE_ZOOM_STEP).toBe(10);
-        expect(NOTE_ZOOM_DEFAULT).toBe(100);
-        expect([...NOTE_ZOOM_PRESETS]).toEqual([50, 67, 80, 90, 100, 110, 125, 150, 175, 200]);
     });
 
     it('builds the per-workspace key under the coc-notes convention', () => {

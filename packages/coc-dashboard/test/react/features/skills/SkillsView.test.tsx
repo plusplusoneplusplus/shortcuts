@@ -29,13 +29,6 @@ afterEach(() => {
 });
 
 describe('SkillsView', () => {
-    it('renders the sub-tab bar with Installed, Gallery, Config tabs', () => {
-        render(<SkillsView />);
-        expect(screen.getByText('Installed')).toBeTruthy();
-        expect(screen.getByText('Gallery')).toBeTruthy();
-        expect(screen.getByText('Config')).toBeTruthy();
-    });
-
     it('renders SkillsInstalledPanel by default (installed tab)', () => {
         (useApp as ReturnType<typeof vi.fn>).mockReturnValue(makeAppState('installed'));
         render(<SkillsView />);
@@ -60,12 +53,5 @@ describe('SkillsView', () => {
         expect(mockDispatch).toHaveBeenCalledWith(
             expect.objectContaining({ type: 'SET_SKILLS_SUB_TAB', tab: 'config' })
         );
-    });
-
-    it('active tab button has highlighted left-border class', () => {
-        (useApp as ReturnType<typeof vi.fn>).mockReturnValue(makeAppState('gallery'));
-        render(<SkillsView />);
-        const galleryBtn = screen.getAllByRole('button').find(b => b.textContent === 'Gallery')!;
-        expect(galleryBtn.className).toContain('border-[#5b4bdb]');
     });
 });

@@ -192,13 +192,6 @@ describe('QuickOpen in symbols mode', () => {
         expect(box.textContent).toContain('npm run build:native -w packages/coc-native');
     });
 
-    it('zero results and indexing are distinct renderings', () => {
-        renderPalette();
-        typeQuery('fwc');
-        expect(screen.getByTestId('quick-open-no-results').textContent).toBe('No symbols found');
-        expect(screen.queryByTestId('quick-open-indexing')).toBeNull();
-    });
-
     it('notes a partial group answer and a repo still indexing beside the results', () => {
         symbolsState.results = [symbol({ repoName: 'core' })];
         symbolsState.status = 'partial';

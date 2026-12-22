@@ -28,13 +28,13 @@ export function resetNativeAddonCache(): void {
 
 export {
     acquireClaudeCredential, AuthError, ClaudeCredentialError, DEFAULT_MICROSOFT_CLIENT_ID,
-    exchangeMicrosoftRefreshToken, loadNativeAuth, loadNativeClaudeAuth, loadNativeGitHubAuth,
+    exchangeMicrosoftRefreshToken, GitHubDeviceSignIn, GitHubTokenError, GitHubTokenStore, loadNativeAuth, loadNativeClaudeAuth, loadNativeGitHubAuth,
     loadNativeMicrosoftOAuthRefresh, MicrosoftOAuthRefreshError, MicrosoftOAuthSignIn, MicrosoftTokenProvider,
     readGitHubCredential,
 } from '../sdks/auth-sdk/node/src/index';
 export type {
     AuthErrorCode, ClaudeCredentialOptions, ClaudeCredentialSnapshot, GitHubAccount, GitHubCredentialOptions,
-    GitHubCredentialSnapshot, MicrosoftAccount, MicrosoftOAuthOptions, MicrosoftOAuthRefreshOptions,
+    GitHubCredentialSnapshot, GitHubDeviceCode, GitHubDeviceSignInOptions, GitHubGrant, MicrosoftAccount, MicrosoftOAuthOptions, MicrosoftOAuthRefreshOptions,
     MicrosoftOAuthRefreshRejection, MicrosoftOAuthRefreshResponse, MicrosoftSignInInstructions,
     MicrosoftSignInResult, MicrosoftToken, MicrosoftTokenProviderOptions, MicrosoftTokenSource,
     OAuthRefreshRejection,

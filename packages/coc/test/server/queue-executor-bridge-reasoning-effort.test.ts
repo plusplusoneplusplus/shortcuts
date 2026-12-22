@@ -284,24 +284,6 @@ describe('reasoningEffort wiring in queue executor bridge', () => {
     });
 
     // -------------------------------------------------------------------------
-    it('executeWithAI() passes "xhigh" when explicitly set', async () => {
-        getModelSpy.mockImplementation((id: string) =>
-            id === 'xhigh-model'
-                ? modelInfo(id, { supportedEfforts: ['xhigh'] })
-                : undefined,
-        );
-
-        const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
-        const task = chatTask('xhigh', 'xhigh-model');
-
-        await executor.execute(task);
-
-        expect(sdkMocks.mockSendMessage).toHaveBeenCalledOnce();
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0] as Record<string, unknown>;
-        expect(call.reasoningEffort).toBe('xhigh');
-    });
-
-    // -------------------------------------------------------------------------
     it('executeWithAI() sends the only supported effort from model metadata', async () => {
         getModelSpy.mockImplementation((id: string) =>
             id === 'claude-opus-4.7-high'

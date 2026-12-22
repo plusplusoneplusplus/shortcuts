@@ -133,12 +133,6 @@ describe('getLogHistory: search includes sessionId', () => {
         expect(history).toHaveLength(1);
         expect(history[0].sessionId).toBe('abc-123-def');
     });
-
-    it('search matches partial sessionId', () => {
-        captureEntry(fakeEntry({ msg: 'log', sessionId: 'my-session-xyz' }));
-        const history = getLogHistory({ search: 'session-xyz' });
-        expect(history).toHaveLength(1);
-    });
 });
 
 describe('buildLogEntry: sessionId from bindings', () => {

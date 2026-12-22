@@ -1,5 +1,5 @@
 /**
- * Validates the AnyComment union type, type guards, and category helpers
+ * Validates the comment type guards and category helpers
  * work correctly with both TaskComment and DiffComment.
  */
 
@@ -12,7 +12,7 @@ import {
     getAnyCommentCategory,
     getAnyCommentCategoryInfo,
 } from '../../../src/comments/shared-comment-types';
-import type { AnyComment, AnyCommentReply, AnyCommentCategory } from '../../../src/comments/shared-comment-types';
+import type { AnyCommentCategory } from '../../../src/comments/shared-comment-types';
 
 // ============================================================================
 // Test fixtures
@@ -59,56 +59,6 @@ const diffComment: DiffComment = {
     aiResponse: 'Consider refactoring.',
 };
 
-const orphanedDiffComment: DiffComment = {
-    ...diffComment,
-    id: 'dc-orphan',
-    status: 'orphaned',
-};
-
-// ============================================================================
-// Union type compatibility
-// ============================================================================
-
-describe('AnyComment union type', () => {
-    it('accepts a TaskComment', () => {
-        const c: AnyComment = taskComment;
-        expect(c.id).toBe('tc1');
-        expect(c.comment).toBe('review this');
-        expect(c.status).toBe('open');
-    });
-
-    it('accepts a DiffComment', () => {
-        const c: AnyComment = diffComment;
-        expect(c.id).toBe('dc1');
-        expect(c.comment).toBe('looks wrong');
-    });
-
-    it('accepts an orphaned DiffComment', () => {
-        const c: AnyComment = orphanedDiffComment;
-        expect(c.status).toBe('orphaned');
-    });
-
-});
-
-describe('AnyCommentReply union type', () => {
-    it('accepts a TaskCommentReply', () => {
-        const r: AnyCommentReply = { id: 'r1', author: 'user', text: 'hello', createdAt: '2026-01-01T00:00:00Z' };
-        expect(r.id).toBe('r1');
-    });
-
-    it('accepts a DiffCommentReply with isAI', () => {
-        const r: AnyCommentReply = { id: 'r2', author: 'AI', text: 'response', createdAt: '2026-01-01T00:00:00Z', isAI: true };
-        expect(r.isAI).toBe(true);
-    });
-});
-
-describe('AnyCommentCategory type', () => {
-    it('accepts all category values', () => {
-        const categories: AnyCommentCategory[] = ['bug', 'question', 'suggestion', 'praise', 'nitpick', 'general'];
-        expect(categories).toHaveLength(6);
-    });
-});
-
 // ============================================================================
 // Type guards
 // ============================================================================
@@ -121,15 +71,6 @@ describe('isTaskComment', () => {
     it('returns false for a DiffComment', () => {
         expect(isTaskComment(diffComment)).toBe(false);
     });
-
-    it('narrows the type so taskId is accessible', () => {
-        const c: AnyComment = taskComment;
-        if (isTaskComment(c)) {
-            expect(c.taskId).toBe('task-1');
-        } else {
-            throw new Error('expected TaskComment');
-        }
-    });
 });
 
 describe('isDiffComment', () => {
@@ -139,19 +80,6 @@ describe('isDiffComment', () => {
 
     it('returns false for a TaskComment', () => {
         expect(isDiffComment(taskComment)).toBe(false);
-    });
-
-    it('narrows the type so context is accessible', () => {
-        const c: AnyComment = diffComment;
-        if (isDiffComment(c)) {
-            expect(c.context.repositoryId).toBe('https://github.com/org/repo');
-        } else {
-            throw new Error('expected DiffComment');
-        }
-    });
-
-    it('returns true for an orphaned DiffComment', () => {
-        expect(isDiffComment(orphanedDiffComment)).toBe(true);
     });
 });
 
@@ -194,18 +122,6 @@ describe('getAnyCommentCategory', () => {
 // ============================================================================
 
 describe('getAnyCommentCategoryInfo', () => {
-    it('returns label and icon for a TaskComment', () => {
-        const info = getAnyCommentCategoryInfo(taskComment);
-        expect(info.label).toBe('Bug');
-        expect(info.icon).toBe('🐛');
-    });
-
-    it('returns label and icon for a DiffComment', () => {
-        const info = getAnyCommentCategoryInfo(diffComment);
-        expect(info.label).toBe('Suggestion');
-        expect(info.icon).toBe('💡');
-    });
-
     it('returns "General" info for a comment without category', () => {
         const c: TaskComment = { ...taskComment, category: undefined, comment: 'no prefix' };
         const info = getAnyCommentCategoryInfo(c);

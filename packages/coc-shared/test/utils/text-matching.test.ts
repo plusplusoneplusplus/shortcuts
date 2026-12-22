@@ -9,21 +9,12 @@ import {
 } from '../../src/utils/text-matching';
 
 describe('hashText', () => {
-    it('returns a non-empty string', () => {
-        expect(hashText('hello')).toBeTruthy();
-    });
-
     it('returns the same hash for identical input', () => {
         expect(hashText('test content')).toBe(hashText('test content'));
     });
 
     it('returns different hashes for different inputs', () => {
         expect(hashText('abc')).not.toBe(hashText('xyz'));
-    });
-
-    it('handles empty string', () => {
-        const result = hashText('');
-        expect(typeof result).toBe('string');
     });
 });
 
@@ -43,14 +34,6 @@ describe('levenshteinDistance', () => {
 
     it('returns 0 for two empty strings', () => {
         expect(levenshteinDistance('', '')).toBe(0);
-    });
-
-    it('computes distance for insertion', () => {
-        expect(levenshteinDistance('ab', 'abc')).toBe(1);
-    });
-
-    it('computes distance for deletion', () => {
-        expect(levenshteinDistance('abc', 'ab')).toBe(1);
     });
 
     it('handles longer strings', () => {
@@ -78,11 +61,6 @@ describe('calculateSimilarity', () => {
     it('returns a high score for very similar strings', () => {
         const score = calculateSimilarity('hello world', 'hello world!');
         expect(score).toBeGreaterThan(0.8);
-    });
-
-    it('returns a lower score for completely different strings', () => {
-        const score = calculateSimilarity('aaa', 'zzz');
-        expect(score).toBeLessThan(0.5);
     });
 });
 

@@ -17,19 +17,19 @@ import { pathExists, SYNC_IGNORE_NAMES } from './sync-mirror';
 import type { SyncConflictResolver } from './sync-conflict';
 import type { SyncLogger, SyncStatus, ReconcileResult } from './sync-types';
 import {
-    RECONCILE_MARKER_VERSION,
-    applyMergePlan,
+    SYNC_RECONCILE_MARKER_VERSION,
+    applySyncMergePlan,
     isNotesTreeNonEmpty,
     isUnrelatedHistoriesError,
-    planUnionMerge,
-    readReconcileMarker,
-    reconcileCommitMessage,
-    scanTreeToMap,
-    shouldReconcile,
-    summarizeMergePlan,
-    writeReconcileMarker,
-} from './sync-reconcile';
-import type { ReconcileMarker } from './sync-reconcile';
+    planSyncUnionMerge,
+    readSyncReconcileMarker,
+    scanSyncTree,
+    shouldReconcileSync,
+    summarizeSyncMergePlan,
+    syncReconcileCommitMessage,
+    writeSyncReconcileMarker,
+} from '@plusplusoneplusplus/coc-native';
+import type { NativeSyncReconcileMarker } from '@plusplusoneplusplus/coc-native';
 
 export interface SyncTransactionDeps {
     git: SyncGitRepository;
@@ -94,7 +94,7 @@ export class SyncTransactionRunner {
         //     Read the baseline once and hand it to both users below: two
         //     reads a tick could disagree, and they'd disagree on exactly the
         //     question of whether deleting the remote's notes is allowed.
-        const baseline = await readReconcileMarker(this.syncRepoDir);
+        const baseline = await readSyncReconcileMarker(this.syncRepoDir);
         if (await this.needsReconcile(baseline)) {
             await this.runReconcile('first sync with a remote that already has notes');
             return;
@@ -230,8 +230,8 @@ export class SyncTransactionRunner {
      *
      * Takes the baseline the tick already read rather than reading it again.
      */
-    private async needsReconcile(baseline: ReconcileMarker | null): Promise<boolean> {
-        return shouldReconcile({
+    private async needsReconcile(baseline: NativeSyncReconcileMarker | null): Promise<boolean> {
+        return shouldReconcileSync({
             markerPresent: baseline !== null,
             localTreeNonEmpty: await isNotesTreeNonEmpty(this.localDir, SYNC_IGNORE_NAMES),
             remoteHasCommits: await this.git.hasRemoteCommits(),
@@ -245,9 +245,9 @@ export class SyncTransactionRunner {
      * this device shares history with.
      */
     private async recordSyncBaseline(): Promise<void> {
-        if (await readReconcileMarker(this.syncRepoDir)) return;
-        await writeReconcileMarker(this.syncRepoDir, {
-            version: RECONCILE_MARKER_VERSION,
+        if (await readSyncReconcileMarker(this.syncRepoDir)) return;
+        await writeSyncReconcileMarker(this.syncRepoDir, {
+            version: SYNC_RECONCILE_MARKER_VERSION,
             mergedCommit: await this.git.headSha(),
             reconciledAt: new Date().toISOString(),
         });
@@ -297,11 +297,11 @@ export class SyncTransactionRunner {
         const remoteHead = await this.git.fetchHeadSha();
 
         const [local, remote] = await Promise.all([
-            scanTreeToMap(this.localDir, SYNC_IGNORE_NAMES),
+            scanSyncTree(this.localDir, SYNC_IGNORE_NAMES),
             this.git.readTree(remoteHead, SYNC_IGNORE_NAMES),
         ]);
 
-        const plan = planUnionMerge(local, remote);
+        const plan = planSyncUnionMerge(local, remote);
         this.logger.info(
             `Reconciling ${local.size} local + ${remote.size} remote note(s): ` +
             `${plan.counts.combined} to combine, ${plan.counts.keptBothBinary} binary conflict(s)`,
@@ -315,7 +315,7 @@ export class SyncTransactionRunner {
         if (branch) await this.git.setHeadToBranch(branch);
         await this.git.resetMixed(remoteHead);
 
-        await applyMergePlan({
+        await applySyncMergePlan({
             destDir: this.syncRepoDir,
             plan,
             local,
@@ -334,7 +334,7 @@ export class SyncTransactionRunner {
             await this.git.tag(backupTag, remoteHead);
             await this.git.pushTag(backupTag);
 
-            const message = reconcileCommitMessage({
+            const message = syncReconcileCommitMessage({
                 localCount: local.size,
                 remoteCount: remote.size,
                 plan,
@@ -360,10 +360,10 @@ export class SyncTransactionRunner {
         // marker retire this phase and unlock steady-state mirror-deletes. It
         // carries the summary too, so the panel can still show what this merge
         // did after a restart — this is the only run that will ever produce it.
-        const summary = summarizeMergePlan(plan, backupTag);
+        const summary = summarizeSyncMergePlan(plan, backupTag);
         const reconciledAt = new Date().toISOString();
-        await writeReconcileMarker(this.syncRepoDir, {
-            version: RECONCILE_MARKER_VERSION,
+        await writeSyncReconcileMarker(this.syncRepoDir, {
+            version: SYNC_RECONCILE_MARKER_VERSION,
             mergedCommit,
             reconciledAt,
             report: summary,

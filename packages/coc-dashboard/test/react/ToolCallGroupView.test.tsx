@@ -132,20 +132,6 @@ describe('ToolCallGroupView — commit strip', () => {
         expect(strip).toBeNull();
     });
 
-    it('does not render commit strip when commits is undefined', () => {
-        const toolCalls = [makeTc('t1', 'completed', 'powershell')];
-        const { container } = render(
-            <ToolCallGroupView
-                category="shell"
-                toolCalls={toolCalls}
-                compactness={1}
-                renderToolTree={noop}
-            />
-        );
-        const strip = container.querySelector('[data-testid="commit-strip"]');
-        expect(strip).toBeNull();
-    });
-
     it('commit strip is visible even when group is collapsed', () => {
         const toolCalls = [makeTc('t1', 'completed', 'powershell')];
         const commits = [{

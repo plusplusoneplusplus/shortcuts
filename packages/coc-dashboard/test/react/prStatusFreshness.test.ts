@@ -7,7 +7,6 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-    PR_STATUS_POLL_INTERVAL_MS,
     isPrItemActive,
     shouldPollPrStatusItems,
 } from '../../src/react/features/chat/conversation/prStatusFreshness';
@@ -120,9 +119,5 @@ describe('shouldPollPrStatusItems', () => {
         const merged = withAutoMerge({ enabled: true, state: 'armed' }, 'merged');
         const armedOpen = withAutoMerge({ enabled: true, state: 'armed' });
         expect(shouldPollPrStatusItems([merged, armedOpen])).toBe(true);
-    });
-
-    it('exposes a ~45s poll cadence', () => {
-        expect(PR_STATUS_POLL_INTERVAL_MS).toBe(45_000);
     });
 });

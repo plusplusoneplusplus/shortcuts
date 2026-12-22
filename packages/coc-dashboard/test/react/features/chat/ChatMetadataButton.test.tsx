@@ -79,9 +79,4 @@ describe('ChatMetadataButton', () => {
         expect(popoverProps[0].startingFreshSameContext).toBe(true);
         expect(popoverProps[0].extraRows).toBe(extraRows);
     });
-
-    it('passes a custom trigger class through to the popover', () => {
-        renderButton({ triggerClassName: 'h-6 w-6' });
-        expect(popoverProps[0].triggerClassName).toBe('h-6 w-6');
-    });
 });

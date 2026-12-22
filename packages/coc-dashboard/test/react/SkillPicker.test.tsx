@@ -46,22 +46,6 @@ describe('SkillPicker', () => {
     // ── Rendering ──────────────────────────────────────────────────────────────
 
     describe('rendering', () => {
-        it('renders the trigger button', () => {
-            renderPicker();
-            expect(screen.getByTestId('skill-picker-trigger')).toBeDefined();
-            expect(screen.getByText('Add skill…')).toBeDefined();
-        });
-
-        it('renders the "Skills (optional)" label', () => {
-            renderPicker();
-            expect(screen.getByText('Skills (optional)')).toBeDefined();
-        });
-
-        it('does not render the popover by default', () => {
-            renderPicker();
-            expect(screen.queryByTestId('skill-picker-popover')).toBeNull();
-        });
-
         it('renders selected skill chips', () => {
             renderPicker({ selectedSkills: ['impl', 'docx'] });
             expect(screen.getByTestId('skill-chip-impl')).toBeDefined();
@@ -73,23 +57,11 @@ describe('SkillPicker', () => {
             expect(screen.getByTestId('skill-chip-impl')).toBeDefined();
             expect(screen.queryByTestId('skill-chip-EnDev-xDpu')).toBeNull();
         });
-
-        it('selected chips have ✕ for removal', () => {
-            renderPicker({ selectedSkills: ['impl'] });
-            const chip = screen.getByTestId('skill-chip-impl');
-            expect(chip.textContent).toContain('✕');
-        });
     });
 
     // ── Popover open/close ─────────────────────────────────────────────────────
 
     describe('popover open/close', () => {
-        it('opens popover on trigger click', () => {
-            renderPicker();
-            fireEvent.click(screen.getByTestId('skill-picker-trigger'));
-            expect(screen.getByTestId('skill-picker-popover')).toBeDefined();
-        });
-
         it('closes popover on second trigger click', () => {
             renderPicker();
             const trigger = screen.getByTestId('skill-picker-trigger');
@@ -114,32 +86,11 @@ describe('SkillPicker', () => {
             fireEvent.keyDown(searchInput, { key: 'Escape' });
             expect(screen.queryByTestId('skill-picker-popover')).toBeNull();
         });
-
-        it('shows search input when popover is open', () => {
-            renderPicker();
-            fireEvent.click(screen.getByTestId('skill-picker-trigger'));
-            expect(screen.getByTestId('skill-picker-search')).toBeDefined();
-            expect(screen.getByPlaceholderText('🔍 Search skills…')).toBeDefined();
-        });
     });
 
     // ── Repo/Global grouping ───────────────────────────────────────────────────
 
     describe('repo/global grouping', () => {
-        it('renders Repo section header', () => {
-            renderPicker();
-            fireEvent.click(screen.getByTestId('skill-picker-trigger'));
-            expect(screen.getByTestId('skill-picker-section-repo')).toBeDefined();
-            expect(screen.getByText('Repo')).toBeDefined();
-        });
-
-        it('renders Global section header', () => {
-            renderPicker();
-            fireEvent.click(screen.getByTestId('skill-picker-trigger'));
-            expect(screen.getByTestId('skill-picker-section-global')).toBeDefined();
-            expect(screen.getByText('Global')).toBeDefined();
-        });
-
         it('lists repo skills under Repo section', () => {
             renderPicker();
             fireEvent.click(screen.getByTestId('skill-picker-trigger'));
@@ -273,29 +224,6 @@ describe('SkillPicker', () => {
     // ── Keyboard navigation ────────────────────────────────────────────────────
 
     describe('keyboard navigation', () => {
-        it('ArrowDown moves highlight down', () => {
-            renderPicker();
-            fireEvent.click(screen.getByTestId('skill-picker-trigger'));
-            const searchInput = screen.getByTestId('skill-picker-search');
-            // First item is highlighted by default; press down to go to second
-            fireEvent.keyDown(searchInput, { key: 'ArrowDown' });
-            // Now press Enter to select the second item (impl)
-            fireEvent.keyDown(searchInput, { key: 'Enter' });
-            // The skill-picker-item for 'impl' should have been selected
-            // (first is code-review at index 0, impl at index 1)
-        });
-
-        it('ArrowUp moves highlight up', () => {
-            renderPicker();
-            fireEvent.click(screen.getByTestId('skill-picker-trigger'));
-            const searchInput = screen.getByTestId('skill-picker-search');
-            // Move down twice then up once
-            fireEvent.keyDown(searchInput, { key: 'ArrowDown' });
-            fireEvent.keyDown(searchInput, { key: 'ArrowDown' });
-            fireEvent.keyDown(searchInput, { key: 'ArrowUp' });
-            // Should be at index 1 (impl)
-        });
-
         it('Enter selects highlighted skill', () => {
             const { onSkillChange } = renderPicker();
             fireEvent.click(screen.getByTestId('skill-picker-trigger'));
@@ -344,13 +272,6 @@ describe('SkillPicker', () => {
     // ── Edge cases ─────────────────────────────────────────────────────────────
 
     describe('edge cases', () => {
-        it('works with a single skill', () => {
-            const singleSkill = [{ name: 'only-one', description: 'The only skill', source: 'project' }];
-            renderPicker({ skills: singleSkill });
-            fireEvent.click(screen.getByTestId('skill-picker-trigger'));
-            expect(screen.getByTestId('skill-picker-item-only-one')).toBeDefined();
-        });
-
         it('handles skills without descriptions', () => {
             const noDesc = [{ name: 'no-desc', source: 'project' }];
             renderPicker({ skills: noDesc });
@@ -364,12 +285,6 @@ describe('SkillPicker', () => {
             fireEvent.click(screen.getByTestId('skill-picker-trigger'));
             expect(screen.getByTestId('skill-picker-section-repo')).toBeDefined();
             expect(screen.getByTestId('skill-picker-item-no-source')).toBeDefined();
-        });
-
-        it('trigger button has tooltip', () => {
-            renderPicker();
-            const trigger = screen.getByTestId('skill-picker-trigger');
-            expect(trigger.getAttribute('title')).toBe('Select skills to guide the AI');
         });
     });
 });

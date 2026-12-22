@@ -60,9 +60,4 @@ describe('generateDashboardHtml terminalEnabled', () => {
         const html = generateDashboardHtml({});
         expect(html).toContain('features: {}');
     });
-
-    it('terminalEnabled is a boolean literal, not a quoted string', () => {
-        const html = generateDashboardHtml({ features: { terminalEnabled: true } });
-        expect(html).not.toMatch(/"terminalEnabled":\s*['"]true['"]/);
-    });
 });

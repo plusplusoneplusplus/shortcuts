@@ -98,43 +98,34 @@ describe('ScheduleDetail — path wrapping', () => {
         mockFetchApi.mockResolvedValue({ history: [] });
     });
 
-    it('target basename does not use truncate class', async () => {
+    it.each([
+        ['Review the src/api folder and report issues.', 'prompt', {}],
+        ['Review the src\\api folder and report issues.', 'prompt', {}],
+        ['Review the files\nsrc/api', 'prompt', {}],
+    ] as const)('shows the complete prompt %s', async (target, targetType, params) => {
         const ScheduleDetail = await getScheduleDetail();
         render(
             <Wrap>
-                <ScheduleDetail {...renderDetail()} />
+                <ScheduleDetail {...renderDetail()} schedule={{ ...LONG_PATH_SCHEDULE, target, targetType, params }} />
             </Wrap>,
         );
-        const basename = screen.getByTestId('target-basename');
-        expect(basename.className).not.toContain('truncate');
-        expect(basename.className).toContain('block');
+        expect(screen.getByTestId('target-basename').textContent).toBe(target);
     });
 
-    it('full target path uses break-all for wrapping', async () => {
+    it.each([
+        ['folder\\nested\\pipeline.yaml', 'prompt', {}, 'pipeline.yaml'],
+        ['folder with spaces/script.sh', 'script', {}, 'script.sh'],
+        ['folder with spaces/pipeline.yaml', 'prompt', { pipeline: 'pipeline' }, 'pipeline.yaml'],
+    ] as const)('shows a basename and full path for %s', async (target, targetType, params, basename) => {
         const ScheduleDetail = await getScheduleDetail();
         render(
             <Wrap>
-                <ScheduleDetail {...renderDetail()} />
+                <ScheduleDetail {...renderDetail()} schedule={{ ...LONG_PATH_SCHEDULE, target, targetType, params }} />
             </Wrap>,
         );
-        const info = screen.getByTestId('schedule-info');
-        // The full path span is the second span in the target dd
-        const pathSpans = info.querySelectorAll('span.font-mono');
-        const fullPathSpan = Array.from(pathSpans).find(s => s.textContent === LONG_PATH_SCHEDULE.target);
-        expect(fullPathSpan).toBeTruthy();
-        expect(fullPathSpan!.className).toContain('break-all');
-        expect(fullPathSpan!.className).not.toContain('truncate');
-    });
-
-    it('output folder does not use truncate and has break-all', async () => {
-        const ScheduleDetail = await getScheduleDetail();
-        render(
-            <Wrap>
-                <ScheduleDetail {...renderDetail()} />
-            </Wrap>,
-        );
-        const outputFolder = screen.getByTestId('output-folder');
-        expect(outputFolder.className).not.toContain('truncate');
-        expect(outputFolder.className).toContain('break-all');
+        expect(screen.getByTestId('target-basename').textContent).toBe(basename);
+        const path = Array.from(screen.getByTestId('schedule-info').querySelectorAll('span.font-mono'))
+            .find(span => span.textContent === target);
+        expect(path?.className).toContain('break-all');
     });
 });

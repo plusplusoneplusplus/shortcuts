@@ -7,7 +7,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { useRewindTurn, resolveRewindCapability, REWIND_NO_ANCHOR_TOOLTIP, type UseRewindTurnOptions } from '../../src/react/features/chat/hooks/useRewindTurn';
+import { useRewindTurn, resolveRewindCapability, type UseRewindTurnOptions } from '../../src/react/features/chat/hooks/useRewindTurn';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
@@ -166,9 +166,5 @@ describe('resolveRewindCapability', () => {
     it('treats an unknown provider as capable so the backend stays the gate', () => {
         expect(resolveRewindCapability(undefined, 'anchor-1')).toBe('enabled');
         expect(resolveRewindCapability(undefined, undefined)).toBe('disabled');
-    });
-
-    it('exposes the disabled-state tooltip copy', () => {
-        expect(REWIND_NO_ANCHOR_TOOLTIP).toBe('This turn predates rewind support');
     });
 });

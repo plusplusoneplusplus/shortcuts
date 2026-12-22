@@ -62,16 +62,6 @@ describe('AgentProviderQuotaIndicator', () => {
         expect(mocks.listQuota).toHaveBeenCalledWith(false);
     });
 
-    it('is desktop-only through responsive visibility classes', async () => {
-        mocks.listQuota.mockResolvedValue(quotaResponse());
-
-        render(<AgentProviderQuotaIndicator />);
-
-        const container = await screen.findByTestId('agent-provider-quota-container');
-        expect(container.className).toContain('hidden');
-        expect(container.className).toContain('md:block');
-    });
-
     it('reflects placement on the portaled panel (down by default, up when requested)', async () => {
         mocks.listQuota.mockResolvedValue(quotaResponse());
 

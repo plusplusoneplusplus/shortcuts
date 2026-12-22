@@ -338,12 +338,6 @@ describe('AdminPanel — Workspace Features search', () => {
         });
     });
 
-    it('has no Sentinel settings tab', async () => {
-        render(<AdminPanel />);
-        await screen.findByTestId('settings-subtab-chat');
-        expect(screen.queryByTestId('settings-subtab-sentinel')).toBeNull();
-    });
-
     it('keeps pending Appearance edits when canceling or saving the Features card', async () => {
         render(<AdminPanel />);
         fireEvent.click(await screen.findByTestId('settings-subtab-appearance'));

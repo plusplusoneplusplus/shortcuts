@@ -19,9 +19,7 @@ import {
     normalizeRulePattern,
     parseAccountRemote,
     parseAzDeviceCodeMessage,
-    pollGitHubDeviceFlow,
     resolveAccount,
-    startGitHubDeviceFlow,
     type AccountsFetch,
 } from '../src/providers';
 
@@ -69,15 +67,6 @@ describe('accounts host callbacks', () => {
         const failure = await fetchGitHubUser({ token: 't', fetch: fakeFetch(401, {}) }).catch((e: unknown) => e);
         expect(failure).toBeInstanceOf(GitHubAuthError);
         expect((failure as GitHubAuthError).status).toBe(401);
-
-        const code = await startGitHubDeviceFlow({
-            clientId: 'c',
-            fetch: fakeFetch(200, { device_code: 'd', user_code: 'u', verification_uri: 'https://github.com/login/device' }),
-        });
-        expect(code).toEqual({ deviceCode: 'd', userCode: 'u', verificationUri: 'https://github.com/login/device', expiresIn: 900, interval: 5 });
-
-        expect(await pollGitHubDeviceFlow({ clientId: 'c', deviceCode: 'd', fetch: fakeFetch(200, { error: 'authorization_pending' }) }))
-            .toEqual({ state: 'pending' });
     });
 
     it('lists Azure CLI accounts through the runner', async () => {

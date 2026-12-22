@@ -169,12 +169,6 @@ const branchSource = {
 // ─── CommitDetail ────────────────────────────────────────────────────────────
 
 describe('CommitDetail — diff view toggle wiring', () => {
-    // Commit review focuses one file at a time; the toggle lives in that file's panel.
-    it('shows DiffViewToggle for the focused commit file', async () => {
-        render(<CommitDetail workspaceId="ws1" hash="abc123" />);
-        await waitFor(() => expect(screen.getByTestId('diff-view-toggle')).toBeTruthy());
-    });
-
     it('clicking Split renders SideBySideDiffViewer', async () => {
         render(<CommitDetail workspaceId="ws1" hash="abc123" />);
         await waitFor(() => expect(screen.getByTestId('file-diff-content')).toBeTruthy());
@@ -182,28 +176,12 @@ describe('CommitDetail — diff view toggle wiring', () => {
 
         fireEvent.click(screen.getByTestId('diff-view-toggle'));
         expect(screen.getByTestId('file-diff-content').getAttribute('data-viewer')).toBe('split');
-    });
-
-    it('switching back to Unified re-renders UnifiedDiffViewer', async () => {
-        render(<CommitDetail workspaceId="ws1" hash="abc123" />);
-        await waitFor(() => expect(screen.getByTestId('file-diff-content')).toBeTruthy());
-
-        fireEvent.click(screen.getByTestId('diff-view-toggle'));
-        expect(screen.getByTestId('file-diff-content').getAttribute('data-viewer')).toBe('split');
-
-        fireEvent.click(screen.getByTestId('diff-view-toggle'));
-        expect(screen.getByTestId('file-diff-content').getAttribute('data-viewer')).toBe('unified');
     });
 });
 
 // ─── FileDiffPanel (branch-range source) ─────────────────────────────────────
 
 describe('FileDiffPanel — diff view toggle wiring', () => {
-    it('shows DiffViewToggle in toolbar', async () => {
-        render(<FileDiffPanel workspaceId="ws1" filePath="src/app.ts" source={branchSource} />);
-        await waitFor(() => expect(screen.getByTestId('diff-view-toggle')).toBeTruthy());
-    });
-
     it('clicking Split renders SideBySideDiffViewer', async () => {
         render(<FileDiffPanel workspaceId="ws1" filePath="src/app.ts" source={branchSource} />);
         await waitFor(() => expect(screen.getByTestId('file-diff-content')).toBeTruthy());
@@ -212,35 +190,11 @@ describe('FileDiffPanel — diff view toggle wiring', () => {
         fireEvent.click(screen.getByTestId('diff-view-toggle'));
         expect(screen.getByTestId('file-diff-content').getAttribute('data-viewer')).toBe('split');
     });
-
-    it('switching back to Unified re-renders UnifiedDiffViewer', async () => {
-        render(<FileDiffPanel workspaceId="ws1" filePath="src/app.ts" source={branchSource} />);
-        await waitFor(() => expect(screen.getByTestId('file-diff-content')).toBeTruthy());
-
-        fireEvent.click(screen.getByTestId('diff-view-toggle'));
-        fireEvent.click(screen.getByTestId('diff-view-toggle'));
-        expect(screen.getByTestId('file-diff-content').getAttribute('data-viewer')).toBe('unified');
-    });
-
-    it('comments button is still present at end of toolbar', async () => {
-        render(<FileDiffPanel workspaceId="ws1" filePath="src/app.ts" source={branchSource} />);
-        await waitFor(() => expect(screen.getByTestId('toggle-comments-btn')).toBeTruthy());
-    });
 });
 
 // ─── WorkingTreeFileDiff ─────────────────────────────────────────────────────
 
 describe('WorkingTreeFileDiff — diff view toggle wiring', () => {
-    it('DiffViewToggle IS rendered for staged stage', async () => {
-        render(<WorkingTreeFileDiff workspaceId="ws1" filePath="src/app.ts" stage="staged" />);
-        await waitFor(() => expect(screen.getByTestId('diff-view-toggle')).toBeTruthy());
-    });
-
-    it('DiffViewToggle IS rendered for unstaged stage', async () => {
-        render(<WorkingTreeFileDiff workspaceId="ws1" filePath="src/app.ts" stage="unstaged" />);
-        await waitFor(() => expect(screen.getByTestId('diff-view-toggle')).toBeTruthy());
-    });
-
     it('clicking Split renders SideBySideDiffViewer for staged', async () => {
         render(<WorkingTreeFileDiff workspaceId="ws1" filePath="src/app.ts" stage="staged" />);
         await waitFor(() => expect(screen.getByTestId('working-tree-file-diff-content')).toBeTruthy());

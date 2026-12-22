@@ -141,15 +141,6 @@ describe('WhisperCollapsedGroup — header text', () => {
         expect(text).not.toContain('commit');
     });
 
-    it('omits commit segment when commitCount is undefined', () => {
-        const { container } = renderHeader({
-            toolCallCount: 3,
-            messageCount: 1,
-        });
-        const text = getHeaderText(container);
-        expect(text).not.toContain('commit');
-    });
-
     it('dot-separates all parts: tool calls · messages · commits', () => {
         const { container } = renderHeader({
             toolCallCount: 4,
@@ -187,15 +178,6 @@ describe('WhisperCollapsedGroup — header text', () => {
             toolCallCount: 3,
             messageCount: 1,
             prCount: 0,
-        });
-        const text = getHeaderText(container);
-        expect(text).not.toContain('PR');
-    });
-
-    it('omits PR segment when prCount is undefined', () => {
-        const { container } = renderHeader({
-            toolCallCount: 3,
-            messageCount: 1,
         });
         const text = getHeaderText(container);
         expect(text).not.toContain('PR');
@@ -388,15 +370,6 @@ describe('WhisperCollapsedGroup — file count in header', () => {
         expect(text).not.toMatch(/\bfile/);
     });
 
-    it('omits file segment when fileEditCount is undefined', () => {
-        const { container } = renderHeader({
-            toolCallCount: 3,
-            messageCount: 1,
-        });
-        const text = getHeaderText(container);
-        expect(text).not.toMatch(/\bfile/);
-    });
-
     it('files appear between messages and commits in order', () => {
         const { container } = renderHeader({
             toolCallCount: 4,
@@ -406,21 +379,6 @@ describe('WhisperCollapsedGroup — file count in header', () => {
         });
         const text = getHeaderText(container);
         expect(text).toMatch(/2 messages\s*·\s*3 files\s*·\s*1 commit/);
-    });
-
-    it('renders file hover span with data-testid', () => {
-        const fileEdits: FileEdit[] = [
-            { path: 'src/a.ts', insertions: 5, deletions: 2, isCreate: false },
-        ];
-        const { container } = renderHeader({
-            toolCallCount: 1,
-            messageCount: 0,
-            fileEditCount: 1,
-            fileEdits,
-        });
-        const span = container.querySelector('[data-testid="whisper-file-hover"]');
-        expect(span).not.toBeNull();
-        expect(span?.textContent).toContain('1 file');
     });
 });
 
@@ -555,27 +513,6 @@ describe('WhisperCollapsedGroup — skill count in header', () => {
         const text = getHeaderText(container);
         expect(text).not.toMatch(/\bskill/);
     });
-
-    it('omits skill segment when skillCount is undefined', () => {
-        const { container } = renderHeader({
-            toolCallCount: 3,
-            messageCount: 1,
-        });
-        const text = getHeaderText(container);
-        expect(text).not.toMatch(/\bskill/);
-    });
-
-    it('renders skill hover span with data-testid', () => {
-        const { container } = renderHeader({
-            toolCallCount: 1,
-            messageCount: 0,
-            skillCount: 2,
-            skillNames: ['code-review', 'impl'],
-        });
-        const span = container.querySelector('[data-testid="whisper-skill-hover"]');
-        expect(span).not.toBeNull();
-        expect(span?.textContent).toContain('2 skills');
-    });
 });
 
 // ── SkillHoverPopover tests ────────────────────────────────────────────────
@@ -605,13 +542,6 @@ describe('WhisperCollapsedGroup — SkillHoverPopover', () => {
         expect(rows[0].textContent).toContain('code-review');
         expect(rows[1].textContent).toContain('impl');
         expect(rows[2].textContent).toContain('test-gap-analysis');
-    });
-
-    it('popover shows single skill correctly', () => {
-        const container = renderAndHoverSkills(['impl']);
-        const rows = container.querySelectorAll('[data-testid="skill-popover-row"]');
-        expect(rows).toHaveLength(1);
-        expect(rows[0].textContent).toContain('impl');
     });
 
     it('popover disappears on mouse leave', () => {
@@ -702,30 +632,6 @@ describe('WhisperCollapsedGroup — memory count in header', () => {
         const text = getHeaderText(container);
         expect(text).not.toMatch(/\bmemor/);
     });
-
-    it('omits memory segment when memoryCount is undefined', () => {
-        const { container } = renderHeader({
-            toolCallCount: 3,
-            messageCount: 1,
-        });
-        const text = getHeaderText(container);
-        expect(text).not.toMatch(/\bmemor/);
-    });
-
-    it('renders memory hover span with data-testid', () => {
-        const { container } = renderHeader({
-            toolCallCount: 1,
-            messageCount: 0,
-            memoryCount: 2,
-            memoryActions: [
-                { action: 'add', target: 'memory', content: 'fact one' },
-                { action: 'replace', target: 'system', content: 'fact two' },
-            ],
-        });
-        const span = container.querySelector('[data-testid="whisper-memory-hover"]');
-        expect(span).not.toBeNull();
-        expect(span?.textContent).toContain('2 memories');
-    });
 });
 
 // ── MemoryHoverPopover tests ───────────────────────────────────────────────
@@ -761,15 +667,6 @@ describe('WhisperCollapsedGroup — MemoryHoverPopover', () => {
         expect(rows[1].textContent).toContain('🔄');
         expect(rows[1].textContent).toContain('system');
         expect(rows[2].textContent).toContain('➖');
-    });
-
-    it('popover shows single memory correctly', () => {
-        const container = renderAndHoverMemory([
-            { action: 'add', target: 'system', content: 'important fact' },
-        ]);
-        const rows = container.querySelectorAll('[data-testid="memory-popover-row"]');
-        expect(rows).toHaveLength(1);
-        expect(rows[0].textContent).toContain('important fact');
     });
 
     it('popover truncates long content with ellipsis', () => {

@@ -8,6 +8,7 @@ description = "Native primitives for CoC file-path and Notes content indexes"
 
 [dependencies]
 # The Verus-proved queue pick and conversation chain tail (see api-core/src/queue_pick.rs).
+coc-api = { path = "../api" }
 coc-api-core = { path = "../api-core" }
 grep-matcher = "0.1.9"
 grep-regex = "0.1.14"
@@ -76,6 +77,9 @@ uuid = { version = "1", features = ["v4"] }
 # Dev Tunnels public URLs are parsed the way `new URL` parses them (WHATWG);
 # already in the tree under reqwest.
 url = "2"
+# `url.fileURLToPath` shows a UNC host as Unicode (`domainToUnicode`); already
+# in the tree under url.
+idna = "1"
 psl = "2"
 # Provider adapters run their independent reads together and honour a caller's
 # cancellation token (`coc-base` re-exports tokio-util's).

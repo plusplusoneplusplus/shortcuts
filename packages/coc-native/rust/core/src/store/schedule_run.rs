@@ -5,6 +5,7 @@
 
 use super::sql::{optional_text, positional, text, text_column};
 use crate::sqlite::{Database, Parameters, Result, Row, Value};
+use crate::transcripts::json::Json;
 
 /// Runs kept per repository unless the caller asks for another limit.
 pub const MAX_RUNS_DEFAULT: usize = 100;
@@ -178,4 +179,123 @@ pub fn trim_runs(database: &Database, repo_id: &str, max_runs: usize) -> Result<
         }
         Ok(())
     })
+}
+
+// ============================================================================
+// Admin storage snapshot
+// ============================================================================
+
+fn snapshot_field(fields: &mut Vec<(String, Json)>, key: &str, value: Option<Json>) {
+    if let Some(value) = value {
+        fields.push((key.to_owned(), value));
+    }
+}
+
+/// A row as the storage snapshot exports it: the string columns (absent
+/// optional ones omitted), `durationMs` when numeric; no trigger or summary.
+fn snapshot_run(row: &Row) -> Json {
+    let string = |column: &str| text_column(row, column).map(|v| Json::Str(v.to_owned()));
+    let required = |column: &str| Some(string(column).unwrap_or(Json::Str(String::new())));
+    let mut fields = Vec::new();
+    snapshot_field(&mut fields, "id", required("id"));
+    snapshot_field(&mut fields, "scheduleId", required("schedule_id"));
+    snapshot_field(&mut fields, "repoId", required("repo_id"));
+    snapshot_field(&mut fields, "startedAt", required("started_at"));
+    snapshot_field(&mut fields, "completedAt", string("completed_at"));
+    snapshot_field(&mut fields, "status", required("status"));
+    snapshot_field(&mut fields, "error", string("error"));
+    let duration = match row.get("duration_ms") {
+        Some(Value::Integer(value)) => Some(Json::Num(*value as f64)),
+        Some(Value::Real(value)) => Some(Json::Num(*value)),
+        _ => None,
+    };
+    snapshot_field(&mut fields, "durationMs", duration);
+    snapshot_field(&mut fields, "processId", string("process_id"));
+    snapshot_field(&mut fields, "taskId", string("task_id"));
+    Json::Obj(fields)
+}
+
+/// Every run for the storage snapshot, grouped by repository (groups in the
+/// order their newest run appears, runs newest first); rows without a
+/// repository are skipped.
+pub fn snapshot_runs_by_repo(database: &Database) -> Result<Vec<(String, Vec<Json>)>> {
+    let rows = database
+        .prepare("SELECT * FROM schedule_runs ORDER BY started_at DESC")
+        .all(&Parameters::None)?;
+    let mut groups: Vec<(String, Vec<Json>)> = Vec::new();
+    for row in &rows {
+        let Some(repo_id) = text_column(row, "repo_id").filter(|id| !id.is_empty()) else {
+            continue;
+        };
+        let run = snapshot_run(row);
+        match groups.iter_mut().find(|(id, _)| id == repo_id) {
+            Some((_, runs)) => runs.push(run),
+            None => groups.push((repo_id.to_owned(), vec![run])),
+        }
+    }
+    Ok(groups)
+}
+
+/// Restore a snapshot's runs for `repo_id` in one transaction, replacing
+/// rows with the same id. Runs without a non-empty string id are skipped;
+/// fields of the wrong type take the column's import default.
+pub fn import_snapshot_runs(database: &Database, repo_id: &str, runs: &[Json]) -> Result<()> {
+    if runs.is_empty() {
+        return Ok(());
+    }
+    let statement = database.prepare(
+        "INSERT OR REPLACE INTO schedule_runs (id, schedule_id, repo_id, started_at, completed_at, status, trigger, summary, error, duration_ms, process_id, task_id)
+            VALUES (@id, @scheduleId, @repoId, @startedAt, @completedAt, @status, @trigger, @summary, @error, @durationMs, @processId, @taskId)",
+    );
+    database.transaction(|| {
+        for run in runs {
+            let Some(id) = run.get("id").and_then(Json::as_str).filter(|id| !id.is_empty()) else {
+                continue;
+            };
+            let field = |key: &str| run.get(key).and_then(Json::as_str);
+            let or = |key: &str, default: &str| text(field(key).unwrap_or(default));
+            let parameters = vec![
+                ("id", text(id)),
+                ("scheduleId", or("scheduleId", "")),
+                ("repoId", or("repoId", repo_id)),
+                ("startedAt", or("startedAt", "")),
+                ("completedAt", optional_text(field("completedAt"))),
+                ("status", or("status", "completed")),
+                ("trigger", or("trigger", "cron")),
+                ("summary", optional_text(field("summary"))),
+                ("error", optional_text(field("error"))),
+                (
+                    "durationMs",
+                    match run.get("durationMs") {
+                        Some(Json::Num(value)) => number(*value),
+                        _ => Value::Null,
+                    },
+                ),
+                ("processId", optional_text(field("processId"))),
+                ("taskId", optional_text(field("taskId"))),
+            ];
+            statement.run(&Parameters::Named(
+                parameters.into_iter().map(|(name, value)| (name.to_owned(), value)).collect(),
+            ))?;
+        }
+        Ok(())
+    })
+}
+
+/// How many runs the table holds.
+pub fn count_runs(database: &Database) -> Result<f64> {
+    Ok(database
+        .prepare("SELECT COUNT(*) as cnt FROM schedule_runs")
+        .get(&Parameters::None)?
+        .and_then(|row| match row.get("cnt") {
+            Some(Value::Integer(value)) => Some(*value as f64),
+            _ => None,
+        })
+        .unwrap_or(0.0))
+}
+
+/// Delete every run (a storage wipe).
+pub fn delete_all_runs(database: &Database) -> Result<()> {
+    database.prepare("DELETE FROM schedule_runs").run(&Parameters::None)?;
+    Ok(())
 }

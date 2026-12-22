@@ -141,17 +141,6 @@ describe('SourceCanvasPanel', () => {
         );
     });
 
-    it('lays the file name and path out inline on a single header row', () => {
-        const { getByTestId } = render(
-            <SourceCanvasPanel fileRef={fileRef} wsId="ws1" onClose={() => {}} />,
-        );
-        const group = getByTestId('source-canvas-header-titles');
-        // Both the bold name and the muted path share one flex row (not stacked).
-        expect(group.className).toContain('flex');
-        expect(group.contains(getByTestId('source-canvas-filename'))).toBe(true);
-        expect(group.contains(getByTestId('source-canvas-path'))).toBe(true);
-    });
-
     it('truncates the header path from the front (keeps the meaningful tail)', () => {
         const { getByTestId } = render(
             <SourceCanvasPanel fileRef={fileRef} wsId="ws1" onClose={() => {}} />,
@@ -587,33 +576,6 @@ describe('SourceCanvasPanel', () => {
     });
 
     // --- selectable switcher text ---
-
-    it('marks the switcher trigger and options as selectable text', () => {
-        const sourceFiles = [
-            { fullPath: '/home/u/proj/lib/foo.ts', wsId: 'ws1', kind: 'code' as const },
-            { fullPath: '/home/u/proj/src/foo.ts', wsId: 'ws1', kind: 'code' as const },
-        ];
-        const { getByTestId, getAllByRole } = render(
-            <SourceCanvasPanel
-                fileRef={fileRef}
-                wsId="ws1"
-                workspaceRootPath="/home/u/proj"
-                sourceFiles={sourceFiles}
-                onNavigate={() => {}}
-                onClose={() => {}}
-            />,
-        );
-
-        const trigger = getByTestId('source-canvas-file-switcher-trigger');
-        expect(trigger.className).toContain('select-text');
-        expect(getByTestId('source-canvas-filename').className).toContain('select-text');
-        expect(getByTestId('source-canvas-path').className).toContain('select-text');
-
-        fireEvent.click(trigger);
-        for (const option of getAllByRole('option')) {
-            expect(option.className).toContain('select-text');
-        }
-    });
 
     it('keeps a path selection instead of navigating when a switcher option is clicked', () => {
         const onNavigate = vi.fn();

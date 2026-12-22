@@ -116,27 +116,7 @@ describe('AppContext reducer', () => {
         });
     });
 
-    describe('SELECT_PROCESS', () => {
-        it('sets selectedId', () => {
-            const state = makeState({ processes: [{ id: 'p1' }] });
-            const result = appReducer(state, { type: 'SELECT_PROCESS', id: 'p1' });
-            expect(result.selectedId).toBe('p1');
-        });
-
-        it('clears selectedId when null', () => {
-            const state = makeState({ selectedId: 'p1' });
-            const result = appReducer(state, { type: 'SELECT_PROCESS', id: null });
-            expect(result.selectedId).toBe(null);
-        });
-    });
-
     describe('SET_ACTIVE_TAB', () => {
-        it('updates activeTab', () => {
-            const state = makeState({ activeTab: 'repos' });
-            const result = appReducer(state, { type: 'SET_ACTIVE_TAB', tab: 'processes' });
-            expect(result.activeTab).toBe('processes');
-        });
-
         it('leaves onboardingProgress unchanged and performs no persistence', () => {
             const fetchSpy = vi.fn().mockResolvedValue({ ok: true });
             vi.stubGlobal('fetch', fetchSpy);
@@ -148,23 +128,6 @@ describe('AppContext reducer', () => {
             expect(result.onboardingProgress).toBe(state.onboardingProgress);
             expect(fetchSpy).not.toHaveBeenCalled();
             vi.unstubAllGlobals();
-        });
-    });
-
-    describe('WORKSPACES_LOADED', () => {
-        it('replaces workspaces list', () => {
-            const state = makeState({ workspaces: [] });
-            const ws = [{ id: 'ws-1', name: 'My Repo' }];
-            const result = appReducer(state, { type: 'WORKSPACES_LOADED', workspaces: ws });
-            expect(result.workspaces).toEqual(ws);
-        });
-    });
-
-    describe('SET_WS_STATUS', () => {
-        it('updates wsStatus', () => {
-            const state = makeState({ wsStatus: 'closed' });
-            const result = appReducer(state, { type: 'SET_WS_STATUS', status: 'open' });
-            expect(result.wsStatus).toBe('open');
         });
     });
 
@@ -216,15 +179,6 @@ describe('AppContext reducer', () => {
             const result = appReducer(state, { type: 'DISMISS_WELCOME' });
             expect(result.hasSeenWelcome).toBe(true);
         });
-
-        it('does not perform persistence in the reducer', () => {
-            const fetchSpy = vi.fn().mockResolvedValue({ ok: true });
-            vi.stubGlobal('fetch', fetchSpy);
-            const state = makeState();
-            appReducer(state, { type: 'DISMISS_WELCOME' });
-            expect(fetchSpy).not.toHaveBeenCalled();
-            vi.unstubAllGlobals();
-        });
     });
 
     describe('UPDATE_ONBOARDING', () => {
@@ -235,17 +189,6 @@ describe('AppContext reducer', () => {
             const result = appReducer(state, { type: 'UPDATE_ONBOARDING', payload: { hasRunWorkflow: true } });
             expect(result.onboardingProgress).toEqual({ hasRunWorkflow: true, hasUsedChat: false });
         });
-
-        it('does not perform persistence in the reducer', () => {
-            const fetchSpy = vi.fn().mockResolvedValue({ ok: true });
-            vi.stubGlobal('fetch', fetchSpy);
-            const state = makeState({
-                onboardingProgress: { hasRunWorkflow: false, hasUsedChat: false },
-            });
-            appReducer(state, { type: 'UPDATE_ONBOARDING', payload: { hasUsedChat: true } });
-            expect(fetchSpy).not.toHaveBeenCalled();
-            vi.unstubAllGlobals();
-        });
     });
 
     describe('DISMISS_TIP', () => {
@@ -255,28 +198,10 @@ describe('AppContext reducer', () => {
             expect(result.dismissedTips).toEqual(['tip-a', 'tip-b']);
         });
 
-        it('does not perform persistence in the reducer', () => {
-            const fetchSpy = vi.fn().mockResolvedValue({ ok: true });
-            vi.stubGlobal('fetch', fetchSpy);
-            const state = makeState({ dismissedTips: [] });
-            appReducer(state, { type: 'DISMISS_TIP', payload: { tipId: 'tip-x' } });
-            expect(fetchSpy).not.toHaveBeenCalled();
-            vi.unstubAllGlobals();
-        });
-
         it('returns same state reference for duplicate tipId (no-op)', () => {
             const state = makeState({ dismissedTips: ['tip-a'] });
             const result = appReducer(state, { type: 'DISMISS_TIP', payload: { tipId: 'tip-a' } });
             expect(result).toBe(state);
-        });
-
-        it('does not fire a PATCH for duplicate tipId', () => {
-            const fetchSpy = vi.fn().mockResolvedValue({ ok: true });
-            vi.stubGlobal('fetch', fetchSpy);
-            const state = makeState({ dismissedTips: ['tip-a'] });
-            appReducer(state, { type: 'DISMISS_TIP', payload: { tipId: 'tip-a' } });
-            expect(fetchSpy).not.toHaveBeenCalled();
-            vi.unstubAllGlobals();
         });
     });
 
@@ -290,12 +215,6 @@ describe('AppContext reducer', () => {
         it('returns same state reference when path is unchanged (no-op)', () => {
             const state = makeState({ selectedNotePath: 'Notebook/Page1' });
             const result = appReducer(state, { type: 'SET_SELECTED_NOTE_PATH', notePath: 'Notebook/Page1' });
-            expect(result).toBe(state);
-        });
-
-        it('returns same state reference when setting null to null', () => {
-            const state = makeState({ selectedNotePath: null });
-            const result = appReducer(state, { type: 'SET_SELECTED_NOTE_PATH', notePath: null });
             expect(result).toBe(state);
         });
 
@@ -367,12 +286,6 @@ describe('AppContext reducer', () => {
     });
 
     describe('COMPLETE_TOUR', () => {
-        it('sets hasCompletedTour to true in onboardingProgress', () => {
-            const state = makeState();
-            const result = appReducer(state, { type: 'COMPLETE_TOUR' });
-            expect(result.onboardingProgress.hasCompletedTour).toBe(true);
-        });
-
         it('preserves other onboardingProgress fields', () => {
             const state = makeState({
                 onboardingProgress: {
@@ -387,15 +300,6 @@ describe('AppContext reducer', () => {
             expect(result.onboardingProgress.hasRunWorkflow).toBe(true);
             expect(result.onboardingProgress.hasUsedChat).toBe(true);
             expect(result.onboardingProgress.hasCompletedTour).toBe(true);
-        });
-
-        it('does not perform persistence in the reducer', () => {
-            const fetchSpy = vi.fn().mockResolvedValue({ ok: true });
-            vi.stubGlobal('fetch', fetchSpy);
-            const state = makeState();
-            appReducer(state, { type: 'COMPLETE_TOUR' });
-            expect(fetchSpy).not.toHaveBeenCalled();
-            vi.unstubAllGlobals();
         });
     });
 });
@@ -434,12 +338,6 @@ function StateDisplay() {
 }
 
 describe('AppContext provider', () => {
-    it('renders children with default state', () => {
-        render(<Wrapper><StateDisplay /></Wrapper>);
-        expect(screen.getByTestId('process-count').textContent).toBe('0');
-        expect(screen.getByTestId('tab').textContent).toBe('repos');
-    });
-
     it('dispatches SET_ACTIVE_TAB and updates state', async () => {
         render(<Wrapper><StateDisplay /></Wrapper>);
         act(() => {

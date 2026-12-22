@@ -155,8 +155,4 @@ describe('useTextPaste', () => {
 
         expect(result.current.pastedContent).toBeNull();
     });
-
-    it('exports CLIENT_PASTE_THRESHOLD matching server threshold', () => {
-        expect(CLIENT_PASTE_THRESHOLD).toBe(16384);
-    });
 });

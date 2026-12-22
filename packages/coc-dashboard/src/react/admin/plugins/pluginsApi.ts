@@ -26,7 +26,11 @@ export interface InstalledPluginView {
     name: string;
     marketplace: string;
     version?: string;
+    displayName?: string;
     description?: string;
+    author?: string;
+    category?: string;
+    homepage?: string;
     providers: string[];
     components: PluginComponentsView;
     update?: { version?: string; needsConfirm?: boolean };
@@ -51,9 +55,15 @@ export interface CatalogEntryView {
     description?: string;
     version?: string;
     category?: string;
+    displayName?: string;
+    author?: string;
+    homepage?: string;
     installed: boolean;
     supported: boolean;
 }
+
+/** A plugin's details page: a catalog entry's contents are read from its source, without installing it. */
+export type PluginDetailsView = CatalogEntryView & { components: PluginComponentsView };
 
 export interface PluginsEnablement {
     global: Record<string, boolean>;
@@ -75,11 +85,22 @@ const flag = (s: ExtensionSetting): boolean | undefined => s === ExtensionSettin
 const toSetting = (on: boolean | null): ExtensionSetting => on === null ? ExtensionSetting.UNSPECIFIED : on ? ExtensionSetting.ON : ExtensionSetting.OFF;
 const SCOPE_PATH: Record<PluginScopeName, string> = { global: 'global_setting', project: 'project_setting', chat: 'chat_setting' };
 
+const toComponents = (x: Extension): PluginComponentsView =>
+    ({ skills: x.skills, agents: x.agents, commands: x.commands, mcpServers: x.mcpServers, hooks: x.hooks, lspServers: x.lspServers, bin: x.programs });
+
+/** Display fields, left out when empty. Only https links are kept: they come from third-party catalogs. */
+function toDisplay(x: Extension) {
+    return {
+        ...(x.displayName ? { displayName: x.displayName } : {}), ...(x.author ? { author: x.author } : {}),
+        ...(x.category ? { category: x.category } : {}), ...(/^https:\/\//i.test(x.homepage) ? { homepage: x.homepage } : {}),
+    };
+}
+
 function toInstalled(x: Extension): InstalledPluginView {
     return {
         id: pluginKey(x.id), name: x.name, marketplace: x.marketplace, providers: x.providers,
         ...(x.version ? { version: x.version } : {}), ...(x.description ? { description: x.description } : {}),
-        components: { skills: x.skills, agents: x.agents, commands: x.commands, mcpServers: x.mcpServers, hooks: x.hooks, lspServers: x.lspServers, bin: x.programs },
+        ...toDisplay(x), components: toComponents(x),
         ...(x.updateVersion ? { update: { version: x.updateVersion, needsConfirm: x.updateNeedsConfirm } } : {}),
     };
 }
@@ -99,7 +120,7 @@ function toCatalog(x: Extension): CatalogEntryView {
     return {
         id: pluginKey(x.id), name: x.name, marketplace: x.marketplace, installed: x.installed, supported: x.supported,
         ...(x.description ? { description: x.description } : {}), ...(x.version ? { version: x.version } : {}),
-        ...(x.category ? { category: x.category } : {}),
+        ...toDisplay(x),
     };
 }
 
@@ -154,11 +175,18 @@ export function pluginsApi(client: Pick<CocClient, 'options'>) {
             const { extensions } = await rpc.listExtensions({ kinds: [ExtensionKind.PLUGIN], available: true });
             return { plugins: extensions.map(toCatalog) };
         },
+        async details(id: string): Promise<PluginDetailsView> {
+            const x = (await rpc.getExtension({ id: `plugin:${id}` })).extension!;
+            return { ...toCatalog(x), components: toComponents(x) };
+        },
         async addMarketplace(source: string): Promise<MarketplaceView> {
             return toMarketplace((await rpc.installExtension({ kind: ExtensionKind.MARKETPLACE, source })).extension!);
         },
         async refreshMarketplace(name: string): Promise<MarketplaceView> {
             return toMarketplace((await rpc.installExtension({ kind: ExtensionKind.MARKETPLACE, source: name })).extension!);
+        },
+        async setMarketplaceAutoUpdate(name: string, autoUpdate: boolean): Promise<void> {
+            await rpc.updateExtension({ extension: { id: `marketplace:${name}`, autoUpdate: toSetting(autoUpdate) }, updateMask: { paths: ['auto_update'] } });
         },
         async removeMarketplace(name: string, force = false): Promise<void> {
             await rpc.deleteExtension({ id: `marketplace:${name}`, force });

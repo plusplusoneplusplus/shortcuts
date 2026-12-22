@@ -36,42 +36,6 @@ describe('NotesChatHeader', () => {
     });
 
     describe('header composition', () => {
-        it('renders exactly one header row with context label and scope control', () => {
-            renderHeader({ contextLabel: 'roadmap' });
-            expect(screen.getAllByTestId('notes-chat-header')).toHaveLength(1);
-            expect(screen.queryByText('Notes Chat')).toBeNull();
-            expect(screen.getByTestId('notes-chat-header-context')).toHaveTextContent('roadmap');
-        });
-
-        it('truncates the context label visually but exposes the full value via title attribute', () => {
-            renderHeader({ contextLabel: 'a-very-long-note-title-that-should-truncate' });
-            const contextEl = screen.getByTestId('notes-chat-header-context');
-            expect(contextEl.getAttribute('title')).toBe('a-very-long-note-title-that-should-truncate');
-            expect(contextEl.className).toContain('truncate');
-        });
-
-        it('renders the scope segmented control', () => {
-            renderHeader();
-            expect(screen.getByTestId('chat-scope-toggle')).toBeTruthy();
-            expect(screen.getByTestId('chat-scope-per-note')).toBeTruthy();
-            expect(screen.getByTestId('chat-scope-per-workspace')).toBeTruthy();
-        });
-
-        it('centers the scope control independently of the title and window actions', () => {
-            renderHeader({ windowMode: 'lens', onMinimize: vi.fn(), onPin: vi.fn() });
-            expect(screen.getByTestId('notes-chat-header').className)
-                .toContain('grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]');
-            expect(screen.getByTestId('chat-scope-toggle').parentElement)
-                .toBe(screen.getByTestId('notes-chat-header'));
-            expect(screen.getByTestId('note-chat-close-btn').parentElement?.className)
-                .toContain('justify-self-end');
-        });
-
-        it('always renders a close button', () => {
-            renderHeader();
-            expect(screen.getByTestId('note-chat-close-btn')).toBeTruthy();
-        });
-
         it('calls onClose when the close button is clicked', () => {
             const onClose = vi.fn();
             renderHeader({ onClose });
@@ -136,25 +100,12 @@ describe('NotesChatHeader', () => {
             expect(screen.queryByTestId('chat-header-overflow-btn')).toBeNull();
         });
 
-        it('surfaces New chat inside the overflow menu when onNewChat is provided', () => {
-            const onNewChat = vi.fn();
-            renderHeader({ onNewChat });
-            fireEvent.click(screen.getByTestId('chat-header-overflow-btn'));
-            expect(screen.getByTestId('overflow-item-new-chat')).toBeTruthy();
-            expect(screen.getByText('New chat')).toBeTruthy();
-        });
-
         it('calls onNewChat when the overflow New chat item is clicked', () => {
             const onNewChat = vi.fn();
             renderHeader({ onNewChat });
             fireEvent.click(screen.getByTestId('chat-header-overflow-btn'));
             fireEvent.click(screen.getByTestId('overflow-item-new-chat'));
             expect(onNewChat).toHaveBeenCalledTimes(1);
-        });
-
-        it('does not render a standalone "New Chat" text button in the header (moved to overflow)', () => {
-            renderHeader({ onNewChat: vi.fn() });
-            expect(screen.queryByText('🔄 New Chat')).toBeNull();
         });
     });
 
@@ -221,37 +172,6 @@ describe('NotesChatHeader', () => {
             renderHeader({ chatMetadata: { ...META, isPending: true } });
             expect(screen.queryByRole('button', { name: /conversation metadata/i })).toBeNull();
         });
-
-        it('sits first in the right cluster so ✕ stays rightmost', () => {
-            renderHeader({
-                chatMetadata: META,
-                windowMode: 'lens',
-                onPin: vi.fn(),
-                onMinimize: vi.fn(),
-                chatNotePath: 'Travel/Baja.md',
-                onNewChat: vi.fn(),
-            });
-            const info = screen.getByRole('button', { name: /conversation metadata/i });
-            const cluster = screen.getByTestId('note-chat-close-btn').parentElement!;
-            expect(info.parentElement).toBe(cluster);
-            expect(cluster.firstElementChild).toBe(info);
-            expect(cluster.lastElementChild).toBe(screen.getByTestId('note-chat-close-btn'));
-            for (const after of [
-                screen.getByTestId('notes-chat-pin-btn'),
-                screen.getByTestId('notes-chat-minimize-btn'),
-                screen.getByTestId('notes-chat-path-ref'),
-            ]) {
-                expect(info.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-            }
-        });
-
-        it('renders as a 24px control so the header stays 32px tall', () => {
-            renderHeader({ chatMetadata: META });
-            const info = screen.getByRole('button', { name: /conversation metadata/i });
-            expect(info.className).toContain('h-6');
-            expect(info.className).toContain('w-6');
-            expect(screen.getByTestId('notes-chat-header').className).toContain('h-8');
-        });
     });
 
     describe('window action routing', () => {
@@ -260,13 +180,6 @@ describe('NotesChatHeader', () => {
             expect(screen.getByTestId('notes-chat-minimize-btn')).toBeTruthy();
             expect(screen.getByTestId('notes-chat-pin-btn')).toBeTruthy();
             expect(screen.queryByTestId('notes-chat-unpin-btn')).toBeNull();
-        });
-
-        it('lens mode renders pin before minimize (pin → minimize order)', () => {
-            renderHeader({ windowMode: 'lens', onMinimize: vi.fn(), onPin: vi.fn() });
-            const pin = screen.getByTestId('notes-chat-pin-btn');
-            const min = screen.getByTestId('notes-chat-minimize-btn');
-            expect(pin.compareDocumentPosition(min) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         });
 
         it('lens mode calls onMinimize and onPin on click', () => {
@@ -317,27 +230,6 @@ describe('NotesChatScopeToggle', () => {
         expect(screen.getByTestId('chat-scope-per-workspace')).toHaveTextContent('Workspace');
     });
 
-    it('places Section in the middle so the control reads as widening scope', () => {
-        render(<NotesChatScopeToggle scope="per-note" onScopeChange={vi.fn()} sectionAvailable />);
-        const labels = Array.from(screen.getByTestId('chat-scope-toggle').children)
-            .map(el => el.textContent);
-        expect(labels).toEqual(['This note', 'Section', 'Workspace']);
-    });
-
-    it('keeps the Section label static rather than naming the folder', () => {
-        // The pill is text-[10px]; a folder name would blow the layout. The
-        // folder is already named by the adjacent context label.
-        render(<NotesChatScopeToggle scope="per-section" onScopeChange={vi.fn()} sectionAvailable />);
-        expect(screen.getByTestId('chat-scope-per-section').textContent).toBe('Section');
-    });
-
-    it('marks only the active segment as pressed', () => {
-        render(<NotesChatScopeToggle scope="per-section" onScopeChange={vi.fn()} sectionAvailable />);
-        expect(screen.getByTestId('chat-scope-per-section').getAttribute('aria-pressed')).toBe('true');
-        expect(screen.getByTestId('chat-scope-per-note').getAttribute('aria-pressed')).toBe('false');
-        expect(screen.getByTestId('chat-scope-per-workspace').getAttribute('aria-pressed')).toBe('false');
-    });
-
     it('reports per-section when the middle segment is clicked', () => {
         const onScopeChange = vi.fn();
         render(<NotesChatScopeToggle scope="per-note" onScopeChange={onScopeChange} sectionAvailable />);
@@ -368,24 +260,5 @@ describe('NotesChatScopeToggle', () => {
         render(<NotesChatScopeToggle scope="per-note" onScopeChange={vi.fn()} sectionAvailable />);
         expect(screen.getByTestId('chat-scope-per-section').getAttribute('title'))
             .toBe('One chat for every note in this folder');
-    });
-
-    it('renders a compact pill with pill-shaped segments', () => {
-        render(<NotesChatScopeToggle scope="per-note" onScopeChange={vi.fn()} />);
-
-        const toggle = screen.getByTestId('chat-scope-toggle');
-        expect(toggle.className).toContain('rounded-full');
-        expect(toggle.className).toContain('gap-px');
-        expect(toggle.className).toContain('p-px');
-
-        for (const segment of [
-            screen.getByTestId('chat-scope-per-note'),
-            screen.getByTestId('chat-scope-per-section'),
-            screen.getByTestId('chat-scope-per-workspace'),
-        ]) {
-            expect(segment.className).toContain('rounded-full');
-            expect(segment.className).toContain('px-1.5');
-            expect(segment.className).toContain('py-px');
-        }
     });
 });

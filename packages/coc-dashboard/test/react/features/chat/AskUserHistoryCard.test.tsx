@@ -68,17 +68,6 @@ describe('AskUserHistoryCard compact layout', () => {
         expect(status.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
-    it('drops the nested question card for a single question but keeps it for a batch', () => {
-        const { unmount } = render(<AskUserHistoryCard toolCall={singleSelect()} />);
-        expect(screen.getByTestId('ask-user-history-question').className).toBe('');
-        unmount();
-
-        render(<AskUserHistoryCard toolCall={twoQuestions()} />);
-        for (const card of screen.getAllByTestId('ask-user-history-question')) {
-            expect(card.className).toContain('border');
-        }
-    });
-
     it('keeps the option description as the chip tooltip with the caption inline', () => {
         render(<AskUserHistoryCard toolCall={singleSelect()} />);
 

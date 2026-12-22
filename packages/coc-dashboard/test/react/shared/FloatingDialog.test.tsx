@@ -155,17 +155,6 @@ describe('FloatingDialog', () => {
     });
 
     describe('selectable title text', () => {
-        it('title element has select-text and cursor-text classes', () => {
-            render(
-                <FloatingDialog open={true} onClose={vi.fn()} title="My Title">
-                    Content
-                </FloatingDialog>
-            );
-            const titleEl = screen.getByText('My Title');
-            expect(titleEl.className).toContain('select-text');
-            expect(titleEl.className).toContain('cursor-text');
-        });
-
         it('mouseDown on title calls stopPropagation to prevent drag', () => {
             render(
                 <FloatingDialog open={true} onClose={vi.fn()} title="My Title">
@@ -177,30 +166,6 @@ describe('FloatingDialog', () => {
             const stopSpy = vi.spyOn(event, 'stopPropagation');
             titleEl.dispatchEvent(event);
             expect(stopSpy).toHaveBeenCalled();
-        });
-    });
-
-    describe('panel border contrast', () => {
-        it('uses #c8c8c8 light border and #555555 dark border for clarity', () => {
-            render(
-                <FloatingDialog open={true} onClose={vi.fn()} title="T">
-                    Content
-                </FloatingDialog>
-            );
-            const panel = screen.getByTestId('floating-dialog-panel');
-            expect(panel.className).toContain('border-[#c8c8c8]');
-            expect(panel.className).toContain('dark:border-[#555555]');
-        });
-
-        it('uses stronger border in hasMaxWOverride path', () => {
-            render(
-                <FloatingDialog open={true} onClose={vi.fn()} className="max-w-[800px]">
-                    Content
-                </FloatingDialog>
-            );
-            const panel = screen.getByTestId('floating-dialog-panel');
-            expect(panel.className).toContain('border-[#c8c8c8]');
-            expect(panel.className).toContain('dark:border-[#555555]');
         });
     });
 

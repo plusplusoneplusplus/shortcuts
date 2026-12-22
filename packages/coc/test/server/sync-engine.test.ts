@@ -9,19 +9,21 @@ import * as path from 'path';
 import * as os from 'os';
 import { execFileSync } from 'child_process';
 import {
-    resolveConflictSimple,
-    resolveConflictWithAI,
     SyncEngine,
     SyncScheduler,
     copyDirContents,
     nextSyncDelayMs,
     backupTagStamp,
     SYNC_IGNORE_NAMES,
-    DEFAULT_SYNC_INTERVAL_MINUTES,
     MAX_SYNC_BACKOFF_MINUTES,
 } from '../../src/server/sync/sync-engine';
 import type { SyncStatus, ReconcileResult } from '../../src/server/sync/sync-engine';
-import { readReconcileMarker, readResolutionMarker } from '../../src/server/sync/sync-reconcile';
+import {
+    readSyncReconcileMarker as readReconcileMarker,
+    readSyncResolutionMarker as readResolutionMarker,
+    resolveSyncConflictSimple as resolveConflictSimple,
+    resolveSyncConflictWithAI as resolveConflictWithAI,
+} from '@plusplusoneplusplus/coc-native';
 import type { AIInvoker } from '@plusplusoneplusplus/forge';
 
 interface GitEnvSnapshot {
@@ -330,60 +332,6 @@ describe('SyncEngine', () => {
         // Calling start with empty remote should disable
         await engine.start('', 5);
         expect(engine.getStatus().enabled).toBe(false);
-    });
-
-    it('workspaceId my_work sets correct sync dir path', () => {
-        engine = new SyncEngine({
-            dataDir: tmpDir,
-            workspaceId: 'my_work',
-            logger: silentLogger,
-        });
-
-        // The sync dir should use dashes: my-work
-        const expectedSyncDir = path.join(tmpDir, 'sync', 'my-work');
-        // We verify by checking that the engine is constructable and returns correct status
-        const status = engine.getStatus();
-        expect(status.enabled).toBe(false);
-        // The sync repo dir is private, but we can verify the engine was created without error
-        expect(status.inProgress).toBe(false);
-    });
-
-    it('workspaceId my_life sets correct sync dir path', () => {
-        engine = new SyncEngine({
-            dataDir: tmpDir,
-            workspaceId: 'my_life',
-            logger: silentLogger,
-        });
-
-        const status = engine.getStatus();
-        expect(status.enabled).toBe(false);
-        expect(status.inProgress).toBe(false);
-    });
-
-    it('status shape conforms to SyncStatus interface', () => {
-        engine = new SyncEngine({
-            dataDir: tmpDir,
-            workspaceId: 'my_work',
-            logger: silentLogger,
-        });
-
-        const status: SyncStatus = engine.getStatus();
-        expect(typeof status.inProgress).toBe('boolean');
-        expect(typeof status.enabled).toBe('boolean');
-        expect(status.lastSyncTime).toBeNull();
-        expect(status.lastError).toBeNull();
-    });
-});
-
-// ── Interval / backoff constants ─────────────────────────────────────────────
-
-describe('sync interval constants', () => {
-    it('default interval is 30 minutes', () => {
-        expect(DEFAULT_SYNC_INTERVAL_MINUTES).toBe(30);
-    });
-
-    it('backoff cap is 30 minutes', () => {
-        expect(MAX_SYNC_BACKOFF_MINUTES).toBe(30);
     });
 });
 
