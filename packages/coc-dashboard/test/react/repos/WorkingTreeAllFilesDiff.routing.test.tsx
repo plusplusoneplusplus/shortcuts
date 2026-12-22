@@ -13,9 +13,6 @@ vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => h.local,
     getCocClientFor: (url: string) => url === 'https://first.test' ? h.first : h.second,
 }));
-vi.mock('../../../src/react/hooks/feature-flags/useDiffContentSearchEnabled', () => ({
-    useDiffContentSearchEnabled: () => true,
-}));
 vi.mock('../../../src/react/features/git/working-tree/WorkingTreeFileDiff', async () => {
     const { useCocClient } = await import('../../../src/react/repos/cloneRouting');
     return { WorkingTreeFileDiff: (props: any) => {

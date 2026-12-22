@@ -621,19 +621,6 @@ describe('registerAllRoutes', () => {
         expect(routes.some(r => r.method === 'POST' && String(r.pattern).includes('fire'))).toBe(true);
     });
 
-    it.each([
-        [undefined, true],
-        [true, true],
-        [false, false],
-    ] as const)('gates Explorer deletion on live features.explorerDelete (%s)', (explorerDelete, enabled) => {
-        const routes: Route[] = [];
-        const opts = makeOpts();
-        if (explorerDelete !== undefined) Object.assign(opts.runtimeConfigService!.config.features, { explorerDelete });
-        const { rpc } = registerAllRoutes(routes, opts);
-        expect(rpc.repoFiles.isDeleteEnabled()).toBe(enabled);
-        expect(findRoute(routes, 'DELETE', '/api/repos/missing-workspace/entry')).toBeUndefined();
-    });
-
     it('subscribes messaging workers to queue lifecycle events', async () => {
         const queueFacade = makeQueueFacade();
         const store = makeStore();

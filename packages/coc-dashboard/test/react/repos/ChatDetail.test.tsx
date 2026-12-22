@@ -86,6 +86,7 @@ vi.mock('../../../src/react/utils/config', () => ({
     isChatPadEnabled: () => false,
     isFeatureEnabled: () => false,
     isServerBrowserEnabled: () => false,
+    isBrowserShareSignInEnabled: () => false,
     getFeatureValue: () => undefined,
     isVoiceDictationEnabled: () => false,
     getApiBase: () => '/api',

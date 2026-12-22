@@ -1,8 +1,7 @@
 /**
  * useChatFolders — fetch the chat folders for a workspace.
  *
- * Only fetches when `features.chatFolders` is on and a workspace is selected; with the flag off the hook is inert and
- * returns a stable empty list, so the list renders exactly as it does today.
+ * Only fetches when a workspace is selected; without one it returns a stable empty list.
  *
  * There are no dedicated WebSocket events for folder changes (by decision), so refreshes are driven by the caller —
  * the mutation paths in AC-05/AC-06 apply their change optimistically via `setFolders` and reconcile with `refresh`.
@@ -24,7 +23,7 @@ export interface UseChatFoldersResult {
 
 const EMPTY_FOLDERS: ChatFolder[] = [];
 
-export function useChatFolders(workspaceId: string | undefined, enabled: boolean): UseChatFoldersResult {
+export function useChatFolders(workspaceId: string | undefined): UseChatFoldersResult {
     const [folders, setFolders] = useState<ChatFolder[]>(EMPTY_FOLDERS);
     const [loading, setLoading] = useState(false);
     const mountedRef = useRef(true);
@@ -35,7 +34,7 @@ export function useChatFolders(workspaceId: string | undefined, enabled: boolean
     }, []);
 
     const refresh = useCallback(() => {
-        if (!enabled || !workspaceId) {
+        if (!workspaceId) {
             setFolders(EMPTY_FOLDERS);
             return;
         }
@@ -61,7 +60,7 @@ export function useChatFolders(workspaceId: string | undefined, enabled: boolean
             .finally(() => {
                 if (mountedRef.current) {setLoading(false);}
             });
-    }, [enabled, workspaceId]);
+    }, [workspaceId]);
 
     useEffect(() => { refresh(); }, [refresh]);
 

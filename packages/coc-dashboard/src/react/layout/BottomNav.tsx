@@ -1,11 +1,10 @@
 /** BottomNav — mobile top navigation bar (positioned below the TopBar). Renders only on viewports < 768px (mobile). */
 
-import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 import { useApp } from '../contexts/AppContext';
 import { useBreakpoint } from '../hooks/ui/useBreakpoint';
 import type { DashboardTab } from '../types/dashboard';
-import { getNavItems } from './navDestinations';
-import { isServersEnabled } from '../utils/config';
+import { NAV_ITEMS } from './navDestinations';
 
 // ── Contextual repo nav items (removed — handled by MobileTabBar in RepoDetail) ──
 
@@ -16,8 +15,6 @@ export function BottomNav() {
     const { isMobile } = useBreakpoint();
     const { selectedRepoId } = state;
     const navRef = useRef<HTMLElement>(null);
-    const serversEnabled = isServersEnabled();
-    const navItems = useMemo(() => getNavItems(serversEnabled), [serversEnabled]);
 
     // Nav is only visible on mobile when no repo is selected (MobileTabBar handles repo-level nav) and off the repos
     // tab, where `MobileScopeBar` takes the row: there the scope, not the admin destinations, is the primary axis.
@@ -55,7 +52,7 @@ export function BottomNav() {
             aria-label="Mobile navigation"
             data-testid="bottom-nav"
         >
-            {navItems.map(({ tab, label, icon }) => {
+            {NAV_ITEMS.map(({ tab, label, icon }) => {
                 const active = state.activeTab === tab;
                 return (
                     <button

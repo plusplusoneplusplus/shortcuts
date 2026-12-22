@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ensureSubmodule } from './submodules.mjs';
+import { replaceBinary } from './replace-binary.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TARGET_ARCH = { 'aarch64-apple-darwin': 'arm64', 'x86_64-apple-darwin': 'x64' };
@@ -28,7 +28,7 @@ export function buildWkWebView({ profile = 'release', target = process.env.CARGO
     if (target) args.push('--target', target);
     execFileSync('cargo', args, { cwd: packageRoot, stdio: 'inherit' });
     const source = path.join(packageRoot, 'rust', 'target', ...(target ? [target] : []), profile, 'skiff');
-    fs.copyFileSync(source, path.join(packageRoot, wkWebViewBinaryName(target ? TARGET_ARCH[target] : process.arch)));
+    replaceBinary(source, path.join(packageRoot, wkWebViewBinaryName(target ? TARGET_ARCH[target] : process.arch)));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

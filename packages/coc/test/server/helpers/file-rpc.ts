@@ -18,7 +18,6 @@ import type { ServerFsOptions } from '../../../src/server/workspaces/server-fs';
 
 export interface FileRpcDeps {
     tree?: RepoTreeService;
-    isDeleteEnabled?: () => boolean;
     dataDir?: string;
     projectFiles?: ProjectFileOps;
     onPinsChanged?: (groupId: string) => void;
@@ -27,7 +26,7 @@ export interface FileRpcDeps {
 
 export function fileRpcClient(deps: FileRpcDeps) {
     const transport = createRouterTransport(router => registerFileService(router, {
-        repos: { tree: deps.tree ?? ({} as RepoTreeService), isDeleteEnabled: deps.isDeleteEnabled ?? (() => true) },
+        repos: { tree: deps.tree ?? ({} as RepoTreeService) },
         projectFiles: deps.projectFiles ?? createProjectFileOps({ dataDir: deps.dataDir ?? '/nonexistent', onPinsChanged: deps.onPinsChanged }),
         serverFs: deps.serverFs,
     }));

@@ -91,7 +91,7 @@ export interface UnifiedTabViewProps {
     onSourceModelChange?: (tabId: string, context: EditorModelMountContext | null) => void;
     /** File tabs only: the "Reload from disk" control the panel toolbar renders. */
     onReloadControlChange?: (tabId: string, control: FileReloadControl | null) => void;
-    /** File tabs only: show the file's Git blame (`features.fileBlame`). */
+    /** File tabs only: show the file's Git blame. */
     blameShown?: boolean;
     /** File tabs only: whether the tab's view can show blame. */
     onBlameSupportChange?: (tabId: string, supported: boolean) => void;

@@ -319,23 +319,20 @@ describe('TabFeatureSettingsCard', () => {
         expect(advanced.open).toBe(false);
         const heads = Array.from(section.querySelectorAll('.ar-feature-group-head'))
             .filter(h => !advanced.contains(h)).map(h => h.textContent);
-        expect(heads).toEqual(['My Work', 'Layout', 'Chat list & review chat', 'Files & diffs']);
+        expect(heads).toEqual(['My Work', 'Layout', 'Chat list & review chat']);
         for (const def of getTabFeatureSettings('appearance').filter(d => !d.ui!.dependsOn)) {
             const row = section.querySelector(`[data-testid="${def.ui!.testId}"]`);
             expect(advanced.contains(row), def.key).toBe(def.ui!.advanced === true);
         }
     });
 
-    it('saves moved editor UI toggles from Appearance with their existing keys and runtime flags', async () => {
+    it('saves Appearance toggles with their existing keys', async () => {
         render(<Harness tabs={['appearance']} />);
-        fireEvent.click(screen.getByTestId('toggle-explorer-editor-tabs-enabled'));
+        fireEvent.click(screen.getByTestId('toggle-vim-navigation-enabled'));
         await act(async () => { await controller.handleSaveTab('appearance'); });
         const payload = updateConfig.mock.calls[0][0] as Record<string, unknown>;
         expect(payload).toMatchObject({
-            'features.explorerEditorTabs': false,
-        });
-        expect(applyRuntimeConfigPatch.mock.calls[0][0]).toMatchObject({
-            explorerEditorTabsEnabled: false,
+            'vimNavigation.enabled': true,
         });
         expect(controller.isTabDirty('appearance')).toBe(false);
     });

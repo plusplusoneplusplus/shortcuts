@@ -36,7 +36,6 @@ describe('ADMIN_EDITABLE_KEYS', () => {
             'chat.followUpSuggestions.enabled', 'chat.followUpSuggestions.count',
             'chat.askUser.enabled',
             'terminal.enabled', 'myWork.enabled',
-            'pullRequests.enabled', 'servers.enabled',
             'ralph.enabled', 'vimNavigation.enabled', 'cron.enabled', 'dreams.enabled',
             'dreams.idleCheckIntervalMs',
             'excalidraw.enabled',
@@ -272,8 +271,7 @@ describe('validate()', () => {
         'showReportIntent', 'groupSingleLineMessages',
         'chat.followUpSuggestions.enabled', 'chat.askUser.enabled',
         'terminal.enabled', 'myWork.enabled',
-        'pullRequests.enabled',
-        'servers.enabled', 'ralph.enabled', 'vimNavigation.enabled', 'cron.enabled', 'dreams.enabled',
+        'ralph.enabled', 'vimNavigation.enabled', 'cron.enabled', 'dreams.enabled',
         'excalidraw.enabled',
         'mcpOauth.enabled',
         'mcpOauth.autoRefresh.enabled',
@@ -407,8 +405,6 @@ describe('apply()', () => {
     const nestedBoolFields: Array<[string, (cfg: CLIConfig) => boolean | undefined]> = [
         ['terminal.enabled', (c) => c.terminal?.enabled],
         ['myWork.enabled', (c) => c.myWork?.enabled],
-        ['pullRequests.enabled', (c) => c.pullRequests?.enabled],
-        ['servers.enabled', (c) => c.servers?.enabled],
         ['ralph.enabled', (c) => c.ralph?.enabled],
         ['vimNavigation.enabled', (c) => c.vimNavigation?.enabled],
         ['cron.enabled', (c) => c.cron?.enabled],
@@ -520,8 +516,7 @@ describe('runtime classification', () => {
 
     const liveFeatures = [
         'myWork.enabled',
-        'pullRequests.enabled',
-        'servers.enabled', 'ralph.enabled', 'vimNavigation.enabled', 'dreams.enabled',
+        'ralph.enabled', 'vimNavigation.enabled', 'dreams.enabled',
         'excalidraw.enabled',
         'features.commitChatLens',
         'features.commitChatLensDormantMode',

@@ -35,11 +35,9 @@ import {
     getHostname,
     getRawApiBase,
     getWsPath,
-    isServersEnabled,
 } from '../utils/config';
 import { readEffortTierSettingsTarget } from './openConfiguration';
 import { getServerEndpoint, fetchRemoteServers } from '../utils/serverRegistry';
-import { fetchRuntimeConfig, runtimeTargetOf } from '../api/runtimeConfig';
 
 // ── Transport seam ──────────────────────────────────────────────────────────
 
@@ -61,8 +59,6 @@ export interface AdminServerAccess {
     readonly cacheScope: string | undefined;
     /** Human-readable machine name for confirmations; empty without the provider. */
     readonly label: string;
-    /** Runtime feature flags of the target server. */
-    readonly serversEnabled: boolean;
 }
 
 const DEFAULT_ACCESS: AdminServerAccess = {
@@ -74,7 +70,6 @@ const DEFAULT_ACCESS: AdminServerAccess = {
     fetch: (...args: Parameters<typeof fetch>) => fetch(...args),
     cacheScope: undefined,
     label: '',
-    get serversEnabled() { return isServersEnabled(); },
 };
 
 // ── Machines ────────────────────────────────────────────────────────────────
@@ -302,11 +297,10 @@ function connectedAccess(hooks: ScopedFetchHooks): AdminServerAccess {
         fetch: (url, init) => scopedFetch(url, init),
         cacheScope: undefined,
         label: connectedMachine().label,
-        serversEnabled: isServersEnabled(),
     };
 }
 
-function remoteAccess(baseUrl: string, label: string, hooks: ScopedFetchHooks, serversEnabled = false): AdminServerAccess {
+function remoteAccess(baseUrl: string, label: string, hooks: ScopedFetchHooks): AdminServerAccess {
     const scopedFetch = createScopedFetch(hooks);
     const origin = trimSlash(baseUrl);
     const wsPath = (globalThis as any).window?.__DASHBOARD_CONFIG__?.wsPath ?? '/ws';
@@ -319,7 +313,6 @@ function remoteAccess(baseUrl: string, label: string, hooks: ScopedFetchHooks, s
         fetch: (url, init) => scopedFetch(url, init),
         cacheScope: origin,
         label,
-        serversEnabled,
     };
 }
 
@@ -336,7 +329,6 @@ function unavailableAccess(label: string): AdminServerAccess {
         fetch: refuse,
         cacheScope: 'unavailable',
         label,
-        serversEnabled: false,
     };
 }
 
@@ -431,7 +423,6 @@ function EnabledAdminTargetProvider({ children }: { children: ReactNode }) {
         }
         const probeHooks = makeHooks(controller, label);
         const probe = remoteAccess(endpoint, label, probeHooks);
-        let serversEnabled = false;
         try {
             const { server: health } = await createRpcClient(ServerService, rpcTargetOf(probe.client)).getServer({});
             if (!isCurrent()) return;
@@ -439,15 +430,13 @@ function EnabledAdminTargetProvider({ children }: { children: ReactNode }) {
                 fail(label, `${label} answered as a different server than the one registered. Check the connection on the Servers page.`);
                 return;
             }
-            const runtime = await fetchRuntimeConfig(runtimeTargetOf(probe.client)).catch(() => null);
-            serversEnabled = runtime?.features?.serversEnabled === true;
         } catch (error) {
             fail(label, `${label} did not answer: ${getSpaCocClientErrorMessage(error, 'unreachable')}`);
             return;
         }
         if (!isCurrent()) return;
         setSession(prev => prev.id === id
-            ? { ...prev, key: remoteMachineKey(server.id), phase: 'ready', error: null, access: remoteAccess(endpoint, label, probeHooks, serversEnabled) }
+            ? { ...prev, key: remoteMachineKey(server.id), phase: 'ready', error: null, access: remoteAccess(endpoint, label, probeHooks) }
             : prev);
     }, [listServers, makeHooks]);
 

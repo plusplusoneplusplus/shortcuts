@@ -23,8 +23,6 @@ import { ExactOpen, TRUSTED_PATH_PREFIX, fileName as exactFileName } from './Exa
 import { ExplorerTabStrip } from './ExplorerTabStrip';
 import { useExplorerTabs } from './useExplorerTabs';
 import { cycleTabsWithin, findTab, searchTabId, tabIdsToRight } from './explorerTabsModel';
-import { useExplorerEditorTabsEnabled } from '../../../hooks/feature-flags/useExplorerEditorTabsEnabled';
-import { useExplorerDeleteEnabled } from '../../../hooks/feature-flags/useExplorerDeleteEnabled';
 import { useContainerWidth } from '../../chat/hooks/useContainerWidth';
 import { ContextMenu, type ContextMenuItem } from '../../../tasks/comments/ContextMenu';
 import type { TreeEntry } from './types';
@@ -34,7 +32,6 @@ import { useExplorerGitDecorations } from './explorerGitDecorations';
 import {
     useExplorerContentFilters,
     useExplorerExpandedPaths,
-    useExplorerPreviewFile,
     useExplorerSearchBuffers,
     useExplorerSelectedPath,
     useExplorerView,
@@ -56,8 +53,7 @@ import type { WorkspaceSymbolResult } from '../../language-servers/workspaceSymb
 /**
  * How much of the Explorer this mount renders.
  *
- * - `editor` — the whole thing: tree, resize handle, editor area and (behind `features.explorerEditorTabs`) its own
- *   tab strip. The Explorer sub-tab.
+ * - `editor` — the whole thing: tree, resize handle, editor area and its own tab strip. The Explorer sub-tab.
  * - `navigator` — tree only; every file open is handed to `onOpenFile` so the host's tab strip is the only place a
  *   file appears.
  * - `sidebar` — `navigator` minus the internal Files / Search switch and breadcrumb row, because the unified right
@@ -329,7 +325,6 @@ export function ExplorerPanel({
         location.hash = hash;
         onRouteWrite?.(location.hash);
     }, [onRouteWrite]);
-    const deleteFeature = useExplorerDeleteEnabled(workspaceId, routingRef);
     // Navigator mode: the host owns the editor, so this panel is only a tree.
     // `sidebar` is navigator plus "the host owns the breadcrumbs too".
     const navigatorMode = panelMode !== 'editor';
@@ -373,21 +368,8 @@ export function ExplorerPanel({
     // switches back (and across a page reload).
     const [selectedPath, setSelectedPath] = useExplorerSelectedPath(ownerKey);
     const [expandedPaths, setExpandedPaths] = useExplorerExpandedPaths(ownerKey);
-    const [previewFile, setPreviewFile] = useExplorerPreviewFile(ownerKey);
-    const previewFileRef = useRef(previewFile);
-    previewFileRef.current = previewFile;
-    // Not persisted: an external capability dies with its language-server
-    // connection, so restoring one could only ever show "unavailable".
-    const [externalPreview, setExternalPreview] = useState<{
-        resourceId: string; name: string; line: number; column: number;
-    } | null>(null);
-    // The "Open in Editor" buffer (§2.7). In memory only — it is a snapshot of a
-    // result set, and a stale one restored after a reload would be a lie.
-    const [searchEditor, setSearchEditor] = useState<{ text: string; query: string } | null>(null);
 
-    // VS Code-style editor tabs (`features.explorerEditorTabs`, on by default). With the flag off nothing below runs:
-    // every open still writes the single `previewFile`/`searchEditor` pair above.
-    const tabsEnabled = useExplorerEditorTabsEnabled();
+    // VS Code-style editor tabs: every file, search buffer and external source opens as a tab.
     const tabs = useExplorerTabs(ownerKey);
     const fileIdentity = useFileIdentityOpen(JSON.stringify([ownerKey, routingRef]));
     const tabsState = tabs.state;
@@ -409,18 +391,13 @@ export function ExplorerPanel({
     // keeps the whole tab set.
     const [mobileTreeVisible, setMobileTreeVisible] = useState(false);
 
-    // Report the preview editor's unsaved-edits state into the per-workspace dirty store so the workspace-switch
-    // guard (nav hooks) can prompt before discarding it.
     const dirtyInstanceId = useId();
-    const reportPreviewDirty = useCallback((isDirty: boolean) => {
-        setExplorerInstanceDirty(ownerKey, dirtyInstanceId, isDirty);
-    }, [ownerKey, dirtyInstanceId]);
     useEffect(
         () => () => setExplorerInstanceDirty(ownerKey, dirtyInstanceId, false),
         [ownerKey, dirtyInstanceId],
     );
 
-    // With tabs on, dirtiness is per buffer, so the guard sees the aggregate: this mount is dirty while ANY of its
+    // Dirtiness is per buffer, so the workspace-switch guard sees the aggregate: this mount is dirty while ANY of its
     // tabs has unsaved edits.
     const dirtyHandlers = useRef(new Map<string, (isDirty: boolean) => void>());
     const dirtyHandlerFor = useCallback((tabId: string) => {
@@ -442,9 +419,8 @@ export function ExplorerPanel({
         return handler;
     }, [pinTabById]);
     useEffect(() => {
-        if (!tabsEnabled) return;
         setExplorerInstanceDirty(ownerKey, dirtyInstanceId, dirtyTabIds.size > 0);
-    }, [tabsEnabled, dirtyTabIds, ownerKey, dirtyInstanceId]);
+    }, [dirtyTabIds, ownerKey, dirtyInstanceId]);
 
     // Per-tab load/error, so the strip can show a spinner or a warning for a buffer the user is not looking at. Like
     // the dirty handlers, the callbacks are memoized per tab id so a buffer never re-registers.
@@ -501,19 +477,17 @@ export function ExplorerPanel({
     // A reload/navigation cannot prompt per tab, and dirty buffers are deliberately never persisted, so warn while
     // any tab holds unsaved edits.
     useEffect(() => {
-        if (!tabsEnabled || dirtyTabIds.size === 0) return;
+        if (dirtyTabIds.size === 0) return;
         const handler = (event: BeforeUnloadEvent) => {
             event.preventDefault();
             event.returnValue = '';
         };
         window.addEventListener('beforeunload', handler);
         return () => window.removeEventListener('beforeunload', handler);
-    }, [tabsEnabled, dirtyTabIds]);
+    }, [dirtyTabIds]);
 
     /** The file the editor area is showing, for "Reveal open file". */
-    const openFilePath = tabsEnabled
-        ? (tabs.active?.kind === 'file' ? tabs.active.path : null)
-        : previewFile?.path ?? null;
+    const openFilePath = tabs.active?.kind === 'file' ? tabs.active.path : null;
 
     // Which sidebar view is showing. Persisted per workspace, so the choice
     // survives a remount; the tree's own state is untouched while Search is up.
@@ -564,7 +538,7 @@ export function ExplorerPanel({
     }, [workspaceId, routingRef, ownerKey]);
 
     const confirmDelete = async () => {
-        if (!deleteRequest || deletionBusyRef.current || !deleteFeature.enabled) return;
+        if (!deleteRequest || deletionBusyRef.current) return;
         let release: () => void;
         try {
             release = acquireExplorerDeletion(deleteRequest.owner, deleteRequest.entry.path);
@@ -671,17 +645,16 @@ export function ExplorerPanel({
             const segments = decoded.split('/').filter(Boolean);
             const lastName = segments[segments.length - 1] ?? '';
             if (lastName.includes('.')) {
-                // A deep link is an explicit request for one file, so with tabs
-                // on it opens pinned and the workspace's other tabs stay put.
+                // A deep link is an explicit request for one file, so it
+                // opens pinned and the workspace's other tabs stay put.
                 openFileInEditor({ path: decoded, name: lastName }, { preview: false });
             }
         }
     }, [ownerKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
     /**
-     * Show a file in the editor area. With tabs on this opens — or re-activates, never duplicates — a tab, where
-     * `preview` decides whether it takes the single replaceable slot; with tabs off it replaces the one preview file,
-     * exactly as the Explorer has always done.
+     * Show a file in the editor area. This opens — or re-activates, never duplicates — a tab, where
+     * `preview` decides whether it takes the single replaceable slot.
      */
     const openFileInEditor = useCallback((
         file: { path: string; name: string; line?: number; column?: number; symbolCandidate?: true },
@@ -695,17 +668,13 @@ export function ExplorerPanel({
         }
         const commit = (path: string) => {
             const resolved = { ...file, path, name: path === file.path ? file.name : path.split('/').pop()! };
-            if (tabsEnabled) {
-                setMobileTreeVisible(false);
-                openFileTab({ ...resolved, preview: options.preview });
-            } else setPreviewFile(resolved);
+            setMobileTreeVisible(false);
+            openFileTab({ ...resolved, preview: options.preview });
         };
         if (file.path.startsWith(TRUSTED_PATH_PREFIX)) { commit(file.path); return; }
         fileIdentity.open({ workspaceId, routingRef }, file.path,
-            () => tabsEnabled
-                ? tabsRef.current.tabs.filter(tab => tab.kind === 'file').map(tab => tab.path)
-                : previewFileRef.current ? [previewFileRef.current.path] : [], commit);
-    }, [onOpenFile, tabsEnabled, openFileTab, setPreviewFile, workspaceId, routingRef, fileIdentity.open]);
+            () => tabsRef.current.tabs.filter(tab => tab.kind === 'file').map(tab => tab.path), commit);
+    }, [onOpenFile, openFileTab, workspaceId, routingRef, fileIdentity.open]);
 
     /**
      * A language-server jump into another file. It goes through the same opener a double click uses, so the target
@@ -726,13 +695,9 @@ export function ExplorerPanel({
     const navigateToExternal = useCallback((source: {
         resourceId: string; name: string; line: number; column: number;
     }) => {
-        if (tabsEnabled) {
-            setMobileTreeVisible(false);
-            openExternalTab(source);
-            return;
-        }
-        setExternalPreview(source);
-    }, [tabsEnabled, openExternalTab]);
+        setMobileTreeVisible(false);
+        openExternalTab(source);
+    }, [openExternalTab]);
 
     /** Close tabs for real, dropping any search texts they owned. */
     const closeTabsNow = useCallback((ids: readonly string[]) => {
@@ -890,28 +855,20 @@ export function ExplorerPanel({
     const handleOpenMatch = useCallback((filePath: string, line: number) => {
         const name = filePath.includes('/') ? filePath.slice(filePath.lastIndexOf('/') + 1) : filePath;
         setSelectedPath(filePath);
-        // Opening a hit is a request to see the file, so the search buffer that was covering the preview pane steps
-        // aside.
-        if (!tabsEnabled) setSearchEditor(null);
         openFileInEditor({ path: filePath, name, line }, { preview: true });
-    }, [tabsEnabled, openFileInEditor]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [openFileInEditor]); // eslint-disable-line react-hooks/exhaustive-deps
 
     /**
      * "Open in Editor": park the rendered result set in the preview pane as a read-only buffer. It sits *over* the
      * preview rather than replacing it, so closing the buffer returns to the file that was open.
      */
     const handleOpenSearchInEditor = useCallback((text: string, query: string) => {
-        if (!tabsEnabled) {
-            setSearchEditor({ text, query });
-            return;
-        }
-        // With tabs on the buffer is a read-only tab of its own, so it coexists with the open files instead of
-        // covering them. The text is written before the tab so the panel never renders an empty buffer.
+        // The buffer is a read-only tab of its own, so it coexists with the open files. The text is written before the tab so the panel never renders an empty buffer.
         const id = searchTabId(query);
         setSearchBuffers(prev => new Map(prev).set(id, text));
         setMobileTreeVisible(false);
         openSearchTab({ query, name: `Search: ${query}` });
-    }, [tabsEnabled, setSearchBuffers, openSearchTab]);
+    }, [setSearchBuffers, openSearchTab]);
 
     /**
      * A symbol picked in the palette. It goes through the same opener a language-server jump uses, so the target
@@ -1040,19 +997,17 @@ export function ExplorerPanel({
             },
         });
 
-        if (deleteFeature.enabled) {
-            const reason = explorerDeleteProtection(entry.path);
-            items.push({ label: '', separator: true, onClick: () => {} });
-            items.push({
-                label: 'Delete', icon: '🗑️', destructive: true,
-                disabled: !!reason || deleting,
-                title: reason,
-                onClick: () => requestDelete(entry),
-            });
-        }
+        const reason = explorerDeleteProtection(entry.path);
+        items.push({ label: '', separator: true, onClick: () => {} });
+        items.push({
+            label: 'Delete', icon: '🗑️', destructive: true,
+            disabled: !!reason || deleting,
+            title: reason,
+            onClick: () => requestDelete(entry),
+        });
 
         return items;
-    }, [expandedPaths, handleToggle, handleFindInFolder, openFileInEditor, workspaceId, routingRef, deleteFeature.enabled, deleting, requestDelete]);
+    }, [expandedPaths, handleToggle, handleFindInFolder, openFileInEditor, workspaceId, routingRef, deleting, requestDelete]);
 
     /** Collapse All — clears expansion only; selection, preview and filter stay put. */
     const handleCollapseAll = useCallback(() => {
@@ -1467,17 +1422,16 @@ export function ExplorerPanel({
     // in the shared store and closes nothing.
     const prunedSearchTabsRef = useRef(false);
     useEffect(() => {
-        if (!tabsEnabled || prunedSearchTabsRef.current) return;
+        if (prunedSearchTabsRef.current) return;
         prunedSearchTabsRef.current = true;
         const orphaned = tabsState.tabs.filter(tab => tab.kind === 'search' && !searchBuffers.has(tab.id)).map(tab => tab.id);
         if (orphaned.length > 0) closeTabsByIds(orphaned);
-    }, [tabsEnabled]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Tab keyboard shortcuts. Unlike '/' , Ctrl+P and Ctrl+O above, these are scoped: Ctrl/Cmd+W is a browser
     // shortcut, so the Explorer may only take it while it actually owns the keyboard — focus inside this panel (the
     // tree, the strip, a Monaco buffer).
     useEffect(() => {
-        if (!tabsEnabled) return;
 
         const ownsKeyboard = () => {
             const root = rootRef.current;
@@ -1526,7 +1480,7 @@ export function ExplorerPanel({
             document.removeEventListener('keyup', endWalk);
             window.removeEventListener('blur', onBlur);
         };
-    }, [tabsEnabled, activateTabById, handleCloseTab]);
+    }, [activateTabById, handleCloseTab]);
 
     const breadcrumbSegments = useMemo(() => {
         if (!selectedPath) return [];
@@ -1567,12 +1521,10 @@ export function ExplorerPanel({
         );
     }
 
-    // On mobile: show file tree OR the editor area, not both. With tabs on the
+    // On mobile: show file tree OR the editor area, not both. The
     // Files back action only hides the editor, so the tab set survives it.
-    const editorHasContent = navigatorMode
-        ? false
-        : (tabsEnabled ? tabsState.tabs.length > 0 : (!!previewFile || !!searchEditor || !!externalPreview));
-    const showMobilePreview = isMobile && editorHasContent && !(tabsEnabled && mobileTreeVisible);
+    const editorHasContent = !navigatorMode && tabsState.tabs.length > 0;
+    const showMobilePreview = isMobile && editorHasContent && !mobileTreeVisible;
 
     return (
         <div ref={rootRef} className={`flex flex-col lg:flex-row h-full overflow-hidden${isDragging ? ' select-none' : ''}`} data-testid="explorer-panel">
@@ -1673,7 +1625,6 @@ export function ExplorerPanel({
                         {error}
                     </div>
                 )}
-                {deleteFeature.error && <p role="status" className="px-3 py-1 text-xs text-[#d32f2f] dark:text-[#f48771]">{deleteFeature.error}</p>}
                 {view === 'search' ? (
                     <ContentSearchPanel
                         workspaceId={workspaceId}
@@ -1719,9 +1670,7 @@ export function ExplorerPanel({
                             onSelect={handleSelect}
                             onToggle={handleToggle}
                             onFileOpen={handleFileOpen}
-                            // Pinning needs somewhere for a permanent tab to live: this panel's own strip, or a host
-                            // that takes the opens (navigator/sidebar mode).
-                            onFilePin={tabsEnabled || onOpenFile ? handleFilePin : undefined}
+                            onFilePin={handleFilePin}
                             onChildrenLoaded={handleChildrenLoaded}
                             onContextMenu={handleTreeContextMenu}
                             filterQuery={searchQuery}
@@ -1755,169 +1704,108 @@ export function ExplorerPanel({
                 style={isMobile && !showMobilePreview ? { display: 'none' } : undefined}
                 data-testid="explorer-preview-pane"
             >
-                {tabsEnabled ? (
-                    <div className="flex flex-col w-full h-full" data-testid="explorer-tabbed-editor">
-                        {/* Mobile back bar — leaves every tab open. */}
-                        {isMobile && (
-                            <div
-                                className="flex items-center gap-2 h-10 px-3 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] flex-shrink-0"
-                                data-testid="explorer-mobile-back-bar"
+                <div className="flex flex-col w-full h-full" data-testid="explorer-tabbed-editor">
+                    {/* Mobile back bar — leaves every tab open. */}
+                    {isMobile && (
+                        <div
+                            className="flex items-center gap-2 h-10 px-3 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] flex-shrink-0"
+                            data-testid="explorer-mobile-back-bar"
+                        >
+                            <button
+                                className="text-xs text-[#5b4bdb] dark:text-[#8577f5] hover:underline flex items-center gap-1"
+                                onClick={() => setMobileTreeVisible(true)}
+                                data-testid="explorer-mobile-back-btn"
                             >
-                                <button
-                                    className="text-xs text-[#5b4bdb] dark:text-[#8577f5] hover:underline flex items-center gap-1"
-                                    onClick={() => setMobileTreeVisible(true)}
-                                    data-testid="explorer-mobile-back-btn"
-                                >
-                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4">
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
-                                    </svg>
-                                    Files
-                                </button>
-                                <span className="text-xs text-[#848484] truncate flex-1 text-right">{tabs.active?.name ?? ''}</span>
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
+                                </svg>
+                                Files
+                            </button>
+                            <span className="text-xs text-[#848484] truncate flex-1 text-right">{tabs.active?.name ?? ''}</span>
+                        </div>
+                    )}
+                    <ExplorerTabStrip
+                        tabs={tabsState.tabs}
+                        activeId={tabsState.activeId}
+                        labels={tabs.labels}
+                        dirtyIds={dirtyTabIds}
+                        loadingIds={loadingTabIds}
+                        errorIds={errorTabIds}
+                        onActivate={tabs.activate}
+                        onPin={tabs.pin}
+                        onClose={handleCloseTab}
+                        onCloseOthers={handleCloseOtherTabs}
+                        onCloseToRight={handleCloseTabsToRight}
+                        onCloseAll={handleCloseAllTabs}
+                        onMove={tabs.move}
+                    />
+                    <div className="flex-1 min-h-0">
+                        {tabsState.tabs.length === 0 ? (
+                            <div className="flex items-center justify-center w-full h-full">
+                                <p className="text-[#848484] text-sm">Click a file to preview</p>
                             </div>
-                        )}
-                        <ExplorerTabStrip
-                            tabs={tabsState.tabs}
-                            activeId={tabsState.activeId}
-                            labels={tabs.labels}
-                            dirtyIds={dirtyTabIds}
-                            loadingIds={loadingTabIds}
-                            errorIds={errorTabIds}
-                            onActivate={tabs.activate}
-                            onPin={tabs.pin}
-                            onClose={handleCloseTab}
-                            onCloseOthers={handleCloseOtherTabs}
-                            onCloseToRight={handleCloseTabsToRight}
-                            onCloseAll={handleCloseAllTabs}
-                            onMove={tabs.move}
-                        />
-                        <div className="flex-1 min-h-0">
-                            {tabsState.tabs.length === 0 ? (
-                                <div className="flex items-center justify-center w-full h-full">
-                                    <p className="text-[#848484] text-sm">Click a file to preview</p>
-                                </div>
-                            ) : tabsState.tabs.map(tab => {
-                                // Every tab stays mounted: its buffer owns its own loading, error, content, dirty and
-                                // editor state, so switching tabs cannot reset another one.
-                                const isActive = tab.id === tabsState.activeId;
-                                const searchText = tab.kind === 'search' ? searchBuffers.get(tab.id) : undefined;
-                                return (
-                                    <div
-                                        key={tab.id}
-                                        role="tabpanel"
-                                        aria-labelledby={`explorer-tab-${tab.id}`}
-                                        className="w-full h-full"
-                                        style={isActive ? undefined : { display: 'none' }}
-                                        data-testid={`explorer-tab-panel-${tab.id}`}
-                                        data-active={isActive || undefined}
-                                    >
-                                        {tab.kind === 'external' ? (
-                                            <ExternalSourcePane
-                                                resourceId={tab.resourceId ?? ''}
-                                                name={tab.name}
+                        ) : tabsState.tabs.map(tab => {
+                            // Every tab stays mounted: its buffer owns its own loading, error, content, dirty and
+                            // editor state, so switching tabs cannot reset another one.
+                            const isActive = tab.id === tabsState.activeId;
+                            const searchText = tab.kind === 'search' ? searchBuffers.get(tab.id) : undefined;
+                            return (
+                                <div
+                                    key={tab.id}
+                                    role="tabpanel"
+                                    aria-labelledby={`explorer-tab-${tab.id}`}
+                                    className="w-full h-full"
+                                    style={isActive ? undefined : { display: 'none' }}
+                                    data-testid={`explorer-tab-panel-${tab.id}`}
+                                    data-active={isActive || undefined}
+                                >
+                                    {tab.kind === 'external' ? (
+                                        <ExternalSourcePane
+                                            resourceId={tab.resourceId ?? ''}
+                                            name={tab.name}
+                                            revealLine={tab.line}
+                                            revealColumn={tab.column}
+                                            onClose={isMobile ? undefined : () => handleCloseTab(tab.id)}
+                                        />
+                                    ) : tab.kind === 'search'
+                                        ? (searchText === undefined ? null : (
+                                            <SearchEditorPane
+                                                query={tab.query ?? ''}
+                                                text={searchText}
+                                                onClose={() => handleCloseTab(tab.id)}
+                                            />
+                                        ))
+                                        : (
+                                            <PreviewPane
+                                                repoId={workspaceId}
+                                                routingRef={routingRef}
+                                                filePath={tab.path}
+                                                fileName={tab.name}
                                                 revealLine={tab.line}
                                                 revealColumn={tab.column}
+                                                symbolCandidate={tab.symbolCandidate}
+                                                onNavigate={navigateToFile}
+                                                onNavigateExternal={navigateToExternal}
                                                 onClose={isMobile ? undefined : () => handleCloseTab(tab.id)}
+                                                onDirtyChange={dirtyHandlerFor(tab.id)}
+                                                onRegisterSave={saveRegistrarFor(tab.id)}
+                                                onStatusChange={statusHandlerFor(tab.id)}
                                             />
-                                        ) : tab.kind === 'search'
-                                            ? (searchText === undefined ? null : (
-                                                <SearchEditorPane
-                                                    query={tab.query ?? ''}
-                                                    text={searchText}
-                                                    onClose={() => handleCloseTab(tab.id)}
-                                                />
-                                            ))
-                                            : (
-                                                <PreviewPane
-                                                    repoId={workspaceId}
-                                                    routingRef={routingRef}
-                                                    filePath={tab.path}
-                                                    fileName={tab.name}
-                                                    revealLine={tab.line}
-                                                    revealColumn={tab.column}
-                                                    symbolCandidate={tab.symbolCandidate}
-                                                    onNavigate={navigateToFile}
-                                                    onNavigateExternal={navigateToExternal}
-                                                    onClose={isMobile ? undefined : () => handleCloseTab(tab.id)}
-                                                    onDirtyChange={dirtyHandlerFor(tab.id)}
-                                                    onRegisterSave={saveRegistrarFor(tab.id)}
-                                                    onStatusChange={statusHandlerFor(tab.id)}
-                                                />
-                                            )}
-                                    </div>
-                                );
-                            })}
-                        </div>
-                        <ExplorerCloseTabsDialog
-                            open={!!pendingClose}
-                            paths={pendingClosePaths}
-                            saving={closeSaving}
-                            error={closeError}
-                            onSave={handleSaveAndClose}
-                            onDontSave={handleDiscardAndClose}
-                            onCancel={handleCancelClose}
-                        />
-                    </div>
-                ) : (<>
-                {externalPreview
-                    ? (
-                        <ExternalSourcePane
-                            resourceId={externalPreview.resourceId}
-                            name={externalPreview.name}
-                            revealLine={externalPreview.line}
-                            revealColumn={externalPreview.column}
-                            onClose={() => setExternalPreview(null)}
-                        />
-                    )
-                    : searchEditor
-                    ? (
-                        <SearchEditorPane
-                            query={searchEditor.query}
-                            text={searchEditor.text}
-                            onClose={() => setSearchEditor(null)}
-                        />
-                    )
-                    : previewFile
-                    ? (
-                        <div className="flex flex-col w-full h-full">
-                            {/* Mobile back bar */}
-                            {isMobile && (
-                                <div
-                                    className="flex items-center gap-2 h-10 px-3 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] flex-shrink-0"
-                                    data-testid="explorer-mobile-back-bar"
-                                >
-                                    <button
-                                        className="text-xs text-[#5b4bdb] dark:text-[#8577f5] hover:underline flex items-center gap-1"
-                                        onClick={() => setPreviewFile(null)}
-                                        data-testid="explorer-mobile-back-btn"
-                                    >
-                                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4">
-                                            <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
-                                        </svg>
-                                        Files
-                                    </button>
-                                    <span className="text-xs text-[#848484] truncate flex-1 text-right">{previewFile.name}</span>
+                                        )}
                                 </div>
-                            )}
-                            <div className="flex-1 min-h-0">
-                                <PreviewPane
-                                    repoId={workspaceId}
-                                    routingRef={routingRef}
-                                    filePath={previewFile.path}
-                                    fileName={previewFile.name}
-                                    revealLine={previewFile.line}
-                                    revealColumn={previewFile.column}
-                                    symbolCandidate={previewFile.symbolCandidate}
-                                    onClose={isMobile ? undefined : () => setPreviewFile(null)}
-                                    onDirtyChange={reportPreviewDirty}
-                                    onNavigate={navigateToFile}
-                                    onNavigateExternal={navigateToExternal}
-                                />
-                            </div>
-                        </div>
-                    )
-                    : <p className="text-[#848484] text-sm">Click a file to preview</p>}
-                </>)}
+                            );
+                        })}
+                    </div>
+                    <ExplorerCloseTabsDialog
+                        open={!!pendingClose}
+                        paths={pendingClosePaths}
+                        saving={closeSaving}
+                        error={closeError}
+                        onSave={handleSaveAndClose}
+                        onDontSave={handleDiscardAndClose}
+                        onCancel={handleCancelClose}
+                    />
+                </div>
             </main>
             </>)}
 

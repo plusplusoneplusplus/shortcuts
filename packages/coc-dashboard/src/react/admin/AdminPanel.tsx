@@ -556,8 +556,6 @@ export function AdminPanel() {
                         setPromptAutocompleteAiEnabled={prefsCtl.setPromptAutocompleteAiEnabled}
                         taskCardDensity={prefsCtl.taskCardDensity}
                         setTaskCardDensity={prefsCtl.setTaskCardDensity}
-                        historyGrouping={prefsCtl.historyGrouping}
-                        setHistoryGrouping={prefsCtl.setHistoryGrouping}
                         showReportIntent={prefsCtl.showReportIntent}
                         setShowReportIntent={prefsCtl.setShowReportIntent}
                         toolCompactness={prefsCtl.toolCompactness}
@@ -693,9 +691,7 @@ export function AdminPanel() {
         window.location.hash = '#' + tab;
     }, [dispatch]);
 
-    // Sidebar nav groups are pure policy — the runtime `serversEnabled` gate is
-    // passed as an explicit input (see adminNavigation).
-    const navGroups = buildAdminNavGroups({ serversEnabled: adminServer.serversEnabled });
+    const navGroups = buildAdminNavGroups();
 
     const matchingPages = findAdminPages(navGroups, parseSettingsQuery(settingsQuery));
 

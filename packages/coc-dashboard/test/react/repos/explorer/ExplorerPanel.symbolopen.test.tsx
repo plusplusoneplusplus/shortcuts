@@ -63,7 +63,6 @@ vi.mock('../../../../src/react/repos/repoGroupService', () => ({
 import { ExplorerPanel } from '../../../../src/react/features/repo-detail/explorer/ExplorerPanel';
 import { clearExplorerQuickOpenRegistry } from '../../../../src/react/features/repo-detail/unified-right-panel/quickOpenRouting';
 
-import { applyRuntimeConfigPatch } from '../../../../src/react/utils/config';
 
 const WS = 'ws-cpp';
 
@@ -84,7 +83,6 @@ function pressGoto(target: Element) {
 
 describe('Explorer sub-tab Go To All', () => {
     it.each([false, true])('opens filename:line and retargets the existing file tab (Cmd=%s)', async metaKey => {
-        applyRuntimeConfigPatch({ explorerEditorTabsEnabled: true });
         Element.prototype.scrollIntoView = vi.fn();
         const { container } = render(<ExplorerPanel workspaceId={WS} mode="editor" />);
         const root = container.querySelector('[data-testid="explorer-sidebar"]')?.parentElement ?? container;

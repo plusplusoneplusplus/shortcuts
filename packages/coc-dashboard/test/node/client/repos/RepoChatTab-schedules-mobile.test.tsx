@@ -23,7 +23,6 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../../src/react/utils/config', () => ({
-    isSchedulesInScheduledSlideEnabled: () => mocks.schedulesEnabled,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
 }));
 
@@ -223,16 +222,6 @@ describe('RepoChatTab: schedules mobile main-pane host', () => {
 
         // Closing navigates to the bare schedules hash (route → null).
         setHash('#repos/ws-1/schedules');
-
-        await waitFor(() => expect(screen.getByTestId('activity-mobile-list')).toBeTruthy());
-        expect(screen.queryByTestId('schedule-main-pane')).toBeNull();
-    });
-
-    it('does not take over the mobile pane when the flag is OFF', async () => {
-        mocks.schedulesEnabled = false;
-        window.location.hash = '#repos/ws-1/schedules/sched-1';
-
-        renderRepoChatTab();
 
         await waitFor(() => expect(screen.getByTestId('activity-mobile-list')).toBeTruthy());
         expect(screen.queryByTestId('schedule-main-pane')).toBeNull();

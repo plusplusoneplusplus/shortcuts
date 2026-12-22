@@ -25,6 +25,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { nativeTriple } from './build-native.mjs';
+import { replaceBinary } from './replace-binary.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -78,10 +79,7 @@ export function buildRustBinary({ crate, name, label, profile, target, run, logg
     }
 
     const destination = path.join(packageRoot, name);
-    fs.copyFileSync(source, destination);
-    // copyFileSync preserves no mode on every platform, and a binary nobody
-    // can exec fails at spawn with EACCES.
-    if (process.platform !== 'win32') fs.chmodSync(destination, 0o755);
+    replaceBinary(source, destination);
 
     logger.log(`${label}: built ${path.relative(packageRoot, destination)}`);
     return destination;

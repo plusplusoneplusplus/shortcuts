@@ -36,9 +36,6 @@ vi.mock('../../../src/react/layout/Router', async () => {
     const routes = await import('../../../src/react/layout/dashboardRoutes');
     return { buildRepoSubTabSuffix: routes.buildRepoSubTabSuffix };
 });
-vi.mock('../../../src/react/hooks/feature-flags/useSchedulesInScheduledSlideEnabled', () => ({
-    useSchedulesInScheduledSlideEnabled: () => false,
-}));
 vi.mock('../../../src/react/hooks/feature-flags/useMyWorkTodayViewEnabled', () => ({
     useMyWorkTodayViewEnabled: () => mockTodayViewEnabled,
 }));
@@ -66,11 +63,6 @@ vi.mock('../../../src/react/features/notes/NotesView', () => ({
 vi.mock('../../../src/react/features/notes/NotesGitTab', () => ({
     NotesGitTab: ({ workspaceId }: { workspaceId: string }) => (
         <div data-testid="stub-notes-git" data-workspace={workspaceId} />
-    ),
-}));
-vi.mock('../../../src/react/features/schedules/RepoSchedulesTab', () => ({
-    RepoSchedulesTab: ({ workspaceId }: { workspaceId: string }) => (
-        <div data-testid="stub-schedules" data-workspace={workspaceId} />
     ),
 }));
 vi.mock('../../../src/react/features/repo-settings/RepoSettingsTab', () => ({
@@ -124,7 +116,7 @@ describe('MyWorkView mobile chrome', () => {
         expect(screen.queryByTestId('my-work-mobile-header')).toBeNull();
     });
 
-    it('pins Today / Notes / Activity and folds Git, Schedules and Settings behind `···`', () => {
+    it('pins Today / Notes / Activity and folds Git and Settings behind `···`', () => {
         mockBreakpoint = 'mobile';
         render(<MyWorkView />);
 
@@ -132,7 +124,6 @@ describe('MyWorkView mobile chrome', () => {
 
         fireEvent.click(screen.getByTestId('mobile-tab-more-btn'));
         expect(screen.getByTestId('mobile-tab-more-item-git')).toBeTruthy();
-        expect(screen.getByTestId('mobile-tab-more-item-schedules')).toBeTruthy();
         expect(screen.getByTestId('mobile-tab-more-item-settings')).toBeTruthy();
     });
 

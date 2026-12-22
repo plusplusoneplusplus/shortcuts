@@ -189,7 +189,6 @@ describe('ChatListPane — chat folders (flag on)', () => {
         localStorage.clear();
         mockProcesses = [];
         listChatFolders.mockResolvedValue({ folders: FOLDERS });
-        applyRuntimeConfigPatch({ chatFoldersEnabled: true });
     });
 
     it('keeps an empty Folders header when the workspace has no folders, so the first folder is creatable', async () => {
@@ -336,7 +335,6 @@ describe('ChatListPane — chat folders across list surfaces', () => {
         vi.clearAllMocks();
         localStorage.clear();
         listChatFolders.mockResolvedValue({ folders: FOLDERS });
-        applyRuntimeConfigPatch({ chatFoldersEnabled: true });
         mockProcesses = [
             { id: 'proc-a', folderId: 'folder-auth' },
             { id: 'proc-s', folderId: 'folder-auth' },

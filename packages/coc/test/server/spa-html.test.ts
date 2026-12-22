@@ -163,14 +163,14 @@ describe('generateDashboardHtml', () => {
     });
 
     it('embeds feature flags as a JSON features map in __DASHBOARD_CONFIG__', () => {
-        const html = generateDashboardHtml({ features: { serversEnabled: false, ralphEnabled: false } });
-        expect(html).toContain('"serversEnabled":false');
+        const html = generateDashboardHtml({ features: { cronEnabled: false, ralphEnabled: false } });
+        expect(html).toContain('"cronEnabled":false');
         expect(html).toContain('"ralphEnabled":false');
     });
 
     it('reflects enabled flags in the embedded features map', () => {
-        const html = generateDashboardHtml({ features: { serversEnabled: true, ralphEnabled: true } });
-        expect(html).toContain('"serversEnabled":true');
+        const html = generateDashboardHtml({ features: { cronEnabled: true, ralphEnabled: true } });
+        expect(html).toContain('"cronEnabled":true');
         expect(html).toContain('"ralphEnabled":true');
     });
 
