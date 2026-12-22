@@ -95,7 +95,7 @@ export function AwaySummaryCard({ summary: reportedSummary, expanded, onToggle }
     onToggle: () => void;
 }) {
     const host = useRelayThreadHost();
-    const summary = withAwayThreadGroups(reportedSummary, host?.groupFor);
+    const summary = withAwayThreadGroups(reportedSummary, host?.groupFor, host?.pullRequestsFor);
     const [allOf, setAllOf] = useState<Set<AwayGroup>>(new Set());
     const threads = summary.rows.length;
     return (
