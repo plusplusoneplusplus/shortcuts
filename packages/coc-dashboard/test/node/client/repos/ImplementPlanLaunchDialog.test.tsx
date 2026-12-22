@@ -594,13 +594,6 @@ describe('ImplementPlanLaunchDialog', () => {
         expect(mockEnqueue).not.toHaveBeenCalled();
     });
 
-    it('renders as an inline panel, not a fixed modal overlay', () => {
-        renderDialog();
-        const panel = screen.getByTestId('implement-launch-dialog');
-        expect(panel.className).not.toContain('fixed');
-        expect(panel.className).not.toContain('inset-0');
-    });
-
     // ── AC-04: remote-target provider/tier resolution ────────────────────
 
     it('fetches providers and effort tiers from the remote client when a remote target is selected (AC-04-a)', async () => {

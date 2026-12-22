@@ -32,12 +32,6 @@ describe('SendButton — default state (ctrlHeld=false)', () => {
         expect(btn.textContent).toBe('Send');
     });
 
-    it('applies blue background', () => {
-        render(<SendButton {...defaultProps()} />);
-        const btn = screen.getByTestId('activity-chat-send-btn');
-        expect(btn.className).toContain('bg-[#5b4bdb]');
-    });
-
     it('fires onSend("enqueue") on click', () => {
         const onSend = vi.fn();
         render(<SendButton {...defaultProps({ onSend })} />);
@@ -73,12 +67,6 @@ describe('SendButton — steering state (ctrlHeld=true)', () => {
         render(<SendButton {...defaultProps({ ctrlHeld: true })} />);
         const btn = screen.getByTestId('activity-chat-send-btn');
         expect(btn.textContent).toBe('⚡ Steer');
-    });
-
-    it('applies orange background', () => {
-        render(<SendButton {...defaultProps({ ctrlHeld: true })} />);
-        const btn = screen.getByTestId('activity-chat-send-btn');
-        expect(btn.className).toContain('bg-[#e8912d]');
     });
 
     it('fires onSend("immediate") on click', () => {

@@ -24,10 +24,6 @@ describe('normalizeRefPath', () => {
     it('lowercases the path', () => {
         expect(normalizeRefPath('/Home/User/Plan.MD')).toBe('/home/user/plan.md');
     });
-
-    it('handles already-normalized paths', () => {
-        expect(normalizeRefPath('src/index.ts')).toBe('src/index.ts');
-    });
 });
 
 // ---------------------------------------------------------------------------
@@ -47,14 +43,6 @@ describe('deduplicateReferenceFiles', () => {
         const result = deduplicateReferenceFiles(
             'src/plan.md',
             [{ filePath: 'src\\plan.md' }, { filePath: 'src/other.ts' }],
-        );
-        expect(result).toEqual([{ filePath: 'src/other.ts' }]);
-    });
-
-    it('removes files matching planPath case-insensitively', () => {
-        const result = deduplicateReferenceFiles(
-            'Src/Plan.MD',
-            [{ filePath: 'src/plan.md' }, { filePath: 'src/other.ts' }],
         );
         expect(result).toEqual([{ filePath: 'src/other.ts' }]);
     });

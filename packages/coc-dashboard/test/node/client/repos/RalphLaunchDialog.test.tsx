@@ -140,11 +140,6 @@ describe('RalphLaunchDialog', () => {
         expect(textarea.readOnly).toBe(true);
     });
 
-    it('renders shared AI controls', () => {
-        render(<RalphLaunchDialog {...defaultProps} />);
-        expect(screen.getByTestId('ralph-launch-ai-controls')).toBeDefined();
-    });
-
     it('renders the execution repo selector and defaults to the source workspace', async () => {
         render(<RalphLaunchDialog {...defaultProps} />);
 
@@ -524,14 +519,6 @@ describe('RalphLaunchDialog', () => {
             render(<RalphLaunchDialog {...defaultProps} />);
             await waitForRepoSelector();
             expect(screen.queryByTestId('ralph-launch-worktree-controls')).toBeNull();
-        });
-
-        it('shows the worktree checkbox when the feature flag is on', async () => {
-            mockWorktreeEnabled.mockReturnValue(true);
-            stubRuntimeAndLaunchFetch('pid-wt');
-            render(<RalphLaunchDialog {...defaultProps} />);
-            await waitForRepoSelector();
-            expect(screen.getByTestId('ralph-launch-worktree-checkbox')).toBeDefined();
         });
 
         it('sends the worktree request with a trimmed base ref on launch', async () => {

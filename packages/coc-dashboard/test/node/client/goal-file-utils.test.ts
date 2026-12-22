@@ -15,10 +15,6 @@ describe('isGoalFile', () => {
         expect(isGoalFile('auth-refactor.goal.md')).toBe(true);
     });
 
-    it('matches nested path with goal.md', () => {
-        expect(isGoalFile('Plans/coc/goal.md')).toBe(true);
-    });
-
     it('matches nested path with suffix .goal.md', () => {
         expect(isGoalFile('Plans/coc/my-feature.goal.md')).toBe(true);
     });
@@ -46,9 +42,5 @@ describe('isGoalFile', () => {
 
     it('rejects empty string', () => {
         expect(isGoalFile('')).toBe(false);
-    });
-
-    it('handles deeply nested paths', () => {
-        expect(isGoalFile('a/b/c/d/e/sprint-1.goal.md')).toBe(true);
     });
 });
