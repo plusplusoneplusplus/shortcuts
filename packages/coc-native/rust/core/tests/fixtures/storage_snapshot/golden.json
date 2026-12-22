@@ -1716,7 +1716,7 @@
    "data/repos/m/queues.json": "{\n  \"version\": 3,\n  \"savedAt\": \"x\",\n  \"repoRootPath\": \"/m\",\n  \"repoId\": \"m\",\n  \"pending\": [\n    {\n      \"id\": \"p1\"\n    },\n    {\n      \"id\": 3\n    },\n    {\n      \"noId\": true\n    }\n  ],\n  \"history\": [\n    {\n      \"id\": \"h1\"\n    },\n    {\n      \"id\": {\n        \"o\": 1\n      }\n    }\n  ],\n  \"isPaused\": false\n}",
    "data/repos/paused/queues.json": "{\n  \"version\": 3,\n  \"savedAt\": \"x\",\n  \"repoRootPath\": \"/p\",\n  \"repoId\": \"paused\",\n  \"pending\": [],\n  \"history\": [],\n  \"isPaused\": true\n}",
    "data/repos/bad/queues.json": "{oops",
-   "data/repos/nul/queues.json": "null",
+   "data/repos/nil/queues.json": "null",
    "data/repos/arr/queues.json": "[]",
    "data/repos/lone/queues.json": "{\"pending\":[{\"id\":\"\\ud83d\"}],\"history\":[]}"
   },
@@ -1802,8 +1802,8 @@
       "history": []
      },
      {
-      "repoRootPath": "/nul",
-      "repoId": "nul",
+      "repoRootPath": "/nil",
+      "repoId": "nil",
       "pending": [],
       "history": []
      },
@@ -1862,7 +1862,7 @@
      "written": 7,
      "errors": [
       "Failed to merge queue file for /bad: Expected property name or '}' in JSON at position 1 (line 1 column 2)",
-      "Failed to merge queue file for /nul: Cannot read properties of null (reading 'pending')",
+      "Failed to merge queue file for /nil: Cannot read properties of null (reading 'pending')",
       "Failed to merge queue file for /u: snap.pending is not iterable",
       "Failed to merge queue file for /h: snap.history is not iterable"
      ]
@@ -1927,11 +1927,11 @@
     "{\n  \"version\": 3,\n  \"savedAt\": \"<savedAt>\",\n  \"repoRootPath\": \"/m\",\n  \"repoId\": \"m\",\n  \"pending\": [\n    {\n      \"id\": \"p1\"\n    },\n    {\n      \"id\": 3\n    },\n    {\n      \"noId\": true\n    },\n    {\n      \"id\": \"p2\"\n    },\n    {\n      \"id\": 0\n    },\n    {\n      \"id\": \"p2\"\n    }\n  ],\n  \"history\": [\n    {\n      \"id\": \"h1\"\n    },\n    {\n      \"id\": {\n        \"o\": 1\n      }\n    },\n    {\n      \"id\": {\n        \"o\": 1\n      }\n    },\n    {\n      \"id\": \"h2\"\n    }\n  ],\n  \"isPaused\": \"x\"\n}"
    ],
    [
-    "data/repos/nul",
+    "data/repos/nil",
     null
    ],
    [
-    "data/repos/nul/queues.json",
+    "data/repos/nil/queues.json",
     "null"
    ],
    [
