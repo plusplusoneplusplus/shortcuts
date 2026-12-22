@@ -12,7 +12,7 @@ import {
 } from '../../utils/serverRegistry';
 import { useRemoteServerHealth } from '../../hooks/useRemoteServerHealth';
 import { getHostname } from '../../utils/config';
-import { createRpcClient, rpcTargetOf } from '../../api/rpc';
+import { createRpcClient, rpcBaseFromApiBase, rpcTargetOf } from '../../api/rpc';
 import { useAdminServer } from '../../admin/adminTarget';
 import { Button, Dialog } from '../../ui';
 import { SandboxCapacityState, ServerService } from '@plusplusoneplusplus/coc-api';
@@ -20,6 +20,7 @@ import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { ServerCard, formatUptime, timeAgo, type ServerCardHealth } from './ServerCard';
 import { AddServerDialog, EditServerDialog } from './AddServerDialog';
 import { isSandboxFull, sumSandboxUsage, useServerSandboxUsage, type SandboxUsage, type SandboxUsageSource, type SandboxUsageTotals } from './useServerSandboxUsage';
+import { useServerTaskCounts, type ServerTaskCounts } from './useServerTaskCounts';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -30,6 +31,7 @@ type ServerKind = 'local' | 'url' | 'devtunnel' | 'ssh';
 interface UnifiedHealth extends ServerCardHealth {
     isLocal: boolean;
     kind: ServerKind;
+    taskCounts?: ServerTaskCounts;
 }
 
 const LOCAL_POLL_INTERVAL_MS = 30_000;
@@ -254,7 +256,7 @@ function HeaderBar({
 // ─── Summary Strip ────────────────────────────────────────────────────────────
 
 function SummaryStrip({ online, offline, total, procs, tunnels, sshTunnels, sandboxes }: {
-    online: number; offline: number; total: number; procs: number; tunnels: number; sshTunnels: number;
+    online: number; offline: number; total: number; procs: number | string; tunnels: number; sshTunnels: number;
     sandboxes: SandboxUsageTotals;
 }) {
     const hasSandboxes = sandboxes.servers > 0;
@@ -373,7 +375,7 @@ function ServerRow({
                     {status === 'online' && (
                         <>
                             {health.serverName && <span className="text-[#999] dark:text-[#6e6e6e] flex-shrink-0">·</span>}
-                            <span className="flex-shrink-0">{processCount ?? 0} {processCount === 1 ? 'task' : 'tasks'}</span>
+                            {processCount !== undefined && <span className="flex-shrink-0">{processCount.toLocaleString()} {processCount === 1 ? 'chat' : 'chats'}</span>}
                             {sandboxes?.state === 'loaded' && (
                                 <>
                                     <span className="text-[#999] dark:text-[#6e6e6e] flex-shrink-0">·</span>
@@ -397,7 +399,7 @@ function ServerRow({
                     )}
                     {status === 'offline' && (
                         <span className="text-[#f14c4c] flex-shrink-0">
-                            offline{health.lastChecked ? ` · last seen ${timeAgo(health.lastChecked)}` : ''}
+                            offline{health.lastChecked ? ` · last checked ${timeAgo(health.lastChecked)}` : ''}
                         </span>
                     )}
                     {status === 'checking' && (
@@ -637,7 +639,7 @@ function DetailPanel({
     reconnecting?: boolean;
     restarting?: boolean;
 }) {
-    const { server, status, version, uptime, processCount, kind, isLocal, error, lastChecked } = health;
+    const { server, status, version, uptime, kind, isLocal, error, lastChecked } = health;
     const endpoint = getEndpoint(health);
 
     return (
@@ -722,7 +724,7 @@ function DetailPanel({
                             <div className="font-semibold">Server unreachable</div>
                             <div className="text-[#848484] dark:text-[#9d9d9d] mt-0.5">
                                 {error || 'Health probe failed.'}
-                                {lastChecked ? ` Last seen ${timeAgo(lastChecked)}.` : ''}
+                                {lastChecked ? ` Last checked ${timeAgo(lastChecked)}.` : ''}
                             </div>
                         </div>
                         {onReconnect && (
@@ -761,7 +763,7 @@ function DetailPanel({
                             </span>
                         </header>
                         <div className="p-3.5 grid grid-cols-2 gap-2.5">
-                            <StatTile label="Tasks running" value={processCount ?? 0} />
+                            <StatTile label="Tasks running" value={status === 'online' ? health.taskCounts?.running ?? '—' : '—'} />
                             <StatTile label="Uptime" value={status === 'online' && uptime !== undefined ? formatUptime(uptime) : '—'} />
                             <StatTile label="Version" value={version ? `v${version}` : '—'} />
                             <StatTile label="Kind" value={kind} />
@@ -905,18 +907,35 @@ export function ServersView() {
         return endpoint ? [{ id: h.server.id, apiBase: `${endpoint.replace(/\/+$/, '')}/api` }] : [];
     });
     const sandboxUsage = useServerSandboxUsage(sandboxSources);
+    const taskSources = sandboxSources.map(source => {
+        if (!adminServer.isRemote || source.id === 'local') { return source; }
+        const endpoint = source.apiBase.replace(/\/api$/, '');
+        return {
+            id: source.id,
+            apiBase: `${rpcBaseFromApiBase(adminServer.apiBase)}/remote/${encodeURIComponent(endpoint)}/api`,
+            fetch: adminServer.fetch,
+        };
+    });
+    const taskCounts = useServerTaskCounts(taskSources);
     const sandboxTotals = useMemo(() => sumSandboxUsage(sandboxUsage), [sandboxUsage]);
 
-    const counts = useMemo(() => ({
-        total:      allHealthStates.length,
-        online:     allHealthStates.filter(h => h.status === 'online').length,
-        offline:    allHealthStates.filter(h => h.status === 'offline').length,
-        procs:      allHealthStates.reduce((a, h) => a + (h.processCount ?? 0), 0),
-        tunnels:    allHealthStates.filter(h => h.kind === 'devtunnel').length,
-        sshTunnels: allHealthStates.filter(h => h.kind === 'ssh').length,
-    }), [allHealthStates]);
+    const healthWithCounts = useMemo(() => allHealthStates.map(h => ({
+        ...h,
+        taskCounts: h.status === 'online' ? taskCounts[h.server.id] : undefined,
+    })), [allHealthStates, taskCounts]);
 
-    const filtered = useMemo(() => allHealthStates.filter(h => {
+    const counts = useMemo(() => ({
+        total:      healthWithCounts.length,
+        online:     healthWithCounts.filter(h => h.status === 'online').length,
+        offline:    healthWithCounts.filter(h => h.status === 'offline').length,
+        procs:      healthWithCounts.every(h => h.taskCounts)
+            ? healthWithCounts.reduce((a, h) => a + (h.taskCounts?.running ?? 0) + (h.taskCounts?.queued ?? 0), 0)
+            : '—',
+        tunnels:    healthWithCounts.filter(h => h.kind === 'devtunnel').length,
+        sshTunnels: healthWithCounts.filter(h => h.kind === 'ssh').length,
+    }), [healthWithCounts]);
+
+    const filtered = useMemo(() => healthWithCounts.filter(h => {
         if (filter === 'online'    && h.status !== 'online')  { return false; }
         if (filter === 'offline'   && h.status !== 'offline') { return false; }
         if (filter === 'local'     && !h.isLocal)             { return false; }
@@ -932,9 +951,9 @@ export function ServersView() {
                 .some(v => v.toLowerCase().includes(q));
         }
         return true;
-    }), [allHealthStates, filter, search]);
+    }), [healthWithCounts, filter, search]);
 
-    const selectedHealth = allHealthStates.find(h => h.server.id === selectedId) ?? allHealthStates[0];
+    const selectedHealth = healthWithCounts.find(h => h.server.id === selectedId) ?? healthWithCounts[0];
     const restartTarget = restartConfirmId
         ? allHealthStates.find(h => h.server.id === restartConfirmId)
         : undefined;
