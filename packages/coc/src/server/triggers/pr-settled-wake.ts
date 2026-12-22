@@ -10,7 +10,7 @@
  */
 
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import type { WakeupStore } from '../cron/wakeup-store';
+import type { WakeupStore } from '../cron/wakeup-types';
 import type { WakeupExecutor } from '../cron/wakeup-executor';
 import { isAgentWakeup } from '../rpc/chat-automations';
 

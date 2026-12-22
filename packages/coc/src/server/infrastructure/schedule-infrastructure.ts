@@ -1,6 +1,6 @@
 /**
  * Creates the schedule-related objects (ScheduleYamlPersistence,
- * SqliteScheduleRunPersistence, RepoScheduleOverrideStore, ScheduleManager,
+ * the schedule run store, the repo schedule override store, ScheduleManager,
  * the repo-event poller) used by the execution server and returns them as a
  * plain object.
  */
@@ -11,9 +11,11 @@ import { ProviderFactory } from '@plusplusoneplusplus/coc-native';
 import { getServerLogger } from '../logging/server-logger';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { ScheduleYamlPersistence } from '../schedule/schedule-yaml-persistence';
-import { SqliteScheduleRunPersistence } from '../schedule/sqlite-schedule-run-persistence';
+import { NativeRepoScheduleOverrideStore, NativeScheduleRunStore } from '@plusplusoneplusplus/coc-native';
 import { ScheduleManager } from '../schedule/schedule-manager';
-import { RepoScheduleOverrideStore } from '../schedule/repo-schedule-overrides';
+import type {
+    RepoScheduleOverrideStore, ScheduleApiTrigger, ScheduleRunRecord, ScheduleRunStore, ScheduleStatus,
+} from '../schedule/schedule-manager-types';
 import { BackgroundScheduler } from '../schedule/background-scheduler';
 import { RepoEventStore } from '../schedule/repo-events/repo-event-store';
 import { createScheduleItemChats } from '../schedule/schedule-item-chats';
@@ -29,7 +31,7 @@ import type { NativeWatchServiceLike } from '../shared/native-watch-service';
 
 export interface ScheduleInfrastructure {
     scheduleManager: ScheduleManager;
-    scheduleRunPersistence: SqliteScheduleRunPersistence;
+    scheduleRunPersistence: ScheduleRunStore;
     repoEventPoller: RepoEventPoller;
     /** Close owned resources. Call on server shutdown. */
     dispose: () => void;
@@ -59,8 +61,8 @@ export async function createScheduleInfrastructure(
 
     const schedulePersistence = new ScheduleYamlPersistence(dataDir);
     await schedulePersistence.migrateAllFromJson(); // non-destructive, idempotent
-    const scheduleRunPersistence = new SqliteScheduleRunPersistence(db);
-    const scheduleOverrideStore = new RepoScheduleOverrideStore(dataDir);
+    const scheduleRunPersistence: ScheduleRunStore = new NativeScheduleRunStore<ScheduleRunRecord>(db);
+    const scheduleOverrideStore: RepoScheduleOverrideStore = new NativeRepoScheduleOverrideStore<ScheduleStatus, ScheduleApiTrigger>(dataDir);
     const jobs = scheduler ?? new BackgroundScheduler();
     const scheduleManager = new ScheduleManager(
         schedulePersistence,

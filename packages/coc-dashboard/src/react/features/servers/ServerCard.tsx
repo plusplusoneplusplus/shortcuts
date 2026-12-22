@@ -236,7 +236,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                 )}
                 {health.processCount !== undefined && (
                     <div data-testid="server-card-process-count">
-                        📦 {health.processCount} process{health.processCount === 1 ? '' : 'es'}
+                        📦 {health.processCount.toLocaleString()} {health.processCount === 1 ? 'chat' : 'chats'}
                     </div>
                 )}
                 {health.uptime !== undefined && (
@@ -256,7 +256,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                 )}
                 {health.status === 'offline' && health.lastChecked !== undefined && (
                     <div className="text-[#e5a92b]" data-testid="server-card-last-seen">
-                        Last seen {timeAgo(health.lastChecked)}
+                        Last checked {timeAgo(health.lastChecked)}
                     </div>
                 )}
                 {health.error && (

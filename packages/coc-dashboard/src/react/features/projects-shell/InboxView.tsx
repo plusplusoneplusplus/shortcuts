@@ -360,7 +360,7 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
                                         <span className="min-w-0 flex-1 truncate font-semibold">{item.title}</span>
                                         {ago && (
                                             <span data-testid="projects-inbox-time" title={item.activityAt ? new Date(item.activityAt).toLocaleString() : undefined}
-                                                className={`flex-none text-[11px] text-[#8a8a8a] ${lost ? 'invisible' : 'group-hover:invisible group-focus-within:invisible'}`}>{ago}</span>
+                                                className={`flex-none text-[11px] text-[#8a8a8a] ${lost ? '[@media(hover:hover)_and_(pointer:fine)]:invisible' : '[@media(hover:hover)_and_(pointer:fine)]:group-hover:invisible [@media(hover:hover)_and_(pointer:fine)]:group-focus-within:invisible'}`}>{ago}</span>
                                         )}
                                     </span>
                                     {item.preview && <span data-testid="projects-inbox-preview" className="truncate text-[12.5px] text-[#424242] dark:text-[#bdbdbd]">{item.preview}</span>}
@@ -384,7 +384,7 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
                             )}
                             <button type="button" onClick={() => resolve(item)} data-testid="projects-inbox-resolve"
                                 aria-label={`Resolve ${item.title}`}
-                                className={`absolute right-2.5 top-2 rounded-md border border-[#e0e0e0] bg-white px-2 py-0.5 text-[12px] text-[#1e1e1e] hover:border-[#a0a0a0] focus:opacity-100 dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc] ${lost ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+                                className={`absolute right-2.5 top-2 rounded-md border border-[#e0e0e0] bg-white px-2 py-0.5 text-[12px] text-[#1e1e1e] hover:border-[#a0a0a0] focus:pointer-events-auto focus:opacity-100 dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc] [@media(hover:none)]:static [@media(hover:none)]:mb-2 [@media(hover:none)]:ml-auto [@media(hover:none)]:mr-2.5 [@media(hover:none)]:block [@media(hover:none)]:min-h-9 [@media(pointer:coarse)]:static [@media(pointer:coarse)]:mb-2 [@media(pointer:coarse)]:ml-auto [@media(pointer:coarse)]:mr-2.5 [@media(pointer:coarse)]:block [@media(pointer:coarse)]:min-h-9 ${lost ? 'opacity-100' : '[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100'}`}>
                                 Resolve
                             </button>
                         </div>

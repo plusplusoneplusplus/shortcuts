@@ -5,8 +5,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, waitFor } from '@testing-library/react';
-import { GLOBAL_WORKSPACE_ID, type ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
+import { render, screen, waitFor } from '@testing-library/react';
+import { buildChats, GLOBAL_WORKSPACE_ID, type ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const chatProps: Array<{ taskId: string; onChatDeleted?: (taskId: string) => void }> = [];
 vi.mock('../../../../src/react/features/chat/ChatDetail', () => ({
@@ -15,6 +15,7 @@ vi.mock('../../../../src/react/features/chat/ChatDetail', () => ({
         return <div data-testid="mock-chat-detail">{props.taskId}</div>;
     },
 }));
+vi.mock('../../../../src/react/features/chat/NewChatArea', () => ({ NewChatArea: ({ hero }: { hero: () => React.ReactNode }) => hero() }));
 vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
     ...(await importOriginal<object>()),
     getRepoGroup: vi.fn().mockResolvedValue((await import('../../../helpers/project-rpc')).groupProject({ id: 'group-p', name: 'Platform', members: [], orchestratorProcessId: 'queue_o1', adoptedAt: '2026-12-01T00:00:00Z' })),
@@ -43,6 +44,15 @@ beforeEach(() => {
 });
 
 describe('Projects look — leaving a deleted chat', () => {
+    it('reveals repo chat Resolve on touch and makes it click-through while hidden on desktop', () => {
+        const repo: ShellProject = { selectionId: 'ws-a', workspaceId: 'ws-a', name: 'Repo', kind: 'repo' };
+        const chats = buildChats([{ id: 'queue_c1', title: 'Finished chat', status: 'completed', startTime: '2026-12-01T00:00:00Z' }]);
+        render(<AppProvider><ProjectView scope={{ kind: 'project', project: repo }} chats={chats} taskId={null} choices={[]} /></AppProvider>);
+        const button = screen.getByTestId('projects-chat-resolve');
+        expect(button).toHaveClass('[@media(hover:none)]:min-h-9', '[@media(pointer:coarse)]:min-h-9');
+        expect(button).toHaveClass('[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none', '[@media(hover:hover)_and_(pointer:fine)]:opacity-0', 'group-hover/chat:pointer-events-auto', 'focus:pointer-events-auto');
+    });
+
     it('routes a global chat to the new-chat page', () => {
         window.location.hash = `#repos/${GLOBAL_WORKSPACE_ID}/chats/queue_c1`;
         render(<AppProvider><ProjectView scope={{ kind: 'global' }} chats={[]} taskId="queue_c1" choices={[]} /></AppProvider>);

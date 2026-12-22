@@ -1492,7 +1492,7 @@ describe('ScheduleManager', () => {
         it('restores run history from persistence on startup', async () => {
             const { NativeDatabase: Database } = await import('@plusplusoneplusplus/coc-native');
             const { initializeDatabase } = await import('@plusplusoneplusplus/forge');
-            const { SqliteScheduleRunPersistence } = await import('../src/server/schedule/sqlite-schedule-run-persistence');
+            const { NativeScheduleRunStore: SqliteScheduleRunPersistence } = await import('@plusplusoneplusplus/coc-native');
             const db = new Database(':memory:');
             initializeDatabase(db);
             const runPersistence = new SqliteScheduleRunPersistence(db);
@@ -1527,7 +1527,7 @@ describe('ScheduleManager', () => {
         it('does not persist run history when no runPersistence is wired', async () => {
             const { NativeDatabase: Database } = await import('@plusplusoneplusplus/coc-native');
             const { initializeDatabase } = await import('@plusplusoneplusplus/forge');
-            const { SqliteScheduleRunPersistence } = await import('../src/server/schedule/sqlite-schedule-run-persistence');
+            const { NativeScheduleRunStore: SqliteScheduleRunPersistence } = await import('@plusplusoneplusplus/coc-native');
             const db = new Database(':memory:');
             initializeDatabase(db);
             const runPersistence = new SqliteScheduleRunPersistence(db);

@@ -52,34 +52,6 @@ export {
 } from './symbols-adapter';
 export { createLanguageServerOps, LanguageServerOpError } from './config-ops';
 export type { LanguageServerOps, LanguageServerConfigResponse, LanguageServerConfigPatch } from './config-ops';
-export type {
-    JsonRpcErrorBody,
-    JsonRpcId,
-    JsonRpcMessage,
-    JsonRpcNotification,
-    JsonRpcRequest,
-    JsonRpcResponse,
-    JsonRpcValue,
-    LspFramingErrorReason,
-    LspMessageReaderOptions,
-} from './jsonrpc';
-export {
-    JSON_RPC_ERROR_CODES,
-    LspFramingError,
-    LspMessageReader,
-    encodeMessage,
-    isNotification,
-    isRequest,
-    isResponse,
-} from './jsonrpc';
-export type {
-    LanguageServerConnectionOptions,
-    LanguageServerRequestFailure,
-    SendRequestOptions,
-    ServerNotificationHandler,
-    ServerRequestHandler,
-} from './connection';
-export { LanguageServerConnection, LanguageServerRequestError } from './connection';
 export type { ClientRequestOptions, DynamicRegistration, WorkspaceFolder } from './client-requests';
 export {
     DEFAULT_CLIENT_CAPABILITIES,
@@ -106,17 +78,6 @@ export {
     getActiveLanguageServerManager,
     setActiveLanguageServerManager,
 } from './active';
-export type { DocumentResolution, ResolvedDocument, UriMappingFailure } from './uri-mapping';
-export {
-    BROWSER_URI_SCHEME,
-    browserDocumentUri,
-    isInsideRoot,
-    parseBrowserDocumentUri,
-    resolveWorkspaceDocument,
-    toBrowserUri,
-    toServerUri,
-    translateUris,
-} from './uri-mapping';
 export type {
     LanguageServerClientMessage,
     LanguageServerServerMessage,

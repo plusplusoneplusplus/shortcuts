@@ -13,6 +13,8 @@ import {
     buildProjectSections,
     chatTitle,
     chatHash,
+    scheduleHash,
+    SCHEDULED_HASH,
     findChatForTask,
     findProject,
     isUnread,
@@ -239,6 +241,9 @@ describe('routes', () => {
         expect(parseShellRoute(artifactHash('ws/1', 'a 1'))).toEqual({ kind: 'artifacts', open: { selectionId: 'ws/1', artifactId: 'a 1' } });
         expect(parseShellRoute('#artifacts/ws-only')).toEqual({ kind: 'artifacts' });
         expect(parseShellRoute('#scheduled')).toEqual({ kind: 'scheduled' });
+        expect(parseShellRoute(scheduleHash('remote:arm:ws/1', 'repo:nightly')))
+            .toEqual({ kind: 'scheduled', open: { selectionId: 'remote:arm:ws/1', scheduleId: 'repo:nightly' } });
+        expect(scheduleHash('ws-1', 'sch-1')).toBe(`${SCHEDULED_HASH}/ws-1/sch-1`);
         expect(parseShellRoute('#search')).toEqual({ kind: 'search' });
         expect(parseShellRoute(NEW_GLOBAL_CHAT_HASH)).toEqual({ kind: 'new-chat', selectionId: 'global-workspace-00' });
         expect(parseShellRoute('')).toEqual({ kind: 'home' });

@@ -7,11 +7,13 @@
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
-import { CronStore } from '../../src/server/cron/cron-store';
+import { NativeCronStore as CronStore } from '@plusplusoneplusplus/coc-native';
 import { CronExecutor } from '../../src/server/cron/cron-executor';
 import type { CronExecutorDeps } from '../../src/server/cron/cron-executor';
 import type { CronEntry, CronChangeEvent } from '../../src/server/cron/cron-types';
-import { MAX_CONSECUTIVE_FAILURES, MAX_CONSECUTIVE_WAKEUPS_PER_PROCESS } from '../../src/server/cron/cron-types';
+/** coc-native's cron rules: 3 failures in a row, 100 ticks in a row per process. */
+const MAX_CONSECUTIVE_FAILURES = 3;
+const MAX_CONSECUTIVE_WAKEUPS_PER_PROCESS = 100;
 import { createSchedulerStub } from '../helpers/background-scheduler-stub';
 
 // ============================================================================

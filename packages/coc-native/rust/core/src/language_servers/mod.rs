@@ -9,6 +9,7 @@
 //! on them (UTF-16 lengths and ordering, `trim`, `RegExp`), and definitions
 //! keep their key order so the JSON written back reads as it did.
 
+pub mod connection;
 mod detection;
 mod file_match;
 mod ordered;
@@ -16,6 +17,7 @@ mod presets;
 mod schema;
 mod search_paths;
 mod selection;
+pub mod uri_mapping;
 
 pub use detection::{
     detect_workspace_languages, DetectionCandidate, DETECTION_EXCLUDED_DIRECTORIES,

@@ -4,6 +4,7 @@ import { Button } from '../../ui';
 import { copyToClipboard, formatRelativeTime } from '../../utils/format';
 import { getApiBase } from '../../utils/config';
 import { useCocClient } from '../../repos/cloneRouting';
+import { getCocClientFor } from '../../api/cocClient';
 import { describeScheduleTimer, type Schedule } from './scheduleTypes';
 import { RepoEventTriggerEditor } from './RepoEventTriggerEditor';
 import { schedulesApi } from '../../api/automations';
@@ -33,13 +34,15 @@ export function buildCurlSnippet(url: string, token: string): string {
 export interface ScheduleTriggersCardProps {
     schedule: Schedule;
     workspaceId: string;
+    baseUrl?: string;
     /** Called after a trigger changed, so the host reloads the schedule. */
     onChanged: () => void;
 }
 
 /** What starts this automation: timer, repo events and the API trigger. */
-export function ScheduleTriggersCard({ schedule, workspaceId, onChanged }: ScheduleTriggersCardProps) {
-    const client = useCocClient(workspaceId);
+export function ScheduleTriggersCard({ schedule, workspaceId, baseUrl, onChanged }: ScheduleTriggersCardProps) {
+    const workspaceClient = useCocClient(workspaceId);
+    const client = baseUrl ? getCocClientFor(baseUrl) : workspaceClient;
     const events: RepoEventTrigger[] = schedule.events ?? [];
     const [editingEvents, setEditingEvents] = useState(false);
     const [eventStatus, setEventStatus] = useState<ScheduleEventsResponse | null>(null);

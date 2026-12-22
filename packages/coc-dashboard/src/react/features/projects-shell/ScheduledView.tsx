@@ -10,15 +10,17 @@
 
 import { useProjectListStatus } from './ProjectListStatus';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CronEntry, Schedule } from '@plusplusoneplusplus/coc-shared/coc';
+import type { CronEntry, Schedule, ScheduleRunRecord } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { cn } from '../../ui';
+import { formatRelativeTime } from '../../utils/format';
 import { ServerName, UnreadableServers, readEverySource, splitServerNames, type ArtifactSource, type SourceReads } from './ArtifactsView';
 import { schedulesApi } from '../../api/automations';
 import { cronsApi, wakeupsApi, type ChatWakeup } from '../../api/chatAutomations';
 import { formatCronInterval } from '../repo-detail/unified-right-panel/chatAutomationModel';
-import { chatHash, type ProjectKind } from './projectsModel';
+import { chatHash, SCHEDULED_HASH, scheduleHash, type ProjectKind } from './projectsModel';
 import { ScheduleForm } from '../schedules/ScheduleForm';
+import { ScheduleDetail } from '../schedules/ScheduleDetail';
 import { describeScheduleNextRun, describeScheduleTimer } from '../schedules/scheduleTypes';
 import { startLiveRead } from '../../api/liveRead';
 
@@ -167,13 +169,14 @@ const STATUS_STYLE: Record<string, string> = {
     paused: 'bg-[#fef7e0] text-[#b06000] dark:bg-[#3a2f12] dark:text-[#fdd663]',
 };
 
-export function ScheduledView({ sources, unreachable = [], unreadable = [], targets = [] }: {
+export function ScheduledView({ sources, unreachable = [], unreadable = [], targets = [], open }: {
     sources: ArtifactSource[];
     /** Connected servers known to be offline before any read. */
     unreachable?: readonly string[];
     /** Online connected servers whose project list failed to load. */
     unreadable?: readonly string[];
     targets?: readonly ScheduleTarget[];
+    open?: { selectionId: string; scheduleId: string };
 }) {
     const [creating, setCreating] = useState(false);
     const list = useProjectListStatus();
@@ -185,6 +188,13 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
     const [busy, setBusy] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
+    const [editingId, setEditingId] = useState<string | null>(null);
+    const [editDirty, setEditDirty] = useState(false);
+    const [retainDeletedDraft, setRetainDeletedDraft] = useState(false);
+    const [history, setHistory] = useState<ScheduleRunRecord[]>([]);
+    const [historyError, setHistoryError] = useState<string | null>(null);
+    const [lastKnownOpenEntry, setLastKnownOpenEntry] = useState<ListedSchedule | null>(null);
+    const [confirmedDeletedKey, setConfirmedDeletedKey] = useState<string | null>(null);
     const sourceKey = sources.map(s => `${s.selectionId}@${s.baseUrl ?? ''}`).join('|');
 
     const [followUpReads, setFollowUpReads] = useState<SourceReads<ChatFollowUp> | null>(null);
@@ -202,6 +212,19 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
     }, [sourceKey]); // eslint-disable-line react-hooks/exhaustive-deps
     const items = scheduleReads && !(scheduleReads.pending > 0 && scheduleReads.items.length === 0) ? scheduleReads.items : null;
     const followUps = followUpReads && !(followUpReads.pending > 0 && followUpReads.items.length === 0) ? followUpReads.items : null;
+    const listedOpenEntry = open && items?.find(entry =>
+        entry.source.selectionId === open.selectionId && entry.schedule.id === open.scheduleId,
+    );
+    const knownOpenEntry = open
+        && lastKnownOpenEntry?.source.selectionId === open.selectionId
+        && lastKnownOpenEntry.schedule.id === open.scheduleId
+        ? lastKnownOpenEntry
+        : null;
+    const openKey = open ? JSON.stringify([open.selectionId, open.scheduleId]) : null;
+    const ownerRead = !!open && !!scheduleReads?.readSources.includes(open.selectionId);
+    const scheduleDeleted = ownerRead ? !listedOpenEntry : !!openKey && confirmedDeletedKey === openKey;
+    const keepDeletedDraft = scheduleDeleted && editingId === open?.scheduleId && (editDirty || retainDeletedDraft);
+    const openEntry = listedOpenEntry ?? (!scheduleDeleted || keepDeletedDraft ? knownOpenEntry : null);
     const names = useMemo(() => splitServerNames(
         [...unreachable, ...(scheduleReads?.offlineServers ?? []), ...(followUpReads?.offlineServers ?? [])],
         [...unreadable, ...(scheduleReads?.failedServers ?? []), ...(followUpReads?.failedServers ?? [])],
@@ -210,6 +233,48 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
         // Wake-ups fire and loops tick on their own: refresh while the page is visible.
         return startLiveRead({ read: reload, everyMs: REFRESH_MS }).stop;
     }, [reload]);
+
+    useEffect(() => {
+        setEditingId(null);
+        setEditDirty(false);
+        setRetainDeletedDraft(false);
+    }, [open?.selectionId, open?.scheduleId]);
+
+    useEffect(() => {
+        if (scheduleDeleted && editingId === open?.scheduleId && editDirty) setRetainDeletedDraft(true);
+    }, [scheduleDeleted, editingId, editDirty, open?.scheduleId]);
+
+    useEffect(() => {
+        setLastKnownOpenEntry(null);
+        setHistory([]);
+        setHistoryError(null);
+    }, [openKey]);
+
+    useEffect(() => {
+        if (listedOpenEntry) setLastKnownOpenEntry(listedOpenEntry);
+    }, [listedOpenEntry]);
+
+    useEffect(() => {
+        if (ownerRead) setConfirmedDeletedKey(listedOpenEntry ? null : openKey);
+    }, [ownerRead, listedOpenEntry, openKey]);
+
+    useEffect(() => {
+        if (!open || !openEntry) return;
+        let cancelled = false;
+        setHistoryError(null);
+        schedulesApi(getCocClientFor(openEntry.source.baseUrl)).history(openEntry.source.workspaceId, openEntry.schedule.id)
+            .then(runs => { if (!cancelled) setHistory(runs); })
+            .catch(error => {
+                if (!cancelled) setHistoryError(getSpaCocClientErrorMessage(error, 'Could not load run history.'));
+            });
+        return () => { cancelled = true; };
+    }, [
+        openKey,
+        openEntry?.source.workspaceId,
+        openEntry?.source.baseUrl,
+        openEntry?.schedule.lastRun?.id,
+        openEntry?.schedule.isRunning,
+    ]);
 
     const actOnFollowUp = useCallback(async (item: ChatFollowUp, action: 'cancel' | 'pause' | 'resume') => {
         const ws = item.source.workspaceId;
@@ -257,6 +322,40 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
         }
     }, [reload]);
 
+    const deleteSchedule = useCallback(async (entry: ListedSchedule) => {
+        const { schedule, source } = entry;
+        const slug = schedule.id.replace(/^repo:/, '');
+        const message = schedule.source === 'repo'
+            ? `This will permanently delete .github/schedules/${slug}.yaml. This cannot be undone. Continue?`
+            : 'Delete this schedule?';
+        if (!confirm(message)) return;
+        setBusy(`${source.selectionId}/${schedule.id}`);
+        setError(null);
+        try {
+            await schedulesApi(getCocClientFor(source.baseUrl)).delete(source.workspaceId, schedule.id);
+            setEditingId(null);
+            setNotice(`Deleted "${schedule.name}".`);
+            location.hash = SCHEDULED_HASH;
+            await reload();
+        } catch (err) {
+            setError(getSpaCocClientErrorMessage(err, `Could not delete "${schedule.name}".`));
+        } finally {
+            setBusy(null);
+        }
+    }, [reload]);
+
+    const runOpenSchedule = useCallback(async (scheduleId: string) => {
+        if (!openEntry || openEntry.schedule.id !== scheduleId) return;
+        await act(openEntry, 'run');
+        try {
+            const runs = await schedulesApi(getCocClientFor(openEntry.source.baseUrl)).history(openEntry.source.workspaceId, scheduleId);
+            setHistory(runs);
+            setHistoryError(null);
+        } catch (err) {
+            setHistoryError(getSpaCocClientErrorMessage(err, 'Could not load run history.'));
+        }
+    }, [act, openEntry]);
+
     const onCreated = useCallback((target: ScheduleTarget) => {
         setCreating(false); setError(null);
         setNotice(`Added a schedule to ${target.name}.`);
@@ -271,7 +370,7 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
             <div className="mx-auto flex max-w-[960px] flex-col gap-4 px-4 py-6 md:px-8">
                 <div className="flex items-center justify-between gap-3 min-h-[36px]">
                     <h1 className="m-0 max-md:sr-only text-[24px] font-semibold">Scheduled</h1>
-                    {!creating && (
+                    {!open && !creating && (
                         <button type="button" disabled={targets.length === 0} title={noTargetsReason}
                             onClick={() => { setCreating(true); setNotice(null); }}
                             className="rounded-lg bg-[#5b4bdb] px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-[#4a3bc4] disabled:opacity-50" data-testid="projects-scheduled-new-button">
@@ -279,14 +378,54 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
                         </button>
                     )}
                 </div>
-                <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">
+                {!open && <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">
                     Prompts and scripts that run on a schedule or by API, and what chats scheduled for themselves, from every project and repo on this machine and your connected servers.
                     {items && counts.total > 0 && ` ${counts.active} of ${counts.total} active.`}
-                </p>
+                </p>}
                 {error && <div role="alert" className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[12.5px] text-[#b91c1c]">{error}</div>}
                 {notice && <div role="status" className="text-[12.5px] text-[#137333] dark:text-[#81c995]">{notice}</div>}
                 <UnreadableServers servers={names.failed} offline={names.offline} />
-                {creating && <NewSchedulePanel targets={targets} onCreated={onCreated} onCancel={() => setCreating(false)} />}
+                {!open && creating && <NewSchedulePanel targets={targets} onCreated={onCreated} onCancel={() => setCreating(false)} />}
+                {open ? (
+                    <section className="flex flex-col gap-3" data-testid="projects-scheduled-detail">
+                        <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                            <a href={SCHEDULED_HASH} className="text-[#5b4bdb] dark:text-[#4fc3f7] hover:underline" data-testid="projects-scheduled-back">
+                                ← Back to schedules
+                            </a>
+                            {openEntry && <ServerName source={openEntry.source} testId="projects-scheduled-detail-server" />}
+                        </div>
+                        {historyError && <div role="alert" className="text-[12px] text-[#b91c1c]">{historyError}</div>}
+                        {keepDeletedDraft && <div role="alert" className="text-[12px] text-[#b91c1c]">This schedule was deleted. Your unsaved changes are still shown below.</div>}
+                        {openEntry ? (
+                            <ScheduleDetail
+                                schedule={openEntry.schedule}
+                                workspaceId={openEntry.source.workspaceId}
+                                baseUrl={openEntry.source.baseUrl}
+                                selectionId={openEntry.source.selectionId}
+                                history={history}
+                                editingId={editingId}
+                                showDuplicate={false}
+                                onRunNow={runOpenSchedule}
+                                onPauseResume={schedule => {
+                                    void act(openEntry, schedule.status === 'active' ? 'pause' : 'resume');
+                                }}
+                                onEdit={setEditingId}
+                                onEditDirtyChange={setEditDirty}
+                                onDuplicate={() => undefined}
+                                onDelete={() => { void deleteSchedule(openEntry); }}
+                                onCancelEdit={() => { setEditingId(null); setRetainDeletedDraft(false); }}
+                                onSaved={() => { setEditingId(null); setRetainDeletedDraft(false); void reload(); }}
+                            />
+                        ) : items === null ? (
+                            <div className="text-[13px] text-[#616161]">Loading schedule…</div>
+                        ) : (
+                            <div className="rounded-lg border border-[#e0e0e0] px-4 py-3 text-[13px] text-[#616161] dark:border-[#3c3c3c] dark:text-[#a0a0a0]" data-testid="projects-scheduled-detail-unavailable">
+                                Schedule details are unavailable. It may have been deleted or its server may be offline.
+                            </div>
+                        )}
+                    </section>
+                ) : (
+                    <>
                 {items === null && <div className="text-[13px] text-[#616161]">Loading…</div>}
                 {items !== null && items.length === 0 && followUps !== null && followUps.length > 0 && (
                     <div className="text-[13px] text-[#616161] dark:text-[#a0a0a0]">No schedules yet.</div>
@@ -305,13 +444,28 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
                             return (
                                 <div key={key} data-testid="projects-scheduled-row" className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
                                     <div className="flex min-w-0 flex-1 flex-col max-sm:basis-full">
-                                        <span className="truncate text-[14px] font-semibold">{schedule.name}</span>
+                                        <a
+                                            href={scheduleHash(source.selectionId, schedule.id)}
+                                            className="truncate text-[14px] font-semibold text-[#5b4bdb] hover:underline dark:text-[#4fc3f7]"
+                                            data-testid="projects-scheduled-open-detail"
+                                        >
+                                            {schedule.name}
+                                        </a>
                                         <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
                                             <span className="truncate" title={describeScheduleNextRun(schedule)}>{scheduleWhen(schedule)} · {source.name}{schedule.targetType === 'script' ? ' · script' : ''}</span>
                                             <ServerName source={source} testId="projects-scheduled-server" />
                                         </span>
                                     </div>
-                                    <span className="text-[12px] text-[#616161] dark:text-[#a0a0a0]" title={describeScheduleNextRun(schedule)}>{schedule.isRunning ? 'running' : active ? timeUntil(schedule.nextRun) : ''}</span>
+                                    <span className="min-w-0 max-sm:basis-full text-[12px] leading-4 text-[#616161] dark:text-[#a0a0a0]" title={describeScheduleNextRun(schedule)} data-testid="projects-scheduled-run-summary">
+                                        {[
+                                            active ? timeUntil(schedule.nextRun) : '',
+                                            schedule.isRunning
+                                                ? 'running'
+                                                : schedule.lastRun
+                                                ? `${schedule.lastRun.status === 'failed' ? 'failed' : schedule.lastRun.status === 'missed' ? 'missed' : schedule.lastRun.status === 'running' ? 'running' : 'ran'} ${formatRelativeTime(schedule.lastRun.startedAt)}`
+                                                : '',
+                                        ].filter(Boolean).join(' · ')}
+                                    </span>
                                     <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', STATUS_STYLE[schedule.status] ?? 'bg-[#f0f0f0] text-[#616161] dark:bg-[#2a2a2a]')}>{schedule.status}</span>
                                     <button type="button" className={button} disabled={busy === key || schedule.isRunning} onClick={() => act(entry, 'run')} data-testid="projects-scheduled-run">Run now</button>
                                     <button type="button" className={button} disabled={busy === key} onClick={() => act(entry, active ? 'pause' : 'resume')} data-testid="projects-scheduled-toggle">
@@ -361,6 +515,8 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
                             })}
                         </div>
                     </section>
+                )}
+                    </>
                 )}
             </div>
         </div>

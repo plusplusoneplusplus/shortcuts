@@ -11,8 +11,22 @@
 //!
 //! Both are pinned to the TypeScript they replaced by
 //! `tests/fixtures/sync_mirror/golden.json`.
+//!
+//! Beside them, the rest of the engine's decisions, pinned by
+//! `tests/fixtures/sync_reconcile/golden.json`:
+//!
+//! - [`reconcile`]: the baseline and resolution markers, the reconcile
+//!   predicates, the tree reads, the merge write-back and the commit messages.
+//! - [`conflict`]: the textual merge, the AI prompt and the answer checks.
+//! - [`git`]: every git command the mirror runs and how its answer is read.
+//!
+//! The tick's ordering, the AI calls and the mirror copy's I/O stay in
+//! TypeScript.
 
+pub mod conflict;
+pub mod git;
 pub mod mirror;
+pub mod reconcile;
 pub mod union_merge;
 
 pub use mirror::{fold_name, plan_mirror, MirrorOp, MirrorOptions, NameFolding, TreeEntry};
