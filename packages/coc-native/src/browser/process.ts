@@ -6,14 +6,12 @@ export function browserMessage(value: unknown): Record<string, unknown> | undefi
 
 interface Admission {
     viewId: string;
-    sessionId?: string;
     error?: Error;
 }
 
 interface Pending {
     resolve(result: unknown): void;
     viewId?: string;
-    sessionId?: string;
     reject(error: Error): void;
     timer: ReturnType<typeof setTimeout>;
     resultLimit: number;
@@ -213,20 +211,7 @@ export class NativeBrowserProcess<E extends Error> {
         }
     }
 
-    rejectSession(viewId: string, sessionId: string): void {
-        const error = this.options.createError('not-found', 'Browser frame session detached during command.');
-        for (const admission of this.admissions) {
-            if (admission.viewId === viewId && admission.sessionId === sessionId) { admission.error = error; }
-        }
-        for (const [id, pending] of this.pending) {
-            if (pending.viewId !== viewId || pending.sessionId !== sessionId) { continue; }
-            clearTimeout(pending.timer);
-            this.pending.delete(id);
-            pending.reject(error);
-        }
-    }
-
-    request(op: 'cdp' | 'capture-annotation' | 'evaluate' | 'view-state' | 'input' | 'screenshot' | 'cookie-count' | 'site-cookies' | 'site-info', payload: Record<string, unknown>): Promise<unknown>;
+    request(op: 'capture-annotation' | 'evaluate' | 'frames' | 'pixel-ratio' | 'view-state' | 'input' | 'screenshot' | 'cookie-count' | 'site-cookies' | 'site-info', payload: Record<string, unknown>): Promise<unknown>;
     request(op: string, payload?: Record<string, unknown>): Promise<void>;
     async request(op: string, payload: Record<string, unknown> = {}): Promise<unknown> {
         if (!this.child && op !== 'open' && op !== 'clear' && op !== 'import-profile-cookies') {
@@ -234,7 +219,7 @@ export class NativeBrowserProcess<E extends Error> {
         }
         const viewRequest = this.viewOps.has(op);
         const admission: Admission | undefined = viewRequest && typeof payload.viewId === 'string'
-            ? { viewId: payload.viewId, ...(typeof payload.sessionId === 'string' ? { sessionId: payload.sessionId } : {}) } : undefined;
+            ? { viewId: payload.viewId } : undefined;
         if (admission) { this.admissions.add(admission); }
         try { await this.start(); }
         finally { if (admission) { this.admissions.delete(admission); } }
@@ -257,7 +242,6 @@ export class NativeBrowserProcess<E extends Error> {
             this.pending.set(id, {
                 resolve, reject, timer, resultLimit: this.captureOps.has(op) ? 28_000_000 : 1_048_576,
                 ...(viewRequest && typeof payload.viewId === 'string' ? { viewId: payload.viewId } : {}),
-                ...(typeof payload.sessionId === 'string' ? { sessionId: payload.sessionId } : {}),
             });
             child.stdin.write(line, error => { if (error) { this.fail(this.options.createError('runtime-crashed', error.message)); } });
         });

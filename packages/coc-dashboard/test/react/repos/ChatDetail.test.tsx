@@ -2628,6 +2628,71 @@ describe('ChatDetail', () => {
             });
         });
 
+        it.each([true, false])('shows the server-supported unavailable model action: %s', async supported => {
+            const rawError = 'Model "claude-sonnet-4.6" is not available';
+            const task = makeTask({ status: 'failed', processId: 'proc-1' });
+            const proc = makeProcess({
+                status: 'failed', error: rawError,
+                ...(supported ? { unavailableModel: 'claude-sonnet-4.6' } : {}),
+                metadata: { mode: 'autopilot', provider: 'copilot' },
+                conversationTurns: [
+                    { role: 'user', content: 'first', timestamp: new Date().toISOString(), turnIndex: 0, timeline: [] },
+                    { role: 'user', content: 'later', timestamp: new Date().toISOString(), turnIndex: 1, timeline: [] },
+                ],
+            });
+            setupFetch({
+                '/skills/all': { body: { merged: [] } },
+                '/agent-providers': { body: { providers: [
+                    { id: 'copilot', label: 'Copilot', enabled: true, available: true },
+                    { id: 'claude', label: 'Claude', enabled: true, available: true },
+                ] } },
+                '/queue/': { body: { task } },
+                '/processes/': { body: { process: proc } },
+                '/models': { body: [] },
+            });
+            render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" /></Wrap>);
+
+            const banner = await screen.findByTestId('process-error-banner');
+            expect(banner.textContent).toContain(rawError);
+            expect(banner.textContent?.includes('claude-sonnet-4.6 is no longer available on Copilot.')).toBe(supported);
+            const primary = within(banner).getByTestId('restart-with-provider-primary');
+            expect(primary.textContent).toBe(supported ? 'Restart with Auto' : 'Restart on Copilot');
+            fireEvent.click(within(banner).getByTestId('restart-with-provider-toggle'));
+            expect((await screen.findByTestId('restart-with-provider-option-claude')).textContent).toContain('Restart on Claude');
+            fireEvent.click(primary);
+            expect((await screen.findByTestId('restart-with-provider-later-messages')).textContent).toContain('1 later message');
+        });
+
+        it('sends an unavailable-model restart to the owning remote server', async () => {
+            const owner = { workspaceId: 'ws-member', selectionId: 'remote:owner:ws-member', baseUrl: 'https://owner.example.test' };
+            const task = makeTask({ status: 'failed', processId: 'proc-1' });
+            const proc = makeProcess({
+                status: 'failed', error: 'Model "missing" is not available', unavailableModel: 'missing',
+                metadata: { mode: 'autopilot', provider: 'copilot' },
+            });
+            setupFetch({
+                '/skills/all': { body: { merged: [] } },
+                '/queue/': (url: string) => new Response(JSON.stringify(url.includes('/retry')
+                    ? { task: { id: 'task-2', status: 'queued' } } : { task }),
+                { status: 200, headers: { 'content-type': 'application/json' } }),
+                '/processes/': { body: { process: proc } },
+                '/models': { body: [] },
+            });
+            render(<Wrap><WorkspaceOwnerContext.Provider value={owner}>
+                <ChatDetail taskId="task-1" workspaceId={owner.workspaceId}
+                    sourceSelectionId={owner.selectionId} sourceBaseUrl={owner.baseUrl} />
+            </WorkspaceOwnerContext.Provider></Wrap>);
+            const banner = await screen.findByTestId('process-error-banner');
+            fireEvent.click(within(banner).getByTestId('restart-with-provider-primary'));
+            fireEvent.click(await screen.findByTestId('restart-with-provider-confirm'));
+            await waitFor(() => {
+                const calls = fetchMock.mock.calls.filter(([url]) => String(url).includes('/queue/task-1/retry'));
+                expect(calls).toHaveLength(1);
+                expect(String(calls[0][0]).startsWith(owner.baseUrl)).toBe(true);
+                expect(JSON.parse(String(calls[0][1]?.body))).toEqual({ provider: 'copilot' });
+            });
+        });
+
         it('pre-selects another provider on a quota failure and restarts there', async () => {
             const task = makeTask({ status: 'failed', processId: 'proc-1' });
             const proc = makeProcess({

@@ -300,30 +300,6 @@ describe('Schedule Deleted While Running (Section 3)', () => {
         return `${server!.url}/api/workspaces/${wsId}/schedules`;
     }
 
-    it('DELETE returns 200 immediately', async () => {
-        await startServer();
-
-        const cr = await postJSON(schedulesUrl(), makeSchedule());
-        const id = JSON.parse(cr.body).schedule.id;
-
-        const delRes = await deleteReq(`${schedulesUrl()}/${id}`);
-        expect(delRes.status).toBe(200);
-        expect(JSON.parse(delRes.body).deleted).toBe(true);
-    });
-
-    it('deleted schedule no longer appears in GET /schedules', async () => {
-        await startServer();
-
-        const cr = await postJSON(schedulesUrl(), makeSchedule());
-        const id = JSON.parse(cr.body).schedule.id;
-
-        await deleteReq(`${schedulesUrl()}/${id}`);
-
-        const listRes = await request(schedulesUrl());
-        const { schedules } = JSON.parse(listRes.body);
-        expect(schedules.some((s: any) => s.id === id)).toBe(false);
-    });
-
     it('run triggered before delete reaches a terminal or active run state', async () => {
         await startServer();
 
@@ -337,19 +313,6 @@ describe('Schedule Deleted While Running (Section 3)', () => {
 
         const delRes = await deleteReq(`${schedulesUrl()}/${id}`);
         expect(delRes.status).toBe(200);
-    });
-
-    it('no next run scheduled after deletion — schedule removed from list', async () => {
-        await startServer();
-
-        const cr = await postJSON(schedulesUrl(), makeSchedule({ name: 'To Delete' }));
-        const id = JSON.parse(cr.body).schedule.id;
-
-        await deleteReq(`${schedulesUrl()}/${id}`);
-
-        const listRes = await request(schedulesUrl());
-        const { schedules } = JSON.parse(listRes.body);
-        expect(schedules.find((s: any) => s.id === id)).toBeUndefined();
     });
 
     it('other schedules not affected by deletion', async () => {

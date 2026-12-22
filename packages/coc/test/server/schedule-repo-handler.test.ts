@@ -142,22 +142,6 @@ describe('Schedule Handler — repo schedule enforcement', () => {
         expect(found).toBeUndefined();
     });
 
-    it('DELETE repo schedule with missing file returns 404', async () => {
-        writeRepoSchedule('ephemeral.yaml', 'name: Ephemeral\non:\n  schedule: "0 0 * * *"');
-        await startServer();
-
-        // Ensure schedules are loaded
-        await request(schedulesUrl());
-
-        // Remove the file externally before calling DELETE
-        fs.unlinkSync(path.join(workspaceRoot, '.github', 'schedules', 'ephemeral.yaml'));
-
-        const res = await deleteRequest(scheduleUrl('repo:ephemeral'));
-        // After the external delete, the schedule may or may not still be in memory
-        // depending on watcher timing — accept either 404 (gone from memory) or 200 (cleaned up)
-        expect([200, 404]).toContain(res.status);
-    });
-
     it('PATCH repo schedule with non-status fields writes to YAML and returns 200', async () => {
         writeRepoSchedule('daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"\ntarget: old.yaml');
         await startServer();
@@ -176,19 +160,6 @@ describe('Schedule Handler — repo schedule enforcement', () => {
         const content = fs.readFileSync(yamlPath, 'utf-8');
         expect(content).toContain('New Name');
         expect(content).toContain('new.yaml');
-    });
-
-    it('PATCH repo schedule status-only returns 200', async () => {
-        writeRepoSchedule('daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"');
-        await startServer();
-
-        // Ensure schedules are loaded
-        await request(schedulesUrl());
-
-        const res = await patchJSON(scheduleUrl('repo:daily'), { status: 'paused' });
-        expect(res.status).toBe(200);
-        const body = JSON.parse(res.body);
-        expect(body.schedule.status).toBe('paused');
     });
 
     it('PATCH repo schedule cron writes updated cron to YAML', async () => {

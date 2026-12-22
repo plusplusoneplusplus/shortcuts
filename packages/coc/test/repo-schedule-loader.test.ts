@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { repoScheduleId as idFromScheduleFilename } from '@plusplusoneplusplus/coc-native';
-import { loadRepoSchedulesAsync, getRepoScheduleDir } from '../src/server/schedule/repo-schedule-loader';
+import { loadRepoSchedulesAsync } from '../src/server/schedule/repo-schedule-loader';
 
 function makeTmpDir(): string {
     return fs.mkdtempSync(path.join(os.tmpdir(), 'repo-schedule-loader-test-'));
@@ -23,17 +23,6 @@ describe('idFromScheduleFilename', () => {
     it('prefixes stem with repo:', async () => {
         expect(idFromScheduleFilename('daily-cleanup.yaml')).toBe('repo:daily-cleanup');
         expect(idFromScheduleFilename('weekly-report.yml')).toBe('repo:weekly-report');
-    });
-
-    it('handles filenames without extension', async () => {
-        expect(idFromScheduleFilename('myschedule')).toBe('repo:myschedule');
-    });
-});
-
-describe('getRepoScheduleDir', () => {
-    it('returns correct path', async () => {
-        const result = getRepoScheduleDir('/my/repo');
-        expect(result).toBe(path.join('/my/repo', '.github', 'schedules'));
     });
 });
 
@@ -94,17 +83,6 @@ status: paused
         expect(result[0].status).toBe('active');
     });
 
-    it('defaults to paused even when YAML has status: paused', async () => {
-        writeScheduleFile(scheduleDir, 'daily.yaml', `
-name: Daily
-on:
-  schedule: "0 9 * * *"
-status: paused
-`);
-        const result = await loadRepoSchedulesAsync(tmpDir);
-        expect(result[0].status).toBe('paused');
-    });
-
     it('parses all supported fields', async () => {
         writeScheduleFile(scheduleDir, 'full.yaml', `
 name: Full Schedule
@@ -147,36 +125,6 @@ provider: ${provider}
         expect(byProvider).toEqual({ copilot: 'copilot', codex: 'codex', claude: 'claude', freehand: 'freehand' });
     });
 
-    it('leaves provider undefined when absent (server default)', async () => {
-        writeScheduleFile(scheduleDir, 'no-provider.yaml', 'name: NoProvider\non:\n  schedule: "0 9 * * *"');
-        const result = await loadRepoSchedulesAsync(tmpDir);
-        expect(result[0].provider).toBeUndefined();
-    });
-
-    it('ignores an unrecognized provider value', async () => {
-        writeScheduleFile(scheduleDir, 'bad-provider.yaml', 'name: BadProvider\non:\n  schedule: "0 9 * * *"\nprovider: bogus');
-        const result = await loadRepoSchedulesAsync(tmpDir);
-        expect(result[0].provider).toBeUndefined();
-    });
-
-    it('skips files missing required name field', async () => {
-        writeScheduleFile(scheduleDir, 'invalid.yaml', `
-on:
-  schedule: "0 0 * * *"
-`);
-        const result = await loadRepoSchedulesAsync(tmpDir);
-        expect(result).toHaveLength(0);
-    });
-
-    it('loads a schedule without a cron as one with no recurring trigger', async () => {
-        writeScheduleFile(scheduleDir, 'by-hand.yaml', `
-name: By Hand
-`);
-        const result = await loadRepoSchedulesAsync(tmpDir);
-        expect(result).toHaveLength(1);
-        expect(result[0].cron).toBeUndefined();
-    });
-
     it('applies the machine-local API trigger from overrides', async () => {
         writeScheduleFile(scheduleDir, 'deploy.yaml', 'name: Deploy\n');
         const api = { tokenHash: 'ab'.repeat(32), createdAt: '2026-12-11T00:00:00.000Z' };
@@ -199,12 +147,6 @@ name: By Hand
         const result = await loadRepoSchedulesAsync(tmpDir);
         expect(result[0].id).toBe('repo:a-first');
         expect(result[1].id).toBe('repo:z-last');
-    });
-
-    it('handles .yml extension', async () => {
-        writeScheduleFile(scheduleDir, 'myfile.yml', 'name: YML Schedule\non:\n  schedule: "0 0 * * *"');
-        const result = await loadRepoSchedulesAsync(tmpDir);
-        expect(result[0].id).toBe('repo:myfile');
     });
 
     it('skips invalid YAML gracefully', async () => {

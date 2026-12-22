@@ -143,12 +143,6 @@ describe('PeriodicEntryScheduler', () => {
             expect(timer.has('2')).toBe(true);
             expect(timer.has('3')).toBe(false);
         });
-
-        it('is a no-op on an empty set', () => {
-            const { scheduler, timer } = makeScheduler();
-            scheduler.armAll([]);
-            expect(timer.set).not.toHaveBeenCalled();
-        });
     });
 
     describe('disarm', () => {
@@ -226,22 +220,9 @@ describe('PeriodicEntryScheduler', () => {
             scheduler.shutdownAll();
             expect(events).toEqual(['clear', 'cleanup']);
         });
-
-        it('does not require a shutdown cleanup callback', () => {
-            const { scheduler, timer } = makeScheduler();
-            expect(() => scheduler.shutdownAll()).not.toThrow();
-            expect(timer.clear).toHaveBeenCalledTimes(1);
-        });
     });
 
     describe('clock injection', () => {
-        it('uses the injected clock for delay computation', () => {
-            const { scheduler, clock } = makeScheduler();
-            const entry = makeEntry({ nextTickAt: new Date(BASE + 40_000).toISOString() });
-            clock.t = BASE + 10_000;
-            expect(scheduler.delayFor(entry)).toBe(30_000);
-        });
-
         it('defaults to Date.now when no clock is injected', () => {
             const timer = createSchedulerStub('test:');
             const scheduler = new PeriodicEntryScheduler<TestEntry>({

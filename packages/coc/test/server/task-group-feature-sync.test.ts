@@ -16,7 +16,7 @@ import {
     RalphSessionStore,
     registerRalphSessionChangeListener,
     unregisterRalphSessionChangeListener,
-} from '../../src/server/ralph/ralph-session-store';
+} from '@plusplusoneplusplus/coc-native';
 import { sharedTestDatabase } from '../helpers/test-database';
 
 const WS = 'ws-sync';

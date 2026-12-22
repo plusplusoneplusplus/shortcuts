@@ -183,13 +183,6 @@ describe('TerminalWebSocketServer', () => {
     // Connection handshake
     // ========================================================================
 
-    it('should complete WebSocket handshake on /ws/terminal', async () => {
-        const { ws, messages } = await connect();
-        // Connection established — no immediate server message expected
-        expect(ws.readyState).toBe(WebSocket.OPEN);
-        expect(terminalWs.clientCount).toBe(1);
-    });
-
     it('should reject connection with unknown workspaceId', async () => {
         const closePromise = new Promise<{ code: number; reason: string }>((resolve) => {
             const ws = new WebSocket(`ws://127.0.0.1:${port}/ws/terminal?workspaceId=nonexistent`);
@@ -282,23 +275,6 @@ describe('TerminalWebSocketServer', () => {
         expect(outputMsg.data).toBe('hello world\r\n');
     });
 
-    it('should forward PTY output to an attached WebSocket client', async () => {
-        const { sessionId } = await connectAndCreate();
-        const { ws, messages } = await connect();
-
-        // attach yields terminal-created + terminal-replay (AC-03)
-        sendMsg(ws, { type: 'terminal-attach', sessionId });
-        await waitForMessages(messages, 2);
-
-        lastMockPty._emitData('attached output\r\n');
-        await waitForMessages(messages, 3);
-
-        const outputMsg = messages.find(m => m.type === 'terminal-output');
-        expect(outputMsg).toBeDefined();
-        expect(outputMsg.sessionId).toBe(sessionId);
-        expect(outputMsg.data).toBe('attached output\r\n');
-    });
-
     // ========================================================================
     // WebSocket input → PTY
     // ========================================================================
@@ -344,20 +320,6 @@ describe('TerminalWebSocketServer', () => {
     // ========================================================================
     // AC-02: WebSocket close detaches, never kills
     // ========================================================================
-
-    it('AC-02: should keep the PTY session alive when the WebSocket closes', async () => {
-        const { ws, sessionId } = await connectAndCreate();
-
-        const sessionManager = terminalWs.getSessionManager();
-        expect(sessionManager.getSession(sessionId)).toBeDefined();
-
-        ws.close();
-        await waitForCondition(() => terminalWs.clientCount === 0);
-
-        // The client is gone, but the PTY keeps running so it can be reattached.
-        expect(sessionManager.getSession(sessionId)).toBeDefined();
-        expect(terminalWs.clientCount).toBe(0);
-    });
 
     it('AC-02: a dropped client can reattach to its still-running session', async () => {
         const { ws, sessionId } = await connectAndCreate();

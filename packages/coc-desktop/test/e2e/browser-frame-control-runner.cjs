@@ -10,13 +10,12 @@ const { BrowserControlQueue } = require('@plusplusoneplusplus/coc/browser-contro
 const { createCdpBrowserControl } = require('@plusplusoneplusplus/coc/browser-control');
 const { registerBrowserEmbedder } = require('../../dist/browser-webview-guard.js');
 const { ElectronBrowserHost } = require('../../dist/electron-browser-host.js');
-const { WebView2BrowserHost } = require('../../dist/webview2-browser-host.js');
-const { WkWebViewBrowserHost } = require('../../dist/wkwebview-browser-host.js');
+const { NativeBrowserHost } = require('../../dist/native-browser-host.js');
 
 const data = process.env.COC_BROWSER_FRAME_DATA;
 const engine = process.env.COC_BROWSER_E2E_ENGINE;
-// WKWebView has no CDP: its BrowserControl calls are traced under the CDP names the assertions count.
-const cdpEngine = engine !== 'wkwebview';
+// The native engines expose no CDP: their BrowserControl calls are traced under the CDP names the assertions count.
+const cdpEngine = engine === 'electron';
 const richClipboardEnabled = process.env.COC_DESKTOP_RICH_CLIPBOARD_E2E === '1';
 assert(data && path.basename(data).startsWith('.e2e-browser-frames-'));
 app.setPath('userData', data);
@@ -278,8 +277,7 @@ async function cleanup() {
     registerBrowserEmbedder(window, origin + '/shell');
     await window.loadURL(origin + '/shell');
     host = engine === 'electron' ? new ElectronBrowserHost(path.join(data, 'profile'))
-        : engine === 'wkwebview' ? new WkWebViewBrowserHost(path.join(data, 'profile'))
-            : new WebView2BrowserHost(path.join(data, 'profile'));
+        : new NativeBrowserHost(engine, path.join(data, 'profile'));
     const availability = await host.availability();
     assert.equal(availability.available, true, 'Required real engine unavailable: ' + JSON.stringify(availability));
     const sink = { state() {}, newTab() { throw new Error('Fixture unexpectedly opened a tab'); },
@@ -338,7 +336,7 @@ async function cleanup() {
             return sessions.size >= 2 && [...contexts.values()].some(context => context.session && sessions.get(context.session) === context.frame);
         }, 'actual nested Target.attachedToTarget iframe sessions and default contexts');
     } else {
-        // WebKit keeps cross-origin frames in process; prove the helper reports each one with its own default context.
+        // The helper tracks frames itself; prove it reports each one with its own default context.
         await until(async () => {
             await run(configure);
             const collect = node => {
@@ -404,7 +402,8 @@ async function cleanup() {
     await run(page => page.type(input.ref, 'frame value'));
     await run(page => page.press('End'));
     await run(page => page.press('x'));
-    assert.equal(await evaluate('document.getElementById("field").value', input.frame), 'frame valuex');
+    // WebKit hands keys to the page after it has answered, so a read can overtake one.
+    await until(() => evaluate('document.getElementById("field").value === "frame valuex"', input.frame), 'typed and pressed keys');
     await run(async page => page.setCursorOverlay(true));
     await run(page => page.click(save.ref));
     assert((await run(page => page.readPage(undefined, 0, input.frame))).text.includes('Saved synthetic: frame valuex'));
@@ -471,7 +470,7 @@ async function cleanup() {
     await run(page => page.type(input.ref, 'scroll value'));
     await evaluate('document.getElementById("field").setSelectionRange(0,6); true', input.frame);
     await run(page => page.press('x', input.frame));
-    assert.equal(await evaluate('document.getElementById("field").value', input.frame), 'x value');
+    await until(() => evaluate('document.getElementById("field").value === "x value"', input.frame), 'key typed at the start');
     assert.equal(await evaluate('document.activeElement.id', input.frame), 'field');
     await run(page => page.scroll('down', anchor.ref));
     await until(() => evaluate('document.getElementById("scroller").scrollTop>0', input.frame), 'trusted nested container scroll');
@@ -552,6 +551,8 @@ async function cleanup() {
         current = await settledSnapshot('Focus sentinel');
         await view.focus();
         await until(() => evaluate('document.hasFocus()'), 'absolute-frame view focused');
+        // As the desktop app does before each action: Chromium drops clicks on a page that has yet to draw.
+        await view.waitForControlReady?.(AbortSignal.timeout(5000));
         await run(page => page.click(find(current, 'Focus sentinel').ref));
         const editor = find(current, 'Rich editor');
         await until(() => evaluate('window.richClicked===true', editor.frame), 'visible absolute-frame click');

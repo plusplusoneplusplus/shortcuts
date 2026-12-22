@@ -10,7 +10,7 @@
 import { buildRalphIterationPrompt } from '@plusplusoneplusplus/coc-native';
 import { isEffortTierKey } from '../../agents';
 import { type TaskExecutionConfig } from '@plusplusoneplusplus/forge';
-import { RalphSessionStore } from './ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import type { RalphHumanInput } from './types';
 import type { ChatContext, ChatProvider, ReasoningEffort } from '../tasks/task-types';
 

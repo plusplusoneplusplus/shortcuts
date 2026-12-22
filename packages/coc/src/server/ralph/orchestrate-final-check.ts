@@ -19,7 +19,7 @@ import {
     type RalphRequestFinalCheckRepairAction,
     type RalphStartGapFixLoopAction,
 } from '@plusplusoneplusplus/coc-native';
-import { RalphSessionStore } from './ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import type { RalphSessionCompleteReason, RalphSessionRecord } from './types';
 import { buildRalphIterationTask, inheritRalphTaskConfig } from './enqueue-iteration';
 import { isAutoProviderRoutingRequested, type AutoProviderRoutingContext } from '../tasks/auto-provider-routing';

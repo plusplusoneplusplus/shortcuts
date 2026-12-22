@@ -4,7 +4,7 @@ import { findRequestAnswer, findRequestFailureEvidence, findRequestTurn, isTermi
 import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
 import type { RalphSessionCompleteEvent } from '../queue/queue-executor-bridge';
 import type { RalphSessionRecord } from '../ralph/types';
-import type { RalphSessionStore } from '../ralph/ralph-session-store';
+import type { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { getRalphTaskKind } from '../ralph/task-kind';
 import { buildDashboardChatReference } from '@plusplusoneplusplus/coc-native';
 import { isRalphFinalCheckRepairTurn } from '../tasks/task-types';

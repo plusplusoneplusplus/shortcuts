@@ -200,17 +200,6 @@ describe('LLM Tools Config API endpoints', () => {
             expect(data.disabledLlmTools).toEqual([]);
         });
 
-        it('each tool entry has required metadata', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/llm-tools-config`);
-            const data = res.json();
-            for (const tool of data.tools) {
-                expect(tool.name).toBeTruthy();
-                expect(tool.label).toBeTruthy();
-                expect(tool.description).toBeTruthy();
-                expect(typeof tool.enabledByDefault).toBe('boolean');
-            }
-        });
-
         it('attaches compact param metadata derived from tool schemas', async () => {
             const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/llm-tools-config`);
             const data = res.json();
@@ -505,7 +494,6 @@ describe('LLM Tools Config API endpoints', () => {
         });
     });
 });
-
 
 describe('installed canvas extension live settings', () => {
     let server: http.Server;

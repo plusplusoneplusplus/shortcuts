@@ -1,0 +1,13 @@
+{
+  "env": {
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_TERMINAL_PROMPT": "0",
+    "GIT_AUTHOR_NAME": "Notes Golden",
+    "GIT_AUTHOR_EMAIL": "golden@example.invalid",
+    "GIT_COMMITTER_NAME": "Notes Golden",
+    "GIT_COMMITTER_EMAIL": "golden@example.invalid",
+    "GIT_AUTHOR_DATE": "2026-01-02T03:04:05Z",
+    "GIT_COMMITTER_DATE": "2026-01-02T03:04:05Z"
+  },
+  "globalConfig": "[user]\n\tname = Notes Golden\n\temail = golden@example.invalid\n[init]\n\tdefaultBranch = main\n[core]\n\tautocrlf = false\n\tquotepath = true\n[commit]\n\tgpgsign = false\n[protocol \"file\"]\n\tallow = always\n[advice]\n\tdetachedHead = false\n"
+}
