@@ -1,0 +1,3306 @@
+{
+ "posix": [
+  {
+   "hostname": "devbox",
+   "rootPath": "/",
+   "id": "ws-v2-51fbc839139020e4293ca11b"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "/",
+   "id": "ws-v2-802bc2e2748a7e50db79c82e"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "/",
+   "id": "ws-v2-367b912b3bef11490989bd60"
+  },
+  {
+   "hostname": "",
+   "rootPath": "/",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "/",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": null,
+   "rootPath": "/",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "/",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "/",
+   "id": "ws-v2-9144325bef8cc92124ed7610"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "/",
+   "id": "ws-v2-646a905f8357a6abcef6874a"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "/",
+   "id": "ws-v2-3d54c4a281093930a5dbe428"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "/",
+   "id": "ws-v2-7497958bb52bd8825f2c03d9"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "/",
+   "id": "ws-v2-569c1187826a3457a83d9184"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "/",
+   "id": "ws-v2-5606b0b97378ae58073599ef"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "/",
+   "id": "ws-v2-f595a81e051727cd321f67d0"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "/",
+   "id": "ws-v2-f3b615759462b2c433284742"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "//",
+   "id": "ws-v2-51fbc839139020e4293ca11b"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "//",
+   "id": "ws-v2-802bc2e2748a7e50db79c82e"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "//",
+   "id": "ws-v2-367b912b3bef11490989bd60"
+  },
+  {
+   "hostname": "",
+   "rootPath": "//",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "//",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": null,
+   "rootPath": "//",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "//",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "//",
+   "id": "ws-v2-9144325bef8cc92124ed7610"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "//",
+   "id": "ws-v2-646a905f8357a6abcef6874a"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "//",
+   "id": "ws-v2-3d54c4a281093930a5dbe428"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "//",
+   "id": "ws-v2-7497958bb52bd8825f2c03d9"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "//",
+   "id": "ws-v2-569c1187826a3457a83d9184"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "//",
+   "id": "ws-v2-5606b0b97378ae58073599ef"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "//",
+   "id": "ws-v2-f595a81e051727cd321f67d0"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "//",
+   "id": "ws-v2-f3b615759462b2c433284742"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "///",
+   "id": "ws-v2-51fbc839139020e4293ca11b"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "///",
+   "id": "ws-v2-802bc2e2748a7e50db79c82e"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "///",
+   "id": "ws-v2-367b912b3bef11490989bd60"
+  },
+  {
+   "hostname": "",
+   "rootPath": "///",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "///",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": null,
+   "rootPath": "///",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "///",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "///",
+   "id": "ws-v2-9144325bef8cc92124ed7610"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "///",
+   "id": "ws-v2-646a905f8357a6abcef6874a"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "///",
+   "id": "ws-v2-3d54c4a281093930a5dbe428"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "///",
+   "id": "ws-v2-7497958bb52bd8825f2c03d9"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "///",
+   "id": "ws-v2-569c1187826a3457a83d9184"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "///",
+   "id": "ws-v2-5606b0b97378ae58073599ef"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "///",
+   "id": "ws-v2-f595a81e051727cd321f67d0"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "///",
+   "id": "ws-v2-f3b615759462b2c433284742"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "/repo",
+   "id": "ws-v2-e4f38b20965f96e726ce0c2e"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "/repo",
+   "id": "ws-v2-48695c3ce72aa49fd5eeca71"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "/repo",
+   "id": "ws-v2-a2e4bb98fae00cb108161342"
+  },
+  {
+   "hostname": "",
+   "rootPath": "/repo",
+   "id": "ws-v2-885a71d550665cdb09e0530b"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "/repo",
+   "id": "ws-v2-885a71d550665cdb09e0530b"
+  },
+  {
+   "hostname": null,
+   "rootPath": "/repo",
+   "id": "ws-v2-885a71d550665cdb09e0530b"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "/repo",
+   "id": "ws-v2-885a71d550665cdb09e0530b"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "/repo",
+   "id": "ws-v2-5f5a7805a68055d1c176cc14"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "/repo",
+   "id": "ws-v2-9dbb2e53637c19de18744b4f"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "/repo",
+   "id": "ws-v2-d8f47f75354087888b5e87f1"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "/repo",
+   "id": "ws-v2-5fd3617ffa9ec9e7455ae79e"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "/repo",
+   "id": "ws-v2-c7a12eb9efd296a7fceeec08"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "/repo",
+   "id": "ws-v2-ab410c0d1d22c2a44daa2183"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "/repo",
+   "id": "ws-v2-1040a9f7a204a06a2ef5064d"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "/repo",
+   "id": "ws-v2-bf934b4f4c68009181a14ead"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "/repo/",
+   "id": "ws-v2-e4f38b20965f96e726ce0c2e"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "/repo/",
+   "id": "ws-v2-48695c3ce72aa49fd5eeca71"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "/repo/",
+   "id": "ws-v2-a2e4bb98fae00cb108161342"
+  },
+  {
+   "hostname": "",
+   "rootPath": "/repo/",
+   "id": "ws-v2-885a71d550665cdb09e0530b"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "/repo/",
+   "id": "ws-v2-885a71d550665cdb09e0530b"
+  },
+  {
+   "hostname": null,
+   "rootPath": "/repo/",
+   "id": "ws-v2-885a71d550665cdb09e0530b"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "/repo/",
+   "id": "ws-v2-885a71d550665cdb09e0530b"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "/repo/",
+   "id": "ws-v2-5f5a7805a68055d1c176cc14"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "/repo/",
+   "id": "ws-v2-9dbb2e53637c19de18744b4f"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "/repo/",
+   "id": "ws-v2-d8f47f75354087888b5e87f1"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "/repo/",
+   "id": "ws-v2-5fd3617ffa9ec9e7455ae79e"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "/repo/",
+   "id": "ws-v2-c7a12eb9efd296a7fceeec08"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "/repo/",
+   "id": "ws-v2-ab410c0d1d22c2a44daa2183"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "/repo/",
+   "id": "ws-v2-1040a9f7a204a06a2ef5064d"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "/repo/",
+   "id": "ws-v2-bf934b4f4c68009181a14ead"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "/repo//",
+   "id": "ws-v2-e4f38b20965f96e726ce0c2e"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "/repo//",
+   "id": "ws-v2-48695c3ce72aa49fd5eeca71"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "/repo//",
+   "id": "ws-v2-a2e4bb98fae00cb108161342"
+  },
+  {
+   "hostname": "",
+   "rootPath": "/repo//",
+   "id": "ws-v2-885a71d550665cdb09e0530b"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "/repo//",
+   "id": "ws-v2-885a71d550665cdb09e0530b"
+  },
+  {
+   "hostname": null,
+   "rootPath": "/repo//",
+   "id": "ws-v2-885a71d550665cdb09e0530b"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "/repo//",
+   "id": "ws-v2-885a71d550665cdb09e0530b"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "/repo//",
+   "id": "ws-v2-5f5a7805a68055d1c176cc14"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "/repo//",
+   "id": "ws-v2-9dbb2e53637c19de18744b4f"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "/repo//",
+   "id": "ws-v2-d8f47f75354087888b5e87f1"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "/repo//",
+   "id": "ws-v2-5fd3617ffa9ec9e7455ae79e"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "/repo//",
+   "id": "ws-v2-c7a12eb9efd296a7fceeec08"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "/repo//",
+   "id": "ws-v2-ab410c0d1d22c2a44daa2183"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "/repo//",
+   "id": "ws-v2-1040a9f7a204a06a2ef5064d"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "/repo//",
+   "id": "ws-v2-bf934b4f4c68009181a14ead"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "/home/me/src/repo",
+   "id": "ws-v2-2e635985b157e0858f91d00d"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "/home/me/src/repo",
+   "id": "ws-v2-a2b515a155f773841e3c841b"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "/home/me/src/repo",
+   "id": "ws-v2-c53449d504a7a4e6c99626cd"
+  },
+  {
+   "hostname": "",
+   "rootPath": "/home/me/src/repo",
+   "id": "ws-v2-93ee311657975e72e32bc8c9"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "/home/me/src/repo",
+   "id": "ws-v2-93ee311657975e72e32bc8c9"
+  },
+  {
+   "hostname": null,
+   "rootPath": "/home/me/src/repo",
+   "id": "ws-v2-93ee311657975e72e32bc8c9"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "/home/me/src/repo",
+   "id": "ws-v2-93ee311657975e72e32bc8c9"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "/home/me/src/repo",
+   "id": "ws-v2-19fa2b5ed20043278dce434f"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "/home/me/src/repo",
+   "id": "ws-v2-838e0dc30d8edc8c0ffe3f43"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "/home/me/src/repo",
+   "id": "ws-v2-c9dab61cd08aa8bb1f0aeef6"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "/home/me/src/repo",
+   "id": "ws-v2-45756133e825d581b0a57f0b"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "/home/me/src/repo",
+   "id": "ws-v2-41dbbb4923faf8d110a65a5d"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "/home/me/src/repo",
+   "id": "ws-v2-0ac80b11a3ec355275aa2ddb"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "/home/me/src/repo",
+   "id": "ws-v2-e0647bddd7f6681dc8651fe6"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "/home/me/src/repo",
+   "id": "ws-v2-8d53f20bd6a96d534139dc8c"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "/home//me/./src/../src/repo/",
+   "id": "ws-v2-2e635985b157e0858f91d00d"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "/home//me/./src/../src/repo/",
+   "id": "ws-v2-a2b515a155f773841e3c841b"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "/home//me/./src/../src/repo/",
+   "id": "ws-v2-c53449d504a7a4e6c99626cd"
+  },
+  {
+   "hostname": "",
+   "rootPath": "/home//me/./src/../src/repo/",
+   "id": "ws-v2-93ee311657975e72e32bc8c9"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "/home//me/./src/../src/repo/",
+   "id": "ws-v2-93ee311657975e72e32bc8c9"
+  },
+  {
+   "hostname": null,
+   "rootPath": "/home//me/./src/../src/repo/",
+   "id": "ws-v2-93ee311657975e72e32bc8c9"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "/home//me/./src/../src/repo/",
+   "id": "ws-v2-93ee311657975e72e32bc8c9"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "/home//me/./src/../src/repo/",
+   "id": "ws-v2-19fa2b5ed20043278dce434f"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "/home//me/./src/../src/repo/",
+   "id": "ws-v2-838e0dc30d8edc8c0ffe3f43"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "/home//me/./src/../src/repo/",
+   "id": "ws-v2-c9dab61cd08aa8bb1f0aeef6"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "/home//me/./src/../src/repo/",
+   "id": "ws-v2-45756133e825d581b0a57f0b"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "/home//me/./src/../src/repo/",
+   "id": "ws-v2-41dbbb4923faf8d110a65a5d"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "/home//me/./src/../src/repo/",
+   "id": "ws-v2-0ac80b11a3ec355275aa2ddb"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "/home//me/./src/../src/repo/",
+   "id": "ws-v2-e0647bddd7f6681dc8651fe6"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "/home//me/./src/../src/repo/",
+   "id": "ws-v2-8d53f20bd6a96d534139dc8c"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "/a/b/../../..",
+   "id": "ws-v2-51fbc839139020e4293ca11b"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "/a/b/../../..",
+   "id": "ws-v2-802bc2e2748a7e50db79c82e"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "/a/b/../../..",
+   "id": "ws-v2-367b912b3bef11490989bd60"
+  },
+  {
+   "hostname": "",
+   "rootPath": "/a/b/../../..",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "/a/b/../../..",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": null,
+   "rootPath": "/a/b/../../..",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "/a/b/../../..",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "/a/b/../../..",
+   "id": "ws-v2-9144325bef8cc92124ed7610"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "/a/b/../../..",
+   "id": "ws-v2-646a905f8357a6abcef6874a"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "/a/b/../../..",
+   "id": "ws-v2-3d54c4a281093930a5dbe428"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "/a/b/../../..",
+   "id": "ws-v2-7497958bb52bd8825f2c03d9"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "/a/b/../../..",
+   "id": "ws-v2-569c1187826a3457a83d9184"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "/a/b/../../..",
+   "id": "ws-v2-5606b0b97378ae58073599ef"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "/a/b/../../..",
+   "id": "ws-v2-f595a81e051727cd321f67d0"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "/a/b/../../..",
+   "id": "ws-v2-f3b615759462b2c433284742"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "/c",
+   "id": "ws-v2-178363ad561b1a0f79f41f7a"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "/c",
+   "id": "ws-v2-26f71b2c79a3dacf4e0bff97"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "/c",
+   "id": "ws-v2-6d49051ad8241f9560a196b5"
+  },
+  {
+   "hostname": "",
+   "rootPath": "/c",
+   "id": "ws-v2-fa3ec4efa73ce388dfdabe9a"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "/c",
+   "id": "ws-v2-fa3ec4efa73ce388dfdabe9a"
+  },
+  {
+   "hostname": null,
+   "rootPath": "/c",
+   "id": "ws-v2-fa3ec4efa73ce388dfdabe9a"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "/c",
+   "id": "ws-v2-fa3ec4efa73ce388dfdabe9a"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "/c",
+   "id": "ws-v2-20679f0eb740d83587608a50"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "/c",
+   "id": "ws-v2-2ad128561d6552c3daf73208"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "/c",
+   "id": "ws-v2-2a7dade542316a7d6750686e"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "/c",
+   "id": "ws-v2-a7f128f4bf31dc1bf53012a6"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "/c",
+   "id": "ws-v2-c0e28fc8a84a52a35ccb00c5"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "/c",
+   "id": "ws-v2-c24c744e6fbe4f9a74e91b3d"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "/c",
+   "id": "ws-v2-2b9e050fdc32fd15b9fa73e7"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "/c",
+   "id": "ws-v2-b1a297a45ffc728aabbe7dd5"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "/b/c",
+   "id": "ws-v2-5b44a425d3f10a9ace34cd6c"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "/b/c",
+   "id": "ws-v2-e1098d7c89a3f6834d37e7bc"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "/b/c",
+   "id": "ws-v2-5d00b092361912c46114145d"
+  },
+  {
+   "hostname": "",
+   "rootPath": "/b/c",
+   "id": "ws-v2-758124629d4045cd67c93abd"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "/b/c",
+   "id": "ws-v2-758124629d4045cd67c93abd"
+  },
+  {
+   "hostname": null,
+   "rootPath": "/b/c",
+   "id": "ws-v2-758124629d4045cd67c93abd"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "/b/c",
+   "id": "ws-v2-758124629d4045cd67c93abd"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "/b/c",
+   "id": "ws-v2-2a1472bed4dd31ad2cbbd6a8"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "/b/c",
+   "id": "ws-v2-b4cbd1cd660ae2ddbedd60ff"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "/b/c",
+   "id": "ws-v2-8fc6a7ee4b864792ffbbe50b"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "/b/c",
+   "id": "ws-v2-47173028fa2f95633bd4cb02"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "/b/c",
+   "id": "ws-v2-fe7a52132db356990d185a8e"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "/b/c",
+   "id": "ws-v2-3d8609c6a840f56f48abf55c"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "/b/c",
+   "id": "ws-v2-7006bd8ea93c2b8082b1ecf9"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "/b/c",
+   "id": "ws-v2-9d8ada841d25cc5c249af0c1"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "/x\\",
+   "id": "ws-v2-fae3d7f5d933c02d3bf0e449"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "/x\\",
+   "id": "ws-v2-a8248870acbc91bcd2cd4d20"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "/x\\",
+   "id": "ws-v2-ac7904f3b87b1b4013d45ed0"
+  },
+  {
+   "hostname": "",
+   "rootPath": "/x\\",
+   "id": "ws-v2-338888546f248ebb41a56e6c"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "/x\\",
+   "id": "ws-v2-338888546f248ebb41a56e6c"
+  },
+  {
+   "hostname": null,
+   "rootPath": "/x\\",
+   "id": "ws-v2-338888546f248ebb41a56e6c"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "/x\\",
+   "id": "ws-v2-338888546f248ebb41a56e6c"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "/x\\",
+   "id": "ws-v2-4725706a9421fd3ea317c339"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "/x\\",
+   "id": "ws-v2-502e6082df84adf8e5dc9a60"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "/x\\",
+   "id": "ws-v2-93a71a18bd5345778d9b6ec0"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "/x\\",
+   "id": "ws-v2-57b1c580dd2ecb77d9f04b83"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "/x\\",
+   "id": "ws-v2-77cafd04e2e5ff18dcfc5d0e"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "/x\\",
+   "id": "ws-v2-73eab6a8c12524055bcdd37a"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "/x\\",
+   "id": "ws-v2-74e44b2d862fcd7df4ed4e39"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "/x\\",
+   "id": "ws-v2-ac478b63d547b65bfced7751"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "/x\\y\\",
+   "id": "ws-v2-e86cd1030c81fbb7f6af9872"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "/x\\y\\",
+   "id": "ws-v2-231588bcfd69b4a37e750c00"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "/x\\y\\",
+   "id": "ws-v2-f88b4d0fdd1f7ffd1ba92b3a"
+  },
+  {
+   "hostname": "",
+   "rootPath": "/x\\y\\",
+   "id": "ws-v2-c81b2acb4465674516b150b4"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "/x\\y\\",
+   "id": "ws-v2-c81b2acb4465674516b150b4"
+  },
+  {
+   "hostname": null,
+   "rootPath": "/x\\y\\",
+   "id": "ws-v2-c81b2acb4465674516b150b4"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "/x\\y\\",
+   "id": "ws-v2-c81b2acb4465674516b150b4"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "/x\\y\\",
+   "id": "ws-v2-3dca7a34627e270d8cc1f24f"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "/x\\y\\",
+   "id": "ws-v2-76aeaff64cc266a250e808b5"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "/x\\y\\",
+   "id": "ws-v2-065cd342cdc93f42fa7ca2a5"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "/x\\y\\",
+   "id": "ws-v2-9942c087f85dd820d8765479"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "/x\\y\\",
+   "id": "ws-v2-475511894705cc66d01ed78f"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "/x\\y\\",
+   "id": "ws-v2-d7dcb63233b959d1aae410c3"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "/x\\y\\",
+   "id": "ws-v2-735bfeda68ef4bce99d4cd07"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "/x\\y\\",
+   "id": "ws-v2-7f2d9ca8dc2b05c80011e19c"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "/with space/é/😀",
+   "id": "ws-v2-5d0ca34a6f79de2f47afc0b5"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "/with space/é/😀",
+   "id": "ws-v2-0058ae9c7e727adf26f4cb70"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "/with space/é/😀",
+   "id": "ws-v2-7c2c8524a76083e6b5fcaa4a"
+  },
+  {
+   "hostname": "",
+   "rootPath": "/with space/é/😀",
+   "id": "ws-v2-aa2671eac9ad9e9941a93b53"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "/with space/é/😀",
+   "id": "ws-v2-aa2671eac9ad9e9941a93b53"
+  },
+  {
+   "hostname": null,
+   "rootPath": "/with space/é/😀",
+   "id": "ws-v2-aa2671eac9ad9e9941a93b53"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "/with space/é/😀",
+   "id": "ws-v2-aa2671eac9ad9e9941a93b53"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "/with space/é/😀",
+   "id": "ws-v2-5456a296ae1bca291b5c720a"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "/with space/é/😀",
+   "id": "ws-v2-b8df0eab6383700af8772f9c"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "/with space/é/😀",
+   "id": "ws-v2-f7d7b42b521c9bbd930ea9b9"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "/with space/é/😀",
+   "id": "ws-v2-395c235fd09f47f1faaa7708"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "/with space/é/😀",
+   "id": "ws-v2-4c104df3e534c2635e87d951"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "/with space/é/😀",
+   "id": "ws-v2-fcea4298c32d3e1db7257345"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "/with space/é/😀",
+   "id": "ws-v2-8349f1076abea4ae4892ff56"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "/with space/é/😀",
+   "id": "ws-v2-136f79654db2e6e371506a68"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "/./.",
+   "id": "ws-v2-51fbc839139020e4293ca11b"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "/./.",
+   "id": "ws-v2-802bc2e2748a7e50db79c82e"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "/./.",
+   "id": "ws-v2-367b912b3bef11490989bd60"
+  },
+  {
+   "hostname": "",
+   "rootPath": "/./.",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "/./.",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": null,
+   "rootPath": "/./.",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "/./.",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "/./.",
+   "id": "ws-v2-9144325bef8cc92124ed7610"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "/./.",
+   "id": "ws-v2-646a905f8357a6abcef6874a"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "/./.",
+   "id": "ws-v2-3d54c4a281093930a5dbe428"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "/./.",
+   "id": "ws-v2-7497958bb52bd8825f2c03d9"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "/./.",
+   "id": "ws-v2-569c1187826a3457a83d9184"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "/./.",
+   "id": "ws-v2-5606b0b97378ae58073599ef"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "/./.",
+   "id": "ws-v2-f595a81e051727cd321f67d0"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "/./.",
+   "id": "ws-v2-f3b615759462b2c433284742"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "/a/./b/.",
+   "id": "ws-v2-be48217a50091ff449ec2f7a"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "/a/./b/.",
+   "id": "ws-v2-3dda6be51bcebe14bcdd0304"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "/a/./b/.",
+   "id": "ws-v2-b944b0cac8b31932fa70e7d9"
+  },
+  {
+   "hostname": "",
+   "rootPath": "/a/./b/.",
+   "id": "ws-v2-62587cf015625b7f090936e0"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "/a/./b/.",
+   "id": "ws-v2-62587cf015625b7f090936e0"
+  },
+  {
+   "hostname": null,
+   "rootPath": "/a/./b/.",
+   "id": "ws-v2-62587cf015625b7f090936e0"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "/a/./b/.",
+   "id": "ws-v2-62587cf015625b7f090936e0"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "/a/./b/.",
+   "id": "ws-v2-70d7f8e9014020ab066d6029"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "/a/./b/.",
+   "id": "ws-v2-94721191a6177ba1c1c277f9"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "/a/./b/.",
+   "id": "ws-v2-4a3befd3b12b89f993d572d1"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "/a/./b/.",
+   "id": "ws-v2-dec81f36b7073468b69f0f1d"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "/a/./b/.",
+   "id": "ws-v2-7ac86fedc4a114de9080b368"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "/a/./b/.",
+   "id": "ws-v2-fa3bdf2a3fcba92c6f50c791"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "/a/./b/.",
+   "id": "ws-v2-974fec07f0fb5c813b252d51"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "/a/./b/.",
+   "id": "ws-v2-dd46f38bc737b51c44d0aa69"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "/trailing/dot/.",
+   "id": "ws-v2-6c8be77c498ca2ad19e15dcf"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "/trailing/dot/.",
+   "id": "ws-v2-246319f099af2c7a55bc29d5"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "/trailing/dot/.",
+   "id": "ws-v2-ca10cd9ba7a00df0d2a861e2"
+  },
+  {
+   "hostname": "",
+   "rootPath": "/trailing/dot/.",
+   "id": "ws-v2-490c7d90652ec85e2834c9b8"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "/trailing/dot/.",
+   "id": "ws-v2-490c7d90652ec85e2834c9b8"
+  },
+  {
+   "hostname": null,
+   "rootPath": "/trailing/dot/.",
+   "id": "ws-v2-490c7d90652ec85e2834c9b8"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "/trailing/dot/.",
+   "id": "ws-v2-490c7d90652ec85e2834c9b8"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "/trailing/dot/.",
+   "id": "ws-v2-a64937f567a3b40245dbbde6"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "/trailing/dot/.",
+   "id": "ws-v2-f19bcdb7d8bd5028f55a65d4"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "/trailing/dot/.",
+   "id": "ws-v2-6f0923aa83065a115eb6f27f"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "/trailing/dot/.",
+   "id": "ws-v2-f2077bfc3ca18002560fd2cf"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "/trailing/dot/.",
+   "id": "ws-v2-0676009043e55b5015c4c4e1"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "/trailing/dot/.",
+   "id": "ws-v2-817cf90d0a25b7c85bb515a0"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "/trailing/dot/.",
+   "id": "ws-v2-49989e4843f2fe1f9ffca777"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "/trailing/dot/.",
+   "id": "ws-v2-5283b8cb07101088e79559f8"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "/..",
+   "id": "ws-v2-51fbc839139020e4293ca11b"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "/..",
+   "id": "ws-v2-802bc2e2748a7e50db79c82e"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "/..",
+   "id": "ws-v2-367b912b3bef11490989bd60"
+  },
+  {
+   "hostname": "",
+   "rootPath": "/..",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "/..",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": null,
+   "rootPath": "/..",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "/..",
+   "id": "ws-v2-64f18c38ab2987b50568dcca"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "/..",
+   "id": "ws-v2-9144325bef8cc92124ed7610"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "/..",
+   "id": "ws-v2-646a905f8357a6abcef6874a"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "/..",
+   "id": "ws-v2-3d54c4a281093930a5dbe428"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "/..",
+   "id": "ws-v2-7497958bb52bd8825f2c03d9"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "/..",
+   "id": "ws-v2-569c1187826a3457a83d9184"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "/..",
+   "id": "ws-v2-5606b0b97378ae58073599ef"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "/..",
+   "id": "ws-v2-f595a81e051727cd321f67d0"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "/..",
+   "id": "ws-v2-f3b615759462b2c433284742"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "/repo/\\\\",
+   "id": "ws-v2-e4f38b20965f96e726ce0c2e"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "/repo/\\\\",
+   "id": "ws-v2-48695c3ce72aa49fd5eeca71"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "/repo/\\\\",
+   "id": "ws-v2-a2e4bb98fae00cb108161342"
+  },
+  {
+   "hostname": "",
+   "rootPath": "/repo/\\\\",
+   "id": "ws-v2-885a71d550665cdb09e0530b"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "/repo/\\\\",
+   "id": "ws-v2-885a71d550665cdb09e0530b"
+  },
+  {
+   "hostname": null,
+   "rootPath": "/repo/\\\\",
+   "id": "ws-v2-885a71d550665cdb09e0530b"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "/repo/\\\\",
+   "id": "ws-v2-885a71d550665cdb09e0530b"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "/repo/\\\\",
+   "id": "ws-v2-5f5a7805a68055d1c176cc14"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "/repo/\\\\",
+   "id": "ws-v2-9dbb2e53637c19de18744b4f"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "/repo/\\\\",
+   "id": "ws-v2-d8f47f75354087888b5e87f1"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "/repo/\\\\",
+   "id": "ws-v2-5fd3617ffa9ec9e7455ae79e"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "/repo/\\\\",
+   "id": "ws-v2-c7a12eb9efd296a7fceeec08"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "/repo/\\\\",
+   "id": "ws-v2-ab410c0d1d22c2a44daa2183"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "/repo/\\\\",
+   "id": "ws-v2-1040a9f7a204a06a2ef5064d"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "/repo/\\\\",
+   "id": "ws-v2-bf934b4f4c68009181a14ead"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "//server/share",
+   "id": "ws-v2-fb633e06bdd3f341c87af969"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "//server/share",
+   "id": "ws-v2-b92e6bcb6c797b0e3229a981"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "//server/share",
+   "id": "ws-v2-ba87a8868194ba75c01e49b7"
+  },
+  {
+   "hostname": "",
+   "rootPath": "//server/share",
+   "id": "ws-v2-5cb5087b1a59c42ab8729f66"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "//server/share",
+   "id": "ws-v2-5cb5087b1a59c42ab8729f66"
+  },
+  {
+   "hostname": null,
+   "rootPath": "//server/share",
+   "id": "ws-v2-5cb5087b1a59c42ab8729f66"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "//server/share",
+   "id": "ws-v2-5cb5087b1a59c42ab8729f66"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "//server/share",
+   "id": "ws-v2-8c90e09429784990faea3745"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "//server/share",
+   "id": "ws-v2-ca04c97cd24cd4ae9ad6cf04"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "//server/share",
+   "id": "ws-v2-8dc4977676166c65544c9816"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "//server/share",
+   "id": "ws-v2-52d6e150e6c7e278f5c221a0"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "//server/share",
+   "id": "ws-v2-4e3f72d2c92103618ae1f7e6"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "//server/share",
+   "id": "ws-v2-90ea8c71bfffd4ffb1c21527"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "//server/share",
+   "id": "ws-v2-71cbaabd36b83af52559dacd"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "//server/share",
+   "id": "ws-v2-d485451b880decda395a0db6"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "/C:/repo",
+   "id": "ws-v2-94b9318d3ee0b941e7c50613"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "/C:/repo",
+   "id": "ws-v2-ceeffcad6b9bf509859886db"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "/C:/repo",
+   "id": "ws-v2-ad64deb86430bb0d978f5d5b"
+  },
+  {
+   "hostname": "",
+   "rootPath": "/C:/repo",
+   "id": "ws-v2-2bde7a31afd97a5337f119d6"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "/C:/repo",
+   "id": "ws-v2-2bde7a31afd97a5337f119d6"
+  },
+  {
+   "hostname": null,
+   "rootPath": "/C:/repo",
+   "id": "ws-v2-2bde7a31afd97a5337f119d6"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "/C:/repo",
+   "id": "ws-v2-2bde7a31afd97a5337f119d6"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "/C:/repo",
+   "id": "ws-v2-d399a4d92b16613333cb50eb"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "/C:/repo",
+   "id": "ws-v2-6da5007665c8e6a29a384b49"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "/C:/repo",
+   "id": "ws-v2-397e539b8a8f439e1c93cf3d"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "/C:/repo",
+   "id": "ws-v2-48c78c0cf8a97addf0189578"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "/C:/repo",
+   "id": "ws-v2-206e6ad4605c9a13e9f818a8"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "/C:/repo",
+   "id": "ws-v2-9d6dc78dc062b5286669c578"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "/C:/repo",
+   "id": "ws-v2-cf99c2400d8c43b5c5bedf60"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "/C:/repo",
+   "id": "ws-v2-e1ea89aac90e2094c652c396"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "/a\u0000b",
+   "id": "ws-v2-4fbcd5e55c20326a1cc15e3a"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "/a\u0000b",
+   "id": "ws-v2-6dfc15aa3fb920d1c58bb814"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "/a\u0000b",
+   "id": "ws-v2-f3b1d1b9ca134dd601d0442a"
+  },
+  {
+   "hostname": "",
+   "rootPath": "/a\u0000b",
+   "id": "ws-v2-85eb97d6bd7b03279148c0f6"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "/a\u0000b",
+   "id": "ws-v2-85eb97d6bd7b03279148c0f6"
+  },
+  {
+   "hostname": null,
+   "rootPath": "/a\u0000b",
+   "id": "ws-v2-85eb97d6bd7b03279148c0f6"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "/a\u0000b",
+   "id": "ws-v2-85eb97d6bd7b03279148c0f6"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "/a\u0000b",
+   "id": "ws-v2-b9a847c96449248a7cb45795"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "/a\u0000b",
+   "id": "ws-v2-ceb2c37474efbd6d8e5ec32b"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "/a\u0000b",
+   "id": "ws-v2-7946f99e8631ac2f85052ed4"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "/a\u0000b",
+   "id": "ws-v2-e6fa0f123d1ba3bf0c5ba77d"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "/a\u0000b",
+   "id": "ws-v2-8ae974372ac1dc82013520dd"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "/a\u0000b",
+   "id": "ws-v2-b1076e07705b8d7c1d579588"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "/a\u0000b",
+   "id": "ws-v2-de9a412feeb78e99ed868a5b"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "/a\u0000b",
+   "id": "ws-v2-e790038e47e7084c0348fcd7"
+  }
+ ],
+ "win32": [
+  {
+   "hostname": "devbox",
+   "rootPath": "C:\\",
+   "id": "ws-v2-a4c31def8a1dda58ffbe8fa8"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "C:\\",
+   "id": "ws-v2-b0f3910ceb7e449e96777eda"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "C:\\",
+   "id": "ws-v2-09651dc61bb363a171a2a02e"
+  },
+  {
+   "hostname": "",
+   "rootPath": "C:\\",
+   "id": "ws-v2-74c909fa854410fdbcbffca8"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "C:\\",
+   "id": "ws-v2-74c909fa854410fdbcbffca8"
+  },
+  {
+   "hostname": null,
+   "rootPath": "C:\\",
+   "id": "ws-v2-74c909fa854410fdbcbffca8"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "C:\\",
+   "id": "ws-v2-74c909fa854410fdbcbffca8"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "C:\\",
+   "id": "ws-v2-314327c0d2b552c42faa61cc"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "C:\\",
+   "id": "ws-v2-5f71645c90f0d72ca8798ff4"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "C:\\",
+   "id": "ws-v2-4fac4e6425a57476f6ee42e8"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "C:\\",
+   "id": "ws-v2-f8be6020fc67e82b83879613"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "C:\\",
+   "id": "ws-v2-4ed3cabc9ea488a15e856ba8"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "C:\\",
+   "id": "ws-v2-6e4365e6eb88fc79ee55ce95"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "C:\\",
+   "id": "ws-v2-c4524865166c43fba3f1d804"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "C:\\",
+   "id": "ws-v2-cfaae5e666df4738e59440e9"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "C:/",
+   "id": "ws-v2-a4c31def8a1dda58ffbe8fa8"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "C:/",
+   "id": "ws-v2-b0f3910ceb7e449e96777eda"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "C:/",
+   "id": "ws-v2-09651dc61bb363a171a2a02e"
+  },
+  {
+   "hostname": "",
+   "rootPath": "C:/",
+   "id": "ws-v2-74c909fa854410fdbcbffca8"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "C:/",
+   "id": "ws-v2-74c909fa854410fdbcbffca8"
+  },
+  {
+   "hostname": null,
+   "rootPath": "C:/",
+   "id": "ws-v2-74c909fa854410fdbcbffca8"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "C:/",
+   "id": "ws-v2-74c909fa854410fdbcbffca8"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "C:/",
+   "id": "ws-v2-314327c0d2b552c42faa61cc"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "C:/",
+   "id": "ws-v2-5f71645c90f0d72ca8798ff4"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "C:/",
+   "id": "ws-v2-4fac4e6425a57476f6ee42e8"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "C:/",
+   "id": "ws-v2-f8be6020fc67e82b83879613"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "C:/",
+   "id": "ws-v2-4ed3cabc9ea488a15e856ba8"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "C:/",
+   "id": "ws-v2-6e4365e6eb88fc79ee55ce95"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "C:/",
+   "id": "ws-v2-c4524865166c43fba3f1d804"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "C:/",
+   "id": "ws-v2-cfaae5e666df4738e59440e9"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "c:\\",
+   "id": "ws-v2-8eeff885d7afde57c543ac37"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "c:\\",
+   "id": "ws-v2-97d5fa2d6e31a10bfea3a4b9"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "c:\\",
+   "id": "ws-v2-b1829b58329c883248713b2e"
+  },
+  {
+   "hostname": "",
+   "rootPath": "c:\\",
+   "id": "ws-v2-11050c4223fd3785caec8c9d"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "c:\\",
+   "id": "ws-v2-11050c4223fd3785caec8c9d"
+  },
+  {
+   "hostname": null,
+   "rootPath": "c:\\",
+   "id": "ws-v2-11050c4223fd3785caec8c9d"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "c:\\",
+   "id": "ws-v2-11050c4223fd3785caec8c9d"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "c:\\",
+   "id": "ws-v2-f67c0e32c6144f5d404d28c9"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "c:\\",
+   "id": "ws-v2-f7fe5256e2f9efbbe681470a"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "c:\\",
+   "id": "ws-v2-f78fd5e0670145fb5ac3c8d1"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "c:\\",
+   "id": "ws-v2-b48b02ecf47942728a27782d"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "c:\\",
+   "id": "ws-v2-3a0e80960d9ad9a7e76f816d"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "c:\\",
+   "id": "ws-v2-d1627e2bedbe962b48215d16"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "c:\\",
+   "id": "ws-v2-ce4f9dea5f6a6b676815dd92"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "c:\\",
+   "id": "ws-v2-3ece2012419fdcc0e7e77d04"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "C:\\repo",
+   "id": "ws-v2-eb752e20c1f77c58cabb1fd6"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "C:\\repo",
+   "id": "ws-v2-08b5cf0d48edf00f55f59a7e"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "C:\\repo",
+   "id": "ws-v2-8ce00f954e5ce351261932c3"
+  },
+  {
+   "hostname": "",
+   "rootPath": "C:\\repo",
+   "id": "ws-v2-d197ddf7784be4a7f497dc1f"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "C:\\repo",
+   "id": "ws-v2-d197ddf7784be4a7f497dc1f"
+  },
+  {
+   "hostname": null,
+   "rootPath": "C:\\repo",
+   "id": "ws-v2-d197ddf7784be4a7f497dc1f"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "C:\\repo",
+   "id": "ws-v2-d197ddf7784be4a7f497dc1f"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "C:\\repo",
+   "id": "ws-v2-bc12d641ca4e21bd854f5797"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "C:\\repo",
+   "id": "ws-v2-25b68cb4945d0437fb8f78b9"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "C:\\repo",
+   "id": "ws-v2-7d32e0433aeb9ac83fbfd8ff"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "C:\\repo",
+   "id": "ws-v2-08f26aa16a5649499ae64e0d"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "C:\\repo",
+   "id": "ws-v2-9935883a95543ea2a11ce2dc"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "C:\\repo",
+   "id": "ws-v2-8e480bd82b3373e6d7925cc3"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "C:\\repo",
+   "id": "ws-v2-2ac278ebd6708e2b808239e8"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "C:\\repo",
+   "id": "ws-v2-067a7f54aaaa28fd11618f68"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "C:\\repo\\",
+   "id": "ws-v2-eb752e20c1f77c58cabb1fd6"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "C:\\repo\\",
+   "id": "ws-v2-08b5cf0d48edf00f55f59a7e"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "C:\\repo\\",
+   "id": "ws-v2-8ce00f954e5ce351261932c3"
+  },
+  {
+   "hostname": "",
+   "rootPath": "C:\\repo\\",
+   "id": "ws-v2-d197ddf7784be4a7f497dc1f"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "C:\\repo\\",
+   "id": "ws-v2-d197ddf7784be4a7f497dc1f"
+  },
+  {
+   "hostname": null,
+   "rootPath": "C:\\repo\\",
+   "id": "ws-v2-d197ddf7784be4a7f497dc1f"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "C:\\repo\\",
+   "id": "ws-v2-d197ddf7784be4a7f497dc1f"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "C:\\repo\\",
+   "id": "ws-v2-bc12d641ca4e21bd854f5797"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "C:\\repo\\",
+   "id": "ws-v2-25b68cb4945d0437fb8f78b9"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "C:\\repo\\",
+   "id": "ws-v2-7d32e0433aeb9ac83fbfd8ff"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "C:\\repo\\",
+   "id": "ws-v2-08f26aa16a5649499ae64e0d"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "C:\\repo\\",
+   "id": "ws-v2-9935883a95543ea2a11ce2dc"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "C:\\repo\\",
+   "id": "ws-v2-8e480bd82b3373e6d7925cc3"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "C:\\repo\\",
+   "id": "ws-v2-2ac278ebd6708e2b808239e8"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "C:\\repo\\",
+   "id": "ws-v2-067a7f54aaaa28fd11618f68"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "C:\\repo\\\\",
+   "id": "ws-v2-eb752e20c1f77c58cabb1fd6"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "C:\\repo\\\\",
+   "id": "ws-v2-08b5cf0d48edf00f55f59a7e"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "C:\\repo\\\\",
+   "id": "ws-v2-8ce00f954e5ce351261932c3"
+  },
+  {
+   "hostname": "",
+   "rootPath": "C:\\repo\\\\",
+   "id": "ws-v2-d197ddf7784be4a7f497dc1f"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "C:\\repo\\\\",
+   "id": "ws-v2-d197ddf7784be4a7f497dc1f"
+  },
+  {
+   "hostname": null,
+   "rootPath": "C:\\repo\\\\",
+   "id": "ws-v2-d197ddf7784be4a7f497dc1f"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "C:\\repo\\\\",
+   "id": "ws-v2-d197ddf7784be4a7f497dc1f"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "C:\\repo\\\\",
+   "id": "ws-v2-bc12d641ca4e21bd854f5797"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "C:\\repo\\\\",
+   "id": "ws-v2-25b68cb4945d0437fb8f78b9"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "C:\\repo\\\\",
+   "id": "ws-v2-7d32e0433aeb9ac83fbfd8ff"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "C:\\repo\\\\",
+   "id": "ws-v2-08f26aa16a5649499ae64e0d"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "C:\\repo\\\\",
+   "id": "ws-v2-9935883a95543ea2a11ce2dc"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "C:\\repo\\\\",
+   "id": "ws-v2-8e480bd82b3373e6d7925cc3"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "C:\\repo\\\\",
+   "id": "ws-v2-2ac278ebd6708e2b808239e8"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "C:\\repo\\\\",
+   "id": "ws-v2-067a7f54aaaa28fd11618f68"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "C:/Users/me/src/repo/",
+   "id": "ws-v2-582de263f5a754c038f0c039"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "C:/Users/me/src/repo/",
+   "id": "ws-v2-d65cc04b80272f443f348da6"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "C:/Users/me/src/repo/",
+   "id": "ws-v2-f1fedd7084276e2fbb601f46"
+  },
+  {
+   "hostname": "",
+   "rootPath": "C:/Users/me/src/repo/",
+   "id": "ws-v2-d293c33223660dbc9958eb67"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "C:/Users/me/src/repo/",
+   "id": "ws-v2-d293c33223660dbc9958eb67"
+  },
+  {
+   "hostname": null,
+   "rootPath": "C:/Users/me/src/repo/",
+   "id": "ws-v2-d293c33223660dbc9958eb67"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "C:/Users/me/src/repo/",
+   "id": "ws-v2-d293c33223660dbc9958eb67"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "C:/Users/me/src/repo/",
+   "id": "ws-v2-8f9a4dc95af8344833613e84"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "C:/Users/me/src/repo/",
+   "id": "ws-v2-c08f0bd996e09e8cb181b7e2"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "C:/Users/me/src/repo/",
+   "id": "ws-v2-fffe20b3d0a7a36927cf015a"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "C:/Users/me/src/repo/",
+   "id": "ws-v2-feec62ae80ad37dd7c6d48ad"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "C:/Users/me/src/repo/",
+   "id": "ws-v2-f00109384a870dea183a8626"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "C:/Users/me/src/repo/",
+   "id": "ws-v2-e7aaae83e09b28038164ce8a"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "C:/Users/me/src/repo/",
+   "id": "ws-v2-1f39ffa5f4a5bd4787b7175b"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "C:/Users/me/src/repo/",
+   "id": "ws-v2-dd5c8b54822eeef09098f68c"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "c:\\Users\\Me\\.\\src\\..\\repo",
+   "id": "ws-v2-16d98511c1e59d4db1cd5a60"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "c:\\Users\\Me\\.\\src\\..\\repo",
+   "id": "ws-v2-f73376cd73d1e8002032e627"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "c:\\Users\\Me\\.\\src\\..\\repo",
+   "id": "ws-v2-ee569f6c250af67967d97ed6"
+  },
+  {
+   "hostname": "",
+   "rootPath": "c:\\Users\\Me\\.\\src\\..\\repo",
+   "id": "ws-v2-5903fa68c3b6f26faba9b6a5"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "c:\\Users\\Me\\.\\src\\..\\repo",
+   "id": "ws-v2-5903fa68c3b6f26faba9b6a5"
+  },
+  {
+   "hostname": null,
+   "rootPath": "c:\\Users\\Me\\.\\src\\..\\repo",
+   "id": "ws-v2-5903fa68c3b6f26faba9b6a5"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "c:\\Users\\Me\\.\\src\\..\\repo",
+   "id": "ws-v2-5903fa68c3b6f26faba9b6a5"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "c:\\Users\\Me\\.\\src\\..\\repo",
+   "id": "ws-v2-4c97762ad48d4b57082c83e0"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "c:\\Users\\Me\\.\\src\\..\\repo",
+   "id": "ws-v2-bbe050f22ddf63a006880bab"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "c:\\Users\\Me\\.\\src\\..\\repo",
+   "id": "ws-v2-75c8a8110d50c0901b650efb"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "c:\\Users\\Me\\.\\src\\..\\repo",
+   "id": "ws-v2-5a4502d3ad9d59cd85510eaf"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "c:\\Users\\Me\\.\\src\\..\\repo",
+   "id": "ws-v2-df3afbd9a4e26a7c4a0ea3e4"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "c:\\Users\\Me\\.\\src\\..\\repo",
+   "id": "ws-v2-ca93b665cf5e33c6922a67a6"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "c:\\Users\\Me\\.\\src\\..\\repo",
+   "id": "ws-v2-6e24347fc2e75bf352caa934"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "c:\\Users\\Me\\.\\src\\..\\repo",
+   "id": "ws-v2-e192613a6c5e859ae9058c37"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "D:\\a\\b\\..\\..\\..",
+   "id": "ws-v2-e10a56bdee0d5d62c3bb873c"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "D:\\a\\b\\..\\..\\..",
+   "id": "ws-v2-d4af3fdc646387b4fdeea264"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "D:\\a\\b\\..\\..\\..",
+   "id": "ws-v2-17e27a0c32c31b1498d53051"
+  },
+  {
+   "hostname": "",
+   "rootPath": "D:\\a\\b\\..\\..\\..",
+   "id": "ws-v2-5f2c2241ddc7e2b1c35720ad"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "D:\\a\\b\\..\\..\\..",
+   "id": "ws-v2-5f2c2241ddc7e2b1c35720ad"
+  },
+  {
+   "hostname": null,
+   "rootPath": "D:\\a\\b\\..\\..\\..",
+   "id": "ws-v2-5f2c2241ddc7e2b1c35720ad"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "D:\\a\\b\\..\\..\\..",
+   "id": "ws-v2-5f2c2241ddc7e2b1c35720ad"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "D:\\a\\b\\..\\..\\..",
+   "id": "ws-v2-80dd2f3de8ba99f8cd4a0ad8"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "D:\\a\\b\\..\\..\\..",
+   "id": "ws-v2-c4afc20c427dce5be1be79e0"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "D:\\a\\b\\..\\..\\..",
+   "id": "ws-v2-743a7ff385eafe9733a7cb48"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "D:\\a\\b\\..\\..\\..",
+   "id": "ws-v2-98f914e4830ac6893ec83eb2"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "D:\\a\\b\\..\\..\\..",
+   "id": "ws-v2-f017b5294219fd2a12423733"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "D:\\a\\b\\..\\..\\..",
+   "id": "ws-v2-1a128de1512d64e7b96c2466"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "D:\\a\\b\\..\\..\\..",
+   "id": "ws-v2-acd5f6261b0e6b6700742e2f"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "D:\\a\\b\\..\\..\\..",
+   "id": "ws-v2-50b146b988f5abee0a78e47f"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "C:\\a/b\\c//",
+   "id": "ws-v2-e14a509cb1648a4ec82af0a0"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "C:\\a/b\\c//",
+   "id": "ws-v2-75ae5d204bd7ff8285ac937c"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "C:\\a/b\\c//",
+   "id": "ws-v2-5d07b3cf9e63f185ad2d9de4"
+  },
+  {
+   "hostname": "",
+   "rootPath": "C:\\a/b\\c//",
+   "id": "ws-v2-37542e2e3eb96d2f548a8f69"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "C:\\a/b\\c//",
+   "id": "ws-v2-37542e2e3eb96d2f548a8f69"
+  },
+  {
+   "hostname": null,
+   "rootPath": "C:\\a/b\\c//",
+   "id": "ws-v2-37542e2e3eb96d2f548a8f69"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "C:\\a/b\\c//",
+   "id": "ws-v2-37542e2e3eb96d2f548a8f69"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "C:\\a/b\\c//",
+   "id": "ws-v2-5bb821c5e40c28bf1d642204"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "C:\\a/b\\c//",
+   "id": "ws-v2-efeac82b7c1ca53becdd7ec2"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "C:\\a/b\\c//",
+   "id": "ws-v2-e07a352c0674f5b58c87cccb"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "C:\\a/b\\c//",
+   "id": "ws-v2-e03c3a0c0f609407ffe6f1c2"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "C:\\a/b\\c//",
+   "id": "ws-v2-73aa53119b4ffefa1527653d"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "C:\\a/b\\c//",
+   "id": "ws-v2-4839bf8d17bf67d30ab88898"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "C:\\a/b\\c//",
+   "id": "ws-v2-5302f5ddc74f26e06466eada"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "C:\\a/b\\c//",
+   "id": "ws-v2-6f55a02987561d15530822f1"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "\\\\server\\share",
+   "id": "ws-v2-45a3878127398bb97d77fcde"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "\\\\server\\share",
+   "id": "ws-v2-9b12cb37e7fc831e066b3f6b"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "\\\\server\\share",
+   "id": "ws-v2-fdc2f9606d7f4d4793874286"
+  },
+  {
+   "hostname": "",
+   "rootPath": "\\\\server\\share",
+   "id": "ws-v2-7a56d27f92c3f395e3601e0f"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "\\\\server\\share",
+   "id": "ws-v2-7a56d27f92c3f395e3601e0f"
+  },
+  {
+   "hostname": null,
+   "rootPath": "\\\\server\\share",
+   "id": "ws-v2-7a56d27f92c3f395e3601e0f"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "\\\\server\\share",
+   "id": "ws-v2-7a56d27f92c3f395e3601e0f"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "\\\\server\\share",
+   "id": "ws-v2-d51ea86e587c9e8f979c2774"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "\\\\server\\share",
+   "id": "ws-v2-8ccb928ab8b343861995f012"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "\\\\server\\share",
+   "id": "ws-v2-53a45297aa56121bda769abd"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "\\\\server\\share",
+   "id": "ws-v2-d3ee1d886928ab54be55bd94"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "\\\\server\\share",
+   "id": "ws-v2-f98ceba70d677ee4530bfe3e"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "\\\\server\\share",
+   "id": "ws-v2-22c427e09ae17b8a900d8d42"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "\\\\server\\share",
+   "id": "ws-v2-af4ffed13e77f7da453c8c2e"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "\\\\server\\share",
+   "id": "ws-v2-85ad3f5e9293254ee99d8956"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "\\\\server\\share\\",
+   "id": "ws-v2-45a3878127398bb97d77fcde"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "\\\\server\\share\\",
+   "id": "ws-v2-9b12cb37e7fc831e066b3f6b"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "\\\\server\\share\\",
+   "id": "ws-v2-fdc2f9606d7f4d4793874286"
+  },
+  {
+   "hostname": "",
+   "rootPath": "\\\\server\\share\\",
+   "id": "ws-v2-7a56d27f92c3f395e3601e0f"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "\\\\server\\share\\",
+   "id": "ws-v2-7a56d27f92c3f395e3601e0f"
+  },
+  {
+   "hostname": null,
+   "rootPath": "\\\\server\\share\\",
+   "id": "ws-v2-7a56d27f92c3f395e3601e0f"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "\\\\server\\share\\",
+   "id": "ws-v2-7a56d27f92c3f395e3601e0f"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "\\\\server\\share\\",
+   "id": "ws-v2-d51ea86e587c9e8f979c2774"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "\\\\server\\share\\",
+   "id": "ws-v2-8ccb928ab8b343861995f012"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "\\\\server\\share\\",
+   "id": "ws-v2-53a45297aa56121bda769abd"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "\\\\server\\share\\",
+   "id": "ws-v2-d3ee1d886928ab54be55bd94"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "\\\\server\\share\\",
+   "id": "ws-v2-f98ceba70d677ee4530bfe3e"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "\\\\server\\share\\",
+   "id": "ws-v2-22c427e09ae17b8a900d8d42"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "\\\\server\\share\\",
+   "id": "ws-v2-af4ffed13e77f7da453c8c2e"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "\\\\server\\share\\",
+   "id": "ws-v2-85ad3f5e9293254ee99d8956"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "\\\\server\\share\\dir\\sub\\",
+   "id": "ws-v2-12d74841ea3b4689150a4a6c"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "\\\\server\\share\\dir\\sub\\",
+   "id": "ws-v2-8df2c12451d01ce5795ab4ee"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "\\\\server\\share\\dir\\sub\\",
+   "id": "ws-v2-5456f5acfa1a8934a89b31f0"
+  },
+  {
+   "hostname": "",
+   "rootPath": "\\\\server\\share\\dir\\sub\\",
+   "id": "ws-v2-ec017133149cb03cf29a8629"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "\\\\server\\share\\dir\\sub\\",
+   "id": "ws-v2-ec017133149cb03cf29a8629"
+  },
+  {
+   "hostname": null,
+   "rootPath": "\\\\server\\share\\dir\\sub\\",
+   "id": "ws-v2-ec017133149cb03cf29a8629"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "\\\\server\\share\\dir\\sub\\",
+   "id": "ws-v2-ec017133149cb03cf29a8629"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "\\\\server\\share\\dir\\sub\\",
+   "id": "ws-v2-1884cee0c4bf614f9e82cc1a"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "\\\\server\\share\\dir\\sub\\",
+   "id": "ws-v2-e41e3d32075d5ee2218ddbee"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "\\\\server\\share\\dir\\sub\\",
+   "id": "ws-v2-cab74e45f3d0b0b5e1fa7c79"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "\\\\server\\share\\dir\\sub\\",
+   "id": "ws-v2-f2305f068fdd5f3dfe82fd62"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "\\\\server\\share\\dir\\sub\\",
+   "id": "ws-v2-4323a4a63fce868cd6447510"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "\\\\server\\share\\dir\\sub\\",
+   "id": "ws-v2-b5b1050bb656d9cbbff391c2"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "\\\\server\\share\\dir\\sub\\",
+   "id": "ws-v2-a7e0b2d161204b90b1f9e483"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "\\\\server\\share\\dir\\sub\\",
+   "id": "ws-v2-a7fad5449b397a2cca88ed46"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "//server/share/dir/",
+   "id": "ws-v2-3d3cafdcf1284cb94347cddc"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "//server/share/dir/",
+   "id": "ws-v2-aa955d709049bf3751b7e2eb"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "//server/share/dir/",
+   "id": "ws-v2-f1a971c00096543d2c58f2c0"
+  },
+  {
+   "hostname": "",
+   "rootPath": "//server/share/dir/",
+   "id": "ws-v2-e17e3a2fcf71929c85b89942"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "//server/share/dir/",
+   "id": "ws-v2-e17e3a2fcf71929c85b89942"
+  },
+  {
+   "hostname": null,
+   "rootPath": "//server/share/dir/",
+   "id": "ws-v2-e17e3a2fcf71929c85b89942"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "//server/share/dir/",
+   "id": "ws-v2-e17e3a2fcf71929c85b89942"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "//server/share/dir/",
+   "id": "ws-v2-1d686544180ec3eef5859cbb"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "//server/share/dir/",
+   "id": "ws-v2-75cdc71a34fae936cd78d9c7"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "//server/share/dir/",
+   "id": "ws-v2-12d9cdafaf837704cc240c12"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "//server/share/dir/",
+   "id": "ws-v2-73f3e13b09f851fd70af8f04"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "//server/share/dir/",
+   "id": "ws-v2-03c4063f8b189487ba7dcb3e"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "//server/share/dir/",
+   "id": "ws-v2-3f0a7f8e871c27150a2210f7"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "//server/share/dir/",
+   "id": "ws-v2-d1ef675697f37cefbba563bd"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "//server/share/dir/",
+   "id": "ws-v2-f2e92fc8d89a7b739300b3a1"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "\\\\server\\share\\..\\x",
+   "id": "ws-v2-164781bbdef023b3fb2431c3"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "\\\\server\\share\\..\\x",
+   "id": "ws-v2-9855d379a5ae3b8e5a3a31c7"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "\\\\server\\share\\..\\x",
+   "id": "ws-v2-e42b19c126b9e02d06b9821e"
+  },
+  {
+   "hostname": "",
+   "rootPath": "\\\\server\\share\\..\\x",
+   "id": "ws-v2-8a389f4d7df42ebdeb8c0a6c"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "\\\\server\\share\\..\\x",
+   "id": "ws-v2-8a389f4d7df42ebdeb8c0a6c"
+  },
+  {
+   "hostname": null,
+   "rootPath": "\\\\server\\share\\..\\x",
+   "id": "ws-v2-8a389f4d7df42ebdeb8c0a6c"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "\\\\server\\share\\..\\x",
+   "id": "ws-v2-8a389f4d7df42ebdeb8c0a6c"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "\\\\server\\share\\..\\x",
+   "id": "ws-v2-62b26cbce76a53a611e75e9e"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "\\\\server\\share\\..\\x",
+   "id": "ws-v2-edf139ed222e9540d9c9698b"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "\\\\server\\share\\..\\x",
+   "id": "ws-v2-11d8c3a4adec744d5e6b00d6"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "\\\\server\\share\\..\\x",
+   "id": "ws-v2-c4e18158bb4b68a587ca4e2a"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "\\\\server\\share\\..\\x",
+   "id": "ws-v2-9586bc843874376cbaf66363"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "\\\\server\\share\\..\\x",
+   "id": "ws-v2-7324cf04631a1a64dab90f3d"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "\\\\server\\share\\..\\x",
+   "id": "ws-v2-89874733ca552f4845f028c8"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "\\\\server\\share\\..\\x",
+   "id": "ws-v2-2722f43a80617f9175118cff"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "C:\\with space\\é\\😀",
+   "id": "ws-v2-2e99354f600d0d61345c3bfd"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "C:\\with space\\é\\😀",
+   "id": "ws-v2-8cc67577392f09c757073d07"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "C:\\with space\\é\\😀",
+   "id": "ws-v2-8b88ce7b4a25fa0915056f09"
+  },
+  {
+   "hostname": "",
+   "rootPath": "C:\\with space\\é\\😀",
+   "id": "ws-v2-87a043fad99dd1b57aa04750"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "C:\\with space\\é\\😀",
+   "id": "ws-v2-87a043fad99dd1b57aa04750"
+  },
+  {
+   "hostname": null,
+   "rootPath": "C:\\with space\\é\\😀",
+   "id": "ws-v2-87a043fad99dd1b57aa04750"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "C:\\with space\\é\\😀",
+   "id": "ws-v2-87a043fad99dd1b57aa04750"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "C:\\with space\\é\\😀",
+   "id": "ws-v2-20357f4fa9547b1f1980dc3b"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "C:\\with space\\é\\😀",
+   "id": "ws-v2-eef65a670ceb34134cc166d9"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "C:\\with space\\é\\😀",
+   "id": "ws-v2-50d2c905781626df7eef3099"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "C:\\with space\\é\\😀",
+   "id": "ws-v2-108c733189c678d5a1fa5672"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "C:\\with space\\é\\😀",
+   "id": "ws-v2-ede8872d61ca0bf4cae39d60"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "C:\\with space\\é\\😀",
+   "id": "ws-v2-49f4d797f27dc1e4116b6b9b"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "C:\\with space\\é\\😀",
+   "id": "ws-v2-9d890d7cd698cdb76c83f223"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "C:\\with space\\é\\😀",
+   "id": "ws-v2-e1e12e0476cb62b6cc801230"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "C:\\RUNNER~1\\AppData\\Local\\Temp\\x",
+   "id": "ws-v2-6365f27602b677171c3d208c"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "C:\\RUNNER~1\\AppData\\Local\\Temp\\x",
+   "id": "ws-v2-5fc09650b13822c19117928d"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "C:\\RUNNER~1\\AppData\\Local\\Temp\\x",
+   "id": "ws-v2-8deb090b5457dad291ce516e"
+  },
+  {
+   "hostname": "",
+   "rootPath": "C:\\RUNNER~1\\AppData\\Local\\Temp\\x",
+   "id": "ws-v2-348fdef2bfb7feca6229278a"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "C:\\RUNNER~1\\AppData\\Local\\Temp\\x",
+   "id": "ws-v2-348fdef2bfb7feca6229278a"
+  },
+  {
+   "hostname": null,
+   "rootPath": "C:\\RUNNER~1\\AppData\\Local\\Temp\\x",
+   "id": "ws-v2-348fdef2bfb7feca6229278a"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "C:\\RUNNER~1\\AppData\\Local\\Temp\\x",
+   "id": "ws-v2-348fdef2bfb7feca6229278a"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "C:\\RUNNER~1\\AppData\\Local\\Temp\\x",
+   "id": "ws-v2-69b9c556ccdf29c93c106ccc"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "C:\\RUNNER~1\\AppData\\Local\\Temp\\x",
+   "id": "ws-v2-3d3d05f8454b78a429bb8707"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "C:\\RUNNER~1\\AppData\\Local\\Temp\\x",
+   "id": "ws-v2-9d5b152db02f657aef302eea"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "C:\\RUNNER~1\\AppData\\Local\\Temp\\x",
+   "id": "ws-v2-49e3d603690f6d1b580b11aa"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "C:\\RUNNER~1\\AppData\\Local\\Temp\\x",
+   "id": "ws-v2-8469200391d07ff22ec28fae"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "C:\\RUNNER~1\\AppData\\Local\\Temp\\x",
+   "id": "ws-v2-7e495aee0c80974fd582347d"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "C:\\RUNNER~1\\AppData\\Local\\Temp\\x",
+   "id": "ws-v2-6454ba076cb13cca16325f60"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "C:\\RUNNER~1\\AppData\\Local\\Temp\\x",
+   "id": "ws-v2-f5e087ac81834e3386dec6c6"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "Z:\\.\\",
+   "id": "ws-v2-b4adcf299fb87c41671aec35"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "Z:\\.\\",
+   "id": "ws-v2-a8e76b96e618c6fc4655211b"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "Z:\\.\\",
+   "id": "ws-v2-9ed260948825689850db6ce0"
+  },
+  {
+   "hostname": "",
+   "rootPath": "Z:\\.\\",
+   "id": "ws-v2-35a01ad59760c7d06f25647d"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "Z:\\.\\",
+   "id": "ws-v2-35a01ad59760c7d06f25647d"
+  },
+  {
+   "hostname": null,
+   "rootPath": "Z:\\.\\",
+   "id": "ws-v2-35a01ad59760c7d06f25647d"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "Z:\\.\\",
+   "id": "ws-v2-35a01ad59760c7d06f25647d"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "Z:\\.\\",
+   "id": "ws-v2-85e042513c75ab9fdb5815fa"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "Z:\\.\\",
+   "id": "ws-v2-a63d2de7004a7e99c734bd66"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "Z:\\.\\",
+   "id": "ws-v2-2a8a9021bcea66e5e6ab4d63"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "Z:\\.\\",
+   "id": "ws-v2-14329aeabfbedc4241c104f0"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "Z:\\.\\",
+   "id": "ws-v2-58707085853b7dcad1931cda"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "Z:\\.\\",
+   "id": "ws-v2-73feb294089e29d7c08f4af4"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "Z:\\.\\",
+   "id": "ws-v2-fe84e85e2f4439126ac50920"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "Z:\\.\\",
+   "id": "ws-v2-72f879af7c2d39906b3f2035"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "C:\\a\\.",
+   "id": "ws-v2-37949e08f409afd2f9e8acf6"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "C:\\a\\.",
+   "id": "ws-v2-17ce85af4936c4d67aa1bc71"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "C:\\a\\.",
+   "id": "ws-v2-e63d4c909d3de75379a5134e"
+  },
+  {
+   "hostname": "",
+   "rootPath": "C:\\a\\.",
+   "id": "ws-v2-51d24e9812bafa5d16767dac"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "C:\\a\\.",
+   "id": "ws-v2-51d24e9812bafa5d16767dac"
+  },
+  {
+   "hostname": null,
+   "rootPath": "C:\\a\\.",
+   "id": "ws-v2-51d24e9812bafa5d16767dac"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "C:\\a\\.",
+   "id": "ws-v2-51d24e9812bafa5d16767dac"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "C:\\a\\.",
+   "id": "ws-v2-a115b7c51cea165954c27eab"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "C:\\a\\.",
+   "id": "ws-v2-d046536e751305eb98cede0a"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "C:\\a\\.",
+   "id": "ws-v2-cf37fe2b2c7f982099819943"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "C:\\a\\.",
+   "id": "ws-v2-75d97e37269e500212fb98f3"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "C:\\a\\.",
+   "id": "ws-v2-774806adb990350139adf1a9"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "C:\\a\\.",
+   "id": "ws-v2-c6dfefc82dba85fa9cb92496"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "C:\\a\\.",
+   "id": "ws-v2-c4495714255735dd57410090"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "C:\\a\\.",
+   "id": "ws-v2-efa2903695dc058045fef85b"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "C:\\a\\..",
+   "id": "ws-v2-a4c31def8a1dda58ffbe8fa8"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "C:\\a\\..",
+   "id": "ws-v2-b0f3910ceb7e449e96777eda"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "C:\\a\\..",
+   "id": "ws-v2-09651dc61bb363a171a2a02e"
+  },
+  {
+   "hostname": "",
+   "rootPath": "C:\\a\\..",
+   "id": "ws-v2-74c909fa854410fdbcbffca8"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "C:\\a\\..",
+   "id": "ws-v2-74c909fa854410fdbcbffca8"
+  },
+  {
+   "hostname": null,
+   "rootPath": "C:\\a\\..",
+   "id": "ws-v2-74c909fa854410fdbcbffca8"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "C:\\a\\..",
+   "id": "ws-v2-74c909fa854410fdbcbffca8"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "C:\\a\\..",
+   "id": "ws-v2-314327c0d2b552c42faa61cc"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "C:\\a\\..",
+   "id": "ws-v2-5f71645c90f0d72ca8798ff4"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "C:\\a\\..",
+   "id": "ws-v2-4fac4e6425a57476f6ee42e8"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "C:\\a\\..",
+   "id": "ws-v2-f8be6020fc67e82b83879613"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "C:\\a\\..",
+   "id": "ws-v2-4ed3cabc9ea488a15e856ba8"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "C:\\a\\..",
+   "id": "ws-v2-6e4365e6eb88fc79ee55ce95"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "C:\\a\\..",
+   "id": "ws-v2-c4524865166c43fba3f1d804"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "C:\\a\\..",
+   "id": "ws-v2-cfaae5e666df4738e59440e9"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "\\\\?\\C:\\repo",
+   "id": "ws-v2-e673cb00f57b3b48f921860d"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "\\\\?\\C:\\repo",
+   "id": "ws-v2-2c9f0d829225b062eb84492f"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "\\\\?\\C:\\repo",
+   "id": "ws-v2-5f8837a00b254fd710879b33"
+  },
+  {
+   "hostname": "",
+   "rootPath": "\\\\?\\C:\\repo",
+   "id": "ws-v2-6d818dc7b564399f285b32eb"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "\\\\?\\C:\\repo",
+   "id": "ws-v2-6d818dc7b564399f285b32eb"
+  },
+  {
+   "hostname": null,
+   "rootPath": "\\\\?\\C:\\repo",
+   "id": "ws-v2-6d818dc7b564399f285b32eb"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "\\\\?\\C:\\repo",
+   "id": "ws-v2-6d818dc7b564399f285b32eb"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "\\\\?\\C:\\repo",
+   "id": "ws-v2-3b91cc7c29158fac84dea387"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "\\\\?\\C:\\repo",
+   "id": "ws-v2-5eb979e9f5e8a697c05900e9"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "\\\\?\\C:\\repo",
+   "id": "ws-v2-d9360dd6c34a4f46ecac6918"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "\\\\?\\C:\\repo",
+   "id": "ws-v2-53b3eded2ad6bbb1e27fec42"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "\\\\?\\C:\\repo",
+   "id": "ws-v2-fe91574f13ec876739fe7f33"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "\\\\?\\C:\\repo",
+   "id": "ws-v2-903f0d594fb24a2651e79cdd"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "\\\\?\\C:\\repo",
+   "id": "ws-v2-d7f9550973ccdd4526516c40"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "\\\\?\\C:\\repo",
+   "id": "ws-v2-316c6d2f3a95ff5acece286f"
+  },
+  {
+   "hostname": "devbox",
+   "rootPath": "\\\\.\\C:\\repo\\",
+   "id": "ws-v2-6296278cd75e6c97359a81d7"
+  },
+  {
+   "hostname": "DevBox.local",
+   "rootPath": "\\\\.\\C:\\repo\\",
+   "id": "ws-v2-20dff4890347e917ead5b5ad"
+  },
+  {
+   "hostname": "  padded-host \n",
+   "rootPath": "\\\\.\\C:\\repo\\",
+   "id": "ws-v2-32e7c8b2f8d202f36661a6fc"
+  },
+  {
+   "hostname": "",
+   "rootPath": "\\\\.\\C:\\repo\\",
+   "id": "ws-v2-221e4151e4a67c00d0d9ec22"
+  },
+  {
+   "hostname": "   ",
+   "rootPath": "\\\\.\\C:\\repo\\",
+   "id": "ws-v2-221e4151e4a67c00d0d9ec22"
+  },
+  {
+   "hostname": null,
+   "rootPath": "\\\\.\\C:\\repo\\",
+   "id": "ws-v2-221e4151e4a67c00d0d9ec22"
+  },
+  {
+   "hostname": "<undefined>",
+   "rootPath": "\\\\.\\C:\\repo\\",
+   "id": "ws-v2-221e4151e4a67c00d0d9ec22"
+  },
+  {
+   "hostname": " nbsp　",
+   "rootPath": "\\\\.\\C:\\repo\\",
+   "id": "ws-v2-ae548e6170910c86d2daf09c"
+  },
+  {
+   "hostname": "﻿bom",
+   "rootPath": "\\\\.\\C:\\repo\\",
+   "id": "ws-v2-fe16be7d80f7025bf0a23f14"
+  },
+  {
+   "hostname": "nel",
+   "rootPath": "\\\\.\\C:\\repo\\",
+   "id": "ws-v2-bb6b6fad4b8cfa862416ab0f"
+  },
+  {
+   "hostname": "host\u0000nul",
+   "rootPath": "\\\\.\\C:\\repo\\",
+   "id": "ws-v2-9bf3675abd0094ce9cc3ccae"
+  },
+  {
+   "hostname": "ünïcödé-主机",
+   "rootPath": "\\\\.\\C:\\repo\\",
+   "id": "ws-v2-8b9a38af339065987c6be79f"
+  },
+  {
+   "hostname": "😀",
+   "rootPath": "\\\\.\\C:\\repo\\",
+   "id": "ws-v2-1e1891e4b655131cfc757389"
+  },
+  {
+   "hostname": "ab",
+   "rootPath": "\\\\.\\C:\\repo\\",
+   "id": "ws-v2-2002251720ca506284d708b7"
+  },
+  {
+   "hostname": "a",
+   "rootPath": "\\\\.\\C:\\repo\\",
+   "id": "ws-v2-a6ec91413754dfec22b8eaf2"
+  }
+ ]
+}

@@ -1,0 +1,3313 @@
+[
+ {
+  "name": "queue: task round trips with every field, minimal and falsy fields",
+  "ops": [
+   {
+    "store": "queue",
+    "method": "upsertQueueTask",
+    "args": "[{\"id\":\"t-full\",\"repoId\":\"repo-a\",\"type\":\"chat\",\"priority\":\"high\",\"status\":\"running\",\"createdAt\":1766400000000,\"payload\":{\"1\":\"one\",\"2\":\"two\",\"key\":\"value\",\"nested\":{\"a\":1,\"b\":[1,2.5,0,1e+21,1e-7,null,true]},\"z\":\" \"},\"config\":{\"timeout\":60000,\"model\":\"gpt-5\"},\"folderPath\":\"/src\",\"startedAt\":1000,\"completedAt\":2000.5,\"displayName\":\"My Task — ünïcode ✓ 😀\",\"processId\":\"proc-1\",\"error\":\"some\\nerror\\t\\\"quoted\\\"\",\"retryCount\":3,\"concurrencyMode\":\"exclusive\",\"frozen\":true,\"frozenUntil\":1766403600000,\"admitted\":true,\"result\":{\"output\":\"done\",\"lone\":\"\\ud800x\"},\"botControl\":{\"state\":\"active\",\"source\":\"teams\",\"controllerKey\":\"teams-bridge\",\"controllerLabel\":\"Teams bridge\"}}]"
+   },
+   {
+    "store": "queue",
+    "method": "upsertQueueTask",
+    "args": "[{\"id\":\"t-min\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000}}]"
+   },
+   {
+    "store": "queue",
+    "method": "upsertQueueTask",
+    "args": "[{\"id\":\"t-falsy\",\"repoId\":\"repo-1\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"retryCount\":0,\"frozen\":false,\"admitted\":false,\"result\":null,\"botControl\":null,\"displayName\":\"\",\"processId\":\"\",\"error\":\"\",\"folderPath\":\"\",\"startedAt\":0,\"completedAt\":0,\"frozenUntil\":0}]"
+   },
+   {
+    "store": "queue",
+    "method": "upsertQueueTask",
+    "args": "[{\"id\":\"t-null-repo\",\"repoId\":null,\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":[],\"config\":\"cfg\",\"result\":0}]"
+   },
+   {
+    "store": "queue",
+    "method": "upsertQueueTask",
+    "args": "[{\"id\":\"t-empty-repo\",\"repoId\":\"\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":\"text\",\"config\":42,\"result\":false}]"
+   },
+   {
+    "store": "queue",
+    "method": "upsertQueueTask",
+    "args": "[{\"id\":\"t-weird\",\"repoId\":\"repo-1\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"__proto__x\":1,\"a\\\"b\":\"\\u0001\\u001f\",\"\":null},\"config\":{\"timeout\":30000},\"result\":[]}]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueTasks",
+    "args": "[]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueTasks",
+    "args": "[\"repo-a\"]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueTasks",
+    "args": "[\"\",[]]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueItems",
+    "args": "[]"
+   }
+  ],
+  "results": [
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "[{\"id\":\"t-full\",\"type\":\"chat\",\"priority\":\"high\",\"status\":\"running\",\"createdAt\":1766400000000,\"payload\":{\"1\":\"one\",\"2\":\"two\",\"key\":\"value\",\"nested\":{\"a\":1,\"b\":[1,2.5,0,1e+21,1e-7,null,true]},\"z\":\" \"},\"config\":{\"timeout\":60000,\"model\":\"gpt-5\"},\"repoId\":\"repo-a\",\"folderPath\":\"/src\",\"startedAt\":1000,\"completedAt\":2000.5,\"displayName\":\"My Task — ünïcode ✓ 😀\",\"processId\":\"proc-1\",\"result\":{\"output\":\"done\",\"lone\":\"\\ud800x\"},\"error\":\"some\\nerror\\t\\\"quoted\\\"\",\"retryCount\":3,\"concurrencyMode\":\"exclusive\",\"frozen\":true,\"frozenUntil\":1766403600000,\"admitted\":true,\"botControl\":{\"state\":\"active\",\"source\":\"teams\",\"controllerKey\":\"teams-bridge\",\"controllerLabel\":\"Teams bridge\"}},{\"id\":\"t-min\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000}},{\"id\":\"t-falsy\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\",\"folderPath\":\"\",\"startedAt\":0,\"completedAt\":0,\"displayName\":\"\",\"processId\":\"\",\"result\":null,\"error\":\"\",\"frozenUntil\":0,\"botControl\":null},{\"id\":\"t-null-repo\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":[],\"config\":\"cfg\",\"result\":0},{\"id\":\"t-empty-repo\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":\"text\",\"config\":42,\"result\":false},{\"id\":\"t-weird\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"__proto__x\":1,\"a\\\"b\":\"\\u0001\\u001f\",\"\":null},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\",\"result\":[]}]"
+   },
+   {
+    "json": "[{\"id\":\"t-full\",\"type\":\"chat\",\"priority\":\"high\",\"status\":\"running\",\"createdAt\":1766400000000,\"payload\":{\"1\":\"one\",\"2\":\"two\",\"key\":\"value\",\"nested\":{\"a\":1,\"b\":[1,2.5,0,1e+21,1e-7,null,true]},\"z\":\" \"},\"config\":{\"timeout\":60000,\"model\":\"gpt-5\"},\"repoId\":\"repo-a\",\"folderPath\":\"/src\",\"startedAt\":1000,\"completedAt\":2000.5,\"displayName\":\"My Task — ünïcode ✓ 😀\",\"processId\":\"proc-1\",\"result\":{\"output\":\"done\",\"lone\":\"\\ud800x\"},\"error\":\"some\\nerror\\t\\\"quoted\\\"\",\"retryCount\":3,\"concurrencyMode\":\"exclusive\",\"frozen\":true,\"frozenUntil\":1766403600000,\"admitted\":true,\"botControl\":{\"state\":\"active\",\"source\":\"teams\",\"controllerKey\":\"teams-bridge\",\"controllerLabel\":\"Teams bridge\"}}]"
+   },
+   {
+    "json": "[{\"id\":\"t-min\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000}},{\"id\":\"t-null-repo\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":[],\"config\":\"cfg\",\"result\":0},{\"id\":\"t-empty-repo\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":\"text\",\"config\":42,\"result\":false}]"
+   },
+   {
+    "json": "[{\"id\":\"t-full\",\"type\":\"chat\",\"priority\":\"high\",\"status\":\"running\",\"createdAt\":1766400000000,\"payload\":{\"1\":\"one\",\"2\":\"two\",\"key\":\"value\",\"nested\":{\"a\":1,\"b\":[1,2.5,0,1e+21,1e-7,null,true]},\"z\":\" \"},\"config\":{\"timeout\":60000,\"model\":\"gpt-5\"},\"repoId\":\"repo-a\",\"folderPath\":\"/src\",\"startedAt\":1000,\"completedAt\":2000.5,\"displayName\":\"My Task — ünïcode ✓ 😀\",\"processId\":\"proc-1\",\"result\":{\"output\":\"done\",\"lone\":\"\\ud800x\"},\"error\":\"some\\nerror\\t\\\"quoted\\\"\",\"retryCount\":3,\"concurrencyMode\":\"exclusive\",\"frozen\":true,\"frozenUntil\":1766403600000,\"admitted\":true,\"botControl\":{\"state\":\"active\",\"source\":\"teams\",\"controllerKey\":\"teams-bridge\",\"controllerLabel\":\"Teams bridge\"}},{\"id\":\"t-min\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000}},{\"id\":\"t-falsy\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\",\"folderPath\":\"\",\"startedAt\":0,\"completedAt\":0,\"displayName\":\"\",\"processId\":\"\",\"result\":null,\"error\":\"\",\"frozenUntil\":0,\"botControl\":null},{\"id\":\"t-null-repo\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":[],\"config\":\"cfg\",\"result\":0},{\"id\":\"t-empty-repo\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":\"text\",\"config\":42,\"result\":false},{\"id\":\"t-weird\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"__proto__x\":1,\"a\\\"b\":\"\\u0001\\u001f\",\"\":null},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\",\"result\":[]}]"
+   }
+  ],
+  "tables": {
+   "queue_tasks": [
+    {
+     "priority": "normal",
+     "payload": "\"text\"",
+     "error": null,
+     "concurrency_mode": null,
+     "admitted": 0,
+     "kind": "task",
+     "display_name": null,
+     "completed_at": null,
+     "retry_count": 0,
+     "duration_hours": null,
+     "queue_position": null,
+     "bot_control": null,
+     "result": "false",
+     "process_id": null,
+     "scope": null,
+     "started_at": null,
+     "status": "queued",
+     "created_at": 1766400000000,
+     "type": "chat",
+     "repo_id": "",
+     "folder_path": null,
+     "frozen_until": null,
+     "config": "42",
+     "id": "t-empty-repo",
+     "frozen": 0
+    },
+    {
+     "created_at": 1766400000000,
+     "frozen_until": 0,
+     "id": "t-falsy",
+     "priority": "normal",
+     "kind": "task",
+     "status": "queued",
+     "bot_control": "null",
+     "concurrency_mode": null,
+     "folder_path": "",
+     "process_id": "",
+     "queue_position": null,
+     "result": "null",
+     "retry_count": 0,
+     "scope": null,
+     "completed_at": 0,
+     "payload": "{\"kind\":\"chat\",\"prompt\":\"hello\"}",
+     "duration_hours": null,
+     "repo_id": "repo-1",
+     "frozen": 0,
+     "type": "chat",
+     "display_name": "",
+     "config": "{\"timeout\":30000}",
+     "error": "",
+     "admitted": 0,
+     "started_at": 0
+    },
+    {
+     "kind": "task",
+     "created_at": 1766400000000,
+     "priority": "high",
+     "concurrency_mode": "exclusive",
+     "display_name": "My Task — ünïcode ✓ 😀",
+     "frozen_until": 1766403600000,
+     "id": "t-full",
+     "admitted": 1,
+     "queue_position": null,
+     "completed_at": 2000.5,
+     "frozen": 1,
+     "process_id": "proc-1",
+     "result": "{\"output\":\"done\",\"lone\":\"\\ud800x\"}",
+     "bot_control": "{\"state\":\"active\",\"source\":\"teams\",\"controllerKey\":\"teams-bridge\",\"controllerLabel\":\"Teams bridge\"}",
+     "config": "{\"timeout\":60000,\"model\":\"gpt-5\"}",
+     "folder_path": "/src",
+     "retry_count": 3,
+     "duration_hours": null,
+     "scope": null,
+     "status": "running",
+     "payload": "{\"1\":\"one\",\"2\":\"two\",\"key\":\"value\",\"nested\":{\"a\":1,\"b\":[1,2.5,0,1e+21,1e-7,null,true]},\"z\":\" \"}",
+     "type": "chat",
+     "started_at": 1000,
+     "error": "some\nerror\t\"quoted\"",
+     "repo_id": "repo-a"
+    },
+    {
+     "type": "chat",
+     "kind": "task",
+     "completed_at": null,
+     "display_name": null,
+     "process_id": null,
+     "queue_position": null,
+     "repo_id": "",
+     "concurrency_mode": null,
+     "retry_count": 0,
+     "result": null,
+     "started_at": null,
+     "error": null,
+     "frozen": 0,
+     "config": "{\"timeout\":30000}",
+     "duration_hours": null,
+     "frozen_until": null,
+     "priority": "normal",
+     "payload": "{\"kind\":\"chat\",\"prompt\":\"hello\"}",
+     "scope": null,
+     "status": "queued",
+     "id": "t-min",
+     "admitted": 0,
+     "folder_path": null,
+     "created_at": 1766400000000,
+     "bot_control": null
+    },
+    {
+     "result": "0",
+     "error": null,
+     "process_id": null,
+     "config": "\"cfg\"",
+     "retry_count": 0,
+     "scope": null,
+     "type": "chat",
+     "started_at": null,
+     "repo_id": "",
+     "admitted": 0,
+     "completed_at": null,
+     "duration_hours": null,
+     "status": "queued",
+     "queue_position": null,
+     "priority": "normal",
+     "bot_control": null,
+     "concurrency_mode": null,
+     "folder_path": null,
+     "created_at": 1766400000000,
+     "payload": "[]",
+     "kind": "task",
+     "frozen": 0,
+     "display_name": null,
+     "frozen_until": null,
+     "id": "t-null-repo"
+    },
+    {
+     "status": "queued",
+     "duration_hours": null,
+     "kind": "task",
+     "completed_at": null,
+     "frozen_until": null,
+     "bot_control": null,
+     "frozen": 0,
+     "priority": "normal",
+     "repo_id": "repo-1",
+     "retry_count": 0,
+     "result": "[]",
+     "admitted": 0,
+     "payload": "{\"__proto__x\":1,\"a\\\"b\":\"\\u0001\\u001f\",\"\":null}",
+     "display_name": null,
+     "folder_path": null,
+     "error": null,
+     "concurrency_mode": null,
+     "created_at": 1766400000000,
+     "config": "{\"timeout\":30000}",
+     "id": "t-weird",
+     "queue_position": null,
+     "scope": null,
+     "started_at": null,
+     "type": "chat",
+     "process_id": null
+    }
+   ],
+   "queue_repo_state": [],
+   "task_groups": [],
+   "task_group_members": []
+  }
+ },
+ {
+  "name": "queue: upsert replaces, positions order the queue",
+  "ops": [
+   {
+    "store": "queue",
+    "method": "upsertQueueTask",
+    "args": "[{\"id\":\"a\",\"repoId\":\"repo-1\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000003,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000}},2]"
+   },
+   {
+    "store": "queue",
+    "method": "upsertQueueTask",
+    "args": "[{\"id\":\"b\",\"repoId\":\"repo-1\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000002,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000}},0]"
+   },
+   {
+    "store": "queue",
+    "method": "upsertQueueTask",
+    "args": "[{\"id\":\"c\",\"repoId\":\"repo-1\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000001,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000}}]"
+   },
+   {
+    "store": "queue",
+    "method": "upsertQueueTask",
+    "args": "[{\"id\":\"d\",\"repoId\":\"repo-1\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000}}]"
+   },
+   {
+    "store": "queue",
+    "method": "upsertQueueTask",
+    "args": "[{\"id\":\"e\",\"repoId\":\"repo-1\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000009,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000}},1]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueTasks",
+    "args": "[\"repo-1\"]"
+   },
+   {
+    "store": "queue",
+    "method": "upsertQueueTask",
+    "args": "[{\"id\":\"a\",\"repoId\":\"repo-1\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"running\",\"createdAt\":1766400000000,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"startedAt\":1766400000050},0]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueTasks",
+    "args": "[\"repo-1\",[\"running\"]]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueTasks",
+    "args": "[\"repo-1\",[\"queued\",\"running\"]]"
+   },
+   {
+    "store": "queue",
+    "method": "removeQueueTask",
+    "args": "[\"b\"]"
+   },
+   {
+    "store": "queue",
+    "method": "removeQueueTask",
+    "args": "[\"missing\"]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueItems",
+    "args": "[\"repo-1\",[\"queued\"]]"
+   }
+  ],
+  "results": [
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "[{\"id\":\"b\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000002,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\"},{\"id\":\"e\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000009,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\"},{\"id\":\"a\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000003,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\"},{\"id\":\"d\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\"},{\"id\":\"c\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000001,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\"}]"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "[{\"id\":\"a\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"running\",\"createdAt\":1766400000000,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\",\"startedAt\":1766400000050}]"
+   },
+   {
+    "json": "[{\"id\":\"a\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"running\",\"createdAt\":1766400000000,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\",\"startedAt\":1766400000050},{\"id\":\"b\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000002,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\"},{\"id\":\"e\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000009,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\"},{\"id\":\"d\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\"},{\"id\":\"c\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000001,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\"}]"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "[{\"id\":\"e\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000009,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\"},{\"id\":\"d\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\"},{\"id\":\"c\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000001,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\"}]"
+   }
+  ],
+  "tables": {
+   "queue_tasks": [
+    {
+     "queue_position": 0,
+     "frozen_until": null,
+     "priority": "normal",
+     "created_at": 1766400000000,
+     "admitted": 0,
+     "bot_control": null,
+     "completed_at": null,
+     "result": null,
+     "display_name": null,
+     "scope": null,
+     "folder_path": null,
+     "concurrency_mode": null,
+     "repo_id": "repo-1",
+     "retry_count": 0,
+     "started_at": 1766400000050,
+     "error": null,
+     "duration_hours": null,
+     "status": "running",
+     "type": "chat",
+     "process_id": null,
+     "config": "{\"timeout\":30000}",
+     "frozen": 0,
+     "kind": "task",
+     "payload": "{\"kind\":\"chat\",\"prompt\":\"hello\"}",
+     "id": "a"
+    },
+    {
+     "concurrency_mode": null,
+     "created_at": 1766400000001,
+     "process_id": null,
+     "duration_hours": null,
+     "status": "queued",
+     "display_name": null,
+     "result": null,
+     "scope": null,
+     "type": "chat",
+     "error": null,
+     "folder_path": null,
+     "config": "{\"timeout\":30000}",
+     "id": "c",
+     "payload": "{\"kind\":\"chat\",\"prompt\":\"hello\"}",
+     "queue_position": null,
+     "bot_control": null,
+     "frozen": 0,
+     "kind": "task",
+     "priority": "normal",
+     "retry_count": 0,
+     "started_at": null,
+     "frozen_until": null,
+     "repo_id": "repo-1",
+     "admitted": 0,
+     "completed_at": null
+    },
+    {
+     "admitted": 0,
+     "created_at": 1766400000000,
+     "error": null,
+     "process_id": null,
+     "completed_at": null,
+     "frozen": 0,
+     "frozen_until": null,
+     "retry_count": 0,
+     "duration_hours": null,
+     "status": "queued",
+     "concurrency_mode": null,
+     "kind": "task",
+     "result": null,
+     "started_at": null,
+     "type": "chat",
+     "id": "d",
+     "folder_path": null,
+     "queue_position": null,
+     "scope": null,
+     "display_name": null,
+     "bot_control": null,
+     "priority": "normal",
+     "repo_id": "repo-1",
+     "config": "{\"timeout\":30000}",
+     "payload": "{\"kind\":\"chat\",\"prompt\":\"hello\"}"
+    },
+    {
+     "status": "queued",
+     "process_id": null,
+     "retry_count": 0,
+     "created_at": 1766400000009,
+     "result": null,
+     "payload": "{\"kind\":\"chat\",\"prompt\":\"hello\"}",
+     "queue_position": 1,
+     "type": "chat",
+     "bot_control": null,
+     "priority": "normal",
+     "concurrency_mode": null,
+     "admitted": 0,
+     "completed_at": null,
+     "error": null,
+     "display_name": null,
+     "id": "e",
+     "kind": "task",
+     "folder_path": null,
+     "config": "{\"timeout\":30000}",
+     "repo_id": "repo-1",
+     "duration_hours": null,
+     "scope": null,
+     "frozen_until": null,
+     "frozen": 0,
+     "started_at": null
+    }
+   ],
+   "queue_repo_state": [],
+   "task_groups": [],
+   "task_group_members": []
+  }
+ },
+ {
+  "name": "queue: pause markers",
+  "ops": [
+   {
+    "store": "queue",
+    "method": "upsertQueueItem",
+    "args": "[{\"kind\":\"pause-marker\",\"id\":\"pm-1\",\"createdAt\":1766400000001,\"durationHours\":2},\"repo-1\",1]"
+   },
+   {
+    "store": "queue",
+    "method": "upsertQueueItem",
+    "args": "[{\"kind\":\"pause-marker\",\"id\":\"pm-2\",\"repoId\":\"repo-x\",\"createdAt\":1766400000002,\"durationHours\":0.5,\"scope\":\"autopilot\"},\"repo-1\",2]"
+   },
+   {
+    "store": "queue",
+    "method": "upsertQueueItem",
+    "args": "[{\"kind\":\"pause-marker\",\"id\":\"pm-3\",\"createdAt\":1766400000003,\"scope\":\"all\"},\"repo-1\",3]"
+   },
+   {
+    "store": "queue",
+    "method": "upsertQueueItem",
+    "args": "[{\"kind\":\"pause-marker\",\"id\":\"pm-4\",\"createdAt\":1766400000004,\"repoId\":\"\"},\"repo-1\"]"
+   },
+   {
+    "store": "queue",
+    "method": "upsertQueueItem",
+    "args": "[{\"kind\":\"pause-marker\",\"id\":\"pm-5\",\"createdAt\":1766400000005,\"durationHours\":24,\"repoId\":null},\"repo-2\",0]"
+   },
+   {
+    "store": "queue",
+    "method": "upsertQueueItem",
+    "args": "[{\"id\":\"t-1\",\"repoId\":\"repo-1\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000}},\"ignored-repo\",0]"
+   },
+   {
+    "store": "queue",
+    "method": "upsertQueueItem",
+    "args": "[{\"id\":\"t-2\",\"repoId\":\"repo-1\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000007,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"kind\":\"task\"},\"ignored-repo\"]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueItems",
+    "args": "[]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueItems",
+    "args": "[\"repo-1\"]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueItems",
+    "args": "[\"repo-x\",[\"queued\"]]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueTasks",
+    "args": "[]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueItems",
+    "args": "[null,[\"running\"]]"
+   }
+  ],
+  "results": [
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "[{\"id\":\"t-1\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\"},{\"kind\":\"pause-marker\",\"id\":\"pm-5\",\"repoId\":\"repo-2\",\"createdAt\":1766400000005,\"durationHours\":24},{\"kind\":\"pause-marker\",\"id\":\"pm-1\",\"repoId\":\"repo-1\",\"createdAt\":1766400000001,\"durationHours\":2},{\"kind\":\"pause-marker\",\"id\":\"pm-2\",\"repoId\":\"repo-x\",\"createdAt\":1766400000002,\"durationHours\":0.5,\"scope\":\"autopilot\"},{\"kind\":\"pause-marker\",\"id\":\"pm-3\",\"repoId\":\"repo-1\",\"createdAt\":1766400000003,\"scope\":\"all\"},{\"kind\":\"pause-marker\",\"id\":\"pm-4\",\"createdAt\":1766400000004},{\"id\":\"t-2\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000007,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\"}]"
+   },
+   {
+    "json": "[{\"id\":\"t-1\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\"},{\"kind\":\"pause-marker\",\"id\":\"pm-1\",\"repoId\":\"repo-1\",\"createdAt\":1766400000001,\"durationHours\":2},{\"kind\":\"pause-marker\",\"id\":\"pm-3\",\"repoId\":\"repo-1\",\"createdAt\":1766400000003,\"scope\":\"all\"},{\"id\":\"t-2\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000007,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\"}]"
+   },
+   {
+    "json": "[{\"kind\":\"pause-marker\",\"id\":\"pm-2\",\"repoId\":\"repo-x\",\"createdAt\":1766400000002,\"durationHours\":0.5,\"scope\":\"autopilot\"}]"
+   },
+   {
+    "json": "[{\"id\":\"t-1\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\"},{\"id\":\"t-2\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000007,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"repoId\":\"repo-1\"}]"
+   },
+   {
+    "json": "[]"
+   }
+  ],
+  "tables": {
+   "queue_tasks": [
+    {
+     "kind": "pause-marker",
+     "frozen": 0,
+     "type": "pause-marker",
+     "config": "{}",
+     "frozen_until": null,
+     "payload": "{}",
+     "admitted": 0,
+     "queue_position": 1,
+     "scope": null,
+     "display_name": null,
+     "folder_path": null,
+     "concurrency_mode": null,
+     "status": "queued",
+     "completed_at": null,
+     "process_id": null,
+     "retry_count": 0,
+     "error": null,
+     "bot_control": null,
+     "result": null,
+     "repo_id": "repo-1",
+     "started_at": null,
+     "duration_hours": 2,
+     "priority": "normal",
+     "created_at": 1766400000001,
+     "id": "pm-1"
+    },
+    {
+     "concurrency_mode": null,
+     "repo_id": "repo-x",
+     "created_at": 1766400000002,
+     "id": "pm-2",
+     "admitted": 0,
+     "duration_hours": 0.5,
+     "frozen_until": null,
+     "process_id": null,
+     "config": "{}",
+     "folder_path": null,
+     "queue_position": 2,
+     "display_name": null,
+     "retry_count": 0,
+     "kind": "pause-marker",
+     "started_at": null,
+     "result": null,
+     "completed_at": null,
+     "error": null,
+     "frozen": 0,
+     "payload": "{}",
+     "priority": "normal",
+     "status": "queued",
+     "type": "pause-marker",
+     "bot_control": null,
+     "scope": "autopilot"
+    },
+    {
+     "payload": "{}",
+     "completed_at": null,
+     "priority": "normal",
+     "retry_count": 0,
+     "started_at": null,
+     "status": "queued",
+     "type": "pause-marker",
+     "display_name": null,
+     "repo_id": "repo-1",
+     "folder_path": null,
+     "id": "pm-3",
+     "process_id": null,
+     "scope": "all",
+     "bot_control": null,
+     "config": "{}",
+     "queue_position": 3,
+     "concurrency_mode": null,
+     "created_at": 1766400000003,
+     "result": null,
+     "duration_hours": null,
+     "error": null,
+     "frozen_until": null,
+     "frozen": 0,
+     "admitted": 0,
+     "kind": "pause-marker"
+    },
+    {
+     "status": "queued",
+     "folder_path": null,
+     "admitted": 0,
+     "queue_position": null,
+     "id": "pm-4",
+     "priority": "normal",
+     "created_at": 1766400000004,
+     "retry_count": 0,
+     "concurrency_mode": null,
+     "frozen": 0,
+     "config": "{}",
+     "bot_control": null,
+     "display_name": null,
+     "payload": "{}",
+     "result": null,
+     "started_at": null,
+     "completed_at": null,
+     "error": null,
+     "frozen_until": null,
+     "scope": null,
+     "kind": "pause-marker",
+     "repo_id": "",
+     "duration_hours": null,
+     "process_id": null,
+     "type": "pause-marker"
+    },
+    {
+     "priority": "normal",
+     "folder_path": null,
+     "queue_position": 0,
+     "retry_count": 0,
+     "frozen_until": null,
+     "repo_id": "repo-2",
+     "type": "pause-marker",
+     "scope": null,
+     "config": "{}",
+     "kind": "pause-marker",
+     "display_name": null,
+     "admitted": 0,
+     "status": "queued",
+     "started_at": null,
+     "duration_hours": 24,
+     "error": null,
+     "id": "pm-5",
+     "concurrency_mode": null,
+     "bot_control": null,
+     "created_at": 1766400000005,
+     "completed_at": null,
+     "frozen": 0,
+     "payload": "{}",
+     "process_id": null,
+     "result": null
+    },
+    {
+     "admitted": 0,
+     "duration_hours": null,
+     "error": null,
+     "frozen_until": null,
+     "folder_path": null,
+     "started_at": null,
+     "completed_at": null,
+     "scope": null,
+     "type": "chat",
+     "result": null,
+     "repo_id": "repo-1",
+     "frozen": 0,
+     "queue_position": 0,
+     "display_name": null,
+     "process_id": null,
+     "bot_control": null,
+     "retry_count": 0,
+     "status": "queued",
+     "concurrency_mode": null,
+     "config": "{\"timeout\":30000}",
+     "created_at": 1766400000000,
+     "payload": "{\"kind\":\"chat\",\"prompt\":\"hello\"}",
+     "priority": "normal",
+     "id": "t-1",
+     "kind": "task"
+    },
+    {
+     "queue_position": null,
+     "started_at": null,
+     "priority": "normal",
+     "retry_count": 0,
+     "payload": "{\"kind\":\"chat\",\"prompt\":\"hello\"}",
+     "process_id": null,
+     "admitted": 0,
+     "repo_id": "repo-1",
+     "concurrency_mode": null,
+     "created_at": 1766400000007,
+     "folder_path": null,
+     "frozen_until": null,
+     "frozen": 0,
+     "kind": "task",
+     "result": null,
+     "scope": null,
+     "status": "queued",
+     "bot_control": null,
+     "duration_hours": null,
+     "id": "t-2",
+     "config": "{\"timeout\":30000}",
+     "error": null,
+     "completed_at": null,
+     "type": "chat",
+     "display_name": null
+    }
+   ],
+   "queue_repo_state": [],
+   "task_groups": [],
+   "task_group_members": []
+  }
+ },
+ {
+  "name": "queue: rows written elsewhere",
+  "ops": [
+   {
+    "store": "sql",
+    "sql": "INSERT INTO queue_tasks (id, repo_id, folder_path, type, priority, status, created_at, started_at, completed_at, display_name, process_id, error, retry_count, concurrency_mode, frozen, frozen_until, admitted, kind, queue_position, duration_hours, scope, payload, config, result, bot_control) VALUES (?, ?, NULL, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "params": [
+     "legacy-marker",
+     "repo-1",
+     "pause-marker",
+     "normal",
+     "queued",
+     1766400000000,
+     0,
+     0,
+     null,
+     0,
+     "task",
+     0,
+     3,
+     null,
+     "{}",
+     "{}",
+     null,
+     null
+    ]
+   },
+   {
+    "store": "sql",
+    "sql": "INSERT INTO queue_tasks (id, repo_id, folder_path, type, priority, status, created_at, started_at, completed_at, display_name, process_id, error, retry_count, concurrency_mode, frozen, frozen_until, admitted, kind, queue_position, duration_hours, scope, payload, config, result, bot_control) VALUES (?, ?, NULL, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "params": [
+     "scope-weird",
+     "repo-1",
+     "pause-marker",
+     "normal",
+     "queued",
+     1766400000000,
+     0,
+     0,
+     null,
+     0,
+     "pause-marker",
+     1,
+     null,
+     "weird",
+     "{}",
+     "{}",
+     null,
+     null
+    ]
+   },
+   {
+    "store": "sql",
+    "sql": "INSERT INTO queue_tasks (id, repo_id, folder_path, type, priority, status, created_at, started_at, completed_at, display_name, process_id, error, retry_count, concurrency_mode, frozen, frozen_until, admitted, kind, queue_position, duration_hours, scope, payload, config, result, bot_control) VALUES (?, ?, NULL, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "params": [
+     "scope-empty",
+     "repo-1",
+     "pause-marker",
+     "normal",
+     "queued",
+     1766400000000,
+     0,
+     0,
+     null,
+     0,
+     "pause-marker",
+     2,
+     null,
+     "",
+     "{}",
+     "{}",
+     null,
+     null
+    ]
+   },
+   {
+    "store": "sql",
+    "sql": "INSERT INTO queue_tasks (id, repo_id, folder_path, type, priority, status, created_at, started_at, completed_at, display_name, process_id, error, retry_count, concurrency_mode, frozen, frozen_until, admitted, kind, queue_position, duration_hours, scope, payload, config, result, bot_control) VALUES (?, ?, NULL, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "params": [
+     "legacy-task",
+     "repo-1",
+     "chat",
+     "normal",
+     "queued",
+     1766400000000,
+     2,
+     2,
+     5.5,
+     1,
+     "task",
+     null,
+     null,
+     null,
+     " {\"a\": 1 , \"a\": 2}",
+     "[1, 2]",
+     "null",
+     "null"
+    ]
+   },
+   {
+    "store": "sql",
+    "sql": "INSERT INTO queue_tasks (id, repo_id, folder_path, type, priority, status, created_at, started_at, completed_at, display_name, process_id, error, retry_count, concurrency_mode, frozen, frozen_until, admitted, kind, queue_position, duration_hours, scope, payload, config, result, bot_control) VALUES (?, ?, NULL, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "params": [
+     "real-number",
+     "repo-1",
+     "chat",
+     "normal",
+     "queued",
+     1.5,
+     0.5,
+     1,
+     null,
+     0,
+     "task",
+     null,
+     null,
+     null,
+     "{}",
+     "{}",
+     null,
+     null
+    ]
+   },
+   {
+    "store": "queue",
+    "method": "getQueueItems",
+    "args": "[]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueTasks",
+    "args": "[]"
+   }
+  ],
+  "results": [
+   {
+    "json": "null"
+   },
+   {
+    "json": "null"
+   },
+   {
+    "json": "null"
+   },
+   {
+    "json": "null"
+   },
+   {
+    "json": "null"
+   },
+   {
+    "json": "[{\"kind\":\"pause-marker\",\"id\":\"legacy-marker\",\"repoId\":\"repo-1\",\"createdAt\":1766400000000,\"durationHours\":3},{\"kind\":\"pause-marker\",\"id\":\"scope-weird\",\"repoId\":\"repo-1\",\"createdAt\":1766400000000,\"scope\":\"all\"},{\"kind\":\"pause-marker\",\"id\":\"scope-empty\",\"repoId\":\"repo-1\",\"createdAt\":1766400000000,\"scope\":\"all\"},{\"id\":\"real-number\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1.5,\"payload\":{},\"config\":{},\"repoId\":\"repo-1\",\"retryCount\":0.5,\"frozen\":true},{\"id\":\"legacy-task\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"a\":2},\"config\":[1,2],\"repoId\":\"repo-1\",\"result\":null,\"retryCount\":2,\"frozenUntil\":5.5,\"admitted\":true,\"botControl\":null}]"
+   },
+   {
+    "json": "[{\"id\":\"legacy-marker\",\"type\":\"pause-marker\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{},\"config\":{},\"repoId\":\"repo-1\"},{\"id\":\"real-number\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1.5,\"payload\":{},\"config\":{},\"repoId\":\"repo-1\",\"retryCount\":0.5,\"frozen\":true},{\"id\":\"legacy-task\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"a\":2},\"config\":[1,2],\"repoId\":\"repo-1\",\"result\":null,\"retryCount\":2,\"frozenUntil\":5.5,\"admitted\":true,\"botControl\":null}]"
+   }
+  ],
+  "tables": {
+   "queue_tasks": [
+    {
+     "admitted": 0,
+     "error": null,
+     "bot_control": null,
+     "queue_position": 0,
+     "config": "{}",
+     "frozen": 0,
+     "id": "legacy-marker",
+     "kind": "task",
+     "duration_hours": 3,
+     "scope": null,
+     "priority": "normal",
+     "repo_id": "repo-1",
+     "completed_at": null,
+     "started_at": null,
+     "concurrency_mode": null,
+     "type": "pause-marker",
+     "display_name": null,
+     "process_id": null,
+     "result": null,
+     "retry_count": 0,
+     "frozen_until": null,
+     "created_at": 1766400000000,
+     "payload": "{}",
+     "folder_path": null,
+     "status": "queued"
+    },
+    {
+     "kind": "task",
+     "admitted": 1,
+     "scope": null,
+     "type": "chat",
+     "folder_path": null,
+     "frozen_until": 5.5,
+     "bot_control": "null",
+     "result": "null",
+     "repo_id": "repo-1",
+     "queue_position": null,
+     "config": "[1, 2]",
+     "frozen": 2,
+     "display_name": null,
+     "id": "legacy-task",
+     "process_id": null,
+     "created_at": 1766400000000,
+     "started_at": null,
+     "error": null,
+     "duration_hours": null,
+     "completed_at": null,
+     "concurrency_mode": null,
+     "status": "queued",
+     "retry_count": 2,
+     "priority": "normal",
+     "payload": " {\"a\": 1 , \"a\": 2}"
+    },
+    {
+     "result": null,
+     "concurrency_mode": null,
+     "retry_count": 0.5,
+     "priority": "normal",
+     "scope": null,
+     "started_at": null,
+     "type": "chat",
+     "display_name": null,
+     "error": null,
+     "repo_id": "repo-1",
+     "bot_control": null,
+     "config": "{}",
+     "duration_hours": null,
+     "folder_path": null,
+     "frozen": 1,
+     "admitted": 0,
+     "frozen_until": null,
+     "id": "real-number",
+     "completed_at": null,
+     "kind": "task",
+     "process_id": null,
+     "queue_position": null,
+     "payload": "{}",
+     "created_at": 1.5,
+     "status": "queued"
+    },
+    {
+     "created_at": 1766400000000,
+     "bot_control": null,
+     "admitted": 0,
+     "display_name": null,
+     "concurrency_mode": null,
+     "completed_at": null,
+     "folder_path": null,
+     "error": null,
+     "process_id": null,
+     "repo_id": "repo-1",
+     "frozen": 0,
+     "result": null,
+     "retry_count": 0,
+     "scope": "",
+     "started_at": null,
+     "status": "queued",
+     "payload": "{}",
+     "type": "pause-marker",
+     "duration_hours": null,
+     "frozen_until": null,
+     "id": "scope-empty",
+     "kind": "pause-marker",
+     "priority": "normal",
+     "queue_position": 2,
+     "config": "{}"
+    },
+    {
+     "error": null,
+     "bot_control": null,
+     "queue_position": 1,
+     "repo_id": "repo-1",
+     "priority": "normal",
+     "display_name": null,
+     "process_id": null,
+     "payload": "{}",
+     "id": "scope-weird",
+     "result": null,
+     "frozen_until": null,
+     "duration_hours": null,
+     "retry_count": 0,
+     "scope": "weird",
+     "started_at": null,
+     "admitted": 0,
+     "concurrency_mode": null,
+     "completed_at": null,
+     "config": "{}",
+     "folder_path": null,
+     "kind": "pause-marker",
+     "status": "queued",
+     "frozen": 0,
+     "type": "pause-marker",
+     "created_at": 1766400000000
+    }
+   ],
+   "queue_repo_state": [],
+   "task_groups": [],
+   "task_group_members": []
+  }
+ },
+ {
+  "name": "queue: invalid marker durations throw",
+  "ops": [
+   {
+    "store": "sql",
+    "sql": "INSERT INTO queue_tasks (id, repo_id, folder_path, type, priority, status, created_at, started_at, completed_at, display_name, process_id, error, retry_count, concurrency_mode, frozen, frozen_until, admitted, kind, queue_position, duration_hours, scope, payload, config, result, bot_control) VALUES (?, ?, NULL, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "params": [
+     "pm-big",
+     "repo-1",
+     "pause-marker",
+     "normal",
+     "queued",
+     1766400000000,
+     0,
+     0,
+     null,
+     0,
+     "pause-marker",
+     null,
+     30,
+     null,
+     "{}",
+     "{}",
+     null,
+     null
+    ]
+   },
+   {
+    "store": "queue",
+    "method": "getQueueItems",
+    "args": "[]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueTasks",
+    "args": "[]"
+   },
+   {
+    "store": "queue",
+    "method": "removeQueueTask",
+    "args": "[\"pm-big\"]"
+   },
+   {
+    "store": "sql",
+    "sql": "INSERT INTO queue_tasks (id, repo_id, folder_path, type, priority, status, created_at, started_at, completed_at, display_name, process_id, error, retry_count, concurrency_mode, frozen, frozen_until, admitted, kind, queue_position, duration_hours, scope, payload, config, result, bot_control) VALUES (?, ?, NULL, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "params": [
+     "pm-zero",
+     "repo-1",
+     "pause-marker",
+     "normal",
+     "queued",
+     1766400000000,
+     0,
+     0,
+     null,
+     0,
+     "pause-marker",
+     null,
+     0,
+     null,
+     "{}",
+     "{}",
+     null,
+     null
+    ]
+   },
+   {
+    "store": "queue",
+    "method": "getQueueItems",
+    "args": "[]"
+   },
+   {
+    "store": "queue",
+    "method": "removeQueueTask",
+    "args": "[\"pm-zero\"]"
+   },
+   {
+    "store": "sql",
+    "sql": "INSERT INTO queue_tasks (id, repo_id, folder_path, type, priority, status, created_at, started_at, completed_at, display_name, process_id, error, retry_count, concurrency_mode, frozen, frozen_until, admitted, kind, queue_position, duration_hours, scope, payload, config, result, bot_control) VALUES (?, ?, NULL, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "params": [
+     "pm-neg",
+     "repo-1",
+     "pause-marker",
+     "normal",
+     "queued",
+     1766400000000,
+     0,
+     0,
+     null,
+     0,
+     "pause-marker",
+     null,
+     -1.25,
+     null,
+     "{}",
+     "{}",
+     null,
+     null
+    ]
+   },
+   {
+    "store": "queue",
+    "method": "getQueueItems",
+    "args": "[]"
+   },
+   {
+    "store": "queue",
+    "method": "removeQueueTask",
+    "args": "[\"pm-neg\"]"
+   },
+   {
+    "store": "sql",
+    "sql": "INSERT INTO queue_tasks (id, repo_id, folder_path, type, priority, status, created_at, started_at, completed_at, display_name, process_id, error, retry_count, concurrency_mode, frozen, frozen_until, admitted, kind, queue_position, duration_hours, scope, payload, config, result, bot_control) VALUES (?, ?, NULL, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "params": [
+     "pm-text",
+     "repo-1",
+     "pause-marker",
+     "normal",
+     "queued",
+     1766400000000,
+     0,
+     0,
+     null,
+     0,
+     "pause-marker",
+     null,
+     "abc",
+     null,
+     "{}",
+     "{}",
+     null,
+     null
+    ]
+   },
+   {
+    "store": "queue",
+    "method": "getQueueItems",
+    "args": "[]"
+   },
+   {
+    "store": "queue",
+    "method": "removeQueueTask",
+    "args": "[\"pm-text\"]"
+   },
+   {
+    "store": "sql",
+    "sql": "INSERT INTO queue_tasks (id, repo_id, folder_path, type, priority, status, created_at, started_at, completed_at, display_name, process_id, error, retry_count, concurrency_mode, frozen, frozen_until, admitted, kind, queue_position, duration_hours, scope, payload, config, result, bot_control) VALUES (?, ?, NULL, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "params": [
+     "pm-tiny",
+     "repo-1",
+     "pause-marker",
+     "normal",
+     "queued",
+     1766400000000,
+     0,
+     0,
+     null,
+     0,
+     "pause-marker",
+     null,
+     1e-7,
+     null,
+     "{}",
+     "{}",
+     null,
+     null
+    ]
+   },
+   {
+    "store": "queue",
+    "method": "getQueueItems",
+    "args": "[]"
+   }
+  ],
+  "results": [
+   {
+    "json": "null"
+   },
+   {
+    "error": "Invalid persisted pause marker durationHours: 30"
+   },
+   {
+    "json": "[]"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "null"
+   },
+   {
+    "error": "Invalid persisted pause marker durationHours: 0"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "null"
+   },
+   {
+    "error": "Invalid persisted pause marker durationHours: -1.25"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "null"
+   },
+   {
+    "error": "Invalid persisted pause marker durationHours: abc"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "null"
+   },
+   {
+    "json": "[{\"kind\":\"pause-marker\",\"id\":\"pm-tiny\",\"repoId\":\"repo-1\",\"createdAt\":1766400000000,\"durationHours\":1e-7}]"
+   }
+  ],
+  "tables": {
+   "queue_tasks": [
+    {
+     "display_name": null,
+     "config": "{}",
+     "concurrency_mode": null,
+     "kind": "pause-marker",
+     "frozen_until": null,
+     "payload": "{}",
+     "created_at": 1766400000000,
+     "folder_path": null,
+     "process_id": null,
+     "bot_control": null,
+     "duration_hours": 1e-7,
+     "started_at": null,
+     "type": "pause-marker",
+     "retry_count": 0,
+     "frozen": 0,
+     "queue_position": null,
+     "result": null,
+     "scope": null,
+     "status": "queued",
+     "error": null,
+     "completed_at": null,
+     "admitted": 0,
+     "priority": "normal",
+     "repo_id": "repo-1",
+     "id": "pm-tiny"
+    }
+   ],
+   "queue_repo_state": [],
+   "task_groups": [],
+   "task_group_members": []
+  }
+ },
+ {
+  "name": "queue: malformed JSON columns throw",
+  "ops": [
+   {
+    "store": "sql",
+    "sql": "INSERT INTO queue_tasks (id, repo_id, folder_path, type, priority, status, created_at, started_at, completed_at, display_name, process_id, error, retry_count, concurrency_mode, frozen, frozen_until, admitted, kind, queue_position, duration_hours, scope, payload, config, result, bot_control) VALUES (?, ?, NULL, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "params": [
+     "bad-payload",
+     "repo-1",
+     "chat",
+     "normal",
+     "queued",
+     1766400000000,
+     0,
+     0,
+     null,
+     0,
+     "task",
+     null,
+     null,
+     null,
+     "{oops",
+     "{}",
+     null,
+     null
+    ]
+   },
+   {
+    "store": "queue",
+    "method": "getQueueTasks",
+    "args": "[]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueItems",
+    "args": "[]"
+   },
+   {
+    "store": "queue",
+    "method": "removeQueueTask",
+    "args": "[\"bad-payload\"]"
+   },
+   {
+    "store": "sql",
+    "sql": "INSERT INTO queue_tasks (id, repo_id, folder_path, type, priority, status, created_at, started_at, completed_at, display_name, process_id, error, retry_count, concurrency_mode, frozen, frozen_until, admitted, kind, queue_position, duration_hours, scope, payload, config, result, bot_control) VALUES (?, ?, NULL, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "params": [
+     "bad-result",
+     "repo-1",
+     "chat",
+     "normal",
+     "queued",
+     1766400000000,
+     0,
+     0,
+     null,
+     0,
+     "task",
+     null,
+     null,
+     null,
+     "{}",
+     "{}",
+     "",
+     null
+    ]
+   },
+   {
+    "store": "queue",
+    "method": "getQueueTasks",
+    "args": "[]"
+   },
+   {
+    "store": "queue",
+    "method": "removeQueueTask",
+    "args": "[\"bad-result\"]"
+   },
+   {
+    "store": "sql",
+    "sql": "INSERT INTO queue_tasks (id, repo_id, folder_path, type, priority, status, created_at, started_at, completed_at, display_name, process_id, error, retry_count, concurrency_mode, frozen, frozen_until, admitted, kind, queue_position, duration_hours, scope, payload, config, result, bot_control) VALUES (?, ?, NULL, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "params": [
+     "bad-bot",
+     "repo-1",
+     "chat",
+     "normal",
+     "queued",
+     1766400000000,
+     0,
+     0,
+     null,
+     0,
+     "task",
+     null,
+     null,
+     null,
+     "{}",
+     "{}",
+     null,
+     "nope"
+    ]
+   },
+   {
+    "store": "queue",
+    "method": "getQueueTasks",
+    "args": "[]"
+   },
+   {
+    "store": "queue",
+    "method": "removeQueueTask",
+    "args": "[\"bad-bot\"]"
+   },
+   {
+    "store": "sql",
+    "sql": "INSERT INTO queue_tasks (id, repo_id, folder_path, type, priority, status, created_at, started_at, completed_at, display_name, process_id, error, retry_count, concurrency_mode, frozen, frozen_until, admitted, kind, queue_position, duration_hours, scope, payload, config, result, bot_control) VALUES (?, ?, NULL, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "params": [
+     "marker-bad-payload",
+     "repo-1",
+     "pause-marker",
+     "normal",
+     "queued",
+     1766400000000,
+     0,
+     0,
+     null,
+     0,
+     "pause-marker",
+     null,
+     null,
+     null,
+     "{oops",
+     "{}",
+     null,
+     null
+    ]
+   },
+   {
+    "store": "queue",
+    "method": "getQueueItems",
+    "args": "[]"
+   }
+  ],
+  "results": [
+   {
+    "json": "null"
+   },
+   {
+    "error": "Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+   },
+   {
+    "error": "Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "null"
+   },
+   {
+    "error": "Unexpected end of JSON input"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "null"
+   },
+   {
+    "error": "Unexpected token 'o', \"nope\" is not valid JSON"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "null"
+   },
+   {
+    "json": "[{\"kind\":\"pause-marker\",\"id\":\"marker-bad-payload\",\"repoId\":\"repo-1\",\"createdAt\":1766400000000}]"
+   }
+  ],
+  "tables": {
+   "queue_tasks": [
+    {
+     "frozen": 0,
+     "completed_at": null,
+     "repo_id": "repo-1",
+     "display_name": null,
+     "retry_count": 0,
+     "created_at": 1766400000000,
+     "error": null,
+     "payload": "{oops",
+     "frozen_until": null,
+     "id": "marker-bad-payload",
+     "scope": null,
+     "status": "queued",
+     "type": "pause-marker",
+     "concurrency_mode": null,
+     "admitted": 0,
+     "queue_position": null,
+     "priority": "normal",
+     "kind": "pause-marker",
+     "started_at": null,
+     "config": "{}",
+     "folder_path": null,
+     "bot_control": null,
+     "duration_hours": null,
+     "result": null,
+     "process_id": null
+    }
+   ],
+   "queue_repo_state": [],
+   "task_groups": [],
+   "task_group_members": []
+  }
+ },
+ {
+  "name": "queue: clear",
+  "ops": [
+   {
+    "store": "queue",
+    "method": "upsertQueueTask",
+    "args": "[{\"id\":\"a\",\"repoId\":\"r1\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000}}]"
+   },
+   {
+    "store": "queue",
+    "method": "upsertQueueTask",
+    "args": "[{\"id\":\"b\",\"repoId\":\"r2\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000}}]"
+   },
+   {
+    "store": "queue",
+    "method": "upsertQueueTask",
+    "args": "[{\"id\":\"c\",\"repoId\":\"r2\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000}}]"
+   },
+   {
+    "store": "queue",
+    "method": "clearQueueTasks",
+    "args": "[\"r2\"]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueTasks",
+    "args": "[]"
+   },
+   {
+    "store": "queue",
+    "method": "clearQueueTasks",
+    "args": "[]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueTasks",
+    "args": "[]"
+   }
+  ],
+  "results": [
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "[{\"id\":\"a\",\"type\":\"chat\",\"priority\":\"normal\",\"status\":\"queued\",\"createdAt\":1766400000000,\"payload\":{\"kind\":\"chat\",\"prompt\":\"hello\"},\"config\":{\"timeout\":30000},\"repoId\":\"r1\"}]"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "[]"
+   }
+  ],
+  "tables": {
+   "queue_tasks": [],
+   "queue_repo_state": [],
+   "task_groups": [],
+   "task_group_members": []
+  }
+ },
+ {
+  "name": "queue: repo state",
+  "ops": [
+   {
+    "store": "queue",
+    "method": "getQueueRepoState",
+    "args": "[\"nope\"]"
+   },
+   {
+    "store": "queue",
+    "method": "getAllQueueRepoStates",
+    "args": "[]"
+   },
+   {
+    "store": "queue",
+    "method": "setQueueRepoState",
+    "args": "[\"r1\",true,{\"type\":\"manual\",\"at\":1766400000000,\"note\":\"ü\"}]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueRepoState",
+    "args": "[\"r1\"]"
+   },
+   {
+    "store": "queue",
+    "method": "setQueueRepoState",
+    "args": "[\"r1\",false]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueRepoState",
+    "args": "[\"r1\"]"
+   },
+   {
+    "store": "queue",
+    "method": "setQueueControlState",
+    "args": "[\"r2\",{\"queuePaused\":true,\"queuePausedUntil\":1766400000005,\"autopilotPaused\":false,\"taskDelayMinutes\":15,\"autopilotTaskDelayMinutes\":0.5}]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueRepoState",
+    "args": "[\"r2\"]"
+   },
+   {
+    "store": "queue",
+    "method": "setQueueControlState",
+    "args": "[\"r2\",{\"queuePaused\":false,\"autopilotPaused\":true,\"autopilotPausedUntil\":1766400000009}]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueRepoState",
+    "args": "[\"r2\"]"
+   },
+   {
+    "store": "queue",
+    "method": "setRepoGateState",
+    "args": "[\"r3\",{\"implementTaskId\":\"t-1\",\"planPath\":\"/p.md\",\"steps\":[1,2]}]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueRepoState",
+    "args": "[\"r3\"]"
+   },
+   {
+    "store": "queue",
+    "method": "setQueueRepoState",
+    "args": "[\"r3\",true,\"just a string\"]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueRepoState",
+    "args": "[\"r3\"]"
+   },
+   {
+    "store": "queue",
+    "method": "setRepoGateState",
+    "args": "[\"r3\"]"
+   },
+   {
+    "store": "queue",
+    "method": "getQueueRepoState",
+    "args": "[\"r3\"]"
+   },
+   {
+    "store": "queue",
+    "method": "getAllQueueRepoStates",
+    "args": "[]"
+   },
+   {
+    "store": "queue",
+    "method": "removeQueueRepoState",
+    "args": "[\"r1\"]"
+   },
+   {
+    "store": "queue",
+    "method": "removeQueueRepoState",
+    "args": "[\"missing\"]"
+   },
+   {
+    "store": "queue",
+    "method": "getAllQueueRepoStates",
+    "args": "[]"
+   },
+   {
+    "store": "sql",
+    "sql": "INSERT INTO queue_repo_state (repo_id, is_paused, pause_reason, queue_paused, autopilot_paused, pr_gate) VALUES (?, ?, ?, ?, ?, ?)",
+    "params": [
+     "r4",
+     2,
+     null,
+     1,
+     0,
+     "null"
+    ]
+   },
+   {
+    "store": "queue",
+    "method": "getQueueRepoState",
+    "args": "[\"r4\"]"
+   },
+   {
+    "store": "sql",
+    "sql": "INSERT INTO queue_repo_state (repo_id, is_paused, pause_reason) VALUES (?, ?, ?)",
+    "params": [
+     "r5",
+     1,
+     "{bad"
+    ]
+   },
+   {
+    "store": "queue",
+    "method": "getQueueRepoState",
+    "args": "[\"r5\"]"
+   },
+   {
+    "store": "queue",
+    "method": "getAllQueueRepoStates",
+    "args": "[]"
+   }
+  ],
+  "results": [
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "[]"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "{\"isPaused\":true,\"pauseReason\":{\"type\":\"manual\",\"at\":1766400000000,\"note\":\"ü\"},\"queuePaused\":false,\"autopilotPaused\":false}"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "{\"isPaused\":false,\"queuePaused\":false,\"autopilotPaused\":false}"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "{\"isPaused\":false,\"queuePaused\":true,\"queuePausedUntil\":1766400000005,\"autopilotPaused\":false,\"taskDelayMinutes\":15,\"autopilotTaskDelayMinutes\":0.5}"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "{\"isPaused\":false,\"queuePaused\":false,\"autopilotPaused\":true,\"autopilotPausedUntil\":1766400000009}"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "{\"isPaused\":false,\"queuePaused\":false,\"autopilotPaused\":false,\"prGate\":{\"implementTaskId\":\"t-1\",\"planPath\":\"/p.md\",\"steps\":[1,2]}}"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "{\"isPaused\":true,\"pauseReason\":\"just a string\",\"queuePaused\":false,\"autopilotPaused\":false,\"prGate\":{\"implementTaskId\":\"t-1\",\"planPath\":\"/p.md\",\"steps\":[1,2]}}"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "{\"isPaused\":true,\"pauseReason\":\"just a string\",\"queuePaused\":false,\"autopilotPaused\":false}"
+   },
+   {
+    "json": "[[\"r1\",{\"isPaused\":false,\"queuePaused\":false,\"autopilotPaused\":false}],[\"r2\",{\"isPaused\":false,\"queuePaused\":false,\"autopilotPaused\":true,\"autopilotPausedUntil\":1766400000009}],[\"r3\",{\"isPaused\":true,\"pauseReason\":\"just a string\",\"queuePaused\":false,\"autopilotPaused\":false}]]"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "[[\"r2\",{\"isPaused\":false,\"queuePaused\":false,\"autopilotPaused\":true,\"autopilotPausedUntil\":1766400000009}],[\"r3\",{\"isPaused\":true,\"pauseReason\":\"just a string\",\"queuePaused\":false,\"autopilotPaused\":false}]]"
+   },
+   {
+    "json": "null"
+   },
+   {
+    "json": "{\"isPaused\":false,\"queuePaused\":true,\"autopilotPaused\":false,\"prGate\":null}"
+   },
+   {
+    "json": "null"
+   },
+   {
+    "error": "Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+   },
+   {
+    "error": "Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+   }
+  ],
+  "tables": {
+   "queue_tasks": [],
+   "queue_repo_state": [
+    {
+     "is_paused": 0,
+     "pause_reason": null,
+     "queue_paused_until": null,
+     "task_delay_minutes": null,
+     "pr_gate": null,
+     "autopilot_task_delay_minutes": null,
+     "queue_paused": 0,
+     "repo_id": "r2",
+     "autopilot_paused_until": 1766400000009,
+     "autopilot_paused": 1
+    },
+    {
+     "queue_paused_until": null,
+     "repo_id": "r3",
+     "queue_paused": 0,
+     "pr_gate": null,
+     "is_paused": 1,
+     "task_delay_minutes": null,
+     "autopilot_paused_until": null,
+     "pause_reason": "\"just a string\"",
+     "autopilot_paused": 0,
+     "autopilot_task_delay_minutes": null
+    },
+    {
+     "repo_id": "r4",
+     "autopilot_paused_until": null,
+     "autopilot_task_delay_minutes": null,
+     "pr_gate": "null",
+     "is_paused": 2,
+     "queue_paused_until": null,
+     "pause_reason": null,
+     "autopilot_paused": 0,
+     "task_delay_minutes": null,
+     "queue_paused": 1
+    },
+    {
+     "task_delay_minutes": null,
+     "autopilot_paused_until": null,
+     "autopilot_paused": 0,
+     "autopilot_task_delay_minutes": null,
+     "pause_reason": "{bad",
+     "pr_gate": null,
+     "queue_paused_until": null,
+     "queue_paused": 0,
+     "repo_id": "r5",
+     "is_paused": 1
+    }
+   ],
+   "task_groups": [],
+   "task_group_members": []
+  }
+ },
+ {
+  "name": "groups: create, read, upsert keeps createdAt and omitted fields",
+  "ops": [
+   {
+    "store": "groups",
+    "method": "upsertGroup",
+    "args": "[{\"groupId\":\"run-1\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"title\":\"Process 3 items\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "getGroup",
+    "args": "[\"ws-1\",\"run-1\"]"
+   },
+   {
+    "store": "groups",
+    "method": "getGroup",
+    "args": "[\"ws-1\",\"missing\"]"
+   },
+   {
+    "store": "groups",
+    "method": "upsertGroup",
+    "args": "[{\"groupId\":\"run-1\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"title\":\"Renamed\",\"status\":\"running\",\"createdAt\":\"2030-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-06-11T11:00:00.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "upsertGroup",
+    "args": "[{\"groupId\":\"full\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"title\":\"Process 3 items\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"hidden\":true,\"originProcessId\":\"p-1\",\"parentGroupId\":\"parent\",\"completedAt\":\"2026-06-12T00:00:00.000Z\",\"extra\":{\"itemCount\":3,\"detailStatus\":\"reducing\",\"nested\":{\"a\":[1,2]}}}]"
+   },
+   {
+    "store": "groups",
+    "method": "upsertGroup",
+    "args": "[{\"groupId\":\"full\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-13T00:00:00.000Z\",\"hidden\":false}]"
+   },
+   {
+    "store": "groups",
+    "method": "upsertGroup",
+    "args": "[{\"groupId\":\"falsy\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"title\":\"\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"hidden\":0,\"originProcessId\":\"\",\"extra\":{},\"completedAt\":\"\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "upsertGroup",
+    "args": "[{\"groupId\":\"arr\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"title\":\"Process 3 items\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"extra\":[1,2],\"hidden\":\"yes\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "upsertGroup",
+    "args": "[{\"groupId\":\"nullish\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"title\":null,\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"extra\":null,\"originProcessId\":null}]"
+   },
+   {
+    "store": "groups",
+    "method": "listGroups",
+    "args": "[\"ws-1\"]"
+   },
+   {
+    "store": "groups",
+    "method": "listGroups",
+    "args": "[\"ws-1\",{\"includeHidden\":true}]"
+   }
+  ],
+  "results": [
+   {
+    "json": "{\"groupId\":\"run-1\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"run-1\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "{\"groupId\":\"run-1\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T11:00:00.000Z\",\"title\":\"Renamed\",\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"full\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"Process 3 items\",\"hidden\":true,\"originProcessId\":\"p-1\",\"parentGroupId\":\"parent\",\"completedAt\":\"2026-06-12T00:00:00.000Z\",\"extra\":{\"itemCount\":3,\"detailStatus\":\"reducing\",\"nested\":{\"a\":[1,2]}},\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"full\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-13T00:00:00.000Z\",\"title\":\"Process 3 items\",\"originProcessId\":\"p-1\",\"extra\":{\"itemCount\":3,\"detailStatus\":\"reducing\",\"nested\":{\"a\":[1,2]}},\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"falsy\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"\",\"originProcessId\":\"\",\"completedAt\":\"\",\"extra\":{},\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"arr\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"Process 3 items\",\"hidden\":true,\"extra\":[1,2],\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"nullish\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "[{\"groupId\":\"full\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-13T00:00:00.000Z\",\"title\":\"Process 3 items\",\"originProcessId\":\"p-1\",\"extra\":{\"itemCount\":3,\"detailStatus\":\"reducing\",\"nested\":{\"a\":[1,2]}},\"childCount\":0,\"children\":[]},{\"groupId\":\"run-1\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T11:00:00.000Z\",\"title\":\"Renamed\",\"childCount\":0,\"children\":[]},{\"groupId\":\"falsy\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"\",\"originProcessId\":\"\",\"completedAt\":\"\",\"extra\":{},\"childCount\":0,\"children\":[]},{\"groupId\":\"nullish\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"childCount\":0,\"children\":[]}]"
+   },
+   {
+    "json": "[{\"groupId\":\"full\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-13T00:00:00.000Z\",\"title\":\"Process 3 items\",\"originProcessId\":\"p-1\",\"extra\":{\"itemCount\":3,\"detailStatus\":\"reducing\",\"nested\":{\"a\":[1,2]}},\"childCount\":0,\"children\":[]},{\"groupId\":\"run-1\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T11:00:00.000Z\",\"title\":\"Renamed\",\"childCount\":0,\"children\":[]},{\"groupId\":\"falsy\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"\",\"originProcessId\":\"\",\"completedAt\":\"\",\"extra\":{},\"childCount\":0,\"children\":[]},{\"groupId\":\"arr\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"Process 3 items\",\"hidden\":true,\"extra\":[1,2],\"childCount\":0,\"children\":[]},{\"groupId\":\"nullish\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"childCount\":0,\"children\":[]}]"
+   }
+  ],
+  "tables": {
+   "queue_tasks": [],
+   "queue_repo_state": [],
+   "task_groups": [
+    {
+     "extra": "[1,2]",
+     "origin_process_id": null,
+     "title": "Process 3 items",
+     "type": "for-each",
+     "workspace_id": "ws-1",
+     "updated_at": "2026-06-11T10:00:00.000Z",
+     "group_id": "arr",
+     "completed_at": null,
+     "parent_group_id": null,
+     "hidden": 1,
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "status": "draft"
+    },
+    {
+     "type": "for-each",
+     "title": "",
+     "parent_group_id": null,
+     "updated_at": "2026-06-11T10:00:00.000Z",
+     "status": "draft",
+     "workspace_id": "ws-1",
+     "origin_process_id": "",
+     "group_id": "falsy",
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "extra": "{}",
+     "completed_at": "",
+     "hidden": 0
+    },
+    {
+     "origin_process_id": "p-1",
+     "status": "draft",
+     "title": "Process 3 items",
+     "extra": "{\"itemCount\":3,\"detailStatus\":\"reducing\",\"nested\":{\"a\":[1,2]}}",
+     "updated_at": "2026-06-13T00:00:00.000Z",
+     "hidden": 0,
+     "type": "for-each",
+     "group_id": "full",
+     "completed_at": null,
+     "parent_group_id": null,
+     "workspace_id": "ws-1",
+     "created_at": "2026-06-11T10:00:00.000Z"
+    },
+    {
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "hidden": 0,
+     "completed_at": null,
+     "origin_process_id": null,
+     "title": null,
+     "updated_at": "2026-06-11T10:00:00.000Z",
+     "extra": "null",
+     "parent_group_id": null,
+     "group_id": "nullish",
+     "type": "for-each",
+     "workspace_id": "ws-1",
+     "status": "draft"
+    },
+    {
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "group_id": "run-1",
+     "extra": null,
+     "parent_group_id": null,
+     "title": "Renamed",
+     "updated_at": "2026-06-11T11:00:00.000Z",
+     "workspace_id": "ws-1",
+     "type": "for-each",
+     "completed_at": null,
+     "status": "running",
+     "hidden": 0,
+     "origin_process_id": null
+    }
+   ],
+   "task_group_members": []
+  }
+ },
+ {
+  "name": "groups: updateGroup merges",
+  "ops": [
+   {
+    "store": "groups",
+    "method": "upsertGroup",
+    "args": "[{\"groupId\":\"run-1\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"title\":\"Process 3 items\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"extra\":{\"2\":\"two\",\"10\":\"ten\",\"itemCount\":3,\"b\":1}}]"
+   },
+   {
+    "store": "groups",
+    "method": "updateGroup",
+    "args": "[\"ws-1\",\"run-1\",{\"status\":\"running\",\"updatedAt\":\"2026-06-11T10:01:00.000Z\",\"extra\":{\"1\":\"one\",\"reduceStatus\":\"pending\",\"b\":2,\"a\":null}}]"
+   },
+   {
+    "store": "groups",
+    "method": "updateGroup",
+    "args": "[\"ws-1\",\"run-1\",{\"title\":\"New\",\"hidden\":true,\"originProcessId\":\"p-9\",\"parentGroupId\":\"pg\",\"completedAt\":\"2026-06-11T10:05:00.000Z\",\"updatedAt\":\"2026-06-11T10:05:00.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "updateGroup",
+    "args": "[\"ws-1\",\"run-1\",{\"hidden\":false,\"parentGroupId\":null,\"title\":null,\"updatedAt\":\"2026-06-11T10:06:00.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "updateGroup",
+    "args": "[\"ws-1\",\"run-1\",{\"extra\":null,\"updatedAt\":\"2026-06-11T10:07:00.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "updateGroup",
+    "args": "[\"ws-1\",\"run-1\",{\"extra\":[\"x\",\"y\"],\"updatedAt\":\"2026-06-11T10:08:00.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "updateGroup",
+    "args": "[\"ws-1\",\"run-1\",{\"extra\":\"ab😀\",\"updatedAt\":\"2026-06-11T10:09:00.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "updateGroup",
+    "args": "[\"ws-1\",\"run-1\",{\"extra\":7,\"updatedAt\":\"2026-06-11T10:10:00.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "updateGroup",
+    "args": "[\"ws-1\",\"missing\",{\"status\":\"running\",\"updatedAt\":\"2026-06-11T10:01:00.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "upsertGroup",
+    "args": "[{\"groupId\":\"no-extra\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"title\":\"Process 3 items\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "updateGroup",
+    "args": "[\"ws-1\",\"no-extra\",{\"extra\":{\"first\":true},\"updatedAt\":\"2026-06-11T10:11:00.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "updateGroup",
+    "args": "[\"ws-1\",\"no-extra\",{\"updatedAt\":\"2026-06-11T10:12:00.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "upsertGroup",
+    "args": "[{\"groupId\":\"arr-extra\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"title\":\"Process 3 items\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"extra\":[\"p\",\"q\",\"r\"]}]"
+   },
+   {
+    "store": "groups",
+    "method": "updateGroup",
+    "args": "[\"ws-1\",\"arr-extra\",{\"extra\":{\"1\":\"Q\",\"k\":1},\"updatedAt\":\"2026-06-11T10:13:00.000Z\"}]"
+   }
+  ],
+  "results": [
+   {
+    "json": "{\"groupId\":\"run-1\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"Process 3 items\",\"extra\":{\"2\":\"two\",\"10\":\"ten\",\"itemCount\":3,\"b\":1},\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"run-1\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:01:00.000Z\",\"title\":\"Process 3 items\",\"extra\":{\"1\":\"one\",\"2\":\"two\",\"10\":\"ten\",\"itemCount\":3,\"b\":2,\"reduceStatus\":\"pending\",\"a\":null},\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"run-1\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:05:00.000Z\",\"title\":\"New\",\"hidden\":true,\"originProcessId\":\"p-9\",\"parentGroupId\":\"pg\",\"completedAt\":\"2026-06-11T10:05:00.000Z\",\"extra\":{\"1\":\"one\",\"2\":\"two\",\"10\":\"ten\",\"itemCount\":3,\"b\":2,\"reduceStatus\":\"pending\",\"a\":null},\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"run-1\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:06:00.000Z\",\"title\":\"New\",\"originProcessId\":\"p-9\",\"completedAt\":\"2026-06-11T10:05:00.000Z\",\"extra\":{\"1\":\"one\",\"2\":\"two\",\"10\":\"ten\",\"itemCount\":3,\"b\":2,\"reduceStatus\":\"pending\",\"a\":null},\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"run-1\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:07:00.000Z\",\"title\":\"New\",\"originProcessId\":\"p-9\",\"completedAt\":\"2026-06-11T10:05:00.000Z\",\"extra\":{\"1\":\"one\",\"2\":\"two\",\"10\":\"ten\",\"itemCount\":3,\"b\":2,\"reduceStatus\":\"pending\",\"a\":null},\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"run-1\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:08:00.000Z\",\"title\":\"New\",\"originProcessId\":\"p-9\",\"completedAt\":\"2026-06-11T10:05:00.000Z\",\"extra\":{\"0\":\"x\",\"1\":\"y\",\"2\":\"two\",\"10\":\"ten\",\"itemCount\":3,\"b\":2,\"reduceStatus\":\"pending\",\"a\":null},\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"run-1\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:09:00.000Z\",\"title\":\"New\",\"originProcessId\":\"p-9\",\"completedAt\":\"2026-06-11T10:05:00.000Z\",\"extra\":{\"0\":\"a\",\"1\":\"b\",\"2\":\"\\ud83d\",\"3\":\"\\ude00\",\"10\":\"ten\",\"itemCount\":3,\"b\":2,\"reduceStatus\":\"pending\",\"a\":null},\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"run-1\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:10:00.000Z\",\"title\":\"New\",\"originProcessId\":\"p-9\",\"completedAt\":\"2026-06-11T10:05:00.000Z\",\"extra\":{\"0\":\"a\",\"1\":\"b\",\"2\":\"\\ud83d\",\"3\":\"\\ude00\",\"10\":\"ten\",\"itemCount\":3,\"b\":2,\"reduceStatus\":\"pending\",\"a\":null},\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "{\"groupId\":\"no-extra\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"no-extra\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:11:00.000Z\",\"title\":\"Process 3 items\",\"extra\":{\"first\":true},\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"no-extra\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:12:00.000Z\",\"title\":\"Process 3 items\",\"extra\":{\"first\":true},\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"arr-extra\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"Process 3 items\",\"extra\":[\"p\",\"q\",\"r\"],\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"arr-extra\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:13:00.000Z\",\"title\":\"Process 3 items\",\"extra\":{\"0\":\"p\",\"1\":\"Q\",\"2\":\"r\",\"k\":1},\"childCount\":0,\"children\":[]}"
+   }
+  ],
+  "tables": {
+   "queue_tasks": [],
+   "queue_repo_state": [],
+   "task_groups": [
+    {
+     "status": "draft",
+     "parent_group_id": null,
+     "title": "Process 3 items",
+     "updated_at": "2026-06-11T10:13:00.000Z",
+     "workspace_id": "ws-1",
+     "group_id": "arr-extra",
+     "type": "for-each",
+     "origin_process_id": null,
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "extra": "{\"0\":\"p\",\"1\":\"Q\",\"2\":\"r\",\"k\":1}",
+     "completed_at": null,
+     "hidden": 0
+    },
+    {
+     "extra": "{\"first\":true}",
+     "status": "draft",
+     "group_id": "no-extra",
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "title": "Process 3 items",
+     "type": "for-each",
+     "origin_process_id": null,
+     "hidden": 0,
+     "updated_at": "2026-06-11T10:12:00.000Z",
+     "workspace_id": "ws-1",
+     "completed_at": null,
+     "parent_group_id": null
+    },
+    {
+     "origin_process_id": "p-9",
+     "workspace_id": "ws-1",
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "status": "running",
+     "updated_at": "2026-06-11T10:10:00.000Z",
+     "group_id": "run-1",
+     "hidden": 0,
+     "completed_at": "2026-06-11T10:05:00.000Z",
+     "extra": "{\"0\":\"a\",\"1\":\"b\",\"2\":\"\\ud83d\",\"3\":\"\\ude00\",\"10\":\"ten\",\"itemCount\":3,\"b\":2,\"reduceStatus\":\"pending\",\"a\":null}",
+     "type": "for-each",
+     "title": "New",
+     "parent_group_id": null
+    }
+   ],
+   "task_group_members": []
+  }
+ },
+ {
+  "name": "groups: rows written elsewhere",
+  "ops": [
+   {
+    "store": "sql",
+    "sql": "INSERT INTO task_groups (workspace_id, group_id, type, title, status, hidden, origin_process_id, parent_group_id, created_at, updated_at, completed_at, extra) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, NULL, ?)",
+    "params": [
+     "ws-1",
+     "bad-status",
+     "for-each",
+     null,
+     "reducing",
+     0,
+     "2026-06-11T10:00:00.000Z",
+     "2026-06-11T10:00:00.000Z",
+     "{\"keep\":1}"
+    ]
+   },
+   {
+    "store": "sql",
+    "sql": "INSERT INTO task_groups (workspace_id, group_id, type, title, status, hidden, origin_process_id, parent_group_id, created_at, updated_at, completed_at, extra) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, NULL, ?)",
+    "params": [
+     "ws-1",
+     "bad-extra",
+     "for-each",
+     null,
+     "running",
+     2,
+     "2026-06-11T10:00:00.000Z",
+     "2026-06-11T10:00:00.000Z",
+     "{not json"
+    ]
+   },
+   {
+    "store": "sql",
+    "sql": "INSERT INTO task_groups (workspace_id, group_id, type, title, status, hidden, origin_process_id, parent_group_id, created_at, updated_at, completed_at, extra) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, NULL, ?)",
+    "params": [
+     "ws-1",
+     "num-extra",
+     "for-each",
+     null,
+     "running",
+     0,
+     "2026-06-11T10:00:00.000Z",
+     "2026-06-11T10:00:00.000Z",
+     "5"
+    ]
+   },
+   {
+    "store": "sql",
+    "sql": "INSERT INTO task_groups (workspace_id, group_id, type, title, status, hidden, origin_process_id, parent_group_id, created_at, updated_at, completed_at, extra) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, NULL, ?)",
+    "params": [
+     "ws-1",
+     "null-extra",
+     "for-each",
+     null,
+     "running",
+     0,
+     "2026-06-11T10:00:00.000Z",
+     "2026-06-11T10:00:00.000Z",
+     "null"
+    ]
+   },
+   {
+    "store": "sql",
+    "sql": "INSERT INTO task_groups (workspace_id, group_id, type, title, status, hidden, origin_process_id, parent_group_id, created_at, updated_at, completed_at, extra) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, NULL, ?)",
+    "params": [
+     "ws-1",
+     "arr-extra",
+     "for-each",
+     null,
+     "running",
+     0,
+     "2026-06-11T10:00:00.000Z",
+     "2026-06-11T10:00:00.000Z",
+     " [1,{\"a\":2}] "
+    ]
+   },
+   {
+    "store": "sql",
+    "sql": "INSERT INTO task_groups (workspace_id, group_id, type, title, status, hidden, origin_process_id, parent_group_id, created_at, updated_at, completed_at, extra) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, NULL, ?)",
+    "params": [
+     "ws-1",
+     "str-extra",
+     "for-each",
+     null,
+     "running",
+     0,
+     "2026-06-11T10:00:00.000Z",
+     "2026-06-11T10:00:00.000Z",
+     "\"text\""
+    ]
+   },
+   {
+    "store": "sql",
+    "sql": "INSERT INTO task_groups (workspace_id, group_id, type, title, status, hidden, origin_process_id, parent_group_id, created_at, updated_at, completed_at, extra) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, NULL, ?)",
+    "params": [
+     "ws-1",
+     "dup-extra",
+     "for-each",
+     null,
+     "running",
+     1,
+     "2026-06-11T10:00:00.000Z",
+     "2026-06-11T10:00:00.000Z",
+     "{\"a\":1,\"b\":2,\"a\":3}"
+    ]
+   },
+   {
+    "store": "groups",
+    "method": "listGroups",
+    "args": "[\"ws-1\",{\"includeHidden\":true}]"
+   },
+   {
+    "store": "groups",
+    "method": "getGroup",
+    "args": "[\"ws-1\",\"bad-status\"]"
+   },
+   {
+    "store": "groups",
+    "method": "updateGroup",
+    "args": "[\"ws-1\",\"bad-status\",{\"updatedAt\":\"2026-06-11T10:01:00.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "updateGroup",
+    "args": "[\"ws-1\",\"bad-extra\",{\"extra\":{\"fresh\":1},\"updatedAt\":\"2026-06-11T10:02:00.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "updateGroup",
+    "args": "[\"ws-1\",\"num-extra\",{\"title\":\"T\",\"updatedAt\":\"2026-06-11T10:03:00.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "updateGroup",
+    "args": "[\"ws-1\",\"dup-extra\",{\"extra\":{\"b\":9},\"updatedAt\":\"2026-06-11T10:04:00.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "findGroupAnywhere",
+    "args": "[\"bad-extra\"]"
+   }
+  ],
+  "results": [
+   {
+    "json": "null"
+   },
+   {
+    "json": "null"
+   },
+   {
+    "json": "null"
+   },
+   {
+    "json": "null"
+   },
+   {
+    "json": "null"
+   },
+   {
+    "json": "null"
+   },
+   {
+    "json": "null"
+   },
+   {
+    "json": "[{\"groupId\":\"bad-status\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"extra\":{\"keep\":1},\"childCount\":0,\"children\":[]},{\"groupId\":\"bad-extra\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"childCount\":0,\"children\":[]},{\"groupId\":\"num-extra\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"childCount\":0,\"children\":[]},{\"groupId\":\"null-extra\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"childCount\":0,\"children\":[]},{\"groupId\":\"arr-extra\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"extra\":[1,{\"a\":2}],\"childCount\":0,\"children\":[]},{\"groupId\":\"str-extra\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"childCount\":0,\"children\":[]},{\"groupId\":\"dup-extra\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"hidden\":true,\"extra\":{\"a\":3,\"b\":2},\"childCount\":0,\"children\":[]}]"
+   },
+   {
+    "json": "{\"groupId\":\"bad-status\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"extra\":{\"keep\":1},\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"bad-status\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:01:00.000Z\",\"extra\":{\"keep\":1},\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"bad-extra\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:02:00.000Z\",\"extra\":{\"fresh\":1},\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"num-extra\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:03:00.000Z\",\"title\":\"T\",\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"dup-extra\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:04:00.000Z\",\"hidden\":true,\"extra\":{\"a\":3,\"b\":9},\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"bad-extra\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:02:00.000Z\",\"extra\":{\"fresh\":1}}"
+   }
+  ],
+  "tables": {
+   "queue_tasks": [],
+   "queue_repo_state": [],
+   "task_groups": [
+    {
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "parent_group_id": null,
+     "type": "for-each",
+     "hidden": 0,
+     "updated_at": "2026-06-11T10:00:00.000Z",
+     "extra": " [1,{\"a\":2}] ",
+     "group_id": "arr-extra",
+     "origin_process_id": null,
+     "completed_at": null,
+     "title": null,
+     "status": "running",
+     "workspace_id": "ws-1"
+    },
+    {
+     "hidden": 0,
+     "type": "for-each",
+     "title": null,
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "origin_process_id": null,
+     "parent_group_id": null,
+     "group_id": "bad-extra",
+     "workspace_id": "ws-1",
+     "completed_at": null,
+     "extra": "{\"fresh\":1}",
+     "updated_at": "2026-06-11T10:02:00.000Z",
+     "status": "running"
+    },
+    {
+     "type": "for-each",
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "origin_process_id": null,
+     "hidden": 0,
+     "group_id": "bad-status",
+     "title": null,
+     "updated_at": "2026-06-11T10:01:00.000Z",
+     "workspace_id": "ws-1",
+     "extra": "{\"keep\":1}",
+     "parent_group_id": null,
+     "status": "draft",
+     "completed_at": null
+    },
+    {
+     "completed_at": null,
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "parent_group_id": null,
+     "status": "running",
+     "hidden": 1,
+     "extra": "{\"a\":3,\"b\":9}",
+     "title": null,
+     "type": "for-each",
+     "workspace_id": "ws-1",
+     "updated_at": "2026-06-11T10:04:00.000Z",
+     "group_id": "dup-extra",
+     "origin_process_id": null
+    },
+    {
+     "hidden": 0,
+     "updated_at": "2026-06-11T10:00:00.000Z",
+     "title": null,
+     "group_id": "null-extra",
+     "origin_process_id": null,
+     "parent_group_id": null,
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "workspace_id": "ws-1",
+     "completed_at": null,
+     "status": "running",
+     "extra": "null",
+     "type": "for-each"
+    },
+    {
+     "type": "for-each",
+     "origin_process_id": null,
+     "parent_group_id": null,
+     "title": "T",
+     "hidden": 0,
+     "group_id": "num-extra",
+     "updated_at": "2026-06-11T10:03:00.000Z",
+     "completed_at": null,
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "extra": "5",
+     "workspace_id": "ws-1",
+     "status": "running"
+    },
+    {
+     "completed_at": null,
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "origin_process_id": null,
+     "title": null,
+     "parent_group_id": null,
+     "group_id": "str-extra",
+     "type": "for-each",
+     "extra": "\"text\"",
+     "status": "running",
+     "updated_at": "2026-06-11T10:00:00.000Z",
+     "workspace_id": "ws-1",
+     "hidden": 0
+    }
+   ],
+   "task_group_members": []
+  }
+ },
+ {
+  "name": "groups: children link, upsert, order",
+  "ops": [
+   {
+    "store": "groups",
+    "method": "upsertGroup",
+    "args": "[{\"groupId\":\"run-1\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"title\":\"Process 3 items\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "linkChild",
+    "args": "[\"ws-1\",\"run-1\",{\"role\":\"generation\",\"processId\":\"p-gen\",\"linkedAt\":\"2026-06-11T10:00:01.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "linkChild",
+    "args": "[\"ws-1\",\"run-1\",{\"role\":\"item\",\"taskId\":\"t-1\",\"itemKey\":\"item-1\",\"memberIndex\":2,\"linkedAt\":\"2026-06-11T10:00:02.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "linkChild",
+    "args": "[\"ws-1\",\"run-1\",{\"role\":\"item\",\"taskId\":\"t-1\",\"processId\":\"p-1\",\"linkedAt\":\"2026-06-11T10:00:03.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "linkChild",
+    "args": "[\"ws-1\",\"run-1\",{\"role\":\"item\",\"taskId\":\"t-2\",\"itemKey\":\"item-1\",\"memberIndex\":1,\"linkedAt\":\"2026-06-11T10:00:04.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "linkChild",
+    "args": "[\"ws-1\",\"run-1\",{\"role\":\"reduce\",\"processId\":\"p-gen\",\"memberIndex\":0,\"linkedAt\":\"2026-06-11T10:00:05.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "linkChild",
+    "args": "[\"ws-1\",\"run-1\",{\"role\":\"iteration\",\"itemKey\":\"k\",\"linkedAt\":\"2026-06-11T10:00:06.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "linkChild",
+    "args": "[\"ws-1\",\"run-1\",{\"role\":\"iteration\",\"itemKey\":\"k\",\"memberIndex\":5,\"linkedAt\":\"2026-06-11T10:00:07.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "linkChild",
+    "args": "[\"ws-1\",\"run-1\",{\"role\":\"analyzer\",\"taskId\":\"\",\"processId\":\"\",\"itemKey\":\"\",\"linkedAt\":\"2026-06-11T10:00:08.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "getChildren",
+    "args": "[\"ws-1\",\"run-1\"]"
+   },
+   {
+    "store": "groups",
+    "method": "getChildren",
+    "args": "[\"ws-1\",\"missing\"]"
+   },
+   {
+    "store": "groups",
+    "method": "getGroup",
+    "args": "[\"ws-1\",\"run-1\"]"
+   },
+   {
+    "store": "groups",
+    "method": "upsertGroup",
+    "args": "[{\"groupId\":\"run-2\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"title\":\"Process 3 items\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-12T00:00:00.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "linkChild",
+    "args": "[\"ws-1\",\"run-2\",{\"role\":\"item\",\"taskId\":\"t-9\",\"linkedAt\":\"2026-06-12T00:00:01.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "upsertGroup",
+    "args": "[{\"groupId\":\"run-3\",\"workspaceId\":\"ws-2\",\"type\":\"for-each\",\"title\":\"Process 3 items\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "linkChild",
+    "args": "[\"ws-2\",\"run-3\",{\"role\":\"item\",\"taskId\":\"t-1\",\"linkedAt\":\"2026-06-12T00:00:02.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "listGroups",
+    "args": "[\"ws-1\"]"
+   },
+   {
+    "store": "groups",
+    "method": "listGroups",
+    "args": "[\"ws-2\"]"
+   },
+   {
+    "store": "groups",
+    "method": "listGroups",
+    "args": "[\"ws-3\"]"
+   }
+  ],
+  "results": [
+   {
+    "json": "{\"groupId\":\"run-1\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "[{\"role\":\"analyzer\",\"linkedAt\":\"2026-06-11T10:00:08.000Z\",\"taskId\":\"\",\"processId\":\"\",\"itemKey\":\"\"},{\"role\":\"reduce\",\"linkedAt\":\"2026-06-11T10:00:01.000Z\",\"processId\":\"p-gen\",\"memberIndex\":0},{\"role\":\"item\",\"linkedAt\":\"2026-06-11T10:00:04.000Z\",\"taskId\":\"t-2\",\"itemKey\":\"item-1\",\"memberIndex\":1},{\"role\":\"item\",\"linkedAt\":\"2026-06-11T10:00:02.000Z\",\"taskId\":\"t-1\",\"processId\":\"p-1\",\"itemKey\":\"item-1\",\"memberIndex\":2},{\"role\":\"iteration\",\"linkedAt\":\"2026-06-11T10:00:06.000Z\",\"itemKey\":\"k\",\"memberIndex\":5}]"
+   },
+   {
+    "json": "[]"
+   },
+   {
+    "json": "{\"groupId\":\"run-1\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"Process 3 items\",\"childCount\":5,\"children\":[{\"role\":\"analyzer\",\"linkedAt\":\"2026-06-11T10:00:08.000Z\",\"taskId\":\"\",\"processId\":\"\",\"itemKey\":\"\"},{\"role\":\"reduce\",\"linkedAt\":\"2026-06-11T10:00:01.000Z\",\"processId\":\"p-gen\",\"memberIndex\":0},{\"role\":\"item\",\"linkedAt\":\"2026-06-11T10:00:04.000Z\",\"taskId\":\"t-2\",\"itemKey\":\"item-1\",\"memberIndex\":1},{\"role\":\"item\",\"linkedAt\":\"2026-06-11T10:00:02.000Z\",\"taskId\":\"t-1\",\"processId\":\"p-1\",\"itemKey\":\"item-1\",\"memberIndex\":2},{\"role\":\"iteration\",\"linkedAt\":\"2026-06-11T10:00:06.000Z\",\"itemKey\":\"k\",\"memberIndex\":5}]}"
+   },
+   {
+    "json": "{\"groupId\":\"run-2\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-12T00:00:00.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "{\"groupId\":\"run-3\",\"workspaceId\":\"ws-2\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "[{\"groupId\":\"run-2\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-12T00:00:00.000Z\",\"title\":\"Process 3 items\",\"childCount\":1,\"children\":[{\"role\":\"item\",\"linkedAt\":\"2026-06-12T00:00:01.000Z\",\"taskId\":\"t-9\"}]},{\"groupId\":\"run-1\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"Process 3 items\",\"childCount\":5,\"children\":[{\"role\":\"analyzer\",\"linkedAt\":\"2026-06-11T10:00:08.000Z\",\"taskId\":\"\",\"processId\":\"\",\"itemKey\":\"\"},{\"role\":\"reduce\",\"linkedAt\":\"2026-06-11T10:00:01.000Z\",\"processId\":\"p-gen\",\"memberIndex\":0},{\"role\":\"item\",\"linkedAt\":\"2026-06-11T10:00:04.000Z\",\"taskId\":\"t-2\",\"itemKey\":\"item-1\",\"memberIndex\":1},{\"role\":\"item\",\"linkedAt\":\"2026-06-11T10:00:02.000Z\",\"taskId\":\"t-1\",\"processId\":\"p-1\",\"itemKey\":\"item-1\",\"memberIndex\":2},{\"role\":\"iteration\",\"linkedAt\":\"2026-06-11T10:00:06.000Z\",\"itemKey\":\"k\",\"memberIndex\":5}]}]"
+   },
+   {
+    "json": "[{\"groupId\":\"run-3\",\"workspaceId\":\"ws-2\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"Process 3 items\",\"childCount\":1,\"children\":[{\"role\":\"item\",\"linkedAt\":\"2026-06-12T00:00:02.000Z\",\"taskId\":\"t-1\"}]}]"
+   },
+   {
+    "json": "[]"
+   }
+  ],
+  "tables": {
+   "queue_tasks": [],
+   "queue_repo_state": [],
+   "task_groups": [
+    {
+     "workspace_id": "ws-1",
+     "type": "for-each",
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "completed_at": null,
+     "hidden": 0,
+     "parent_group_id": null,
+     "group_id": "run-1",
+     "title": "Process 3 items",
+     "status": "draft",
+     "origin_process_id": null,
+     "updated_at": "2026-06-11T10:00:00.000Z",
+     "extra": null
+    },
+    {
+     "type": "for-each",
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "hidden": 0,
+     "updated_at": "2026-06-12T00:00:00.000Z",
+     "title": "Process 3 items",
+     "origin_process_id": null,
+     "completed_at": null,
+     "extra": null,
+     "group_id": "run-2",
+     "parent_group_id": null,
+     "status": "draft",
+     "workspace_id": "ws-1"
+    },
+    {
+     "title": "Process 3 items",
+     "extra": null,
+     "hidden": 0,
+     "parent_group_id": null,
+     "completed_at": null,
+     "origin_process_id": null,
+     "status": "draft",
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "type": "for-each",
+     "group_id": "run-3",
+     "updated_at": "2026-06-11T10:00:00.000Z",
+     "workspace_id": "ws-2"
+    }
+   ],
+   "task_group_members": [
+    {
+     "group_id": "run-1",
+     "linked_at": "2026-06-11T10:00:01.000Z",
+     "process_id": "p-gen",
+     "item_key": null,
+     "task_id": null,
+     "workspace_id": "ws-1",
+     "role": "reduce",
+     "member_index": 0,
+     "id": 1
+    },
+    {
+     "role": "item",
+     "workspace_id": "ws-1",
+     "item_key": "item-1",
+     "linked_at": "2026-06-11T10:00:02.000Z",
+     "group_id": "run-1",
+     "task_id": "t-1",
+     "id": 2,
+     "process_id": "p-1",
+     "member_index": 2
+    },
+    {
+     "task_id": "t-2",
+     "workspace_id": "ws-1",
+     "group_id": "run-1",
+     "process_id": null,
+     "linked_at": "2026-06-11T10:00:04.000Z",
+     "id": 3,
+     "member_index": 1,
+     "item_key": "item-1",
+     "role": "item"
+    },
+    {
+     "linked_at": "2026-06-11T10:00:06.000Z",
+     "workspace_id": "ws-1",
+     "item_key": "k",
+     "role": "iteration",
+     "process_id": null,
+     "group_id": "run-1",
+     "member_index": 5,
+     "task_id": null,
+     "id": 4
+    },
+    {
+     "process_id": "",
+     "task_id": "",
+     "linked_at": "2026-06-11T10:00:08.000Z",
+     "group_id": "run-1",
+     "id": 5,
+     "member_index": null,
+     "role": "analyzer",
+     "item_key": "",
+     "workspace_id": "ws-1"
+    },
+    {
+     "workspace_id": "ws-1",
+     "process_id": null,
+     "linked_at": "2026-06-12T00:00:01.000Z",
+     "group_id": "run-2",
+     "id": 6,
+     "member_index": null,
+     "item_key": null,
+     "role": "item",
+     "task_id": "t-9"
+    },
+    {
+     "workspace_id": "ws-2",
+     "linked_at": "2026-06-12T00:00:02.000Z",
+     "id": 7,
+     "item_key": null,
+     "group_id": "run-3",
+     "member_index": null,
+     "task_id": "t-1",
+     "process_id": null,
+     "role": "item"
+    }
+   ]
+  }
+ },
+ {
+  "name": "groups: list filters",
+  "ops": [
+   {
+    "store": "groups",
+    "method": "upsertGroup",
+    "args": "[{\"groupId\":\"fe-draft\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"title\":\"Process 3 items\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:01.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "upsertGroup",
+    "args": "[{\"groupId\":\"fe-run\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"title\":\"Process 3 items\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:02.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "upsertGroup",
+    "args": "[{\"groupId\":\"mr-done\",\"workspaceId\":\"ws-1\",\"type\":\"map-reduce\",\"title\":\"Process 3 items\",\"status\":\"completed\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:03.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "upsertGroup",
+    "args": "[{\"groupId\":\"dream-hidden\",\"workspaceId\":\"ws-1\",\"type\":\"dream\",\"title\":\"Process 3 items\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:04.000Z\",\"hidden\":true}]"
+   },
+   {
+    "store": "groups",
+    "method": "upsertGroup",
+    "args": "[{\"groupId\":\"folder\",\"workspaceId\":\"ws-1\",\"type\":\"chat-folder\",\"title\":\"Folder\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:05.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "listGroups",
+    "args": "[\"ws-1\"]"
+   },
+   {
+    "store": "groups",
+    "method": "listGroups",
+    "args": "[\"ws-1\",{\"type\":\"for-each\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "listGroups",
+    "args": "[\"ws-1\",{\"status\":\"running\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "listGroups",
+    "args": "[\"ws-1\",{\"status\":[\"running\",\"completed\"]}]"
+   },
+   {
+    "store": "groups",
+    "method": "listGroups",
+    "args": "[\"ws-1\",{\"status\":[]}]"
+   },
+   {
+    "store": "groups",
+    "method": "listGroups",
+    "args": "[\"ws-1\",{\"status\":\"running\",\"includeHidden\":true}]"
+   },
+   {
+    "store": "groups",
+    "method": "listGroups",
+    "args": "[\"ws-1\",{\"type\":\"dream\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "listGroups",
+    "args": "[\"ws-1\",{\"type\":\"chat-folder\",\"includeHidden\":false}]"
+   }
+  ],
+  "results": [
+   {
+    "json": "{\"groupId\":\"fe-draft\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:01.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"fe-run\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:02.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"mr-done\",\"workspaceId\":\"ws-1\",\"type\":\"map-reduce\",\"status\":\"completed\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:03.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"dream-hidden\",\"workspaceId\":\"ws-1\",\"type\":\"dream\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:04.000Z\",\"title\":\"Process 3 items\",\"hidden\":true,\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"folder\",\"workspaceId\":\"ws-1\",\"type\":\"chat-folder\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:05.000Z\",\"title\":\"Folder\",\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "[{\"groupId\":\"folder\",\"workspaceId\":\"ws-1\",\"type\":\"chat-folder\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:05.000Z\",\"title\":\"Folder\",\"childCount\":0,\"children\":[]},{\"groupId\":\"mr-done\",\"workspaceId\":\"ws-1\",\"type\":\"map-reduce\",\"status\":\"completed\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:03.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]},{\"groupId\":\"fe-run\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:02.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]},{\"groupId\":\"fe-draft\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:01.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]}]"
+   },
+   {
+    "json": "[{\"groupId\":\"fe-run\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:02.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]},{\"groupId\":\"fe-draft\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:01.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]}]"
+   },
+   {
+    "json": "[{\"groupId\":\"fe-run\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:02.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]}]"
+   },
+   {
+    "json": "[{\"groupId\":\"mr-done\",\"workspaceId\":\"ws-1\",\"type\":\"map-reduce\",\"status\":\"completed\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:03.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]},{\"groupId\":\"fe-run\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:02.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]}]"
+   },
+   {
+    "json": "[{\"groupId\":\"folder\",\"workspaceId\":\"ws-1\",\"type\":\"chat-folder\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:05.000Z\",\"title\":\"Folder\",\"childCount\":0,\"children\":[]},{\"groupId\":\"mr-done\",\"workspaceId\":\"ws-1\",\"type\":\"map-reduce\",\"status\":\"completed\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:03.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]},{\"groupId\":\"fe-run\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:02.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]},{\"groupId\":\"fe-draft\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:01.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]}]"
+   },
+   {
+    "json": "[{\"groupId\":\"dream-hidden\",\"workspaceId\":\"ws-1\",\"type\":\"dream\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:04.000Z\",\"title\":\"Process 3 items\",\"hidden\":true,\"childCount\":0,\"children\":[]},{\"groupId\":\"fe-run\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"running\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:02.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]}]"
+   },
+   {
+    "json": "[]"
+   },
+   {
+    "json": "[{\"groupId\":\"folder\",\"workspaceId\":\"ws-1\",\"type\":\"chat-folder\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:05.000Z\",\"title\":\"Folder\",\"childCount\":0,\"children\":[]}]"
+   }
+  ],
+  "tables": {
+   "queue_tasks": [],
+   "queue_repo_state": [],
+   "task_groups": [
+    {
+     "extra": null,
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "workspace_id": "ws-1",
+     "title": "Process 3 items",
+     "origin_process_id": null,
+     "hidden": 1,
+     "parent_group_id": null,
+     "completed_at": null,
+     "group_id": "dream-hidden",
+     "type": "dream",
+     "updated_at": "2026-06-11T10:00:04.000Z",
+     "status": "running"
+    },
+    {
+     "completed_at": null,
+     "status": "draft",
+     "extra": null,
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "origin_process_id": null,
+     "hidden": 0,
+     "parent_group_id": null,
+     "group_id": "fe-draft",
+     "title": "Process 3 items",
+     "type": "for-each",
+     "updated_at": "2026-06-11T10:00:01.000Z",
+     "workspace_id": "ws-1"
+    },
+    {
+     "title": "Process 3 items",
+     "workspace_id": "ws-1",
+     "origin_process_id": null,
+     "hidden": 0,
+     "type": "for-each",
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "group_id": "fe-run",
+     "status": "running",
+     "updated_at": "2026-06-11T10:00:02.000Z",
+     "extra": null,
+     "completed_at": null,
+     "parent_group_id": null
+    },
+    {
+     "origin_process_id": null,
+     "completed_at": null,
+     "updated_at": "2026-06-11T10:00:05.000Z",
+     "workspace_id": "ws-1",
+     "group_id": "folder",
+     "hidden": 0,
+     "parent_group_id": null,
+     "status": "draft",
+     "type": "chat-folder",
+     "extra": null,
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "title": "Folder"
+    },
+    {
+     "completed_at": null,
+     "group_id": "mr-done",
+     "parent_group_id": null,
+     "type": "map-reduce",
+     "status": "completed",
+     "workspace_id": "ws-1",
+     "extra": null,
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "updated_at": "2026-06-11T10:00:03.000Z",
+     "origin_process_id": null,
+     "hidden": 0,
+     "title": "Process 3 items"
+    }
+   ],
+   "task_group_members": []
+  }
+ },
+ {
+  "name": "groups: chat folders, membership, unlink, remove",
+  "ops": [
+   {
+    "store": "groups",
+    "method": "upsertGroup",
+    "args": "[{\"groupId\":\"f-1\",\"workspaceId\":\"ws-1\",\"type\":\"chat-folder\",\"title\":\"One\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "upsertGroup",
+    "args": "[{\"groupId\":\"f-2\",\"workspaceId\":\"ws-1\",\"type\":\"chat-folder\",\"title\":\"Two\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"parentGroupId\":\"f-1\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "upsertGroup",
+    "args": "[{\"groupId\":\"run\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"title\":\"Process 3 items\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "upsertGroup",
+    "args": "[{\"groupId\":\"f-1\",\"workspaceId\":\"ws-2\",\"type\":\"chat-folder\",\"title\":\"Process 3 items\",\"status\":\"draft\",\"createdAt\":\"2026-06-10T00:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "linkChild",
+    "args": "[\"ws-1\",\"f-1\",{\"role\":\"chat\",\"processId\":\"p-1\",\"linkedAt\":\"2026-06-11T10:00:01.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "linkChild",
+    "args": "[\"ws-1\",\"f-2\",{\"role\":\"chat\",\"processId\":\"p-2\",\"linkedAt\":\"2026-06-11T10:00:02.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "linkChild",
+    "args": "[\"ws-1\",\"run\",{\"role\":\"item\",\"processId\":\"p-1\",\"linkedAt\":\"2026-06-11T10:00:03.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "linkChild",
+    "args": "[\"ws-1\",\"f-2\",{\"role\":\"chat\",\"processId\":\"p-3\",\"linkedAt\":\"2026-06-11T10:00:04.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "linkChild",
+    "args": "[\"ws-1\",\"f-1\",{\"role\":\"chat\",\"processId\":\"p-3\",\"linkedAt\":\"2026-06-11T10:00:05.000Z\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "findMembership",
+    "args": "[\"ws-1\",\"p-1\"]"
+   },
+   {
+    "store": "groups",
+    "method": "findMembership",
+    "args": "[\"ws-1\",\"p-1\",{\"type\":\"chat-folder\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "findMembership",
+    "args": "[\"ws-1\",\"p-3\",{\"type\":\"chat-folder\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "findMembership",
+    "args": "[\"ws-1\",\"p-none\"]"
+   },
+   {
+    "store": "groups",
+    "method": "findMembership",
+    "args": "[\"ws-2\",\"p-1\"]"
+   },
+   {
+    "store": "groups",
+    "method": "listMembershipsByProcess",
+    "args": "[\"ws-1\"]"
+   },
+   {
+    "store": "groups",
+    "method": "listMembershipsByProcess",
+    "args": "[\"ws-1\",{\"type\":\"chat-folder\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "listMembershipsByProcess",
+    "args": "[\"ws-2\"]"
+   },
+   {
+    "store": "groups",
+    "method": "findGroupAnywhere",
+    "args": "[\"f-1\"]"
+   },
+   {
+    "store": "groups",
+    "method": "findGroupAnywhere",
+    "args": "[\"f-1\",{\"type\":\"for-each\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "findGroupAnywhere",
+    "args": "[\"f-2\",{\"type\":\"chat-folder\"}]"
+   },
+   {
+    "store": "groups",
+    "method": "findGroupAnywhere",
+    "args": "[\"nope\"]"
+   },
+   {
+    "store": "groups",
+    "method": "unlinkChild",
+    "args": "[\"ws-1\",\"f-2\",\"p-3\"]"
+   },
+   {
+    "store": "groups",
+    "method": "unlinkChild",
+    "args": "[\"ws-1\",\"f-2\",\"p-3\"]"
+   },
+   {
+    "store": "groups",
+    "method": "getChildren",
+    "args": "[\"ws-1\",\"f-2\"]"
+   },
+   {
+    "store": "groups",
+    "method": "removeGroup",
+    "args": "[\"ws-1\",\"f-1\"]"
+   },
+   {
+    "store": "groups",
+    "method": "removeGroup",
+    "args": "[\"ws-1\",\"f-1\"]"
+   },
+   {
+    "store": "groups",
+    "method": "getGroup",
+    "args": "[\"ws-1\",\"f-1\"]"
+   },
+   {
+    "store": "groups",
+    "method": "getGroup",
+    "args": "[\"ws-2\",\"f-1\"]"
+   },
+   {
+    "store": "groups",
+    "method": "findMembership",
+    "args": "[\"ws-1\",\"p-3\"]"
+   },
+   {
+    "store": "groups",
+    "method": "listGroups",
+    "args": "[\"ws-1\",{\"includeHidden\":true}]"
+   }
+  ],
+  "results": [
+   {
+    "json": "{\"groupId\":\"f-1\",\"workspaceId\":\"ws-1\",\"type\":\"chat-folder\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"One\",\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"f-2\",\"workspaceId\":\"ws-1\",\"type\":\"chat-folder\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"Two\",\"parentGroupId\":\"f-1\",\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"run\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "{\"groupId\":\"f-1\",\"workspaceId\":\"ws-2\",\"type\":\"chat-folder\",\"status\":\"draft\",\"createdAt\":\"2026-06-10T00:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "{\"groupId\":\"run\",\"link\":{\"role\":\"item\",\"linkedAt\":\"2026-06-11T10:00:03.000Z\",\"processId\":\"p-1\"}}"
+   },
+   {
+    "json": "{\"groupId\":\"f-1\",\"link\":{\"role\":\"chat\",\"linkedAt\":\"2026-06-11T10:00:01.000Z\",\"processId\":\"p-1\"}}"
+   },
+   {
+    "json": "{\"groupId\":\"f-1\",\"link\":{\"role\":\"chat\",\"linkedAt\":\"2026-06-11T10:00:05.000Z\",\"processId\":\"p-3\"}}"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "[[\"p-1\",\"run\"],[\"p-2\",\"f-2\"],[\"p-3\",\"f-1\"]]"
+   },
+   {
+    "json": "[[\"p-1\",\"f-1\"],[\"p-2\",\"f-2\"],[\"p-3\",\"f-1\"]]"
+   },
+   {
+    "json": "[]"
+   },
+   {
+    "json": "{\"groupId\":\"f-1\",\"workspaceId\":\"ws-2\",\"type\":\"chat-folder\",\"status\":\"draft\",\"createdAt\":\"2026-06-10T00:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"Process 3 items\"}"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "{\"groupId\":\"f-2\",\"workspaceId\":\"ws-1\",\"type\":\"chat-folder\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"Two\",\"parentGroupId\":\"f-1\"}"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "1"
+   },
+   {
+    "json": "0"
+   },
+   {
+    "json": "[{\"role\":\"chat\",\"linkedAt\":\"2026-06-11T10:00:02.000Z\",\"processId\":\"p-2\"}]"
+   },
+   {
+    "json": "true"
+   },
+   {
+    "json": "false"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "{\"groupId\":\"f-1\",\"workspaceId\":\"ws-2\",\"type\":\"chat-folder\",\"status\":\"draft\",\"createdAt\":\"2026-06-10T00:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"Process 3 items\",\"childCount\":0,\"children\":[]}"
+   },
+   {
+    "json": "\"<undefined>\""
+   },
+   {
+    "json": "[{\"groupId\":\"f-2\",\"workspaceId\":\"ws-1\",\"type\":\"chat-folder\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"Two\",\"parentGroupId\":\"f-1\",\"childCount\":1,\"children\":[{\"role\":\"chat\",\"linkedAt\":\"2026-06-11T10:00:02.000Z\",\"processId\":\"p-2\"}]},{\"groupId\":\"run\",\"workspaceId\":\"ws-1\",\"type\":\"for-each\",\"status\":\"draft\",\"createdAt\":\"2026-06-11T10:00:00.000Z\",\"updatedAt\":\"2026-06-11T10:00:00.000Z\",\"title\":\"Process 3 items\",\"childCount\":1,\"children\":[{\"role\":\"item\",\"linkedAt\":\"2026-06-11T10:00:03.000Z\",\"processId\":\"p-1\"}]}]"
+   }
+  ],
+  "tables": {
+   "queue_tasks": [],
+   "queue_repo_state": [],
+   "task_groups": [
+    {
+     "title": "Two",
+     "type": "chat-folder",
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "group_id": "f-2",
+     "hidden": 0,
+     "origin_process_id": null,
+     "extra": null,
+     "parent_group_id": "f-1",
+     "status": "draft",
+     "updated_at": "2026-06-11T10:00:00.000Z",
+     "workspace_id": "ws-1",
+     "completed_at": null
+    },
+    {
+     "workspace_id": "ws-1",
+     "title": "Process 3 items",
+     "group_id": "run",
+     "parent_group_id": null,
+     "completed_at": null,
+     "created_at": "2026-06-11T10:00:00.000Z",
+     "extra": null,
+     "origin_process_id": null,
+     "type": "for-each",
+     "hidden": 0,
+     "updated_at": "2026-06-11T10:00:00.000Z",
+     "status": "draft"
+    },
+    {
+     "completed_at": null,
+     "created_at": "2026-06-10T00:00:00.000Z",
+     "parent_group_id": null,
+     "status": "draft",
+     "title": "Process 3 items",
+     "updated_at": "2026-06-11T10:00:00.000Z",
+     "origin_process_id": null,
+     "group_id": "f-1",
+     "type": "chat-folder",
+     "extra": null,
+     "workspace_id": "ws-2",
+     "hidden": 0
+    }
+   ],
+   "task_group_members": [
+    {
+     "member_index": null,
+     "task_id": null,
+     "linked_at": "2026-06-11T10:00:02.000Z",
+     "id": 2,
+     "role": "chat",
+     "item_key": null,
+     "workspace_id": "ws-1",
+     "process_id": "p-2",
+     "group_id": "f-2"
+    },
+    {
+     "linked_at": "2026-06-11T10:00:03.000Z",
+     "role": "item",
+     "process_id": "p-1",
+     "task_id": null,
+     "id": 3,
+     "workspace_id": "ws-1",
+     "member_index": null,
+     "item_key": null,
+     "group_id": "run"
+    }
+   ]
+  }
+ }
+]

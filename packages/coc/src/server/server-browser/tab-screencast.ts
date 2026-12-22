@@ -4,14 +4,18 @@ import type { BrowserCdpEventListener } from '../../browser-control';
 const FRAME_MS = 50;
 /** How long the page must stay still before a sharp picture replaces the last frame. */
 const STILL_MS = 250;
-/** Taking the sharp picture makes Chromium send frames of its own for about this long. */
-const SETTLE_MS = 200;
 
 export interface FrameViewer {
     /** The viewer's pixel ratio. */
     scale: number;
     /** Sends one JPEG. The next one waits until the viewer calls `drawn`. */
     send(jpeg: Buffer): void;
+}
+
+interface ScreencastFrame {
+    data: string;
+    sessionId: number;
+    metadata: { deviceWidth: number; deviceHeight: number };
 }
 
 interface ScreencastPage {
@@ -24,6 +28,7 @@ interface ScreencastPage {
  * Streams a page to its viewers. A viewer that is behind gets only the newest frame, and Chromium
  * renders the next one only after somebody has drawn the last, so slow links never queue frames.
  * Moving pages are sent at one pixel per point; a still one is sent again at the viewer's own scale.
+ * Chromium also sends frames when nothing changed, such as after each picture; those go no further.
  */
 export class TabScreencast {
     private readonly viewers = new Map<FrameViewer, { busy: boolean; next?: Buffer }>();
@@ -31,13 +36,11 @@ export class TabScreencast {
     private receivedAt = 0;
     private unacknowledged?: number;
     private still?: ReturnType<typeof setTimeout>;
-    private settling = false;
-    private held?: Buffer;
     private readonly offEvents: () => void;
 
     constructor(private readonly page: ScreencastPage) {
         this.offEvents = page.onCdpEvent((method, params, session) => {
-            if (method === 'Page.screencastFrame' && session === undefined) this.receive(params as { data: string; sessionId: number });
+            if (method === 'Page.screencastFrame' && session === undefined) this.receive(params as unknown as ScreencastFrame);
         });
     }
 
@@ -75,17 +78,14 @@ export class TabScreencast {
         clearTimeout(this.still);
     }
 
-    private receive({ data, sessionId }: { data: string; sessionId: number }): void {
+    private receive({ data, sessionId, metadata }: ScreencastFrame): void {
         this.unacknowledged = sessionId;
         this.receivedAt = Date.now();
         const frame = Buffer.from(data, 'base64');
-        if (this.settling) {
-            this.held = frame;
-            this.acknowledge();
-        } else this.show(frame);
-    }
-
-    private show(frame: Buffer): void {
+        const { width, height } = this.page.size();
+        // While Chromium takes a picture, its frames show the picture's view instead of the page's.
+        const ofPage = metadata.deviceWidth === width && metadata.deviceHeight === height;
+        if (!ofPage || this.latest?.equals(frame)) { this.acknowledge(); return; }
         this.latest = frame;
         for (const viewer of this.viewers.keys()) this.offer(viewer, frame);
         this.sharpenWhenStill();
@@ -116,17 +116,13 @@ export class TabScreencast {
         if (states.length === 0) return;
         if (states.some(state => state.busy)) { this.sharpenWhenStill(); return; }
         const shown = this.latest;
-        this.settling = true;
-        this.held = undefined;
         try {
             const scale = Math.max(...[...this.viewers.keys()].map(viewer => viewer.scale));
             const { data } = await this.page.cdp('Page.captureScreenshot', { format: 'jpeg', quality: 80, clip: { x: 0, y: 0, ...this.page.size(), scale } }) as { data: string };
+            // The page moved on meanwhile; it gets its own sharp picture once it is still.
+            if (this.latest !== shown) return;
             const sharp = Buffer.from(data, 'base64');
             for (const viewer of this.viewers.keys()) this.offer(viewer, sharp);
-            await new Promise(resolve => setTimeout(resolve, SETTLE_MS));
         } catch { /* the page went away or is navigating; its next frame shows it */ }
-        this.settling = false;
-        const held = this.held as Buffer | undefined;
-        if (held && !(shown && held.equals(shown))) this.show(held);
     }
 }

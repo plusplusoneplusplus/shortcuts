@@ -11,6 +11,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -139,6 +140,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -210,6 +212,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -357,6 +360,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -564,6 +568,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -771,6 +776,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -831,6 +837,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -928,6 +935,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -1021,6 +1029,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -1078,6 +1087,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -1157,6 +1167,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -1218,6 +1229,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -1242,6 +1254,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -1368,6 +1381,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -1449,6 +1463,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -1529,6 +1544,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -1599,6 +1615,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -1670,6 +1687,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -1796,6 +1814,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -1852,6 +1871,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -1925,6 +1945,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -1982,6 +2003,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -2021,6 +2043,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -2060,6 +2083,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -2123,6 +2147,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -2253,6 +2278,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -2398,6 +2424,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -2452,6 +2479,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -2526,6 +2554,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -2577,6 +2606,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -2645,6 +2675,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -2713,6 +2744,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -2798,6 +2830,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -2849,6 +2882,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -2917,6 +2951,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -3002,6 +3037,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -3070,6 +3106,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -3127,6 +3164,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -3170,6 +3208,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -3224,6 +3263,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -3278,6 +3318,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -3332,6 +3373,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -3388,6 +3430,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -3445,6 +3488,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -3496,6 +3540,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -3547,6 +3592,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -3598,6 +3644,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -3649,6 +3696,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -3700,6 +3748,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -3751,6 +3800,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -3802,6 +3852,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -3853,6 +3904,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -3904,6 +3956,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -3955,6 +4008,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -4006,6 +4060,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -4057,6 +4112,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -4108,6 +4164,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -4159,6 +4216,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -4210,6 +4268,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -4261,6 +4320,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -4312,6 +4372,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -4363,6 +4424,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -4414,6 +4476,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -4465,6 +4528,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -4516,6 +4580,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -4567,6 +4632,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -4618,6 +4684,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -4669,6 +4736,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -4720,6 +4788,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -4771,6 +4840,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -4822,6 +4892,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -4873,6 +4944,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -4924,6 +4996,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -4975,6 +5048,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -5026,6 +5100,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -5077,6 +5152,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -5128,6 +5204,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -5179,6 +5256,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -5230,6 +5308,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -5281,6 +5360,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -5332,6 +5412,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -5383,6 +5464,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -5434,6 +5516,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -5485,6 +5568,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -5536,6 +5620,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -5587,6 +5672,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -5638,6 +5724,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -5689,6 +5776,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -5757,6 +5845,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -5807,6 +5896,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -5826,6 +5916,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -5930,6 +6021,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -6010,6 +6102,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -6029,6 +6122,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -6236,6 +6330,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
@@ -6255,6 +6350,7 @@
    "spawn",
    "ssh",
    [
+    "-v",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",

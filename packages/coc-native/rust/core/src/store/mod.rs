@@ -9,8 +9,9 @@
 //! keeps its atomicity. `tool_output` packs each turn's shared tool args and
 //! results on insert and resolves them on every turn read. `domain` maps rows
 //! to and from forge's domain JSON (metadata envelope, flags, tool calls) and
-//! `process_ops` answers in it; turning date strings into `Date`s and the
-//! change event bus stay in TypeScript.
+//! `process_ops` answers in it; `queue_domain` and `task_group_domain` do the
+//! same for queue and task-group rows. Turning date strings into `Date`s and
+//! the change event bus stay in TypeScript.
 
 pub mod conversation;
 pub mod domain;
@@ -18,12 +19,15 @@ pub mod process;
 pub mod process_ops;
 pub mod prompt_history;
 pub mod queue;
+pub mod queue_domain;
+mod raw_json;
 pub mod relay;
 pub mod schema;
 mod schema_sql;
 mod search_index;
 mod sql;
 pub mod task_group;
+pub mod task_group_domain;
 pub mod tool_output;
 pub mod trigger;
 pub mod workspace;

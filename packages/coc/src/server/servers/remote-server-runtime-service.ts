@@ -233,8 +233,9 @@ export class RemoteServerRuntimeService {
         this.healthProbes.set(server.id, probe);
         await this.connectManaged(server);
         const runtime = this.toRuntime(server);
+        const adoptedToken = server.kind === 'ssh' ? this.options.sshConnector?.adoptedHealthToken?.(server.id) : undefined;
         const baseUrl = server.kind === 'url' ? server.url : runtime.effectiveUrl;
-        const health = await checkRemoteServerHealth({
+        let health = await checkRemoteServerHealth({
             serverId: server.id,
             kind: server.kind,
             baseUrl,
@@ -246,6 +247,17 @@ export class RemoteServerRuntimeService {
         // Updates/removals and newer probes revoke delayed results.
         if (this.healthProbes.get(server.id) === probe) {
             const before = this.toRuntime(server);
+            if (server.kind === 'ssh' && adoptedToken !== this.options.sshConnector?.adoptedHealthToken?.(server.id)) {
+                this.healthProbes.delete(server.id);
+                return { serverId: server.id, kind: 'ssh', status: 'offline', localPort: server.localPort,
+                    lastChecked: health.lastChecked, error: 'The SSH connection changed during the health check.' };
+            }
+            if (server.kind === 'ssh' && this.options.sshConnector?.observeAdoptedHealth?.(
+                server.id, health.status === 'online' ? health.serverIdentity : undefined,
+            ) === false) {
+                health = { serverId: server.id, kind: 'ssh', status: 'offline', localPort: server.localPort,
+                    lastChecked: health.lastChecked, error: 'The existing SSH tunnel no longer reaches the saved server identity.' };
+            }
             this.healthCache.set(server.id, health);
             this.healthProbes.delete(server.id);
             const after = this.toRuntime(server);
