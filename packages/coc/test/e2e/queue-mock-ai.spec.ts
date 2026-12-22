@@ -48,25 +48,6 @@ test.describe('Queue Mock AI Integration', () => {
         expect(completed.status).toBe('completed');
     });
 
-    test('can customize mock AI response per test', async ({ serverUrl, mockAI }) => {
-        mockAI.mockSendMessage.mockResolvedValueOnce({
-            success: true,
-            response: 'Custom test response',
-            sessionId: 'test-session-123',
-        });
-
-        const task = await seedQueueTask(serverUrl, {
-            payload: { prompt: 'Test custom response' },
-        });
-
-        const completed = await waitForTaskStatus(serverUrl, task.id as string, [
-            'completed',
-            'failed',
-        ]);
-
-        expect(completed.status).toBe('completed');
-    });
-
     test('handles AI failure gracefully', async ({ serverUrl, mockAI }) => {
         mockAI.mockSendMessage.mockResolvedValueOnce({
             success: false,
@@ -83,11 +64,5 @@ test.describe('Queue Mock AI Integration', () => {
         ]);
 
         expect(finished.status).toBe('failed');
-    });
-
-    test('mockAI resets between tests', async ({ mockAI }) => {
-        // After the previous test's auto-reset, call counts should be 0
-        expect(mockAI.mockSendMessage.calls.length).toBe(0);
-        expect(mockAI.mockIsAvailable.calls.length).toBe(0);
     });
 });

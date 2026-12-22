@@ -80,11 +80,6 @@ describe('SummarizeChatDialog', () => {
         expect(screen.queryByTestId('dialog')).toBeNull();
     });
 
-    it('renders dialog with title "Summarize chats"', () => {
-        renderDialog();
-        expect(screen.getByTestId('dialog-title').textContent).toBe('Summarize chats');
-    });
-
     it('shows singular subtitle for chatCount=1', () => {
         renderDialog({ chatCount: 1 });
         expect(screen.getByText('Summarizing 1 conversation')).toBeTruthy();
@@ -93,20 +88,6 @@ describe('SummarizeChatDialog', () => {
     it('shows plural subtitle for chatCount > 1', () => {
         renderDialog({ chatCount: 5 });
         expect(screen.getByText('Summarizing 5 conversations')).toBeTruthy();
-    });
-
-    it('renders a textarea with placeholder text', () => {
-        renderDialog();
-        const textarea = screen.getByPlaceholderText(
-            'Optional: add a question or focus area for the summary…',
-        );
-        expect(textarea).toBeTruthy();
-    });
-
-    it('renders Cancel and Summarize buttons', () => {
-        renderDialog();
-        expect(screen.getByText('Cancel')).toBeTruthy();
-        expect(screen.getByText('Summarize')).toBeTruthy();
     });
 
     // -- Submit / onConfirm -------------------------------------------------

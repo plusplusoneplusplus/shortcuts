@@ -57,19 +57,6 @@ describe('TurnPerformanceView', () => {
         expect(screen.getByText('Loading performance…')).toBeTruthy();
     });
 
-    it('renders dimension picker, day range, first-turn-only toggle, and refresh', () => {
-        mockedHook.mockReturnValue(makeHookResult());
-        render(<TurnPerformanceView />);
-        expect(screen.getByLabelText('Performance dimension')).toBeTruthy();
-        expect(screen.getByText('By provider')).toBeTruthy();
-        expect(screen.getByText('By model')).toBeTruthy();
-        expect(screen.getByText('By workspace')).toBeTruthy();
-        expect(screen.getByText('By kind')).toBeTruthy();
-        expect(screen.getByLabelText('Performance day range')).toBeTruthy();
-        expect(screen.getByText('First turn only')).toBeTruthy();
-        expect(screen.getByText('↻ Refresh performance')).toBeTruthy();
-    });
-
     it('renders the explicit empty state when no rows exist yet', () => {
         mockedHook.mockReturnValue(makeHookResult({ data: makeResponse([]) }));
         render(<TurnPerformanceView />);

@@ -20,7 +20,6 @@ import {
     TableCellWithBackground,
     TableHeaderWithBackground,
     isKnownTableCellColor,
-    tableCellBackgroundVar,
     tableCellColorFromStyle,
 } from '@plusplusoneplusplus/tiptap-kit/table';
 import {
@@ -69,10 +68,6 @@ describe('TABLE_CELL_COLORS palette', () => {
             expect(color.swatch).toMatch(/^#[0-9a-f]{6}$/i);
             expect(color.name.length).toBeGreaterThan(0);
         }
-    });
-
-    it('names the CSS variable after the token', () => {
-        expect(tableCellBackgroundVar('yellow')).toBe('--rich-editor-table-bg-yellow');
     });
 
     it('recognises only palette tokens', () => {

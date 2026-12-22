@@ -1,5 +1,4 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { ISDKService } from '../../../src/agents/sdk-service-interface';
 import {
     createMockSDKService,
     createUnavailableMock,
@@ -16,27 +15,6 @@ import type { MockFnFactory } from '../../../src/agents/testing/index';
 // ---------------------------------------------------------------------------
 
 describe('createMockSDKService (default shim)', () => {
-    it('returns a service with all 15 ISDKService methods + createClient', () => {
-        const { service } = createMockSDKService();
-        const s: ISDKService = service;
-        expect(typeof s.isAvailable).toBe('function');
-        expect(typeof s.clearAvailabilityCache).toBe('function');
-        expect(typeof s.listModels).toBe('function');
-        expect(typeof s.sendMessage).toBe('function');
-        expect(typeof s.transform).toBe('function');
-        expect(typeof s.forkSession).toBe('function');
-        expect(typeof s.rewindSession).toBe('function');
-        expect(typeof s.compactSession).toBe('function');
-        expect(typeof s.abortSession).toBe('function');
-        expect(typeof s.softAbortSession).toBe('function');
-        expect(typeof s.steerSession).toBe('function');
-        expect(typeof s.hasActiveSession).toBe('function');
-        expect(typeof s.getActiveSessionCount).toBe('function');
-        expect(typeof s.cleanup).toBe('function');
-        expect(typeof s.dispose).toBe('function');
-        expect(typeof service.createClient).toBe('function');
-    });
-
     it('default sendMessage returns success response', async () => {
         const { service } = createMockSDKService();
         const result = await service.sendMessage({ prompt: 'hello' } as any);
@@ -284,16 +262,6 @@ describe('createDefaultMockFn', () => {
 // ---------------------------------------------------------------------------
 
 describe('createMockBridge', () => {
-    it('returns all bridge methods', async () => {
-        const bridge = createMockBridge();
-        expect(typeof bridge.executeFollowUp).toBe('function');
-        expect(typeof bridge.isSessionAlive).toBe('function');
-        expect(typeof bridge.enqueue).toBe('function');
-        expect(typeof bridge.cancelProcess).toBe('function');
-        expect(typeof bridge.steerProcess).toBe('function');
-        expect(typeof bridge.getTask).toBe('function');
-    });
-
     it('default isSessionAlive returns true', async () => {
         const bridge = createMockBridge();
         expect(await bridge.isSessionAlive()).toBe(true);

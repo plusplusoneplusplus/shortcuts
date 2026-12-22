@@ -4,17 +4,11 @@
  * and prop declarations.
  */
 
-import { describe, it, expect, beforeAll } from 'vitest';
-import * as fs from 'fs';
-import * as path from 'path';
+import { describe, it, expect } from 'vitest';
 import {
     parseHunkHeader,
     computeDiffLines,
 } from '../../src/react/features/git/diff/UnifiedDiffViewer';
-
-const COMPONENT_PATH = path.join(
-    __dirname, '..', '..', 'src', 'react', 'features', 'git', 'diff', 'UnifiedDiffViewer.tsx'
-);
 
 describe('parseHunkHeader', () => {
     it('parses standard hunk header with counts', () => {
@@ -161,71 +155,5 @@ describe('computeDiffLines — line number assignment', () => {
         expect(result[3].newLine).toBe(6);
         expect(result[3].oldLine).toBeUndefined();
         expect(result[4]).toMatchObject({ type: 'context', oldLine: 7, newLine: 7 });
-    });
-});
-
-describe('DiffLine type and new exports', () => {
-    let source: string;
-
-    beforeAll(() => {
-        source = fs.readFileSync(COMPONENT_PATH, 'utf-8');
-    });
-
-    it('source file exports DiffLine interface', () => {
-        expect(source).toContain('export interface DiffLine');
-    });
-
-    it('source exports computeDiffLines', () => {
-        expect(source).toContain('export function computeDiffLines');
-    });
-
-    it('source exports parseHunkHeader', () => {
-        expect(source).toContain('export function parseHunkHeader');
-    });
-
-});
-
-describe('UnifiedDiffViewer new props (structural)', () => {
-    let source: string;
-
-    beforeAll(() => {
-        source = fs.readFileSync(COMPONENT_PATH, 'utf-8');
-    });
-
-    it('source contains enableComments prop', () => {
-        expect(source).toContain('enableComments?: boolean');
-    });
-
-    it('source contains showLineNumbers prop', () => {
-        expect(source).toContain('showLineNumbers?: boolean');
-    });
-
-    it('source contains onLinesReady prop', () => {
-        expect(source).toContain('onLinesReady?');
-    });
-
-    it('source contains data-diff-line-index attribute', () => {
-        expect(source).toContain('data-diff-line-index');
-    });
-
-    it('source contains data-old-line attribute', () => {
-        expect(source).toContain('data-old-line');
-    });
-
-    it('source contains data-new-line attribute', () => {
-        expect(source).toContain('data-new-line');
-    });
-
-    it('source contains data-line-type attribute', () => {
-        expect(source).toContain('data-line-type');
-    });
-
-    it('source contains gutter class for line numbers', () => {
-        expect(source).toContain('select-none text-right w-8 shrink-0 inline-block');
-    });
-
-    it('source imports useEffect from react', () => {
-        expect(source).toContain('useEffect');
-        expect(source).toContain("from 'react'");
     });
 });

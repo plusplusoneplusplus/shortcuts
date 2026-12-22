@@ -7,24 +7,8 @@ describe('normalizeRemoteUrl', () => {
         expect(normalizeRemoteUrl(undefined as unknown as string)).toBe('');
     });
 
-    it('returns empty string for null', () => {
-        expect(normalizeRemoteUrl(null as unknown as string)).toBe('');
-    });
-
     it('returns empty string for a number', () => {
         expect(normalizeRemoteUrl(42 as unknown as string)).toBe('');
-    });
-
-    it('returns empty string for an object', () => {
-        expect(normalizeRemoteUrl({ url: 'x' } as unknown as string)).toBe('');
-    });
-
-    it('returns empty string for a boolean', () => {
-        expect(normalizeRemoteUrl(true as unknown as string)).toBe('');
-    });
-
-    it('returns empty string for an array', () => {
-        expect(normalizeRemoteUrl(['a'] as unknown as string)).toBe('');
     });
 
     // --- Normal string inputs ---

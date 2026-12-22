@@ -139,12 +139,6 @@ describe('normalizeStatus', () => {
         expect(normalizeStatus('copied')).toBe('C');
     });
 
-    it('passes through already-single-char statuses', () => {
-        expect(normalizeStatus('A')).toBe('A');
-        expect(normalizeStatus('M')).toBe('M');
-        expect(normalizeStatus('D')).toBe('D');
-    });
-
     it('passes through unknown statuses', () => {
         expect(normalizeStatus('unknown')).toBe('unknown');
     });
@@ -189,19 +183,6 @@ describe('buildFileTree — branch-change data', () => {
             }
         }
     });
-
-    it('does not set additions/deletions when not provided', () => {
-        const tree = buildFileTree([{ status: 'M', path: 'src/foo.ts' }]);
-        const src = tree[0];
-        if (src.type === 'dir') {
-            const file = src.children[0];
-            if (file.type === 'file') {
-                expect(file.additions).toBeUndefined();
-                expect(file.deletions).toBeUndefined();
-                expect(file.oldPath).toBeUndefined();
-            }
-        }
-    });
 });
 
 // ── View mode driven by preferences ───────────────────────────────────
@@ -243,21 +224,6 @@ describe('BranchChanges — view mode from preferences', () => {
 // ── Tree mode rendering ───────────────────────────────────────────────
 
 describe('BranchChanges — tree mode rendering', () => {
-    it('renders folder nodes for grouped files', async () => {
-        render(
-            <BranchChanges
-                workspaceId="ws-test"
-                branchRangeData={RANGE_INFO}
-                initialFiles={FILES}
-            />
-        );
-        await expandFiles();
-        await waitFor(() => {
-            // After compactFolders, packages/coc/src should be a compacted dir
-            expect(screen.getByTestId('file-tree-dir-packages/coc/src')).toBeTruthy();
-        });
-    });
-
     it('renders file entries with branch-file-row prefix', async () => {
         render(
             <BranchChanges

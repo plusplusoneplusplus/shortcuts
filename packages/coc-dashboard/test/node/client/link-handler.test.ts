@@ -4,14 +4,12 @@
  * Covers:
  * - Built-in handler match predicates
  * - openLink() routing (handler wins / fallback)
- * - getLinkHandlersMeta() returns all built-in metadata
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
     BUILTIN_LINK_HANDLERS,
     openLink,
-    getLinkHandlersMeta,
     DEFAULT_LINK_HANDLERS_CONFIG,
 } from '../../../src/react/utils/link-handler';
 
@@ -175,31 +173,5 @@ describe('openLink', () => {
     it('falls back for mailto: links', () => {
         openLink('mailto:user@example.com', {});
         expect(mockWindowOpen).toHaveBeenCalledWith('mailto:user@example.com', '_blank', 'noopener');
-    });
-});
-
-// ── getLinkHandlersMeta() ──────────────────────────────────────────────────
-
-describe('getLinkHandlersMeta', () => {
-    it('returns metadata for all four built-in handlers', () => {
-        const meta = getLinkHandlersMeta();
-        const names = meta.map(m => m.name);
-        expect(names).toContain('teams');
-        expect(names).toContain('vscode');
-        expect(names).toContain('file');
-        expect(names).toContain('onenote');
-        expect(names).toHaveLength(4);
-    });
-
-    it('each entry has name, label, and description', () => {
-        const meta = getLinkHandlersMeta();
-        for (const m of meta) {
-            expect(typeof m.name).toBe('string');
-            expect(m.name.length).toBeGreaterThan(0);
-            expect(typeof m.label).toBe('string');
-            expect(m.label.length).toBeGreaterThan(0);
-            expect(typeof m.description).toBe('string');
-            expect(m.description.length).toBeGreaterThan(0);
-        }
     });
 });

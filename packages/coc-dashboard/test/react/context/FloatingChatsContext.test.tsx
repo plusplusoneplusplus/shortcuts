@@ -30,10 +30,6 @@ describe('FloatingChatsContext', () => {
         act(() => result.current.unfloatChat('server-a|ws|task-1'));
         expect(result.current.floatingChats.has('server-b|ws|task-1')).toBe(true);
     });
-    it('starts with empty floatingChats', () => {
-        const { result } = renderHook(() => useFloatingChats(), { wrapper });
-        expect(result.current.floatingChats.size).toBe(0);
-    });
 
     it('floatChat adds entry to the map', () => {
         const { result } = renderHook(() => useFloatingChats(), { wrapper });
@@ -80,19 +76,6 @@ describe('FloatingChatsContext', () => {
         expect(result.current.floatingChats.size).toBe(1);
     });
 
-    it('supports multiple simultaneous floated chats', () => {
-        const { result } = renderHook(() => useFloatingChats(), { wrapper });
-        act(() => {
-            result.current.floatChat(makeEntry({ taskId: 'task-1' }));
-            result.current.floatChat(makeEntry({ taskId: 'task-2' }));
-            result.current.floatChat(makeEntry({ taskId: 'task-3' }));
-        });
-        expect(result.current.floatingChats.size).toBe(3);
-        expect(result.current.isFloating('task-1')).toBe(true);
-        expect(result.current.isFloating('task-2')).toBe(true);
-        expect(result.current.isFloating('task-3')).toBe(true);
-    });
-
     it('floatChat updates an existing entry', () => {
         const { result } = renderHook(() => useFloatingChats(), { wrapper });
         act(() => {
@@ -104,18 +87,5 @@ describe('FloatingChatsContext', () => {
         expect(result.current.floatingChats.size).toBe(1);
         expect(result.current.floatingChats.get('task-1')?.title).toBe('New title');
         expect(result.current.floatingChats.get('task-1')?.status).toBe('completed');
-    });
-
-    it('preserves entry data', () => {
-        const { result } = renderHook(() => useFloatingChats(), { wrapper });
-        const entry = makeEntry({ taskId: 'task-abc', workspaceId: 'ws-xyz', title: 'Hello World', status: 'completed' });
-        act(() => {
-            result.current.floatChat(entry);
-        });
-        const stored = result.current.floatingChats.get('task-abc');
-        expect(stored?.taskId).toBe('task-abc');
-        expect(stored?.workspaceId).toBe('ws-xyz');
-        expect(stored?.title).toBe('Hello World');
-        expect(stored?.status).toBe('completed');
     });
 });

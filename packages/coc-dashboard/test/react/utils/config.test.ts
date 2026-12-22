@@ -91,11 +91,6 @@ describe('getCommitChatLensDormantMode', () => {
         expect(getCommitChatLensDormantMode()).toBe('ghost');
     });
 
-    it('returns ghost when commitChatLensDormantMode is explicitly ghost', () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws', commitChatLensDormantMode: 'ghost' };
-        expect(getCommitChatLensDormantMode()).toBe('ghost');
-    });
-
     it('returns pill when commitChatLensDormantMode is explicitly pill', () => {
         (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws', commitChatLensDormantMode: 'pill' };
         expect(getCommitChatLensDormantMode()).toBe('pill');
@@ -169,14 +164,6 @@ describe('getBackendEndpointInfo', () => {
         expect(info!.apiUrl).toBe(`${window.location.origin}/api`);
         const scheme = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         expect(info!.wsUrl).toBe(`${scheme}//${window.location.host}/ws`);
-    });
-});
-
-describe('removed Notes / panel-Settings availability accessors', () => {
-    it('exports no accessor that could gate Notes or the Settings panel tab', async () => {
-        const config = await import('../../../src/react/utils/config');
-        expect(config).not.toHaveProperty('isNotesEnabled');
-        expect(config).not.toHaveProperty('isPanelSettingsEnabled');
     });
 });
 

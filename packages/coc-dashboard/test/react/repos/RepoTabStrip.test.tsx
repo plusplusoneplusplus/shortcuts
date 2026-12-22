@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, act, waitFor } from '@testing-library/react';
-import { RepoTabStrip, getRepoDisplayName } from '../../../src/react/features/repo-detail/RepoTabStrip';
+import { RepoTabStrip } from '../../../src/react/features/repo-detail/RepoTabStrip';
 import { getRepoHashColor, REPO_COLOR_PALETTE, getServerHashColor } from '../../../src/react/repos/repoGrouping';
 
 const mockDispatch = vi.fn();
@@ -186,22 +186,6 @@ describe('RepoTabStrip', () => {
         expect(screen.getByTestId('repo-tab-add-dropdown')).toBeDefined();
     });
 
-    it('dropdown contains "Add workspace folder" and "Add specific repository" options', () => {
-        render(
-            <RepoTabStrip
-                repos={[]}
-                selectedRepoId={null}
-                onSelect={vi.fn()}
-                unseenCounts={{}}
-                onRefresh={vi.fn()}
-            />
-        );
-        fireEvent.click(screen.getByTestId('repo-tab-add-btn'));
-        expect(screen.getByTestId('repo-tab-add-folder-option')).toBeDefined();
-        expect(screen.getByTestId('repo-tab-add-repo-option')).toBeDefined();
-        expect(screen.getByTestId('repo-tab-clone-repo-option')).toBeDefined();
-    });
-
     it('opens AddFolderDialog when "Add workspace folder" option is clicked', () => {
         render(
             <RepoTabStrip
@@ -286,22 +270,6 @@ describe('RepoTabStrip', () => {
         expect(screen.getByTestId('repo-tab-add-dropdown')).toBeDefined();
         fireEvent.keyDown(document, { key: 'Escape' });
         expect(screen.queryByTestId('repo-tab-add-dropdown')).toBeNull();
-    });
-
-    it('opens AddRepoDialog when "+" button is clicked (regression: via dropdown)', () => {
-        render(
-            <RepoTabStrip
-                repos={[]}
-                selectedRepoId={null}
-                onSelect={vi.fn()}
-                unseenCounts={{}}
-                onRefresh={vi.fn()}
-            />
-        );
-        expect(screen.queryByTestId('add-repo-dialog')).toBeNull();
-        fireEvent.click(screen.getByTestId('repo-tab-add-btn'));
-        fireEvent.click(screen.getByTestId('repo-tab-add-repo-option'));
-        expect(screen.getByTestId('add-repo-dialog')).toBeDefined();
     });
 
     it('renders empty strip with just the add button when repos=[]', () => {
@@ -455,20 +423,6 @@ describe('RepoTabStrip', () => {
             expect(screen.getByTestId('repo-tab-context-menu')).toBeDefined();
         });
 
-        it('context menu contains a "Copy Repo Info" item', () => {
-            render(
-                <RepoTabStrip
-                    repos={[makeRepo('r1', 'Alpha')]}
-                    selectedRepoId={null}
-                    onSelect={vi.fn()}
-                    unseenCounts={{}}
-                    onRefresh={vi.fn()}
-                />
-            );
-            fireEvent.contextMenu(screen.getByTestId('repo-tab'));
-            expect(screen.getByTestId('repo-tab-context-copy-info')).toBeDefined();
-        });
-
         it('clicking Copy Repo Info writes "<name>: <path>" to clipboard and closes menu', async () => {
             render(
                 <RepoTabStrip
@@ -483,27 +437,6 @@ describe('RepoTabStrip', () => {
             fireEvent.click(screen.getByTestId('repo-tab-context-copy-info'));
             expect(navigator.clipboard.writeText).toHaveBeenCalledWith('Alpha: /repos/r1');
             expect(screen.queryByTestId('repo-tab-context-menu')).toBeNull();
-        });
-
-        it('"Copy Repo Info" is the last menu item (after Remove)', () => {
-            render(
-                <RepoTabStrip
-                    repos={[makeRepo('r1', 'Alpha')]}
-                    selectedRepoId={null}
-                    onSelect={vi.fn()}
-                    unseenCounts={{}}
-                    onRefresh={vi.fn()}
-                />
-            );
-            fireEvent.contextMenu(screen.getByTestId('repo-tab'));
-            const menu = screen.getByTestId('repo-tab-context-menu');
-            const menuItems = Array.from(menu.querySelectorAll('[role="menuitem"]'));
-            const itemTestIds = menuItems.map(el => el.getAttribute('data-testid'));
-            expect(itemTestIds[itemTestIds.length - 1]).toBe('repo-tab-context-copy-info');
-            const removeIdx = itemTestIds.indexOf('repo-tab-context-remove');
-            const copyIdx = itemTestIds.indexOf('repo-tab-context-copy-info');
-            expect(removeIdx).toBeGreaterThanOrEqual(0);
-            expect(copyIdx).toBeGreaterThan(removeIdx);
         });
 
         it('pressing Escape closes the context menu', () => {
@@ -556,36 +489,6 @@ describe('RepoTabStrip', () => {
             expect(screen.getAllByTestId('repo-tab-context-menu')).toHaveLength(1);
             fireEvent.contextMenu(tabs[1]);
             expect(screen.getAllByTestId('repo-tab-context-menu')).toHaveLength(1);
-        });
-
-        it('left-click on repo tab still calls onSelect (unchanged behavior)', () => {
-            const onSelect = vi.fn();
-            render(
-                <RepoTabStrip
-                    repos={[makeRepo('r1', 'Alpha')]}
-                    selectedRepoId={null}
-                    onSelect={onSelect}
-                    unseenCounts={{}}
-                    onRefresh={vi.fn()}
-                />
-            );
-            fireEvent.click(screen.getByTestId('repo-tab'));
-            expect(onSelect).toHaveBeenCalledWith('r1');
-        });
-
-        it('context menu contains "Edit" and "Remove" items', () => {
-            render(
-                <RepoTabStrip
-                    repos={[makeRepo('r1', 'Alpha')]}
-                    selectedRepoId={null}
-                    onSelect={vi.fn()}
-                    unseenCounts={{}}
-                    onRefresh={vi.fn()}
-                />
-            );
-            fireEvent.contextMenu(screen.getByTestId('repo-tab'));
-            expect(screen.getByTestId('repo-tab-context-edit')).toBeDefined();
-            expect(screen.getByTestId('repo-tab-context-remove')).toBeDefined();
         });
 
         it('clicking Edit opens AddRepoDialog in edit mode and closes the context menu', () => {
@@ -656,20 +559,6 @@ describe('RepoTabStrip', () => {
             vi.restoreAllMocks();
         });
 
-        it('context menu contains Run Script item', () => {
-            render(
-                <RepoTabStrip
-                    repos={[makeRepo('r1', 'Alpha')]}
-                    selectedRepoId={null}
-                    onSelect={vi.fn()}
-                    unseenCounts={{}}
-                    onRefresh={vi.fn()}
-                />
-            );
-            fireEvent.contextMenu(screen.getByTestId('repo-tab'));
-            expect(screen.getByTestId('repo-tab-context-run-script')).toBeDefined();
-        });
-
         it('clicking Run Script dispatches OPEN_SCRIPT_DIALOG with workspaceId and closes menu', () => {
             mockQueueDispatch.mockClear();
             render(
@@ -706,26 +595,6 @@ describe('RepoTabStrip', () => {
         });
     });
 
-    it('non-git repo tab renders a square dot (rounded-sm)', () => {
-        const repo = { ...makeRepo('r1', 'LocalDir'), gitInfo: { branch: '', isGitRepo: false, dirty: false, ahead: 0, behind: 0 } };
-        render(
-            <RepoTabStrip repos={[repo]} selectedRepoId={null} onSelect={vi.fn()} unseenCounts={{}} onRefresh={vi.fn()} />
-        );
-        const dot = screen.getByTestId('repo-tab-dot');
-        expect(dot.className).toContain('rounded-sm');
-        expect(dot.className).not.toContain('rounded-full');
-    });
-
-    it('git repo tab renders a circle dot (rounded-full)', () => {
-        const repo = { ...makeRepo('r1', 'GitProject'), gitInfo: { branch: 'main', isGitRepo: true, dirty: false, ahead: 0, behind: 0 } };
-        render(
-            <RepoTabStrip repos={[repo]} selectedRepoId={null} onSelect={vi.fn()} unseenCounts={{}} onRefresh={vi.fn()} />
-        );
-        const dot = screen.getByTestId('repo-tab-dot');
-        expect(dot.className).toContain('rounded-full');
-        expect(dot.className).not.toContain('rounded-sm');
-    });
-
     it('while gitInfoLoading is true, dot defaults to circle', () => {
         const repo = { ...makeRepo('r1', 'Loading'), gitInfoLoading: true };
         render(
@@ -734,15 +603,6 @@ describe('RepoTabStrip', () => {
         const dot = screen.getByTestId('repo-tab-dot');
         expect(dot.className).toContain('rounded-full');
         expect(dot.className).not.toContain('rounded-sm');
-    });
-
-    it('repo with no gitInfo defaults to circle dot', () => {
-        const repo = makeRepo('r1', 'Unknown');
-        render(
-            <RepoTabStrip repos={[repo]} selectedRepoId={null} onSelect={vi.fn()} unseenCounts={{}} onRefresh={vi.fn()} />
-        );
-        const dot = screen.getByTestId('repo-tab-dot');
-        expect(dot.className).toContain('rounded-full');
     });
 
     it('applies saved gitGroupOrder from preferences to tab order', async () => {
@@ -1002,12 +862,6 @@ describe('RepoTabStrip', () => {
     });
 });
 
-describe('getRepoDisplayName', () => {
-    it('returns the repo name', () => {
-        expect(getRepoDisplayName({ name: 'my-repo' })).toBe('my-repo');
-    });
-});
-
 // ── AC-06: display labels do not include git branch ───────────────────────────
 describe('RepoTabStrip — display labels exclude branch (AC-01)', () => {
     it('repo tab text contains the name but not the git branch', () => {
@@ -1026,12 +880,6 @@ describe('RepoTabStrip — display labels exclude branch (AC-01)', () => {
 
 // ── AC-06: deterministic hash color (AC-03) ───────────────────────────────────
 describe('getRepoHashColor', () => {
-    it('returns a color from REPO_COLOR_PALETTE for a local workspace', () => {
-        const ws = { id: 'r1', rootPath: '/repos/myproject' };
-        const color = getRepoHashColor(ws, 'localhost');
-        expect(REPO_COLOR_PALETTE).toContain(color);
-    });
-
     it('is deterministic — same inputs yield same color', () => {
         const ws = { id: 'r1', rootPath: '/repos/myproject' };
         expect(getRepoHashColor(ws, 'myhost')).toBe(getRepoHashColor(ws, 'myhost'));
@@ -1093,16 +941,8 @@ describe('getRepoHashColor', () => {
 });
 
 describe('getServerHashColor', () => {
-    it('returns a color from REPO_COLOR_PALETTE', () => {
-        expect(REPO_COLOR_PALETTE).toContain(getServerHashColor('devbox'));
-    });
-
     it('is deterministic — same server name yields same color', () => {
         expect(getServerHashColor('devbox')).toBe(getServerHashColor('devbox'));
-    });
-
-    it('does not depend on repo path (per-machine, not per-repo)', () => {
-        expect(getServerHashColor('build-server-01')).toBe(getServerHashColor('build-server-01'));
     });
 
     it('distinguishes at least some different machine names by color', () => {

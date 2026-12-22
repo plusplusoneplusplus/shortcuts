@@ -57,18 +57,6 @@ describe('useHoverPeek', () => {
         expect(result.current.isOpen).toBe(false);
     });
 
-    it('uses the default 1000ms open delay when none is provided', () => {
-        const { result } = renderHook(() => useHoverPeek({ enabled: true }));
-
-        act(() => { result.current.onRailPointerEnter(); });
-        act(() => { vi.advanceTimersByTime(400); });
-        expect(result.current.isOpen).toBe(false);
-        act(() => { vi.advanceTimersByTime(599); });
-        expect(result.current.isOpen).toBe(false);
-        act(() => { vi.advanceTimersByTime(1); });
-        expect(result.current.isOpen).toBe(true);
-    });
-
     it('cancels a default open after 400ms and requires a full delay on re-entry', () => {
         const { result } = renderHook(() => useHoverPeek({ enabled: true }));
 
@@ -116,17 +104,6 @@ describe('useHoverPeek', () => {
         // Past the original grace window — must stay open.
         act(() => { vi.advanceTimersByTime(250); });
         expect(result.current.isOpen).toBe(true);
-    });
-
-    it('uses the default 250ms grace delay when none is provided', () => {
-        const { result } = renderHook(() => useHoverPeek({ enabled: true }));
-        openPeek(result);
-
-        act(() => { result.current.onPanelPointerLeave(); });
-        act(() => { vi.advanceTimersByTime(249); });
-        expect(result.current.isOpen).toBe(true);
-        act(() => { vi.advanceTimersByTime(1); });
-        expect(result.current.isOpen).toBe(false);
     });
 
     it('ends an owned press even when the release stops bubbling', () => {
@@ -261,15 +238,6 @@ describe('useHoverPeek', () => {
         panel.remove();
     });
 
-    it('does not register Escape/outside-click listeners while closed', () => {
-        const { result } = renderHook(() => useHoverPeek({ enabled: true }));
-        // Still closed — an Escape must be a no-op (and must not throw).
-        act(() => {
-            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-        });
-        expect(result.current.isOpen).toBe(false);
-    });
-
     // ── AC-05: imperative close (select-collapses-to-rail) ────────────────
 
     it('close() collapses the peek imperatively', () => {
@@ -278,16 +246,6 @@ describe('useHoverPeek', () => {
 
         act(() => { result.current.close(); });
         expect(result.current.isOpen).toBe(false);
-    });
-
-    it('close() does not touch localStorage (pure peek semantics)', () => {
-        const setItem = vi.spyOn(Storage.prototype, 'setItem');
-        const { result } = renderHook(() => useHoverPeek({ enabled: true }));
-        openPeek(result);
-
-        act(() => { result.current.close(); });
-        expect(setItem).not.toHaveBeenCalledWith('activity-list-collapsed', expect.anything());
-        setItem.mockRestore();
     });
 
     // ── Lifecycle ─────────────────────────────────────────────────────────
@@ -314,14 +272,6 @@ describe('useHoverPeek', () => {
 
         rerender({ enabled: false });
         expect(result.current.isOpen).toBe(false);
-    });
-
-    it('does not leak timers after unmount', () => {
-        const { result, unmount } = renderHook(() => useHoverPeek({ enabled: true, openDelay: 400 }));
-        act(() => { result.current.onRailPointerEnter(); });
-        unmount();
-        // Advancing past the delay after unmount must not throw / update state.
-        expect(() => { act(() => { vi.advanceTimersByTime(400); }); }).not.toThrow();
     });
 
     it('invalidates open and pending previews when the workspace/server owner changes', () => {

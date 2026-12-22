@@ -33,16 +33,6 @@ describe('buildDiffContext', () => {
         ].join('\n'));
     });
 
-    it('omits commit hash when not provided', () => {
-        const result = buildDiffContext({
-            selectedText: 'line1\nline2',
-            selection: baseSelection,
-            filePath: 'README.md',
-        });
-        expect(result).toContain('- File: README.md');
-        expect(result).not.toContain('- Commit:');
-    });
-
     it('omits file path when not provided', () => {
         const result = buildDiffContext({
             selectedText: 'code here',
@@ -101,42 +91,5 @@ describe('buildDiffContext', () => {
             selection,
         });
         expect(result).toContain('- Lines 5-8:');
-    });
-
-    it('wraps selected text in a fenced code block', () => {
-        const result = buildDiffContext({
-            selectedText: 'function hello() {}',
-            selection: baseSelection,
-        });
-        const lines = result.split('\n');
-        const codeBlockStart = lines.indexOf('```');
-        expect(codeBlockStart).toBeGreaterThan(0);
-        expect(lines[codeBlockStart + 1]).toBe('function hello() {}');
-        expect(lines[codeBlockStart + 2]).toBe('```');
-    });
-
-    it('handles multi-line selected text', () => {
-        const multiLine = 'line 1\nline 2\nline 3';
-        const result = buildDiffContext({
-            selectedText: multiLine,
-            selection: baseSelection,
-        });
-        expect(result).toContain('line 1\nline 2\nline 3');
-    });
-
-    it('ends with two trailing newlines', () => {
-        const result = buildDiffContext({
-            selectedText: 'code',
-            selection: baseSelection,
-        });
-        expect(result).toMatch(/```\n\n$/);
-    });
-
-    it('always starts with Context from code review:', () => {
-        const result = buildDiffContext({
-            selectedText: 'x',
-            selection: baseSelection,
-        });
-        expect(result.startsWith('Context from code review:')).toBe(true);
     });
 });

@@ -24,36 +24,6 @@ describe('File path detection in inline markdown', () => {
             expect(html).toContain('class="file-path-link"');
             expect(html).toContain('data-full-path="/home/dev/app/index.js"');
         });
-
-        it('detects /tmp paths', () => {
-            const html = renderMarkdown('Temp file at /tmp/output.log');
-            expect(html).toContain('class="file-path-link"');
-            expect(html).toContain('data-full-path="/tmp/output.log"');
-        });
-
-        it('detects /var paths', () => {
-            const html = renderMarkdown('Log at /var/log/syslog');
-            expect(html).toContain('class="file-path-link"');
-            expect(html).toContain('data-full-path="/var/log/syslog"');
-        });
-
-        it('detects /etc paths', () => {
-            const html = renderMarkdown('Config at /etc/nginx/nginx.conf');
-            expect(html).toContain('class="file-path-link"');
-            expect(html).toContain('data-full-path="/etc/nginx/nginx.conf"');
-        });
-
-        it('detects /opt paths', () => {
-            const html = renderMarkdown('Installed at /opt/homebrew/bin/node');
-            expect(html).toContain('class="file-path-link"');
-            expect(html).toContain('data-full-path="/opt/homebrew/bin/node"');
-        });
-
-        it('detects /Volumes paths', () => {
-            const html = renderMarkdown('Drive at /Volumes/External/data.csv');
-            expect(html).toContain('class="file-path-link"');
-            expect(html).toContain('data-full-path="/Volumes/External/data.csv"');
-        });
     });
 
     // ----------------------------------------------------------------

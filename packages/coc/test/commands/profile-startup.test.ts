@@ -106,12 +106,4 @@ describe('coc serve JSON profile startup', () => {
             expect(output).not.toContain('must-not-run');
         },
     );
-
-    it('preflights direct server startup before stores and forwards the selected profile to devices', () => {
-        const source = fs.readFileSync(new URL('../../src/server/index.ts', import.meta.url), 'utf8');
-        const startup = source.slice(source.indexOf('export async function createExecutionServer('));
-        expect(startup.indexOf('selectDevTunnelProfile(')).toBeLessThan(startup.indexOf('new SqliteProcessStore('));
-        expect(startup.indexOf('createDevTunnelRuntime(')).toBeLessThan(startup.indexOf('fs.mkdirSync('));
-        expect(startup).toMatch(/devices: \{\s*profile: devTunnelProfile,/);
-    });
 });

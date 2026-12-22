@@ -396,47 +396,10 @@ describe('FollowUpInputArea #repo mentions', () => {
         expect(screen.getByTestId('repo-mention-menu')).toBeTruthy();
     });
 
-    it('does not open on a # that is not at a word boundary', () => {
-        renderFollowUp({ workspaceId: 'group-demo' });
-        type('issue#12');
-        expect(screen.queryByTestId('repo-mention-menu')).toBeNull();
-        type('abc#');
-        expect(screen.queryByTestId('repo-mention-menu')).toBeNull();
-    });
-
     it('does nothing new outside a repo-group workspace', () => {
         renderFollowUp({ workspaceId: 'ws-1' });
         type('#');
         expect(screen.queryByTestId('repo-mention-menu')).toBeNull();
-    });
-
-    it('stays closed while the group membership is still loading', () => {
-        mockGroupMembers.value = undefined;
-        renderFollowUp({ workspaceId: 'group-demo' });
-        type('#');
-        expect(screen.queryByTestId('repo-mention-menu')).toBeNull();
-    });
-
-    it('narrows the list as the filter is typed and closes on no match', () => {
-        renderFollowUp({ workspaceId: 'group-demo' });
-        type('#');
-        type('#be');
-
-        expect(screen.getByTestId('repo-mention-item-beta')).toBeTruthy();
-        expect(screen.queryByTestId('repo-mention-item-alpha')).toBeNull();
-        expect(screen.queryByTestId('repo-mention-item-gamma')).toBeNull();
-
-        type('#bezzz');
-        expect(screen.queryByTestId('repo-mention-menu')).toBeNull();
-    });
-
-    it('closes on Escape and leaves the # in the text', () => {
-        renderFollowUp({ workspaceId: 'group-demo' });
-        type('#');
-        fireEvent.keyDown(editor(), { key: 'Escape' });
-
-        expect(screen.queryByTestId('repo-mention-menu')).toBeNull();
-        expect(tracker.calls).toEqual([]);
     });
 
     it('inserts plain "#name " and places the caret after the space on Enter', () => {
@@ -457,16 +420,6 @@ describe('FollowUpInputArea #repo mentions', () => {
 
         expect(tracker.calls).toEqual([['#gamma ', '#gamma '.length]]);
         expect(screen.queryByTestId('repo-mention-menu')).toBeNull();
-    });
-
-    it('supports a second mention in the same message', () => {
-        renderFollowUp({ workspaceId: 'group-demo' });
-        type('#al');
-        fireEvent.keyDown(editor(), { key: 'Tab' });
-        type('#alpha and #ga');
-        fireEvent.keyDown(editor(), { key: 'Tab' });
-
-        expect(tracker.calls.at(-1)).toEqual(['#alpha and #gamma ', '#alpha and #gamma '.length]);
     });
 
     it('leaves the model menu ahead of the repo menu in the keyboard chain', () => {

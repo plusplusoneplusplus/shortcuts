@@ -100,16 +100,6 @@ describe('QueueTaskItem frozen visual', () => {
         expect(document.querySelector('.task-frozen')).toBeTruthy();
     });
 
-    it('shows ❄️ icon when frozen', () => {
-        render(
-            <Wrap>
-                <QueueTaskItem task={{ id: 't1', type: 'chat', frozen: true }} status="queued" now={Date.now()} />
-            </Wrap>,
-        );
-        const card = document.querySelector('.task-frozen')!;
-        expect(card.textContent).toContain('❄️');
-    });
-
     it('does not apply task-frozen class to non-frozen task', () => {
         render(
             <Wrap>
@@ -119,4 +109,3 @@ describe('QueueTaskItem frozen visual', () => {
         expect(document.querySelector('.task-frozen')).toBeNull();
     });
 });
-

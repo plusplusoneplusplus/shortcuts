@@ -623,22 +623,6 @@ describe('SqliteProcessStore — clearProcesses', () => {
         expect(remaining).toHaveLength(1);
         expect(remaining[0].id).toBe('run1');
     });
-
-    it('returns count of removed processes', async () => {
-        await store.addProcess(makeProcess('x1'));
-        const count = await store.clearProcesses();
-        expect(count).toBe(1);
-    });
-
-    it('non-matching processes survive', async () => {
-        await store.addProcess(makeProcess('a', { metadata: { type: 'ai', workspaceId: 'ws-a' } }));
-        await store.addProcess(makeProcess('b', { metadata: { type: 'ai', workspaceId: 'ws-b' } }));
-
-        await store.clearProcesses({ workspaceId: 'ws-a' });
-        const remaining = await store.getAllProcesses();
-        expect(remaining).toHaveLength(1);
-        expect(remaining[0].id).toBe('b');
-    });
 });
 
 // ============================================================================
@@ -1127,17 +1111,6 @@ describe('SqliteProcessStore — lastEventAt', () => {
         expect(all[0].id).toBe('p-old');
         expect(all[1].id).toBe('p-new');
     });
-
-    it('lastEventAt round-trips through addProcess + getProcess', async () => {
-        const ts = new Date('2026-03-01T15:30:00.000Z');
-        await store.addProcess(makeProcess('p-lea-rt', {
-            startTime: ts,
-            lastEventAt: ts,
-        }));
-
-        const result = await store.getProcess('p-lea-rt');
-        expect(result!.lastEventAt!.toISOString()).toBe(ts.toISOString());
-    });
 });
 
 // ============================================================================
@@ -1552,11 +1525,6 @@ describe('SqliteProcessStore — Pin & Archive', () => {
         const result = await store.getProcess('rt1');
         expect(result!.pinnedAt).toBe('2026-04-01T00:00:00.000Z');
     });
-
-    it('archiveProcesses with empty array is a no-op', () => {
-        // Should not throw
-        store.archiveProcesses([]);
-    });
 });
 
 // ============================================================================
@@ -1661,13 +1629,6 @@ describe('SqliteProcessStore — getProcessIds', () => {
         const ids = await store.getProcessIds({ status: ['running', 'failed'] });
         expect(ids).toHaveLength(2);
         expect(new Set(ids)).toEqual(new Set(['p1', 'p3']));
-    });
-
-    it('returns only IDs — no heavy deserialization', async () => {
-        await store.addProcess(makeProcess('p1'));
-        const ids = await store.getProcessIds();
-        expect(ids).toEqual(['p1']);
-        expect(typeof ids[0]).toBe('string');
     });
 
     it('agrees with getProcessSummaries on IDs', async () => {

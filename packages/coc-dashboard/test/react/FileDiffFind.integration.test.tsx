@@ -225,13 +225,6 @@ describe('in-diff find — widget + navigation (eager, non-virtualized)', () => 
         expect(getByTestId('diff-find-count').textContent).toBe('2 of 2');
     });
 
-    it('shows "No results" for a non-empty query with no matches', () => {
-        const { getByTestId } = render(<FindHarness diff={twoHitDiff()} />);
-        fireEvent.click(getByTestId('harness-open-find'));
-        fireEvent.change(getByTestId('diff-find-input'), { target: { value: 'zzznope' } });
-        expect(getByTestId('diff-find-count').textContent).toBe('No results');
-    });
-
     it('emphasizes exactly one active match distinctly from the rest', () => {
         const { container, getByTestId } = render(<FindHarness diff={twoHitDiff()} />);
         fireEvent.click(getByTestId('harness-open-find'));

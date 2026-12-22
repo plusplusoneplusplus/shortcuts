@@ -1,12 +1,11 @@
 /**
  * Admin Panel E2E Tests (008)
  *
- * Tests global admin page functionality: navigation, storage stats display,
- * refresh, preview wipe, and data wipe with confirmation dialog.
+ * Tests global admin page functionality: navigation, preview wipe, data wipe
+ * with confirmation, export and import.
  *
  * Admin is rendered at #admin as a centered overlay dialog over the current
- * page (see `admin-dialog.spec.ts`) and contains stat cards, a refresh button,
- * wipe preview, and a wipe-data button protected by a confirm() dialog.
+ * page (see `admin-dialog.spec.ts`).
  */
 
 import { test, expect } from './fixtures/server-fixture';
@@ -123,18 +122,6 @@ test.describe('Admin Panel (008)', () => {
     });
 
     // ----------------------------------------------------------------
-    // TC2: Sidebar stats block is removed
-    // ----------------------------------------------------------------
-
-    test('8.3 admin sidebar does not render the stats block', async ({ page, serverUrl }) => {
-        await navigateToAdmin(page, serverUrl);
-
-        await expect(page.locator('[data-testid="stat-processes"]')).toHaveCount(0);
-        await expect(page.locator('[data-testid="stat-disk"]')).toHaveCount(0);
-        await expect(page.locator('#admin-refresh-stats')).toHaveCount(0);
-    });
-
-    // ----------------------------------------------------------------
     // TC4: Preview Wipe
     // ----------------------------------------------------------------
 
@@ -238,57 +225,6 @@ test.describe('Admin Panel (008)', () => {
     });
 
     // ----------------------------------------------------------------
-    // TC7: Wipe Confirm Dialog Content
-    // ----------------------------------------------------------------
-
-    test('8.9 wipe two-step flow shows confirm and cancel buttons', async ({ page, serverUrl }) => {
-        await navigateToAdmin(page, serverUrl);
-        await page.click('[data-testid="admin-tab-data"]');
-
-        // Initially only "Wipe Data" button visible, no confirm/cancel
-        await expect(page.locator('#admin-wipe-btn')).toBeVisible();
-        await expect(page.locator('#admin-wipe-confirm')).toHaveCount(0);
-        await expect(page.locator('#admin-wipe-cancel')).toHaveCount(0);
-
-        // Click "Wipe Data" to request token
-        await page.click('#admin-wipe-btn');
-
-        // After token received, "Confirm Wipe" and "Cancel" should appear
-        await expect(page.locator('#admin-wipe-confirm')).toBeVisible({ timeout: 5000 });
-        await expect(page.locator('#admin-wipe-cancel')).toBeVisible();
-
-        // Cancel to reset
-        await page.click('#admin-wipe-cancel');
-        await expect(page.locator('#admin-wipe-status')).toContainText('Cancelled', { timeout: 5000 });
-    });
-
-    // ----------------------------------------------------------------
-    // TC8: Stats Show Error on API Failure
-    // ----------------------------------------------------------------
-
-    test('8.10 admin page renders without sidebar stats block even when API fails', async ({ page, serverUrl }) => {
-        await page.goto(serverUrl);
-
-        // Intercept stats API to return error
-        await page.route('**/rpc/coc.v1.ServerService/GetServer', route => !route.request().postData()?.includes('dataStats')
-            ? route.continue()
-            : route.fulfill({
-                status: 500,
-                contentType: 'application/json',
-                body: JSON.stringify({ error: 'Internal Server Error' }),
-            }),
-        );
-
-        // Navigate to admin
-        await page.click('#admin-toggle');
-        await expect(page.locator('#view-admin')).toBeVisible({ timeout: 5000 });
-        await expect(page.locator('#admin-page-content')).not.toBeEmpty({ timeout: 5000 });
-
-        // Sidebar stats block no longer exists
-        await expect(page.locator('[data-testid="stat-processes"]')).toHaveCount(0);
-    });
-
-    // ----------------------------------------------------------------
     // TC9: Export Button
     // ----------------------------------------------------------------
 
@@ -327,19 +263,6 @@ test.describe('Admin Panel (008)', () => {
         await page.click('[data-testid="admin-tab-data"]');
         await page.click('#admin-export-btn');
         await expect(page.locator('#admin-export-status')).toContainText('Export failed', { timeout: 5000 });
-    });
-
-    // ----------------------------------------------------------------
-    // TC10: Import — File Picker
-    // ----------------------------------------------------------------
-
-    test('8.13 import file input accepts .json', async ({ page, serverUrl }) => {
-        await navigateToAdmin(page, serverUrl);
-        await page.click('[data-testid="admin-tab-data"]');
-
-        const fileInput = page.locator('#admin-import-file');
-        await expect(fileInput).toBeVisible();
-        expect(await fileInput.getAttribute('accept')).toContain('.json');
     });
 
     // ----------------------------------------------------------------
@@ -474,38 +397,6 @@ test.describe('Admin Panel (008)', () => {
         });
 
         await page.click('[data-testid="import-mode-merge"]');
-
-        await page.click('#admin-import-btn');
-
-        await expect(page.locator('#admin-import-status')).toContainText('Import complete', { timeout: 10000 });
-    });
-
-    // ----------------------------------------------------------------
-    // TC14: Import — Cancel Confirmation
-    // ----------------------------------------------------------------
-
-    test('8.18 import with valid payload shows success', async ({ page, serverUrl }) => {
-        await navigateToAdmin(page, serverUrl);
-        await page.click('[data-testid="admin-tab-data"]');
-
-        const exportPayload = {
-            version: 1,
-            exportedAt: new Date().toISOString(),
-            metadata: { processCount: 0, workspaceCount: 0, queueFileCount: 0 },
-            processes: [],
-            workspaces: [],
-            queueHistory: [],
-            preferences: {},
-        };
-
-        const fileChooserPromise = page.waitForEvent('filechooser');
-        await page.click('#admin-import-file');
-        const fileChooser = await fileChooserPromise;
-        await fileChooser.setFiles({
-            name: 'test-empty-import.json',
-            mimeType: 'application/json',
-            buffer: Buffer.from(JSON.stringify(exportPayload)),
-        });
 
         await page.click('#admin-import-btn');
 

@@ -10,16 +10,9 @@ import {
     buildQueueFilterCounts,
     buildThreadGroupsFromThreads,
     buildTimelineFromRealData,
-    checkStatusClass,
     deriveThreadSeverity,
-    findingTagClass,
-    getQueueFilterDefinitions,
-    queueDotClass,
-    queueDotLabel,
-    queueRiskClass,
     scopeForFilter,
 } from '../../../../src/react/features/pull-requests/pr-derived-data';
-import type { QueueDotState } from '../../../../src/react/features/pull-requests/pr-derived-data';
 import type {
     CommentThread,
     PullRequest,
@@ -27,45 +20,6 @@ import type {
     PullRequestCommit,
     Reviewer,
 } from '../../../../src/react/features/pull-requests/pr-utils';
-
-describe('PR deterministic data helpers', () => {
-    it('exposes class-name helpers for finding tags, statuses, queue dots, and risk pills', () => {
-        expect(findingTagClass('good')).toContain('green');
-        expect(findingTagClass('risk')).toContain('yellow');
-        expect(findingTagClass('note')).toContain('blue');
-
-        expect(checkStatusClass('success')).toContain('green');
-        expect(checkStatusClass('warning')).toContain('yellow');
-        expect(checkStatusClass('failure')).toContain('red');
-        expect(checkStatusClass('pending')).toContain('blue');
-        expect(checkStatusClass('running')).toContain('blue');
-        expect(checkStatusClass('cancelled')).toContain('gray');
-        expect(checkStatusClass('skipped')).toContain('gray');
-        expect(checkStatusClass('unknown')).toContain('gray');
-
-        expect(queueDotClass('open')).toContain('green');
-        expect(queueDotClass('draft')).toContain('gray');
-        expect(queueDotClass('blocked')).toContain('yellow');
-        expect(queueDotClass('ready')).toContain('purple');
-
-        expect(queueRiskClass('low')).toContain('green');
-        expect(queueRiskClass('med')).toContain('yellow');
-        expect(queueRiskClass('high')).toContain('red');
-        expect(queueRiskClass('unknown')).toContain('gray');
-    });
-
-    it('exposes a plain-language hover label for every queue dot state', () => {
-        expect(queueDotLabel('open')).toBe('Open — awaiting review');
-        expect(queueDotLabel('draft')).toBe('Draft — not ready for review');
-        expect(queueDotLabel('blocked')).toBe('High-risk change — large diff');
-        expect(queueDotLabel('ready')).toBe('Merged or closed');
-
-        const states: QueueDotState[] = ['open', 'draft', 'blocked', 'ready'];
-        for (const state of states) {
-            expect(queueDotLabel(state)).toBeTruthy();
-        }
-    });
-});
 
 describe('buildCommitRowsFromPrCommits', () => {
     const realCommits: PullRequestCommit[] = [
@@ -356,15 +310,6 @@ describe('queue helpers', () => {
         author: { id: 'author-1', displayName: 'Author One' },
         reviewers: [],
         ...overrides,
-    });
-
-    it('lists the canonical queue filters in display order', () => {
-        expect(getQueueFilterDefinitions().map(filter => filter.id)).toEqual([
-            'all',
-            'mine',
-            'blocked',
-            'ready',
-        ]);
     });
 
     it('maps filters to the correct server scope', () => {

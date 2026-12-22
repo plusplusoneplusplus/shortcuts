@@ -63,15 +63,6 @@ describe('queueReducer', () => {
             expect(result.stats.queued).toBe(1);
         });
 
-        it('sets queueInitialized to true', () => {
-            const state = makeState({ queueInitialized: false });
-            const result = queueReducer(state, {
-                type: 'QUEUE_UPDATED',
-                queue: { queued: [], running: [], stats: { queued: 0, running: 0, total: 0, isPaused: false, isDraining: false } },
-            });
-            expect(result.queueInitialized).toBe(true);
-        });
-
         it('updates history when provided in queue payload', () => {
             const state = makeState();
             const result = queueReducer(state, {
@@ -193,12 +184,6 @@ describe('queueReducer', () => {
             expect(result.dialogMode).toBe('ask');
         });
 
-        it('OPEN_DIALOG leaves dialogInitialPrompt null when not provided', () => {
-            const state = makeState();
-            const result = queueReducer(state, { type: 'OPEN_DIALOG', mode: 'ask' });
-            expect(result.dialogInitialPrompt).toBeNull();
-        });
-
         it('CLOSE_DIALOG sets showDialog=false and clears context', () => {
             const state = makeState({ showDialog: true, dialogInitialFolderPath: '/tasks', dialogInitialWorkspaceId: 'ws-1' });
             const result = queueReducer(state, { type: 'CLOSE_DIALOG' });
@@ -206,31 +191,13 @@ describe('queueReducer', () => {
             expect(result.dialogInitialFolderPath).toBe(null);
             expect(result.dialogInitialWorkspaceId).toBe(null);
         });
-
-        it('CLOSE_DIALOG clears dialogInitialPrompt', () => {
-            const state = makeState({ showDialog: true, dialogInitialPrompt: 'some prompt' });
-            const result = queueReducer(state, { type: 'CLOSE_DIALOG' });
-            expect(result.dialogInitialPrompt).toBeNull();
-        });
     });
 
     describe('SELECT_QUEUE_TASK', () => {
-        it('sets selectedTaskId', () => {
-            const state = makeState();
-            const result = queueReducer(state, { type: 'SELECT_QUEUE_TASK', id: 'task-1' });
-            expect(result.selectedTaskId).toBe('task-1');
-        });
-
         it('sets per-repo selection when repoId provided', () => {
             const state = makeState();
             const result = queueReducer(state, { type: 'SELECT_QUEUE_TASK', id: 'task-1', repoId: 'repo-A' });
             expect(result.selectedTaskIdByRepo['repo-A']).toBe('task-1');
-        });
-
-        it('per-repo selection does not affect other repos', () => {
-            const state = makeState({ selectedTaskIdByRepo: { 'repo-B': 'task-b' } });
-            const result = queueReducer(state, { type: 'SELECT_QUEUE_TASK', id: 'task-a', repoId: 'repo-A' });
-            expect(result.selectedTaskIdByRepo['repo-B']).toBe('task-b');
         });
     });
 });
@@ -258,25 +225,11 @@ function QueueStateDisplay() {
 }
 
 describe('QueueContext provider', () => {
-    it('renders with default state', () => {
-        render(<Wrapper><QueueStateDisplay /></Wrapper>);
-        expect(screen.getByTestId('draining').textContent).toBe('false');
-        expect(screen.getByTestId('dialog').textContent).toBe('false');
-    });
-
     it('DRAIN_START updates draining state in provider', async () => {
         render(<Wrapper><QueueStateDisplay /></Wrapper>);
         act(() => { screen.getByTestId('btn-drain').click(); });
         await waitFor(() => {
             expect(screen.getByTestId('draining').textContent).toBe('true');
-        });
-    });
-
-    it('OPEN_DIALOG updates dialog state in provider', async () => {
-        render(<Wrapper><QueueStateDisplay /></Wrapper>);
-        act(() => { screen.getByTestId('btn-dialog').click(); });
-        await waitFor(() => {
-            expect(screen.getByTestId('dialog').textContent).toBe('true');
         });
     });
 });

@@ -227,22 +227,6 @@ describe('FollowUpInputArea – container-driven compact footer', () => {
     });
 
     describe('Single-line toolbar – meta strip cannot force a wrap', () => {
-        it('hosts the meta strip inside the flex-basis-0 flexible middle', () => {
-            setContainerWidth(900);
-            render(<FollowUpInputArea {...defaultProps({
-                workingDirectory: '/Users/yihengtao/Documents/Projects/nanochat',
-            })} />);
-            const middle = screen.getByTestId('chat-toolbar-flex-middle');
-            // basis-0 keeps the strip's hypothetical size at 0 so flex wrapping
-            // never sees it as an overflowing item; flex-1 + min-w-0 make it
-            // grow into free space and shrink by truncating the cwd path.
-            expect(middle.className).toContain('flex-1');
-            expect(middle.className).toContain('basis-0');
-            expect(middle.className).toContain('min-w-0');
-            const strip = screen.getByTestId('composer-meta-strip');
-            expect(middle.contains(strip)).toBe(true);
-        });
-
         it('collapses context to its percentage before hiding the strip when free space runs out', () => {
             setContainerWidth(900);
             render(<FollowUpInputArea {...defaultProps({

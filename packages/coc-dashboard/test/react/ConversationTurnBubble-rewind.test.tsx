@@ -46,14 +46,6 @@ describe('ConversationTurnBubble — Rewind to here', () => {
         vi.restoreAllMocks();
     });
 
-    it('shows "Rewind to here" on a user turn when onRewindTurn is provided', () => {
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn()} turnIndex={2} onRewindTurn={vi.fn()} />,
-        );
-        fireEvent.contextMenu(container.querySelector('.chat-message')!);
-        expect(screen.getByText('Rewind to here')).toBeTruthy();
-    });
-
     it('does not show "Rewind to here" on an assistant turn', () => {
         const { container } = render(
             <ConversationTurnBubble

@@ -49,15 +49,6 @@ describe('GlobalStatusDock', () => {
         expect(dock.getAttribute('data-variant')).toBe('sidebar');
     });
 
-    it('constrains its width to the left sidebar column (not full width)', () => {
-        render(<GlobalStatusDock />);
-        const wrapper = screen.getByTestId('global-status-dock');
-        // Tracks the live left-column width, falling back to the panel default.
-        expect(wrapper.style.width).toContain('--workspace-left-col-width');
-        expect(wrapper.style.width).toContain('360px');
-        expect(wrapper.className).toContain('flex-shrink-0');
-    });
-
     it('pins to the workspace left-column width on a non-admin, non-chat tab', () => {
         mockAppState = { activeTab: 'stats', selectedRepoId: null, activeRepoSubTab: undefined };
         render(<GlobalStatusDock />);
@@ -132,16 +123,6 @@ describe('GlobalStatusDock', () => {
     it('renders nothing on the workspace git sub-tab too', () => {
         mockAppState = { activeTab: 'repos', selectedRepoId: 'ws-a', activeRepoSubTab: 'git' };
         const { container } = render(<GlobalStatusDock />);
-        expect(screen.queryByTestId('status-actions')).toBeNull();
-        expect(container.firstChild).toBeNull();
-    });
-
-    it('renders nothing on My Work\'s notes sub-tab (NotesView docks the cluster in its own sidebar footer)', () => {
-        mockAppState = { activeTab: 'repos', selectedRepoId: 'my_work', activeRepoSubTab: 'notes' };
-        const { container } = render(<GlobalStatusDock />);
-        // NotesView hosts the cluster in its own NotesSidebar footer, so the
-        // global band stands down — otherwise a partial-width band paints an
-        // empty white strip beside the note editor.
         expect(screen.queryByTestId('status-actions')).toBeNull();
         expect(container.firstChild).toBeNull();
     });

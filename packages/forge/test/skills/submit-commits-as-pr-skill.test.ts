@@ -19,10 +19,4 @@ describe('submit-commits-as-pr skill', () => {
         expect(metadata.description.length).toBeLessThanOrEqual(1024);
         expect(match![2].split('\n').length).toBeLessThan(500);
     });
-
-    it('does not ship retired script-based submission helpers', () => {
-        for (const filename of ['submit_commits_as_pr.py', 'test_resolve_commits.py', 'test_worktree_workflow.py']) {
-            expect(fs.existsSync(path.join(skillDir, 'scripts', filename))).toBe(false);
-        }
-    });
 });

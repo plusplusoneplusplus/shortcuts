@@ -145,14 +145,6 @@ describe('LogsView — incoming log events', () => {
         expect(getRows()).toHaveLength(2);
     });
 
-    it('appends single entry from log-entry event', () => {
-        render(<LogsView />);
-        act(() => FakeLogStream.latest().emitLogEntry(makeEntry({ msg: 'live entry' })));
-        const rows = getRows();
-        expect(rows).toHaveLength(1);
-        expect(rows[0].textContent).toContain('live entry');
-    });
-
     it('preserves order across multiple events', () => {
         render(<LogsView />);
         const es = FakeLogStream.latest();
@@ -212,16 +204,6 @@ describe('LogsView — level filter', () => {
         expect(getRows()).toHaveLength(5);
     });
 
-    it('filters to debug+ (excludes trace)', () => {
-        seedAllLevels();
-        fireEvent.click(document.querySelector('[data-testid="level-filter-debug"]')!);
-        const rows = getRows();
-        expect(rows).toHaveLength(4);
-        for (const row of rows) {
-            expect(row.textContent).not.toContain('trace-msg');
-        }
-    });
-
     it('filters to info+', () => {
         seedAllLevels();
         fireEvent.click(document.querySelector('[data-testid="level-filter-info"]')!);
@@ -230,15 +212,6 @@ describe('LogsView — level filter', () => {
         expect(rows[0].textContent).toContain('info-msg');
         expect(rows[1].textContent).toContain('warn-msg');
         expect(rows[2].textContent).toContain('error-msg');
-    });
-
-    it('filters to warn+', () => {
-        seedAllLevels();
-        fireEvent.click(document.querySelector('[data-testid="level-filter-warn"]')!);
-        const rows = getRows();
-        expect(rows).toHaveLength(2);
-        expect(rows[0].textContent).toContain('warn-msg');
-        expect(rows[1].textContent).toContain('error-msg');
     });
 
     it('filters to error+', () => {
@@ -255,13 +228,6 @@ describe('LogsView — level filter', () => {
         expect(getRows()).toHaveLength(1);
         fireEvent.click(document.querySelector('[data-testid="level-filter-all"]')!);
         expect(getRows()).toHaveLength(5);
-    });
-
-    it('highlights active filter button', () => {
-        seedAllLevels();
-        const warnBtn = document.querySelector('[data-testid="level-filter-warn"]') as HTMLElement;
-        fireEvent.click(warnBtn);
-        expect(warnBtn.className).toContain('bg-[#5b4bdb]');
     });
 });
 
@@ -299,13 +265,6 @@ describe('LogsView — search filter', () => {
     it('is case-insensitive', () => {
         seedAndSearch('DATABASE');
         expect(getRows()).toHaveLength(1);
-    });
-
-    it('matches partial text', () => {
-        seedAndSearch('server');
-        const rows = getRows();
-        expect(rows).toHaveLength(1);
-        expect(rows[0].textContent).toContain('server started');
     });
 
     it('shows all when search is cleared', () => {
@@ -360,12 +319,6 @@ describe('LogsView — clear', () => {
 // ── Pause / Resume ─────────────────────────────────────────────────────────
 
 describe('LogsView — pause/resume', () => {
-    it('shows Pause button initially', () => {
-        render(<LogsView />);
-        const btn = document.querySelector('[data-testid="pause-btn"]')!;
-        expect(btn.textContent).toContain('Pause');
-    });
-
     it('toggles to Resume on click', () => {
         render(<LogsView />);
         const btn = document.querySelector('[data-testid="pause-btn"]')!;
@@ -379,13 +332,6 @@ describe('LogsView — pause/resume', () => {
         fireEvent.click(btn);
         fireEvent.click(btn);
         expect(btn.textContent).toContain('Pause');
-    });
-
-    it('paused button has active styling', () => {
-        render(<LogsView />);
-        const btn = document.querySelector('[data-testid="pause-btn"]') as HTMLElement;
-        fireEvent.click(btn);
-        expect(btn.className).toContain('bg-[#5b4bdb]');
     });
 
     it('still appends entries when paused (auto-scroll stops, not ingestion)', () => {

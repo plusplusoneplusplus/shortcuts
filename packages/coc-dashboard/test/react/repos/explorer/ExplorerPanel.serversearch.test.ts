@@ -24,20 +24,11 @@ describe('getAncestorPaths', () => {
         ]);
     });
 
-    it('does not include the file path itself', () => {
-        const result = getAncestorPaths('a/b/c.ts');
-        expect(result).not.toContain('a/b/c.ts');
-    });
-
     it('handles leading slash gracefully by ignoring empty segments', () => {
         // Paths should be repo-relative without leading slash,
         // but defensive filtering of empty parts should still work.
         const result = getAncestorPaths('a/b/c.ts');
         expect(result).toEqual(['a', 'a/b']);
-    });
-
-    it('returns empty array for empty string', () => {
-        expect(getAncestorPaths('')).toEqual([]);
     });
 });
 

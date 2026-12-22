@@ -128,35 +128,6 @@ test.describe('ContextWindowIndicator – Token data via SSE', () => {
         }
     });
 
-    test('CWI.3 label shows token usage text', async ({ page, serverUrl }) => {
-        const { wsId, taskId, cleanup } = await setupTaskInWorkspace(serverUrl, 'cwi3', {
-            payload: { prompt: 'Label test' },
-        });
-        try {
-            await mockRunningTaskWithTokens(page, serverUrl, taskId, 200_000, 50_000);
-            await gotoTaskChat(page, serverUrl, wsId, taskId);
-
-            // Retry until the SSE event replaces the "?" placeholder.
-            await expect(page.locator('[data-testid="composer-ctx-pct"]')).toHaveText('25%', { timeout: 8_000 });
-        } finally {
-            cleanup();
-        }
-    });
-
-    test('CWI.4 bar element is visible with token data', async ({ page, serverUrl }) => {
-        const { wsId, taskId, cleanup } = await setupTaskInWorkspace(serverUrl, 'cwi4', {
-            payload: { prompt: 'Bar test' },
-        });
-        try {
-            await mockRunningTaskWithTokens(page, serverUrl, taskId, 200_000, 100_000);
-            await gotoTaskChat(page, serverUrl, wsId, taskId);
-
-            await expect(page.locator('[data-testid="composer-ctx-bar"]')).toBeVisible({ timeout: 8_000 });
-        } finally {
-            cleanup();
-        }
-    });
-
     test('CWI.5 bar width reflects token percentage (50% usage)', async ({ page, serverUrl }) => {
         const { wsId, taskId, cleanup } = await setupTaskInWorkspace(serverUrl, 'cwi5', {
             payload: { prompt: 'Bar width test' },

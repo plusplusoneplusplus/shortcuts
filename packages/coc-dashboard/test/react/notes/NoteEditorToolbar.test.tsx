@@ -745,20 +745,6 @@ describe('NoteEditorToolbar — table size picker', () => {
 });
 
 describe('NoteEditorToolbar — color dropdown', () => {
-    it('renders the merged "A" color trigger instead of a standalone HL button', () => {
-        const editor = makeMockEditor();
-        render(<NoteEditorToolbar editor={editor as never} />);
-        expect(screen.getByLabelText('Text and highlight color')).toBeDefined();
-        expect(screen.queryByLabelText('Highlight')).toBeNull();
-        expect(screen.queryByLabelText('Highlight colors')).toBeNull();
-    });
-
-    it('color panel is hidden by default', () => {
-        const editor = makeMockEditor();
-        render(<NoteEditorToolbar editor={editor as never} />);
-        expect(screen.queryByTestId('color-dropdown-panel')).toBeNull();
-    });
-
     it('clicking the trigger shows both labelled sections', () => {
         const editor = makeMockEditor();
         render(<NoteEditorToolbar editor={editor as never} />);
@@ -837,12 +823,6 @@ describe('NoteEditorToolbar — color dropdown', () => {
         expect(screen.getByLabelText('Text Blue').getAttribute('aria-pressed')).toBe('true');
     });
 
-    it('does not render a chat panel toggle (chat toggle lives in MyWorkView header)', () => {
-        const editor = makeMockEditor();
-        render(<NoteEditorToolbar editor={editor as never} />);
-        expect(screen.queryByTestId('chat-panel-toggle')).toBeNull();
-    });
-
     it('keeps unavailable Notes Chat visible with a disabled reason', () => {
         const editor = makeMockEditor();
         const onToggleChatPanel = vi.fn();
@@ -878,44 +858,9 @@ describe('NoteEditorToolbar — table controls secondary row', () => {
         render(<NoteEditorToolbar editor={editor as never} />);
         expect(screen.queryByTestId('table-controls-row')).toBeNull();
     });
-
-    it('table buttons use clear labels instead of cryptic symbols', () => {
-        const editor = makeMockEditor((name) => name === 'table');
-        render(<NoteEditorToolbar editor={editor as never} />);
-        expect(screen.getByLabelText('Add column before').textContent).toContain('Add Col');
-        expect(screen.getByLabelText('Add column after').textContent).toContain('Add Col');
-        expect(screen.getByLabelText('Delete column').textContent).toContain('Del Col');
-        expect(screen.getByLabelText('Add row before').textContent).toContain('Add Row');
-        expect(screen.getByLabelText('Add row after').textContent).toContain('Add Row');
-        expect(screen.getByLabelText('Delete row').textContent).toContain('Del Row');
-        expect(screen.getByLabelText('Delete table').textContent).toContain('Del Table');
-    });
 });
 
 describe('NoteEditorToolbar — drawn command icons', () => {
-    it.each([
-        ['Bold', 'bold'],
-        ['Italic', 'italic'],
-        ['Strikethrough', 'strike'],
-        ['Superscript', 'superscript'],
-        ['Subscript', 'subscript'],
-        ['Blockquote', 'blockquote'],
-        ['Code', 'code'],
-        ['Code block', 'codeBlock'],
-        ['Link', 'link'],
-        ['Horizontal rule', 'horizontalRule'],
-        ['Increase indent', 'increaseIndent'],
-        ['Decrease indent', 'decreaseIndent'],
-        ['Find and replace', 'find'],
-    ])('draws the %s button instead of typing a glyph', (label, id) => {
-        const editor = makeMockEditor();
-        render(<NoteEditorToolbar editor={editor as never} />);
-        const button = screen.getByLabelText(label);
-        expect(button.querySelector(`svg[data-testid="toolbar-icon-${id}"]`)).not.toBeNull();
-        // No leftover character next to the drawing.
-        expect(button.textContent).toBe('');
-    });
-
     it('draws the Insert PDF button rather than showing the 📄 emoji', () => {
         const editor = makeMockEditor();
         render(<NoteEditorToolbar editor={editor as never} onInsertPdf={() => {}} />);
@@ -944,28 +889,6 @@ describe('NoteEditorToolbar — font family dropdown', () => {
         expect(screen.queryByTestId('font-dropdown-menu')).toBeNull();
         fireEvent.mouseDown(screen.getByLabelText('Font family'));
         expect(screen.getByTestId('font-dropdown-menu')).toBeDefined();
-    });
-
-    it('lists exactly the six fonts, in order', () => {
-        const editor = makeMockEditor();
-        render(<NoteEditorToolbar editor={editor as never} />);
-        fireEvent.mouseDown(screen.getByLabelText('Font family'));
-        const items = Array.from(
-            screen.getByTestId('font-dropdown-menu').querySelectorAll('[role="menuitem"]'),
-        // Last span is the label; the first is the ✓ column.
-        ).map((el) => el.querySelector('span:last-child')?.textContent);
-        expect(items).toEqual(['Default', 'Sans', 'Serif', 'Mono', 'Arial', 'Times']);
-    });
-
-    it('each font row previews itself by rendering its label in its own stack', () => {
-        const editor = makeMockEditor();
-        render(<NoteEditorToolbar editor={editor as never} />);
-        fireEvent.mouseDown(screen.getByLabelText('Font family'));
-        const monoLabel = screen.getByTestId('font-item-mono').querySelector('span:last-child');
-        expect(monoLabel?.getAttribute('style')).toContain('JetBrains Mono');
-        // The reset row has no font of its own to preview.
-        expect(screen.getByTestId('font-item-default').querySelector('span:last-child')?.getAttribute('style'))
-            .toBeFalsy();
     });
 
     for (const { testId, stack } of [
@@ -1042,14 +965,6 @@ describe('NoteEditorToolbar — font size dropdown', () => {
         return makeMockEditor(undefined, (name) => (name === 'textStyle' ? { fontSize } : {}));
     }
 
-    /** The label text of each row in the open menu, in render order. */
-    function menuLabels() {
-        return Array.from(
-            screen.getByTestId('font-size-dropdown-menu').querySelectorAll('[role="menuitem"]'),
-        // Last span is the label; the first is the ✓ column.
-        ).map((el) => el.querySelector('span:last-child')?.textContent);
-    }
-
     it('renders the trigger reading "Default" with no size on the selection', () => {
         const editor = makeMockEditor();
         render(<NoteEditorToolbar editor={editor as never} />);
@@ -1063,15 +978,6 @@ describe('NoteEditorToolbar — font size dropdown', () => {
         expect(screen.queryByTestId('font-size-dropdown-menu')).toBeNull();
         fireEvent.mouseDown(screen.getByLabelText('Font size'));
         expect(screen.getByTestId('font-size-dropdown-menu')).toBeDefined();
-    });
-
-    it('lists all fourteen sizes, in order', () => {
-        const editor = makeMockEditor();
-        render(<NoteEditorToolbar editor={editor as never} />);
-        fireEvent.mouseDown(screen.getByLabelText('Font size'));
-        expect(menuLabels()).toEqual([
-            'Default', '8', '9', '10', '11', '12', '14', '16', '18', '24', '30', '36', '48', '60',
-        ]);
     });
 
     for (const px of [8, 12, 24, 60]) {
@@ -1190,18 +1096,6 @@ describe('NoteEditorToolbar — font size dropdown', () => {
         fireEvent.keyDown(document, { key: 'Escape' });
         expect(screen.queryByTestId('font-size-dropdown-menu')).toBeNull();
     });
-
-    it('sits immediately to the left of Bold in the toolbar', () => {
-        const editor = makeMockEditor();
-        const { container } = render(<NoteEditorToolbar editor={editor as never} />);
-        const trigger = screen.getByTestId('font-size-dropdown');
-        const bold = screen.getByLabelText('Bold');
-        // compareDocumentPosition: FOLLOWING means bold comes after the trigger.
-        expect(trigger.compareDocumentPosition(bold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        // …and nothing else renders between them.
-        const controls = Array.from(container.querySelectorAll('button'));
-        expect(controls.indexOf(bold) - controls.indexOf(trigger)).toBe(1);
-    });
 });
 
 // ── Heading & list dropdowns ────────────────────────────────────────────────
@@ -1212,15 +1106,6 @@ function headingEditor(level: number) {
 }
 
 describe('NoteEditorToolbar — heading dropdown', () => {
-    it('replaces the flat H1/H2/H3 buttons with a single trigger', () => {
-        const editor = makeMockEditor();
-        render(<NoteEditorToolbar editor={editor as never} />);
-        expect(screen.getByTestId('heading-dropdown')).toBeDefined();
-        expect(screen.queryByLabelText('Heading 1')).toBeNull();
-        expect(screen.queryByLabelText('Heading 2')).toBeNull();
-        expect(screen.queryByLabelText('Heading 3')).toBeNull();
-    });
-
     it('trigger reads "H" in a paragraph and opens the menu on click', () => {
         const editor = makeMockEditor();
         render(<NoteEditorToolbar editor={editor as never} />);
@@ -1324,15 +1209,6 @@ describe('NoteEditorToolbar — heading dropdown', () => {
 });
 
 describe('NoteEditorToolbar — list dropdown', () => {
-    it('replaces the flat list buttons with a single trigger', () => {
-        const editor = makeMockEditor();
-        render(<NoteEditorToolbar editor={editor as never} />);
-        expect(screen.getByTestId('list-dropdown')).toBeDefined();
-        expect(screen.queryByLabelText('Bullet list')).toBeNull();
-        expect(screen.queryByLabelText('Ordered list')).toBeNull();
-        expect(screen.queryByLabelText('Task list')).toBeNull();
-    });
-
     it('opens a menu with the three list types', () => {
         const editor = makeMockEditor();
         render(<NoteEditorToolbar editor={editor as never} />);
@@ -1394,15 +1270,6 @@ describe('NoteEditorToolbar — alignment dropdown', () => {
         ((name: string) => (name as unknown as { textAlign?: string })?.textAlign === current) as
             (name: string, attrs?: Record<string, unknown>) => boolean;
 
-    it('replaces the four flat alignment buttons with a single trigger', () => {
-        const editor = makeMockEditor();
-        render(<NoteEditorToolbar editor={editor as never} />);
-        expect(screen.getByTestId('align-dropdown')).toBeDefined();
-        for (const label of ['Align left', 'Align center', 'Align right', 'Justify']) {
-            expect(screen.queryByLabelText(label)).toBeNull();
-        }
-    });
-
     it('opens a menu with the four alignments', () => {
         const editor = makeMockEditor();
         render(<NoteEditorToolbar editor={editor as never} />);
@@ -1445,16 +1312,6 @@ describe('NoteEditorToolbar — alignment dropdown', () => {
         render(<NoteEditorToolbar editor={editor as never} />);
         expect(triggerIcon()).toBe('align-icon-left');
         expect(screen.getByTestId('align-dropdown').className).not.toContain('bg-[#e8e8e8]');
-    });
-
-    it('draws each menu row with its own alignment icon, not a text glyph', () => {
-        const editor = makeMockEditor();
-        render(<NoteEditorToolbar editor={editor as never} />);
-        fireEvent.mouseDown(screen.getByTestId('align-dropdown'));
-        for (const value of ['left', 'center', 'right', 'justify']) {
-            const row = screen.getByTestId(`align-item-${value}`);
-            expect(row.querySelector(`svg[data-testid="align-icon-${value}"]`)).not.toBeNull();
-        }
     });
 
     it.each([

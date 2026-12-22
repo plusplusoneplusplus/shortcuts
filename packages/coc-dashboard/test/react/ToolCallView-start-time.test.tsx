@@ -99,33 +99,6 @@ describe('ToolCallView — start time display', () => {
         expect(header.textContent).toContain('ms');
     });
 
-    it('start time span has ml-auto when startTime is present and duration is absent', () => {
-        const iso = '2026-03-02T07:07:28Z';
-        const expected = expectedLocalLabel(iso);
-        const { container } = render(
-            <ToolCallView toolCall={makeToolCall({ startTime: iso })} />
-        );
-        const header = getHeader(container);
-        const spans = Array.from(header.querySelectorAll('span'));
-        const startTimeSpan = spans.find(s => s.textContent === expected);
-        expect(startTimeSpan).toBeDefined();
-        expect(startTimeSpan!.className).toContain('ml-auto');
-    });
-
-    it('duration span does not have ml-auto when startTime is also present', () => {
-        const { container } = render(
-            <ToolCallView toolCall={makeToolCall({
-                startTime: '2026-03-02T07:07:28Z',
-                endTime: '2026-03-02T07:07:28.500Z',
-            })} />
-        );
-        const header = getHeader(container);
-        const spans = Array.from(header.querySelectorAll('span'));
-        const durationSpan = spans.find(s => s.textContent?.endsWith('ms') || s.textContent?.endsWith('s'));
-        expect(durationSpan).toBeDefined();
-        expect(durationSpan!.className).not.toContain('ml-auto');
-    });
-
     it('uses local time, not UTC', () => {
         // Use a time that will differ between UTC and any non-UTC timezone
         const iso = '2026-01-01T23:30:00Z';

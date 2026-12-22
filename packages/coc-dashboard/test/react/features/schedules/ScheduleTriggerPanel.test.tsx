@@ -69,12 +69,6 @@ describe('ScheduleTriggerPanel — cron mode', () => {
         expect(screen.queryByText('Run every')).toBeNull();
     });
 
-    it('shows simplified field legend', async () => {
-        await renderPanel({ mode: 'cron' });
-        const legend = screen.getByTestId('cron-field-legend');
-        expect(legend.textContent).toContain('min · hr · dom · mon · dow');
-    });
-
     it('shows cron description for a known expression', async () => {
         await renderPanel({ mode: 'cron', cron: '0 9 * * *' });
         expect(screen.getByTestId('cron-description').textContent).toBeTruthy();

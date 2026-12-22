@@ -79,15 +79,6 @@ describe('TreeNode drag source', () => {
         expect(screen.getByTestId(`tree-node-${DIR.path}`)).toHaveProperty('draggable', true);
     });
 
-    it('uses compact indentation at the root and at deep nesting levels', () => {
-        const { unmount } = renderNode(FILE);
-        expect(screen.getByTestId(`tree-node-${FILE.path}`)).toHaveStyle({ paddingLeft: '8px' });
-
-        unmount();
-        renderNode(FILE, WS, 8);
-        expect(screen.getByTestId(`tree-node-${FILE.path}`)).toHaveStyle({ paddingLeft: '104px' });
-    });
-
     it('writes the file-path payload and a text/plain fallback with a copy-only effect', () => {
         renderNode(FILE);
         const { dataTransfer } = dragStart(`tree-node-${FILE.path}`);

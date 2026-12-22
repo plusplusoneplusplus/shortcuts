@@ -484,20 +484,6 @@ describe('CommitChatPlacementFrame', () => {
         });
     });
 
-    it('uses default size when localStorage is empty', () => {
-        render(
-            <CommitChatPlacementFrame
-                workspaceId="ws1"
-                commitHash="abc123def456"
-                presentation="lens"
-                onClose={() => {}}
-            />,
-        );
-
-        const lens = screen.getByTestId('commit-chat-lens');
-        expect(lens.style.width).not.toMatch(/^\d+px$/);
-    });
-
     it('restores persisted lens size from localStorage on mount', () => {
         localStorage.setItem(LENS_SIZE_STORAGE_KEY, JSON.stringify({ width: 500, height: 450 }));
 

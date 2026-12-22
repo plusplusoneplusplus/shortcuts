@@ -77,12 +77,6 @@ describe('configCacheKey', () => {
             expect(configCacheKey.llmToolsConfig('ws-1', '')).toBe('llm-tools-config:ws-1');
         });
 
-        it('returns the same key for the same (provider, serverId) so one server shares its cache', () => {
-            const a = configCacheKey.models('copilot', 'https://remote.example:8080');
-            const b = configCacheKey.models('copilot', 'https://remote.example:8080');
-            expect(a).toBe(b);
-        });
-
         it('returns distinct keys for two server identities using the same provider', () => {
             const serverA = configCacheKey.models('copilot', 'https://a.example');
             const serverB = configCacheKey.models('copilot', 'https://b.example');

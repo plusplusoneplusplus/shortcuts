@@ -73,7 +73,7 @@ import {
 import { clearUnifiedTreeState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTree';
 import { clearClosedBrowserTabs } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedClosedBrowserTabs';
 import { openTab, updateBrowserTab } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
-import { _resetRuntimeConfig, applyRuntimeConfigPatch } from '../../../src/react/utils/config';
+import { _resetRuntimeConfig } from '../../../src/react/utils/config';
 import type { WorkspaceDockController } from '../../../src/react/features/repo-detail/useWorkspaceDock';
 import { recordsClient } from '../../helpers/canvas-rpc';
 
@@ -156,16 +156,6 @@ afterEach(() => {
 });
 
 describe('unified panel reopen-closed-tab shortcut', () => {
-    it('stays enabled when a stale runtime config still reports the removed flag as off', () => {
-        applyRuntimeConfigPatch({ panelReopenClosedTabEnabled: false } as never);
-        render(<UnifiedRightPanel workspaceId={WS} dock={dockStub()} />);
-        openBrowser('a.test');
-        closeActive();
-        act(() => { screen.getByTestId('unified-panel-open-menu').focus(); });
-        expect(pressReopen().defaultPrevented).toBe(true);
-        expect(browserTabs()).toEqual([expect.objectContaining({ browserUrl: 'https://a.test/' })]);
-    });
-
     it.each([{ ctrlKey: true }, { ctrlKey: false, metaKey: true }])(
         'restores newest-first with the last URL and title, activating and focusing each (%j)', modifiers => {
             render(<UnifiedRightPanel workspaceId={WS} dock={dockStub()} />);

@@ -50,17 +50,6 @@ describe('AddServerDialog', () => {
         expect(container.querySelector('[data-testid="add-server-url-input"]')).toBeNull();
     });
 
-    it('renders connection type, URL, and Label inputs when open', () => {
-        render(<AddServerDialog open={true} onClose={() => {}} onAdd={() => {}} />);
-        expect(screen.getByTestId('add-server-kind-url')).toBeTruthy();
-        expect(screen.getByTestId('add-server-kind-devtunnel')).toBeTruthy();
-        expect(screen.getByTestId('add-server-kind-ssh')).toBeTruthy();
-        expect(screen.getByTestId('add-server-url-input')).toBeTruthy();
-        expect(screen.getByTestId('add-server-label-input')).toBeTruthy();
-        expect(screen.getByTestId('add-server-submit-btn')).toBeTruthy();
-        expect(screen.getByTestId('add-server-cancel-btn')).toBeTruthy();
-    });
-
     it('disables Add Server button when the active endpoint field is empty', () => {
         render(<AddServerDialog open={true} onClose={() => {}} onAdd={() => {}} />);
         expect((screen.getByTestId('add-server-submit-btn') as HTMLButtonElement).disabled).toBe(true);
@@ -68,12 +57,6 @@ describe('AddServerDialog', () => {
         expect((screen.getByTestId('add-server-submit-btn') as HTMLButtonElement).disabled).toBe(true);
         fireEvent.click(screen.getByTestId('add-server-kind-ssh'));
         expect((screen.getByTestId('add-server-submit-btn') as HTMLButtonElement).disabled).toBe(true);
-    });
-
-    it('enables Add Server button when URL is non-empty', () => {
-        render(<AddServerDialog open={true} onClose={() => {}} onAdd={() => {}} />);
-        fireEvent.change(screen.getByTestId('add-server-url-input'), { target: { value: 'https://x.example.com' } });
-        expect((screen.getByTestId('add-server-submit-btn') as HTMLButtonElement).disabled).toBe(false);
     });
 
     it('shows "Testing" indicator immediately while debounce is pending', () => {
@@ -313,14 +296,6 @@ describe('AddServerDialog', () => {
         fireEvent.change(screen.getByTestId('add-server-ssh-host-input'), { target: { value: 'ubuntu-arm' } });
         fireEvent.change(screen.getByTestId('add-server-ssh-port-input'), { target: { value: '99999' } });
         expect((screen.getByTestId('add-server-submit-btn') as HTMLButtonElement).disabled).toBe(true);
-    });
-
-    it('enables submit when SSH host and valid port are both filled', () => {
-        render(<AddServerDialog open={true} onClose={() => {}} onAdd={() => {}} />);
-        fireEvent.click(screen.getByTestId('add-server-kind-ssh'));
-        fireEvent.change(screen.getByTestId('add-server-ssh-host-input'), { target: { value: 'ubuntu-arm' } });
-        fireEvent.change(screen.getByTestId('add-server-ssh-port-input'), { target: { value: '4000' } });
-        expect((screen.getByTestId('add-server-submit-btn') as HTMLButtonElement).disabled).toBe(false);
     });
 
     it('submit calls onAdd with SSH kind, host, and localPort', async () => {

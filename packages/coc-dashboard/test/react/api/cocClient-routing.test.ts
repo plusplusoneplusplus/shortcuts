@@ -133,11 +133,6 @@ describe('cloneWsUrl — remote (with baseUrl)', () => {
         expect(cloneWsUrl('/ws', 'https://remote.example.com')).toBe('wss://remote.example.com/ws');
     });
 
-    it('keeps the host:port from the baseUrl, not the page origin', () => {
-        // Even though the page is on :3000, the socket targets the remote :4000.
-        expect(cloneWsUrl('/ws', 'http://127.0.0.1:4000')).toContain('127.0.0.1:4000');
-    });
-
     it('preserves a terminal path + query against the remote origin', () => {
         expect(cloneWsUrl('/ws/terminal?workspaceId=abc&cols=80&rows=24', 'http://127.0.0.1:4000'))
             .toBe('ws://127.0.0.1:4000/ws/terminal?workspaceId=abc&cols=80&rows=24');

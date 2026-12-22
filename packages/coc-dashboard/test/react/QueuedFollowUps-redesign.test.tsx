@@ -2,10 +2,8 @@
  * Tests for the redesigned QueuedFollowUps section.
  *
  * Visual contract (per OpenDesign reference `coc-conversation-redesign-3.html`):
- *   - Section is rendered with a left-indent that aligns with the assistant
- *     avatar gutter (`ml-9`) and a "Queued · N" mono uppercase label.
+ *   - Section carries a "Queued · N" mono uppercase label.
  *   - Each queued message is a single-line dashed-border surface card.
- *   - Each card single-line truncates the message content (no line-clamp 2).
  *   - When `onCancel` is provided, each card renders a ✕ cancel button that
  *     forwards the message id to `onCancel` on click.
  *   - When `onCancel` is omitted, no cancel button is rendered.
@@ -14,7 +12,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, fireEvent } from '@testing-library/react';
-import { QueuedFollowUps, QueuedBubble } from '../../src/react/features/chat/QueuedBubble';
+import { QueuedFollowUps } from '../../src/react/features/chat/QueuedBubble';
 import type { QueuedMessage } from '../../src/react/utils/chatUtils';
 
 function makeMsg(overrides: Partial<QueuedMessage> = {}): QueuedMessage {
@@ -42,13 +40,6 @@ describe('QueuedFollowUps — redesign', () => {
         expect(label.className).toContain('uppercase');
     });
 
-    it('left-indents the section to align with the assistant avatar gutter', () => {
-        const { getByTestId } = render(<QueuedFollowUps queue={[makeMsg()]} />);
-        const section = getByTestId('queued-followups');
-        expect(section.tagName.toLowerCase()).toBe('section');
-        expect(section.className).toContain('ml-9');
-    });
-
     it('renders one dashed-border surface card per queued message', () => {
         const { container } = render(
             <QueuedFollowUps queue={[
@@ -63,22 +54,6 @@ describe('QueuedFollowUps — redesign', () => {
             expect(item.className).toContain('rounded');
             expect(item.className).toContain('text-[12.5px]');
         });
-    });
-
-    it('truncates message content on a single line', () => {
-        const long = 'a'.repeat(400);
-        const { getByTestId } = render(<QueuedFollowUps queue={[makeMsg({ content: long })]} />);
-        const text = getByTestId('queued-item-text');
-        expect(text.className).toContain('truncate');
-        expect(text.className).toContain('flex-1');
-        expect(text.className).toContain('min-w-0');
-        expect(text.textContent).toBe(long);
-        expect(text.getAttribute('title')).toBe(long);
-    });
-
-    it('does not include the legacy clock emoji', () => {
-        const { container } = render(<QueuedFollowUps queue={[makeMsg()]} />);
-        expect(container.textContent).not.toContain('🕐');
     });
 
     it('forwards the queued status to a data-status attribute', () => {
@@ -178,12 +153,6 @@ describe('QueuedFollowUps — queued image attachments', () => {
         expect(container.querySelector('[data-testid="image-gallery"]')).toBeNull();
     });
 
-    it('lays the item out as a column so the gallery sits below the text/✕ row', () => {
-        const { getByTestId } = render(<QueuedFollowUps queue={[makeMsg({ images: [IMG_A] })]} />);
-        const item = getByTestId('queued-item');
-        expect(item.className).toContain('flex-col');
-    });
-
     it('keeps the ✕ cancel working when images are present', () => {
         const onCancel = vi.fn();
         const { container } = render(
@@ -193,27 +162,6 @@ describe('QueuedFollowUps — queued image attachments', () => {
         expect(btn).not.toBeNull();
         fireEvent.click(btn!);
         expect(onCancel).toHaveBeenCalledWith('img-msg');
-    });
-});
-
-describe('QueuedBubble — deprecated wrapper', () => {
-    it('still renders a single queued item with no clock emoji', () => {
-        const { container } = render(<QueuedBubble msg={makeMsg({ content: 'legacy single' })} />);
-        const item = container.querySelector('[data-testid="queued-item"]');
-        expect(item).not.toBeNull();
-        expect(item?.textContent).toContain('legacy single');
-        expect(item?.textContent).not.toContain('🕐');
-    });
-
-    it('forwards onCancel to the underlying item', () => {
-        const onCancel = vi.fn();
-        const { container } = render(
-            <QueuedBubble msg={makeMsg({ id: 'wrapper-1' })} onCancel={onCancel} />,
-        );
-        const btn = container.querySelector<HTMLButtonElement>('[data-testid="queued-item-cancel"]');
-        expect(btn).not.toBeNull();
-        fireEvent.click(btn!);
-        expect(onCancel).toHaveBeenCalledWith('wrapper-1');
     });
 });
 

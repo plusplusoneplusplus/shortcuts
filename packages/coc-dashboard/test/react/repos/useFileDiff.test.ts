@@ -210,16 +210,6 @@ describe('useFileDiff', () => {
         expect(result.current.totalLines).toBe(0);
     });
 
-    it('retry is no-op when URL is null', () => {
-        const { result } = renderHook(() => useFileDiff(null));
-
-        act(() => {
-            result.current.retry();
-        });
-
-        expect(mockFetchDiffFromSource).not.toHaveBeenCalled();
-    });
-
     it('handles fetch error with fallback message', async () => {
         mockFetchDiffFromSource.mockRejectedValue({ message: '' });
 

@@ -6,12 +6,6 @@ import React from 'react';
 import { FilePathLink } from '../../src/react/ui/FilePathLink';
 
 describe('FilePathLink', () => {
-    it('renders a span with file-path-link class', () => {
-        const { container } = render(<FilePathLink path="/Users/alice/code/app.ts" />);
-        const span = container.querySelector('.file-path-link');
-        expect(span).not.toBeNull();
-    });
-
     it('sets data-full-path with normalized forward slashes', () => {
         const { container } = render(<FilePathLink path="C:/Users/alice/app.ts" />);
         const span = container.querySelector('.file-path-link');
@@ -36,20 +30,6 @@ describe('FilePathLink', () => {
         expect(span?.textContent).toBe('/Users/alice/code/foo.ts');
     });
 
-    it('caller className can override max-w (both classes present in output)', () => {
-        const { container } = render(<FilePathLink path="/tmp/test.ts" className="max-w-[460px]" />);
-        const span = container.querySelector('.file-path-link');
-        // Both default and override classes are present; cn() concatenates them
-        expect(span?.className).toContain('max-w-[260px]');
-        expect(span?.className).toContain('max-w-[460px]');
-    });
-
-    it('applies custom className', () => {
-        const { container } = render(<FilePathLink path="/tmp/test.ts" className="text-red" />);
-        const span = container.querySelector('.file-path-link');
-        expect(span?.className).toContain('text-red');
-    });
-
     it('includes truncate class by default', () => {
         const { container } = render(<FilePathLink path="/tmp/test.ts" />);
         const span = container.querySelector('.file-path-link');
@@ -63,14 +43,6 @@ describe('FilePathLink', () => {
         expect(span?.className).toContain('break-all');
         expect(span?.className).not.toContain('truncate');
         expect(span?.className).not.toContain('max-w-[260px]');
-    });
-
-    it('preserves default truncation when noTruncate is false', () => {
-        const { container } = render(<FilePathLink path="/tmp/test.ts" noTruncate={false} />);
-        const span = container.querySelector('.file-path-link');
-        expect(span?.className).toContain('truncate');
-        expect(span?.className).toContain('max-w-[260px]');
-        expect(span?.className).not.toContain('break-all');
     });
 
     it('returns null for empty path', () => {

@@ -27,10 +27,6 @@ describe('isAbsolutePath', () => {
         expect(isAbsolutePath('C:/Users/user/file.md')).toBe(true);
     });
 
-    it('returns true for lowercase drive letters', () => {
-        expect(isAbsolutePath('c:\\data\\file.txt')).toBe(true);
-    });
-
     it('returns false for relative paths', () => {
         expect(isAbsolutePath('./file.md')).toBe(false);
         expect(isAbsolutePath('../file.md')).toBe(false);

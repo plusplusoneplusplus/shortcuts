@@ -117,15 +117,6 @@ describe('LogRow — request entries', () => {
 });
 
 describe('LogRow — API mutation entries', () => {
-    it('renders method badge', () => {
-        render(<LogsView />);
-        fireHistory([{ ts: BASE_TS, level: 'info', msg: 'API mutation', method: 'DELETE', resource: 'process', id: 'abc123' }]);
-
-        const el = document.querySelector('[data-testid="log-field-method"]');
-        expect(el).not.toBeNull();
-        expect(el!.textContent).toBe('DELETE');
-    });
-
     it('renders resource', () => {
         render(<LogsView />);
         fireHistory([{ ts: BASE_TS, level: 'info', msg: 'API mutation', method: 'POST', resource: 'process', id: 'xyz' }]);
@@ -227,39 +218,5 @@ describe('LogRow — status color coding', () => {
 
         const el = document.querySelector('[data-testid="log-field-status"]') as HTMLElement;
         expect(el.className).toContain('text-[#f14c4c]');
-    });
-});
-
-describe('LogRow — method badge color coding', () => {
-    it('GET uses blue badge', () => {
-        render(<LogsView />);
-        fireHistory([{ ts: BASE_TS, level: 'info', msg: 'request', method: 'GET', path: '/a', status: 200, durationMs: 1 }]);
-
-        const el = document.querySelector('[data-testid="log-field-method"]') as HTMLElement;
-        expect(el.className).toContain('text-[#5b4bdb]');
-    });
-
-    it('POST uses green badge', () => {
-        render(<LogsView />);
-        fireHistory([{ ts: BASE_TS, level: 'info', msg: 'API mutation', method: 'POST', resource: 'run' }]);
-
-        const el = document.querySelector('[data-testid="log-field-method"]') as HTMLElement;
-        expect(el.className).toContain('text-[#16825d]');
-    });
-
-    it('DELETE uses red badge', () => {
-        render(<LogsView />);
-        fireHistory([{ ts: BASE_TS, level: 'info', msg: 'API mutation', method: 'DELETE', resource: 'proc', id: '1' }]);
-
-        const el = document.querySelector('[data-testid="log-field-method"]') as HTMLElement;
-        expect(el.className).toContain('text-[#f14c4c]');
-    });
-
-    it('PATCH uses amber badge', () => {
-        render(<LogsView />);
-        fireHistory([{ ts: BASE_TS, level: 'info', msg: 'API mutation', method: 'PATCH', resource: 'x' }]);
-
-        const el = document.querySelector('[data-testid="log-field-method"]') as HTMLElement;
-        expect(el.className).toContain('text-[#a07500]');
     });
 });

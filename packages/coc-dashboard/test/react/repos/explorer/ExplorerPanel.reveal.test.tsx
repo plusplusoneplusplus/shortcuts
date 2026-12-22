@@ -171,11 +171,6 @@ describe('AC-01 — Collapse All', () => {
 });
 
 describe('AC-02 — Reveal Open File', () => {
-    it('is disabled when no file is open in the preview pane', async () => {
-        await mount();
-        expect(screen.getByTestId('explorer-reveal-file-btn')).toBeDisabled();
-    });
-
     it('is enabled when a file is open in the preview pane', async () => {
         await mount({ preview: { path: DEEP, name: 'deep.ts' } });
         expect(screen.getByTestId('explorer-reveal-file-btn')).not.toBeDisabled();

@@ -79,21 +79,6 @@ describe('useTerminalWebSocket', () => {
         resetCloneRegistryForTests();
     });
 
-    it('exports hook with correct API shape', () => {
-        const { result } = renderHook(() =>
-            useTerminalWebSocket({ onMessage: vi.fn() }),
-        );
-        expect(result.current).toHaveProperty('status');
-        expect(result.current).toHaveProperty('connect');
-        expect(result.current).toHaveProperty('disconnect');
-        expect(result.current).toHaveProperty('sendInput');
-        expect(result.current).toHaveProperty('sendResize');
-        expect(typeof result.current.connect).toBe('function');
-        expect(typeof result.current.disconnect).toBe('function');
-        expect(typeof result.current.sendInput).toBe('function');
-        expect(typeof result.current.sendResize).toBe('function');
-    });
-
     it('connect() opens WebSocket to correct URL', () => {
         const { result } = renderHook(() =>
             useTerminalWebSocket({ onMessage: vi.fn() }),

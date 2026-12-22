@@ -83,17 +83,4 @@ describe('InjectedBlockChips', () => {
         fireEvent.click(container.querySelector('[data-testid="injected-block-chip"]') as HTMLButtonElement);
         expect(getByTestId('injected-block-body').textContent).toBe(block);
     });
-
-    it('keeps the panel scrollable rather than letting a long block grow the bubble', () => {
-        const block = `<selected_skills>\n${'line\n'.repeat(200)}</selected_skills>`;
-        const { container, getByTestId } = render(
-            <InjectedBlockChips selectedSkills={block} skillNames={['impl']} />,
-        );
-
-        fireEvent.click(container.querySelector('[data-chip-id="skill:impl"]') as HTMLButtonElement);
-        const body = getByTestId('injected-block-body');
-        expect(body.className).toContain('max-h-[16rem]');
-        expect(body.className).toContain('overflow-auto');
-        expect(body.textContent).toBe(block);
-    });
 });

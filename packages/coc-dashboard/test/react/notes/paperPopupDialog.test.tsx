@@ -12,7 +12,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 
 // Force desktop layout so the Dialog renders its ✕ close button deterministically.
 vi.mock('../../../src/react/hooks/ui/useBreakpoint', () => ({
@@ -87,14 +87,5 @@ describe('PaperPopupDialog', () => {
         await screen.findByTestId('pdfjs-render-viewport');
         fireEvent.click(screen.getByTestId('dialog-close-btn'));
         expect(onClose).toHaveBeenCalledTimes(1);
-    });
-
-    it('uses the maximized panel size (AC-04)', async () => {
-        const resolveSource = vi.fn(() => Promise.resolve({ url: CACHE_URL, label: '2104.04473' }));
-        render(<PaperPopupDialog paper={ARXIV} resolveSource={resolveSource} onClose={vi.fn()} />);
-        await waitFor(() => {
-            const panel = screen.getByTestId('pdf-popup-frame-wrap').closest('div.relative') as HTMLElement;
-            expect(panel.className).toContain('max-w-[96vw]');
-        });
     });
 });

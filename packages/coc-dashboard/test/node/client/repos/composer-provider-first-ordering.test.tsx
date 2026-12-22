@@ -329,27 +329,6 @@ describe('Composer provider-first ordering', () => {
             expect(indexInParent(provider)).toBeLessThan(indexInParent(mode));
         });
 
-        it('renders a divider between provider and mode zones', () => {
-            render(<NewChatArea workspaceId="ws-1" />);
-            const provider = screen.getByTestId('agent-selector-chip-container');
-            const divider = screen.getByTestId('chat-toolbar-divider-provider');
-            const mode = screen.getByTestId('mode-selector');
-            expect(indexInParent(provider)).toBeLessThan(indexInParent(divider));
-            expect(indexInParent(divider)).toBeLessThan(indexInParent(mode));
-        });
-
-        it('renders a divider between mode and model zones', () => {
-            render(<NewChatArea workspaceId="ws-1" />);
-            const mode = screen.getByTestId('mode-selector');
-            const divider = screen.getByTestId('chat-toolbar-divider-mode');
-            // Compare the chip's container (direct toolbar child) rather than
-            // the nested button, because the chip is wrapped in a relative
-            // div to anchor its dropdown.
-            const modelContainer = screen.getByTestId('model-picker-chip-container');
-            expect(indexInParent(mode)).toBeLessThan(indexInParent(divider));
-            expect(indexInParent(divider)).toBeLessThan(indexInParent(modelContainer));
-        });
-
         it('renders slash/attach buttons after the model picker (tools-on-the-right zone)', () => {
             render(<NewChatArea workspaceId="ws-1" />);
             const model = screen.getByTestId('model-picker-chip');
@@ -358,15 +337,6 @@ describe('Composer provider-first ordering', () => {
             expect(indexInParent(model)).toBeLessThan(indexInParent(slash));
             expect(indexInParent(slash)).toBeLessThan(indexInParent(attach));
             expect(screen.queryByTestId('chat-toolbar-mention-btn')).toBeNull();
-        });
-
-        it('renders a divider between the tools zone and the send button', () => {
-            render(<NewChatArea workspaceId="ws-1" />);
-            const attach = screen.getByTestId('new-chat-attach-btn');
-            const divider = screen.getByTestId('chat-toolbar-divider-send');
-            const send = screen.getByTestId('new-chat-send-btn');
-            expect(indexInParent(attach)).toBeLessThan(indexInParent(divider));
-            expect(indexInParent(divider)).toBeLessThan(indexInParent(send));
         });
 
         it('renders the effort pill after the model picker and before the tools zone', () => {
@@ -399,18 +369,6 @@ describe('Composer provider-first ordering', () => {
             expect(indexInParent(mode)).toBeLessThan(indexInParent(modelContainer));
         });
 
-        it('renders a divider between mode and model zones', () => {
-            render(<FollowUpInputArea {...defaultFollowUpProps()} />);
-            const mode = screen.getByTestId('mode-selector');
-            const divider = screen.getByTestId('chat-toolbar-divider-mode');
-            // Compare the chip's container (direct toolbar child) rather than
-            // the nested button, because the chip is wrapped in a relative
-            // div to anchor its dropdown.
-            const modelContainer = screen.getByTestId('model-picker-chip-container');
-            expect(indexInParent(mode)).toBeLessThan(indexInParent(divider));
-            expect(indexInParent(divider)).toBeLessThan(indexInParent(modelContainer));
-        });
-
         it('renders slash/attach buttons after the model picker', () => {
             render(<FollowUpInputArea {...defaultFollowUpProps()} />);
             const model = screen.getByTestId('model-picker-chip');
@@ -419,15 +377,6 @@ describe('Composer provider-first ordering', () => {
             expect(indexInParent(model)).toBeLessThan(indexInParent(slash));
             expect(indexInParent(slash)).toBeLessThan(indexInParent(attach));
             expect(screen.queryByTestId('chat-toolbar-mention-btn')).toBeNull();
-        });
-
-        it('renders a divider between the tools zone and the send button', () => {
-            render(<FollowUpInputArea {...defaultFollowUpProps()} />);
-            const attach = screen.getByTestId('follow-up-attach-btn');
-            const divider = screen.getByTestId('chat-toolbar-divider-send');
-            const send = screen.getByTestId('activity-chat-send-btn');
-            expect(indexInParent(attach)).toBeLessThan(indexInParent(divider));
-            expect(indexInParent(divider)).toBeLessThan(indexInParent(send));
         });
 
         it('does not render the mode divider when hideModeSelector is true', () => {

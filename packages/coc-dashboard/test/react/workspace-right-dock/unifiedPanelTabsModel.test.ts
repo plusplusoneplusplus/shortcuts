@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { canvasPageInput, notesPageInput } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedBrowserTabs';
 import { pasteOpenInput, pasteResourceId } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPasteTabs';
-import { openMenuActions } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelOpenMenuModel';
 import {
     EMPTY_UNIFIED_PANEL,
     UNIFIED_PANEL_STATE_VERSION,
@@ -167,13 +166,6 @@ describe('paste tabs', () => {
         expect(parseUnifiedPanelState(serialized)).toEqual(EMPTY_UNIFIED_PANEL);
         const injected = JSON.stringify({ version: UNIFIED_PANEL_STATE_VERSION, ...state });
         expect(parseUnifiedPanelState(injected)).toEqual(EMPTY_UNIFIED_PANEL);
-    });
-
-    it('has no action in the plus menu', () => {
-        for (const chatId of [null, CHAT_1]) {
-            expect(openMenuActions({ targetWorkspaceId: WS, chatId, chatHasChanges: true })
-                .map(action => action.id)).not.toContain('paste');
-        }
     });
 });
 
@@ -1230,23 +1222,6 @@ describe('notes tab view state', () => {
         expect(restored.workspaceTabs[0].browserUrl).toBe('coc://notes/Plans/Release.md');
     });
 
-    it('updates and clears selection without changing the active panel tab', () => {
-        let state = openTab(EMPTY_UNIFIED_PANEL, notesInput);
-        state = openTab(state, {
-            kind: 'pull-requests', ownerWorkspaceId: WS, chatId: null, resourceId: 'terminal', label: 'Terminal',
-        });
-        const notesId = state.workspaceTabs[0].id;
-        const activeId = activeTabId(state, null);
-
-        state = updateNotesView(state, notesId, 'Notes/One.md');
-        expect(activeTabId(state, null)).toBe(activeId);
-        expect(state.workspaceTabs[0].browserUrl).toBe('coc://notes/Notes/One.md');
-
-        state = updateNotesView(state, notesId, null);
-        expect(activeTabId(state, null)).toBe(activeId);
-        expect(state.workspaceTabs[0].browserUrl).toBe('coc://notes');
-    });
-
     it('keeps selection when the existing Notes tab is opened again', () => {
         let state = openTab(EMPTY_UNIFIED_PANEL, notesInput);
         state = updateNotesView(state, state.workspaceTabs[0].id, 'Notes/One.md');
@@ -1272,4 +1247,3 @@ describe('notes tab view state', () => {
         expect(restored.workspaceTabs[0].notesView).toBeUndefined();
     });
 });
-

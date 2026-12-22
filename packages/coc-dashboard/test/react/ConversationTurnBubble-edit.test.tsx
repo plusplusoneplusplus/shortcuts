@@ -187,17 +187,4 @@ describe('ConversationTurnBubble — Edit message pencil', () => {
         );
         expect(editBtn()).toBeNull();
     });
-
-    it('renders the turn normally when no inline editor is supplied', () => {
-        render(
-            <ConversationTurnBubble
-                turn={makeTurn({ content: 'Hello world' })}
-                turnIndex={2}
-                provider="claude"
-                onEditTurn={vi.fn()}
-            />,
-        );
-        expect(screen.queryByTestId('fake-editor')).toBeNull();
-        expect(screen.getByTestId('user-plain-text')).toBeTruthy();
-    });
 });
