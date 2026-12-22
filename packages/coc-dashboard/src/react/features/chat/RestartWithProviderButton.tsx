@@ -80,6 +80,8 @@ export interface RestartWithProviderButtonProps {
     currentProvider: ConcreteChatProvider;
     /** Failure message; a quota error pre-selects another provider. */
     error?: string | null;
+    /** The owning server will restart this unavailable Copilot model with Auto. */
+    restartWithAuto?: boolean;
     /** User follow-ups after the first message — they won't be re-sent. */
     laterMessageCount: number;
     /** Owning clone server for remote workspaces. */
@@ -99,6 +101,7 @@ export interface RestartWithProviderButtonProps {
 export function RestartWithProviderButton({
     currentProvider,
     error,
+    restartWithAuto = false,
     laterMessageCount,
     baseUrl,
     quotaTarget,
@@ -115,7 +118,9 @@ export function RestartWithProviderButton({
             .filter(option => !(isSwitch && option.isCurrent)),
         [providers, quotaData, currentProvider, isSwitch],
     );
-    const defaultProvider = pickDefaultRestartProvider(options, currentProvider, error);
+    const defaultProvider = restartWithAuto && !isSwitch
+        ? currentProvider
+        : pickDefaultRestartProvider(options, currentProvider, error);
     const verb = (label: string) => (isSwitch ? tr('chat.switchToLabel', { label }) : tr('chat.restartOnLabel', { label }));
     // Switching needs another provider to go to.
     if (isSwitch && !options.some(option => !option.disabled)) return null;
@@ -130,6 +135,10 @@ export function RestartWithProviderButton({
         setConfirmTarget(provider);
     };
     const targetLabel = confirmTarget ? getProviderLabel(confirmTarget) : '';
+    const restartLabel = (provider: ConcreteChatProvider) =>
+        restartWithAuto && !isSwitch && provider === currentProvider
+            ? tr('chat.restartWithAuto')
+            : verb(getProviderLabel(provider));
     const segment = 'px-2.5 py-1 text-[12px] font-medium leading-none text-white bg-[#4a3bcc] hover:bg-[#6a5ce0] disabled:opacity-50 disabled:cursor-not-allowed';
 
     return (
@@ -141,7 +150,7 @@ export function RestartWithProviderButton({
                 onClick={() => choose(defaultProvider)}
                 data-testid="restart-with-provider-primary"
             >
-                {busy ? (isSwitch ? tr('chat.switching') : tr('chat.restarting')) : isSwitch ? tr('chat.switchToProviderAndResend', { provider: getProviderLabel(defaultProvider) }) : verb(getProviderLabel(defaultProvider))}
+                {busy ? (isSwitch ? tr('chat.switching') : tr('chat.restarting')) : isSwitch ? tr('chat.switchToProviderAndResend', { provider: getProviderLabel(defaultProvider) }) : restartLabel(defaultProvider)}
             </button>
             <button
                 type="button"
@@ -162,7 +171,6 @@ export function RestartWithProviderButton({
                     data-testid="restart-with-provider-menu"
                 >
                     {options.map(option => {
-                        const label = getProviderLabel(option.provider);
                         const reset = option.disabled ? formatResetDate(option.resetDate) : null;
                         const quotaText = option.disabled
                             ? tr('chat.noQuotaLeftValue', { value: reset ? ` ${tr('chat.resetsReset', { reset })}` : '' })
@@ -178,7 +186,7 @@ export function RestartWithProviderButton({
                                 data-testid={`restart-with-provider-option-${option.provider}`}
                             >
                                 <div>
-                                    {verb(label)}{option.isCurrent ? ` ${tr('chat.same')}` : ''}
+                                    {restartLabel(option.provider)}{option.isCurrent ? ` ${tr('chat.same')}` : ''}
                                     {option.provider === defaultProvider && <span className="ml-1 text-[#848484]">{tr('chat.suggested')}</span>}
                                 </div>
                                 {quotaText && <div className="text-[11px] text-[#848484]">{quotaText}</div>}
@@ -191,7 +199,7 @@ export function RestartWithProviderButton({
                 id="restart-with-provider-confirm"
                 open={confirmTarget !== null}
                 onClose={() => setConfirmTarget(null)}
-                title={`${verb(targetLabel)}?`}
+                title={`${confirmTarget ? restartLabel(confirmTarget) : ''}?`}
                 footer={
                     <>
                         <Button variant="secondary" data-testid="restart-with-provider-cancel" onClick={() => setConfirmTarget(null)}>{tr('common.cancel')}</Button>
@@ -204,7 +212,7 @@ export function RestartWithProviderButton({
                                 if (target) onRestart(target);
                             }}
                         >
-                            {verb(targetLabel)}
+                            {confirmTarget ? restartLabel(confirmTarget) : ''}
                         </Button>
                     </>
                 }
