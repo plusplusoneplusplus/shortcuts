@@ -6,6 +6,7 @@ import { CommitDetailIcon } from './CommitDetailIcon';
 import type { GitCommitItem } from './commitListTypes';
 import { writePointerContextDragData, type GitCommitContextDragPayload } from '../../chat/sessionContextDrag';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
+import { tr } from '../../../../i18n';
 
 /** Abbreviated (7+) or full hex SHA, matching the Git tab's direct lookup. */
 const SHA_PATTERN = /^[0-9a-f]{7,40}$/;
@@ -102,13 +103,13 @@ export function CommitHashPicker({ hash = '', currentViewId, picker }: { hash?: 
     function submit() {
         const value = sha.trim().toLowerCase();
         if (!SHA_PATTERN.test(value)) {
-            setLookup({ status: 'error', message: 'Enter 7–40 hex characters of a commit SHA' });
+            setLookup({ status: 'error', message: tr('git.enter740HexCharactersOf') });
             return;
         }
         const matches = picker.commits.filter(c => c.hash.toLowerCase().startsWith(value));
         if (matches.length === 1) { choose(matches[0]); return; }
         if (!picker.lookup) {
-            setLookup({ status: 'error', message: matches.length > 1 ? 'Ambiguous SHA: add more characters' : 'No recent commit matches this SHA' });
+            setLookup({ status: 'error', message: matches.length > 1 ? tr('git.ambiguousShaAddMoreCharacters') : tr('git.noRecentCommitMatchesThisSha') });
             return;
         }
         const generation = generationRef.current += 1;
@@ -118,8 +119,8 @@ export function CommitHashPicker({ hash = '', currentViewId, picker }: { hash?: 
             error => {
                 if (generationRef.current !== generation) return;
                 setLookup({ status: 'error', message: error instanceof CocApiError && error.status === 404
-                    ? 'Commit not found or ambiguous SHA'
-                    : `Could not look up commit: ${error?.message || 'unknown error'}` });
+                    ? tr('git.commitNotFoundOrAmbiguousSha')
+                    : tr('git.couldNotLookUpCommitMessage', { message: error?.message || tr('git.unknownError') }) });
             });
     }
     function onPanelKeyDown(event: KeyboardEvent) {
@@ -136,42 +137,42 @@ export function CommitHashPicker({ hash = '', currentViewId, picker }: { hash?: 
     const busy = lookup.status === 'busy';
     let listState: ReactNode = null;
     if (picker.loading) {
-        listState = <p role="status" className="git-review-muted px-1 py-1">Loading recent commits…</p>;
+        listState = <p role="status" className="git-review-muted px-1 py-1">{tr('git.loadingRecentCommits')}</p>;
     } else if (picker.error) {
-        listState = <p role="alert" className="px-1 py-1 text-red-600 dark:text-red-400">Could not load recent commits: {picker.error}</p>;
+        listState = <p role="alert" className="px-1 py-1 text-red-600 dark:text-red-400">{tr('git.couldNotLoadRecentCommitsError', { error: picker.error })}</p>;
     } else if (recent.length === 0) {
-        listState = <p className="git-review-muted px-1 py-1">No recent commits</p>;
+        listState = <p className="git-review-muted px-1 py-1">{tr('git.noRecentCommits')}</p>;
     }
 
     return <>
         <button type="button" ref={triggerRef} className="git-review-hash-trigger" onClick={() => open ? dismiss(false) : setOpen(true)}
             aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined}
-            aria-label={hash ? `Commit ${short}: switch commit` : 'Switch commit or view'}
-            title={hash ? `Switch commit · ${hash}` : 'Switch commit or view'} data-testid="commit-hash-picker-trigger">
+            aria-label={hash ? tr('git.commitShortSwitchCommit', { short }) : tr('git.switchCommitOrView')}
+            title={hash ? tr('git.switchCommitHash', { hash }) : tr('git.switchCommitOrView')} data-testid="commit-hash-picker-trigger">
             {/* Narrow panes keep a chevron-only trigger; the hash stays in its accessible name. */}
             {hash && <span className="git-review-hash git-review-md">{short}</span>}
             <CommitDetailIcon name={open ? 'up' : 'down'} />
         </button>
         {open && createPortal(<div className="git-file-review git-review-menu-layer" style={{ width: position.width }}>
-            <div ref={panelRef} id={id} role="dialog" aria-label="Switch commit" className="git-review-menu git-review-commit-picker"
+            <div ref={panelRef} id={id} role="dialog" aria-label={tr('git.switchCommit')} className="git-review-menu git-review-commit-picker"
                 style={{ left: position.left, top: position.top }} onKeyDown={onPanelKeyDown} data-testid="commit-hash-picker">
                 <form onSubmit={event => { event.preventDefault(); submit(); }} className="git-review-commit-picker-form">
                     <input ref={inputRef} type="text" value={sha} disabled={busy} spellCheck={false} autoComplete="off"
-                        placeholder="Commit SHA" aria-label="Commit SHA" aria-invalid={lookup.status === 'error'}
+                        placeholder={tr('git.commitSha')} aria-label={tr('git.commitSha')} aria-invalid={lookup.status === 'error'}
                         aria-describedby={lookup.status === 'idle' ? undefined : `${id}-lookup`}
                         onChange={event => { setSha(event.target.value); if (lookup.status === 'error') setLookup({ status: 'idle' }); }}
                         data-testid="commit-hash-picker-input" />
-                    <button type="submit" disabled={busy || !sha.trim()} data-testid="commit-hash-picker-submit">Open</button>
+                    <button type="submit" disabled={busy || !sha.trim()} data-testid="commit-hash-picker-submit">{tr('common.open')}</button>
                     {picker.onRefresh && <button type="button" className="git-review-commit-picker-refresh"
                         onClick={picker.onRefresh} disabled={picker.loading || busy}
-                        aria-label="Refresh recent commits" title="Refresh recent commits" data-testid="commit-hash-picker-refresh">
+                        aria-label={tr('git.refreshRecentCommits')} title={tr('git.refreshRecentCommits')} data-testid="commit-hash-picker-refresh">
                         <CommitDetailIcon name="refresh" />
                     </button>}
                 </form>
-                {busy && <p id={`${id}-lookup`} role="status" className="git-review-muted px-1 py-1">Looking up commit…</p>}
+                {busy && <p id={`${id}-lookup`} role="status" className="git-review-muted px-1 py-1">{tr('git.lookingUpCommit')}</p>}
                 {lookup.status === 'error' && <p id={`${id}-lookup`} role="alert" className="px-1 py-1 text-red-600 dark:text-red-400"
                     data-testid="commit-hash-picker-error">{lookup.message}</p>}
-                {picker.views && picker.views.length > 0 && <ul aria-label="Other changes" className="git-review-commit-picker-list">
+                {picker.views && picker.views.length > 0 && <ul aria-label={tr('git.otherChanges')} className="git-review-commit-picker-list">
                     {picker.views.map(view => <li key={view.id}>
                         <button type="button" data-commit-option disabled={busy} className="git-review-menu-item"
                             aria-current={view.id === currentViewId ? 'true' : undefined}
@@ -184,18 +185,18 @@ export function CommitHashPicker({ hash = '', currentViewId, picker }: { hash?: 
                     </li>)}
                 </ul>}
                 {listState}
-                {recent.length > 0 && <ul aria-label="Recent commits" className="git-review-commit-picker-list">
+                {recent.length > 0 && <ul aria-label={tr('git.recentCommits')} className="git-review-commit-picker-list">
                     {recent.map((commit, index) => {
                         const current = commit.hash === hash;
                         const upstream = picker.upstream;
                         const sync = upstream && (index < upstream.localCount ? 'local' : 'pushed');
-                        const syncText = sync && (sync === 'local' ? `Local, not on ${upstream.name}` : `On ${upstream.name}`);
+                        const syncText = sync && (sync === 'local' ? tr('git.localNotOnName', { name: upstream.name }) : tr('git.onName', { name: upstream.name }));
                         const payload = busy ? null : picker.contextDrag?.(commit) ?? null;
                         const title = syncText ? `${commit.subject} · ${syncText}` : commit.subject;
                         return <li key={commit.hash}>
                             <button type="button" data-commit-option aria-current={current ? 'true' : undefined} disabled={busy}
                                 className="git-review-menu-item" onClick={() => choose(commit)}
-                                title={payload ? `${title} - drag to attach as commit context` : title}
+                                title={payload ? tr('git.titleDragToAttachAsCommit', { title }) : title}
                                 draggable={!!payload}
                                 onDragStart={payload ? event => writePointerContextDragData(event.dataTransfer, payload) : undefined}
                                 data-session-context-source={payload ? 'true' : undefined}

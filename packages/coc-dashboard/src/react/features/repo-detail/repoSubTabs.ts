@@ -5,6 +5,7 @@
  */
 
 import type { RepoSubTab } from '../../types/dashboard';
+import { tr } from '../../../i18n';
 
 export interface SubTabDef {
     key: RepoSubTab;
@@ -13,11 +14,11 @@ export interface SubTabDef {
 }
 
 export const SUB_TABS: SubTabDef[] = [
-    { key: 'chats', label: 'Chats', shortcut: 'Alt+A' },
-    { key: 'git', label: 'Git', shortcut: 'Alt+G' },
-    { key: 'terminal', label: 'Terminal' },
+    { key: 'chats', label: tr('repoDetail.chats'), shortcut: 'Alt+A' },
+    { key: 'git', label: tr('repoDetail.git'), shortcut: 'Alt+G' },
+    { key: 'terminal', label: tr('repoDetail.terminal') },
     { key: 'dreams', label: 'Dreams', shortcut: 'Alt+D' },
-    { key: 'explorer', label: 'Explorer', shortcut: 'Alt+E' },
+    { key: 'explorer', label: tr('repoDetail.explorer'), shortcut: 'Alt+E' },
 ];
 
 /** Tabs offered in the UI before per-repo gating. */
@@ -57,7 +58,7 @@ export function computeVisibleSubTabs(opts: VisibleSubTabOptions): SubTabDef[] {
     // Preserve the chat aliases while giving the shared surface one label.
     tabs = tabs
         .filter(t => t.key !== 'git' && t.key !== 'terminal' && t.key !== 'explorer')
-        .map(t => (t.key === 'activity' || t.key === 'chats') ? { ...t, label: 'Workspace' } : t);
+        .map(t => (t.key === 'activity' || t.key === 'chats') ? { ...t, label: tr('repoDetail.workspace') } : t);
 
     return tabs;
 }

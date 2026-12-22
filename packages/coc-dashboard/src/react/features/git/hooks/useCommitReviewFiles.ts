@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { GitFileChange } from '@plusplusoneplusplus/coc-shared/coc';
 import { getGitReviewClient } from '../diff/diffSource';
 import { readCommitFiles } from '../gitModels';
+import { tr } from '../../../../i18n';
 
 /** Metadata only: never download a combined patch to populate navigation. */
 export function useCommitReviewFiles(workspaceId: string, hash: string | undefined, owner?: string) {
@@ -14,7 +15,7 @@ export function useCommitReviewFiles(workspaceId: string, hash: string | undefin
         if (hash) {
             Promise.resolve().then(() => readCommitFiles(getGitReviewClient(workspaceId, owner === workspaceId ? null : owner), workspaceId, hash))
                 .then(files => { if (!cancelled) setState({ key, files, loading: false }); })
-                .catch(error => { if (!cancelled) setState({ key, files: [], loading: false, error: error.message || 'Failed to load files' }); });
+                .catch(error => { if (!cancelled) setState({ key, files: [], loading: false, error: error.message || tr('git.failedToLoadFiles') }); });
         }
         return () => { cancelled = true; };
     }, [key, workspaceId, hash, attempt]);

@@ -14,6 +14,7 @@ import { serverBrowserAnnotation } from './serverBrowserAnnotation';
 import { UnifiedBrowserTab, type UnifiedBrowserTabProps } from './UnifiedBrowserTab';
 import { isLoopbackUrl, resolveTypedBrowserAddress } from './unifiedBrowserTabs';
 import { isCocAddressText } from './unifiedPanelAddresses';
+import { tr } from '../../../../i18n';
 
 /**
  * A panel browser tab. While the chat beside the panel uses its server's own browser, local
@@ -37,7 +38,7 @@ export function BrowserTab({ panelScope, ...props }: UnifiedBrowserTabProps & { 
         const reply = await bridge.shareSignIn!(viewId, props.sessionKey, await signInServerName(shown.chat));
         if (!reply.ok) {
             if (reply.reason === 'cancelled') return;
-            throw new Error(reply.message ?? `Could not share the sign-in: ${reply.reason}.`);
+            throw new Error(reply.message ?? tr('repoDetail.couldNotShareTheSignIn', { reason: reply.reason }));
         }
         const { connection, release } = acquireServerBrowser(shown.chat);
         // The page shows up in the chat's tab list, which opens its panel tab.
@@ -137,7 +138,7 @@ function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageS
 
     const signedIn = useRef(tab?.signedIn);
     signedIn.current = tab ? tab.signedIn : signedIn.current;
-    const message = !tab && connected && signedIn.current ? 'Sign-in sharing ended.' : error ?? (seen && !tab && connected ? 'This page was closed.' : null);
+    const message = !tab && connected && signedIn.current ? tr('repoDetail.signInSharingEnded') : error ?? (seen && !tab && connected ? tr('repoDetail.thisPageWasClosed') : null);
     return (
         <div
             className="flex min-h-0 flex-1 flex-col bg-white text-[#1f1f1f] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
@@ -178,19 +179,19 @@ function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageS
             </div>
             {tab?.signedIn && (
                 <div className="flex items-center gap-2 px-3 py-1 text-[11px] text-[#616161] dark:text-[#9d9d9d]" data-testid="server-browser-signed-in">
-                    <span className="min-w-0 flex-1 truncate">Shared sign-in: {tab.signedIn.join(', ')}</span>
-                    <button className={nativeViewToolbarButton} type="button" disabled={!connected} onClick={() => connection.stopSharing()}>Stop sharing</button>
+                    <span className="min-w-0 flex-1 truncate">{tr('repoDetail.sharedSignInSignedIn', { signedIn: tab.signedIn.join(', ') })}</span>
+                    <button className={nativeViewToolbarButton} type="button" disabled={!connected} onClick={() => connection.stopSharing()}>{tr('repoDetail.stopSharing')}</button>
                 </div>
             )}
             {!connected && (off || tabs) && (
                 <div role="status" className="px-3 py-1.5 text-[11px] text-[#616161] dark:text-[#9d9d9d]">
-                    {off ? "The browser on the chat's server is turned off." : 'Reconnecting…'}
+                    {off ? tr('repoDetail.theBrowserOnTheChatsServer') : tr('repoDetail.reconnecting')}
                 </div>
             )}
             {message && (
                 <div role="alert" className="flex items-center gap-2 px-3 py-1.5 text-[11px] text-[#a1260d] dark:text-[#f48771]" data-testid="server-browser-error">
                     <span className="min-w-0 break-words">{message}</span>
-                    {!tab && connected && wanted.current && !signedIn.current && <button className={nativeViewToolbarButton} type="button" onClick={() => go(wanted.current!)}>Open again</button>}
+                    {!tab && connected && wanted.current && !signedIn.current && <button className={nativeViewToolbarButton} type="button" onClick={() => go(wanted.current!)}>{tr('repoDetail.openAgain')}</button>}
                 </div>
             )}
             {tab && (

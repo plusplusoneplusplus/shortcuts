@@ -38,6 +38,7 @@ import {
     ContentSearchSourcePreview,
     type ContentSearchPreviewLoader,
 } from './ContentSearchSourcePreview';
+import { tr } from '../../../../i18n';
 
 /** One selectable row. Carries the owner identity the open path needs. */
 export interface ContentSearchOverlayMatch {
@@ -125,19 +126,19 @@ function describeFailure(failure: ContentSearchOverlayFailure): string {
     const name = failure.repoLabel || failure.workspaceId;
     switch (failure.reason) {
         case 'stale':
-            return `${name} is no longer part of this project.`;
+            return tr('repoDetail.nameIsNoLongerPartOf', { name });
         case 'unavailable':
-            return `${name} is not a Git repository.`;
+            return tr('repoDetail.nameIsNotAGitRepository', { name });
         case 'error':
-            return `${name} could not be searched: ${failure.message}`;
+            return tr('repoDetail.nameCouldNotBeSearchedMessage', { name, message: failure.message });
     }
 }
 
 /** The three mode toggles, with VS Code's glyphs. */
 const MODE_CONTROLS: { id: keyof ContentSearchControls['modes']; label: string; glyph: string }[] = [
-    { id: 'caseSensitive', label: 'Match case', glyph: 'Aa' },
-    { id: 'wholeWord', label: 'Match whole word', glyph: 'ab' },
-    { id: 'regex', label: 'Use regular expression', glyph: '.*' },
+    { id: 'caseSensitive', label: tr('repoDetail.matchCase'), glyph: tr('repoDetail.aa') },
+    { id: 'wholeWord', label: tr('repoDetail.matchWholeWord'), glyph: 'ab' },
+    { id: 'regex', label: tr('repoDetail.useRegularExpression'), glyph: '.*' },
 ];
 
 export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
@@ -285,7 +286,7 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
 
     if (!open || portalContainer === null) return null;
 
-    const title = scope === 'group' ? 'Search project' : 'Search repository';
+    const title = scope === 'group' ? tr('repoDetail.searchProject') : tr('repoDetail.searchRepository');
 
     return createPortal(
         <div
@@ -307,9 +308,9 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                     <textarea
                         ref={queryRef}
                         rows={Math.min(3, query.split('\n').length)}
-                        aria-label="Search query"
+                        aria-label={tr('repoDetail.searchQuery')}
                         data-testid="content-search-overlay-query"
-                        placeholder="Search tracked files"
+                        placeholder={tr('repoDetail.searchTrackedFiles')}
                         className="flex-1 min-w-[12rem] resize-none px-2 py-1 text-sm bg-transparent border border-[#c8c8c8] dark:border-[#555555] rounded outline-none focus:border-[#5b4bdb]"
                         value={query}
                         onChange={(event) => onQueryChange(event.target.value)}
@@ -340,12 +341,12 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                         className="px-3 py-1 rounded bg-[#3165d7] text-white text-sm"
                         onClick={onSubmit}
                     >
-                        Search
+                        {tr('common.search')}
                     </button>
                     <button
                         type="button"
                         data-content-search-action="close"
-                        aria-label="Close search"
+                        aria-label={tr('repoDetail.closeSearch')}
                         data-testid="content-search-overlay-close"
                         className="px-2 text-[#616161] dark:text-[#cccccc]"
                         onClick={onClose}
@@ -356,9 +357,9 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                 <div className="flex flex-wrap items-center gap-2 px-3 pb-2 text-xs border-b border-[#e5e5e5] dark:border-[#3c3c3c]">
                     <input
                         type="text"
-                        aria-label="Files to include"
+                        aria-label={tr('repoDetail.filesToInclude')}
                         data-testid="content-search-overlay-include"
-                        placeholder="files to include"
+                        placeholder={tr('repoDetail.filesToInclude2')}
                         className="w-32 px-2 py-0.5 bg-transparent border border-[#c8c8c8] dark:border-[#555555] rounded outline-none focus:border-[#5b4bdb]"
                         value={controls.include}
                         onChange={event => {
@@ -368,9 +369,9 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                     />
                     <input
                         type="text"
-                        aria-label="Files to exclude"
+                        aria-label={tr('repoDetail.filesToExclude')}
                         data-testid="content-search-overlay-exclude"
-                        placeholder="files to exclude"
+                        placeholder={tr('repoDetail.filesToExclude2')}
                         className="w-32 px-2 py-0.5 bg-transparent border border-[#c8c8c8] dark:border-[#555555] rounded outline-none focus:border-[#5b4bdb]"
                         value={controls.exclude}
                         onChange={event => {
@@ -388,7 +389,7 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                                 onControlsChange?.(current => ({ ...current, includeUntracked }));
                             }}
                         />
-                        Include untracked files
+                        {tr('repoDetail.includeUntrackedFiles')}
                     </label>
                 </div>
                 <div
@@ -397,21 +398,20 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                     data-testid="content-search-overlay-status"
                     className="px-3 py-1 text-xs text-[#616161] dark:text-[#a0a0a0] min-h-[1.5rem]"
                 >
-                    {busy ? 'Searching…' : status}
+                    {busy ? tr('repoDetail.searching') : status}
                 </div>
                 {truncated ? (
                     <div
                         data-testid="content-search-overlay-truncated"
                         className="px-3 py-1 text-xs text-[#9a6700] dark:text-[#d7a72a]"
                     >
-                        Too many matches. Showing the first results only — narrow the
-                        query or the include/exclude filters.
+                        {tr('repoDetail.tooManyMatchesShowingTheFirst')}
                     </div>
                 ) : null}
                 {failures.length > 0 ? (
                     <ul
                         data-testid="content-search-overlay-failures"
-                        aria-label="Repositories that could not be searched"
+                        aria-label={tr('repoDetail.repositoriesThatCouldNotBeSearched')}
                         className="px-3 py-1 text-xs text-[#a1260d] dark:text-[#f48771] space-y-0.5"
                     >
                         {failures.map((failure) => (
@@ -427,7 +427,7 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                 <div className="content-search-overlay-body min-h-0 flex-1" data-view={mobileView}>
                     <div className="content-search-overlay-results-pane min-w-0 flex flex-col">
                         <div className="flex items-center justify-between px-3 py-2 border-b border-[#e5e5e5] dark:border-[#3c3c3c]">
-                            <strong className="text-sm">Results</strong>
+                            <strong className="text-sm">{tr('repoDetail.results')}</strong>
                             <button
                                 type="button"
                                 data-content-search-action="preview"
@@ -435,12 +435,12 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                                 disabled={selected < 0 || !rows[selected]}
                                 onClick={() => setMobileView('preview')}
                             >
-                                Preview
+                                {tr('repoDetail.preview')}
                             </button>
                         </div>
                         <div
                             role="tree"
-                            aria-label="Search results"
+                            aria-label={tr('repoDetail.searchResults')}
                             data-testid="content-search-overlay-results"
                             className="flex-1 min-h-0 overflow-auto"
                         >
@@ -459,7 +459,7 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                         </div>
                     </div>
                     <section
-                        aria-label="Source preview"
+                        aria-label={tr('repoDetail.sourcePreview')}
                         data-testid="content-search-overlay-preview"
                         className="content-search-overlay-preview-pane min-w-0 flex flex-col"
                     >
@@ -471,9 +471,9 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                                 className="content-search-overlay-mobile text-sm text-[#4a3bcc] dark:text-[#a69cf8]"
                                 onClick={() => setMobileView('results')}
                             >
-                                Back
+                                {tr('common.back')}
                             </button>
-                            <strong className="text-sm">Preview</strong>
+                            <strong className="text-sm">{tr('repoDetail.preview')}</strong>
                         </div>
                         {loadPreview ? (
                             <ContentSearchSourcePreview
@@ -485,7 +485,7 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                             <p className="p-4 text-sm text-[#616161] dark:text-[#a0a0a0]">
                                 {selected >= 0 && rows[selected]
                                     ? `${rows[selected].repoLabel || rows[selected].workspaceId} / ${rows[selected].path}`
-                                    : 'Select a match to preview its source.'}
+                                    : tr('repoDetail.selectAMatchToPreviewIts')}
                             </p>
                         )}
                     </section>
@@ -535,7 +535,7 @@ function renderGroups(args: RenderGroupsArgs): ReactNode[] {
                     role="treeitem"
                     aria-level={1}
                     aria-expanded={repoExpanded}
-                    aria-label={`${label}, ${repo.matchCount} ${repo.matchCount === 1 ? 'result' : 'results'}`}
+                    aria-label={tr('repoDetail.labelCountResults', { count: repo.matchCount, label })}
                     tabIndex={0}
                     {...{ [TOGGLE_ATTRIBUTE]: 'repo' }}
                     data-testid={`content-search-overlay-repo-${repo.workspaceId}`}
@@ -561,7 +561,7 @@ function renderGroups(args: RenderGroupsArgs): ReactNode[] {
                     role="treeitem"
                     aria-level={fileLevel}
                     aria-expanded={fileExpanded}
-                    aria-label={`${file.path}, ${file.matches.length} ${file.matches.length === 1 ? 'result' : 'results'}`}
+                    aria-label={tr('repoDetail.pathCountResults', { count: file.matches.length, path: file.path })}
                     tabIndex={0}
                     {...{ [TOGGLE_ATTRIBUTE]: 'file' }}
                     data-testid={`content-search-overlay-file-${file.key}`}
@@ -640,7 +640,7 @@ function renderGroups(args: RenderGroupsArgs): ReactNode[] {
                         )}
                         onClick={() => onReveal(file.key)}
                     >
-                        Show remaining {file.matches.length - INITIAL_MATCH_LIMIT}
+                        {tr('repoDetail.showRemainingCount', { count: file.matches.length - INITIAL_MATCH_LIMIT })}
                     </button>,
                 );
             }

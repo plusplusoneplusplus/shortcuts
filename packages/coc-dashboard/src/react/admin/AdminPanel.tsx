@@ -628,7 +628,7 @@ export function AdminPanel() {
     const renderWelcomeTour = () => SHOW_WELCOME_TUTORIAL && (
         <SettingsCard data-testid="admin-welcome-tour">
             <AdminRow
-                name={localBadge === 'This desktop' ? tr('admin.welcomeTourThisDesktop') : tr('admin.welcomeTour')}
+                name={localBadge === tr('admin.thisDesktop') ? tr('admin.welcomeTourThisDesktop') : tr('admin.welcomeTour')}
                 hint={tr('admin.showTheWelcomeWindowAndOnboarding')}
             >
                 <button

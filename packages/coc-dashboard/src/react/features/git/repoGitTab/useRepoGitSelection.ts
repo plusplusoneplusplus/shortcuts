@@ -17,6 +17,7 @@ import { knownCommitFor } from './knownCommit';
 import { selectedHashesOf } from './selectionModel';
 import type { HunkTarget, PersistedGitView, RightPanelView, WorkingTreeStage } from './types';
 import { readCommitItem } from '../gitModels';
+import { tr } from '../../../../i18n';
 
 /** A 7–40 char hex string is the only thing worth sending to `getCommit`. */
 const SHA_PATTERN = /^[0-9a-f]{7,40}$/i;
@@ -204,7 +205,7 @@ export function useRepoGitSelection({
             })
             .catch(() => {
                 if (!isCurrent()) return;
-                setCommitLookupError('Commit not found or ambiguous SHA');
+                setCommitLookupError(tr('git.commitNotFoundOrAmbiguousSha'));
             })
             .finally(() => { if (isCurrent()) setCommitLookupLoading(false); });
     }, [cloneClient, workspaceId]);
@@ -251,7 +252,7 @@ export function useRepoGitSelection({
                 })
                 .catch(() => {
                     if (lookupGenerationRef.current !== generation || viewRef.current) return;
-                    setRestoreNotFound(`Commit ${hash.slice(0, 7)} was not found. It may have been rewritten or removed.`);
+                    setRestoreNotFound(tr('git.commitHashWasNotFoundIt', { hash: hash.slice(0, 7) }));
                 });
         };
         switch (persisted.type) {

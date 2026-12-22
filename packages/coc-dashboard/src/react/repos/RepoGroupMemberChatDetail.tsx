@@ -8,6 +8,7 @@ import { useCloneBaseUrl } from './cloneRouting';
 import { parseRemoteCloneKey } from './cloneIdentity';
 import { WorkspaceOwnerContext } from './workspaceOwnerContext';
 import type { RepoGroupChatRow } from './repoGroupChatFeed';
+import { tr } from '../../i18n';
 
 export interface RepoGroupMemberChatDetailProps {
     selection: RepoGroupChatDeepLink;
@@ -53,14 +54,14 @@ export function RepoGroupMemberChatDetail({ selection, row, serverLabel, groupBa
                     href={repoHashBase(selection.ownerSelectionId) + '/chats/' + encodeURIComponent(selection.processId)}
                     data-testid="repo-group-member-open-in-repo"
                 >
-                    Open in repo
+                    {tr('repos.openInRepo')}
                 </a>
             </div>
-            {noLongerInGroup && <div role="status" className="px-3 text-xs text-amber-700">No longer in project</div>}
-            {stale && <div role="status" className="px-3 text-xs text-amber-700">Stale member: execution actions unavailable</div>}
+            {noLongerInGroup && <div role="status" className="px-3 text-xs text-amber-700">{tr('repos.noLongerInProject')}</div>}
+            {stale && <div role="status" className="px-3 text-xs text-amber-700">{tr('repos.staleMemberExecutionActionsUnavailable')}</div>}
             {unavailable ? (
                 <div role="status" className="p-3 text-sm text-amber-700 dark:text-amber-400">
-                    The owning server is unavailable. Reconnect it to read this conversation.
+                    {tr('repos.theOwningServerIsUnavailableReconnect')}
                 </div>
             ) : (
                 <WorkspaceOwnerContext.Provider key={`${selection.ownerSelectionId}|${baseUrl ?? 'local'}`} value={owner}>

@@ -418,7 +418,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                         {group.label && (
                             <button type="button" ref={motion.ref('header', group.label)} onClick={() => toggleGroup(group.label)} aria-expanded={!isCollapsed(group.label)}
                                 className="flex w-full items-center gap-1 px-2 pb-1 pt-2.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
-                                <span>{group.label} · {group.items.length}{moreResolved && group.label === 'Resolved' ? '+' : ''}</span>
+                                <span>{group.label} · {group.items.length}{moreResolved && group.label === tr('projects.resolved') ? '+' : ''}</span>
                                 <span aria-hidden="true" className="text-[10px]">{isCollapsed(group.label) ? '›' : '⌄'}</span>
                             </button>
                         )}

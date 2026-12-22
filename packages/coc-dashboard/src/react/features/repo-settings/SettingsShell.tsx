@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import type { SettingsSection } from '../../types/dashboard';
+import { tr } from '../../../i18n';
 
 export interface SettingsNavItem<SectionId extends SettingsSection = SettingsSection> {
     id: SectionId;
@@ -241,7 +242,7 @@ export function SettingsNavSidebar<SectionId extends SettingsSection = SettingsS
                             type="search"
                             value={filterQuery}
                             onChange={event => setFilterQuery(event.target.value)}
-                            placeholder="Filter settings"
+                            placeholder={tr('repoSettings.filterSettings')}
                             className="flex-1 min-w-0 bg-transparent text-[12px] text-[#1f2328] dark:text-[#e6edf3] placeholder:text-[#6e7781] dark:placeholder:text-[#8b949e] outline-none"
                             data-testid="settings-filter-input"
                         />
@@ -259,7 +260,7 @@ export function SettingsNavSidebar<SectionId extends SettingsSection = SettingsS
                 <div className={`px-1.5 pb-3 flex flex-col gap-3 ${showFilter ? '' : 'pt-3'}`}>
                     {filteredGroups.length === 0 ? (
                         <div className="px-2.5 py-3 text-[11px] text-[#6e7781] dark:text-[#8b949e]" data-testid="settings-filter-empty">
-                            No settings match “{filterQuery.trim()}”.
+                            {tr('repoSettings.noSettingsMatchFilterQuery', { filterQuery: filterQuery.trim() })}
                         </div>
                     ) : (
                         filteredGroups.map(group => (

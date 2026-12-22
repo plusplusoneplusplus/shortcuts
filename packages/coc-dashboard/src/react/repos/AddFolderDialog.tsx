@@ -13,6 +13,8 @@ import { joinBrowserPath, useRepositoryFolderBrowser } from './useRepositoryFold
 import { RepositoryBrowseRoots } from './RepositoryBrowseRoots';
 import { RepositoryServerField } from './RepositoryServerField';
 import { LOCAL_REPO_GROUP_SERVER_ID } from './repoGroupService';
+import { tr } from '../../i18n';
+import { Tr } from '../../i18n/Tr';
 
 interface DiscoveredRepo {
     path: string;
@@ -44,7 +46,7 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
     const browser = useRepositoryFolderBrowser({
         open,
         server,
-        formatError: () => 'Unable to browse this path',
+        formatError: () => tr('repos.unableToBrowseThisPath'),
     });
     const { browserPath, browserEntries, browserParent, browserLoading, browserError, navigateTo, resetBrowser } = browser;
 
@@ -106,7 +108,7 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
             setChecked(new Set(data.repos.map(r => r.path)));
             setPhase('checklist');
         } catch (error: unknown) {
-            if (isCurrent()) setScanError(describeServerFailure(getRepositoryApiErrorMessage(error, 'Failed to scan folder'), target));
+            if (isCurrent()) setScanError(describeServerFailure(getRepositoryApiErrorMessage(error, tr('repos.failedToScanFolder')), target));
         }
         if (isCurrent()) setScanning(false);
     }, [browserPath, selectedServer, capture]);
@@ -162,7 +164,7 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
                 if (!isCurrent()) return;
                 // Stop on the first failure: a registry that just rejected one repo will most likely reject the rest,
                 // and hammering it hides the real error. Successes are kept, never rolled back.
-                newErrors.push(`${repo.name}: ${describeServerFailure(getRepositoryApiErrorMessage(error, 'Failed', 'Network error'), target)}`);
+                newErrors.push(`${repo.name}: ${describeServerFailure(getRepositoryApiErrorMessage(error, tr('repos.failed'), tr('repos.networkError')), target)}`);
                 notAddedNames.push(...selected.slice(i).map(r => r.name));
                 break;
             }
@@ -190,7 +192,7 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
         if (phase === 'pick') {
             return (
                 <>
-                    <Button variant="secondary" onClick={handleClose}>Cancel</Button>
+                    <Button variant="secondary" onClick={handleClose}>{tr('common.cancel')}</Button>
                     <Button
                         variant="primary"
                         id="scan-folder-btn"
@@ -199,7 +201,7 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
                         onClick={handleScan}
                         disabled={!browserPath}
                     >
-                        Scan
+                        {tr('repos.scan')}
                     </Button>
                 </>
             );
@@ -207,8 +209,8 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
         if (phase === 'checklist') {
             return (
                 <>
-                    <Button variant="secondary" onClick={() => setPhase('pick')}>Back</Button>
-                    <Button variant="secondary" onClick={handleClose}>Cancel</Button>
+                    <Button variant="secondary" onClick={() => setPhase('pick')}>{tr('common.back')}</Button>
+                    <Button variant="secondary" onClick={handleClose}>{tr('common.cancel')}</Button>
                     <Button
                         variant="primary"
                         id="add-selected-btn"
@@ -216,19 +218,19 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
                         onClick={handleAddSelected}
                         disabled={checked.size === 0}
                     >
-                        Add Selected ({checked.size})
+                        {tr('repos.addSelectedSize', { size: checked.size })}
                     </Button>
                 </>
             );
         }
         if (phase === 'adding') {
             return (
-                <Button variant="secondary" onClick={() => { cancelRef.current = true; }}>Cancel</Button>
+                <Button variant="secondary" onClick={() => { cancelRef.current = true; }}>{tr('common.cancel')}</Button>
             );
         }
         return (
             <Button variant="primary" id="folder-add-done-btn" data-testid="folder-add-done-btn" onClick={handleDone}>
-                {errors.length > 0 ? 'Close' : 'Done'}
+                {errors.length > 0 ? tr('common.close') : tr('common.done')}
             </Button>
         );
     })();
@@ -240,7 +242,7 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
             return (
                 <div className="flex flex-col gap-2">
                     <p className="text-xs text-[#616161] dark:text-[#999]">
-                        Select a parent folder. CoC will scan its direct child directories for git repositories.
+                        {tr('repos.selectAParentFolderCoCWill')}
                     </p>
 
                     {/* Filesystem browser */}
@@ -254,7 +256,7 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
                         </div>
                         <RepositoryBrowseRoots browser={browser} />
                         {browserLoading ? (
-                            <div className="text-[#848484]">Loading…</div>
+                            <div className="text-[#848484]">{tr('common.loading')}</div>
                         ) : (
                             <>
                                 {browserError && (
@@ -269,7 +271,7 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
                                     </div>
                                 )}
                                 {browserEntries.length === 0 && !browserError && (
-                                    <div className="text-[#848484]">No subdirectories</div>
+                                    <div className="text-[#848484]">{tr('repos.noSubdirectories')}</div>
                                 )}
                                 {browserEntries.map(entry => (
                                     <div
@@ -280,7 +282,7 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
                                     >
                                         📁 <span>{entry.name}</span>
                                         {entry.isGitRepo && (
-                                            <span className="text-[10px] px-1 bg-[#e0e0e0] dark:bg-[#3c3c3c] rounded">git</span>
+                                            <span className="text-[10px] px-1 bg-[#e0e0e0] dark:bg-[#3c3c3c] rounded">{tr('repos.git')}</span>
                                         )}
                                     </div>
                                 ))}
@@ -311,21 +313,21 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
             return (
                 <div className="flex flex-col gap-2">
                     <div className="flex items-center justify-between text-xs text-[#616161] dark:text-[#999]">
-                        <span>Found <strong>{repos.length}</strong> repositor{repos.length !== 1 ? 'ies' : 'y'} in <span className="font-mono">{browserPath}</span></span>
+                        <span><Tr k="repos.foundCountRepositoriesInBrowserPath" vars={{ count: repos.length, browserPath }} tags={{ b: <strong />, span: <span className="font-mono" /> }} /></span>
                         {repos.length > 0 && (
                             <button
                                 type="button"
                                 className="text-[#5b4bdb] hover:underline text-[11px]"
                                 onClick={toggleAll}
                             >
-                                {checked.size === repos.length ? 'Deselect all' : 'Select all'}
+                                {checked.size === repos.length ? tr('repos.deselectAll') : tr('repos.selectAll')}
                             </button>
                         )}
                     </div>
 
                     {repos.length === 0 ? (
                         <div className="text-xs text-[#848484] py-4 text-center" data-testid="no-repos-found">
-                            No new git repositories found. All repositories in this folder are either not git repos or already registered.
+                            {tr('repos.noNewGitRepositoriesFoundAll')}
                         </div>
                     ) : (
                         <div
@@ -358,7 +360,7 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
             return (
                 <div className="flex flex-col gap-2 py-2">
                     <div className="text-sm text-[#1e1e1e] dark:text-[#cccccc]" data-testid="adding-progress">
-                        Adding {addingIdx} of {selected.length}…
+                        {tr('repos.addingAddingIdxOfCount', { addingIdx, count: selected.length })}
                     </div>
                     <div className="h-1.5 rounded bg-[#e0e0e0] dark:bg-[#3c3c3c] overflow-hidden">
                         <div
@@ -377,24 +379,24 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
                 <div className="text-sm text-[#1e1e1e] dark:text-[#cccccc]">
                     {addedCount > 0 && (
                         <span className="text-green-700 dark:text-green-400">
-                            ✓ Added {addedCount} repositor{addedCount !== 1 ? 'ies' : 'y'}.
+                            {tr('repos.addedCountRepositories', { count: addedCount })}
                         </span>
                     )}
                 </div>
                 {addedCount > 0 && (
                     <div className="text-xs text-[#616161] dark:text-[#999]" data-testid="added-list">
-                        Added: {added.join(', ')}
+                        {tr('repos.addedAdded', { added: added.join(', ') })}
                     </div>
                 )}
                 {errors.length > 0 && (
                     <div className="text-xs text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-900/20 rounded p-2 space-y-0.5">
-                        <div className="font-medium mb-1">Failed to add {errors.length}:</div>
+                        <div className="font-medium mb-1">{tr('repos.failedToAddCount', { count: errors.length })}</div>
                         {errors.map((e, i) => <div key={i}>{e}</div>)}
                     </div>
                 )}
                 {notAdded.length > 0 && (
                     <div className="text-xs text-[#616161] dark:text-[#999]" data-testid="not-added-list">
-                        Not added ({notAdded.length}): {notAdded.join(', ')}
+                        {tr('repos.notAddedCountNotAdded', { count: notAdded.length, notAdded: notAdded.join(', ') })}
                     </div>
                 )}
             </div>
@@ -406,7 +408,7 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
             id="add-folder-overlay"
             open={open}
             onClose={handleClose}
-            title="Add Workspace Folder"
+            title={tr('repos.addWorkspaceFolder')}
             footer={footer}
         >
             {/* Server — which CoC filesystem is scanned and which registry the

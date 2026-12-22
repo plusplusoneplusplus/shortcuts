@@ -12,6 +12,7 @@ import { useSyncExternalStore } from 'react';
 import type { Repo } from '@plusplusoneplusplus/coc-api';
 import type { PersistedGitView } from '../../git/repoGitTab/types';
 import { formatCocAddress, isCocAddressText, parseCocAddress, type CocAddress } from './unifiedPanelAddresses';
+import { tr } from '../../../../i18n';
 
 type GitAddress = Extract<CocAddress, { kind: 'git' }>;
 
@@ -147,7 +148,7 @@ export function gitAddressSuggestions(query: string, input: GitAddressSuggestion
         if (member.missing || member.id === currentMemberId) continue;
         const name = memberName(member) ?? member.id;
         rows.push({
-            group: 'Repositories',
+            group: tr('repoDetail.repositories'),
             title: name,
             detail: member.rootPath,
             url: viewAddress(member.id, { type: 'branch-range' }, members),
@@ -157,24 +158,24 @@ export function gitAddressSuggestions(query: string, input: GitAddressSuggestion
     if (data?.branchRange) {
         const { commitCount, baseRef, branchName } = data.branchRange;
         rows.push({
-            group: 'Views',
-            title: 'Branch changes',
-            detail: `${branchName ? `${branchName} · ` : ''}${commitCount} ${commitCount === 1 ? 'commit' : 'commits'} vs ${baseRef}`,
+            group: tr('repoDetail.views'),
+            title: tr('repoDetail.branchChanges'),
+            detail: tr('repoDetail.valueCountCommitsVsBaseRef', { count: commitCount, value: branchName ? `${branchName} · ` : '', baseRef }),
             url: viewAddress(currentMemberId, { type: 'branch-range' }, members),
             search: 'branch changes',
         });
     }
     if (data) {
         rows.push({
-            group: 'Views',
-            title: 'Uncommitted changes',
-            detail: 'Staged, unstaged and untracked',
+            group: tr('repoDetail.views'),
+            title: tr('repoDetail.uncommittedChanges'),
+            detail: tr('repoDetail.stagedUnstagedAndUntracked'),
             url: viewAddress(currentMemberId, { type: 'working-tree-all' }, members),
             search: 'uncommitted changes working staged unstaged untracked',
         });
         for (const commit of data.commits) {
             rows.push({
-                group: 'Commits',
+                group: tr('repoDetail.commits'),
                 title: commit.subject,
                 detail: commit.shortHash,
                 url: viewAddress(currentMemberId, { type: 'commit', hash: commit.hash }, members),
@@ -197,7 +198,7 @@ export function gitAddressSuggestions(query: string, input: GitAddressSuggestion
         });
     }
     // Repositories first but capped, so commits still show for a large group.
-    const repos = matched.filter(row => row.group === 'Repositories').slice(0, MAX_REPOS);
-    const rest = matched.filter(row => row.group !== 'Repositories');
+    const repos = matched.filter(row => row.group === tr('repoDetail.repositories')).slice(0, MAX_REPOS);
+    const rest = matched.filter(row => row.group !== tr('repoDetail.repositories'));
     return [...repos, ...rest].slice(0, MAX_SUGGESTIONS).map(({ search: _search, hash: _hash, ...row }) => row);
 }

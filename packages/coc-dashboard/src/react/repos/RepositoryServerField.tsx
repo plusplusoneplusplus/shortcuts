@@ -1,4 +1,5 @@
 import type { ServerSelection } from './useServerSelection';
+import { tr } from '../../i18n';
 
 export function RepositoryServerField({ id, server, onChange, disabled }: {
     id: string;
@@ -8,7 +9,7 @@ export function RepositoryServerField({ id, server, onChange, disabled }: {
 }) {
     return (
         <>
-            <label className="text-xs font-medium text-[#616161] dark:text-[#999]" htmlFor={id}>Server</label>
+            <label className="text-xs font-medium text-[#616161] dark:text-[#999]" htmlFor={id}>{tr('repos.server')}</label>
             <select
                 id={id}
                 data-testid={id}

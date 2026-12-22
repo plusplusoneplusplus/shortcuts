@@ -4,6 +4,7 @@
  */
 
 import { ReviewAllComments } from '../diff/ReviewAllComments';
+import { tr } from '../../../../i18n';
 
 export interface WorkingTreeAllCommentsProps {
     workspaceId: string;
@@ -15,5 +16,5 @@ const WORKING_TREE_SCOPE = { kind: 'working-tree' } as const;
 
 export function WorkingTreeAllComments({ workspaceId, attachmentDestinationId }: WorkingTreeAllCommentsProps) {
     return <ReviewAllComments workspaceId={workspaceId} attachmentDestinationId={attachmentDestinationId}
-        scope={WORKING_TREE_SCOPE} title="Working Changes — All Comments" testId="working-tree-all-comments" />;
+        scope={WORKING_TREE_SCOPE} title={tr('git.workingChangesAllComments')} testId="working-tree-all-comments" />;
 }

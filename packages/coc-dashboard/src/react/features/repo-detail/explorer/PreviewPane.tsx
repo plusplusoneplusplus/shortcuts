@@ -36,6 +36,7 @@ import {
 } from './useFilePreviewSession';
 import { usePreviewModelAttachment } from './usePreviewModelAttachment';
 import { isRepoRelativePath, useEditorFileBlame, type FileBlameHostProps } from '../unified-right-panel/useEditorFileBlame';
+import { tr } from '../../../../i18n';
 
 export type { FileReloadControl, PreviewStatus } from './useFilePreviewSession';
 
@@ -235,7 +236,7 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
         setDownloading(true);
         try {
             const response = await fetch(workspacePreviewUrl(repoId, actualPath, routingRef));
-            if (!response.ok) throw new Error(`Download failed (${response.status}).`);
+            if (!response.ok) throw new Error(tr('repoDetail.downloadFailedStatus', { status: response.status }));
             const url = URL.createObjectURL(await response.blob());
             const anchor = document.createElement('a');
             anchor.href = url;
@@ -243,7 +244,7 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
             anchor.click();
             setTimeout(() => URL.revokeObjectURL(url), 0);
         } catch (err) {
-            setDownloadError(err instanceof Error ? err.message : 'Download failed.');
+            setDownloadError(err instanceof Error ? err.message : tr('repoDetail.downloadFailed'));
         } finally {
             setDownloading(false);
         }
@@ -251,7 +252,7 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
 
     return (
         <div className="relative w-full h-full overflow-hidden" data-testid="preview-pane">
-            {identityFailure && <div role="alert">{identityFailure.message} <button type="button" onClick={identityFailure.retry}>Retry Go to Definition</button></div>}
+            {identityFailure && <div role="alert">{identityFailure.message} <button type="button" onClick={identityFailure.retry}>{tr('repoDetail.retryGoToDefinition')}</button></div>}
             {/* Floating toolbar: close + save controls */}
             {!loading && (
                 <div
@@ -262,7 +263,7 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
                         <button type="button" onClick={download} disabled={downloading}
                             className="text-xs px-2 py-0.5 rounded bg-white dark:bg-[#2d2d2d] border border-[#c8c8c8] dark:border-[#555]"
                             data-testid="preview-download">
-                            {downloading ? 'Downloading...' : 'Download'}
+                            {downloading ? tr('repoDetail.downloading') : tr('common.download')}
                         </button>
                     )}
                     {isDirty && !isTrusted && (
@@ -272,7 +273,7 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
                             disabled={isSaving || deleting}
                             data-testid="save-btn"
                         >
-                            {isSaving ? 'Saving…' : 'Save'}
+                            {isSaving ? tr('common.saving') : tr('common.save')}
                         </button>
                     )}
                     {isDirty && !isTrusted && (
@@ -280,23 +281,23 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
                             className="text-[10px] px-2 py-0.5 rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#2d2d2d] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f0f0f0] dark:hover:bg-[#3c3c3c] disabled:opacity-50 transition-colors shadow-sm"
                             onClick={session.handleDiscard}
                             disabled={isSaving || deleting}
-                            title="Discard unsaved changes"
+                            title={tr('repoDetail.discardUnsavedChanges')}
                             data-testid="discard-btn"
                         >
-                            Discard
+                            {tr('repoDetail.discard')}
                         </button>
                     )}
                     {isDirty && !isTrusted && (
-                        <span className="w-2 h-2 rounded-full bg-[#f59e0b] flex-shrink-0" title="Unsaved changes" data-testid="dirty-indicator" />
+                        <span className="w-2 h-2 rounded-full bg-[#f59e0b] flex-shrink-0" title={tr('repoDetail.unsavedChanges')} data-testid="dirty-indicator" />
                     )}
                     {!reload.hosted && !error && (
                         <ReloadFromDiskButton onReload={reload.request} busy={reload.busy} />
                     )}
                     {markdown.canPreview && (
-                        <div role="group" aria-label="Markdown view" className="flex rounded border border-[#bcbcbc] bg-[#fafafa] text-xs dark:border-[#555] dark:bg-[#252525]">
+                        <div role="group" aria-label={tr('repoDetail.markdownView')} className="flex rounded border border-[#bcbcbc] bg-[#fafafa] text-xs dark:border-[#555] dark:bg-[#252525]">
                             {(['Rendered', 'Raw'] as const).map(mode => (
                                 <button
-                                    key={mode}
+                                    key={mode === 'Rendered' ? tr('repoDetail.rendered') : tr('repoDetail.raw')}
                                     type="button"
                                     aria-pressed={(mode === 'Rendered') === markdown.showRendered}
                                     onClick={mode === 'Rendered' ? markdown.showRenderedView : markdown.showRaw}
@@ -306,7 +307,7 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
                                             : 'text-[#555] hover:bg-black/5 dark:text-[#ccc] dark:hover:bg-white/10'
                                     }`}
                                 >
-                                    {mode}
+                                    {mode === 'Rendered' ? tr('repoDetail.rendered') : tr('repoDetail.raw')}
                                 </button>
                             ))}
                         </div>
@@ -315,7 +316,7 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
                         <button
                             className="w-5 h-5 flex items-center justify-center rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/5 dark:hover:bg-white/10 text-sm transition-colors"
                             onClick={onClose}
-                            title="Close preview"
+                            title={tr('repoDetail.closePreview')}
                             data-testid="preview-close-btn"
                         >
                             ×
@@ -326,12 +327,12 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
 
             {loading ? (
                 <div className="flex items-center justify-center gap-2 h-full text-xs text-[#848484]" data-testid="preview-loading">
-                    <Spinner size="sm" /> Loading {fileName}…
+                    <Spinner size="sm" />{' '}{tr('repoDetail.loadingFileName', { fileName })}
                 </div>
             ) : error ? (
                 <div className="flex items-center gap-2 px-4 py-4" data-testid="preview-error">
                     <span className="text-xs text-[#d32f2f] dark:text-[#f48771]">{error}</span>
-                    <Button variant="secondary" size="sm" onClick={retry} data-testid="preview-retry-btn">Retry</Button>
+                    <Button variant="secondary" size="sm" onClick={retry} data-testid="preview-retry-btn">{tr('common.retry')}</Button>
                 </div>
             ) : displayBlob ? (
                 <MarkdownFileLinkScope workspaceId={repoId} routingRef={routingRef} sourceFilePath={actualPath}>
@@ -375,7 +376,7 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
             ) : null}
             {!loading && !error && isOversized && (
                 <div className="absolute bottom-1 left-3 text-xs text-[#848484]" data-testid="preview-oversized">
-                    File exceeds 10 MB; showing a truncated, read-only preview.
+                    {tr('repoDetail.fileExceeds10MbShowingA')}
                 </div>
             )}
             {reload.notice && (
@@ -391,7 +392,7 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
                     <span className="min-w-0 flex-1">{reload.notice.message}</span>
                     <button
                         type="button"
-                        aria-label="Dismiss"
+                        aria-label={tr('common.dismiss')}
                         className="flex-shrink-0 rounded px-1 hover:bg-black/5 dark:hover:bg-white/10"
                         onClick={reload.dismissNotice}
                     >
@@ -401,22 +402,22 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
             )}
             {reload.prompt && (
                 <UnifiedPanelCloseConfirm
-                    label="Confirm reload"
-                    message={`Reload ${fileName} from disk? Your unsaved changes will be lost.`}
-                    confirmLabel="Discard and reload"
+                    label={tr('repoDetail.confirmReload')}
+                    message={tr('repoDetail.reloadFileNameFromDiskYourUnsaved', { fileName })}
+                    confirmLabel={tr('repoDetail.discardAndReload')}
                     onCancel={reload.cancel}
                     onConfirm={reload.confirm}
                 />
             )}
             {blameState.status === 'loading' && (
                 <div role="status" className="absolute bottom-1 left-3 z-10 flex items-center gap-1 text-xs text-[#848484]" data-testid="file-blame-loading">
-                    <Spinner size="sm" /> Loading blame…
+                    <Spinner size="sm" />{' '}{tr('repoDetail.loadingBlame')}
                 </div>
             )}
             {blameState.status === 'error' && (
                 <div role="alert" className="absolute bottom-1 left-3 z-10 flex items-center gap-2 rounded border border-[#f1b8ad] bg-[#fdf0ee] px-2 py-0.5 text-xs text-[#a1260d] dark:border-[#5a1d1d] dark:bg-[#3a1d1d] dark:text-[#f48771]" data-testid="file-blame-error">
-                    <span>Blame unavailable: {blameState.message}</span>
-                    <button type="button" className="underline" onClick={blameState.retry}>Retry</button>
+                    <span>{tr('repoDetail.blameUnavailableMessage', { message: blameState.message })}</span>
+                    <button type="button" className="underline" onClick={blameState.retry}>{tr('common.retry')}</button>
                 </div>
             )}
             {downloadError && <div role="alert" className="absolute bottom-2 left-2 text-xs text-red-600">{downloadError}</div>}
@@ -434,10 +435,10 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
             {!loading && !error && symbolCandidate && (
                 <div
                     className="absolute bottom-1 left-3 z-10 rounded border border-amber-500/50 bg-amber-100/95 px-2 py-0.5 text-[10px] font-medium text-amber-900 shadow-sm dark:bg-amber-950/95 dark:text-amber-200"
-                    title="This file was opened from a repository symbol candidate that clangd did not confirm."
+                    title={tr('repoDetail.thisFileWasOpenedFromA')}
                     data-testid="symbol-candidate-badge"
                 >
-                    Symbol candidate
+                    {tr('repoDetail.symbolCandidate')}
                 </div>
             )}
         </div>

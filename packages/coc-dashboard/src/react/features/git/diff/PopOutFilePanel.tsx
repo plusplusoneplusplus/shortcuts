@@ -13,6 +13,7 @@ import {
 } from './FileTree';
 import { useResizablePanel } from '../../../hooks/ui/useResizablePanel';
 import { useFilesViewMode } from '../hooks/useFilesViewMode';
+import { tr } from '../../../../i18n';
 export interface PopOutFilePanelProps {
     contentSearch?: Omit<ReviewContentSearchPanelProps, 'inputRef'>;
     identity?: string;
@@ -94,13 +95,13 @@ export function PopOutFilePanel({
                 <button
                     onClick={toggleCollapse}
                     className="text-xs text-[#616161] dark:text-[#999] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] rounded px-1 py-0.5"
-                    title="Show file panel"
+                    title={tr('git.showFilePanel')}
                     data-testid="popout-file-panel-expand-btn"
                 >
                     ▶
                 </button>
-                <span className="text-[10px] text-[#848484] mt-1 [writing-mode:vertical-lr]" data-testid="popout-file-panel-file-count-collapsed">{files.length} files</span>
-                {canSearch && <button type="button" aria-label="Search review contents" onClick={openSearch}>Search</button>}
+                <span className="text-[10px] text-[#848484] mt-1 [writing-mode:vertical-lr]" data-testid="popout-file-panel-file-count-collapsed">{tr('git.countFiles', { count: files.length })}</span>
+                {canSearch && <button type="button" aria-label={tr('git.searchReviewContents')} onClick={openSearch}>{tr('common.search')}</button>}
             </div>
         );
     }
@@ -116,25 +117,25 @@ export function PopOutFilePanel({
                 {/* Header */}
                 <div className="flex items-center justify-between px-2 py-1.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
                     <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-xs font-semibold text-[#1e1e1e] dark:text-[#ccc]">📁 Files</span>
+                        <span className="text-xs font-semibold text-[#1e1e1e] dark:text-[#ccc]">{tr('git.files')}</span>
                         <span className="text-[10px] text-[#848484]" data-testid="popout-file-panel-file-count">({files.length})</span>
                     </div>
                     <div className="flex items-center gap-1">
-                        {canSearch && <button type="button" aria-label="Search review contents" aria-pressed={searching} onClick={openSearch}>Search</button>}
+                        {canSearch && <button type="button" aria-label={tr('git.searchReviewContents')} aria-pressed={searching} onClick={openSearch}>{tr('common.search')}</button>}
                         <FilesViewToggle mode={mode} onChange={setMode} testIdPrefix="popout-files-view-toggle" />
                         <button
                             onClick={toggleCollapse}
                             className="text-xs text-[#616161] dark:text-[#999] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] rounded px-1 py-0.5"
-                            title="Hide file panel"
+                            title={tr('git.hideFilePanel')}
                             data-testid="popout-file-panel-collapse-btn"
                         >
                             ◀
                         </button>
                     </div>
                 </div>
-                {canSearch && <div className="flex gap-2 px-2 py-1 text-xs" role="group" aria-label="Review navigator">
-                    <button type="button" aria-pressed={!searching} onClick={() => setNavigatorMode('files')}>Files</button>
-                    <button type="button" aria-pressed={searching} onClick={openSearch}>Search</button>
+                {canSearch && <div className="flex gap-2 px-2 py-1 text-xs" role="group" aria-label={tr('git.reviewNavigator')}>
+                    <button type="button" aria-pressed={!searching} onClick={() => setNavigatorMode('files')}>{tr('git.files2')}</button>
+                    <button type="button" aria-pressed={searching} onClick={openSearch}>{tr('common.search')}</button>
                 </div>}
                 {canSearch && <div hidden={!searching} style={{ display: searching ? 'flex' : 'none', flex: 1, minHeight: 0 }}>
                     <ReviewContentSearchPanel key={identity} {...contentSearch!} inputRef={inputRef} />
@@ -172,7 +173,7 @@ export function PopOutFilePanel({
                 onMouseDown={handleMouseDown}
                 onTouchStart={handleTouchStart}
                 role="separator"
-                aria-label="Resize file panel"
+                aria-label={tr('git.resizeFilePanel')}
                 data-testid="popout-file-panel-resize-handle"
             />
         </>

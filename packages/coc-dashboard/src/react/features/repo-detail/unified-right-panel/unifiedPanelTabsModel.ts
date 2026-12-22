@@ -26,6 +26,7 @@
  */
 
 import { canvasPageResourceId, cocPageKindOf, formatCocAddress, isCocAddressText } from './unifiedPanelAddresses';
+import { tr } from '../../../../i18n';
 
 /** The serializable selection owned by a panel-local Notes view. */
 export interface PersistedNotesView {
@@ -1133,7 +1134,7 @@ function migrateLegacyCanvasTabs(payload: Record<string, unknown>): boolean {
         if (typeof value.id === 'string') idMap.set(value.id, id);
         moved.push({
             id, kind: 'browser', ownerWorkspaceId, chatId: null, resourceId,
-            label: typeof value.label === 'string' && value.label !== '' ? value.label : 'Canvas',
+            label: typeof value.label === 'string' && value.label !== '' ? value.label : tr('repoDetail.canvas'),
             browserUrl: formatCocAddress({ kind: 'canvas', canvasId }),
             ...(ownerRoutingRef === undefined ? {} : { ownerRoutingRef }),
             ...(chatId ? { browserChatId: chatId } : {}),
@@ -1196,7 +1197,7 @@ function migrateLegacyNotesTabs(payload: Record<string, unknown>): boolean {
         });
         if (typeof value.id === 'string') idMap.set(value.id, id);
         return [{
-            id, kind: 'browser', ownerWorkspaceId, chatId: null, resourceId, label: 'Notes',
+            id, kind: 'browser', ownerWorkspaceId, chatId: null, resourceId, label: tr('repoDetail.notes'),
             browserUrl: formatCocAddress(notePath ? { kind: 'notes', notePath } : { kind: 'notes' }),
             ...(ownerRoutingRef === undefined ? {} : { ownerRoutingRef }),
             ...(typeof value.repoLabel === 'string' ? { repoLabel: value.repoLabel } : {}),

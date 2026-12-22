@@ -7,6 +7,7 @@ import { useState, useEffect, useCallback } from 'react';
 import type { TaskSettings } from '@plusplusoneplusplus/coc-shared/coc';
 import { useWorkspaceSettingsClient } from './workspaceSettingsClient';
 import { tasksFiles } from '../../tasks/tasksRpc';
+import { tr } from '../../../i18n';
 
 interface TasksSettingsSectionProps {
     workspaceId: string;
@@ -30,7 +31,7 @@ export function TasksSettingsSection({ workspaceId }: TasksSettingsSectionProps)
             setDefaultPaths(data.hasDefaultFolderPaths ? (data.folderPaths || []) : []);
             setError(null);
         } catch (err: any) {
-            setError(err.message || 'Failed to load task settings');
+            setError(err.message || tr('repoSettings.failedToLoadTaskSettings'));
         } finally {
             setLoading(false);
         }
@@ -49,7 +50,7 @@ export function TasksSettingsSection({ workspaceId }: TasksSettingsSectionProps)
             );
             setFolderPaths(data.folderPaths ?? paths);
         } catch (err: any) {
-            setError(err.message || 'Failed to save settings');
+            setError(err.message || tr('repoSettings.failedToSaveSettings'));
         } finally {
             setSaving(false);
         }
@@ -59,7 +60,7 @@ export function TasksSettingsSection({ workspaceId }: TasksSettingsSectionProps)
         const trimmed = newInput.trim();
         if (!trimmed) return;
         if (folderPaths.includes(trimmed)) {
-            setError('This folder is already in the list');
+            setError(tr('repoSettings.thisFolderIsAlreadyInThe'));
             return;
         }
         const updated = [...folderPaths, trimmed];
@@ -84,28 +85,28 @@ export function TasksSettingsSection({ workspaceId }: TasksSettingsSectionProps)
     const canAdd = newInput.trim().length > 0 && !folderPaths.includes(newInput.trim());
 
     if (loading) {
-        return <div className="text-xs text-[#848484]" data-testid="tasks-settings-loading">Loading…</div>;
+        return <div className="text-xs text-[#848484]" data-testid="tasks-settings-loading">{tr('common.loading')}</div>;
     }
 
     return (
         <div data-testid="tasks-settings-section">
             {/* Primary folder (read-only) */}
             <div className="mb-4">
-                <div className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc] mb-1.5">Primary folder</div>
+                <div className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc] mb-1.5">{tr('repoSettings.primaryFolder')}</div>
                 <div
                     className="flex items-center gap-2 px-2 py-1.5 text-xs font-mono text-[#1e1e1e] dark:text-[#cccccc] opacity-60 border border-[#e0e0e0] dark:border-[#3c3c3c] rounded bg-[#f5f5f5] dark:bg-[#252526]"
                     data-testid="primary-folder"
                 >
                     <span>📁</span>
                     <span className="flex-1 truncate">{primaryPath}</span>
-                    <span className="text-[10px] bg-[#f0f0f0] dark:bg-[#3c3c3c] text-[#848484] rounded px-1 ml-1">default</span>
+                    <span className="text-[10px] bg-[#f0f0f0] dark:bg-[#3c3c3c] text-[#848484] rounded px-1 ml-1">{tr('repoSettings.default')}</span>
                 </div>
             </div>
 
             <div className="mb-4">
-                <div className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc] mb-1.5">Additional folders</div>
+                <div className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc] mb-1.5">{tr('repoSettings.additionalFolders')}</div>
                 {folderPaths.length === 0 ? (
-                    <div className="text-xs text-[#848484] mb-2" data-testid="no-extra-folders">No additional folders configured.</div>
+                    <div className="text-xs text-[#848484] mb-2" data-testid="no-extra-folders">{tr('repoSettings.noAdditionalFoldersConfigured')}</div>
                 ) : (
                     <div className="flex flex-col gap-1.5 mb-2">
                         {folderPaths.map(fp => (
@@ -117,11 +118,11 @@ export function TasksSettingsSection({ workspaceId }: TasksSettingsSectionProps)
                                 <span>📁</span>
                                 <span className="flex-1 truncate">{fp}</span>
                                 {defaultPaths.includes(fp) && (
-                                    <span className="text-[10px] bg-[#f0f0f0] dark:bg-[#3c3c3c] text-[#848484] rounded px-1" data-testid="default-badge">default</span>
+                                    <span className="text-[10px] bg-[#f0f0f0] dark:bg-[#3c3c3c] text-[#848484] rounded px-1" data-testid="default-badge">{tr('repoSettings.default')}</span>
                                 )}
                                 <button
                                     className="text-[#cc3333] hover:text-red-700 text-xs px-1"
-                                    title="Remove"
+                                    title={tr('common.remove')}
                                     disabled={saving}
                                     onClick={() => handleRemove(fp)}
                                     data-testid="remove-folder-btn"
@@ -153,12 +154,12 @@ export function TasksSettingsSection({ workspaceId }: TasksSettingsSectionProps)
                     disabled={!canAdd || saving}
                     onClick={handleAdd}
                     data-testid="add-folder-btn"
-                >+ Add</button>
+                >{tr('repoSettings.add')}</button>
             </div>
 
             {/* Inline help text */}
             <div className="text-[10px] text-[#848484] mt-2">
-                Changes save automatically when you click + Add or remove a folder.
+                {tr('repoSettings.changesSaveAutomaticallyWhenYouClick')}
             </div>
 
             {/* Error display */}

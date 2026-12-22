@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { ReviewContentSearchController, type ReviewSearchFile } from './reviewContentSearchController';
+import { tr } from '../../../../i18n';
 
 /** Revoke cached and in-flight results when the review or its file inventory changes. */
 export function useReviewContentSearchController(
@@ -18,7 +19,7 @@ export function useReviewContentSearchController(
         if (!supported) { setController(null); return; }
         const next = new ReviewContentSearchController(latest.current.files, file => {
             const loader = latest.current.load;
-            if (!loader) throw new Error('Review content loader is unavailable');
+            if (!loader) throw new Error(tr('git.reviewContentLoaderIsUnavailable'));
             return loader(file);
         });
         setController(next);

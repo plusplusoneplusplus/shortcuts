@@ -11,6 +11,7 @@ import { useWorkspaceSettingsClient, useWorkspaceSettingsRepos } from './workspa
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { getRepoPreferences, patchRepoPreferences } from '../../api/repoPreferences';
 import { listSkills } from '../skills/skillExtensions';
+import { tr } from '../../../i18n';
 
 interface RepoPreferencesSectionProps {
     workspaceId: string;
@@ -22,12 +23,12 @@ const sectionHeadClass = 'text-xs font-semibold text-[#616161] dark:text-[#999] 
 const dividerClass = 'border-t border-[#e0e0e0] dark:border-[#3c3c3c] my-3';
 
 const MODE_LABELS: Record<string, string> = {
-    task: 'Task',
+    task: tr('repoSettings.task'),
     ask: 'Ask',
-    note: 'Note',
-    schedule: 'Schedule',
+    note: tr('repoSettings.note'),
+    schedule: tr('repoSettings.schedule'),
     followUp: 'Follow-up',
-    memory: 'Memory',
+    memory: tr('repoSettings.memory'),
 };
 
 export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionProps) {
@@ -122,7 +123,7 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
             await patchRepoPreferences(client, workspaceId, { linkedRepoIds: nextIds });
         } catch (e: any) {
             setLinkedRepoIds(prevIds);
-            addToast(e?.message ?? 'Failed to save linked repos', 'error');
+            addToast(e?.message ?? tr('repoSettings.failedToSaveLinkedRepos'), 'error');
         }
     }, [workspaceId, linkedRepoIds, addToast, client]);
 
@@ -135,7 +136,7 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
             await patchRepoPreferences(client, workspaceId, { linkedRepoIds: nextIds });
         } catch (e: any) {
             setLinkedRepoIds(prevIds);
-            addToast(e?.message ?? 'Failed to save linked repos', 'error');
+            addToast(e?.message ?? tr('repoSettings.failedToSaveLinkedRepos'), 'error');
         }
     }, [workspaceId, linkedRepoIds, addToast, client]);
 
@@ -169,7 +170,7 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
     if (!prefs.loaded || modelsLoading) {
         return (
             <div id="repo-preferences-section" data-testid="repo-preferences-section">
-                <div className="text-xs text-[#848484]" data-testid="repo-preferences-loading">Loading…</div>
+                <div className="text-xs text-[#848484]" data-testid="repo-preferences-loading">{tr('common.loading')}</div>
             </div>
         );
     }
@@ -177,25 +178,25 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
     return (
         <div id="repo-preferences-section" data-testid="repo-preferences-section">
             {/* ── Default Model ── */}
-            <div className={sectionHeadClass} data-testid="section-default-model">Default Model</div>
+            <div className={sectionHeadClass} data-testid="section-default-model">{tr('repoSettings.defaultModel')}</div>
             <div className="flex flex-col gap-2 mb-1">
                 <div className="flex flex-col gap-0.5">
                     <div className="flex flex-col md:flex-row items-start md:items-center gap-1 md:gap-2">
-                        <label className={labelClass}>Repo Default</label>
+                        <label className={labelClass}>{tr('repoSettings.repoDefault')}</label>
                         <select
                             className={selectClass}
                             value={defaultModel || 'default'}
                             onChange={e => handleDefaultModelChange(e.target.value)}
                             data-testid="pref-default-model"
                         >
-                            <option value="default">CLI default</option>
+                            <option value="default">{tr('repoSettings.cliDefault')}</option>
                             {enabledModels.map(m => (
                                 <option key={m.id} value={m.id}>{m.name ?? m.id}</option>
                             ))}
                         </select>
                     </div>
                     <p className="text-[11px] text-[#848484] ml-28 pl-2">
-                        Fallback model when no explicit model is selected for a task.
+                        {tr('repoSettings.fallbackModelWhenNoExplicitModel')}
                     </p>
                 </div>
                 <button
@@ -203,7 +204,7 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
                     onClick={() => setShowPerModeDefaults(prev => !prev)}
                     data-testid="toggle-per-mode-defaults"
                 >
-                    {showPerModeDefaults ? '▾ Per-mode overrides' : '▸ Per-mode overrides'}
+                    {showPerModeDefaults ? tr('repoSettings.perModeOverrides') : tr('repoSettings.perModeOverrides2')}
                 </button>
                 {showPerModeDefaults && (
                     <div className="flex flex-col gap-2 ml-4">
@@ -216,7 +217,7 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
                                     onChange={e => handleDefaultModelModeChange(mode, e.target.value)}
                                     data-testid={`pref-default-model-${mode}`}
                                 >
-                                    <option value="repo-default">Use repo default</option>
+                                    <option value="repo-default">{tr('repoSettings.useRepoDefault')}</option>
                                     {enabledModels.map(m => (
                                         <option key={m.id} value={m.id}>{m.name ?? m.id}</option>
                                     ))}
@@ -224,7 +225,7 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
                             </div>
                         ))}
                         <p className="text-[11px] text-[#848484] ml-28 pl-2">
-                            Precedence: explicit selection &gt; per-mode default &gt; repo default &gt; CLI default
+                            {tr('repoSettings.precedenceExplicitSelectionPerModeDefault')}
                         </p>
                     </div>
                 )}
@@ -233,55 +234,55 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
             <div className={dividerClass} />
 
             {/* ── Models ── */}
-            <div className={sectionHeadClass} data-testid="section-models">Last Used Models</div>
+            <div className={sectionHeadClass} data-testid="section-models">{tr('repoSettings.lastUsedModels')}</div>
             <div className="flex flex-col gap-2 mb-1">
-                <ModelRow label="Task Model" mode="task" value={prefs.models.task} models={enabledModels} onChange={handleModelChange} />
-                <ModelRow label="Ask Model" mode="ask" value={prefs.models.ask} models={enabledModels} onChange={handleModelChange} />
-                <ModelRow label="Note Model" mode="note" value={prefs.models.note} models={enabledModels} onChange={handleModelChange} helperText="Model used when creating or chatting in notes for this repo." />
+                <ModelRow label={tr('repoSettings.taskModel')} mode="task" value={prefs.models.task} models={enabledModels} onChange={handleModelChange} />
+                <ModelRow label={tr('repoSettings.askModel')} mode="ask" value={prefs.models.ask} models={enabledModels} onChange={handleModelChange} />
+                <ModelRow label={tr('repoSettings.noteModel')} mode="note" value={prefs.models.note} models={enabledModels} onChange={handleModelChange} helperText={tr('repoSettings.modelUsedWhenCreatingOrChatting')} />
             </div>
 
             <div className={dividerClass} />
 
             {/* ── Execution ── */}
-            <div className={sectionHeadClass} data-testid="section-execution">Execution</div>
+            <div className={sectionHeadClass} data-testid="section-execution">{tr('repoSettings.execution')}</div>
             <div className="flex flex-col gap-2 mb-1">
                 <div className="flex flex-col md:flex-row items-start md:items-center gap-1 md:gap-2">
-                    <label className={labelClass}>Depth</label>
+                    <label className={labelClass}>{tr('repoSettings.depth')}</label>
                     <select
                         className={selectClass}
                         value={prefs.depth || 'default'}
                         onChange={e => handleDepthChange(e.target.value)}
                         data-testid="pref-depth"
                     >
-                        <option value="default">default</option>
-                        <option value="normal">normal</option>
-                        <option value="deep">deep</option>
+                        <option value="default">{tr('repoSettings.default')}</option>
+                        <option value="normal">{tr('repoSettings.normal')}</option>
+                        <option value="deep">{tr('repoSettings.deep')}</option>
                     </select>
                 </div>
                 <div className="flex flex-col md:flex-row items-start md:items-center gap-1 md:gap-2">
-                    <label className={labelClass}>Effort</label>
+                    <label className={labelClass}>{tr('repoSettings.effort')}</label>
                     <select
                         className={selectClass}
                         value={prefs.effort || 'default'}
                         onChange={e => handleEffortChange(e.target.value)}
                         data-testid="pref-effort"
                     >
-                        <option value="default">default</option>
-                        <option value="low">low</option>
-                        <option value="medium">medium</option>
-                        <option value="high">high</option>
+                        <option value="default">{tr('repoSettings.default')}</option>
+                        <option value="low">{tr('repoSettings.low')}</option>
+                        <option value="medium">{tr('repoSettings.medium')}</option>
+                        <option value="high">{tr('repoSettings.high')}</option>
                     </select>
                 </div>
                 <div className="flex flex-col md:flex-row items-start md:items-center gap-1 md:gap-2">
-                    <label className={labelClass}>File List View</label>
+                    <label className={labelClass}>{tr('repoSettings.fileListView')}</label>
                     <select
                         className={selectClass}
                         value={filesViewMode}
                         onChange={e => setFilesViewMode(e.target.value as 'flat' | 'tree')}
                         data-testid="pref-files-view-mode"
                     >
-                        <option value="tree">tree</option>
-                        <option value="flat">flat</option>
+                        <option value="tree">{tr('repoSettings.tree')}</option>
+                        <option value="flat">{tr('repoSettings.flat')}</option>
                     </select>
                 </div>
                 <RalphMaxIterationsRow
@@ -293,13 +294,13 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
             <div className={dividerClass} />
 
             {/* ── Skills ── */}
-            <div className={sectionHeadClass} data-testid="section-skills">Skills</div>
+            <div className={sectionHeadClass} data-testid="section-skills">{tr('repoSettings.skills')}</div>
             {skillsLoading ? (
-                <div className="text-xs text-[#848484]">Loading skills…</div>
+                <div className="text-xs text-[#848484]">{tr('repoSettings.loadingSkills')}</div>
             ) : (
                 <div className="flex flex-col gap-3 mb-1">
                     <div className="flex flex-col md:flex-row items-start gap-1 md:gap-2">
-                        <label className={`${labelClass} mt-0.5`}>Task Skill</label>
+                        <label className={`${labelClass} mt-0.5`}>{tr('repoSettings.taskSkill')}</label>
                         <div className="flex-1 min-w-0" data-testid="pref-skill-task">
                             <SkillPicker
                                 label=""
@@ -310,7 +311,7 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
                         </div>
                     </div>
                     <div className="flex flex-col md:flex-row items-start gap-1 md:gap-2">
-                        <label className={`${labelClass} mt-0.5`}>Ask Skill</label>
+                        <label className={`${labelClass} mt-0.5`}>{tr('repoSettings.askSkill')}</label>
                         <div className="flex-1 min-w-0" data-testid="pref-skill-ask">
                             <SkillPicker
                                 label=""
@@ -326,13 +327,13 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
             <div className={dividerClass} />
 
             {/* ── Advanced ── */}
-            <div className={sectionHeadClass} data-testid="section-advanced">Advanced</div>
+            <div className={sectionHeadClass} data-testid="section-advanced">{tr('repoSettings.advanced')}</div>
             <div className="flex flex-col gap-2 mb-1">
                 <div className="flex flex-col md:flex-row items-start gap-1 md:gap-2">
-                    <label className={`${labelClass} mt-0.5`}>Linked Repos</label>
+                    <label className={`${labelClass} mt-0.5`}>{tr('repoSettings.linkedRepos')}</label>
                     <div className="flex-1 min-w-0">
                         {linkedRepoLoading ? (
-                            <div className="text-xs text-[#848484]">Loading…</div>
+                            <div className="text-xs text-[#848484]">{tr('common.loading')}</div>
                         ) : (
                             <div className="flex flex-wrap items-center gap-1.5" data-testid="linked-repos-chips">
                                 {linkedRepoIds.map(id => {
@@ -348,7 +349,7 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
                                                 type="button"
                                                 className="ml-0.5 text-[#848484] hover:text-red-500 transition-colors"
                                                 onClick={() => handleRemoveLinkedRepo(id)}
-                                                title={`Remove ${repoName}`}
+                                                title={tr('repoSettings.removeRepoName', { repoName })}
                                                 data-testid={`remove-linked-repo-${id}`}
                                             >
                                                 ✕
@@ -357,7 +358,7 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
                                     );
                                 })}
                                 {linkedRepoIds.length === 0 && !showAddRepo && (
-                                    <span className="text-xs text-[#848484]">None</span>
+                                    <span className="text-xs text-[#848484]">{tr('common.none')}</span>
                                 )}
                                 {showAddRepo ? (
                                     <LinkedRepoDropdown
@@ -373,7 +374,7 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
                                             onClick={() => setShowAddRepo(true)}
                                             data-testid="add-linked-repo"
                                         >
-                                            + Add
+                                            {tr('repoSettings.add')}
                                         </button>
                                     )
                                 )}
@@ -385,7 +386,7 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
 
             {/* Footer note */}
             <div className="mt-4 text-[11px] text-[#848484]" data-testid="auto-save-note">
-                Changes are saved automatically.
+                {tr('repoSettings.changesAreSavedAutomatically')}
             </div>
         </div>
     );
@@ -419,7 +420,7 @@ function RalphMaxIterationsRow({ value, onChange }: {
         }
         const n = Number(trimmed);
         if (!Number.isInteger(n) || n < RALPH_MAX_ITERATIONS_MIN || n > RALPH_MAX_ITERATIONS_MAX) {
-            setError(`Enter an integer between ${RALPH_MAX_ITERATIONS_MIN} and ${RALPH_MAX_ITERATIONS_MAX}`);
+            setError(tr('repoSettings.enterAnIntegerBetweenRalphMax', { RALPH_MAX_ITERATIONS_MIN, RALPH_MAX_ITERATIONS_MAX }));
             return;
         }
         setError(null);
@@ -429,7 +430,7 @@ function RalphMaxIterationsRow({ value, onChange }: {
     return (
         <div className="flex flex-col gap-0.5" data-testid="pref-max-ralph-iterations-row">
             <div className="flex flex-col md:flex-row items-start md:items-center gap-1 md:gap-2">
-                <label className={labelClass}>Ralph max iterations</label>
+                <label className={labelClass}>{tr('repoSettings.ralphMaxIterations')}</label>
                 <input
                     type="number"
                     min={RALPH_MAX_ITERATIONS_MIN}
@@ -458,7 +459,7 @@ function RalphMaxIterationsRow({ value, onChange }: {
                 </p>
             ) : (
                 <p className="text-[11px] text-[#848484] ml-28 pl-2">
-                    How many iterations a Ralph loop runs before stopping. Can be extended later from the report page.
+                    {tr('repoSettings.howManyIterationsARalphLoop')}
                 </p>
             )}
         </div>
@@ -483,7 +484,7 @@ function ModelRow({ label, mode, value, models, onChange, helperText }: {
                     onChange={e => onChange(mode, e.target.value)}
                     data-testid={`pref-model-${mode}`}
                 >
-                    <option value="default">default</option>
+                    <option value="default">{tr('repoSettings.default')}</option>
                     {models.map(m => (
                         <option key={m.id} value={m.id}>{m.name ?? m.id}</option>
                     ))}
@@ -512,7 +513,7 @@ function LinkedRepoDropdown({ repos, onSelect, onCancel }: {
             onBlur={onCancel}
             data-testid="linked-repo-select"
         >
-            <option value="" disabled>Select repo…</option>
+            <option value="" disabled>{tr('repoSettings.selectRepo')}</option>
             {repos.map(r => (
                 <option key={r.id} value={r.id}>{r.name ?? r.id}</option>
             ))}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getRepoGroupAccess, type RepoGroupAccess } from './repoGroupAccess';
 import { useWorkspaceOwner } from './workspaceOwnerContext';
+import { tr } from '../../i18n';
 
 export function useRepoGroupAccess(groupId: string | undefined, baseUrl: string | undefined, enabled = true) {
     const client = useWorkspaceOwner(groupId)?.client;
@@ -16,7 +17,7 @@ export function useRepoGroupAccess(groupId: string | undefined, baseUrl: string 
         Promise.resolve().then(() => getRepoGroupAccess(groupId, baseUrl, client)).then(value => {
             if (!cancelled) setAccess(value);
         }).catch(() => {
-            if (!cancelled) setError('Sharing status unavailable. The owning server will validate write access when you save.');
+            if (!cancelled) setError(tr('repos.sharingStatusUnavailableTheOwningServer'));
         });
         return () => { cancelled = true; };
     }, [groupId, baseUrl, enabled, revision, client]);

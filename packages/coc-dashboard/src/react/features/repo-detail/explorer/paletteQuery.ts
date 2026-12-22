@@ -10,6 +10,7 @@
  */
 
 import { parseFilePathRef } from '../../../shared/file-path-utils';
+import { tr } from '../../../../i18n';
 
 export type PaletteMode = 'files' | 'symbols';
 
@@ -59,7 +60,7 @@ export function parsePaletteQuery(raw: string, defaultMode: PaletteMode): Parsed
             mode: defaultMode,
             term: '',
             lineTarget: Number(line[1]),
-            filterLabel: `Go to line ${Number(line[1])}`,
+            filterLabel: tr('repoDetail.goToLineLine', { line: Number(line[1]) }),
         };
     }
 
@@ -70,11 +71,11 @@ export function parsePaletteQuery(raw: string, defaultMode: PaletteMode): Parsed
     const term = prefix[2].trim();
     switch (prefix[1]) {
         case 'f':
-            return parseFileQuery({ mode: 'files', term, filterLabel: 'Files' });
+            return parseFileQuery({ mode: 'files', term, filterLabel: tr('repoDetail.files2') });
         case 't':
-            return { mode: 'symbols', kindFilter: 'types', term, filterLabel: 'Types' };
+            return { mode: 'symbols', kindFilter: 'types', term, filterLabel: tr('repoDetail.types2') };
         default:
-            return { mode: 'symbols', kindFilter: 'members', term, filterLabel: 'Members' };
+            return { mode: 'symbols', kindFilter: 'members', term, filterLabel: tr('repoDetail.members2') };
     }
 }
 

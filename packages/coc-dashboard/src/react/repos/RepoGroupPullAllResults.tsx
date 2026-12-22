@@ -2,6 +2,7 @@
 
 import type { RepoGroupPullResult } from './repoGroupService';
 import type { RepoGroupMemberGitInfo } from './useRepoGroupMemberGitInfo';
+import { tr } from '../../i18n';
 
 export interface RepoGroupPullAllResultsProps {
     results: readonly RepoGroupPullResult[];
@@ -17,16 +18,16 @@ function describe(result: RepoGroupPullResult): { icon: string; tone: Tone; text
     switch (result.outcome) {
         case 'success':
             return result.updated === false
-                ? { icon: '=', tone: 'same', text: 'already up to date' }
-                : { icon: '✓', tone: 'updated', text: 'pulled' };
-        case 'skipped-dirty': return { icon: '⚠', tone: 'skipped', text: 'skipped: uncommitted changes' };
-        case 'skipped-in-progress': return { icon: '⚠', tone: 'skipped', text: 'skipped: rebase, merge, or cherry-pick in progress' };
-        case 'skipped-in-flight': return { icon: '⚠', tone: 'skipped', text: 'skipped: a pull is already running' };
-        case 'skipped-precheck-error': return { icon: '⚠', tone: 'skipped', text: 'skipped: could not check the working tree' };
+                ? { icon: '=', tone: 'same', text: tr('repos.alreadyUpToDate') }
+                : { icon: '✓', tone: 'updated', text: tr('repos.pulled') };
+        case 'skipped-dirty': return { icon: '⚠', tone: 'skipped', text: tr('repos.skippedUncommittedChanges') };
+        case 'skipped-in-progress': return { icon: '⚠', tone: 'skipped', text: tr('repos.skippedRebaseMergeOrCherryPick') };
+        case 'skipped-in-flight': return { icon: '⚠', tone: 'skipped', text: tr('repos.skippedAPullIsAlreadyRunning') };
+        case 'skipped-precheck-error': return { icon: '⚠', tone: 'skipped', text: tr('repos.skippedCouldNotCheckTheWorking') };
         case 'skipped-stale':
-            return { icon: '─', tone: 'skipped', text: result.message === 'workspace-removed' ? 'skipped: workspace removed' : 'skipped: path missing' };
-        case 'failed-conflict': return { icon: '✗', tone: 'failed', text: result.message ?? 'conflict, rebase aborted' };
-        default: return { icon: '✗', tone: 'failed', text: result.message ?? 'pull failed' };
+            return { icon: '─', tone: 'skipped', text: result.message === 'workspace-removed' ? tr('repos.skippedWorkspaceRemoved') : tr('repos.skippedPathMissing') };
+        case 'failed-conflict': return { icon: '✗', tone: 'failed', text: result.message ?? tr('repos.conflictRebaseAborted') };
+        default: return { icon: '✗', tone: 'failed', text: result.message ?? tr('repos.pullFailed') };
     }
 }
 
@@ -41,12 +42,12 @@ export function summarizePullAll(results: readonly RepoGroupPullResult[]): strin
     const counts = { updated: 0, same: 0, skipped: 0, failed: 0 };
     for (const result of results) counts[describe(result).tone]++;
     const parts = [
-        counts.updated && `${counts.updated} updated`,
-        counts.same && `${counts.same} up to date`,
-        counts.skipped && `${counts.skipped} skipped`,
-        counts.failed && `${counts.failed} failed`,
+        counts.updated && tr('repos.updatedUpdated', { updated: counts.updated }),
+        counts.same && tr('repos.sameUpToDate', { same: counts.same }),
+        counts.skipped && tr('repos.skippedSkipped', { skipped: counts.skipped }),
+        counts.failed && tr('repos.failedFailed', { failed: counts.failed }),
     ].filter(Boolean);
-    return `Pull all — ${parts.join(', ') || 'no repos'}`;
+    return tr('repos.pullAllParts', { parts: parts.join(', ') || tr('repos.noRepos') });
 }
 
 export function RepoGroupPullAllResults({ results, gitInfo, onSelect, onClose }: RepoGroupPullAllResultsProps) {
@@ -54,7 +55,7 @@ export function RepoGroupPullAllResults({ results, gitInfo, onSelect, onClose }:
         <div
             className="absolute right-2 top-1 z-40 w-[360px] max-w-[calc(100%-16px)] rounded border border-[#d0d0d0] dark:border-[#555] bg-white dark:bg-[#252526] shadow-lg text-xs"
             role="dialog"
-            aria-label="Pull all results"
+            aria-label={tr('repos.pullAllResults')}
             data-testid="repo-group-pull-all-results"
         >
             <div className="flex items-center justify-between px-3 py-1.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c] font-medium text-[#1e1e1e] dark:text-[#ccc]">
@@ -63,7 +64,7 @@ export function RepoGroupPullAllResults({ results, gitInfo, onSelect, onClose }:
                     type="button"
                     className="px-1 text-[#616161] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#ccc]"
                     onClick={onClose}
-                    aria-label="Close"
+                    aria-label={tr('common.close')}
                     data-testid="repo-group-pull-all-close"
                 >
                     ✕

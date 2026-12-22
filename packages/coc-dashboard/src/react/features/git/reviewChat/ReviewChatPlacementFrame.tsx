@@ -7,6 +7,7 @@ import {
     dataTransferHasSessionContext,
     readSessionContextDragPayload,
 } from '../../chat/sessionContextDrop';
+import { tr } from '../../../../i18n';
 
 export type LensDormantMode = 'ghost' | 'pill' | 'ghost-then-pill';
 
@@ -407,7 +408,7 @@ export function ReviewChatPlacementFrame({
         setDragActive(false);
 
         if (dropWorkspaceId && payload.sourceWorkspaceId !== dropWorkspaceId) {
-            setDropRejection('That chat belongs to a different workspace.');
+            setDropRejection(tr('git.thatChatBelongsToADifferent'));
             return;
         }
         setDropRejection(null);
@@ -469,7 +470,7 @@ export function ReviewChatPlacementFrame({
                     tabIndex={0}
                     onClick={onRestore}
                     onKeyDown={handleRestoreKeyDown}
-                    aria-label={`Restore ${title}${identifier ? ` ${identifier}` : ''}`}
+                    aria-label={tr('git.restoreTitleValue', { title, value: identifier ? ` ${identifier}` : '' })}
                     className="absolute bottom-4 right-4 z-30 flex max-w-[min(360px,calc(100%-2rem))] cursor-pointer items-center gap-2 rounded-full border border-[#d0d7de] bg-[#f8f8f8] px-3 py-2 shadow-2xl hover:bg-white focus:outline-none focus:ring-2 focus:ring-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:hover:bg-[#252526]"
                     data-testid={`${testIdPrefix}-lens-minimized`}
                 >
@@ -491,9 +492,9 @@ export function ReviewChatPlacementFrame({
                         }}
                         className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium text-[#5b4bdb] hover:bg-black/[0.06] dark:text-[#8577f5] dark:hover:bg-white/[0.08]"
                         data-testid={`${testIdPrefix}-restore-btn`}
-                        title="Restore chat lens"
+                        title={tr('git.restoreChatLens')}
                     >
-                        Restore
+                        {tr('git.restore')}
                     </button>
                 </div>
             </>
@@ -517,9 +518,9 @@ export function ReviewChatPlacementFrame({
                     data-testid={`${testIdPrefix}-drop-overlay`}
                 >
                     <span className="text-xs font-semibold text-[#5b4bdb] dark:text-[#4d9fd6]">
-                        Load this chat into {title}
+                        {tr('git.loadThisChatIntoTitle', { title })}
                     </span>
-                    <span className="text-[10px] text-[#5b4bdb]/80">replaces the current chat</span>
+                    <span className="text-[10px] text-[#5b4bdb]/80">{tr('git.replacesTheCurrentChat')}</span>
                 </div>
             )}
 
@@ -565,11 +566,11 @@ export function ReviewChatPlacementFrame({
                 {isLens && (
                     <button
                         type="button"
-                        aria-label={`Resize ${title}${identifier ? ` ${identifier}` : ''}`}
+                        aria-label={tr('git.resizeTitleValue', { title, value: identifier ? ` ${identifier}` : '' })}
                         className="absolute left-1 top-1 z-10 h-3.5 w-3.5 cursor-nwse-resize text-[#6e7781] hover:text-[#24292f] focus:outline-none focus:ring-2 focus:ring-[#5b4bdb] dark:text-[#cccccc] dark:hover:text-white"
                         data-testid={`${testIdPrefix}-lens-resize-grip`}
                         onMouseDown={handleResizeMouseDown}
-                        title="Resize chat lens"
+                        title={tr('git.resizeChatLens')}
                     >
                         <span aria-hidden="true" className="pointer-events-none absolute left-0.5 top-0.5 h-2 w-2 border-l border-t border-current" />
                     </button>
@@ -594,10 +595,10 @@ export function ReviewChatPlacementFrame({
                                 <button
                                     type="button"
                                     onClick={onMinimize}
-                                    aria-label="Minimize chat lens"
+                                    aria-label={tr('git.minimizeChatLens')}
                                     className="inline-flex h-7 w-7 items-center justify-center rounded text-[#5b4bdb] hover:bg-black/[0.06] dark:text-[#8577f5] dark:hover:bg-white/[0.08]"
                                     data-testid={`${testIdPrefix}-minimize-btn`}
-                                    title="Minimize chat lens"
+                                    title={tr('git.minimizeChatLens')}
                                 >
                                     <MinimizeIcon />
                                 </button>
@@ -606,10 +607,10 @@ export function ReviewChatPlacementFrame({
                                 <button
                                     type="button"
                                     onClick={onPin}
-                                    aria-label="Pin to side panel"
+                                    aria-label={tr('git.pinToSidePanel')}
                                     className="inline-flex h-7 w-7 items-center justify-center rounded text-[#5b4bdb] hover:bg-black/[0.06] dark:text-[#8577f5] dark:hover:bg-white/[0.08]"
                                     data-testid={`${testIdPrefix}-pin-btn`}
-                                    title="Pin to side panel"
+                                    title={tr('git.pinToSidePanel')}
                                 >
                                     <PinIcon />
                                 </button>
@@ -620,9 +621,9 @@ export function ReviewChatPlacementFrame({
                                     onClick={onUnpin}
                                     className="rounded px-1.5 py-0.5 text-[11px] font-medium text-[#5b4bdb] hover:bg-black/[0.06] dark:text-[#8577f5] dark:hover:bg-white/[0.08]"
                                     data-testid={`${testIdPrefix}-unpin-btn`}
-                                    title="Unpin from side panel"
+                                    title={tr('git.unpinFromSidePanel')}
                                 >
-                                    Unpin
+                                    {tr('git.unpin')}
                                 </button>
                             )}
                             <button
@@ -630,7 +631,7 @@ export function ReviewChatPlacementFrame({
                                 onClick={onClose}
                                 className="rounded px-1 py-0.5 text-xs text-[#848484] hover:bg-black/[0.06] hover:text-[#1e1e1e] dark:hover:bg-white/[0.08] dark:hover:text-white"
                                 data-testid={`${testIdPrefix}-frame-close-btn`}
-                                title="Close"
+                                title={tr('common.close')}
                             >
                                 ✕
                             </button>
@@ -648,7 +649,7 @@ export function ReviewChatPlacementFrame({
                             onClick={() => setDropRejection(null)}
                             className="shrink-0 rounded px-1 text-[11px] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
                             data-testid={`${testIdPrefix}-drop-rejection-dismiss`}
-                            aria-label="Dismiss drop message"
+                            aria-label={tr('git.dismissDropMessage')}
                         >
                             ✕
                         </button>

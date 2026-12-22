@@ -1,3 +1,5 @@
+import { tr } from '../../i18n';
+
 export type ChatMode = 'ask' | 'autopilot' | 'ralph';
 export type ChatModeCategory = 'primary' | 'workflow';
 export type ChatModeSurface = 'new-chat' | 'follow-up';
@@ -25,7 +27,7 @@ export const WORKFLOW_REGISTRY: readonly WorkflowRegistryEntry[] = [
         mode: 'ask',
         icon: '💡',
         label: 'Ask',
-        tooltip: 'Ask — get answers without making changes',
+        tooltip: tr('repos.askGetAnswersWithoutMakingChanges'),
         dotClass: 'bg-yellow-500',
         border: 'border-yellow-500 dark:border-yellow-400',
         ring: 'focus-within:ring-yellow-500/30',
@@ -38,7 +40,7 @@ export const WORKFLOW_REGISTRY: readonly WorkflowRegistryEntry[] = [
         mode: 'autopilot',
         icon: '🤖',
         label: 'Autopilot',
-        tooltip: 'Autopilot — execute changes automatically',
+        tooltip: tr('repos.autopilotExecuteChangesAutomatically'),
         dotClass: 'bg-green-500',
         border: 'border-green-500 dark:border-green-400',
         ring: 'focus-within:ring-green-500/30',
@@ -51,7 +53,7 @@ export const WORKFLOW_REGISTRY: readonly WorkflowRegistryEntry[] = [
         mode: 'ralph',
         icon: '🔄',
         label: 'Ralph',
-        tooltip: 'Ralph — iterative AI coding loop with guided goal setting',
+        tooltip: tr('repos.ralphIterativeAiCodingLoopWith'),
         dotClass: 'bg-purple-500',
         border: 'border-purple-500 dark:border-purple-400',
         ring: 'focus-within:ring-purple-500/30',

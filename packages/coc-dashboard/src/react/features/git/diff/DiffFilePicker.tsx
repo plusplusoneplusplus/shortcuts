@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { splitPath } from './fileBannerModel';
+import { tr } from '../../../../i18n';
 
 interface DiffFilePickerProps {
     filePath: string;
@@ -29,8 +30,8 @@ export function DiffFilePicker({
                 ref={trigger}
                 type="button"
                 className={`flex min-w-0 items-center gap-2 rounded text-left hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:hover:bg-white/5 ${className ?? ''}`}
-                title={title ?? 'Jump to changed file'}
-                aria-label={`Jump to file: ${filePath}`}
+                title={title ?? tr('git.jumpToChangedFile')}
+                aria-label={tr('git.jumpToFileFilePath', { filePath })}
                 aria-haspopup="dialog"
                 aria-expanded={open}
                 data-testid={testId}
@@ -134,7 +135,7 @@ function DiffFilePickerPopover({
         <div
             ref={popover}
             role="dialog"
-            aria-label="Jump to changed file"
+            aria-label={tr('git.jumpToChangedFile')}
             data-testid="diff-file-picker"
             className="fixed z-[10003] flex w-[560px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-md border border-[#d0d7de] bg-white font-sans text-xs shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#ccc]"
             style={position}
@@ -142,18 +143,18 @@ function DiffFilePickerPopover({
         >
             <div className="border-b border-[#e0e0e0] p-3 dark:border-[#3c3c3c]">
                 <div className="mb-2 flex justify-between font-semibold">
-                    <span>Jump to file</span><span className="text-[#848484]">{files.length} changed files</span>
+                    <span>{tr('git.jumpToFile')}</span><span className="text-[#848484]">{tr('git.countChangedFiles', { count: files.length })}</span>
                 </div>
                 <input
                     ref={input}
                     role="combobox"
-                    aria-label="Search changed files"
+                    aria-label={tr('git.searchChangedFiles')}
                     aria-expanded
                     aria-controls={`${id}-list`}
                     aria-activedescendant={matches[active] ? `${id}-${active}` : undefined}
                     aria-autocomplete="list"
                     className="w-full rounded border border-[#a9ccef] bg-transparent px-2 py-1.5 outline-none focus:border-[#5b4bdb]"
-                    placeholder="Search file name or path..."
+                    placeholder={tr('git.searchFileNameOrPath')}
                     value={query}
                     onChange={event => { setQuery(event.target.value); setActiveIndex(0); }}
                     onKeyDown={event => {
@@ -167,7 +168,7 @@ function DiffFilePickerPopover({
                     }}
                 />
             </div>
-            <div id={`${id}-list`} role="listbox" aria-label="Changed files" className="min-h-0 overflow-auto p-1">
+            <div id={`${id}-list`} role="listbox" aria-label={tr('git.changedFiles')} className="min-h-0 overflow-auto p-1">
                 {matches.map((path, index) => {
                     const { dir, base } = splitPath(path);
                     return (
@@ -185,14 +186,14 @@ function DiffFilePickerPopover({
                             onClick={() => select(path)}
                         >
                             <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{base}</span><span className="block truncate text-[10px] text-[#848484]">{dir}</span></span>
-                            {path === filePath && <span className="text-[10px] text-[#5b4bdb]">Current</span>}
+                            {path === filePath && <span className="text-[10px] text-[#5b4bdb]">{tr('git.current2')}</span>}
                         </button>
                     );
                 })}
-                {matches.length === 0 && <div className="p-4 text-center text-[#848484]">No changed files match your search.</div>}
+                {matches.length === 0 && <div className="p-4 text-center text-[#848484]">{tr('git.noChangedFilesMatchYourSearch')}</div>}
             </div>
             <div className="border-t border-[#e0e0e0] px-3 py-2 text-[10px] text-[#848484] dark:border-[#3c3c3c]">
-                Up/Down to select / Enter to jump / Esc to close
+                {tr('git.upDownToSelectEnterTo')}
             </div>
         </div>,
         document.body,
