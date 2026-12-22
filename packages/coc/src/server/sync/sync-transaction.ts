@@ -11,10 +11,9 @@
 
 import * as fs from 'fs';
 import * as os from 'os';
-import { safeExistsAsync } from '@plusplusoneplusplus/forge';
 import type { SyncGitRepository } from './sync-git';
 import type { SyncMirrorCopier } from './sync-mirror';
-import { SYNC_IGNORE_NAMES } from './sync-mirror';
+import { pathExists, SYNC_IGNORE_NAMES } from './sync-mirror';
 import type { SyncConflictResolver } from './sync-conflict';
 import type { SyncLogger, SyncStatus, ReconcileResult } from './sync-types';
 import {
@@ -181,7 +180,7 @@ export class SyncTransactionRunner {
         // refuses a non-empty directory, and everything in the mirror is
         // derived (its notes come from `localDir`, its history from the
         // remote), so there is nothing here that only exists here.
-        if (await safeExistsAsync(this.syncRepoDir)) {
+        if (await pathExists(this.syncRepoDir)) {
             await fs.promises.rm(this.syncRepoDir, { recursive: true, force: true });
             this.logger.warn('Sync repo unusable — rebuilding it from the remote');
         }

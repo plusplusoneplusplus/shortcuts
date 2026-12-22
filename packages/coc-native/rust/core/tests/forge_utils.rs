@@ -138,3 +138,67 @@ fn paste_heuristics() {
     assert_eq!(separate_question_from_paste("short\n\ntext").0, None);
     assert_eq!(build_paste_file_reference("/t/a.txt", 5.0, Some("Q")).lines().next(), Some("Q"));
 }
+
+fn scratch(name: &str) -> String {
+    let dir = std::env::temp_dir().join(format!("forge-paste-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir.canonicalize().unwrap().to_string_lossy().trim_start_matches(r"\\?\").to_string()
+}
+
+fn set_age(path: &str, ms: u64) {
+    let then = std::time::SystemTime::now() - std::time::Duration::from_millis(ms);
+    std::fs::File::options().write(true).open(path).unwrap().set_modified(then).unwrap();
+}
+
+#[test]
+fn rewrite_large_prompt_saves_the_paste_and_references_it() {
+    let data = scratch("rewrite");
+    assert_eq!(rewrite_large_prompt(&"x".repeat(PASTE_THRESHOLD), &data, "ws").unwrap(), None);
+    let paste = "y".repeat(PASTE_THRESHOLD + 1);
+    let got = rewrite_large_prompt(&format!("Why?\n\n{paste}"), &data, "ws").unwrap().unwrap();
+    let dir = std::path::Path::new(&data).join("repos").join("ws").join(PASTE_CONTEXT_DIR);
+    let name = std::path::Path::new(&got.file_path).file_name().unwrap().to_string_lossy();
+    assert_eq!(got.file_path, dir.join(&*name).to_string_lossy());
+    assert!(name.len() == 12 && name.ends_with(".txt"), "{name}");
+    assert!(name[..8].bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
+    assert_eq!(std::fs::read_to_string(&got.file_path).unwrap(), paste);
+    assert_eq!(
+        got.rewritten_prompt,
+        build_paste_file_reference(&got.file_path, paste.len() as f64, Some("Why?"))
+    );
+    remove_paste_file(&got.file_path);
+    remove_paste_file(&got.file_path);
+    assert!(!std::path::Path::new(&got.file_path).exists());
+    std::fs::remove_dir_all(&data).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn rewrite_large_prompt_reports_node_style_errors() {
+    let data = scratch("blocked");
+    std::fs::write(format!("{data}/repos"), "file").unwrap();
+    let err = rewrite_large_prompt(&"x".repeat(PASTE_THRESHOLD + 1), &data, "ws").unwrap_err();
+    assert_eq!(err, format!("ENOTDIR: not a directory, mkdir '{data}/repos/ws/paste-context'"));
+    std::fs::remove_dir_all(&data).unwrap();
+}
+
+#[test]
+fn cleanup_deletes_only_stale_regular_files() {
+    let data = scratch("cleanup");
+    assert_eq!(cleanup_all_stale_paste_files(&data, DEFAULT_MAX_AGE_MS), 0);
+    let big = "z".repeat(PASTE_THRESHOLD + 1);
+    let old = rewrite_large_prompt(&big, &data, "a").unwrap().unwrap().file_path;
+    let other = rewrite_large_prompt(&big, &data, "b").unwrap().unwrap().file_path;
+    let fresh = rewrite_large_prompt(&big, &data, "a").unwrap().unwrap().file_path;
+    set_age(&old, 7_200_000);
+    set_age(&other, 7_200_000);
+    std::fs::create_dir_all(format!("{}/nested", paste_dir(&data, "a"))).unwrap();
+    std::fs::write(format!("{data}/repos/loose.txt"), "x").unwrap();
+    assert_eq!(cleanup_all_stale_paste_files(&data, DEFAULT_MAX_AGE_MS), 2);
+    assert!(std::path::Path::new(&fresh).exists());
+    set_age(&fresh, 5_000);
+    assert_eq!(cleanup_all_stale_paste_files(&data, 3_600_000.0), 0);
+    assert_eq!(cleanup_all_stale_paste_files(&data, 1_000.0), 1);
+    std::fs::remove_dir_all(&data).unwrap();
+}

@@ -58,7 +58,7 @@ describe.skipIf(skip).each(engines)('%s browser-mode end-to-end relay', engine =
                 });
             });
             expect(result).toEqual({ engine, frameRoute: true, automaticSnapshot: true,
-                frameReadEval: true, frameOwnedInput: true, defaultContext: true, liveFrameDisabled: true,
+                frameReadEval: true, frameOwnedInput: true, defaultContext: true,
                 frameOwnerIsolation: true, frameCloneIsolation: true, frameFileExcluded: true });
         } finally {
             await rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });

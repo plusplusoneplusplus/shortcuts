@@ -147,4 +147,19 @@ describe.skipIf(!installedChromium())('ServerBrowserRuntime with Chromium', () =
         await vi.waitFor(() => expect(browser.running).toBe(false), { timeout: 10_000, interval: 100 });
         expect((await run({ action: 'open', url: `${base}/second` })).title).toBe('Second');
     });
+
+    it('never stops during a command that outlasts the idle time', async () => {
+        browser = new ServerBrowser({ args: ['--no-sandbox'], idleStopMs: 50 });
+        runtime = new ServerBrowserRuntime(desktop(), browser, () => true);
+        expect((await runtime.execute('ws', 'p', { action: 'open', url: `${base}/` })).title).toBe('Home');
+        await vi.waitFor(() => expect(browser.running).toBe(false), { timeout: 10_000 });
+    });
+
+    it('gives a command that arrives while the browser stops a new one', async () => {
+        await run({ action: 'open', url: `${base}/` });
+        const stopped = browser.stop();
+        expect((await run({ action: 'open', url: `${base}/second` })).title).toBe('Second');
+        await stopped;
+        expect(browser.running).toBe(true);
+    });
 });
