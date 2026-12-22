@@ -552,6 +552,9 @@ export type {
     SkillTemplateEntry,
 } from './preferences';
 
+export { buildDiffResolvePrompt, buildDocumentResolvePrompt, loadNativeCommentResolution } from './comment-resolution';
+export type { NativeCommentResolutionAddon, ResolveCommentItem } from './comment-resolution';
+
 export { loadNativeSqlite, NativeDatabase, nativeSqliteStatus, NativeStatement } from './sqlite';
 export type {
     NativeDatabaseOptions,

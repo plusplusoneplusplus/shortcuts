@@ -14,6 +14,7 @@ pub mod agent_turn;
 pub mod child_process;
 pub mod claude;
 pub mod codex;
+pub mod comment_resolution;
 pub mod connector;
 pub mod content_search;
 pub mod copilot;

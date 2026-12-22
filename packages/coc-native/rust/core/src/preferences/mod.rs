@@ -21,6 +21,7 @@ mod store;
 mod value;
 
 pub use merge::{apply_global_preferences_patch, apply_repo_preferences_patch, PatchResult};
+pub use schema::js_trim;
 pub use schema::{
     normalize_global_preferences_for_read, validate_global_preferences,
     validate_per_repo_preferences,

@@ -1841,6 +1841,12 @@ export interface BrowserTakeoverState {
   error?: string
 }
 
+/** Address comments on code changes across files; `""` when none has one. */
+export declare function buildDiffResolvePrompt(files: Array<ResolveCommentFile>, oldRef: string, newRef: string, userContext?: string | undefined | null): string
+
+/** Revise one document; the model outputs the whole revised document. */
+export declare function buildDocumentResolvePrompt(displayPath: string, absolutePath: string | undefined | null, documentContent: string | undefined | null, items: Array<ResolveCommentItem>, userContext?: string | undefined | null): string
+
 /** Recursively build a complete immutable snapshot for one resolved Notes root. */
 export declare function buildNotesIndex(root: string, options?: NotesIndexBuildOptions | undefined | null): Promise<NotesIndex>
 
@@ -5826,6 +5832,37 @@ export interface ResolveAutoProviderOptions {
 export declare function resolveCanonicalOrigin(input: CanonicalOriginInput): CanonicalOriginIdentity
 
 export declare function resolveCanonicalOriginId(input: CanonicalOriginInput): string
+
+/** One file's comments for a diff resolve prompt. */
+export interface ResolveCommentFile {
+  filePath: string
+  items: Array<ResolveCommentItem>
+}
+
+/** A comment ready to be written into a resolve prompt. */
+export interface ResolveCommentItem {
+  /** The id the model passes to `resolve_comment`. */
+  id: string
+  /** Where the comment sits, e.g. `Line 12`, `Diff line 3`, `Whole file`. */
+  location?: string
+  selectedText?: string
+  contextBefore?: string
+  contextAfter?: string
+  comment: string
+  author?: string
+  category?: string
+  tags?: Array<string>
+  previousAiResponse?: string
+  replies: Array<ResolveCommentReply>
+  /** Sort key within its file; lower first. */
+  order: number
+}
+
+/** One reply in a comment's thread. */
+export interface ResolveCommentReply {
+  author?: string
+  text?: string
+}
 
 /**
  * A duration in milliseconds from its environment variable's raw value.

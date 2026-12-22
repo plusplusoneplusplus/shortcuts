@@ -27,6 +27,7 @@ mod codex_client;
 mod codex_items;
 mod codex_rollout;
 mod codex_service;
+mod comment_resolution;
 mod connector;
 mod copilot_cli;
 mod copilot_http;

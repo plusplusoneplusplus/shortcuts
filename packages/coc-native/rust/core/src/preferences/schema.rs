@@ -304,7 +304,7 @@ fn enabled_mcp_tools(v: &Val) -> R {
 }
 
 /// `String.prototype.trim` (ECMAScript white space and line terminators).
-pub(crate) fn js_trim(s: &str) -> &str {
+pub fn js_trim(s: &str) -> &str {
     s.trim_matches(|c: char| {
         matches!(
             c,
