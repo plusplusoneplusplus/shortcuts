@@ -200,7 +200,7 @@ for (const entry of cases) {
         else entry.error = error.message;
     }
 }
-const text = JSON.stringify({ now: NOW, cases: JSON.parse(JSON.stringify(cases)) }, null, 1)
+const text = `{"now":${JSON.stringify(NOW)},"cases":[\n${cases.map(entry => JSON.stringify(entry)).join(',\n')}\n]}`
     .replace(/([a-z])\1{59,}/g, (run, c) => `<${c}*${run.length}>`);
 fs.writeFileSync(path.join(here, 'golden.json'), `${text}\n`);
 console.log(`${cases.length} cases`);
