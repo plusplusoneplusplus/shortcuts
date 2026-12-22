@@ -22,7 +22,6 @@ export const RUNTIME_CAPABILITY_KEYS = [
     'getTurnPerformanceStore',
     'getToolInventoryStore',
     'getGlobalSystemPrompt',
-    'getChatStyleSelectorEnabled',
     'getDefaultChatStyle',
     'resolveAiServiceForProvider',
     'getDreamRunExecutor',

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BROWSER_STREAM_OFF, type BrowserStreamClientMessage, type BrowserStreamServerMessage, type PageComment } from '@plusplusoneplusplus/coc-shared/coc';
 import { BrowserTab } from '../../../src/react/features/repo-detail/unified-right-panel/ServerBrowserTab';
@@ -9,12 +10,12 @@ import { closeServerBrowserPage } from '../../../src/react/features/repo-detail/
 import { readUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
 import { subscribeWorkspaceDockReveal } from '../../../src/react/features/repo-detail/WorkspaceDockToggle';
 
-const mocks = vi.hoisted(() => ({ enabled: undefined as boolean | undefined, open: vi.fn() }));
+const mocks = vi.hoisted(() => ({ enabled: undefined as boolean | undefined, signIns: false, serverKind: 'ssh', shareSignIn: vi.fn() }));
 const api = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), resolve: vi.fn() }));
 vi.mock('../../../src/react/api/comments', () => ({ commentsApi: () => api }));
 vi.mock('../../../src/react/api/runtimeConfig', async importOriginal => ({
     ...await importOriginal<typeof import('../../../src/react/api/runtimeConfig')>(),
-    fetchRuntimeConfig: () => mocks.enabled === undefined ? new Promise(() => {}) : Promise.resolve({ features: { browserControlEnabled: true, serverBrowserEnabled: mocks.enabled } }),
+    fetchRuntimeConfig: () => mocks.enabled === undefined ? new Promise(() => {}) : Promise.resolve({ features: { browserControlEnabled: true, serverBrowserEnabled: mocks.enabled, browserShareSignInEnabled: mocks.signIns } }),
 }));
 vi.mock('../../../src/react/api/serverChanges', () => ({ subscribeServerChanges: () => () => {}, subscribeServerConnected: () => () => {} }));
 vi.mock('../../../src/react/repos/cloneRouting', async importOriginal => ({
@@ -25,10 +26,25 @@ vi.mock('../../../src/react/repos/cloneRegistry', async importOriginal => ({
     ...await importOriginal<typeof import('../../../src/react/repos/cloneRegistry')>(),
     resolveCloneRoute: () => ({ kind: 'remote', baseUrl: 'http://127.0.0.1:4100' }),
 }));
+vi.mock('../../../src/react/utils/serverRegistry', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../src/react/utils/serverRegistry')>(),
+    getRemoteServers: async () => [{ kind: mocks.serverKind, label: 'devbox', effectiveUrl: 'http://127.0.0.1:4100/' }],
+}));
+vi.mock('../../../src/react/shared/file-path/browser-bridge', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../src/react/shared/file-path/browser-bridge')>(),
+    desktopBrowserBridge: () => ({ shareSignIn: mocks.shareSignIn }),
+}));
 vi.mock('../../../src/react/features/repo-detail/unified-right-panel/UnifiedBrowserTab', () => ({
-    UnifiedBrowserTab: ({ url, openElsewhere }: { url?: string; openElsewhere?: (url: string) => boolean }) => (
-        <button data-testid="local-tab" onClick={() => openElsewhere?.('http://localhost:3000/')}>{url}</button>
-    ),
+    UnifiedBrowserTab: ({ url, openElsewhere, shareSignIn }: { url?: string; openElsewhere?: (url: string) => boolean; shareSignIn?: () => Promise<void> }) => {
+        const [error, setError] = useState('');
+        return (
+            <>
+                <button data-testid="local-tab" onClick={() => openElsewhere?.('http://localhost:3000/')}>{url}</button>
+                {shareSignIn && <button onClick={() => { shareSignIn().catch((failure: Error) => setError(failure.message)); }}>Share</button>}
+                <p data-testid="share-error">{error}</p>
+            </>
+        );
+    },
 }));
 
 class FakeSocket {
@@ -71,6 +87,8 @@ beforeEach(() => {
     api.list.mockResolvedValue([]);
     localStorage.clear();
     mocks.enabled = true;
+    mocks.signIns = false;
+    mocks.serverKind = 'ssh';
     FakeSocket.all = [];
     viewId = `view-${++view}`;
     vi.stubGlobal('WebSocket', FakeSocket);
@@ -215,6 +233,80 @@ describe('BrowserTab with a server browser', () => {
         ws.receive({ type: 'tabs', tabs: [page(viewId)] });
         expect(screen.queryByRole('button', { name: 'Comment on page' })).toBeNull();
         expect(ws.sent.some(message => message.type === 'pins')).toBe(false);
+    });
+});
+
+describe('sharing a sign-in', () => {
+    const cookies = [{ name: 'sid', value: 'v', domain: 'example.com', path: '/', secure: true, httpOnly: true }];
+    const local = <Tab viewId="local-view" url="https://example.com/" />;
+
+    it('is offered only while the chat\'s server accepts sign-ins', async () => {
+        render(ui(local));
+        await socket();
+        expect(screen.queryByText('Share')).toBeNull();
+    });
+
+    it('sends the site to the server, keeps its page there and stops on request', async () => {
+        mocks.signIns = true;
+        mocks.shareSignIn.mockResolvedValue({ ok: true, site: 'example.com', url: 'https://example.com/', cookies });
+        const { rerender } = render(ui(local));
+        fireEvent.click(await screen.findByText('Share'));
+        const ws = await socket();
+        ws.receive({ type: 'tabs', tabs: [] });
+        await waitFor(() => expect(ws.sent.at(-1)).toMatchObject({ type: 'share', tab: 'local-view', url: 'https://example.com/', cookies }));
+        expect(mocks.shareSignIn).toHaveBeenCalledWith('local-view', 'ws', 'devbox');
+        const { key } = ws.sent.at(-1) as { key: string };
+        const shared = page(viewId, { url: 'https://example.com/', signedIn: ['example.com'] });
+        ws.receive({ type: 'tabs', tabs: [shared] });
+        ws.receive({ type: 'shared', tab: 'local-view' });
+
+        rerender(ui(<Tab key="shared" viewId={viewId} url="https://example.com/" />));
+        expect(await screen.findByTestId('server-browser-signed-in')).toHaveTextContent('example.com');
+        const address = screen.getByLabelText('Address');
+        fireEvent.change(address, { target: { value: 'https://app.example.com/' } });
+        fireEvent.keyDown(address, { key: 'Enter' });
+        expect(ws.sent.at(-1)).toEqual({ type: 'navigate', tab: viewId, url: 'https://app.example.com/' });
+
+        vi.useFakeTimers();
+        ws.drop(1006);
+        expect(screen.getByText('Stop sharing')).toBeDisabled();
+        act(() => { vi.advanceTimersByTime(1100); });
+        vi.useRealTimers();
+        const next = FakeSocket.all.at(-1)!;
+        act(() => next.onopen?.());
+        expect(next.sent[0]).toEqual({ type: 'resume', key });
+        next.receive({ type: 'tabs', tabs: [shared] });
+        fireEvent.click(screen.getByText('Stop sharing'));
+        expect(next.sent.at(-1)).toEqual({ type: 'stopSharing' });
+        next.receive({ type: 'tabs', tabs: [] });
+        expect(screen.getByRole('alert')).toHaveTextContent('Sign-in sharing ended.');
+        expect(screen.queryByText('Open again')).toBeNull();
+        expect(next.sent.some(message => message.type === 'open')).toBe(false);
+    });
+
+    it('sends nothing when the user cancels, over a Dev Tunnel, or after a refusal, which it shows', async () => {
+        mocks.signIns = true;
+        mocks.shareSignIn.mockResolvedValue({ ok: false, reason: 'cancelled' });
+        render(ui(local));
+        const button = await screen.findByText('Share');
+        const ws = await socket();
+        ws.receive({ type: 'tabs', tabs: [] });
+        fireEvent.click(button);
+        await waitFor(() => expect(mocks.shareSignIn).toHaveBeenCalledOnce());
+        expect(screen.getByTestId('share-error')).toBeEmptyDOMElement();
+
+        mocks.serverKind = 'devtunnel';
+        fireEvent.click(button);
+        await waitFor(() => expect(screen.getByTestId('share-error')).toHaveTextContent('only with a server connected over SSH'));
+        expect(mocks.shareSignIn).toHaveBeenCalledOnce();
+        expect(ws.sent.some(message => message.type === 'share')).toBe(false);
+
+        mocks.serverKind = 'ssh';
+        mocks.shareSignIn.mockResolvedValue({ ok: true, site: 'example.com', url: 'https://example.com/', cookies });
+        fireEvent.click(button);
+        await waitFor(() => expect(ws.sent.some(message => message.type === 'share')).toBe(true));
+        ws.receive({ type: 'error', tab: 'local-view', message: 'Sign-in sharing is turned off.' });
+        await waitFor(() => expect(screen.getByTestId('share-error')).toHaveTextContent('Sign-in sharing is turned off.'));
     });
 });
 

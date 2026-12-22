@@ -5,10 +5,7 @@
  * compiled server bundle) so it can be both consumed by the Playwright
  * server-fixture and asserted by a plain vitest unit test.
  *
- * - `features.scopeSwitcher` also ships default-on; it swaps the My Work / My
- *   Life toggles and the workspace identity chip for a sliding segmented switcher
- *   in the remote-first header. Pin it off so the header stays what the specs target.
- * - `features.commitChatLens` also ships default-on, and it reroutes unpinned
+ * - `features.commitChatLens` ships default-on, and it reroutes unpinned
  *   commit/PR review chat into a bottom-right lens instead of the inline
  *   `commit-chat-panel`. commit-chat-binding.spec.ts opens unpinned commit chat
  *   via `toggle-chat-btn` and asserts the classic panel, so it hangs with the
@@ -23,4 +20,4 @@
  *   Pin it off so the suite exercises the model-picker UI it targets.
  */
 export const E2E_SERVER_CONFIG_YAML =
-    'features:\n  scopeSwitcher: false\n  commitChatLens: false\neffortLevels:\n  enabled: false\n';
+    'features:\n  commitChatLens: false\neffortLevels:\n  enabled: false\n';

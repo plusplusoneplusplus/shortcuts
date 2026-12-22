@@ -114,10 +114,8 @@ vi.mock('../../../src/react/utils/config', () => ({
     getConfiguredDefaultProvider: () => 'copilot',
     isAutoAgentProviderRoutingEnabled: () => false,
     isEffortLevelsEnabled: () => false,
-    isChatStyleSelectorEnabled: () => false,
     getDefaultChatStyle: () => 'default',
     isCommitChatLensEnabled: () => false,
-    isDiffContentSearchEnabled: () => false,
     getCommitChatLensDormantMode: () => 'ghost' as const,
 }));
 

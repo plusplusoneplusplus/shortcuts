@@ -55,7 +55,7 @@ describe('canvas extensions in executor turn contexts', () => {
         await hosts.dispose(); vi.restoreAllMocks();
         fs.rmSync(root, { recursive: true, force: true });
     });
-    it('adds the fixed tools and catalog independently of canvas.enabled, starting extensions as the CLI does', async () => {
+    it('adds the fixed tools and catalog starting extensions as the CLI does', async () => {
         const ctx = await context();
         expect(extensionNames(ctx)).toEqual(names);
         expect(ctx.tools.some(tool => tool.name === 'write_canvas')).toBe(false);

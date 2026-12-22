@@ -1,6 +1,5 @@
 /**
- * Conversation-owned browser tabs in the real panel and Electron guest layer
- * (`features.chatScopedBrowserTabs`). Switching chats hides another chat's
+ * Conversation-owned browser tabs in the real panel and Electron guest layer. Switching chats hides another chat's
  * tabs and guests without closing them; returning restores the same guest and
  * the chat's selection. Model rules live in `chatScopedBrowserTabs.test.ts`.
  *
@@ -79,7 +78,6 @@ const selected = () => screen.getByRole('tab', { selected: true }).getAttribute(
 
 /** Notes (non-page), A's Docs + Report, B's Results and one workspace-global manual page. */
 function seed(): void {
-    applyRuntimeConfigPatch({ chatScopedBrowserTabsEnabled: true });
     let state: UnifiedPanelState = openTab(readUnifiedPanelState(WS), notesPageInput({ ownerWorkspaceId: WS, chatId: null, browserChatId: null }));
     const add = (chatId: string | null, label: string) => {
         state = openTab(state, { ...browserOpenInput({ ownerWorkspaceId: WS, chatId }, `https://${label.toLowerCase()}.test/`), label });
@@ -221,16 +219,4 @@ describe('conversation-owned browser tabs in the panel', () => {
         expect(browserTabs().map(tab => tab.label)).toEqual(['Notes', 'Docs', 'Results', 'Shared', blank.label]);
     });
 
-    it('shows every page in every chat when the flag is off or turns off live', () => {
-        seed();
-        const view = render(<Shell chatId="chat-b" />);
-        expect(stripLabels()).toEqual(['Notes', 'Results', 'Shared']);
-        act(() => { applyRuntimeConfigPatch({ chatScopedBrowserTabsEnabled: false }); });
-        // Every visible page shows; the strip has no per-section cap.
-        expect(stripLabels()).toEqual(['Notes', 'Docs', 'Report', 'Results', 'Shared']);
-        expect(browserTabs().map(tab => tab.label)).toEqual(['Notes', 'Docs', 'Report', 'Results', 'Shared']);
-        expect(browserTabs().every(tab => tab.browserChatId === undefined)).toBe(true);
-        act(() => { view.rerender(<Shell chatId={SENTINEL} />); });
-        expect(stripLabels()).toEqual(['Notes', 'Docs', 'Report', 'Results', 'Shared']);
-    });
 });

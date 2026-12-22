@@ -121,7 +121,7 @@ describe('Project Handler', () => {
         const handleRpc = createRpcHandler(router => {
             registerFileService(router, {
                 notes: {} as never,
-                repos: { tree: repoTreeService, isDeleteEnabled: () => true },
+                repos: { tree: repoTreeService },
                 projectFiles: createProjectFileOps({ dataDir }),
                 projectSearch: createProjectSearchOps({ dataDir, store, tree: repoTreeService }),
             });

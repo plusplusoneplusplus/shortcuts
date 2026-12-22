@@ -1,5 +1,5 @@
 /**
- * Blame reads (`features.fileBlame`): owner-routed through the tab's local or
+ * Blame reads: owner-routed through the tab's local or
  * remote clone client, with loading/error/retry states, and stale answers
  * (another path, or blame turned off) dropped.
  *

@@ -297,7 +297,7 @@ describe('ChatListPane — folder drag and drop (AC-07)', () => {
         mockProcesses = [];
         listChatFolders.mockResolvedValue({ folders: FOLDERS });
         // Both flags on: the point of AC-07 is that ONE gesture serves both.
-        applyRuntimeConfigPatch({ chatFoldersEnabled: true, sessionContextAttachmentsEnabled: true });
+        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: true });
         // A drag image is parked on <body> until `dragend`; a test that ends
         // mid-drag would otherwise leak it into the next one.
         document.querySelectorAll('[data-testid="chat-folder-drag-image"]').forEach(node => node.remove());
@@ -326,15 +326,6 @@ describe('ChatListPane — folder drag and drop (AC-07)', () => {
         const payloads = readSessionContextDropPayloads(dataTransfer);
         expect(payloads).toHaveLength(1);
         expect(payloads[0]).toMatchObject({ sourceProcessId: 'proc-a', sourceWorkspaceId: 'ws-test' });
-    });
-
-    it('carries no folder MIME when the flag is off', async () => {
-        applyRuntimeConfigPatch({ chatFoldersEnabled: false, sessionContextAttachmentsEnabled: true });
-        await renderPane({ history: [makeChat({ id: 'proc-a', title: 'alpha chat' })] });
-        const dataTransfer = await startChatDrag('alpha chat');
-
-        expect(dataTransfer.types).not.toContain(CHAT_FOLDER_MOVE_MIME);
-        expect(document.querySelector('[data-section="folders"]')).toBeNull();
     });
 
     it('carries the whole multi-selection when the drag starts inside one', async () => {

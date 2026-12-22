@@ -15,12 +15,11 @@ import { renderHook } from '@testing-library/react';
 import { useSlashCommands } from '../../../src/react/features/chat/hooks/useSlashCommands';
 import type { SkillItem } from '../../../src/react/features/chat/SlashCommandMenu';
 
-const { isCronEnabled, isCanvasEnabled } = vi.hoisted(() => ({
+const { isCronEnabled } = vi.hoisted(() => ({
     isCronEnabled: vi.fn(() => true),
-    isCanvasEnabled: vi.fn(() => true),
 }));
 
-vi.mock('../../../src/react/utils/config', () => ({ isCronEnabled, isCanvasEnabled }));
+vi.mock('../../../src/react/utils/config', () => ({ isCronEnabled }));
 
 const skills: SkillItem[] = [
     { name: 'cron', description: 'Run a prompt on a recurring interval' },
@@ -30,14 +29,12 @@ const skills: SkillItem[] = [
 describe('useSlashCommands feature-flag reads', () => {
     beforeEach(() => {
         isCronEnabled.mockClear();
-        isCanvasEnabled.mockClear();
     });
 
     it('does not read the config module on mount', () => {
         renderHook(() => useSlashCommands(skills));
 
         expect(isCronEnabled).not.toHaveBeenCalled();
-        expect(isCanvasEnabled).not.toHaveBeenCalled();
     });
 
     it('does not read the config module on re-render', () => {
@@ -45,7 +42,6 @@ describe('useSlashCommands feature-flag reads', () => {
         rerender();
 
         expect(isCronEnabled).not.toHaveBeenCalled();
-        expect(isCanvasEnabled).not.toHaveBeenCalled();
     });
 
     it('reads the flags when parsing submitted text', () => {
@@ -53,19 +49,18 @@ describe('useSlashCommands feature-flag reads', () => {
         const parsed = result.current.parseAndExtract('/canvas build a dashboard');
 
         expect(isCronEnabled).toHaveBeenCalled();
-        expect(isCanvasEnabled).toHaveBeenCalled();
         expect(parsed.skills).toContain('canvas');
     });
 
     it('prefers caller-supplied flags over the config module', () => {
-        // Drop the `canvas` skill too — otherwise `/canvas` still matches as a
+        // Drop the `cron` skill too: otherwise `/cron` still matches as a
         // plain skill token and the meta-command filter is not what is measured.
-        const withoutCanvas = skills.filter(skill => skill.name !== 'canvas');
-        const { result } = renderHook(() => useSlashCommands(withoutCanvas, { cronEnabled: true, canvasEnabled: false }));
-        const parsed = result.current.parseAndExtract('/canvas build a dashboard');
+        const withoutCron = skills.filter(skill => skill.name !== 'cron');
+        const { result } = renderHook(() => useSlashCommands(withoutCron, { cronEnabled: false }));
+        const parsed = result.current.parseAndExtract('/cron 5m check the build');
 
-        expect(isCanvasEnabled).not.toHaveBeenCalled();
-        expect(parsed.metaCommands).not.toContain('canvas');
-        expect(parsed.prompt).toBe('/canvas build a dashboard');
+        expect(isCronEnabled).not.toHaveBeenCalled();
+        expect(parsed.metaCommands).not.toContain('cron');
+        expect(parsed.prompt).toBe('/cron 5m check the build');
     });
 });

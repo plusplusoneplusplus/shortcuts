@@ -7,7 +7,7 @@ The repo view, the file explorer and the unified right panel.
 - It is the workspace's only right panel. Reuse existing views for files, diffs, terminals and canvases; do not add a second one.
 - Tools (Git, terminal, settings, notes, automation, canvas, artifact, Ralph) are `coc://` pages, not tab kinds.
 - Three identities differ: the **panel scope** (storage; the project in a project view), the **tab owner** (workspace plus route, used for every call) and the **dock target** (where new tabs open). Changing the target never moves open tabs.
-- Files, diffs and pastes belong to the selected chat. Pull requests, notes and hand-opened web tabs belong to the workspace, unless `features.chatScopedBrowserTabs` is on.
+- Files, diffs and pastes belong to the selected chat. Hand-opened web tabs belong to the chat that opened them. Pull requests and notes belong to the workspace.
 - `unifiedPanelTabsModel.ts` is pure, and no-op updates return the same state object.
 - One preview tab per section: a single click replaces it, any other open is permanent.
 - Closing checks running terminals, then unsaved edits.
@@ -21,7 +21,7 @@ The repo view, the file explorer and the unified right panel.
 - Search and Quick Open run on the server. Drop replies that are not for the newest query.
 - A reload keeps the buffer until new content arrives, and asks before replacing edits.
 - Very large files open truncated and read-only. Trusted and external paths are always read-only.
-- Deleting needs `features.explorerDelete` and a real workspace, and stops when there are unsaved edits.
+- Deleting needs a real workspace, and stops when there are unsaved edits.
 
 ## Tests
 

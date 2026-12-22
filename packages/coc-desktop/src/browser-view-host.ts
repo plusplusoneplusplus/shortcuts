@@ -23,7 +23,7 @@ import {
     BROWSER_HISTORY_QUERY_CHANNEL, BROWSER_HISTORY_SUGGEST_CHANNEL, BROWSER_HISTORY_DELETE_CHANNEL, BROWSER_HISTORY_CLEAR_CHANNEL,
     BROWSER_HISTORY_RECORDING_CHANNEL, BROWSER_HISTORY_CHANGED_CHANNEL, BROWSER_HISTORY_MOST_VISITED_CHANNEL,
     BROWSER_FAVORITES_QUERY_CHANNEL, BROWSER_FAVORITES_ADD_CHANNEL, BROWSER_FAVORITES_REMOVE_CHANNEL, BROWSER_FAVORITES_CHANGED_CHANNEL,
-    BROWSER_IMPORT_COOKIES_CHANNEL, BROWSER_SITE_INFO_CHANNEL, BROWSER_CLEAR_DATA_CHANNEL, BROWSER_OPEN_EXTERNAL_CHANNEL, BROWSER_PREFERENCES_CHANGED_CHANNEL,
+    BROWSER_IMPORT_COOKIES_CHANNEL, BROWSER_SHARE_SIGN_IN_CHANNEL, BROWSER_SITE_INFO_CHANNEL, BROWSER_CLEAR_DATA_CHANNEL, BROWSER_OPEN_EXTERNAL_CHANNEL, BROWSER_PREFERENCES_CHANGED_CHANNEL,
     BROWSER_PREFERENCES_GET_CHANNEL, BROWSER_PREFERENCES_SET_CHANNEL, BROWSER_PAGE_ZOOM_SET_CHANNEL, BROWSER_VIEW_CLOSE_CHANNEL,
     BROWSER_VIEW_HIDE_CHANNEL, BROWSER_VIEW_NAV_CHANNEL, BROWSER_VIEW_NAVIGATE_CHANNEL,
     BROWSER_VIEW_OPEN_CHANNEL, BROWSER_VIEW_ADOPT_CHANNEL, BROWSER_VIEW_SET_BOUNDS_CHANNEL,
@@ -401,6 +401,19 @@ export function registerBrowserViewIpc(dataDir = defaultDataDir()): void {
     ipcMain.handle(BROWSER_IMPORT_COOKIES_CHANNEL, (event, id: unknown, domain: unknown, cookies: unknown, engine: unknown) =>
         event.senderFrame === event.sender.mainFrame && isBrowserEmbedder(event.sender) && ownWindow(event.sender)
             ? manager!.importCookies(event.sender.id, id, domain, cookies, engine) : { ok: false, reason: 'no-window' });
+    ipcMain.handle(BROWSER_SHARE_SIGN_IN_CHANNEL, async (event, id: unknown, sessionKey: unknown, serverName: unknown) => {
+        const window = event.senderFrame === event.sender.mainFrame && isBrowserEmbedder(event.sender) && ownWindow(event.sender);
+        if (!window || typeof serverName !== 'string') return { ok: false, reason: 'no-window' };
+        return manager!.shareSignIn(event.sender.id, id, sessionKey, async site => {
+            const server = serverName.slice(0, 100);
+            const { response } = await dialog.showMessageBox(window, {
+                type: 'question', title: 'Share sign-in', message: `Share your ${site} sign-in with ${server}?`,
+                detail: `${server} can act as you on ${site} until you stop sharing, for 8 hours at most. Your password is not sent. Share only with a server you trust.`,
+                buttons: ['Cancel', 'Share sign-in'], defaultId: 0, cancelId: 0, noLink: true,
+            });
+            return response === 1;
+        });
+    });
     ipcMain.handle(BROWSER_SITE_INFO_CHANNEL, (event, id: unknown, sessionKey: unknown) =>
         event.senderFrame === event.sender.mainFrame && isBrowserEmbedder(event.sender) && ownWindow(event.sender)
             ? manager!.siteInfo(event.sender.id, id, sessionKey) : { ok: false, reason: 'no-window' });

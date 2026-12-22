@@ -9,7 +9,6 @@ import { render, screen, fireEvent } from '@testing-library/react';
 const mockDispatch = vi.fn();
 let mockActiveRepoSubTab = 'notes';
 let mockSelectedNotePath: string | null = null;
-let mockSchedulesInScheduledSlideEnabled = false;
 let mockTodayViewEnabled = false;
 let mockIsMobile = false;
 
@@ -58,13 +57,6 @@ vi.mock('../../../../src/react/features/notes/NotesGitTab', () => ({
     ),
 }));
 
-// Stub RepoSchedulesTab — just render a marker div
-vi.mock('../../../../src/react/features/schedules/RepoSchedulesTab', () => ({
-    RepoSchedulesTab: (props: any) => (
-        <div data-testid="repo-schedules-tab" data-workspace-id={props.workspaceId} />
-    ),
-}));
-
 // Stub RepoSettingsTab— just render a marker div
 vi.mock('../../../../src/react/features/repo-settings/RepoSettingsTab', () => ({
     RepoSettingsTab: (props: any) => (
@@ -79,11 +71,6 @@ vi.mock('../../../../src/react/features/repo-settings/RepoSettingsTab', () => ({
 
 // Stub repoGrouping — provide the RepoData type import
 vi.mock('../../../../src/react/repos/repoGrouping', () => ({}));
-
-// Feature flag: schedules-in-scheduled-slide (default off)
-vi.mock('../../../../src/react/hooks/feature-flags/useSchedulesInScheduledSlideEnabled', () => ({
-    useSchedulesInScheduledSlideEnabled: () => mockSchedulesInScheduledSlideEnabled,
-}));
 
 // Feature flag: myWork.todayView (default off → no Today tab, Notes lands)
 vi.mock('../../../../src/react/hooks/feature-flags/useMyWorkTodayViewEnabled', () => ({
@@ -129,7 +116,6 @@ describe('MyWorkView', () => {
         vi.clearAllMocks();
         mockActiveRepoSubTab = 'notes';
         mockSelectedNotePath = null;
-        mockSchedulesInScheduledSlideEnabled = false;
         mockTodayViewEnabled = false;
         mockIsMobile = false;
         mockDispatch.mockClear();
@@ -268,54 +254,17 @@ describe('MyWorkView', () => {
 
     });
 
-    describe('schedules tab', () => {
-        it('shows RepoSchedulesTab when schedules tab is active', () => {
+    describe('schedules', () => {
+        it('has no Schedules tab', () => {
+            renderView();
+            expect(screen.queryByTestId('my-work-tab-schedules')).toBeNull();
+        });
+
+        it('falls back to Notes when the stale sub-tab is schedules', () => {
             mockActiveRepoSubTab = 'schedules';
             renderView();
-
-            const schedulesContainer = screen.getByTestId('repo-schedules-tab').parentElement!;
-            expect(schedulesContainer.style.display).not.toBe('none');
-        });
-
-        it('hides RepoSchedulesTab when another tab is active', () => {
-            mockActiveRepoSubTab = 'notes';
-            renderView();
-
-            const schedulesContainer = screen.getByTestId('repo-schedules-tab').parentElement!;
-            expect(schedulesContainer.style.display).toBe('none');
-        });
-
-        it('passes my_work workspace ID to RepoSchedulesTab', () => {
-            mockActiveRepoSubTab = 'schedules';
-            renderView();
-
-            const schedulesTab = screen.getByTestId('repo-schedules-tab');
-            expect(schedulesTab.getAttribute('data-workspace-id')).toBe(MY_WORK_WORKSPACE_ID);
-        });
-
-        describe('when schedules-in-scheduled-slide flag is enabled', () => {
-            beforeEach(() => {
-                mockSchedulesInScheduledSlideEnabled = true;
-            });
-
-            it('hides the Schedules tab button', () => {
-                renderView();
-                expect(screen.queryByTestId('my-work-tab-schedules')).toBeNull();
-            });
-
-            it('does not mount RepoSchedulesTab', () => {
-                renderView();
-                expect(screen.queryByTestId('repo-schedules-tab')).toBeNull();
-            });
-
-            it('does not mount RepoSchedulesTab even when the stale sub-tab is schedules', () => {
-                mockActiveRepoSubTab = 'schedules';
-                renderView();
-                expect(screen.queryByTestId('repo-schedules-tab')).toBeNull();
-                // Falls back to Notes content since schedules is no longer a visible tab
-                const notesContainer = screen.getByTestId('notes-view').parentElement!;
-                expect(notesContainer.style.display).not.toBe('none');
-            });
+            const notesContainer = screen.getByTestId('notes-view').parentElement!;
+            expect(notesContainer.style.display).not.toBe('none');
         });
     });
 

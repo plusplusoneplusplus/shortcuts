@@ -42,7 +42,6 @@ vi.mock('../../../../src/react/utils/config', async importOriginal => ({
     ...await importOriginal<typeof import('../../../../src/react/utils/config')>(),
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     isFeatureEnabled: () => false,
-    isChatFoldersEnabled: () => false,
     getApiBase: () => 'http://localhost:4000/api',
     isRalphEnabled: () => false,
     isCronEnabled: () => false,
@@ -129,7 +128,7 @@ vi.mock('../../../../src/react/contexts/AppContext', () => ({
 }));
 
 vi.mock('../../../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ taskCardDensity: 'normal', historyGrouping: false }),
+    useDisplaySettings: () => ({ taskCardDensity: 'normal' }),
 }));
 
 vi.mock('../../../../src/react/features/chat/SwipeableHistoryItem', () => ({

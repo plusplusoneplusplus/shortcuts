@@ -168,8 +168,6 @@ export interface AppearanceCardProps extends SourceProps {
     setPromptAutocompleteAiEnabled: (v: boolean) => void;
     taskCardDensity: TaskCardDensity;
     setTaskCardDensity: (v: TaskCardDensity) => void;
-    historyGrouping: boolean;
-    setHistoryGrouping: (v: boolean) => void;
     showReportIntent: boolean;
     setShowReportIntent: (v: boolean) => void;
     toolCompactness: ToolCompactness;
@@ -188,7 +186,6 @@ export function AppearanceCard({
     promptAutocompleteEnabled, setPromptAutocompleteEnabled,
     promptAutocompleteAiEnabled, setPromptAutocompleteAiEnabled,
     taskCardDensity, setTaskCardDensity,
-    historyGrouping, setHistoryGrouping,
     showReportIntent, setShowReportIntent,
     toolCompactness, setToolCompactness,
     dirty, saving, onSave, onCancel, sources, isDefaultValue,
@@ -286,17 +283,6 @@ export function AppearanceCard({
                             { value: 'compact', label: 'Compact', testId: 'task-card-density-compact' },
                             { value: 'dense', label: 'Dense', testId: 'task-card-density-dense' },
                         ]}
-                    />
-                </AdminRow>
-                <AdminRow
-                    name="History grouping"
-                    hint="Group related plan and autopilot tasks together in the history list."
-                >
-                    <SourceBadge source={sources['historyGrouping']} isDefault={isDefaultValue('historyGrouping')} />
-                    <AdminToggle
-                        checked={historyGrouping}
-                        onChange={setHistoryGrouping}
-                        data-testid="toggle-history-grouping"
                     />
                 </AdminRow>
                 <AdminRow

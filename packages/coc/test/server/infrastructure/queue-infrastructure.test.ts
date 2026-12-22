@@ -198,7 +198,7 @@ describe('createQueueInfrastructure', () => {
         const args: Parameters<typeof createQueueInfrastructure> = [
             store, dataDir, { queue: { autoStart: false } }, DEFAULT_QUEUE_RUNTIME_CONFIG, getWsServer,
         ];
-        args[24] = getCanvasExtensionRuntime;
+        args[23] = getCanvasExtensionRuntime;
         const result = createQueueInfrastructure(...args);
         try {
             const runtime = (result.bridge as unknown as {
@@ -219,7 +219,7 @@ describe('createQueueInfrastructure', () => {
         const args: Parameters<typeof createQueueInfrastructure> = [
             store, dataDir, { queue: { autoStart: false } }, DEFAULT_QUEUE_RUNTIME_CONFIG, getWsServer,
         ];
-        args[23] = getInventory;
+        args[22] = getInventory;
         const result = createQueueInfrastructure(...args);
         try {
             const runtime = (result.bridge as unknown as {

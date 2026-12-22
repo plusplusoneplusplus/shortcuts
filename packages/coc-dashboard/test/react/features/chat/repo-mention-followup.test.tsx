@@ -181,7 +181,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     getActiveProvider: () => mockConfig.defaultProvider,
     isAutoAgentProviderRoutingEnabled: () => false,
     isEffortLevelsEnabled: () => mockConfig.effortLevelsEnabled,
-    isChatStyleSelectorEnabled: () => false,
     getDefaultChatStyle: () => 'default',
     DASHBOARD_CONFIG_UPDATED_EVENT: 'dashboard-config-updated',
     isSessionContextAttachmentsEnabled: () => mockConfig.sessionContextAttachmentsEnabled,

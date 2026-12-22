@@ -1,6 +1,6 @@
 /**
  * explorerStateStore — per-owner, localStorage-backed persistence for the File Explorer's UI state (expanded tree
- * nodes + selected/open preview file).
+ * nodes + selected path + open editor tabs).
  *
  * ExplorerPanel is mounted with its clone-owner key at both mount sites (RepoDetail, unified right panel), so every
  * owner switch fully remounts it and wipes all local `useState`. To make the explorer's state survive a switch (and a
@@ -8,7 +8,7 @@
  * `split-workspace:<ownerKey>:*` localStorage convention (see `WorkspaceDockToggle.tsx`).
  *
  * Storage split (matching the feature decision):
- *  - expanded paths + selected/open file → localStorage (this module)
+ *  - expanded paths + selected path + open tabs → localStorage (this module)
  *  - fetched tree data cache (rootEntries/childrenMap) → in-memory only (elsewhere)
  */
 
@@ -36,17 +36,6 @@ import {
 } from './types';
 import { isExplorerPathAffected } from './explorerDirtyStore';
 
-export interface ExplorerPreviewFile {
-    path: string;
-    name: string;
-    /** One-based line to reveal when the file opens. */
-    line?: number;
-    /** One-based column within `line` for the cursor. Only a language-server navigation supplies one. */
-    column?: number;
-    /** Present when a fuzzy repository symbol lookup opened this location. */
-    symbolCandidate?: true;
-}
-
 // ── Storage keys (per workspace) — follow the `split-workspace:<wsId>:*` pattern. ──
 
 /** localStorage key for the set of expanded tree-node paths, per workspace. */
@@ -57,11 +46,6 @@ export function explorerExpandedStorageKey(workspaceId: string): string {
 /** localStorage key for the currently selected tree path, per workspace. */
 export function explorerSelectedStorageKey(workspaceId: string): string {
     return `split-workspace:${workspaceId}:explorer-selected`;
-}
-
-/** localStorage key for the open preview file (path + name), per workspace. */
-export function explorerPreviewStorageKey(workspaceId: string): string {
-    return `split-workspace:${workspaceId}:explorer-preview`;
 }
 
 /**
@@ -137,24 +121,6 @@ const SELECTED_CODEC: Codec<string | null> = {
     parse(raw) {
         const parsed = JSON.parse(raw);
         return typeof parsed === 'string' ? parsed : null;
-    },
-    serialize(value) {
-        return JSON.stringify(value);
-    },
-};
-
-const PREVIEW_CODEC: Codec<ExplorerPreviewFile | null> = {
-    fallback: null,
-    parse(raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed.path === 'string' && typeof parsed.name === 'string') {
-            const candidate = parsed.symbolCandidate === true ? { symbolCandidate: true as const } : {};
-            if (typeof parsed.line !== 'number') return { path: parsed.path, name: parsed.name, ...candidate };
-            return typeof parsed.column === 'number'
-                ? { path: parsed.path, name: parsed.name, line: parsed.line, column: parsed.column, ...candidate }
-                : { path: parsed.path, name: parsed.name, line: parsed.line, ...candidate };
-        }
-        return null;
     },
     serialize(value) {
         return JSON.stringify(value);
@@ -315,9 +281,6 @@ export function removeDeletedExplorerEntry(owner: string, path: string): void {
     const tabs = readValue(tabsKey, TABS_CODEC);
     const ids = tabs.tabs.filter(tab => tab.kind === 'file' && isExplorerPathAffected(tab.path, path)).map(tab => tab.id);
     if (ids.length) writeValue(tabsKey, TABS_CODEC, closeTabs(tabs, ids));
-    const previewKey = explorerPreviewStorageKey(owner);
-    const preview = readValue(previewKey, PREVIEW_CODEC);
-    if (preview && isExplorerPathAffected(preview.path, path)) writeValue(previewKey, PREVIEW_CODEC, null);
     const normalized = path.replace(/\\/g, '/');
     const parent = normalized.includes('/') ? normalized.slice(0, normalized.lastIndexOf('/')) : null;
     writeValue(explorerSelectedStorageKey(owner), SELECTED_CODEC, parent);
@@ -359,11 +322,6 @@ export function useExplorerExpandedPaths(workspaceId: string): [Set<string>, Dis
 /** Persisted selected tree path for a workspace. */
 export function useExplorerSelectedPath(workspaceId: string): [string | null, Dispatch<SetStateAction<string | null>>] {
     return usePersistedValue(explorerSelectedStorageKey(workspaceId), SELECTED_CODEC);
-}
-
-/** Persisted open preview file for a workspace. */
-export function useExplorerPreviewFile(workspaceId: string): [ExplorerPreviewFile | null, Dispatch<SetStateAction<ExplorerPreviewFile | null>>] {
-    return usePersistedValue(explorerPreviewStorageKey(workspaceId), PREVIEW_CODEC);
 }
 
 

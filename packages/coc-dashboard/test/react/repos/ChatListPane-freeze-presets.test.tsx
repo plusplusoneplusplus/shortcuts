@@ -15,7 +15,6 @@ vi.mock('../../../src/react/api/chatUpdates', async importOriginal => ({
     setChatsFolder,
 }));
 import { render, screen, act, fireEvent, cleanup } from '@testing-library/react';
-import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 
 const FOLDERS = [
     {
@@ -229,7 +228,6 @@ describe('ChatListPane — timed freeze presets (AC-03)', () => {
         mockProcesses = [];
         mockGroupFolders = {};
         listChatFolders.mockResolvedValue({ folders: FOLDERS });
-        applyRuntimeConfigPatch({ chatFoldersEnabled: true });
     });
 
     it('offers every preset under "Freeze for…" alongside the indefinite Freeze', async () => {

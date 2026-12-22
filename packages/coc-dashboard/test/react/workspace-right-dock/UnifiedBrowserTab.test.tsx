@@ -42,7 +42,7 @@ describe('browser tab engine-neutral controls', () => {
             list: vi.fn(async () => ({ ok: true, favorites: [], storageError: null })),
             add: vi.fn(), remove: vi.fn(), onChanged: vi.fn(() => vi.fn()),
         };
-        tab({ favoritesEnabled: true, resolveCocPage: () => ({ kind: 'settings', ownerKey: 'ws' }) });
+        tab({ resolveCocPage: () => ({ kind: 'settings', ownerKey: 'ws' }) });
         await waitFor(() => expect(screen.getByLabelText('Reload')).not.toBeDisabled());
         const emit = vi.mocked(mocks.bridge!.onState).mock.calls[0][0];
         act(() => emit({
@@ -356,7 +356,7 @@ describe('browser tab engine-neutral controls', () => {
         open.mockResolvedValue({ ok: true, engine: 'webview2' });
         tab();
         await screen.findByText('Install the WebView2 Runtime, then retry.');
-        expect(screen.getByRole('link', { name: 'Desktop Preferences' }).getAttribute('href')).toBe('#admin/settings/appearance');
+        expect(screen.getByRole('link', { name: 'Desktop Preferences' }).getAttribute('href')).toBe('#admin/browser');
         expect(screen.getByRole('button', { name: 'Get WebView2 Runtime' })).toBeTruthy();
         expect(mocks.bridge?.setDefaultEngine).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
@@ -920,6 +920,24 @@ describe('browser cookie import', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Browser options' }));
         expect(screen.queryByRole('menuitem', { name: 'Import cookies…' })).toBeNull();
     });
+});
+
+it('offers to share the sign-in of an https page only, and shows why it failed', async () => {
+    const shareSignIn = vi.fn(async () => { throw new Error('The server did not answer.'); });
+    const page = (url: string, share?: () => Promise<void>) => <UnifiedBrowserTab key={url} tabId="tab" viewId={url} sessionKey="workspace" url={url} active visible shareSignIn={share} onNavigate={vi.fn()} onPageState={vi.fn()} />;
+    const item = async () => {
+        await waitFor(() => expect(screen.getByLabelText('Reload')).not.toBeDisabled());
+        await userEvent.click(screen.getByRole('button', { name: 'Browser options' }));
+        return screen.queryByRole('menuitem', { name: 'Share sign-in with server…' });
+    };
+    const { rerender } = render(page('http://localhost:3000/', shareSignIn));
+    expect(await item()).toBeNull();
+    rerender(page('https://plain.example.com/'));
+    expect(await item()).toBeNull();
+    rerender(page('https://example.com/', shareSignIn));
+    await userEvent.click((await item())!);
+    expect(shareSignIn).toHaveBeenCalledOnce();
+    expect(await screen.findByText('The server did not answer.')).toBeInTheDocument();
 });
 
 it.each([undefined, 'webview2'] as const)('imports from a blank tab with related engine %s before opening any page', async relatedEngine => {

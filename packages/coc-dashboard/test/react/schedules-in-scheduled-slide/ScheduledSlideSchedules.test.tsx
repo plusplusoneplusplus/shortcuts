@@ -28,9 +28,6 @@ const { mockSchedulesClient, flag } = vi.hoisted(() => ({
     flag: { enabled: true },
 }));
 
-vi.mock('../../../src/react/hooks/feature-flags/useSchedulesInScheduledSlideEnabled', () => ({
-    useSchedulesInScheduledSlideEnabled: () => flag.enabled,
-}));
 
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({
@@ -93,29 +90,6 @@ async function renderSlide(schedules: any[] | Promise<any[]>) {
         </Wrap>,
     );
 }
-
-describe('ScheduledSlideSchedules — feature flag gating', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-        flag.enabled = true;
-        location.hash = '';
-    });
-
-    it('renders nothing and never fetches when the flag is OFF', async () => {
-        flag.enabled = false;
-        await renderSlide([MY_PROMPT]);
-        expect(screen.queryByTestId('scheduled-slide-schedules')).toBeNull();
-        // Give any stray effect a tick to (not) run.
-        await new Promise(r => setTimeout(r, 20));
-        expect(mockSchedulesClient.list).not.toHaveBeenCalled();
-    });
-
-    it('renders the definitions section when the flag is ON', async () => {
-        await renderSlide([MY_PROMPT]);
-        await waitFor(() => expect(screen.getByTestId('scheduled-slide-schedules')).toBeTruthy());
-        expect(mockSchedulesClient.list).toHaveBeenCalledWith('ws-1');
-    });
-});
 
 describe('ScheduledSlideSchedules — list rendering', () => {
     beforeEach(() => {

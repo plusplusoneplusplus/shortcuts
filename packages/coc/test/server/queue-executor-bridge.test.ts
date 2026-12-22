@@ -2733,6 +2733,7 @@ describe('CLITaskExecutor', () => {
                 notePath: undefined,
                 noteTitle: undefined,
                 ralph: undefined,
+                chatStyle: 'default',
             });
         });
 

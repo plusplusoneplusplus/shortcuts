@@ -3,12 +3,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-    enabled: true,
     tree: vi.fn(),
     deleteEntry: vi.fn(),
-}));
-vi.mock('../../../../src/react/hooks/feature-flags/useExplorerDeleteEnabled', () => ({
-    useExplorerDeleteEnabled: () => ({ enabled: mocks.enabled, error: null }),
 }));
 vi.mock('../../../../src/react/features/repo-detail/explorer/explorerApi', () => ({
     explorerApi: { tree: mocks.tree, deleteEntry: mocks.deleteEntry, searchFiles: vi.fn(), reveal: vi.fn() },
@@ -22,7 +18,7 @@ import {
     acquireExplorerDeletion, beginExplorerFileSave, setExplorerFileDirty,
 } from '../../../../src/react/features/repo-detail/explorer/explorerDirtyStore';
 import {
-    explorerPreviewStorageKey, explorerSelectedStorageKey, explorerTabsStorageKey,
+    explorerSelectedStorageKey, explorerTabsStorageKey,
 } from '../../../../src/react/features/repo-detail/explorer/explorerStateStore';
 import { EMPTY_EXPLORER_TABS, openFileTab, serializeExplorerTabs } from '../../../../src/react/features/repo-detail/explorer/explorerTabsModel';
 
@@ -35,7 +31,6 @@ const entries = [
 ];
 const releases: (() => void)[] = [];
 beforeEach(() => {
-    mocks.enabled = true;
     mocks.tree.mockReset().mockImplementation((_workspace: string, options: { path: string }) =>
         Promise.resolve({ entries: options.path === 'folder' ? entries[1].children : entries }));
     mocks.deleteEntry.mockReset().mockResolvedValue({ success: true });
@@ -66,12 +61,6 @@ function confirm() {
 }
 
 describe('Explorer permanent deletion', () => {
-    it('is unavailable with the feature disabled', async () => {
-        mocks.enabled = false;
-        await panel();
-        menu('a.ts');
-        expect(screen.queryByRole('menuitem', { name: /Delete$/ })).toBeNull();
-    });
     it.each(['.git', '.'])('visibly disables protected entry %s', async path => {
         await panel();
         menu(path);
@@ -160,7 +149,6 @@ describe('Explorer permanent deletion', () => {
     it('retains tabs and preview on failure, shows the error and refreshes actual disk state', async () => {
         const tabs = openFileTab(EMPTY_EXPLORER_TABS, { path: 'a.ts', name: 'a.ts', preview: false });
         localStorage.setItem(explorerTabsStorageKey('ws-a'), serializeExplorerTabs(tabs));
-        localStorage.setItem(explorerPreviewStorageKey('ws-a'), JSON.stringify({ path: 'a.ts', name: 'a.ts' }));
         mocks.deleteEntry.mockRejectedValue(new Error('Deletion partially completed; no rollback'));
         await panel();
         chooseDelete('a.ts');
@@ -192,7 +180,7 @@ describe('Explorer permanent deletion', () => {
         expect(screen.queryByTestId('tree-node-a.ts')).toBeNull();
     });
     it('closes affected clean previews and clears top-level row selection on success', async () => {
-        localStorage.setItem(explorerPreviewStorageKey('ws-a'), JSON.stringify({ path: 'a.ts', name: 'a.ts' }));
+        localStorage.setItem(explorerTabsStorageKey('ws-a'), serializeExplorerTabs(openFileTab(EMPTY_EXPLORER_TABS, { path: 'a.ts', name: 'a.ts', preview: false })));
         await panel();
         chooseDelete('a.ts');
         confirm();

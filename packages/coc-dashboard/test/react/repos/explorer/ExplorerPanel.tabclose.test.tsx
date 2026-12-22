@@ -72,7 +72,6 @@ import { ExplorerPanel } from '../../../../src/react/features/repo-detail/explor
 import { clearExplorerTreeCache } from '../../../../src/react/features/repo-detail/explorer/explorerTreeCache';
 import { clearExplorerSearchBuffers } from '../../../../src/react/features/repo-detail/explorer/explorerStateStore';
 import { isExplorerDirty, clearExplorerDirty } from '../../../../src/react/features/repo-detail/explorer/explorerDirtyStore';
-import { applyRuntimeConfigPatch } from '../../../../src/react/utils/config';
 import type { TreeEntry } from '../../../../src/react/features/repo-detail/explorer/types';
 
 const ROOT_ENTRIES: TreeEntry[] = [
@@ -115,12 +114,10 @@ beforeEach(() => {
     saveCalls.length = 0;
     treeSpy.mockReset();
     treeSpy.mockResolvedValue({ entries: ROOT_ENTRIES });
-    applyRuntimeConfigPatch({ explorerEditorTabsEnabled: true });
 });
 
 afterEach(() => {
     cleanup();
-    applyRuntimeConfigPatch({ explorerEditorTabsEnabled: false });
 });
 
 describe('ExplorerPanel — closing clean tabs', () => {
@@ -324,16 +321,4 @@ describe('ExplorerPanel — unload guard', () => {
         expect(after.defaultPrevented).toBe(false);
     });
 
-    it('does not register the guard with the flag off', async () => {
-        applyRuntimeConfigPatch({ explorerEditorTabsEnabled: false });
-        await renderPanel('ws-flagoff');
-        fireEvent.click(screen.getByTestId('tree-node-a.ts'));
-        await waitFor(() => expect(screen.getByTestId('make-dirty-a.ts')).toBeInTheDocument());
-        fireEvent.click(screen.getByTestId('make-dirty-a.ts'));
-        await waitFor(() => expect(isExplorerDirty('ws-flagoff')).toBe(true));
-
-        const event = new Event('beforeunload', { cancelable: true });
-        window.dispatchEvent(event);
-        expect(event.defaultPrevented).toBe(false);
-    });
 });

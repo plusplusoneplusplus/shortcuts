@@ -23,7 +23,6 @@ describe('bundled propose-diff skill', () => {
         expect(DEFAULT_BUNDLED_SKILLS).toContain('propose-diff');
         expect(getDefaultSkillsToInstall(DEFAULT_CONFIG.skills.defaultSkills, {
             cronEnabled: false,
-            canvasEnabled: false,
         })).toContain('propose-diff');
     });
 
@@ -32,7 +31,6 @@ describe('bundled propose-diff skill', () => {
         try {
             const defaults = getDefaultSkillsToInstall(DEFAULT_CONFIG.skills.defaultSkills, {
                 cronEnabled: false,
-                canvasEnabled: false,
             });
             const result = await autoInstallDefaultSkills(getBundledSkillsPath(), installPath, defaults);
             expect(result.errors).toEqual([]);

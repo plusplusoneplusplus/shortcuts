@@ -11,8 +11,6 @@
  * construction and never come from tool arguments; requests use this server's
  * own credentials. Errors come back as `{ success: false, code, error }`
  * results, never throws.
- *
- * Gated by the `features.queryPullRequestTool` admin flag at the addon level.
  */
 
 import { defineTool } from '../../agents';

@@ -130,11 +130,6 @@ export const FEATURE_CARD_GROUPS = [
         "testId": "feature-group-ui-chat"
     },
     {
-        "heading": "Files & diffs",
-        "id": "editorFiles",
-        "testId": "feature-group-editor-files"
-    },
-    {
         "heading": "Pull requests & terminal",
         "id": "devTools",
         "testId": "feature-group-dev-tools"

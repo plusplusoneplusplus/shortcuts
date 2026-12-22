@@ -1364,6 +1364,42 @@ describe.each<BrowserEngine>(['electron', 'webview2'])('%s cookie imports', engi
         expect(await h.manager.importCookies(1, 'view', 'app.example.com', '[{"name":"a","value":"secret","domain":"evil.test"}]')).toMatchObject({ ok: false, reason: 'invalid' });
         expect(view.importCookies).toHaveBeenCalledTimes(1);
     });
+    it('shares only the shown https site, for its owner and after the user agrees', async () => {
+        const h = harness(engine);
+        await h.manager.open(1, 'view', 'https://login.example.com/', 'workspace');
+        const { view, sink } = h.created[0];
+        const page = { ...view.snapshot(), url: 'https://login.example.com/', loading: false };
+        view.snapshot = () => page;
+        sink.documentCommitted!(page.url, 'Login');
+        const cookie = { name: 'sid', value: 'secret', domain: '.example.com', path: '/', secure: true, httpOnly: true, sameSite: 'Lax', session: true, expires: -1, size: 9 };
+        const cdp = vi.fn(async () => ({ cookies: [cookie, { ...cookie, name: 'late', session: false, expires: 9e9 }, { ...cookie, domain: 'notexample.com' }, { ...cookie, partitionKey: { topLevelSite: 'https://other.test' } }] }));
+        view.cdp = cdp as never;
+        const agree = vi.fn(async () => true);
+        expect(await h.manager.shareSignIn(2, 'view', 'workspace', agree)).toMatchObject({ reason: 'not-found' });
+        expect(await h.manager.shareSignIn(1, 'view', 'other', agree)).toMatchObject({ reason: 'bad-session' });
+        expect(agree).not.toHaveBeenCalled();
+        expect(await h.manager.shareSignIn(1, 'view', 'workspace', async () => false)).toEqual({ ok: false, reason: 'cancelled' });
+        expect(cdp).not.toHaveBeenCalled();
+        const shared = { name: 'sid', value: 'secret', domain: '.example.com', path: '/', secure: true, httpOnly: true, sameSite: 'Lax' };
+        expect(await h.manager.shareSignIn(1, 'view', 'workspace', agree)).toEqual({ ok: true, site: 'example.com', url: 'https://login.example.com/', cookies: [shared, { ...shared, name: 'late', expires: 9e9 }] });
+        expect(agree).toHaveBeenCalledWith('example.com');
+
+        view.siteCookies = vi.fn(async () => []);
+        expect(await h.manager.shareSignIn(1, 'view', 'workspace', agree)).toMatchObject({ reason: 'signed-out' });
+        view.siteCookies = vi.fn(async () => { throw new Error('secret token'); });
+        expect(JSON.stringify(await h.manager.shareSignIn(1, 'view', 'workspace', agree))).not.toContain('secret');
+    });
+    it('does not share the sign-in of a plain http page', async () => {
+        const h = harness(engine);
+        await h.manager.open(1, 'view', 'http://localhost:3000/', 'workspace');
+        const { view, sink } = h.created[0];
+        const page = { ...view.snapshot(), url: 'http://localhost:3000/', loading: false };
+        view.snapshot = () => page;
+        sink.documentCommitted!(page.url, 'App');
+        const agree = vi.fn(async () => true);
+        expect(await h.manager.shareSignIn(1, 'view', 'workspace', agree)).toMatchObject({ reason: 'unsupported' });
+        expect(agree).not.toHaveBeenCalled();
+    });
     it('waits for an import before clearing and rejects new imports during cleanup', async () => {
         const h = harness(engine);
         await h.manager.open(1, 'view', 'https://login.example.com/', 'workspace');

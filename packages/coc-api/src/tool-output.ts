@@ -1,5 +1,6 @@
 import { clone } from '@bufbuild/protobuf';
-import { PartSchema, MessageSchema, type Message, type Part } from './gen/coc/v1/chat_pb';
+import { PartSchema, MessageSchema, type Message, type Part, type ToolCall } from './gen/coc/v1/chat_pb';
+import { fileEditsOf } from './file-edits';
 
 /** Cut a string to at most `maxBytes` UTF-8 bytes without splitting a character. */
 function cutUtf8(text: string, maxBytes: number): string {
@@ -67,4 +68,22 @@ export function limitToolOutputs(message: Message, maxBytes: number | undefined,
     const next = clone(MessageSchema, message);
     next.parts = next.parts.map(p => limitPartToolOutput(p, maxBytes, keepToolNames));
     return next;
+}
+
+function addFileEdits(call: ToolCall, maxBytes: number): void {
+    call.fileEdits = fileEditsOf(call.inputJson, maxBytes);
+    for (const child of call.children) {addFileEdits(child, maxBytes);}
+}
+
+/**
+ * A message as ListMessages returns it: `limitToolOutputs`, and when the caller
+ * asks for tool details, what each file edit changed, read before its input is cut.
+ */
+export function listedMessage(message: Message, maxBytes: number | undefined, keepToolNames: readonly string[] = []): Message {
+    if (!maxBytes || maxBytes < 0) {return limitToolOutputs(message, maxBytes, keepToolNames);}
+    const next = clone(MessageSchema, message);
+    for (const part of next.parts) {
+        if (part.kind.case === 'toolCall') {addFileEdits(part.kind.value, maxBytes);}
+    }
+    return limitToolOutputs(next, maxBytes, keepToolNames);
 }

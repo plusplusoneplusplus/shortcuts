@@ -111,20 +111,6 @@ export function triggerAutomationItem(trigger: Trigger): ChatAutomationItem | nu
     return { source: 'trigger', id: `trigger:${trigger.id}`, group: status === 'finished' ? 'finished' : group, status, trigger };
 }
 
-/** A repo's system watchers: every chat's CI auto-fix monitors, grouped. */
-export function buildWorkspaceWatchers(triggers: readonly Trigger[]): { group: ChatAutomationGroup; items: ChatAutomationItem[] }[] {
-    const seen = new Set<string>();
-    const items: ChatAutomationItem[] = [];
-    for (const trigger of triggers) {
-        if (seen.has(trigger.id)) continue;
-        const item = triggerAutomationItem(trigger);
-        if (!item) continue;
-        seen.add(trigger.id);
-        items.push(item);
-    }
-    return groupAutomationItems(items);
-}
-
 function groupAutomationItems(items: ChatAutomationItem[]): { group: ChatAutomationGroup; items: ChatAutomationItem[] }[] {
     return GROUP_ORDER
         .map(group => ({
