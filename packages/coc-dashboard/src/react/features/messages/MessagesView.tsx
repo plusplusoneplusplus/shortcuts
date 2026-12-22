@@ -5,15 +5,15 @@
  * is never rendered.
  */
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import {
     GroupAlerts, MessagingState, type ChannelPost, type ChatMessage, type Conversation, type MessageSearchHit, type Team,
 } from '@plusplusoneplusplus/coc-api';
 import { cn } from '../../ui';
 import { messagesChatHash, MESSAGES_HASH } from '../projects-shell/projectsModel';
 import {
-    channelRouteId, conversationTime, conversationTitle, getMessagingStore, messageTime, parseChannelRouteId, useMessaging,
-    type ChannelRef, type MessagingSnapshot, type MessagingStore,
+    channelRouteId, conversationTime, conversationTitle, getMessagingStore, IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGES, messageTime,
+    parseChannelRouteId, useMessaging, type ChannelRef, type MessagingSnapshot, type MessagingStore, type SendExtras,
 } from './messagingStore';
 import { startLiveRead } from '../../api/liveRead';
 
@@ -69,7 +69,39 @@ function ConversationRow({ conversation, active }: { conversation: Conversation;
     );
 }
 
-function MessageRow({ message, store, showSender }: { message: ChatMessage; store: MessagingStore; showSender: boolean }) {
+/** One inline image of the open chat, read through the server. */
+function InlineImage({ store, attachmentId, name }: { store: MessagingStore; attachmentId: string; name: string }) {
+    const [url, setUrl] = useState('');
+    const [failed, setFailed] = useState(false);
+    useEffect(() => {
+        let live = true;
+        store.image(attachmentId).then(u => { if (live) {setUrl(u);} }, () => { if (live) {setFailed(true);} });
+        return () => { live = false; };
+    }, [store, attachmentId]);
+    if (failed) {return <span data-testid="messages-image-failed" className={cn('text-[12px]', MUTED_TEXT)}>Image could not be loaded</span>;}
+    if (!url) {return <span data-testid="messages-image-loading" className="block h-24 w-32 animate-pulse rounded-lg bg-[#e8e8e8] dark:bg-[#333]" />;}
+    return (
+        <a href={url} target="_blank" rel="noreferrer" className="block">
+            <img data-testid="messages-image" src={url} alt={name || 'Image'} className="max-h-64 max-w-full rounded-lg" />
+        </a>
+    );
+}
+
+/** The quoted message above a reply: who wrote it and the start of its text. */
+function QuoteBlock({ quoted, testId = 'messages-quote' }: { quoted: ChatMessage | undefined; testId?: string }) {
+    return (
+        <div data-testid={testId} className="mb-1 max-w-full border-l-2 border-[#5b4bdb] pl-2 text-[12px]">
+            {quoted ? <>
+                <div className="font-semibold">{quoted.fromMe ? 'You' : quoted.senderName || 'Someone'}</div>
+                <div className={cn('line-clamp-2', MUTED_TEXT)}>{quoted.deleted ? 'This message was deleted' : quoted.text || 'Attachment'}</div>
+            </> : <div className={MUTED_TEXT}>Replying to an earlier message</div>}
+        </div>
+    );
+}
+
+function MessageRow({ message, store, showSender, quoted, onReply }: {
+    message: ChatMessage; store: MessagingStore; showSender: boolean; quoted?: ChatMessage; onReply?: (message: ChatMessage) => void;
+}) {
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState(message.text);
     const time = formatChatTime(messageTime(message));
@@ -101,8 +133,18 @@ function MessageRow({ message, store, showSender }: { message: ChatMessage; stor
                 ) : (
                     <div className={cn('whitespace-pre-wrap break-words rounded-2xl px-3 py-1.5 text-[13px]',
                         message.fromMe ? 'bg-[#e1effa] text-[#1e1e1e] dark:bg-[#1f3a52] dark:text-[#e8e8e8]' : 'bg-[#f3f3f3] text-[#1e1e1e] dark:bg-[#2b2b2b] dark:text-[#e0e0e0]')}>
-                        {message.text || <span className={MUTED_TEXT}>Attachment or card (open in Teams to see it)</span>}
+                        {message.replyToId && <QuoteBlock quoted={quoted} />}
+                        {message.text || (message.attachments.length === 0 && <span className={MUTED_TEXT}>Attachment or card (open in Teams to see it)</span>)}
                         {message.truncated && <span className={MUTED_TEXT}> …</span>}
+                        {message.attachments.length > 0 && (
+                            <div className="mt-1 flex flex-col gap-1">
+                                {message.attachments.map((a, i) => a.kind === 'image' && a.id
+                                    ? <InlineImage key={a.id} store={store} attachmentId={a.id} name={a.name} />
+                                    : a.link
+                                        ? <a key={i} data-testid="messages-file" href={a.link} target="_blank" rel="noreferrer" className="text-[12px] text-[#5b4bdb] underline">📎 {a.name || 'File'}</a>
+                                        : <span key={i} data-testid="messages-file" className={cn('text-[12px]', MUTED_TEXT)}>📎 {a.name || 'File'}</span>)}
+                            </div>
+                        )}
                     </div>
                 )}
             </div>
@@ -110,6 +152,7 @@ function MessageRow({ message, store, showSender }: { message: ChatMessage; stor
                 <div className={cn('absolute -top-2 hidden gap-0.5 rounded-md border border-[#e0e0e0] bg-white p-0.5 text-[12px] shadow-sm group-hover:flex dark:border-[#3c3c3c] dark:bg-[#252526]',
                     message.fromMe ? 'right-4' : 'left-4')}>
                     <button type="button" title="Like" aria-label="Like" onClick={() => void store.react(message.id, 'like')} className="rounded px-1.5 py-0.5 hover:bg-[#f0f0f0] dark:hover:bg-[#333]">👍</button>
+                    {onReply && <button type="button" data-testid="messages-reply" title="Reply" onClick={() => onReply(message)} className="rounded px-1.5 py-0.5 hover:bg-[#f0f0f0] dark:hover:bg-[#333]">Reply</button>}
                     <button type="button" title="Copy" aria-label="Copy" onClick={() => void navigator.clipboard?.writeText(message.text)} className="rounded px-1.5 py-0.5 hover:bg-[#f0f0f0] dark:hover:bg-[#333]">Copy</button>
                     {message.fromMe && <>
                         <button type="button" data-testid="messages-edit" onClick={() => { setDraft(message.text); setEditing(true); }} className="rounded px-1.5 py-0.5 hover:bg-[#f0f0f0] dark:hover:bg-[#333]">Edit</button>
@@ -121,43 +164,172 @@ function MessageRow({ message, store, showSender }: { message: ChatMessage; stor
     );
 }
 
-function Composer({ onSend, onTyping, disabled, placeholder = 'Type a message', testId = 'messages-composer', sendTestId = 'messages-send', autoFocus = false }: {
-    onSend: (text: string) => Promise<boolean>;
+/** A person the composer's @ picker offers. */
+export interface MentionCandidate {
+    userId: string;
+    displayName: string;
+}
+
+/** The `@query` the caret is in, if any: the text after the last `@` that starts a word. */
+export function mentionQuery(text: string, caret: number): { start: number; query: string } | null {
+    const before = text.slice(0, caret);
+    const at = before.lastIndexOf('@');
+    if (at < 0 || (at > 0 && !/\s/.test(before[at - 1]))) {return null;}
+    const query = before.slice(at + 1);
+    if (query.length > 40 || /[\n@]/.test(query)) {return null;}
+    return { start: at, query };
+}
+
+/** Image files a message can take; the rest are named in the error. */
+export function acceptImages(files: File[], current: number): { images: File[]; error: string } {
+    const images: File[] = [];
+    let error = '';
+    for (const file of files) {
+        if (!IMAGE_TYPES.includes(file.type)) { error = `${file.name || 'That file'} is not a PNG, JPEG, GIF or WebP image. Only images can be sent.`; continue; }
+        if (file.size > MAX_IMAGE_BYTES) { error = `${file.name || 'That image'} is larger than 10 MB.`; continue; }
+        if (current + images.length >= MAX_IMAGES) { error = `At most ${MAX_IMAGES} images per message.`; break; }
+        images.push(file);
+    }
+    return { images, error };
+}
+
+function ImagePreview({ file, onRemove }: { file: File; onRemove: () => void }) {
+    const url = useMemo(() => URL.createObjectURL(file), [file]);
+    useEffect(() => () => URL.revokeObjectURL(url), [url]);
+    return (
+        <span className="relative inline-block" data-testid="messages-attachment">
+            <img src={url} alt={file.name} className="h-14 w-14 rounded-md object-cover" />
+            <button type="button" aria-label={`Remove ${file.name}`} onClick={onRemove}
+                className="absolute -right-1.5 -top-1.5 rounded-full bg-[#444] px-1 text-[10px] leading-4 text-white">✕</button>
+        </span>
+    );
+}
+
+function Composer({ onSend, onTyping, disabled, placeholder = 'Type a message', testId = 'messages-composer', sendTestId = 'messages-send', autoFocus = false,
+    people, allowImages = false, replyTo, onCancelReply }: {
+    onSend: (text: string, extras: SendExtras) => Promise<boolean>;
     onTyping?: () => void;
     disabled: boolean;
     placeholder?: string;
     testId?: string;
     sendTestId?: string;
     autoFocus?: boolean;
+    /** People the @ picker offers; no picker without them. */
+    people?: MentionCandidate[];
+    /** Attach and paste images. */
+    allowImages?: boolean;
+    /** The message being replied to, quoted above the box. */
+    replyTo?: ChatMessage;
+    onCancelReply?: () => void;
 }) {
     const [text, setText] = useState('');
     const [sending, setSending] = useState(false);
+    const [images, setImages] = useState<File[]>([]);
+    const [mentions, setMentions] = useState<MentionCandidate[]>([]);
+    const [caret, setCaret] = useState(0);
+    const [pick, setPick] = useState(0);
+    const [attachError, setAttachError] = useState('');
     const lastTyping = useRef(0);
+    const input = useRef<HTMLTextAreaElement>(null);
+    const fileInput = useRef<HTMLInputElement>(null);
+    const query = people?.length ? mentionQuery(text, caret) : null;
+    const matches = query ? people!.filter(p => p.displayName.toLowerCase().includes(query.query.toLowerCase())).slice(0, 6) : [];
+    const canSend = !!text.trim() || images.length > 0;
     const send = async () => {
-        if (!text.trim() || sending) {return;}
+        if (!canSend || sending) {return;}
         setSending(true);
-        const ok = await onSend(text);
+        const ok = await onSend(text, { mentions, images, replyTo });
         setSending(false);
-        if (ok) {setText('');}
+        if (ok) { setText(''); setImages([]); setMentions([]); setAttachError(''); }
+    };
+    const addImages = (files: File[]) => {
+        const accepted = acceptImages(files, images.length);
+        setAttachError(accepted.error);
+        if (accepted.images.length) {setImages(current => [...current, ...accepted.images]);}
+    };
+    const choose = (person: MentionCandidate) => {
+        if (!query) {return;}
+        const inserted = `@${person.displayName} `;
+        const next = text.slice(0, query.start) + inserted + text.slice(caret);
+        const at = query.start + inserted.length;
+        setText(next);
+        setCaret(at);
+        setMentions(current => current.some(m => m.userId === person.userId) ? current : [...current, person]);
+        requestAnimationFrame(() => { input.current?.setSelectionRange(at, at); input.current?.focus(); });
     };
     const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+        if (matches.length > 0) {
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                setPick(p => (p + (event.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length);
+                return;
+            }
+            if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey) {
+                event.preventDefault();
+                choose(matches[Math.min(pick, matches.length - 1)]);
+                return;
+            }
+        }
+        if (event.key === 'Escape' && replyTo && onCancelReply) {onCancelReply();}
         if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault();
             void send();
         }
     };
+    const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+        if (!allowImages) {return;}
+        const files = Array.from(event.clipboardData.files);
+        if (files.length === 0) {return;}
+        event.preventDefault();
+        addImages(files);
+    };
     return (
-        <div className="flex items-end gap-2 rounded-xl border border-[#c8c8c8] px-3 py-2 focus-within:border-[#5b4bdb] dark:border-[#4a4a4a]">
-            <textarea data-testid={testId} value={text} disabled={disabled} rows={1} placeholder={placeholder} autoFocus={autoFocus}
-                onChange={event => {
-                    setText(event.target.value);
-                    const now = Date.now();
-                    if (onTyping && now - lastTyping.current > TYPING_THROTTLE_MS) { lastTyping.current = now; onTyping(); }
-                }}
-                onKeyDown={onKeyDown}
-                className="max-h-40 min-h-[22px] flex-1 resize-none bg-transparent text-[13px] outline-none" />
-            <button type="button" data-testid={sendTestId} disabled={disabled || sending || !text.trim()} onClick={() => void send()}
-                className="rounded-lg bg-[#5b4bdb] px-3 py-1 text-[12px] font-semibold text-white disabled:opacity-40">Send</button>
+        <div className="relative flex flex-col gap-1.5">
+            {replyTo && (
+                <div className="flex items-start gap-2" data-testid="messages-replying">
+                    <div className="min-w-0 flex-1"><QuoteBlock quoted={replyTo} testId="messages-reply-quote" /></div>
+                    <button type="button" aria-label="Cancel reply" onClick={onCancelReply} className={cn('text-[12px]', MUTED_TEXT)}>✕</button>
+                </div>
+            )}
+            {matches.length > 0 && (
+                <div role="listbox" data-testid="messages-mention-picker" className="absolute bottom-full left-0 z-10 mb-1 w-[240px] rounded-lg border border-[#e0e0e0] bg-white p-1 text-[13px] shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526]">
+                    {matches.map((person, i) => (
+                        <button key={person.userId} type="button" role="option" aria-selected={i === pick} data-testid="messages-mention-option"
+                            onMouseDown={e => { e.preventDefault(); choose(person); }}
+                            className={cn('flex w-full items-center gap-2 rounded px-2 py-1 text-left', i === pick && 'bg-[#f0f0f0] dark:bg-[#333]')}>
+                            <Avatar name={person.displayName} /><span className="truncate">{person.displayName}</span>
+                        </button>
+                    ))}
+                </div>
+            )}
+            {images.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                    {images.map((file, i) => <ImagePreview key={`${file.name}-${i}`} file={file} onRemove={() => setImages(current => current.filter((_, j) => j !== i))} />)}
+                </div>
+            )}
+            {attachError && <div data-testid="messages-attach-error" className="text-[12px] text-[#c42b1c]">{attachError}</div>}
+            <div className="flex items-end gap-2 rounded-xl border border-[#c8c8c8] px-3 py-2 focus-within:border-[#5b4bdb] dark:border-[#4a4a4a]">
+                {allowImages && <>
+                    <button type="button" data-testid="messages-attach" title="Attach images" aria-label="Attach images" disabled={disabled}
+                        onClick={() => fileInput.current?.click()} className="rounded px-1 text-[15px] disabled:opacity-40">📎</button>
+                    <input ref={fileInput} type="file" accept={IMAGE_TYPES.join(',')} multiple hidden data-testid="messages-attach-input"
+                        onChange={e => { addImages(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
+                </>}
+                <textarea ref={input} data-testid={testId} value={text} disabled={disabled} rows={1} placeholder={placeholder} autoFocus={autoFocus}
+                    onChange={event => {
+                        setText(event.target.value);
+                        setCaret(event.target.selectionStart ?? event.target.value.length);
+                        setPick(0);
+                        const now = Date.now();
+                        if (onTyping && now - lastTyping.current > TYPING_THROTTLE_MS) { lastTyping.current = now; onTyping(); }
+                    }}
+                    onSelect={event => setCaret(event.currentTarget.selectionStart ?? 0)}
+                    onKeyDown={onKeyDown}
+                    onPaste={onPaste}
+                    className="max-h-40 min-h-[22px] flex-1 resize-none bg-transparent text-[13px] outline-none" />
+                <button type="button" data-testid={sendTestId} disabled={disabled || sending || !canSend} onClick={() => void send()}
+                    className="rounded-lg bg-[#5b4bdb] px-3 py-1 text-[12px] font-semibold text-white disabled:opacity-40">Send</button>
+            </div>
         </div>
     );
 }
@@ -413,6 +585,16 @@ export function MessagesView({ chatId, store = getMessagingStore(), isMobile = f
         const names = new Map(s.messages.map(m => [m.senderId, m.senderName]));
         return Object.keys(s.typing).map(id => names.get(id) || 'Someone');
     }, [s.typing, s.messages]);
+    const [replyTo, setReplyTo] = useState<ChatMessage | undefined>();
+    useEffect(() => { setReplyTo(undefined); }, [chatId]);
+    /** Who the @ picker offers: everyone who wrote in the loaded part of the chat, newest first. */
+    const people = useMemo(() => {
+        const seen = new Map<string, MentionCandidate>();
+        for (const m of [...s.messages].reverse()) {
+            if (!m.fromMe && m.senderId && m.senderName && !seen.has(m.senderId)) {seen.set(m.senderId, { userId: m.senderId, displayName: m.senderName });}
+        }
+        return [...seen.values()];
+    }, [s.messages]);
 
     const channel = parseChannelRouteId(chatId);
     const chatsReady = s.state === MessagingState.READY;
@@ -469,7 +651,8 @@ export function MessagesView({ chatId, store = getMessagingStore(), isMobile = f
                 {s.messages.map((m, i) => {
                     const prev = s.messages[i - 1];
                     const showSender = !prev || prev.senderId !== m.senderId || messageTime(m) - messageTime(prev) > 5 * 60_000;
-                    return <MessageRow key={m.id} message={m} store={store} showSender={showSender} />;
+                    const quoted = m.replyToId ? s.messages.find(q => q.id === m.replyToId) : undefined;
+                    return <MessageRow key={m.id} message={m} store={store} showSender={showSender} quoted={quoted} onReply={setReplyTo} />;
                 })}
                 {typingNames.length > 0 && (
                     <div data-testid="messages-typing" className={cn('px-4 pt-1 text-[12px] italic', MUTED_TEXT)}>
@@ -480,7 +663,9 @@ export function MessagesView({ chatId, store = getMessagingStore(), isMobile = f
             </div>
             {s.actionError && <div data-testid="messages-error" className="px-4 pb-1 text-[12px] text-[#c42b1c]">{s.actionError}</div>}
             <div className="border-t border-[#e0e0e0] p-3 dark:border-[#3c3c3c]">
-                <Composer onSend={text => store.send(text)} onTyping={() => store.typingNow()} disabled={s.messagesLoading} />
+                <Composer onSend={async (text, extras) => { const ok = await store.send(text, extras); if (ok) {setReplyTo(undefined);} return ok; }}
+                    onTyping={() => store.typingNow()} disabled={s.messagesLoading}
+                    people={people} allowImages replyTo={replyTo} onCancelReply={() => setReplyTo(undefined)} />
             </div>
         </div>
     ) : (

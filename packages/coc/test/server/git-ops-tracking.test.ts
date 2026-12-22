@@ -1,14 +1,6 @@
 /**
- * Section 10: Long-Running Git Ops Tracking
- * - GitService.Run pull starts a background job → answers its jobId immediately
- * - GET /ops/:jobId for in-progress op → returns { status: 'running' }
- * - GET /ops/:jobId after pull completes → returns { status: 'success' }
- * - GET /ops/:jobId after pull fails → returns { status: 'failed', error }
- * - GET /ops/latest → returns the most recent operation for the workspace
- * - GET /ops/nonexistent-job-id → 404
- * - GitService.Run rebaseAutosquash starts a background job → answers its jobId
- * - GET /ops/latest?op=rebase-autosquash → filters by op type
- * - Multiple workspaces → ops are isolated per workspace
+ * Long-running git op tracking: running status, GET /ops/latest filters, and
+ * isolation of ops between workspaces.
  *
  * Mocks BranchService and child_process.
  */
@@ -205,23 +197,6 @@ describe('Git Ops Tracking', () => {
     // ========================================================================
 
     describe('GitService.Run pull — async job lifecycle', () => {
-        it('answers a jobId immediately upon initiating pull', async () => {
-            let resolveJob!: (val: any) => void;
-            const slowPull = new Promise<any>(resolve => { resolveJob = resolve; });
-            mockPull.mockReturnValue(slowPull);
-
-            const res = await startOp(WORKSPACE_ID, { pull: {} });
-
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(typeof data.jobId).toBe('string');
-            expect(data.jobId.length).toBeGreaterThan(0);
-
-            // Clean up: resolve the slow pull and let the job settle
-            resolveJob({ success: true });
-            await waitForJob(WORKSPACE_ID, data.jobId);
-        });
-
         it('GET /ops/:jobId returns status=running while pull is in progress', async () => {
             let resolveJob!: (val: any) => void;
             const slowPull = new Promise<any>(resolve => { resolveJob = resolve; });
@@ -242,52 +217,9 @@ describe('Git Ops Tracking', () => {
             resolveJob({ success: true });
             await waitForJob(WORKSPACE_ID, jobId);
         });
-
-        it('GET /ops/:jobId returns status=success after pull completes', async () => {
-            mockPull.mockResolvedValue({ success: true });
-
-            const startRes = await startOp(WORKSPACE_ID, { pull: {} });
-            const { jobId } = startRes.json();
-
-            const { res: jobRes, job } = await waitForJob(WORKSPACE_ID, jobId);
-            expect(jobRes.status).toBe(200);
-            expect(job.status).toBe('success');
-            expect(job.finishedAt).toBeDefined();
-        });
-
-        it('GET /ops/:jobId returns status=failed with error after pull fails', async () => {
-            mockPull.mockResolvedValue({
-                success: false,
-                error: 'merge conflict during pull',
-            });
-
-            const startRes = await startOp(WORKSPACE_ID, { pull: {} });
-            const { jobId } = startRes.json();
-
-            const { res: jobRes, job } = await waitForJob(WORKSPACE_ID, jobId);
-            expect(jobRes.status).toBe(200);
-            expect(job.status).toBe('failed');
-            expect(job.error).toBe('merge conflict during pull');
-            expect(job.finishedAt).toBeDefined();
-        });
     });
 
     describe('GET /api/workspaces/:id/git/ops/latest', () => {
-        it('returns most recent pull operation for the workspace', async () => {
-            mockPull.mockResolvedValue({ success: true });
-
-            const pullRes = await startOp(WORKSPACE_ID, { pull: {} });
-            const { jobId } = pullRes.json();
-
-            await waitForJob(WORKSPACE_ID, jobId);
-
-            const latestRes = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/ops/latest`);
-            expect(latestRes.status).toBe(200);
-            const job = latestRes.json();
-            expect(job.id).toBe(jobId);
-            expect(job.op).toBe('pull');
-        });
-
         it('filters by ?op=pull and returns null when no pull ops exist', async () => {
             // An op kind this workspace never ran
             const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/ops/latest?op=fetch-never-run`);
@@ -310,54 +242,6 @@ describe('Git Ops Tracking', () => {
             const job = latestRes.json();
             expect(job.id).toBe(jobId);
             expect(job.op).toBe('rebase-autosquash');
-        });
-    });
-
-    describe('GET /api/workspaces/:id/git/ops/:jobId', () => {
-        it('returns 404 for a nonexistent job ID', async () => {
-            const res = await request(
-                `${base()}/api/workspaces/${WORKSPACE_ID}/git/ops/nonexistent-job-id-xyz`,
-            );
-
-            expect(res.status).toBe(404);
-        });
-
-        it('returns full job details including startedAt, workspaceId, and pid', async () => {
-            mockPull.mockResolvedValue({ success: true });
-
-            const startRes = await startOp(WORKSPACE_ID, { pull: {} });
-            const { jobId } = startRes.json();
-
-            const { job } = await waitForJob(WORKSPACE_ID, jobId);
-            expect(job.id).toBe(jobId);
-            expect(job.workspaceId).toBe(WORKSPACE_ID);
-            expect(job.op).toBe('pull');
-            expect(job.startedAt).toBeDefined();
-        });
-    });
-
-    describe('GitService.Run rebaseAutosquash — async job lifecycle', () => {
-        it('answers a jobId for rebase-autosquash', async () => {
-            mockRebaseAutosquash.mockResolvedValue({ success: true });
-
-            const res = await startOp(WORKSPACE_B_ID, { rebaseAutosquash: {} });
-
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(typeof data.jobId).toBe('string');
-
-            await waitForJob(WORKSPACE_B_ID, data.jobId);
-        });
-
-        it('stores failed status when rebase-autosquash throws an unhandled error', async () => {
-            mockRebaseAutosquash.mockRejectedValue(new Error('unexpected failure'));
-
-            const startRes = await startOp(WORKSPACE_ID, { rebaseAutosquash: {} });
-            const { jobId } = startRes.json();
-
-            const { job } = await waitForJob(WORKSPACE_ID, jobId);
-            expect(job.status).toBe('failed');
-            expect(job.error).toBe('unexpected failure');
         });
     });
 

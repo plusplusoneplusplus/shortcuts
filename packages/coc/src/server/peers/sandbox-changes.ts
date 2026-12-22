@@ -1,0 +1,75 @@
+/**
+ * `sandboxes.changed`: a sandbox host tells the server a sandbox was made for
+ * that its chats there changed, so that server reads them at once (thread
+ * results, questions, the Threads list) instead of waiting for its next pull.
+ *
+ * The host is usually a remote the other server dials; it cannot call back,
+ * so the signal waits in the channel's outbox until that server's stream
+ * picks it up. One signal per server is kept pending (coalesced), and changes
+ * close together send one signal.
+ */
+
+import type { ChangeFeed } from '@plusplusoneplusplus/coc-api';
+import type { PeerChannel } from './peer-channel';
+
+export const SANDBOXES_CHANGED = 'sandboxes.changed';
+
+/** Changes within this window go out as one signal. */
+export const SANDBOX_CHANGES_BATCH_MS = 1_000;
+
+export interface SandboxChangeSignalOptions {
+    feed: Pick<ChangeFeed, 'listen'>;
+    channel: Pick<PeerChannel, 'send'>;
+    /** The server a sandbox workspace is hosted for, when it is another server's (not this server's own project). */
+    hostedFor(workspaceId: string): string | undefined;
+    batchMs?: number;
+}
+
+/** Host side: signal origin servers when chats in their sandboxes change. Returns a stop function. */
+export function startSandboxChangeSignals(options: SandboxChangeSignalOptions): () => void {
+    const pending = new Set<string>();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const flush = () => {
+        timer = undefined;
+        for (const peer of pending) {
+            try {
+                options.channel.send(peer, SANDBOXES_CHANGED, {}, { coalesceKey: SANDBOXES_CHANGED });
+            } catch {
+                // The channel is closed (shutdown) or its store failed: the peer's minute pull still runs.
+            }
+        }
+        pending.clear();
+    };
+    const unlisten = options.feed.listen((topic, workspaceId) => {
+        if (topic !== 'chats' || !workspaceId) return;
+        const origin = options.hostedFor(workspaceId);
+        if (!origin) return;
+        pending.add(origin);
+        if (!timer) {
+            timer = setTimeout(flush, options.batchMs ?? SANDBOX_CHANGES_BATCH_MS);
+            timer.unref?.();
+        }
+    });
+    return () => {
+        unlisten();
+        if (timer) clearTimeout(timer);
+        timer = undefined;
+        pending.clear();
+    };
+}
+
+export interface SandboxChangeHandlerOptions {
+    channel: Pick<PeerChannel, 'on'>;
+    feed: Pick<ChangeFeed, 'notify'>;
+    /** Read the threads' hosts again (thread results, questions, PR events). */
+    report(): Promise<void>;
+}
+
+/** Origin side: a host's signal re-reads its threads and refreshes dashboards' thread lists. */
+export function registerSandboxChanges(options: SandboxChangeHandlerOptions): void {
+    options.channel.on(SANDBOXES_CHANGED, () => {
+        options.feed.notify('sandboxes');
+        // Not awaited: a long pass must not hold the host's stream.
+        void options.report().catch(() => undefined);
+    });
+}

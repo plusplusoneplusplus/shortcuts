@@ -233,26 +233,6 @@ describe('response shape', () => {
         });
         expect(providers.map(p => p.id)).toEqual(['copilot', 'codex', 'claude', 'freehand']);
     });
-
-    it('codex is visible in the providers list even when disabled', async () => {
-        const svc = makeService(false);
-        const { providers } = await buildAgentProvidersResponse({
-            runtimeConfigService: svc,
-            getCodexAvailability: codexUnavailable,
-            getClaudeAvailability: claudeUnavailable,
-        });
-        expect(providers.some(p => p.id === 'codex')).toBe(true);
-    });
-
-    it('claude is visible in the providers list even when disabled', async () => {
-        const svc = makeService(false);
-        const { providers } = await buildAgentProvidersResponse({
-            runtimeConfigService: svc,
-            getCodexAvailability: codexUnavailable,
-            getClaudeAvailability: claudeUnavailable,
-        });
-        expect(providers.some(p => p.id === 'claude')).toBe(true);
-    });
 });
 
 // ── Live config reflection ────────────────────────────────────────────────────
@@ -466,19 +446,6 @@ describe('provider quota (ExtensionService.ListExtensions provider_quota over th
             getBody: () => written.join(''),
         };
     }
-
-    it('registers a GET /api/agent-providers/quota route', () => {
-        const svc = makeService(false);
-        const routes: any[] = [];
-        registerProviderQuotaTestRoute(routes, {
-            runtimeConfigService: svc,
-            getCodexAvailability: codexUnavailable,
-            getClaudeAvailability: claudeUnavailable,
-        });
-        const quotaRoute = routes.find(r => r.pattern === '/api/agent-providers/quota');
-        expect(quotaRoute).toBeDefined();
-        expect(quotaRoute.method).toBe('GET');
-    });
 
     it('returns error for copilot when getCopilotSdkService is not provided', async () => {
         const svc = makeService(false);

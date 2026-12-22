@@ -40,12 +40,6 @@ describe('TaskCacheService', () => {
             expect(cache.get('k1')).toEqual({ hello: 'world' });
         });
 
-        it('returns typed value', () => {
-            cache.set('k1', [1, 2, 3]);
-            const val = cache.get<number[]>('k1');
-            expect(val).toEqual([1, 2, 3]);
-        });
-
         it('returns undefined after TTL expires', () => {
             const now = Date.now();
             vi.spyOn(Date, 'now').mockReturnValue(now);

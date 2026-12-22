@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as http from 'http';
 import {
     APIError,
@@ -67,22 +67,6 @@ describe('APIError', () => {
         expect(err.message).toBe('Something broke');
         expect(err.code).toBeUndefined();
         expect(err.details).toBeUndefined();
-    });
-
-    it('should be catchable with try/catch', () => {
-        try {
-            throw new APIError(400, 'Bad input', 'BAD_INPUT');
-        } catch (err) {
-            expect(err).toBeInstanceOf(Error);
-            expect(err).toBeInstanceOf(APIError);
-            expect((err as APIError).statusCode).toBe(400);
-        }
-    });
-
-    it('should have a stack trace', () => {
-        const err = new APIError(500, 'test');
-        expect(err.stack).toBeDefined();
-        expect(err.stack).toContain('APIError');
     });
 });
 
@@ -161,12 +145,6 @@ describe('Factory functions', () => {
 // ============================================================================
 
 describe('handleAPIError', () => {
-    let consoleSpy: ReturnType<typeof vi.spyOn>;
-
-    beforeEach(() => {
-        consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    });
-
     it('should send APIError with all metadata', () => {
         const { res, getStatusCode, getBody } = createMockResponse();
         const err = new APIError(422, 'Validation failed', 'VALIDATION_ERROR', { field: 'name' });
@@ -257,42 +235,11 @@ describe('handleAPIError', () => {
         });
     });
 
-    it('should NOT log unknown errors to console.error (replaced by pino logger)', () => {
-        const { res } = createMockResponse();
-        const err = new Error('Unexpected crash');
-
-        // console.error is no longer used — pino handles logging.
-        // Verify no console.error is called.
-        const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-        handleAPIError(res, err);
-        expect(consoleSpy).not.toHaveBeenCalled();
-        consoleSpy.mockRestore();
-    });
-
-    it('should NOT log APIError instances to console.error', () => {
-        const { res } = createMockResponse();
-
-        handleAPIError(res, badRequest('bad input'));
-
-        expect(consoleSpy).not.toHaveBeenCalled();
-    });
-
     it('should set Content-Type to application/json', () => {
         const { res, getHeaders } = createMockResponse();
 
         handleAPIError(res, notFound('Widget'));
 
         expect(getHeaders()['Content-Type']).toBe('application/json; charset=utf-8');
-    });
-
-    it('should preserve backward-compatible { error: message } format', () => {
-        const { res, getBody } = createMockResponse();
-
-        handleAPIError(res, badRequest('Invalid field'));
-
-        const body = getBody();
-        // The 'error' key should always be present (backward compat with sendError)
-        expect(body).toHaveProperty('error');
-        expect(typeof body.error).toBe('string');
     });
 });

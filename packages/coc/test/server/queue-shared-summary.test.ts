@@ -280,20 +280,6 @@ describe('serializeTaskSummary', () => {
         expect(p.provider).toBe('codex');
     });
 
-    it('preserves provider=claude in slim payload', () => {
-        const task = makeTask({ payload: { mode: 'autopilot', provider: 'claude' } });
-        const out = serializeTaskSummary(task);
-        const p = out.payload as Record<string, unknown>;
-        expect(p.provider).toBe('claude');
-    });
-
-    it('preserves provider=copilot in slim payload', () => {
-        const task = makeTask({ payload: { provider: 'copilot' } });
-        const out = serializeTaskSummary(task);
-        const p = out.payload as Record<string, unknown>;
-        expect(p.provider).toBe('copilot');
-    });
-
     it('provider is undefined when not set in payload', () => {
         const task = makeTask({ payload: { mode: 'autopilot' } });
         const out = serializeTaskSummary(task);

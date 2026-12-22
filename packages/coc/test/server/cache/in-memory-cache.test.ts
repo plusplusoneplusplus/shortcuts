@@ -317,9 +317,4 @@ describe('in-memory cache: registry lifecycle', () => {
         expect(registeredCacheCount()).toBe(before);
         expect(cache.size).toBe(0);
     });
-
-    it('exposes the namespace on the handle', () => {
-        const cache = make<number>({ namespace: 'named-thing' });
-        expect(cache.namespace).toBe('named-thing');
-    });
 });

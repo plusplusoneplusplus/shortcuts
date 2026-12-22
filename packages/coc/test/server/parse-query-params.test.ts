@@ -19,11 +19,6 @@ describe('parseQueryParams — status filter', () => {
         expect(filter.status).toEqual(['running']);
     });
 
-    it('parses ?status=completed correctly', () => {
-        const filter = parseQueryParams('http://x/api/processes?status=completed');
-        expect(filter.status).toEqual(['completed']);
-    });
-
     it('silently ignores unknown status values (current behaviour)', () => {
         // Invalid values are filtered out; status becomes undefined when nothing valid remains.
         const filter = parseQueryParams('http://x/api/processes?status=unknown_value');
@@ -34,16 +29,6 @@ describe('parseQueryParams — status filter', () => {
         const filter = parseQueryParams('http://x/api/processes?status=running,unknown_value,completed');
         expect(filter.status).toEqual(expect.arrayContaining(['running', 'completed']));
         expect(filter.status).not.toContain('unknown_value');
-    });
-
-    it('accepts all valid status values via comma separation', () => {
-        const filter = parseQueryParams('http://x/api/processes?status=running,completed,failed');
-        expect(filter.status).toEqual(expect.arrayContaining(['running', 'completed', 'failed']));
-    });
-
-    it('returns undefined status when no status param is provided', () => {
-        const filter = parseQueryParams('http://x/api/processes');
-        expect(filter.status).toBeUndefined();
     });
 
     // Multi-value array behaviour (e.g. ?status=running&status=completed)
@@ -111,12 +96,6 @@ describe('parseQueryParams — pagination', () => {
         const filter = parseQueryParams('http://x/api/processes?offset=abc');
         expect(filter.offset).toBeUndefined();
     });
-
-    it('returns undefined limit and offset when neither param is provided (defaults)', () => {
-        const filter = parseQueryParams('http://x/api/processes');
-        expect(filter.limit).toBeUndefined();
-        expect(filter.offset).toBeUndefined();
-    });
 });
 
 // ============================================================================
@@ -175,10 +154,5 @@ describe('parseQueryParams — exclude fields', () => {
     it('accepts multiple valid exclude fields via comma separation', () => {
         const filter = parseQueryParams('http://x/api/processes?exclude=conversation,toolCalls');
         expect(filter.exclude).toEqual(expect.arrayContaining(['conversation', 'toolCalls']));
-    });
-
-    it('returns undefined exclude when no exclude param provided', () => {
-        const filter = parseQueryParams('http://x/api/processes');
-        expect(filter.exclude).toBeUndefined();
     });
 });

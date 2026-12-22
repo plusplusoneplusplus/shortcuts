@@ -151,6 +151,20 @@ impl Store {
         Ok(id.to_owned())
     }
 
+    /// Count events up to `up_to_seq` as sent to `peer` (handed to its
+    /// stream): a later event with the same coalesce key is then queued on its
+    /// own, since the peer may have handled the sent one before that change.
+    pub fn mark_sent(&self, peer: &str, up_to_seq: i64) -> Result<(), String> {
+        self.conn
+            .lock()
+            .execute(
+                "UPDATE outbox SET attempts = 1 WHERE peer = ?1 AND seq <= ?2 AND attempts = 0",
+                params![peer, up_to_seq],
+            )
+            .map(|_| ())
+            .map_err(err)
+    }
+
     /// Events for `peer` after `after_seq`, oldest first.
     pub fn pending(
         &self,
@@ -402,6 +416,12 @@ mod tests {
         store.record_failure("1", "down").unwrap();
         let c = store.enqueue("p", "3", "t", "{}", "x", 0, Some("k")).unwrap();
         assert_eq!(c, "3");
+        // So may one handed to the peer's stream.
+        let seq = store.pending("p", 0, 10).unwrap()[1].seq;
+        store.mark_sent("p", seq).unwrap();
+        let d = store.enqueue("p", "4", "t", "{}", "x", 0, Some("k")).unwrap();
+        assert_eq!(d, "4");
+        assert_eq!(store.enqueue("p", "5", "t", "{}", "x", 0, Some("k")).unwrap(), "4");
     }
 
     #[test]

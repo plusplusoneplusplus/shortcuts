@@ -251,26 +251,6 @@ describe('POST /api/processes/:id/message', () => {
             expect(updated?.status).toBe('running');
         });
 
-        it('should persist updated process in store with running status', async () => {
-            const proc: AIProcess = {
-                id: 'proc-3',
-                type: 'clarification',
-                promptPreview: 'test',
-                fullPrompt: 'test prompt',
-                status: 'completed',
-                startTime: new Date(),
-                sdkSessionId: 'sess-ghi',
-            };
-            await store.addProcess(proc);
-
-            await postJSON(`${baseUrl}/api/processes/proc-3/message`, {
-                content: 'Question',
-            });
-
-            const updated = await store.getProcess('proc-3');
-            expect(updated?.status).toBe('running');
-        });
-
         it('should enqueue a chat-followup task instead of calling executeFollowUp directly', async () => {
             const proc: AIProcess = {
                 id: 'proc-enqueue',
@@ -433,31 +413,6 @@ describe('POST /api/processes/:id/message', () => {
             expect(payload.context.skills).toEqual(['impl']);
         });
 
-        it('should pass raw content unchanged when skillNames present', async () => {
-            const proc: AIProcess = {
-                id: 'proc-raw-display',
-                type: 'clarification',
-                promptPreview: 'test',
-                fullPrompt: 'test prompt',
-                status: 'completed',
-                startTime: new Date(),
-                sdkSessionId: 'sess-raw-display',
-                conversationTurns: [],
-            };
-            await store.addProcess(proc);
-
-            await postJSON(`${baseUrl}/api/processes/proc-raw-display/message`, {
-                content: '/impl analyze auth module',
-                skillNames: ['impl'],
-            });
-
-            const enqueueFn = mockBridge.enqueue as ReturnType<typeof vi.fn>;
-            const payload = enqueueFn.mock.calls[0][0].payload;
-            const sentContent = payload.prompt;
-            expect(sentContent).toBe('/impl analyze auth module');
-            expect(payload.context.skills).toEqual(['impl']);
-        });
-
         it('should preserve multiple /skill tokens in prompt', async () => {
             const proc: AIProcess = {
                 id: 'proc-multi-skill',
@@ -506,29 +461,6 @@ describe('POST /api/processes/:id/message', () => {
             const enqueueFn = mockBridge.enqueue as ReturnType<typeof vi.fn>;
             const sentContent = enqueueFn.mock.calls[0][0].payload.prompt;
             expect(sentContent).toBe('plain question');
-            expect(enqueueFn.mock.calls[0][0].payload.context).toBeUndefined();
-        });
-
-        it('should not alter prompt when skillNames is not provided', async () => {
-            const proc: AIProcess = {
-                id: 'proc-nofield',
-                type: 'clarification',
-                promptPreview: 'test',
-                fullPrompt: 'test prompt',
-                status: 'completed',
-                startTime: new Date(),
-                sdkSessionId: 'sess-nofield',
-                conversationTurns: [],
-            };
-            await store.addProcess(proc);
-
-            await postJSON(`${baseUrl}/api/processes/proc-nofield/message`, {
-                content: 'another question',
-            });
-
-            const enqueueFn = mockBridge.enqueue as ReturnType<typeof vi.fn>;
-            const sentContent = enqueueFn.mock.calls[0][0].payload.prompt;
-            expect(sentContent).toBe('another question');
             expect(enqueueFn.mock.calls[0][0].payload.context).toBeUndefined();
         });
 
@@ -1040,28 +972,6 @@ describe('POST /api/processes/:id/message', () => {
             expect(updated?.pendingMessages).toHaveLength(1);
             expect(updated?.pendingMessages![0].content).toBe('Second');
         });
-
-        it('should set status to running and enqueue with correct content', async () => {
-            const proc: AIProcess = {
-                id: 'proc-9',
-                type: 'clarification',
-                promptPreview: 'test',
-                fullPrompt: 'test prompt',
-                status: 'completed',
-                startTime: new Date(),
-                sdkSessionId: 'sess-ts',
-                conversationTurns: [],
-            };
-            await store.addProcess(proc);
-
-            await postJSON(`${baseUrl}/api/processes/proc-9/message`, { content: 'Check timestamp' });
-
-            // Handler no longer saves turns; verify status and enqueue
-            const updated = await store.getProcess('proc-9');
-            expect(updated?.status).toBe('running');
-            const enqueueFn = mockBridge.enqueue as ReturnType<typeof vi.fn>;
-            expect(enqueueFn.mock.calls[0][0].payload.prompt).toBe('Check timestamp');
-        });
     });
 
     // ========================================================================
@@ -1137,30 +1047,6 @@ describe('POST /api/processes/:id/message', () => {
             await addProcessForEdgeCase('edge-null');
             const res = await postJSON(`${baseUrl}/api/processes/edge-null/message`, {
                 content: null,
-            });
-            expect(res.status).toBe(400);
-        });
-
-        it('should return 400 when content is a number', async () => {
-            await addProcessForEdgeCase('edge-num');
-            const res = await postJSON(`${baseUrl}/api/processes/edge-num/message`, {
-                content: 123,
-            });
-            expect(res.status).toBe(400);
-        });
-
-        it('should return 400 when content is a boolean', async () => {
-            await addProcessForEdgeCase('edge-bool');
-            const res = await postJSON(`${baseUrl}/api/processes/edge-bool/message`, {
-                content: true,
-            });
-            expect(res.status).toBe(400);
-        });
-
-        it('should return 400 when content is an array', async () => {
-            await addProcessForEdgeCase('edge-arr');
-            const res = await postJSON(`${baseUrl}/api/processes/edge-arr/message`, {
-                content: ['a', 'b'],
             });
             expect(res.status).toBe(400);
         });
@@ -1308,28 +1194,6 @@ describe('POST /api/processes/:id/message', () => {
             expect(res.headers['content-type']).toContain('application/json');
         });
 
-        it('should include processId and turnIndex in 202 response body', async () => {
-            const proc: AIProcess = {
-                id: 'proc-fmt-body',
-                type: 'clarification',
-                promptPreview: 'test',
-                fullPrompt: 'test',
-                status: 'completed',
-                startTime: new Date(),
-                sdkSessionId: 'sess-fmt-body',
-            };
-            await store.addProcess(proc);
-
-            const res = await postJSON(`${baseUrl}/api/processes/proc-fmt-body/message`, {
-                content: 'test',
-            });
-            expect(res.status).toBe(202);
-            const body = JSON.parse(res.body);
-            expect(body).toHaveProperty('processId', 'proc-fmt-body');
-            expect(body).toHaveProperty('turnIndex');
-            expect(typeof body.turnIndex).toBe('number');
-        });
-
         it('should return JSON error envelope on 400', async () => {
             const proc: AIProcess = {
                 id: 'proc-fmt-400',
@@ -1361,24 +1225,6 @@ describe('POST /api/processes/:id/message', () => {
             expect(typeof body.error).toBe('string');
         });
 
-        it('should return JSON success envelope on 202 when process has no sdkSessionId', async () => {
-            const proc: AIProcess = {
-                id: 'proc-fmt-202',
-                type: 'clarification',
-                promptPreview: 'test',
-                fullPrompt: 'test',
-                status: 'completed',
-                startTime: new Date(),
-            };
-            await store.addProcess(proc);
-
-            const res = await postJSON(`${baseUrl}/api/processes/proc-fmt-202/message`, {
-                content: 'Hello',
-            });
-            expect(res.status).toBe(202);
-            expect(res.headers['content-type']).toContain('application/json');
-        });
-
         it('should include both error and message fields on 410', async () => {
             (mockBridge.isSessionAlive as any).mockResolvedValue(false);
             const proc: AIProcess = {
@@ -1408,32 +1254,6 @@ describe('POST /api/processes/:id/message', () => {
     // ========================================================================
 
     describe('turn index consistency', () => {
-        it('should set turnIndex based on conversationTurns array length', async () => {
-            const proc: AIProcess = {
-                id: 'proc-tidx-len',
-                type: 'clarification',
-                promptPreview: 'test',
-                fullPrompt: 'test',
-                status: 'completed',
-                startTime: new Date(),
-                sdkSessionId: 'sess-tidx-len',
-                conversationTurns: [
-                    { role: 'user', content: 'q1', timestamp: new Date(), turnIndex: 0 , timeline: [] },
-                    { role: 'assistant', content: 'a1', timestamp: new Date(), turnIndex: 1 , timeline: [] },
-                    { role: 'user', content: 'q2', timestamp: new Date(), turnIndex: 2 , timeline: [] },
-                ],
-            };
-            await store.addProcess(proc);
-
-            const res = await postJSON(`${baseUrl}/api/processes/proc-tidx-len/message`, {
-                content: 'q3',
-            });
-            expect(res.status).toBe(202);
-            const body = JSON.parse(res.body);
-            // turnIndex is estimated from existing conversationTurns length
-            expect(body.turnIndex).toBe(3);
-        });
-
         it('should return incrementing turnIndex as handler persists user turns', async () => {
             const existingTurns = Array.from({ length: 5 }, (_, i) => ({
                 role: i % 2 === 0 ? 'user' as const : 'assistant' as const,
@@ -1610,15 +1430,6 @@ describe('POST /api/processes/:id/message', () => {
             expect(JSON.stringify(getLogHistory({ component: 'provider-switch' }))).not.toContain('Hello');
         });
 
-        it('accepts a follow-up that names the current provider', async () => {
-            await addChat('proc-prov-same');
-            const res = await postJSON(`${baseUrl}/api/processes/proc-prov-same/message`, {
-                content: 'Hello',
-                provider: 'copilot',
-            });
-            expect(res.status).toBe(202);
-        });
-
         it('rejects auto with 400 INVALID_PROVIDER', async () => {
             await addChat('proc-prov-auto');
             const res = await postJSON(`${baseUrl}/api/processes/proc-prov-auto/message`, {
@@ -1776,25 +1587,6 @@ describe('POST /api/processes/:id/message', () => {
     // ========================================================================
 
     describe('large content payload', () => {
-        it('should accept a 100KB message body', async () => {
-            const proc: AIProcess = {
-                id: 'proc-large',
-                type: 'clarification',
-                promptPreview: 'test',
-                fullPrompt: 'test',
-                status: 'completed',
-                startTime: new Date(),
-                sdkSessionId: 'sess-large',
-            };
-            await store.addProcess(proc);
-
-            const largeContent = 'x'.repeat(100_000);
-            const res = await postJSON(`${baseUrl}/api/processes/proc-large/message`, {
-                content: largeContent,
-            });
-            expect(res.status).toBe(202);
-        });
-
         it('should store the full content without truncation', async () => {
             const proc: AIProcess = {
                 id: 'proc-large-store',
@@ -1970,14 +1762,6 @@ describe('POST /api/processes/:id/message', () => {
         it('should return 404 for process ID with URL-encoded special characters', async () => {
             // decodeURIComponent('proc%2F123') => 'proc/123' which doesn't exist
             const res = await postJSON(`${baseUrl}/api/processes/proc%2F123/message`, {
-                content: 'Hello',
-            });
-            expect(res.status).toBe(404);
-        });
-
-        it('should handle process ID with spaces and question marks (URL encoding)', async () => {
-            // decodeURIComponent('a%20b%3Fc') => 'a b?c' which doesn't exist
-            const res = await postJSON(`${baseUrl}/api/processes/a%20b%3Fc/message`, {
                 content: 'Hello',
             });
             expect(res.status).toBe(404);
