@@ -39,6 +39,7 @@ export * from './remote-connectors';
 export * from './forge-git';
 export * from './branch-service';
 export * from './forge-git-repo';
+export * from './forge-git-services';
 export * from './forge-review';
 export * from './forge-skills';
 export * from './forge-queue';
@@ -570,6 +571,7 @@ export type {
     NativeQueueStateAddon,
     NativeQueueStateReservation,
     NativeQueueStateSnapshot,
+    NativeQueueStats,
     NativeRepoGate,
     NativeRepoGateUpdate,
 } from './queue-state';

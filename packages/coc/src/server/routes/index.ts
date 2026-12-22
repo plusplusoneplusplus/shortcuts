@@ -22,7 +22,7 @@ import { getServerLogger } from '../logging/server-logger';
 import type { Route } from '../types';
 import type { ProcessStore, TaskQueueManager, CreateTaskInput, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '../../agents';
-import { sdkServiceRegistry, CopilotSDKService, CodexSDKService, ClaudeSDKService, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_CODEX, SDK_PROVIDER_FREEHAND } from '../../agents';
+import { sdkServiceRegistry, CopilotSDKService, CodexSDKService, ClaudeSDKService, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_CODEX, SDK_PROVIDER_FREEHAND, setWslAgentFolders } from '../../agents';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
@@ -134,6 +134,7 @@ import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, SANDBOX_WORKSPACE_P
 import { createServerList } from '../servers/server-list';
 import { createServerActions } from '../servers/server-actions';
 import { createSandboxActions } from '../servers/sandbox-actions';
+import { WslSandboxLocation } from '../sandboxes/sandbox-wsl';
 import { createLocalSandboxClient } from '../rpc/sandbox-service';
 import { createSandboxGitCredentials } from '../sandboxes/sandbox-git-credentials';
 import { backfillSandboxPullRequests } from '../sandboxes/sandbox-pr-record';
@@ -1321,6 +1322,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             await prepareEnqueueTask(validation.input);
             return toQueueProcessId(await enqueueViaBridge(validation.input, bridge, queueGlobalState, globalWorkspaceRootPath, store));
         };
+        // `sandboxes.wslEnabled` (off by default): new sandboxes go inside a WSL distribution of this Windows server.
+        const wslSandboxes = new WslSandboxLocation(() => ({
+            enabled: process.platform === 'win32' && (sandboxesConfig()?.wslEnabled ?? DEFAULT_CONFIG.sandboxes.wslEnabled),
+            distro: sandboxesConfig()?.wslDistro,
+            location: sandboxesConfig()?.location,
+        }));
         const sandboxService = new SandboxService({
             dataDir,
             store,
@@ -1347,7 +1354,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             },
             isEnabled: () => sandboxesConfig()?.hostEnabled === true,
             maxSandboxes: () => sandboxesConfig()?.maxSandboxes ?? DEFAULT_CONFIG.sandboxes.maxSandboxes,
-            location: () => sandboxesConfig()?.location,
+            location: () => wslSandboxes.current() ?? sandboxesConfig()?.location,
+            prepareLocation: () => wslSandboxes.prepare(),
             maxPerRepo: () => sandboxesConfig()?.maxPerRepo ?? DEFAULT_CONFIG.sandboxes.maxPerRepo,
             repoLimits: () => sandboxesConfig()?.repoLimits,
             minFreeBytes: () => (sandboxesConfig()?.minFreeGb ?? DEFAULT_CONFIG.sandboxes.minFreeGb) * 1024 ** 3,
@@ -1365,6 +1373,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             serverLabel: identity => remoteServerRuntime.list().find(server => server.serverIdentity === identity)?.label,
         });
         sandboxRpc.host = sandboxService;
+        // Agents of sandboxes made in WSL run there too, also after the setting is turned off.
+        setWslAgentFolders(() => sandboxService.sandboxFolders());
         // A finished turn may leave commits on no remote branch: count them for the thread's row.
         const countedRuns = new Map<string, string>();
         const previousSandboxProcessChange = store.onProcessChange;

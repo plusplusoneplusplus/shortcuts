@@ -81,6 +81,8 @@ export interface SandboxServiceOptions {
     freeBytes?: (dir: string) => Promise<number | undefined>;
     /** `sandboxes.location` setting; empty means `<dataDir>/sandboxes`. Read for each new sandbox. */
     location?: () => string | undefined;
+    /** Runs before the location is used; a throw says why no sandbox can be made there now. */
+    prepareLocation?: () => Promise<void>;
     git?: SandboxGitRunner;
     /** Runs a repo's setup command in its worktree (tests replace it). */
     runSetup?: SandboxSetupRunner;
@@ -215,6 +217,7 @@ export class SandboxService {
             machine: options.machine,
             freeBytes: options.freeBytes,
             location: options.location,
+            prepareLocation: options.prepareLocation,
             git: options.git,
             runSetup: options.runSetup,
             setupEnv: async sandbox => sandbox.environmentId ? options.environments?.processEnv(sandbox.environmentId) : undefined,
@@ -240,6 +243,11 @@ export class SandboxService {
     /** Folder new sandboxes and shared clones go in. */
     get sandboxesDir(): string {
         return this.manager.sandboxesDir;
+    }
+
+    /** Folders of the sandboxes that still exist. */
+    sandboxFolders(): string[] {
+        return this.manager.list().map(record => record.rootPath);
     }
 
     /** Whether hosting is on (`sandboxes.hostEnabled`). */

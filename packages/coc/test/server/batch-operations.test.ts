@@ -21,8 +21,8 @@ import { registerGitInfoRpcRoutes } from './helpers/git-info-rpc';
 // Mock forge git services
 // ============================================================================
 
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
-    const actual = await importOriginal() as any;
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
         GitRangeService: vi.fn().mockImplementation(function () { return ({
@@ -31,13 +31,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
         WorkingTreeService: vi.fn().mockImplementation(function () { return ({
             getAllChanges: vi.fn(async () => []),
         }); }),
-    };
-});
-
-vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
-    const actual = await importOriginal<Record<string, unknown>>();
-    return {
-        ...actual,
         detectRemoteUrl: vi.fn(async () => undefined),
         BranchService: vi.fn().mockImplementation(function () { return ({
             hasUncommittedChanges: vi.fn(async () => false),

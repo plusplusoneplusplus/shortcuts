@@ -237,7 +237,9 @@ export class RequestRunner {
             throwIfAborted();
             client = options.client ?? await this.createClient(options.workingDirectory, options.environmentVariables);
             throwIfAborted();
-            const preparedAttachments = this.prepareAttachments(options.attachments, options.workingDirectory);
+            if (client.wsl) options = client.wsl.withNote(options);
+            // A CLI in WSL opens any file of this computer; the client translates its path.
+            const preparedAttachments = client.wsl ? options.attachments : this.prepareAttachments(options.attachments, options.workingDirectory);
             const plan = planCopilotSession(options);
 
             // Build session options — start with the required permission handler

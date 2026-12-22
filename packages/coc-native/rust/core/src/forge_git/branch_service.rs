@@ -208,7 +208,7 @@ fn escape_regexp(text: &str) -> String {
 }
 
 /// Node's `path.isAbsolute` on this host.
-fn node_is_absolute(path: &str) -> bool {
+pub(crate) fn node_is_absolute(path: &str) -> bool {
     if cfg!(windows) {
         let b = path.as_bytes();
         path.starts_with('/')
@@ -223,7 +223,7 @@ fn node_is_absolute(path: &str) -> bool {
 }
 
 /// A Node `fs` error message: `ENOENT: no such file or directory, mkdtemp '<path>'`.
-fn node_fs_error(error: &std::io::Error, syscall: &str, path: &str) -> String {
+pub(crate) fn node_fs_error(error: &std::io::Error, syscall: &str, path: &str) -> String {
     let (code, text) = match error.kind() {
         std::io::ErrorKind::NotFound => ("ENOENT", "no such file or directory"),
         std::io::ErrorKind::PermissionDenied => ("EACCES", "permission denied"),
@@ -235,7 +235,7 @@ fn node_fs_error(error: &std::io::Error, syscall: &str, path: &str) -> String {
 }
 
 /// `fs.mkdtempSync(prefix)`: a new directory named `prefix` + 6 random characters.
-fn mkdtemp(dir: &Path, prefix: &str) -> Result<PathBuf, String> {
+pub(crate) fn mkdtemp(dir: &Path, prefix: &str) -> Result<PathBuf, String> {
     tempfile::Builder::new()
         .prefix(prefix)
         .rand_bytes(6)

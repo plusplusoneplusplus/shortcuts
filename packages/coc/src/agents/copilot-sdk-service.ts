@@ -22,6 +22,8 @@ import { copilotCompactContextUsage, loadNativeCopilotCli, normalizeCopilotAccou
 import { getAIServiceLogger } from './logger';
 import { createSdkClient, getLastCopilotElectronSpawn, resolveCopilotCli } from './sdk-client-factory';
 import { resolveCliStoredToken } from './cli-stored-token';
+import { readCopilotCredential } from './copilot-http/credentials';
+import { prepareWslAgent, wslAgentForCopilotSession, type WslAgent } from './wsl/wsl-agent';
 import {
     SendMessageOptions,
     type Attachment,
@@ -63,6 +65,8 @@ export {
 } from './types';
 
 export { tryConvertImageFileToDataUrl, tryReadImageAsBase64 } from './image-converter';
+
+const WSL_SIGN_IN_TIMEOUT_MS = 30_000;
 
 export interface IAccountQuotaSnapshot {
     isUnlimitedEntitlement: boolean;
@@ -200,18 +204,37 @@ export class CopilotSDKService implements ISDKService {
     }
 
     /** A new (not yet started) Copilot client; fails while the CLI is unavailable. */
-    public async createClient(cwd?: string, env?: Record<string, string>): Promise<CopilotClient> {
+    public async createClient(cwd?: string, env?: Record<string, string>, wsl?: WslAgent): Promise<CopilotClient> {
         if (this.disposed) throw new Error('CopilotSDKService has been disposed');
         const availability = await this.isAvailable();
         if (!availability.available) throw new Error(availability.error ?? 'Copilot CLI is unavailable');
-        const gitHubToken = await resolveCliStoredToken(() => createSdkClient());
+        wsl ??= await prepareWslAgent(COPILOT_PROVIDER, cwd);
+        const gitHubToken = wsl ? await this.wslGitHubToken(env) : await resolveCliStoredToken(() => createSdkClient());
         if (this.disposed) throw new Error('CopilotSDKService has been disposed');
         return createSdkClient({
             workingDirectory: cwd,
             ...(env && Object.keys(env).length > 0 ? { env } : {}),
             entra: { clientId: DEFAULT_MICROSOFT_CLIENT_ID },
             ...(gitHubToken ? { gitHubToken } : {}),
+            ...(wsl ? { wsl } : {}),
         });
+    }
+
+    /**
+     * The Copilot CLI's selected account, for a CLI in WSL, which can't open
+     * Windows' credential store. Undefined when the environment names a token,
+     * since that goes along by itself.
+     */
+    private async wslGitHubToken(env: Record<string, string> = {}): Promise<string | undefined> {
+        const ambient = { ...process.env, ...env };
+        if (['COPILOT_GITHUB_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN'].some(name => ambient[name])) return undefined;
+        const { token } = await readCopilotCredential({ source: 'copilot-cli' }, AbortSignal.timeout(WSL_SIGN_IN_TIMEOUT_MS));
+        return token;
+    }
+
+    /** A throwaway client on the side (Windows or WSL) that keeps `sessionId`. */
+    private async createClientFor(sessionId: string): Promise<CopilotClient> {
+        return this.createClient(undefined, undefined, await wslAgentForCopilotSession(sessionId));
     }
 
     /**
@@ -221,7 +244,7 @@ export class CopilotSDKService implements ISDKService {
      */
     public async forkSession(sdkSessionId: string): Promise<string> {
         if (this.disposed) throw new Error('CopilotSDKService has been disposed');
-        const client = await this.createClient();
+        const client = await this.createClientFor(sdkSessionId);
         try {
             await client.start();
             const result = await (client as any).rpc.sessions.fork({ sessionId: sdkSessionId });
@@ -246,7 +269,7 @@ export class CopilotSDKService implements ISDKService {
         if (this.disposed) throw new Error('CopilotSDKService has been disposed');
         const availability = await this.isAvailable();
         if (!availability.available) throw new Error(availability.error ?? 'Copilot SDK is not available');
-        const client = await this.createClient();
+        const client = await this.createClientFor(sdkSessionId);
         try {
             await client.start();
             const session = await client.resumeSession(sdkSessionId, {
@@ -290,9 +313,10 @@ export class CopilotSDKService implements ISDKService {
         // Warm-first: reuse a parked, idle live process when one exists. The
         // handle is owned by the registry — resume/compact/disconnect the
         // per-op session but never stop the client.
-        const warmHandle = this.warmRegistry.peekIdleWarmHandle();
-        if (warmHandle) {
-            const client = warmHandle.client as CopilotClient;
+        // One in another place (Windows, or another distribution) does not have the session.
+        const wsl = await wslAgentForCopilotSession(sdkSessionId);
+        const client = this.warmRegistry.peekIdleWarmHandle()?.client as CopilotClient | undefined;
+        if (client && client.wsl?.distro.name === wsl?.distro.name) {
             const session = await client.resumeSession(sdkSessionId, {
                 onPermissionRequest: denyAllPermissions,
             });
@@ -304,10 +328,10 @@ export class CopilotSDKService implements ISDKService {
         }
 
         // Cold fallback: a throwaway client, stopped after use and never pooled.
-        const client = await this.createClient();
+        const throwaway = await this.createClient(undefined, undefined, wsl);
         try {
-            await client.start();
-            const session = await client.resumeSession(sdkSessionId, {
+            await throwaway.start();
+            const session = await throwaway.resumeSession(sdkSessionId, {
                 onPermissionRequest: denyAllPermissions,
             });
             try {
@@ -316,7 +340,7 @@ export class CopilotSDKService implements ISDKService {
                 await session.disconnect();
             }
         } finally {
-            await client.stop();
+            await throwaway.stop();
         }
     }
 

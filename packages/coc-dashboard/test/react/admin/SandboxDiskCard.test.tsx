@@ -81,4 +81,12 @@ describe('SandboxDiskCard', () => {
         expect(mocks.fetch.mock.calls.filter(([url]) => String(url) === CAPACITY_URL)).toHaveLength(2);
         expect(screen.getByTestId('sandbox-disk-free').textContent).toBe('42.0 GB free');
     });
+
+    it('says why no sandbox can be made there when the machine gives a reason', async () => {
+        mocks.fetch.mockResolvedValue(new Response(JSON.stringify({ code: 'unavailable', message: 'Install Git in WSL "Ubuntu".' }),
+            { status: 503, headers: { 'content-type': 'application/json' } }));
+        render(<SandboxDiskCard />);
+        await flush();
+        expect(screen.getByRole('alert').textContent).toBe('Install Git in WSL "Ubuntu".');
+    });
 });

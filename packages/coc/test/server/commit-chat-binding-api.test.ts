@@ -30,7 +30,7 @@ vi.mock('child_process', function () { return ({
     execFileSync: vi.fn(() => ''),
 }); });
 
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
@@ -39,13 +39,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
             getCurrentBranch: vi.fn(),
             detectCommitRange: vi.fn(),
         }); }),
-    };
-});
-
-vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
-    const actual = await importOriginal<Record<string, unknown>>();
-    return {
-        ...actual,
         BranchService: vi.fn().mockImplementation(function () { return ({
             getBranchStatus: vi.fn(),
             getBranchStatus: vi.fn(),

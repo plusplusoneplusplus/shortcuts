@@ -270,7 +270,10 @@ impl SshConnectorCore {
         } else {
             None
         };
-        SshAttempt { effective_url, child, command: "ssh".into(), args: vec!["-N".into(), host] }
+        // A forward that cannot bind (another ssh, or a leftover from an earlier
+        // run, holds the port) must end the child, not leave it up without it.
+        let args = vec!["-N".into(), "-o".into(), "ExitOnForwardFailure=yes".into(), host];
+        SshAttempt { effective_url, child, command: "ssh".into(), args }
     }
 
     /// The shell's spawn threw before a child existed.

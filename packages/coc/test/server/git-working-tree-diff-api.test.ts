@@ -22,8 +22,8 @@ import type { MockProcessStore } from './helpers/mock-process-store';
 const mockLoadPatch = vi.fn();
 const mockGetAllChanges = vi.fn();
 
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
         loadWorkingTreePatch: (...args: unknown[]) => mockLoadPatch(...args),

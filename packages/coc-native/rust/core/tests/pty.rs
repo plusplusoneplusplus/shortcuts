@@ -60,16 +60,39 @@ mod unix {
         process: PtyProcess,
         events: mpsc::Receiver<PtyEvent>,
         output: String,
+        /// Names this run in a failure, when a test starts several.
+        label: &'static str,
+        started: Instant,
     }
 
     impl Run {
         fn start(options: PtySpawnOptions) -> Self {
+            Self::start_labeled("run", options)
+        }
+
+        fn start_labeled(label: &'static str, options: PtySpawnOptions) -> Self {
             let (tx, events) = mpsc::channel();
+            let started = Instant::now();
             let process = PtyProcess::spawn(options, move |event| {
                 let _ = tx.send(event);
             })
             .expect("spawn");
-            Self { process, events, output: String::new() }
+            Self { process, events, output: String::new(), label, started }
+        }
+
+        /// Which run failed, its child's pid and timing, and on macOS what the
+        /// system log says about that pid. Only built when a test fails: the
+        /// macOS runner has SIGKILLed a fresh `sh` before its first output, and
+        /// nothing in this binary sends that signal then.
+        fn diagnostics(&self) -> String {
+            let pid = self.process.pid();
+            format!(
+                "{} (pid {pid}) failed {:?} after spawn, exited={}{}",
+                self.label,
+                self.started.elapsed(),
+                self.process.has_exited(),
+                system_log(pid),
+            )
         }
 
         /// Collect output until it contains `needle`.
@@ -79,9 +102,11 @@ mod unix {
                 let left = deadline.saturating_duration_since(Instant::now());
                 match self.events.recv_timeout(left) {
                     Ok(PtyEvent::Data(text)) => self.output.push_str(&text),
-                    other => {
-                        panic!("waiting for {needle:?}, got {other:?}; output {:?}", self.output)
-                    }
+                    other => panic!(
+                        "waiting for {needle:?}, got {other:?}; output {:?}; {}",
+                        self.output,
+                        self.diagnostics()
+                    ),
                 }
             }
         }
@@ -103,6 +128,33 @@ mod unix {
         }
     }
 
+    /// System log lines that name `pid` from the last few minutes (macOS only).
+    #[cfg(target_os = "macos")]
+    fn system_log(pid: u32) -> String {
+        let predicate = format!("eventMessage CONTAINS \"{pid}\" OR processIdentifier == {pid}");
+        let output = std::process::Command::new("log")
+            .args(["show", "--style", "compact", "--last", "3m", "--predicate", &predicate])
+            .output();
+        match output {
+            Ok(out) => {
+                let text = String::from_utf8_lossy(&out.stdout);
+                let lines: Vec<&str> = text.lines().collect();
+                let tail = &lines[lines.len().saturating_sub(40)..];
+                format!(
+                    "\nsystem log for pid {pid} ({} lines, last 40):\n{}",
+                    lines.len(),
+                    tail.join("\n")
+                )
+            }
+            Err(error) => format!("\nsystem log unavailable: {error}"),
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn system_log(_pid: u32) -> String {
+        String::new()
+    }
+
     #[test]
     fn delivers_output_then_the_exit_code() {
         let mut run = Run::start(sh("echo hi; exit 3"));
@@ -121,12 +173,12 @@ mod unix {
 
     #[test]
     fn kill_defaults_to_sighup_and_accepts_a_signal() {
-        let mut run = Run::start(sh("echo ready; sleep 30"));
+        let mut run = Run::start_labeled("SIGHUP run", sh("echo ready; sleep 30"));
         run.wait_for("ready");
         run.process.kill(None).expect("kill");
         assert_eq!(run.wait_exit().signal, Some(libc::SIGHUP));
 
-        let mut run = Run::start(sh("echo ready; sleep 30"));
+        let mut run = Run::start_labeled("SIGKILL run", sh("echo ready; sleep 30"));
         run.wait_for("ready");
         run.process.kill(Some(libc::SIGKILL)).expect("kill");
         assert_eq!(run.wait_exit().signal, Some(libc::SIGKILL));

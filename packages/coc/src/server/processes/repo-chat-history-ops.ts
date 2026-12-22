@@ -31,6 +31,8 @@ export async function tryDeleteHistoryEntry(
     bindingStore: NoteChatBindingStore | undefined,
 ): Promise<DeleteOutcome> {
     let removedAnything = false;
+    const active = bridge.findTaskByProcessId(processId);
+    if (active && (active.status === 'queued' || active.status === 'running')) {return 'conflict';}
 
     // 1. Remove from in-memory queue if this is a queue process.
     if (isQueueProcessId(processId)) {
@@ -43,8 +45,14 @@ export async function tryDeleteHistoryEntry(
                 if (!TERMINAL.has(task.status)) {
                     return 'conflict';
                 }
-                mgr.removeHistoryEntry(taskId);
-                removedAnything = true;
+                while (mgr.removeHistoryEntry(taskId)) {removedAnything = true;}
+            }
+        }
+    }
+    for (const mgr of bridge.registry.getAllQueues().values()) {
+        for (const task of mgr.getHistory()) {
+            if ((task.processId ?? task.payload.processId) === processId) {
+                if (mgr.removeHistoryEntry(task.id)) {removedAnything = true;}
             }
         }
     }
@@ -63,9 +71,19 @@ export async function tryDeleteHistoryEntry(
             await store.removeProcess(processId);
             removedAnything = true;
         }
-    } catch {
-        // Non-fatal; log but continue.
+    } catch (error) {
         process.stderr.write(`[History] error removing processId=${processId} from store\n`);
+        throw error;
+    }
+
+    if (removedAnything) {
+        const taskId = isQueueProcessId(processId) ? toTaskId(processId) : processId;
+        store.getDatabase().prepare(`
+            DELETE FROM queue_tasks
+            WHERE status IN ('completed', 'failed', 'cancelled')
+              AND (COALESCE(process_id, json_extract(payload, '$.processId')) = ?
+                OR (id = ? AND COALESCE(process_id, json_extract(payload, '$.processId'), ?) = ?))
+        `).run(processId, taskId, processId, processId);
     }
 
     // 3. Drop any per-note binding pointing at this task so the Notes view

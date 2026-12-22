@@ -326,7 +326,7 @@ export function createSdkClient(options: CopilotClientOptions = {}): CopilotCliC
     const aiLog = getAIServiceLogger();
     let cwd = workingDirectory;
 
-    if (workingDirectory) {
+    if (workingDirectory && !options.wsl) {
         const executionContext = resolveWorkspaceExecutionContext(workingDirectory);
         if (executionContext.kind === 'wsl') {
             const hostWorkingDirectory = translatePathForHostFilesystem(workingDirectory, executionContext);
@@ -356,7 +356,7 @@ export function createSdkClient(options: CopilotClientOptions = {}): CopilotCliC
             ?? process.env.COPILOT_ENTRA_ONEAUTH_SCOPE_BINDING_MODE
             ?? 'allow_unbound_scopes',
     };
-    const launch = resolveCopilotLaunch(childEnvironment);
+    const launch = options.wsl ? { command: '', args: [], env: childEnv(childEnvironment) } : resolveCopilotLaunch(childEnvironment);
     const { workingDirectory: _wd, env: _env, ...clientOptions } = options;
     aiLog.debug({
         workingDirectory: cwd,

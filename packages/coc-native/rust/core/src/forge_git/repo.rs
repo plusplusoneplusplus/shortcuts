@@ -1,7 +1,7 @@
 //! forge's repository git runner and the reads that had a host and a WSL
 //! twin — was `git/exec.ts`, `git/remote.ts`, `git/git-history.ts` and the
-//! routing halves of `WorkingTreeService`, `GitRangeService` and
-//! `GitLogService`.
+//! routing halves of `WorkingTreeService` and `GitRangeService` (whose logic
+//! is [`super::services`]).
 //!
 //! [`RepoGit`] is one repository on one [`Route`]. Host repositories run
 //! `git -C <repo>` (or a `gix` read) here; a repository inside a WSL distro
@@ -21,9 +21,7 @@ use crate::forge_git::{parse_count, safe_directory};
 use crate::forge_utils::{is_js_whitespace, js_trim};
 use crate::git::branch::current_branch_name;
 use crate::git::commit::file_content_at_commit;
-use crate::git::log::{
-    get_commit, get_commits, history_args, parse_history, read_history, Commit, CommitPage,
-};
+use crate::git::log::{history_args, parse_history, read_history, Commit};
 use crate::git::range::{
     count_commits_ahead, default_remote_branch, merge_base, resolve_base_ref, upstream_branch,
     BaseMode, BaseRefResolution, DefaultBranch,
@@ -54,8 +52,8 @@ pub struct ExecOptions {
     /// Translate path-shaped arguments into the distro's namespace (the
     /// working-tree runner, whose file arguments are host paths).
     pub translate_args: bool,
-    /// Set by the caller's `AbortSignal`; WSL only.
-    pub cancellation: Option<Arc<AtomicBool>>,
+    /// Set by the caller's `AbortSignal` (any one stops the command); WSL only.
+    pub cancellation: Vec<Arc<AtomicBool>>,
 }
 
 impl ExecOptions {
@@ -68,7 +66,7 @@ impl ExecOptions {
             env: Vec::new(),
             safe_directory: true,
             translate_args: false,
-            cancellation: None,
+            cancellation: Vec::new(),
         }
     }
 
@@ -115,7 +113,6 @@ pub struct RepoGit<'a> {
     spawner: &'a dyn Spawner,
     safe_directory: Option<String>,
     host: Host,
-    now: i64,
 }
 
 fn strings(args: &[&str]) -> Vec<String> {
@@ -134,9 +131,8 @@ impl<'a> RepoGit<'a> {
         spawner: &'a dyn Spawner,
         safe_directory: Option<String>,
         host: Host,
-        now: i64,
     ) -> Self {
-        RepoGit { repo_root: repo_root.into(), route, spawner, safe_directory, host, now }
+        RepoGit { repo_root: repo_root.into(), route, spawner, safe_directory, host }
     }
 
     pub fn repo_root(&self) -> &str {
@@ -175,7 +171,7 @@ impl<'a> RepoGit<'a> {
             cwd: options.cwd.as_ref().map(Into::into),
             env: options.env.clone(),
             success_exit_codes: Vec::new(),
-            cancellation: options.cancellation.iter().cloned().collect(),
+            cancellation: options.cancellation.clone(),
         };
         match &self.route {
             Route::Host => Invocation {
@@ -186,12 +182,7 @@ impl<'a> RepoGit<'a> {
                 options: command_options(options.max_buffer.unwrap_or(DEFAULT_MAX_BUFFER_BYTES)),
             },
             Route::Wsl { linux_working_directory, distro, executable, context } => {
-                let mut inner: Vec<String> = Vec::new();
-                if !options.env.is_empty() {
-                    inner.push("env".into());
-                    inner.extend(options.env.iter().map(|(k, v)| format!("{k}={v}")));
-                }
-                inner.push("git".into());
+                let mut inner: Vec<String> = vec!["git".into()];
                 inner.push("-C".into());
                 inner.push(self.execution_root());
                 inner.extend(args.iter().map(|arg| {
@@ -213,7 +204,13 @@ impl<'a> RepoGit<'a> {
                     ),
                     error_args: args.to_vec(),
                     repo_root: None,
-                    options: command_options(options.max_buffer.unwrap_or(NODE_DEFAULT_MAX_BUFFER)),
+                    options: GitCommandOptions {
+                        env: coc_base::workspace::wsl_env(
+                            &options.env,
+                            std::env::var("WSLENV").ok().as_deref(),
+                        ),
+                        ..command_options(options.max_buffer.unwrap_or(NODE_DEFAULT_MAX_BUFFER))
+                    },
                 }
             }
         }
@@ -238,10 +235,20 @@ impl<'a> RepoGit<'a> {
         if options.safe_directory {
             self.ensure_safe_directory(args)?;
         }
-        if !self.is_wsl() && options.cancellation.is_some() {
+        if !self.is_wsl() && !options.cancellation.is_empty() {
             return Err(RepoGitError::Message(HOST_SIGNAL_UNSUPPORTED.into()));
         }
         Ok(self.spawn(&self.invocation(args, options))?)
+    }
+
+    /// Add this repository's `safe.directory` entry (`ensureGitSafeDirectoryAsync`).
+    pub fn ensure_safe_directory_entry(&self) -> Result<(), GitError> {
+        safe_directory::ensure(self.safe_directory.as_deref())
+    }
+
+    /// The host this repository was resolved on.
+    pub fn host(&self) -> &Host {
+        &self.host
     }
 
     fn exec_default(&self, args: &[&str]) -> RepoResult<String> {
@@ -354,48 +361,6 @@ impl<'a> RepoGit<'a> {
             Err(_) if args.last().is_some_and(|arg| arg.ends_with("^!")) => Ok(Vec::new()),
             other => other,
         }
-    }
-
-    /// `GitLogService.getCommits` minus its logging: one page, newest first.
-    pub fn log_commits(
-        &self,
-        max_count: u32,
-        skip: u32,
-        search: Option<&str>,
-    ) -> RepoResult<CommitPage> {
-        let search = search.filter(|s| !s.is_empty());
-        if !self.is_wsl() {
-            return Ok(get_commits(
-                Path::new(&self.repo_root),
-                max_count as usize,
-                skip as usize,
-                search,
-                self.now,
-            )?);
-        }
-        let commits = self.history(max_count.saturating_add(1), skip, search, true, None, true)?;
-        let has_more = commits.len() > max_count as usize;
-        let ahead: Vec<String> = self
-            .exec_default(&["rev-list", "@{upstream}..HEAD"])
-            .map(|output| output.split('\n').map(str::to_owned).collect())
-            .unwrap_or_default();
-        let commits = commits
-            .into_iter()
-            .take(max_count as usize)
-            .map(|mut commit| {
-                commit.is_ahead_of_remote = Some(ahead.contains(&commit.hash));
-                commit
-            })
-            .collect();
-        Ok(CommitPage { commits, has_more })
-    }
-
-    /// `GitLogService.getCommit` minus its logging.
-    pub fn log_commit(&self, rev: &str) -> RepoResult<Option<Commit>> {
-        if self.is_wsl() {
-            return Ok(self.history(1, 0, None, true, Some(rev), false)?.into_iter().next());
-        }
-        Ok(get_commit(Path::new(&self.repo_root), rev, self.now)?)
     }
 
     // ── Range reads ─────────────────────────────────────────────────────────

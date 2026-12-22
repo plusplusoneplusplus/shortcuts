@@ -14,6 +14,12 @@ export interface RelayThreadRef {
     href?: string;
 }
 
+export interface RelayThreadPullRequest {
+    name: string;
+    url: string;
+    state?: string;
+}
+
 /** Where a thread's open ask_user questions are read and answered. */
 export interface RelayThreadQuestions {
     /** The thread's chat id on the server that runs it. */
@@ -35,6 +41,8 @@ export interface RelayThreadHost {
     questionsFor?(thread: RelayThreadRef): RelayThreadQuestions | undefined;
     /** The current group from the view's thread listing, when it lists the thread. */
     groupFor?(thread: RelayThreadRef): 'needsYou' | 'done' | 'working' | undefined;
+    /** The current PR state from the view's thread listing, when it lists the thread. */
+    pullRequestsFor?(thread: RelayThreadRef): RelayThreadPullRequest[] | undefined;
 }
 
 const RelayThreadContext = createContext<RelayThreadHost | null>(null);
