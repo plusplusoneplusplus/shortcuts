@@ -218,6 +218,14 @@ export interface RemoteProjectChatsOptions {
     /** Calls a tool on a remote's `/mcp` (tests replace it). */
     callMcpTool?: (baseUrl: string, name: string, args: Record<string, unknown>) => Promise<unknown>;
     /**
+     * Starts a sandbox thread on a remote over the event channel
+     * (`thread.start`). Undefined when the remote did not take it (an older
+     * remote without the channel or the handler).
+     */
+    peerThreads?: {
+        start(serverIdentity: string, body: CreateSandboxRequest): Promise<SandboxInfo | undefined>;
+    };
+    /**
      * Reads a PR's state by URL. A removed sandbox no longer tracks its PRs, so
      * a thread's remembered open PRs are re-read with this (merged or closed ones never are).
      */
@@ -1443,12 +1451,22 @@ export class RemoteProjectChats {
             },
             ...(server.serverIdentity ? { serverIdentity: server.serverIdentity } : {}),
             // Remotes reached through a tunnel arrive on loopback, so their `/mcp` takes the thread.
-            ...(server.kind !== 'url' ? { startThread: (body: CreateSandboxRequest) => this.startRemoteThread(baseUrl!, body) } : {}),
+            ...(server.kind !== 'url' ? { startThread: (body: CreateSandboxRequest) => this.startRemoteThread(baseUrl!, server.serverIdentity, body) } : {}),
         };
     }
 
-    /** `send_message` on the remote's `/mcp`; one retry with the same requestId is safe (the manager dedupes it). */
-    private async startRemoteThread(baseUrl: string, body: CreateSandboxRequest): Promise<SandboxInfo | undefined> {
+    /**
+     * `thread.start` over the event channel, else `send_message` on the
+     * remote's `/mcp` (remotes from before the channel). Retries are safe:
+     * every try carries the same requestId, which the sandbox manager dedupes.
+     */
+    private async startRemoteThread(baseUrl: string, serverIdentity: string | undefined, body: CreateSandboxRequest): Promise<SandboxInfo | undefined> {
+        const peers = this.options.peerThreads;
+        if (peers && serverIdentity) {
+            // Any failure falls back to `/mcp`: the same requestId makes a second start the first one.
+            const sandbox = await peers.start(serverIdentity, body).catch(() => undefined);
+            if (sandbox) return sandbox;
+        }
         const call = this.options.callMcpTool ?? callRemoteMcpTool;
         const { firstChat, ...sandbox } = body;
         const args: Record<string, unknown> = { ...sandbox, ...firstChat };
