@@ -89,7 +89,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 
 ### LLM tool registry
 
-- `llm_tool_registry` holds coc's user-toggleable LLM tool table (`registry.json`: names, settings labels and descriptions, default on/off, `scriptable`, `readOnly`, in display order), its feature groups, the off and approval list rules, and the structural mirror of each tool's input schema behind the settings page's parameter summaries. Tables cross as JSON text and keep the old key order. The live schemas are in `llm_tools` (below) or, for tools not yet ported, `packages/coc/src/server/llm-tools`; coc's `llm-tool-parameter-schemas.test.ts` keeps the mirror in step with them, so update `registry.json` when a tool's parameters change.
+- `llm_tool_registry` holds coc's user-toggleable LLM tool table (`registry.json`: names, settings labels and descriptions, default on/off, `scriptable`, `readOnly`, in display order), its feature groups and the off and approval list rules. Tables cross as JSON text and keep the old key order. The settings page's parameter summaries come from the live schemas in `llm_tools` (below).
 - `rust/core/tests/fixtures/llm_tool_registry/golden.json` pins the TypeScript it replaced (`tests/llm_tool_registry.rs`, `test/llm-tool-registry-boundary.test.ts`).
 
 ### LLM tools
