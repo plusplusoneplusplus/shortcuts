@@ -16,7 +16,8 @@ import { createRequire } from 'module';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 
-import * as forge from '../../src';
+import { CancellationError } from '@plusplusoneplusplus/coc-core/runtime/cancellation';
+import * as forgeExports from '../../src';
 import type { NativeQueueExecutorState } from '@plusplusoneplusplus/coc-native';
 
 // The fixture lives with the Rust tests in coc-native; locate that package
@@ -26,6 +27,8 @@ const fixtureDir = path.join(path.resolve(path.dirname(nativeEntry), '..', '..')
     'rust', 'core', 'tests', 'fixtures', 'forge_queue_runtime');
 const scenarios = JSON.parse(fs.readFileSync(path.join(fixtureDir, 'scenarios.json'), 'utf8'));
 const golden = JSON.parse(fs.readFileSync(path.join(fixtureDir, 'golden.json'), 'utf8'));
+// Task executors throw coc-core's CancellationError to report a cancel.
+const forge = { ...forgeExports, CancellationError };
 const { runRegistryScenario, runExecutorScenario, runOptionsCase } =
     createRequire(__filename)(path.join(fixtureDir, 'replay.cjs'));
 
