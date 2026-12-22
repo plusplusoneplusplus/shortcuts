@@ -70,7 +70,7 @@ const { ProcessWebSocketServer } = require('../../../coc/dist/server/streaming/w
 const { buildChatTurnContext } = require('../../../coc/dist/server/executors/chat-turn-context-builder');
 const { BrowserToolStateStore } = require('../../../coc/dist/server/llm-tools/browser-tools');
 const { CocToolRuntime } = require('@plusplusoneplusplus/coc/agents');
-const fixtureConfig = { browserControl: { enabled: true, framesEnabled: frameWorkflow } };
+const fixtureConfig = { browserControl: { enabled: true } };
 const renderer = buildSync({
     entryPoints: [path.join(__dirname, 'browser-control-workflow-renderer.tsx')],
     bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic',
@@ -141,7 +141,6 @@ const server = createServer((req, res) => {
 });
 const ws = new ProcessWebSocketServer();
 ws.browserControl.setEnabledGetter(() => fixtureConfig.browserControl.enabled);
-if (frameWorkflow) ws.browserControl.setFramesEnabledGetter(() => fixtureConfig.browserControl.framesEnabled);
 ws.attach(server);
 const browserState = new BrowserToolStateStore(path.join(data, 'coc-data'));
 let lastBrowserResult;
@@ -240,7 +239,8 @@ app.whenReady().then(async () => {
     await call({ action: 'type', ref: input, text: 'isolated relay works' });
     await call({ action: 'click', ref: button });
     const read = await call({ action: 'read' });
-    const parseEvaluation = text => JSON.parse(frameWorkflow ? text.slice(text.indexOf('\n') + 1) : text);
+    // Frame control is always on, so eval results start with a "[frame …]" line.
+    const parseEvaluation = text => JSON.parse(text.startsWith('[frame ') ? text.slice(text.indexOf('\n') + 1) : text);
     const report = parseEvaluation(await call({ action: 'eval', js: '({events:window.events, bridge:typeof window.cocDesktop, require:typeof require})' }));
     assert(read.includes('Published: isolated relay works'), `Live page read failed: ${read}; ${JSON.stringify(report)}`);
     assert(report.events.length >= 2 && report.events.every(event => event.trusted), 'Input was not trusted CDP input');
@@ -304,13 +304,8 @@ app.whenReady().then(async () => {
         const releasedFrame = await context.tools.find(tool => tool.name === 'browser').handler({ action: 'read', frame });
         assert(releasedFrame.resultType === 'failure' && releasedFrame.textResultForLlm.includes('stale frame'),
             'Idle frame release retained a usable context handle');
-        fixtureConfig.browserControl.framesEnabled = false;
-        const disabledFrame = await context.tools.find(tool => tool.name === 'browser').handler({ action: 'read', frame });
-        assert(disabledFrame.resultType === 'failure' && disabledFrame.textResultForLlm.includes('disabled'), 'Live frame policy disable did not reject the old handle');
-        const disabledRead = await call({ action: 'read' });
-        assert(disabledRead.includes('Published: isolated relay works') && !disabledRead.includes('[frame '), 'Frame disable did not preserve legacy root reading');
         console.log('E2E::' + JSON.stringify({ engine, frameRoute: true, automaticSnapshot: true,
-            frameReadEval: true, frameOwnedInput: true, defaultContext: true, liveFrameDisabled: true,
+            frameReadEval: true, frameOwnedInput: true, defaultContext: true,
             frameOwnerIsolation: true, frameCloneIsolation: true, frameFileExcluded: true }));
         context.dispose();
         await disposeBrowserViews();
