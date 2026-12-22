@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrowserAnnotationBridge, type BrowserAnnotationIdentity } from '../src/browser-annotation-bridge';
-import type { BrowserAnnotationTabSink } from '../src/browser-annotation-tab';
+import type { BrowserAnnotationTabSink } from '@plusplusoneplusplus/coc/browser-control';
 
 const identity: BrowserAnnotationIdentity = { viewId: 'tab', sessionKey: 'clone/workspace', requestId: 'generation-1' };
 const request = (action: 'start' | 'stop' | 'remove', fields = {}) => ({ ...identity, action, ...fields });

@@ -1,27 +1,5 @@
+import type { BrowserPin, BrowserPinsCommand, BrowserPinsReport } from '@plusplusoneplusplus/coc-shared/coc';
 import type { BrowserControl } from './browser-control-engine';
-
-/** One saved page comment, as drawn on its page. */
-export interface BrowserPin {
-    id: string;
-    number: number;
-    state: 'open' | 'sent' | 'fixed';
-    /** Its card is selected. */
-    active?: boolean;
-    /** An element as captured, or an area in document CSS pixels. */
-    target: { selector: string | null; shadowHosts: (string | null)[]; tag: string; text: string }
-        | { x: number; y: number; width: number; height: number };
-}
-export interface BrowserPinsCommand {
-    pins: BrowserPin[];
-    /** Scroll this pin's target into view. */
-    reveal?: string;
-}
-export interface BrowserPinsReport {
-    /** Pins whose element is not on the page now. */
-    gone: string[];
-    /** Pins clicked since the last report. */
-    clicked: string[];
-}
 
 export const BROWSER_PINS_TAG = 'coc-page-pins';
 const BROWSER_PINS_WORLD = 'coc-page-pins';
@@ -32,7 +10,7 @@ const BROWSER_PINS_WORLD = 'coc-page-pins';
  * replaces the set, finds each element again and answers what happened since the last call.
  */
 function browserPins(command: BrowserPinsCommand): BrowserPinsReport {
-    interface Drawn { pin: BrowserPin; button: HTMLButtonElement; element?: Element }
+    interface Drawn { pin: BrowserPin; look?: string; button: HTMLButtonElement; element?: Element }
     interface Layer { host: HTMLElement; root: ShadowRoot; drawn: Map<string, Drawn>; clicked: string[]; place(): void; dispose(): void }
     const scope = window as Window & { __cocPagePins?: Layer };
     let layer = scope.__cocPagePins;
@@ -127,6 +105,10 @@ function browserPins(command: BrowserPinsCommand): BrowserPinsReport {
         }
         item.pin = pin;
         if (!item.element?.isConnected) item.element = find(pin.target);
+        // Styling an unchanged pin again would repaint, and so stream, the page.
+        const look = `${pin.number} ${pin.state} ${pin.active === true}`;
+        if (item.look === look) continue;
+        item.look = look;
         item.button.textContent = pin.state === 'fixed' ? '✓' : String(pin.number);
         item.button.setAttribute('aria-label', `Comment ${pin.number}`);
         Object.assign(item.button.style, {
@@ -157,6 +139,17 @@ export function buildBrowserPinsExpression(command: BrowserPinsCommand): string 
 export function buildBrowserPinsVisibilityExpression(visible: boolean): string {
     return `(() => { const host = document.querySelector(${JSON.stringify(BROWSER_PINS_TAG)});`
         + ` host?.style.setProperty('visibility', ${JSON.stringify(visible ? 'visible' : 'hidden')}, 'important'); return !!host; })()`;
+}
+
+/** The command is serialized into the page as data; this only bounds it. */
+export function isValidPinsCommand(value: unknown): value is BrowserPinsCommand {
+    const command = value as BrowserPinsCommand | undefined;
+    const pin = (item: BrowserPin) => typeof item?.id === 'string' && item.id.length <= 128 && Number.isSafeInteger(item.number)
+        && ['open', 'sent', 'fixed'].includes(item.state) && !!item.target && typeof item.target === 'object'
+        && ('tag' in item.target ? typeof item.target.tag === 'string' && typeof item.target.text === 'string' && Array.isArray(item.target.shadowHosts)
+            : [item.target.x, item.target.y, item.target.width, item.target.height].every(Number.isFinite));
+    return !!command && Array.isArray(command.pins) && command.pins.length <= 500 && command.pins.every(pin)
+        && (command.reveal === undefined || typeof command.reveal === 'string');
 }
 
 /** Each control's isolated world in the document it last drew on. */

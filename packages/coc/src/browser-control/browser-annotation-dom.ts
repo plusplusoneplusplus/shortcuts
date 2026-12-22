@@ -1,32 +1,6 @@
-import { browserClipRect } from '@plusplusoneplusplus/coc/browser-control';
-import { browserAnnotationSnapshot, type BrowserAnnotationPageSnapshot, type BrowserAnnotationElementSnapshot } from './browser-annotation-snapshot';
-
-export interface BrowserAnnotationRect {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-}
-
-export interface BrowserAnnotationSelection {
-    type: 'selection';
-    kind: 'element' | 'area';
-    rect: BrowserAnnotationRect;
-    tag?: string;
-    immediate: boolean;
-    /** Main-requested capture handshake, unique within this document generation. */
-    captureId?: string;
-    page: BrowserAnnotationPageSnapshot;
-    element?: BrowserAnnotationElementSnapshot;
-}
-
-export type BrowserAnnotationEvent =
-    | BrowserAnnotationSelection
-    | { type: 'comment'; id: string; number: number; comment: string; selection: BrowserAnnotationSelection;
-        /** Page scroll when the selection was made. */
-        scroll?: { x: number; y: number } }
-    | { type: 'delete'; id: string }
-    | { type: 'exit'; reason: 'escape' | 'navigation' | 'removed' | 'overflow' | 'stop' };
+import type { BrowserAnnotationEvent, BrowserAnnotationExitReason, BrowserAnnotationRect, BrowserAnnotationSelection } from '@plusplusoneplusplus/coc-shared/coc';
+import { browserAnnotationSnapshot } from './browser-annotation-snapshot';
+import { browserClipRect } from './browser-control-clip';
 
 export interface BrowserAnnotationResult {
     active: boolean;
@@ -37,7 +11,9 @@ export interface BrowserAnnotationResult {
 export type BrowserAnnotationCommand = {
     /** Every command must match the generation established by the main-owned start. */
     session: string;
-} & ({ action: 'start'; captureRequired?: boolean } | { action: 'drain' | 'stop' } | { action: 'remove'; id: string }
+} & ({ action: 'start'; captureRequired?: boolean;
+    /** Report the selection and leave writing the comment to the host's own UI. */
+    pick?: boolean } | { action: 'drain' | 'stop' } | { action: 'remove'; id: string }
     | { action: 'capture'; selection: BrowserAnnotationSelection; hidden: boolean }
     | { action: 'captured'; selection: BrowserAnnotationSelection; error?: string });
 
@@ -51,7 +27,7 @@ function browserAnnotation(command: BrowserAnnotationCommand, clipRect: typeof b
         remove(id: string): void;
         capture(selection: BrowserAnnotationSelection, hidden: boolean): boolean;
         captured(selection: BrowserAnnotationSelection, error?: string): boolean;
-        dispose(reason: Extract<BrowserAnnotationEvent, { type: 'exit' }>['reason']): void;
+        dispose(reason: BrowserAnnotationExitReason): void;
     }
     const page = window as Window & { __cocBrowserAnnotation?: Mode };
     let mode = page.__cocBrowserAnnotation;
@@ -109,7 +85,7 @@ function browserAnnotation(command: BrowserAnnotationCommand, clipRect: typeof b
             .status { display: block; color: #475569; font: 12px/18px sans-serif; }
             .editor button:disabled { opacity: .5; cursor: default; }
             .editor :focus-visible, .pin:focus-visible { outline: 2px solid #5b4bdb; outline-offset: 2px; }
-            [hidden] { display: none; }
+            [hidden] { display: none !important; }
         `;
         const shield = document.createElement('div');
         shield.className = 'shield';
@@ -364,7 +340,7 @@ function browserAnnotation(command: BrowserAnnotationCommand, clipRect: typeof b
             updateSave();
             remove.hidden = !pin;
             send.hidden = !!pin;
-            editor.hidden = false;
+            editor.hidden = command.pick === true;
             const rect = pin ? { ...selection.rect,
                 x: selection.rect.x + pin.scrollX - window.scrollX,
                 y: selection.rect.y + pin.scrollY - window.scrollY } : selection.rect;
@@ -376,7 +352,7 @@ function browserAnnotation(command: BrowserAnnotationCommand, clipRect: typeof b
                 left: `${Math.max(0, Math.min(rect.x, window.innerWidth - width))}px`,
                 top: `${Math.max(0, Math.min(below + height <= window.innerHeight ? below : rect.y - height - 8, window.innerHeight - height))}px`,
             });
-            input.focus({ preventScroll: true });
+            if (!command.pick) input.focus({ preventScroll: true });
         };
         const select = (selection: BrowserAnnotationSelection) => {
             if (pins.length >= 100) {
@@ -388,9 +364,10 @@ function browserAnnotation(command: BrowserAnnotationCommand, clipRect: typeof b
                 return;
             }
             if (command.captureRequired) selection = { ...selection, captureId: String(nextCaptureId++) };
+            selectedScroll = { x: window.scrollX, y: window.scrollY };
+            if (command.pick) selection = { ...selection, scroll: selectedScroll };
             report(selection);
             if (!owned.active) return;
-            selectedScroll = { x: window.scrollX, y: window.scrollY };
             openEditor(selection);
         };
         const retryCapture = () => {

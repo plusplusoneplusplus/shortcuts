@@ -7,6 +7,9 @@
  * Page control shared by every CoC browser host: the desktop's native tabs and the
  * server's own headless Chromium. Nothing here imports Electron or the CoC server.
  */
+export * from './browser-annotation-dom';
+export * from './browser-annotation-snapshot';
+export * from './browser-annotation-tab';
 export * from './browser-control-clip';
 export * from './browser-control-command-runner';
 export * from './browser-control-cursor';

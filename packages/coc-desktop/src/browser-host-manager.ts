@@ -10,14 +10,13 @@ import { dispatchClickOnce, ClickOnceError, type ClickOncePolicy } from './brows
 import { validateHtmlPagePath, type HtmlPageBounds } from './html-page-policy';
 import type { BrowserHistoryStore } from './browser-history';
 import { BrowserHumanTakeover } from './browser-human-takeover';
-import { BrowserControlQueue, lazyBrowserControl, runBrowserPageCommand, showBrowserPins, type BrowserControlPage, type BrowserPinsCommand, type BrowserPinsReport } from '@plusplusoneplusplus/coc/browser-control';
+import { BrowserAnnotationTab, BrowserControlQueue, lazyBrowserControl, runBrowserPageCommand, showBrowserPins, type BrowserAnnotationTabSink, type BrowserControlPage } from '@plusplusoneplusplus/coc/browser-control';
 import { withRichClipboard, type RichClipboard } from './browser-rich-clipboard';
 import { BrowserDemoRecorders } from './browser-demo-recorder';
-import { BrowserAnnotationTab, type BrowserAnnotationEndReason, type BrowserAnnotationTabSink } from './browser-annotation-tab';
 import type { BrowserDemoOwner } from './browser-demo-session';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import type { BrowserCommandRequest, BrowserCommandResult, BrowserControlTab, BrowserTakeoverState, BrowserTakeoverAction } from '@plusplusoneplusplus/coc-shared/coc';
+import type { BrowserAnnotationEndReason, BrowserPinsCommand, BrowserPinsReport, BrowserCommandRequest, BrowserCommandResult, BrowserControlTab, BrowserTakeoverState, BrowserTakeoverAction } from '@plusplusoneplusplus/coc-shared/coc';
 import { validBrowserFavicon } from './browser-favicon';
 import { BROWSER_CONTROL_TAKEOVER_STATE_CHANNEL, BROWSER_CONTROL_REVEAL_CHANNEL, BROWSER_CONTROL_FOCUSED_CHANNEL, BROWSER_CONTROL_ACTIVITY_CHANNEL, BROWSER_CONTROL_STOP_CHANNEL, BROWSER_CONTROL_NAVIGATION_CHECK_CHANNEL, type BrowserControlActivityEvent, type BrowserControlPlacement, type BrowserNavigationCheckEvent, validateBrowserCommandRequest } from './browser-control-command';
 
