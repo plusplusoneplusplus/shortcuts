@@ -1,5 +1,8 @@
+import * as fs from 'node:fs';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BrowserCommand, BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc';
 import { findChromium } from '../../../src/server/server-browser/chromium-executable';
@@ -180,6 +183,25 @@ describe.skipIf(!installedChromium())('ServerBrowserRuntime with Chromium', () =
         runtime = new ServerBrowserRuntime(desktop(), browser, () => true);
         expect((await runtime.execute('ws', 'p', { action: 'open', url: `${base}/` })).title).toBe('Home');
         await vi.waitFor(() => expect(browser.running).toBe(false), { timeout: 10_000 });
+    });
+
+    // On a busy Windows machine Chromium's helpers outlive it like this; the stand-in for that is a shell script.
+    it.skipIf(process.platform === 'win32')('does not wait for helpers that outlive Chromium when it stops or crashes', async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-chromium-test-'));
+        const executable = path.join(dir, 'chromium');
+        fs.writeFileSync(executable, `#!/bin/sh\nsleep 20 &\nexec '${findChromium()}' "$@"\n`, { mode: 0o755 });
+        browser = new ServerBrowser({ executable: () => executable, args: ['--no-sandbox'], idleStopMs: 2500 });
+        runtime = new ServerBrowserRuntime(desktop(), browser, () => true);
+        await run({ action: 'open', url: `${base}/` });
+        await vi.waitFor(() => expect(browser.running).toBe(false), { timeout: 8000 });
+        expect((await run({ action: 'open', url: `${base}/second` })).title).toBe('Second');
+
+        const crash = browser.openTab('other').then(tab => tab.cdp('Browser.crash'));
+        await expect(crash).rejects.toThrow('Chromium stopped');
+        expect(browser.running).toBe(false);
+        expect((await run({ action: 'open', url: `${base}/second` })).title).toBe('Second');
+        await browser.stop();
+        fs.rmSync(dir, { recursive: true });
     });
 
     it('gives a command that arrives while the browser stops a new one', async () => {

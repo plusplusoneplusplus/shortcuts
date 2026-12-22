@@ -18,11 +18,12 @@ import { randomUUID } from 'crypto';
 import { extractGitHubTarball, normalizeRepoPath } from './tar-extract';
 import { GitHubSource, type GitHubRepoRef, type PluginFetch, type RepoTokenResolver } from './github-source';
 import {
-    PluginInputError, isValidPluginName, parseGitHubRepo, readMarketplace, readPluginManifest,
+    PluginInputError, PLUGIN_JSON_FILES, PLUGIN_MAX_DEPTH, isValidPluginName, parseGitHubRepo, readMarketplace, readPluginManifest,
     type MarketplaceEntry, type PluginManifestSummary, type PluginProvider, type PluginSourceSpec,
 } from './plugin-manifest';
 
 export const DIRECT_MARKETPLACE = 'direct';
+const MAX_PREVIEWS = 200;
 /** Built-in Global skill plugin; it has no install record or plugin directory. */
 export const GLOBAL_SKILLS_PLUGIN_ID = 'global@coc';
 
@@ -200,6 +201,8 @@ export class PluginService {
     private readonly github: GitHubSource;
     private readonly now: () => Date;
     private queue: Promise<unknown> = Promise.resolve();
+    /** Previews by repo, folder and commit, which never change; the oldest go first. */
+    private readonly previews = new Map<string, PluginManifestSummary>();
 
     constructor(dataDir: string, deps: PluginServiceDeps) {
         this.root = path.join(dataDir, 'plugins');
@@ -373,13 +376,48 @@ export class PluginService {
         if (src.kind === 'path') return readPluginManifest(this.entryDir(m, entry.name, src.path), entry.name);
         const repo: GitHubRepoRef = { host: m.source.kind === 'github' ? m.source.host : 'github.com', owner: src.owner, repo: src.repo };
         const sha = src.sha ?? (await this.github.resolveSha(repo, src.ref)).sha;
+        const key = `${repo.host}/${repo.owner}/${repo.repo}/${src.path ?? ''}@${sha}#${entry.name}`;
+        const known = this.previews.get(key);
+        if (known) return known;
         const staged = await this.tempDir();
         try {
-            await this.extract(repo, sha, staged, src.path);
-            return await readPluginManifest(staged, entry.name);
+            const outline = path.join(staged, 'outline');
+            const full = path.join(staged, 'full');
+            const outlined = await this.stageOutline(repo, sha, outline, src.path).catch(() => false);
+            if (!outlined) await this.extract(repo, sha, full, src.path);
+            const summary = await readPluginManifest(outlined ? outline : full, entry.name);
+            if (this.previews.size >= MAX_PREVIEWS) this.previews.delete(this.previews.keys().next().value!);
+            this.previews.set(key, summary);
+            return summary;
         } finally {
             await fs.rm(staged, { recursive: true, force: true });
         }
+    }
+
+    /**
+     * Lay out just what `readPluginManifest` looks at: file names from the repo's
+     * tree, empty except for the JSON files it reads. A plugin's repo can be tens
+     * of MB, so this is much faster than its tarball. False when it can't tell
+     * (list cut short, or symlinks to follow).
+     */
+    private async stageOutline(repo: GitHubRepoRef, sha: string, dest: string, subdir?: string): Promise<boolean> {
+        const tree = await this.github.tree(repo, sha);
+        if (!tree) return false;
+        const prefix = subdir ? `${subdir}/` : '';
+        const entries = tree.filter(e => e.path.startsWith(prefix))
+            .map(e => ({ ...e, rel: e.path.slice(prefix.length) }))
+            .filter(e => e.rel.split('/').length <= PLUGIN_MAX_DEPTH);
+        if (!entries.length || entries.some(e => e.mode === '120000' || e.rel.split(/[\\/]/).includes('..'))) return false;
+        await fs.mkdir(dest, { recursive: true });
+        await Promise.all(entries.map(async e => {
+            const target = path.join(dest, ...e.rel.split('/'));
+            if (e.type === 'tree') { await fs.mkdir(target, { recursive: true }); return; }
+            if (e.type !== 'blob') return;
+            const content = (PLUGIN_JSON_FILES as readonly string[]).includes(e.rel) ? await this.github.file(repo, sha, e.path) : '';
+            await fs.mkdir(path.dirname(target), { recursive: true });
+            await fs.writeFile(target, content);
+        }));
+        return true;
     }
 
     /** Folder of a plugin that lives inside its marketplace. */
