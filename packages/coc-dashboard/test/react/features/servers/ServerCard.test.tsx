@@ -124,6 +124,13 @@ describe('timeAgo', () => {
 });
 
 describe('ServerCard — status dot', () => {
+    it('shows an existing tunnel note without marking it as an error', () => {
+        const server = { ...SSH_BASE.server, lastError: 'Using an existing SSH tunnel.' };
+        render(<ServerCard health={{ ...SSH_BASE, server }} isLocal={false} />);
+        expect(screen.getByTestId('server-card-connection-note').textContent).toBe('Using an existing SSH tunnel.');
+        expect(screen.queryByTestId('server-card-error')).toBeNull();
+    });
+
     it('renders green dot when online', () => {
         render(<ServerCard health={{ ...REMOTE_BASE, status: 'online' }} isLocal={false} />);
         const dot = screen.getByTestId('server-status-dot');

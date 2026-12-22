@@ -249,6 +249,11 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                         🔖 v{health.version}
                     </div>
                 )}
+                {health.status === 'online' && isRemoteServer(health.server) && health.server.lastError && (
+                    <div data-testid="server-card-connection-note">
+                        {health.server.lastError}
+                    </div>
+                )}
                 {health.status === 'offline' && health.lastChecked !== undefined && (
                     <div className="text-[#e5a92b]" data-testid="server-card-last-seen">
                         Last seen {timeAgo(health.lastChecked)}
