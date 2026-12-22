@@ -1,0 +1,22 @@
+# TEMPORARY: checks that an empty container image with credentials runs on the host. Removed before merge.
+name: tmp empty container check
+on:
+  push:
+    paths: [.github/workflows/tmp-empty-container-check.yml]
+jobs:
+  check:
+    runs-on: ${{ matrix.os }}
+    container:
+      image: ${{ matrix.container }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-15, windows-latest]
+        include:
+          - os: ubuntu-latest
+            container: ghcr.io/plusplusoneplusplus/shortcuts/ci-node:24-bookworm
+    steps:
+      - run: node --version && (cat /etc/os-release 2>/dev/null | head -2 || true)
+        shell: bash
