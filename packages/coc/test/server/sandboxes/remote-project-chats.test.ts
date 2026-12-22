@@ -1058,8 +1058,8 @@ describe('remote project chats', () => {
             reporting = createReporting();
         });
 
-        async function startThread(parentProcessId: string | null = ORCHESTRATOR) {
-            const created = await reporting.start(groupId, { content: 'Fix the login bug', ...(parentProcessId ? { parentProcessId } : {}) });
+        async function startThread(parentProcessId: string | null = ORCHESTRATOR, projectId = groupId) {
+            const created = await reporting.start(projectId, { content: 'Fix the login bug', ...(parentProcessId ? { parentProcessId } : {}) });
             await host.waitForPrepared(created.sandboxId);
             await reporting.advance();
             await reporting.advance();
@@ -1067,16 +1067,171 @@ describe('remote project chats', () => {
         }
 
         /** The thread's chat on the host, after a run that ended at `endTime`. */
-        async function finishRun(workspaceId: string, reply: string, endTime: string, status: 'completed' | 'failed' | 'cancelled' = 'completed', error?: string) {
-            const existing = await hostStore.getProcess('queue_task-1');
+        async function finishRun(workspaceId: string, reply: string, endTime: string, status: 'completed' | 'failed' | 'cancelled' = 'completed', error?: string, processId = 'queue_task-1') {
+            const existing = await hostStore.getProcess(processId);
             const turns = [...(existing?.conversationTurns ?? [])];
             turns.push({ role: 'user', content: 'do it', timestamp: new Date(endTime), turnIndex: turns.length, timeline: [] } as any);
             turns.push({ role: 'assistant', content: reply, timestamp: new Date(endTime), turnIndex: turns.length, timeline: [] } as any);
             const fields = { status, endTime: new Date(endTime), lastEventAt: new Date(endTime), conversationTurns: turns, ...(error ? { error } : {}) };
-            if (existing) await hostStore.updateProcess('queue_task-1', fields as any);
-            else await hostStore.addProcess({ id: 'queue_task-1', type: 'chat', promptPreview: 'Fix the login bug', startTime: new Date(endTime),
+            if (existing) await hostStore.updateProcess(processId, fields as any);
+            else await hostStore.addProcess({ id: processId, type: 'chat', promptPreview: 'Fix the login bug', startTime: new Date(endTime),
                 workingDirectory: tmp, metadata: { workspaceId, type: 'chat' }, ...fields } as any);
         }
+
+        it('shares one listing per project, not across projects on the same host', async () => {
+            const otherProject = (await createRepoGroup(localData, localStore, { name: 'Other', members: ['ws-app'] })).id;
+            await updateRepoGroup(localData, localStore, otherProject, { runOn: { serverId: 'devbox' } });
+            const first = await startThread();
+            startRemoteChat.mockResolvedValueOnce({ serverIdentity: 'remote-identity', processId: 'queue_task-2' });
+            const second = await startThread(ORCHESTRATOR, otherProject);
+            startRemoteChat.mockResolvedValueOnce({ serverIdentity: 'remote-identity', processId: 'queue_task-3' });
+            const third = await startThread();
+            await finishRun(first.sandbox.workspaceId, 'First', '2026-12-14T01:00:00Z');
+            await finishRun(second.sandbox.workspaceId, 'Second', '2026-12-14T01:00:00Z', 'completed', undefined, 'queue_task-2');
+            await finishRun(third.sandbox.workspaceId, 'Third', '2026-12-14T01:00:00Z', 'completed', undefined, 'queue_task-3');
+            const list = vi.spyOn(host, 'list');
+
+            await reporting.report();
+            expect(reportRun.mock.calls.map(([result]) => [result.projectId, result.summary])).toEqual(expect.arrayContaining([
+                [groupId, 'First'], [otherProject, 'Second'], [groupId, 'Third'],
+            ]));
+            expect(reportRun).toHaveBeenCalledTimes(3);
+            expect(list).toHaveBeenCalledTimes(2);
+            expect(list).toHaveBeenCalledWith(`local-identity:${groupId}`);
+            expect(list).toHaveBeenCalledWith(`local-identity:${otherProject}`);
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(3);
+        });
+
+        it('recovers a falsely removed thread after an offline host comes back, once', async () => {
+            const { created, sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Recovered result', '2026-12-14T01:00:00Z');
+            const links = new DocumentCollection<any>(localStore.getDatabase(), 'remote-project-chats');
+            links.put(groupId, created.id, { ...links.get(groupId, created.id), sandboxStatus: 'removed',
+                removedAt: '2026-12-14T02:00:00Z', report: { state: 'stopped', reason: 'The sandbox was removed.' } });
+            reporting = createReporting();
+
+            remoteOnline = false;
+            expect(reporting.hasWatched()).toBe(true);
+            await reporting.report();
+            expect(reportRun).not.toHaveBeenCalled();
+            expect(links.get(groupId, created.id).removedAt).toBeDefined();
+            remoteOnline = true;
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledOnce();
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ summary: 'Recovered result', initial: true });
+            expect(links.get(groupId, created.id)).toMatchObject({ sandboxStatus: 'ready', report: { state: 'reported' } });
+            expect(links.get(groupId, created.id)).not.toHaveProperty('removedAt');
+            reporting = createReporting();
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledOnce();
+        });
+
+        it('reports an online host while another server is offline', async () => {
+            const online = await startThread();
+            startRemoteChat.mockResolvedValueOnce({ serverIdentity: 'remote-identity', processId: 'queue_task-2' });
+            const offline = await startThread();
+            await finishRun(online.sandbox.workspaceId, 'Online result', '2026-12-14T01:00:00Z');
+            const links = new DocumentCollection<any>(localStore.getDatabase(), 'remote-project-chats');
+            links.put(groupId, offline.created.id, { ...links.get(groupId, offline.created.id), serverId: 'offline' });
+            reporting = new RemoteProjectChats({
+                dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', reportRun, fetchImpl: remoteFetch,
+                remoteServers: { list: () => [
+                    { id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, effectiveUrl: remote.url, addedAt: 0, updatedAt: 0 },
+                    { id: 'offline', label: 'Offline', kind: 'url', url: remote.url, addedAt: 0, updatedAt: 0 },
+                ] as any },
+            });
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledOnce();
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ summary: 'Online result' });
+            expect(links.get(groupId, offline.created.id).report).toEqual({ state: 'watching' });
+        });
+
+        it('does not re-report a held result delivered during removal recovery', async () => {
+            const { created, sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Held result', '2026-12-14T01:00:00Z');
+            reportRun.mockResolvedValueOnce({ state: 'wait', reason: 'busy' });
+            await reporting.report();
+            const links = new DocumentCollection<any>(localStore.getDatabase(), 'remote-project-chats');
+            links.put(groupId, created.id, { ...links.get(groupId, created.id), sandboxStatus: 'removed',
+                removedAt: '2026-12-14T02:00:00Z', report: { state: 'stopped', reason: 'The sandbox was removed.' } });
+            await reporting.report();
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(2);
+            expect(links.get(groupId, created.id)).not.toHaveProperty('reportPendingRuns');
+        });
+
+        it('keeps a newer reported run deduplicated when an older held run is recovered', async () => {
+            const { created, sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Older held result', '2026-12-14T01:00:00Z');
+            reportRun.mockResolvedValueOnce({ state: 'wait', reason: 'busy' });
+            await reporting.report();
+            await finishRun(sandbox.workspaceId, 'Newer result', '2026-12-14T02:00:00Z');
+            await reporting.report();
+            const links = new DocumentCollection<any>(localStore.getDatabase(), 'remote-project-chats');
+            links.put(groupId, created.id, { ...links.get(groupId, created.id), sandboxStatus: 'removed',
+                removedAt: '2026-12-14T03:00:00Z', report: { state: 'stopped', reason: 'The sandbox was removed.' } });
+            await reporting.report();
+            await reporting.report();
+            expect(reportRun.mock.calls.map(([result]) => result.summary)).toEqual([
+                'Older held result', 'Newer result', 'Older held result',
+            ]);
+        });
+
+        it('does not re-report an already reported or resolved thread when its removal is repaired', async () => {
+            const { created, sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Already sent', '2026-12-14T01:00:00Z');
+            await reporting.report();
+            const links = new DocumentCollection<any>(localStore.getDatabase(), 'remote-project-chats');
+            const reported = links.get(groupId, created.id);
+            links.put(groupId, created.id, { ...reported, sandboxStatus: 'removed', removedAt: '2026-12-14T02:00:00Z',
+                report: { ...reported.report, state: 'stopped', reason: 'The sandbox was removed.' } });
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledOnce();
+            expect(links.get(groupId, created.id).report.state).toBe('reported');
+
+            const proc = hostStore.processes.get('queue_task-1')!;
+            hostStore.processes.set('queue_task-1', { ...proc, metadata: { ...proc.metadata,
+                threadResolution: { resolved: true, at: '2026-12-14T03:00:00Z' } } } as any);
+            const { reportKey: _reportKey, ...unreported } = links.get(groupId, created.id);
+            links.put(groupId, created.id, { ...unreported, sandboxStatus: 'removed',
+                removedAt: '2026-12-14T04:00:00Z', report: { state: 'stopped', reason: 'The sandbox was removed.' } });
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledOnce();
+            expect(links.get(groupId, created.id)).toMatchObject({ sandboxStatus: 'ready', report: { state: 'stopped', reason: 'The thread was resolved.' } });
+            expect(links.get(groupId, created.id)).not.toHaveProperty('removedAt');
+            expect(reporting.hasWatched()).toBe(false);
+        });
+
+        it('checks a legacy removal once and leaves a genuinely removed sandbox stopped', async () => {
+            const { created } = await startThread();
+            await host.remove(created.sandboxId);
+            const links = new DocumentCollection<any>(localStore.getDatabase(), 'remote-project-chats');
+            links.put(groupId, created.id, { ...links.get(groupId, created.id), sandboxStatus: 'removed',
+                removedAt: '2026-12-14T02:00:00Z', report: { state: 'stopped', reason: 'The sandbox was removed.' } });
+            const list = vi.spyOn(host, 'list');
+            await reporting.report();
+            expect(reportRun).not.toHaveBeenCalled();
+            expect(reporting.hasWatched()).toBe(false);
+            expect(links.get(groupId, created.id)).toMatchObject({ removalVerified: true, report: { state: 'stopped' } });
+            await reporting.report();
+            expect(list).toHaveBeenCalledOnce();
+        });
+
+        it('watches a confirmed-removed thread again if a later listing finds its sandbox', async () => {
+            const { created, sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Back again', '2026-12-14T01:00:00Z');
+            const links = new DocumentCollection<any>(localStore.getDatabase(), 'remote-project-chats');
+            links.put(groupId, created.id, { ...links.get(groupId, created.id), sandboxStatus: 'removed', removalVerified: true,
+                removedAt: '2026-12-14T02:00:00Z', report: { state: 'stopped', reason: 'The sandbox was removed.' } });
+            expect(reporting.hasWatched()).toBe(false);
+            await reporting.list(groupId);
+            expect(reporting.hasWatched()).toBe(true);
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledOnce();
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ summary: 'Back again' });
+            expect(links.get(groupId, created.id)).not.toHaveProperty('removedAt');
+        });
 
         it('delivers a held completed result once after the thread resolves and its parent becomes idle', async () => {
             await localStore.addProcess({ id: ORCHESTRATOR, type: 'chat', status: 'running', startTime: new Date(),

@@ -23,7 +23,7 @@ import {
     orchestrateRalphIteration,
     type OrchestrateRalphIterationDeps,
 } from '../../../src/server/ralph/orchestrate-iteration';
-import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { _clearFinalCheckEnqueuedSet } from '../../../src/server/ralph/enqueue-final-check';
 import type { RalphSessionRecord } from '../../../src/server/ralph/types';
 

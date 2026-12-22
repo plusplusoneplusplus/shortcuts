@@ -11,7 +11,7 @@ import { createRouter } from '../../../src/server/shared/router';
 import { registerRalphSubmitRoutes } from '../helpers/ralph-op-routes';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
-import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { _clearSubmitEnqueuedSet } from '../../../src/server/ralph/enqueue-submit';
 import type { RalphSessionRecord, RalphTerminalReason } from '../../../src/server/ralph/types';
 

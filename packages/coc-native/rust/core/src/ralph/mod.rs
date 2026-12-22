@@ -19,6 +19,7 @@ pub mod json;
 pub mod needs_input;
 pub mod progress;
 pub mod prompts;
+pub mod session_store;
 pub mod signal;
 pub mod submit;
 pub mod text;

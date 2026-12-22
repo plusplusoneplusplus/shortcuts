@@ -35,7 +35,7 @@ import type { ChatPayload } from '../tasks/task-types';
 import type { ChatModeAIOptions, ChatModeExecutorOptions } from './chat-base-executor';
 import { ChatBaseExecutor } from './chat-base-executor';
 import { buildChatTurnContext } from './chat-turn-context-builder';
-import { RalphSessionStore } from '../ralph/ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { getRalphTaskKind } from '../ralph/task-kind';
 import { buildRalphIterationPrompt } from '@plusplusoneplusplus/coc-native';
 import { buildSourceLocationMarkdownLinkSystemMessage } from './prompt-builder';

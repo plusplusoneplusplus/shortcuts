@@ -21,7 +21,7 @@ import {
     readRepoPreferences,
     resolveDefaultModel,
 } from '../preferences-handler';
-import { RalphSessionStore } from '../ralph/ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { captureRalphBaselineSha } from '../ralph/capture-baseline-sha';
 import type { RalphSessionCompleteEvent } from '../queue/queue-executor-bridge';
 import type {

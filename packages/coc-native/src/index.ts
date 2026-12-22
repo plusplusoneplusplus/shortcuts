@@ -1351,3 +1351,17 @@ export type {
     RalphUpsertFinalCheckRecordAction,
     RalphWorktreeMetadata,
 } from './ralph';
+export {
+    loadNativeRalphSessionStore,
+    RalphSessionStore,
+    registerRalphSessionChangeListener,
+    unregisterRalphSessionChangeListener,
+} from './ralph-session-store';
+export type {
+    AppendProgressInput,
+    InitSessionInput,
+    NativeRalphSessionStoreAddon,
+    RalphSessionFile,
+    RalphSessionStoreOptions,
+    RecordIterationOutcomeInput,
+} from './ralph-session-store';
