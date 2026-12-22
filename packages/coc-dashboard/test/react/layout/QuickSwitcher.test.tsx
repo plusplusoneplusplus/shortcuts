@@ -5,6 +5,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { MessageInitShape } from '@bufbuild/protobuf';
+import type { SandboxThreadSchema } from '@plusplusoneplusplus/coc-api';
+import { sandboxThread, ts } from '../../helpers/sandbox-rpc';
 
 let mockEnabled = true;
 let mockProjectsShell = false;
@@ -17,7 +20,8 @@ vi.mock('../../../src/react/utils/config', async () => {
     const actual = await vi.importActual<any>('../../../src/react/utils/config');
     return { ...actual, isQuickSwitcherEnabled: () => mockEnabled, isProjectsShellEnabled: () => mockProjectsShell };
 });
-vi.mock('../../../src/react/repos/repoGroupService', () => ({
+vi.mock('../../../src/react/repos/repoGroupService', async importOriginal => ({
+    ...(await importOriginal<object>()),
     getRepoGroup: async (...args: unknown[]) => (await import('../../helpers/project-rpc')).groupProject(await getRepoGroup(...args)),
     listSandboxThreads,
 }));
@@ -346,7 +350,7 @@ describe('QuickSwitcher', () => {
     });
 
     describe('project sandbox threads', () => {
-        const link = (over: Record<string, unknown> = {}) => ({
+        const link = (over: MessageInitShape<typeof SandboxThreadSchema> = {}) => sandboxThread({
             id: 'link1', projectId: 'group-coc', serverId: 'srv-box', serverLabel: 'Box', sandboxId: 'sb1', workspaceId: 'sandbox-sb1',
             title: 'Restart flake on connected server', chatId: 'remote-chat', sandboxChats: [
                 { chatId: 'child-chat', title: 'Child restart probe' },
@@ -399,6 +403,63 @@ describe('QuickSwitcher', () => {
             await waitFor(() => expect(search).toHaveBeenCalled());
             expect(listSandboxThreads).not.toHaveBeenCalled();
             expect(screen.queryByText('Restart flake on connected server')).toBeNull();
+        });
+
+        it('lists unresolved sandbox questions and recent failures like Inbox, once per chat', async () => {
+            const now = Date.now();
+            const time = (hours: number) => ts(new Date(now - hours * 3600_000).toISOString());
+            const markTime = new Date(now - 0.5 * 3600_000).toISOString();
+            getRepoGroup.mockResolvedValue({ threadMarks: {
+                'sandbox:resolved': { resolved: true, at: markTime },
+                'sandbox:remote:resolved-child': { resolved: true, at: markTime },
+            } });
+            summaries.mockResolvedValue({ summaries: [
+                { id: 'local-chat', workspaceId: 'sandbox-local', title: 'Local duplicate', pendingAskUserCount: 1 },
+                { id: 'plain-resolved', workspaceId: 'ws-a', title: 'Resolved plain', pendingAskUserCount: 1,
+                    activityAt: new Date(now - 3600_000).toISOString(), resolution: { resolved: true, at: markTime } },
+            ] });
+            listSandboxThreads.mockResolvedValue([
+                link({ id: 'local', serverId: 'local', chatId: 'local-chat', title: 'Local question', chatStatus: 'completed', pendingQuestions: 1, activityAt: time(1), sandboxChats: [] }),
+                link({ id: 'resolved', chatId: 'resolved-chat', title: 'Resolved question', chatStatus: 'completed', pendingQuestions: 1, activityAt: time(1), sandboxChats: [] }),
+                link({ id: 'recent-failure', chatId: 'failed-today', title: 'Failed today', chatStatus: 'failed', activityAt: time(2), sandboxChats: [] }),
+                link({ id: 'old-failure', chatId: 'failed-old', title: 'Failed long ago', chatStatus: 'failed', activityAt: time(48), sandboxChats: [] }),
+                link({ id: 'remote', chatId: 'remote-chat', title: 'Remote question', chatStatus: 'completed', pendingQuestions: 1, activityAt: time(3), sandboxChats: [
+                    { chatId: 'child', title: 'Child question', status: 'completed', pendingQuestions: 1, activityAt: time(4) },
+                    { chatId: 'resolved-child', title: 'Resolved child', status: 'completed', pendingQuestions: 1, activityAt: time(4) },
+                    { chatId: 'failed-child', title: 'Failed child', status: 'failed', activityAt: time(5) },
+                ] }),
+            ]);
+            render(<QuickSwitcher />);
+            pressCtrlK();
+            await waitFor(() => expect(screen.getByText('Remote question')).toBeTruthy());
+            const elements = Array.from(screen.getByTestId('quick-switcher-results').children);
+            const start = elements.findIndex(el => el.textContent === 'Needs attention');
+            const end = elements.findIndex((el, index) => index > start && el.getAttribute('data-testid') === 'quick-switcher-section');
+            const attention = elements.slice(start + 1, end).map(el => el.textContent);
+            expect(attention).toHaveLength(5);
+            expect(attention.some(row => row?.includes('Local question') && row.includes('Waiting for your answer'))).toBe(true);
+            expect(attention.some(row => row?.includes('Remote question') && row.includes('Waiting for your answer'))).toBe(true);
+            expect(attention.some(row => row?.includes('Child question') && row.includes('Waiting for your answer'))).toBe(true);
+            expect(attention.some(row => row?.includes('Failed today') && row.includes('Failed'))).toBe(true);
+            expect(attention.some(row => row?.includes('Failed child') && row.includes('Failed'))).toBe(true);
+            expect(attention.some(row => /Resolved|long ago/.test(row ?? ''))).toBe(false);
+            expect(screen.getAllByText('Local question')).toHaveLength(1);
+            expect(screen.queryByText('Local duplicate')).toBeNull();
+        });
+
+        it('opens the dialog and shows local results while another project listing is slow', async () => {
+            publishDashboardTopology(null, [
+                { id: 'ws-a', name: 'alpha', rootPath: 'a' } as any,
+                { id: 'group-coc', name: 'CoC', virtual: true } as any,
+                { id: 'group-slow', name: 'Slow', virtual: true } as any,
+            ]);
+            getRepoGroup.mockResolvedValue({});
+            listSandboxThreads.mockImplementation((id: string) => id === 'group-slow' ? new Promise(() => {}) : Promise.resolve([link({ pendingQuestions: 1, chatStatus: 'running' })]));
+            render(<QuickSwitcher />);
+            pressCtrlK();
+            expect(screen.getByRole('combobox')).toBeTruthy();
+            await waitFor(() => expect(screen.getByText('Restart flake on connected server')).toBeTruthy());
+            expect(screen.getByText('Fix flaky test')).toBeTruthy();
         });
     });
 });

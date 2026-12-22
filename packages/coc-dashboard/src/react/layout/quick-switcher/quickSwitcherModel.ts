@@ -2,7 +2,7 @@
 
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { repoHashBase } from '../routePath';
-import { panelThreadPageHash, projectHash, usageLimitRetryLine, usageLimitWaiting, withPanelThread } from '../../features/projects-shell/projectsModel';
+import { isThreadResolved, panelThreadPageHash, projectHash, summaryStageInput, threadState, usageLimitRetryLine, usageLimitWaiting, withPanelThread, type ThreadResolution, type ThreadState } from '../../features/projects-shell/projectsModel';
 import { resolveLastUsed, type QuickSwitcherRecentEntry } from './quickSwitcherRecents';
 
 export type QuickSwitcherItemKind = 'workspace' | 'chat' | 'page';
@@ -25,6 +25,8 @@ export interface QuickSwitcherItem {
     /** When the user last opened this item (epoch ms), from the recents list. */
     lastUsed?: number;
     attention?: string;
+    /** Activity used for the Inbox's failed-within-a-day rule. */
+    attentionAt?: number;
     snippet?: string;
 }
 
@@ -68,6 +70,8 @@ export interface QuickSwitcherSandboxThreadInput {
     activityAt?: string | number;
     /** Where it runs, e.g. `Sandbox on Box`. */
     where?: string;
+    state?: ThreadState;
+    resolved?: boolean;
 }
 
 /**
@@ -89,9 +93,13 @@ export interface QuickSwitcherChatInput {
     parentProcessId?: string;
     archived?: boolean;
     pendingAskUserCount?: number;
+    openDecisionCount?: number;
     status?: string;
     startTime?: string;
     usageLimitRetryAt?: string;
+    resolution?: ThreadResolution;
+    liveStatus?: string;
+    lastReplyPreview?: string;
 }
 
 export const QUICK_SWITCHER_PAGES: readonly { id: string; label: string; detail: string }[] = [
@@ -113,6 +121,8 @@ export const QUICK_SWITCHER_RECENT_BOOST = 150;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const joinDetail = (...parts: (string | undefined | false)[]) => parts.filter(Boolean).join(' · ');
+const attentionFor = (state: ThreadState, resolved?: boolean): string | undefined =>
+    resolved ? undefined : state === 'needs-you' ? 'Waiting for your answer' : state === 'failed' ? 'Failed' : undefined;
 
 function toMs(value: string | number | undefined): number | undefined {
     if (value === undefined || value === null || value === '') return undefined;
@@ -169,6 +179,7 @@ export function buildQuickSwitcherItems(
             detail: joinDetail(thread.projectName, thread.where),
             hash: sandboxThreadHash(thread.projectSelectionId, thread.threadId, options.wide ?? true),
             recency: toMs(thread.activityAt),
+            attention: thread.state ? attentionFor(thread.state, thread.resolved) : undefined,
         });
     }
     for (const ws of workspaces) {
@@ -188,15 +199,18 @@ export function buildQuickSwitcherItems(
         if (!chat || !chat.id || !chat.workspaceId || chat.archived || chat.parentProcessId) continue;
         const label = chatDisplayTitle(chat) || 'Untitled chat';
         const waiting = chat.status === 'failed' && chat.usageLimitRetryAt && usageLimitWaiting(chat.usageLimitRetryAt) ? chat.usageLimitRetryAt : undefined;
+        const activity = toMs(chat.activityAt) ?? toMs(chat.lastEventAt) ?? toMs(chat.startTime);
+        const summaryActivity = toMs(chat.activityAt);
+        const summary = { ...chat, activityAt: summaryActivity === undefined ? undefined : new Date(summaryActivity).toISOString() };
         add(asProjectChat({
             key: `chat:${chat.id}`,
             kind: 'chat',
             label,
             detail: joinDetail(waiting && `Waiting · ${usageLimitRetryLine(waiting)}`, localNames.get(chat.workspaceId), localMachine),
             hash: chatHash(chat.workspaceId, chat.id),
-            recency: toMs(chat.activityAt) ?? toMs(chat.lastEventAt) ?? toMs(chat.startTime),
-            attention: (chat.pendingAskUserCount ?? 0) > 0 ? 'Waiting for your answer'
-                : chat.status === 'failed' && !waiting ? 'Failed' : undefined,
+            recency: activity,
+            attention: attentionFor(threadState(summary), isThreadResolved(summaryStageInput(summary))),
+            attentionAt: summaryActivity ?? toMs(chat.startTime) ?? 0,
         }, chat.workspaceId, options.projectChats, localNames.get(chat.workspaceId), options.projectsShell));
     }
     const pages = options.projectsShell ? [
@@ -295,7 +309,7 @@ export function rankQuickSwitcherItems(
 ): QuickSwitcherResult[] {
     const q = query.trim();
     if (!q) {
-        const attention = items.filter(item => item.attention && (item.attention !== 'Failed' || now - (item.recency ?? 0) < 86400000))
+        const attention = items.filter(item => item.attention && (item.attention !== 'Failed' || now - (item.attentionAt ?? item.recency ?? 0) < DAY_MS))
             .sort((a, b) => (b.recency ?? 0) - (a.recency ?? 0)).slice(0, 6);
         const used = new Set(attention.map(item => item.key));
         const recent = items.filter(item => !used.has(item.key) && (item.lastUsed !== undefined || item.kind === 'chat'))
