@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use rusqlite::{params_from_iter, types::ValueRef, Connection, Row as SqliteRow};
 
 use super::{check_process_schema, query, Database, Error, Parameters, Result, Row, Value};
+use crate::store::tool_output;
 
 const TURN_QUERY: &str =
     "SELECT * FROM conversation_turns WHERE process_id = ? ORDER BY turn_index";
@@ -95,7 +96,12 @@ pub(crate) fn where_clause(filter: &ProcessFilter, activity_time: bool) -> (Stri
 }
 
 fn load_turns(connection: &Connection, process_id: &str) -> Result<Vec<Row>> {
-    query(connection, TURN_QUERY, &Parameters::Positional(vec![Value::Text(process_id.to_owned())]))
+    let rows = query(
+        connection,
+        TURN_QUERY,
+        &Parameters::Positional(vec![Value::Text(process_id.to_owned())]),
+    )?;
+    Ok(tool_output::unpack_turn_rows(rows))
 }
 
 pub fn get_conversation_turns(database: &Database, process_id: &str) -> Result<Vec<Row>> {
@@ -108,19 +114,19 @@ pub fn get_conversation_turns(database: &Database, process_id: &str) -> Result<V
 pub fn get_conversation_turns_json(database: &Database, process_id: &str) -> Result<String> {
     database.with_read_connection(|connection| {
         check_process_schema(connection)?;
-        let rows =
-            query_json_rows(connection, TURN_QUERY, &[Value::Text(process_id.to_owned())], |_| {
-                Ok(())
-            })?;
-        let mut output = String::from("[");
-        for (index, (_, row)) in rows.iter().enumerate() {
-            if index != 0 {
-                output.push(',');
+        let parameters = [Value::Text(process_id.to_owned())];
+        let mut statement = connection.prepare(TURN_QUERY)?;
+        let columns = json_columns(&statement);
+        let mut cursor = statement.query(params_from_iter(&parameters))?;
+        let mut output = vec![b'['];
+        while let Some(row) = cursor.next()? {
+            if output.len() > 1 {
+                output.push(b',');
             }
-            output.push_str(row);
+            append_turn_json_row(&mut output, row, &columns)?;
         }
-        output.push(']');
-        Ok(output)
+        output.push(b']');
+        Ok(String::from_utf8(output).expect("SQLite JSON rows are UTF-8"))
     })
 }
 
@@ -207,7 +213,10 @@ pub fn get_all_processes(
                 .iter()
                 .map(|row| process_id(row, "id").map(Value::Text))
                 .collect::<Result<Vec<_>>>()?;
-            for turn in query(connection, &turn_batch_query(&ids), &Parameters::Positional(ids))? {
+            for mut turn in
+                query(connection, &turn_batch_query(&ids), &Parameters::Positional(ids))?
+            {
+                tool_output::unpack_turn_row(&mut turn);
                 let id = process_id(&turn, "process_id")?;
                 turns_by_process.entry(id).or_default().push(turn);
             }
@@ -294,6 +303,59 @@ fn append_json_row(
     Ok(())
 }
 
+/// The text of a column found by its [`json_columns`] name, if any.
+fn text_column_ref<'r>(
+    row: &'r SqliteRow<'_>,
+    columns: &[(usize, String)],
+    name: &str,
+) -> Result<Option<(usize, &'r str)>> {
+    let Some((index, _)) = columns.iter().find(|(_, column)| column == name) else {
+        return Ok(None);
+    };
+    match row.get_ref(*index)? {
+        ValueRef::Text(bytes) => std::str::from_utf8(bytes)
+            .map(|text| Some((*index, text)))
+            .map_err(|error| rusqlite::Error::Utf8Error(*index, error).into()),
+        _ => Ok(None),
+    }
+}
+
+/// [`append_json_row`] for a `conversation_turns` row, with the tool args and
+/// results its packed columns share resolved ([`tool_output`]).
+fn append_turn_json_row(
+    output: &mut Vec<u8>,
+    row: &SqliteRow<'_>,
+    columns: &[(usize, String)],
+) -> Result<()> {
+    let tool_calls = text_column_ref(row, columns, "\"tool_calls\":")?;
+    let timeline = text_column_ref(row, columns, "\"timeline\":")?;
+    let Some((new_tool_calls, new_timeline)) =
+        tool_output::unpack_turn_tool_data(tool_calls.map(|(_, t)| t), timeline.map(|(_, t)| t))
+    else {
+        return append_json_row(output, row, columns);
+    };
+    let replacement = |column_index: usize| -> Option<&str> {
+        match (tool_calls, timeline) {
+            (Some((index, _)), _) if index == column_index => new_tool_calls.as_deref(),
+            (_, Some((index, _))) if index == column_index => new_timeline.as_deref(),
+            _ => None,
+        }
+    };
+    output.push(b'{');
+    for (index, (column_index, name)) in columns.iter().enumerate() {
+        if index != 0 {
+            output.push(b',');
+        }
+        output.extend_from_slice(name.as_bytes());
+        match replacement(*column_index) {
+            Some(text) => serde_json::to_writer(&mut *output, text).expect("text serializes"),
+            None => write_json_value(output, row.get_ref(*column_index)?, *column_index)?,
+        }
+    }
+    output.push(b'}');
+    Ok(())
+}
+
 fn query_json_array(connection: &Connection, sql: &str, parameters: &[Value]) -> Result<String> {
     let mut statement = connection.prepare(sql)?;
     let columns = json_columns(&statement);
@@ -350,7 +412,7 @@ pub fn get_all_processes_json(database: &Database, filter: &ProcessFilter) -> Re
                     if turns.len() > 1 {
                         turns.push(b',');
                     }
-                    append_json_row(turns, row, &columns)?;
+                    append_turn_json_row(turns, row, &columns)?;
                 }
             }
         }
