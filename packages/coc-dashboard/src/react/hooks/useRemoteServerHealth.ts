@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { getServerHealth, type RemoteServer, type RemoteServerHealth, type ServerRegistryOwner } from '../utils/serverRegistry';
 import { startLiveRead } from '../api/liveRead';
 import { getRemoteServerEntry } from '../features/remote-shell/remoteConnectionStatus';
@@ -31,7 +31,7 @@ function initialState(server: RemoteServer, owner?: ServerRegistryOwner): Server
         status: status === 'failed' ? 'offline' : status ?? 'checking',
         effectiveUrl: known?.baseUrl ?? server.effectiveUrl,
         lastChecked: known?.lastChecked ?? server.lastChecked,
-        error: known?.lastError ?? server.lastError,
+        error: status === 'offline' || status === 'failed' ? known?.lastError ?? server.lastError : undefined,
         localPort: server.localPort,
         publicUrl: server.publicUrl,
     };
@@ -73,12 +73,29 @@ export function useRemoteServerHealth(servers: RemoteServer[], owner?: ServerReg
         () => ({ owner, states: servers.map(server => initialState(server, owner)) }),
     );
     const refreshRef = useRef(new Map<string, () => void>());
-    const healthStates = servers.map(server => {
+    const stateFor = useMemo(() => {
+        const initial = new WeakMap<RemoteServer, ServerHealthState>();
+        const updated = new WeakMap<RemoteServer, WeakMap<ServerHealthState, ServerHealthState>>();
+        return (server: RemoteServer, previous: ServerHealthState | undefined): ServerHealthState => {
+            if (!previous) {
+                let state = initial.get(server);
+                if (!state) { state = initialState(server, owner); initial.set(server, state); }
+                return state;
+            }
+            if (previous.server === server) { return previous; }
+            let byResult = updated.get(server);
+            if (!byResult) { byResult = new WeakMap(); updated.set(server, byResult); }
+            let state = byResult.get(previous);
+            if (!state) { state = { ...previous, server }; byResult.set(previous, state); }
+            return state;
+        };
+    }, [owner]);
+    const healthStates = useMemo(() => servers.map(server => {
         const previous = snapshot.owner === owner
             ? snapshot.states.find(state => state.server.id === server.id && state.server.updatedAt === server.updatedAt && state.kind === server.kind)
             : undefined;
-        return previous ? { ...previous, server } : initialState(server, owner);
-    });
+        return stateFor(server, previous);
+    }), [servers, owner, snapshot, stateFor]);
 
     useEffect(() => {
         let cancelled = false;

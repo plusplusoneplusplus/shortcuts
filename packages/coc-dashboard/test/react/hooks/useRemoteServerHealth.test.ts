@@ -214,6 +214,50 @@ describe('useRemoteServerHealth', () => {
         } finally { unmount(); }
     });
 
+    it('keeps the array and unchanged entries stable across renders and other server answers', async () => {
+        vi.useFakeTimers();
+        let finishB!: (response: Response) => void;
+        fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+            if (rpcRequestBody(init).id === 'a') return Promise.resolve(jsonResponse({ serverId: 'a', status: 'online' }));
+            return new Promise<Response>(resolve => { finishB = resolve; });
+        });
+        const { result, rerender, unmount } = renderHook(
+            ({ servers }) => useRemoteServerHealth(servers),
+            { initialProps: { servers: EMPTY_SERVERS } },
+        );
+        try {
+            rerender({ servers: TWO_SERVERS });
+            const initial = result.current.healthStates;
+            rerender({ servers: TWO_SERVERS });
+            expect(result.current.healthStates).toBe(initial);
+            await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+            const afterA = result.current.healthStates;
+            expect(afterA[1]).toBe(initial[1]);
+            rerender({ servers: TWO_SERVERS });
+            expect(result.current.healthStates).toBe(afterA);
+            await act(async () => {
+                finishB(jsonResponse({ serverId: 'b', status: 'offline' }));
+                await vi.advanceTimersByTimeAsync(0);
+            });
+            expect(result.current.healthStates[0]).toBe(afterA[0]);
+        } finally { unmount(); }
+    });
+
+    it('only treats a known connection note as an error for offline or failed servers', () => {
+        const note = 'Using an existing SSH tunnel.';
+        const ssh: RemoteServer = { id: 'a', label: 'Box A', kind: 'ssh', host: 'box-a', localPort: 4000, addedAt: 1, updatedAt: 1, status: 'online', lastError: note };
+        setRemoteServerStatuses([
+            { serverId: 'a', label: 'Box A', status: 'online', lastError: note },
+            { serverId: 'b', label: 'Box B', status: 'failed', lastError: 'Connection failed' },
+        ]);
+        fetchMock.mockReturnValue(new Promise<Response>(() => {}));
+        const { result, unmount } = renderHook(() => useRemoteServerHealth([ssh, SERVER_B]));
+        try {
+            expect(result.current.healthStates[0].error).toBeUndefined();
+            expect(result.current.healthStates[1].error).toBe('Connection failed');
+        } finally { unmount(); }
+    });
+
     it('keeps the last state during interval refresh and does not overlap a slow check', async () => {
         vi.useFakeTimers();
         fetchMock.mockResolvedValueOnce(jsonResponse({ serverId: 'a', status: 'online' }));
