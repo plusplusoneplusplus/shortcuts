@@ -1,39 +1,32 @@
 /**
- * Process-wide handle on the running {@link LanguageServerManager}.
+ * Process-wide handle on the running language-server host.
  *
- * The manager is constructed during server composition, long after the route
+ * The host is constructed during server composition, long after the route
  * table is built, and only a couple of call sites outside the WebSocket bridge
- * ever need it — workspace removal is the main one. Registering it here keeps
- * those call sites from threading an extra dependency through the route
- * factories, and mirrors the module-level listener convention already used by
- * `repository.ts`.
- *
- * Every accessor is a no-op when nothing is registered, so tests and embedders
- * that never build the infrastructure still work.
+ * need it. Every accessor is a no-op when nothing is registered, so tests and
+ * embedders that never build the infrastructure still work.
  */
 
-import type { LanguageServerManager } from './manager';
+import type { LanguageServerHost } from '@plusplusoneplusplus/coc-native';
 
-let activeManager: LanguageServerManager | undefined;
+let activeHost: LanguageServerHost | undefined;
 
 /**
- * Publishes the manager for this process and returns an unregister function.
- *
- * The unregister is identity-checked: a late call from a disposed manager
- * cannot clear a newer one that has already taken its place.
+ * Publishes the host for this process and returns an unregister function,
+ * which cannot clear a newer host that has already taken its place.
  */
-export function setActiveLanguageServerManager(manager: LanguageServerManager): () => void {
-    activeManager = manager;
+export function setActiveLanguageServerHost(host: LanguageServerHost): () => void {
+    activeHost = host;
     return () => {
-        if (activeManager === manager) {
-            activeManager = undefined;
+        if (activeHost === host) {
+            activeHost = undefined;
         }
     };
 }
 
-/** The running manager, or undefined when language support is not composed. */
-export function getActiveLanguageServerManager(): LanguageServerManager | undefined {
-    return activeManager;
+/** The running host, or undefined when language support is not composed. */
+export function getActiveLanguageServerHost(): LanguageServerHost | undefined {
+    return activeHost;
 }
 
 /**
@@ -41,5 +34,5 @@ export function getActiveLanguageServerManager(): LanguageServerManager | undefi
  * workspace is removed so its processes do not outlive it.
  */
 export async function disposeLanguageServersForWorkspace(workspaceId: string): Promise<void> {
-    await activeManager?.disposeWorkspace(workspaceId);
+    await activeHost?.disposeWorkspace(workspaceId);
 }

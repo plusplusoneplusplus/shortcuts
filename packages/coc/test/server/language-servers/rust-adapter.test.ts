@@ -1,7 +1,7 @@
 import { languageServerPreset, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
-import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
+import { prepareDefinitionForRoot } from './prepared-definition';
 
 const rootPath = path.resolve(path.sep, 'repos', 'rust-app');
 const rustupAnalyzer = path.resolve(
