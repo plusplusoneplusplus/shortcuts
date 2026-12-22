@@ -5,11 +5,21 @@ import * as path from 'node:path';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { validateBrowserApprovalUrl } from '@plusplusoneplusplus/coc-shared/coc';
 import {
-    BrowserNavigationApprovals, DEFAULT_BROWSER_APPROVED_SITES, addBrowserApprovedSite, browserApprovalSite, getBrowserApprovedSitesPath,
+    BrowserNavigationApprovals, addBrowserApprovedSite, browserApprovalSite,
     readBrowserApprovedSites, writeBrowserApprovedSites,
 } from '../../../src/server/llm-tools/browser-navigation-approval';
 import { SettingScopeKind, type SettingScope } from '@plusplusoneplusplus/coc-api';
 import { createSettingKeys } from '../../../src/server/rpc/setting-keys';
+
+/** Global "Always allow" list file, shared by every workspace. */
+const getBrowserApprovedSitesPath = (dataDir: string) => path.join(dataDir, 'browser-approved-sites.json');
+
+const DEFAULT_BROWSER_APPROVED_SITES = [
+    'amazon.com', 'apple.com', 'atlassian.com', 'azure.com', 'bing.com', 'dropbox.com',
+    'github.com', 'gmail.com', 'google.com', 'icloud.com', 'linkedin.com', 'live.com',
+    'microsoft.com', 'microsoft365.com', 'microsoftonline.com', 'office.com', 'outlook.com',
+    'salesforce.com', 'slack.com', 'youtube.com', 'zoom.us',
+];
 
 describe('browserApprovalSite', () => {
     it.each([

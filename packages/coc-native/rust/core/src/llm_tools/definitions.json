@@ -1375,5 +1375,228 @@
         "comment"
       ]
     }
+  },
+  "mcp_list_tools": {
+    "description": "List the tools of one connected MCP server.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "server": {
+          "type": "string",
+          "description": "MCP server name."
+        }
+      },
+      "required": [
+        "server"
+      ]
+    }
+  },
+  "mcp_call": {
+    "description": "Call one tool on a connected MCP server.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "server": {
+          "type": "string",
+          "description": "MCP server name."
+        },
+        "tool": {
+          "type": "string",
+          "description": "Tool name on that server."
+        },
+        "args": {
+          "type": "object",
+          "description": "Tool arguments."
+        }
+      },
+      "required": [
+        "server",
+        "tool"
+      ]
+    }
+  },
+  "system_one": {
+    "description": "Fast, cheap yes/no, choice, or score judgments over content you already have. Point at content with `sources`. Do NOT paste earlier tool output or file contents. Use `{ \"tool\": \"<name>\", \"nth\": -1 }` for the latest result of a tool in this chat (`-2` = the one before, `1` = the first; add `\"turn\": \"current\"` to limit to this turn), `{ \"last\": N }` for the last N tool results of any tool, and `{ \"file\": \"<path>\", \"lines\": \"a-b\" }` for workspace files. Use `{ \"text\": ... }` only for short facts that exist nowhere else (max 4 KB). Call it after the referenced tool call finishes, not in the same parallel batch. Question types: `noul` (yes/no → value in [0,1]), `choice` (criteria keys are the options), `score` (criteria is an ordered list of levels). Confidence values come from the decision model itself and are not calibrated. Runs on Copilot (gpt-6-luna) no matter which provider this chat uses, so referenced content is sent to Copilot.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "sources": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "description": "What to judge, in order. Each item is one of: { tool, nth?, turn? }, { last }, { file, lines? }, { text }.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "tool": {
+                "type": "string",
+                "description": "Tool name as you see it (bash, view, grep, kusto_query, …). Case-insensitive."
+              },
+              "nth": {
+                "type": "integer",
+                "description": "-1 = latest (default), -2 = the one before, 1 = the first."
+              },
+              "turn": {
+                "type": "string",
+                "enum": [
+                  "current",
+                  "any"
+                ],
+                "description": "Limit to the current turn, or search the whole chat (default)."
+              },
+              "last": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5,
+                "description": "The last N completed tool results of any tool, oldest first."
+              },
+              "file": {
+                "type": "string",
+                "description": "Workspace-relative file path."
+              },
+              "lines": {
+                "type": "string",
+                "description": "Optional 1-based inclusive line range, e.g. \"10-120\"."
+              },
+              "text": {
+                "type": "string",
+                "description": "A short fact that exists nowhere else (max 4 KB)."
+              }
+            }
+          }
+        },
+        "questions": {
+          "type": "object",
+          "description": "Named questions. Each is { type: \"noul\", instructions } | { type: \"choice\", instructions, criteria: { <option>: <description|null> } } | { type: \"score\", instructions, criteria: [<level>, …] }.",
+          "additionalProperties": {
+            "type": "object"
+          }
+        }
+      },
+      "required": [
+        "sources",
+        "questions"
+      ]
+    }
+  },
+  "extension_canvas": {
+    "description": "Publish a conversation-owned extension.mjs package and open its declared canvas in the desktop panel. This copies staged code and runs Node with filesystem/network access under canvasExtensions.enabled. Use an absolute authorized sourcePath; assets are explicit static/data files. No dependency installation. Create requires declaredCanvasId. Update requires saved canvasId and expectedRevision, replaces all assets, preserves application state and omitted input, and refreshes open siblings. Source persists across close/restart. Limits: entry 512 KiB, 20 assets, 8 MiB each, package 32 MiB, startup 60 seconds.",
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sourcePath": {
+          "type": "string"
+        },
+        "canvasId": {
+          "type": "string"
+        },
+        "expectedRevision": {
+          "type": "integer"
+        },
+        "declaredCanvasId": {
+          "type": "string"
+        },
+        "input": {
+          "type": "object"
+        },
+        "assets": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "sourcePath": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "sourcePath"
+            ]
+          }
+        }
+      },
+      "required": [
+        "sourcePath"
+      ]
+    }
+  },
+  "list_canvas_capabilities": {
+    "description": "List installed extensions and generated packages in this conversation, with declared canvases and actions.",
+    "parameters": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    }
+  },
+  "manage_canvas": {
+    "description": "Open, close or reload an installed or generated canvas instance. Permanently delete generated packages. action \"open\" needs a qualified canvasId (from list_canvas_capabilities) and takes optional input; supply instanceId to reopen a saved instance. Each canvas has one instance per chat: open reuses the saved instance (result reused: true, with its instanceId); input, when given, replaces its saved input and is sent to the extension, otherwise the saved input is kept. action \"delete\" needs instanceId and permanently removes a generated package, all its instances and application state; installed extensions reject delete. action \"close\" needs instanceId; the saved record remains available to reopen. action \"reload\" needs an open instanceId and rejects canvasId/input. It restarts this extension in this chat even when only local imports changed, reopens all its open instances with saved input, and refreshes their visible views. Unsaved page input and runtime memory may be lost; session files are kept. Running actions finish first; no action is replayed.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "open",
+            "close",
+            "reload",
+            "delete"
+          ]
+        },
+        "canvasId": {
+          "type": "string"
+        },
+        "input": {
+          "type": "object"
+        },
+        "instanceId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    }
+  },
+  "invoke_canvas_action": {
+    "description": "Invoke a declared action on an open canvas instance.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string"
+        },
+        "actionName": {
+          "type": "string"
+        },
+        "input": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "instanceId",
+        "actionName"
+      ]
+    }
+  },
+  "run_tool_script": {
+    "description": "Run a JavaScript script that calls CoC tools as async functions and returns only what you `return`. Use it for loops, filtering, or fan-out across many tool calls. Each call resolves to the tool's result, parsed as JSON when possible, otherwise a string. Callable: {callable}. {mcp}Limits: {calls} tool calls per script, {inFlight} in flight, nested run_tool_script up to depth {depth}. A tool error throws ToolCallError (fields: toolName, message, code); catch it to continue. console.log output is returned in `logs`. No require, fetch, fs, process or timers.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Body of an async JS function. Use `await tools.<name>(args)`. `return` the value you want back."
+        }
+      },
+      "required": [
+        "code"
+      ]
+    }
   }
 }
