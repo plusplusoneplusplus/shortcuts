@@ -716,6 +716,8 @@
     "resumeNow": "立即恢复",
     "switchToLabel": "切换到 {{label}}",
     "restartOnLabel": "在 {{label}} 上重启",
+    "restartWithAuto": "使用自动模型重启",
+    "modelNoLongerAvailableOnCopilot": "Copilot 已不再提供 {{model}}。",
     "switching": "正在切换…",
     "restarting": "正在重启…",
     "switchToAnotherProvider": "切换到其他提供商",

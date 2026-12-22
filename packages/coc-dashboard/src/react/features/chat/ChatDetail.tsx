@@ -2110,6 +2110,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         onSendInterruptedTurnFollowUp={sendInterruptedTurnFollowUp}
                         mcpOAuth={mcpOAuth}
                         processError={plainChatFailure(processDetails?.error) ?? null}
+                        unavailableModel={typeof processDetails?.unavailableModel === 'string' ? processDetails.unavailableModel : undefined}
                         provider={sessionProvider}
                         rewindProvider={conversationProvider}
                         activeProviderSegment={activeProviderSegment}

@@ -12,6 +12,7 @@ import {
     type Chat, type ChatCompaction, type ChatDecision, type ChatListDetail,
 } from '@plusplusoneplusplus/coc-api';
 import { usageLimitWaitAt } from '@plusplusoneplusplus/coc-native';
+import { unavailableCopilotModel } from '../processes/unavailable-model';
 
 type Rec = Record<string, unknown>;
 
@@ -136,6 +137,9 @@ export function chatDetailToProto(record: Rec, options: ChatDetailOptions = {}):
     for (const [key, value] of Object.entries(record)) {
         if (!TYPED_PROCESS_KEYS.has(key) && value !== undefined) {extra[key] = value;}
     }
+    delete extra.unavailableModel;
+    const unavailableModel = unavailableCopilotModel(meta.provider, record.status, record.error);
+    if (unavailableModel) extra.unavailableModel = unavailableModel;
     detail.extra = Object.keys(extra).length ? json(extra) : undefined;
     return detail;
 }

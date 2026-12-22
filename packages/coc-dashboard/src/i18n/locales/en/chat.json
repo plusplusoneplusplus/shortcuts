@@ -721,6 +721,8 @@
     "resumeNow": "Resume now",
     "switchToLabel": "Switch to {{label}}",
     "restartOnLabel": "Restart on {{label}}",
+    "restartWithAuto": "Restart with Auto",
+    "modelNoLongerAvailableOnCopilot": "{{model}} is no longer available on Copilot.",
     "switching": "Switching…",
     "restarting": "Restarting…",
     "switchToAnotherProvider": "Switch to another provider",
