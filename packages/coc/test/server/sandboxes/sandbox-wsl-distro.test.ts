@@ -124,7 +124,8 @@ describe.skipIf(!DISTRO)('sandboxes in a WSL distribution', () => {
         await inDistro('ln -s /etc "$1/link" && mkdir -p "$1/node_modules/.bin" && ln -s ../../run.sh "$1/node_modules/.bin/run"', wslFolder(app.path)!.linuxPath);
         expect(await manager.isDirty(app)).toBe(true);
 
-        expect((await manager.release(sandbox.id)).status).toBe('parked');
+        await expect(manager.release(sandbox.id)).rejects.toThrow(/uncommitted changes/);
+        expect((await manager.release(sandbox.id, { park: true })).status).toBe('parked');
         await manager.settleDeletes();
         expect(fs.existsSync(sandbox.rootPath)).toBe(false);
         expect(await inDistro('ls -A "$1/sandboxes/.trash" 2>/dev/null || true', base)).toBe('');
