@@ -170,6 +170,12 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - Writes to the store bypass coc's `DocumentCollection`, so the caller runs `noteDocumentsWritten()` after each one.
 - `rust/core/tests/fixtures/remote_servers/golden.json` pins the TypeScript it replaced (`tests/remote_servers.rs`, `test/remote-servers-boundary.test.ts`).
 
+### Server browser and thread messages
+
+- `server_browser` (`src/server-browser.ts`) finds the Chrome or Chromium to start, words why one stopped, and turns a viewer's input into its DevTools call. coc's `server/server-browser/` keeps the process, its pipes, the tabs and the viewers. Never suggest running Chromium without its sandbox.
+- `peer_channel/routing.rs` (`dialablePeers`, `routeThreadMessage` in `src/peer-channel.ts`) decides which servers get a link and where a thread's message from another server may go. It is an access rule: post only into a project whose thread the sender hosts, or into a sandbox chat hosted for the sender, and refuse the rest.
+- `rust/core/tests/fixtures/server_browser/golden.json` pins the TypeScript they replaced (`tests/server_browser.rs`, `test/server-browser-boundary.test.ts`).
+
 ### Workspace folders
 
 - `workspaces` holds the rest of coc's workspaces folder that is files and text: a project's shared `files/` folder (`project_files`, `src/project-files.ts`, with `createProjectFileOps`), the My Work notes and the virtual workspaces' folders (`my_work`, `src/my-work.ts`), and the repo folder picker, server file reads and repo discovery (`server_fs`, `src/server-folders.ts`). Which server paths may be read is still coc's to decide (`server/workspaces/server-fs.ts`).
