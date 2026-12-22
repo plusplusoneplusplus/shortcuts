@@ -84,8 +84,14 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 
 ### LLM tool registry
 
-- `llm_tool_registry` holds coc's user-toggleable LLM tool table (`registry.json`: names, settings labels and descriptions, default on/off, `scriptable`, `readOnly`, in display order), its feature groups, the off and approval list rules, and the structural mirror of each tool's input schema behind the settings page's parameter summaries. Tables cross as JSON text and keep the old key order. The live tool schemas and handlers stay in `packages/coc/src/server/llm-tools`; coc's `llm-tool-parameter-schemas.test.ts` keeps the mirror in step with them, so update `registry.json` when a tool's parameters change.
+- `llm_tool_registry` holds coc's user-toggleable LLM tool table (`registry.json`: names, settings labels and descriptions, default on/off, `scriptable`, `readOnly`, in display order), its feature groups, the off and approval list rules, and the structural mirror of each tool's input schema behind the settings page's parameter summaries. Tables cross as JSON text and keep the old key order. The live schemas are in `llm_tools` (below) or, for tools not yet ported, `packages/coc/src/server/llm-tools`; coc's `llm-tool-parameter-schemas.test.ts` keeps the mirror in step with them, so update `registry.json` when a tool's parameters change.
 - `rust/core/tests/fixtures/llm_tool_registry/golden.json` pins the TypeScript it replaced (`tests/llm_tool_registry.rs`, `test/llm-tool-registry-boundary.test.ts`).
+
+### LLM tools
+
+- `llm_tools` runs coc's chat tools: `definitions.json` holds each description and input schema (`definitions.rs` fills in the parts that depend on the turn), `run` dispatches a call by tool name, and dotted names (`decisions.answer`) are operations server code shares with a tool. Stores and services are `Host` operations with positional arguments, listed on the Rust handler and bound in `packages/coc/src/server/llm-tools` through `native-tool.ts`.
+- `runLlmToolSync` runs a call to its end on the JavaScript thread, so a read-modify-write over synchronous stores stays atomic; `runLlmTool` may wait. A host error keeps its identity: unless the handler turns it into a result, the wrapper rethrows the original object.
+- `rust/core/tests/fixtures/llm_tools/golden.json` records results and host calls of the TypeScript it replaced (`tests/llm_tools.rs`, `test/llm-tools-boundary.test.ts`).
 
 ### Notes sync
 
