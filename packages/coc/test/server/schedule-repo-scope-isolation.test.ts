@@ -14,8 +14,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { ScheduleManager } from '../../src/server/schedule/schedule-manager';
 import { ScheduleYamlPersistence } from '../../src/server/schedule/schedule-yaml-persistence';
-import { RepoScheduleOverrideStore } from '../../src/server/schedule/repo-schedule-overrides';
-import { SqliteScheduleRunPersistence } from '../../src/server/schedule/sqlite-schedule-run-persistence';
+import { NativeRepoScheduleOverrideStore as RepoScheduleOverrideStore } from '@plusplusoneplusplus/coc-native';
+import { NativeScheduleRunStore as SqliteScheduleRunPersistence } from '@plusplusoneplusplus/coc-native';
 import type { ScheduleRunRecord } from '../../src/server/schedule/schedule-manager-types';
 import { FakeNativeWatchService } from '../helpers/fake-native-watch-service';
 
@@ -183,8 +183,8 @@ describe('repo schedule runtime scope isolation', () => {
                 trigger: 'cron',
                 durationMs: 60_000,
             });
-            persistence.save(REPO_A, [run('run_a', REPO_A)]);
-            persistence.save(REPO_B, [run('run_b', REPO_B)]);
+            persistence.upsert(run('run_a', REPO_A));
+            persistence.upsert(run('run_b', REPO_B));
 
             manager.restoreRunHistory(persistence);
 

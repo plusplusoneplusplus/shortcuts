@@ -13,7 +13,7 @@ import * as os from 'os';
 import * as http from 'http';
 import { ScheduleManager } from '../../src/server/schedule/schedule-manager';
 import { ScheduleYamlPersistence } from '../../src/server/schedule/schedule-yaml-persistence';
-import { SqliteScheduleRunPersistence } from '../../src/server/schedule/sqlite-schedule-run-persistence';
+import { NativeScheduleRunStore as SqliteScheduleRunPersistence } from '@plusplusoneplusplus/coc-native';
 import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore, initializeDatabase } from '@plusplusoneplusplus/forge';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';

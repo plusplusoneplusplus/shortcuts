@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import { BackgroundScheduler } from '../../../src/server/schedule/background-scheduler';
-import { WakeupStore } from '../../../src/server/cron/wakeup-store';
+import { NativeWakeupStore as WakeupStore } from '@plusplusoneplusplus/coc-native';
 import { WakeupExecutor, wakeupTimerKey } from '../../../src/server/cron/wakeup-executor';
 import type { WakeupExecuteFollowUp } from '../../../src/server/cron/wakeup-executor';
 import type { WakeupEntry } from '../../../src/server/cron/wakeup-types';

@@ -388,6 +388,41 @@ export {
 export type { NativeCronAddon } from './cron';
 
 export {
+    cancelCron,
+    completeCronTick,
+    cronTickAction,
+    expireCron,
+    loadNativeSchedules,
+    NativeCronStore,
+    NativeRepoScheduleOverrideStore,
+    NativeScheduleRunStore,
+    NativeWakeupStore,
+    parseRepoScheduleOnBlock,
+    pauseCron,
+    repoScheduleFromFile,
+    repoScheduleId,
+    repoScheduleOnBlockError,
+    resumeCron,
+    toRepoScheduleOnBlock,
+    wakeupDelayMs,
+    wakeupTimes,
+} from './schedules';
+export type {
+    NativeCronRecord,
+    NativeCronTickAction,
+    NativeCronTickState,
+    NativeRepoEventTrigger,
+    NativeRepoScheduleEntry,
+    NativeRepoScheduleFile,
+    NativeRepoScheduleOverride,
+    NativeRepoScheduleOverrides,
+    NativeScheduleRunGroup,
+    NativeScheduleRunRecord,
+    NativeSchedulesAddon,
+    NativeWakeupRecord,
+} from './schedules';
+
+export {
     loadNativeDangerousCommandGuard,
     nativeDangerousCommandGuardStatus,
     tryMatchDangerousCommand,

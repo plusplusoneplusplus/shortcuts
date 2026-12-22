@@ -10,7 +10,7 @@ import {
     parseDuration,
 } from '../../src/server/llm-tools/cron-tools';
 import type { CronToolDeps, WakeupToolDeps } from '../../src/server/llm-tools/cron-tools';
-import { CronStore } from '../../src/server/cron/cron-store';
+import { NativeCronStore as CronStore } from '@plusplusoneplusplus/coc-native';
 import type { CronExecutor } from '../../src/server/cron/cron-executor';
 import { MIN_CRON_INTERVAL_MS, MIN_WAKEUP_DELAY_MS } from '../../src/server/cron/cron-types';
 

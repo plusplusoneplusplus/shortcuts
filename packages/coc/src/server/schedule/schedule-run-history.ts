@@ -8,26 +8,25 @@
  * workspaces, so a bare ID would bleed one workspace's runs into another's.
  */
 
-import type { ScheduleRunRecord } from './schedule-manager-types';
-import type { SqliteScheduleRunPersistence } from './sqlite-schedule-run-persistence';
+import type { ScheduleRunRecord, ScheduleRunStore } from './schedule-manager-types';
 import { scheduleRuntimeKey, type ScheduleRuntimeKey } from './schedule-runtime-key';
 
 const MAX_HISTORY_PER_SCHEDULE = 100;
 
 export class ScheduleRunHistory {
     private readonly runHistory = new Map<ScheduleRuntimeKey, ScheduleRunRecord[]>();
-    private persistence: SqliteScheduleRunPersistence | null = null;
+    private persistence: ScheduleRunStore | null = null;
 
     /**
      * Inject persistence and hydrate the in-memory map from disk.
      */
-    restore(persistence: SqliteScheduleRunPersistence): number {
+    restore(persistence: ScheduleRunStore): number {
         this.persistence = persistence;
         const restored = persistence.loadAll();
-        for (const [key, runs] of restored) {
-            this.runHistory.set(key, runs);
+        for (const { repoId, scheduleId, runs } of restored) {
+            this.runHistory.set(scheduleRuntimeKey(repoId, scheduleId), runs);
         }
-        return restored.size;
+        return restored.length;
     }
 
     /** Append a new run to the head of the history list and persist it. */

@@ -225,6 +225,17 @@ describe('ThreadList', () => {
         expect(actions.onOpen).toHaveBeenCalledWith('a');
     });
 
+    it('reserves touch space for the menu and disables its hidden desktop hit area', () => {
+        setup();
+        const thread = row('Fix export');
+        const link = within(thread).getByTestId('projects-panel-thread-row');
+        const menu = within(thread).getByTestId('projects-thread-menu-btn');
+        expect(link).toHaveClass('[@media(hover:none)]:pr-12', '[@media(pointer:coarse)]:pr-12');
+        expect(menu.parentElement).toHaveClass('pointer-events-none');
+        expect(menu).toHaveClass('pointer-events-auto', '[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none', 'group-hover/thread:pointer-events-auto', 'focus-visible:pointer-events-auto');
+        expect(menu).toHaveClass('[@media(hover:none)]:h-9', '[@media(pointer:coarse)]:w-9');
+    });
+
     it('runs row menu actions', () => {
         const { actions } = setup();
         const open = () => fireEvent.click(within(row('Fix export')).getByTestId('projects-thread-menu-btn'));

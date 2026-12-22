@@ -1,19 +1,17 @@
 /**
- * Scans <workspaceRoot>/.github/schedules/*.yaml (and *.yml) and parses each
+ * Scans <workspaceRoot>/.github/schedules/*.yaml (and *.yml) and turns each
  * file into a ScheduleEntry with source: 'repo'.
  *
- * IDs are prefixed with 'repo:' + filename stem (without extension) so they
- * never collide with user-managed schedule IDs (which start with 'sch_').
+ * This is the IO shell: it lists and reads the files and parses the YAML
+ * (js-yaml); coc-native's `repoScheduleFromFile` decides what each document
+ * means (id `repo:<stem>`, the `on:` block, defaults, the status override).
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import type { ScheduleEntry, ScheduleStatus, ScheduleOnFailure } from './schedule-manager';
-import { parseOnBlock } from './repo-schedule-on';
-import type { TargetType, ChatMode } from '../tasks/task-types';
-import { normalizeChatMode, resolveChatProvider } from '../tasks/task-types';
-import type { RepoScheduleOverrides } from './repo-schedule-overrides';
+import { repoScheduleFromFile, repoScheduleId } from '@plusplusoneplusplus/coc-native';
+import type { ScheduleEntry, RepoScheduleOverrides } from './schedule-manager-types';
 import { getServerLogger } from '../logging/server-logger';
 
 // ============================================================================
@@ -25,14 +23,6 @@ import { getServerLogger } from '../logging/server-logger';
  */
 export function getRepoScheduleDir(workspaceRoot: string): string {
     return path.join(workspaceRoot, '.github', 'schedules');
-}
-
-/**
- * Build a stable schedule ID from a YAML filename.
- * e.g. "daily-cleanup.yaml" → "repo:daily-cleanup"
- */
-export function idFromScheduleFilename(filename: string): string {
-    return 'repo:' + path.basename(filename, path.extname(filename));
 }
 
 /**
@@ -62,49 +52,38 @@ export async function loadRepoSchedulesAsync(
         const filePath = path.join(scheduleDir, file);
         try {
             const raw = await fs.promises.readFile(filePath, 'utf-8');
-            const parsed = yaml.load(raw) as Record<string, unknown>;
-            if (!parsed || typeof parsed !== 'object') continue;
-            if (!parsed['name']) continue;
-
-            if ('cron' in parsed || 'events' in parsed) {
+            const parsed = yaml.load(raw);
+            const override = overrides[repoScheduleId(file)];
+            const loaded = repoScheduleFromFile(file, parsed, override?.status);
+            if (loaded.kind === 'top-level-triggers') {
                 getServerLogger().warn({ filePath }, '[RepoScheduleLoader] Skipping schedule with top-level cron/events; move them under on: (schedule, pull_request, ...)');
                 continue;
             }
-            const triggers = parseOnBlock(parsed['on']);
-            if (!triggers.ok) {
-                getServerLogger().warn({ filePath, error: triggers.error }, '[RepoScheduleLoader] Skipping schedule with an invalid on: block');
+            if (loaded.kind === 'invalid-on') {
+                getServerLogger().warn({ filePath, error: loaded.error }, '[RepoScheduleLoader] Skipping schedule with an invalid on: block');
                 continue;
             }
-
-            const id = idFromScheduleFilename(file);
-            const override = overrides[id];
-            // Repo schedules always default to paused; only a local override can activate.
-            const baseStatus: ScheduleStatus = 'paused';
-            const status: ScheduleStatus = override?.status ?? baseStatus;
-
-            const entry: ScheduleEntry = {
-                id,
-                name: String(parsed['name']),
-                target: parsed['target'] ? String(parsed['target']) : '',
-                cron: triggers.value.cron,
+            if (loaded.kind !== 'entry') continue;
+            const { entry } = loaded;
+            result.push({
+                id: entry.id,
+                name: entry.name,
+                target: entry.target,
+                cron: entry.cron,
                 api: override?.api,
-                ...(triggers.value.events.length > 0 ? { events: triggers.value.events } : {}),
-                params:
-                    parsed['params'] && typeof parsed['params'] === 'object' && !Array.isArray(parsed['params'])
-                        ? (parsed['params'] as Record<string, string>)
-                        : {},
-                onFailure: (parsed['onFailure'] as ScheduleOnFailure | undefined) ?? 'notify',
-                status,
-                createdAt: new Date().toISOString(),
-                targetType: (parsed['targetType'] as TargetType | undefined) ?? 'prompt',
-                outputFolder: parsed['outputFolder'] ? String(parsed['outputFolder']) : undefined,
-                model: parsed['model'] ? String(parsed['model']) : undefined,
-                mode: normalizeChatMode(parsed['mode']) ?? 'autopilot',
-                provider: resolveChatProvider(parsed['provider']),
-                ...(parsed['chatPolicy'] === 'one-per-item' ? { chatPolicy: 'one-per-item' as const } : {}),
+                ...(entry.events ? { events: entry.events as unknown as ScheduleEntry['events'] } : {}),
+                params: entry.params as Record<string, string>,
+                onFailure: entry.onFailure as ScheduleEntry['onFailure'],
+                status: entry.status as ScheduleEntry['status'],
+                createdAt: entry.createdAt,
+                targetType: entry.targetType as ScheduleEntry['targetType'],
+                outputFolder: entry.outputFolder,
+                model: entry.model,
+                mode: entry.mode as ScheduleEntry['mode'],
+                provider: entry.provider as ScheduleEntry['provider'],
+                ...(entry.chatPolicy ? { chatPolicy: entry.chatPolicy } : {}),
                 source: 'repo',
-            };
-            result.push(entry);
+            });
         } catch (err) {
             getServerLogger().warn(
                 { err, filePath },

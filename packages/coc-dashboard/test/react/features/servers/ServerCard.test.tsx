@@ -359,17 +359,17 @@ describe('ServerCard — stats rendering', () => {
     it('renders process count, uptime, and version when defined', () => {
         render(<ServerCard health={REMOTE_BASE} isLocal={false} />);
         expect(screen.getByTestId('server-card-process-count').textContent).toContain('5');
-        expect(screen.getByTestId('server-card-process-count').textContent).toContain('processes');
+        expect(screen.getByTestId('server-card-process-count').textContent).toContain('chats');
         expect(screen.getByTestId('server-card-uptime').textContent).toContain('1h 1m');
         expect(screen.getByTestId('server-card-version').textContent).toContain('v1.2.3');
         expect(screen.getByTestId('server-card-hostname').textContent).toContain('CoC @ dev-host');
     });
 
-    it('uses singular "process" when count is exactly 1', () => {
+    it('uses singular "chat" when count is exactly 1', () => {
         render(<ServerCard health={{ ...REMOTE_BASE, processCount: 1 }} isLocal={false} />);
         const text = screen.getByTestId('server-card-process-count').textContent ?? '';
-        expect(text).toContain('1 process');
-        expect(text).not.toContain('processes');
+        expect(text).toContain('1 chat');
+        expect(text).not.toContain('chats');
     });
 
     it('omits stats rows when corresponding fields are undefined', () => {
@@ -395,14 +395,14 @@ describe('ServerCard — stats rendering', () => {
         expect(screen.getByTestId('server-card-effective-url').textContent).toContain('http://127.0.0.1:4000');
     });
 
-    it('shows "Last seen" only when offline with a lastChecked timestamp', () => {
+    it('shows "Last checked" only when offline with a lastChecked timestamp', () => {
         const offline: ServerCardHealth = {
             ...REMOTE_BASE,
             status: 'offline',
             lastChecked: Date.now() - 90_000,
         };
         render(<ServerCard health={offline} isLocal={false} />);
-        expect(screen.getByTestId('server-card-last-seen').textContent).toContain('Last seen');
+        expect(screen.getByTestId('server-card-last-seen').textContent).toContain('Last checked');
 
         cleanup();
         const online: ServerCardHealth = { ...REMOTE_BASE, status: 'online' };

@@ -20,11 +20,9 @@ import type { TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { getErrorMessage } from '../shared/fs-utils';
 import { getServerLogger } from '../logging/server-logger';
 import { ScheduleYamlPersistence } from './schedule-yaml-persistence';
-import type { SqliteScheduleRunPersistence } from './sqlite-schedule-run-persistence';
 import { loadRepoSchedulesAsync, getRepoScheduleDir } from './repo-schedule-loader';
-import { repoOnBlockError, toOnBlock } from './repo-schedule-on';
-import type { RepoScheduleOverrideStore } from './repo-schedule-overrides';
-import { slugifyName } from '@plusplusoneplusplus/coc-native';
+import type { RepoScheduleOverrideStore, ScheduleRunStore } from './schedule-manager-types';
+import { repoScheduleOnBlockError as repoOnBlockError, slugifyName, toRepoScheduleOnBlock as toOnBlock } from '@plusplusoneplusplus/coc-native';
 import { nextCronTime, validateCronExpression } from '@plusplusoneplusplus/coc-native';
 import { BackgroundScheduler } from './background-scheduler';
 
@@ -192,7 +190,7 @@ export class ScheduleManager extends EventEmitter {
         this.executor.setItemChats(itemChats);
     }
 
-    restoreRunHistory(persistence: SqliteScheduleRunPersistence): void {
+    restoreRunHistory(persistence: ScheduleRunStore): void {
         const restoredCount = this.history.restore(persistence);
         if (restoredCount > 0) {
             getServerLogger().info({ count: restoredCount }, '[ScheduleManager] Restored run history');

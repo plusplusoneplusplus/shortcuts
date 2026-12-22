@@ -16,9 +16,9 @@
  * scheduled mid-turn still fires after the turn completes.
  */
 
-import type { WakeupStore } from './wakeup-store';
+import { wakeupTimes } from '@plusplusoneplusplus/coc-native';
 import type { WakeupExecutor } from './wakeup-executor';
-import type { WakeupEntry } from './wakeup-types';
+import type { WakeupEntry, WakeupStore } from './wakeup-types';
 
 // Re-exported for callers/tests that reference the timer key helpers.
 export { WAKEUP_TIMER_KEY_PREFIX, wakeupTimerKey } from './wakeup-executor';
@@ -49,15 +49,15 @@ export interface EnqueueWakeupDeps {
 export function createEnqueueWakeup(deps: EnqueueWakeupDeps): (opts: WakeupEnqueueOptions) => void {
     const now = deps.now ?? Date.now;
     return (opts: WakeupEnqueueOptions) => {
-        const createdMs = now();
+        const { createdAt, firesAt } = wakeupTimes(now(), opts.delayMs);
         const wakeup: WakeupEntry = {
             id: opts.wakeupId,
             processId: opts.processId,
             prompt: opts.prompt,
             model: opts.model ?? null,
             status: 'pending',
-            createdAt: new Date(createdMs).toISOString(),
-            firesAt: new Date(createdMs + opts.delayMs).toISOString(),
+            createdAt,
+            firesAt,
             firedAt: null,
             failureReason: null,
             ...(opts.workspaceId != null ? { workspaceId: opts.workspaceId } : {}),

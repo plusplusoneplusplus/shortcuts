@@ -73,6 +73,10 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - Definitions cross as JSON text and keep their key order; free-form values (`initializationOptions`, `settings`) pass through as raw JSON. Selection answers indexes so callers keep their own objects.
 - `rust/core/tests/fixtures/language_servers/golden.json` pins the TypeScript it replaced; `tests/language_servers.rs` and `test/language-servers-boundary.test.ts` replay it.
 
+### Crons and schedules
+
+- `store::cron` and `store::schedule_run` own the `crons`, `wakeups` and `schedule_runs` rows; `schedules` owns the cron tick and lifecycle rules, repo schedule files (`on:` blocks, defaults, ids) and the machine-local `repo-schedule-overrides.json`. coc keeps the timers, the queue enqueue, events and the js-yaml parse: repo schedule documents cross as JSON text so key order survives. `src/schedules.ts` parses dates with `Date` rules before they cross. `rust/core/tests/fixtures/schedules/golden.json` pins the TypeScript it replaced.
+
 ### Rust front
 
 `coc-server` owns the public port and proxies to the Node server on loopback. Node learns a client's real address only through `clientAddress(req)` in `packages/coc/src/server/front.ts`; use it for every locality check, never `req.socket.remoteAddress`. The desktop app uses the front; `coc serve` and Docker do not.

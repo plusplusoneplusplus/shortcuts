@@ -45,6 +45,8 @@ const MARKER_DEADLINE_MS = 60_000;
 const SPA_DEADLINE_MS = 60_000;
 const EXIT_DEADLINE_MS = 15_000;
 const POLL_MS = 250;
+/** Normal cap for one CDP evaluate; the final SPA attempt is cut shorter to fit its deadline. */
+const CDP_TRY_MS = 10_000;
 
 const skip = process.env.COC_DESKTOP_STARTUP_SMOKE !== '1';
 
@@ -91,20 +93,30 @@ function note(r: Run, event: string): number {
     return t;
 }
 
-async function cdpTargets(r: Run): Promise<Array<{ type: string; url: string; webSocketDebuggerUrl?: string }>> {
-    const res = await fetch(`http://${DEFAULT_HOST}:${r.cdpPort}/json/list`, { signal: AbortSignal.timeout(5_000) });
+async function cdpTargets(r: Run, timeoutMs = 5_000): Promise<Array<{ type: string; url: string; webSocketDebuggerUrl?: string }>> {
+    const res = await fetch(`http://${DEFAULT_HOST}:${r.cdpPort}/json/list`, { signal: AbortSignal.timeout(timeoutMs) });
     return (await res.json()) as Array<{ type: string; url: string; webSocketDebuggerUrl?: string }>;
 }
 
+/** The page did not answer a CDP request within the per-try limit (slow renderer, not a lost target). */
+class CdpTimeoutError extends Error {
+    constructor() {
+        super('CDP evaluate timed out');
+        this.name = 'CdpTimeoutError';
+    }
+}
+
 /** `Runtime.evaluate` one expression in a page over its CDP socket. */
-function cdpEvaluate(wsUrl: string, expression: string): Promise<unknown> {
+function cdpEvaluate(wsUrl: string, expression: string, timeoutMs = CDP_TRY_MS): Promise<unknown> {
     return new Promise((resolve, reject) => {
         const ws = new WebSocket(wsUrl);
-        const timer = setTimeout(() => { ws.close(); reject(new Error('CDP evaluate timed out')); }, 10_000);
+        let answered = false;
+        const timer = setTimeout(() => { ws.close(); reject(new CdpTimeoutError()); }, timeoutMs);
         ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true } }));
         ws.onmessage = (event) => {
             const msg = JSON.parse(String(event.data)) as { id?: number; error?: unknown; result?: { result?: { value?: unknown }; exceptionDetails?: unknown } };
             if (msg.id !== 1) return;
+            answered = true;
             clearTimeout(timer);
             ws.close();
             if (msg.error || msg.result?.exceptionDetails) {
@@ -114,6 +126,12 @@ function cdpEvaluate(wsUrl: string, expression: string): Promise<unknown> {
             }
         };
         ws.onerror = () => { clearTimeout(timer); reject(new Error('CDP socket error')); };
+        // A close with no answer means the target went away; reject now rather than after the timeout.
+        ws.onclose = () => {
+            if (answered) return;
+            clearTimeout(timer);
+            reject(new Error('CDP socket closed before the evaluate was answered'));
+        };
     });
 }
 
@@ -176,6 +194,47 @@ async function cleanup(r: Run): Promise<string[]> {
         }
     }
     return leaks;
+}
+
+const SPA_EXPRESSION = `JSON.stringify({
+    href: location.href,
+    readyState: document.readyState,
+    rootChildren: document.getElementById('app-root')?.childElementCount ?? -1,
+    // The bundle is inlined, so prove the page is the CoC dashboard via its injected config.
+    dashboard: typeof window.__DASHBOARD_CONFIG__?.apiBasePath === 'string',
+})`;
+
+/**
+ * Wait for the SPA to render. A slow renderer can miss the per-try CDP cap, so only that
+ * timeout is retried; any other error fails at once. Every request (target list and
+ * evaluate) is capped by the time left, so nothing runs past SPA_DEADLINE_MS.
+ */
+async function waitForSpa(r: Run, serverUrl: string): Promise<{ href: string; readyState: string; rootChildren: number; dashboard: boolean }> {
+    const deadlineAt = Date.now() + SPA_DEADLINE_MS;
+    let tries = 0;
+    let lastProbeError = 'none';
+    try {
+        return await waitFor(r, 'the SPA to render in the main window', SPA_DEADLINE_MS, async () => {
+            const left = deadlineAt - Date.now();
+            if (left <= 0) return undefined;
+            const target = (await cdpTargets(r, Math.min(5_000, left))).find((t) => t.type === 'page' && t.url.startsWith(serverUrl) && t.webSocketDebuggerUrl);
+            if (!target) return undefined;
+            tries++;
+            let raw: unknown;
+            try {
+                raw = await cdpEvaluate(target.webSocketDebuggerUrl!, SPA_EXPRESSION, Math.max(1, Math.min(CDP_TRY_MS, deadlineAt - Date.now())));
+            } catch (err) {
+                lastProbeError = err instanceof Error ? err.message : String(err);
+                if (err instanceof CdpTimeoutError) return undefined;
+                throw err;
+            }
+            const state = JSON.parse(String(raw)) as { href: string; readyState: string; rootChildren: number; dashboard: boolean };
+            return state.readyState === 'complete' && state.rootChildren > 0 ? state : undefined;
+        });
+    } catch (err) {
+        const targets = await cdpTargets(r).then((t) => JSON.stringify(t), (e: unknown) => `unavailable (${e instanceof Error ? e.message : String(e)})`);
+        throw new Error(`${err instanceof Error ? err.message : String(err)}\nSPA probe: tries=${tries} lastError=${lastProbeError}\npage targets (/json/list): ${targets}`);
+    }
 }
 
 describe.skipIf(skip)('desktop startup smoke (real Electron app + forked server, delayed readiness)', () => {
@@ -279,18 +338,7 @@ describe.skipIf(skip)('desktop startup smoke (real Electron app + forked server,
         expect(health, diagnostics(r)).toMatchObject({ status: 'ok', serverIdentity: identity, nativeFileIndex: { loaded: true }, nativeNotesIndex: { loaded: true } });
 
         // 5) The main window rendered the served SPA.
-        const page = await waitFor(r, 'the SPA to render in the main window', SPA_DEADLINE_MS, async () => {
-            const target = (await cdpTargets(r)).find((t) => t.type === 'page' && t.url.startsWith(serverUrl) && t.webSocketDebuggerUrl);
-            if (!target) return undefined;
-            const state = JSON.parse(String(await cdpEvaluate(target.webSocketDebuggerUrl!, `JSON.stringify({
-                href: location.href,
-                readyState: document.readyState,
-                rootChildren: document.getElementById('app-root')?.childElementCount ?? -1,
-                // The bundle is inlined, so prove the page is the CoC dashboard via its injected config.
-                dashboard: typeof window.__DASHBOARD_CONFIG__?.apiBasePath === 'string',
-            })`))) as { href: string; readyState: string; rootChildren: number; dashboard: boolean };
-            return state.readyState === 'complete' && state.rootChildren > 0 ? state : undefined;
-        });
+        const page = await waitForSpa(r, serverUrl);
         note(r, `SPA rendered ${JSON.stringify(page)}`);
         expect(page.dashboard).toBe(true);
 

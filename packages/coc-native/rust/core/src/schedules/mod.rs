@@ -1,0 +1,99 @@
+//! Chat-loop crons, one-shot wakeups and repo-defined schedules: the rules
+//! coc's cron and schedule subsystems decide by.
+//!
+//! - [`cron_policy`]: whether a cron tick fires, skips, pauses or expires, how
+//!   a finished tick, pause, resume or cancel changes the cron, and when a
+//!   wakeup is due.
+//! - [`repo_on`]: the GitHub Actions style `on:` block of a repo schedule file.
+//! - [`repo_file`]: a parsed `.github/schedules/*.yaml` document to a schedule
+//!   entry. Reading the directory and the YAML text stays in TypeScript
+//!   (js-yaml); this module gets the parsed value as JSON.
+//! - [`repo_overrides`]: the machine-local `repo-schedule-overrides.json`.
+//!
+//! The rows live in [`crate::store::cron`] and [`crate::store::schedule_run`].
+//! Timers and the queue enqueue stay in TypeScript.
+
+pub mod cron_policy;
+pub mod repo_file;
+pub mod repo_on;
+pub mod repo_overrides;
+
+use crate::notes_fs::timestamp::format_iso_instant;
+use crate::transcripts::json::{write_js_number, Json};
+
+/// `RangeError` message `toISOString` throws for an invalid date.
+pub const INVALID_TIME: &str = "Invalid time value";
+
+/// `new Date(ms).toISOString()`, or [`INVALID_TIME`] where it would throw.
+pub fn iso_from_ms(ms: f64) -> Result<String, String> {
+    if !ms.is_finite() || ms.abs() > 8.64e15 {
+        return Err(INVALID_TIME.to_owned());
+    }
+    Ok(format_iso_instant(ms.trunc() as i64))
+}
+
+/// `String.prototype.trim`: JavaScript white space and line terminators.
+pub fn js_trim(text: &str) -> &str {
+    text.trim_matches(|c: char| {
+        matches!(
+            c,
+            '\t' | '\n'
+                | '\u{0B}'
+                | '\u{0C}'
+                | '\r'
+                | ' '
+                | '\u{A0}'
+                | '\u{1680}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202F}'
+                | '\u{205F}'
+                | '\u{3000}'
+                | '\u{FEFF}'
+        ) || ('\u{2000}'..='\u{200A}').contains(&c)
+    })
+}
+
+/// JavaScript truthiness of a JSON value.
+pub fn truthy(value: Option<&Json>) -> bool {
+    match value {
+        None | Some(Json::Null) => false,
+        Some(Json::Bool(value)) => *value,
+        Some(Json::Num(value)) => *value != 0.0 && !value.is_nan(),
+        Some(Json::Str(value)) => !value.is_empty(),
+        Some(Json::Arr(_)) | Some(Json::Obj(_)) => true,
+    }
+}
+
+/// `String(value)` for a JSON value.
+pub fn js_string(value: &Json) -> String {
+    match value {
+        Json::Null => "null".to_owned(),
+        Json::Bool(value) => value.to_string(),
+        Json::Num(value) => {
+            let mut out = String::new();
+            if value.is_nan() {
+                out.push_str("NaN");
+            } else {
+                write_js_number(&mut out, *value);
+            }
+            out
+        }
+        Json::Str(value) => value.clone(),
+        // Array.prototype.join: null and undefined items are empty.
+        Json::Arr(items) => items
+            .iter()
+            .map(|item| if matches!(item, Json::Null) { String::new() } else { js_string(item) })
+            .collect::<Vec<_>>()
+            .join(","),
+        Json::Obj(_) => "[object Object]".to_owned(),
+    }
+}
+
+/// Set `key` on an object, keeping its position when it already exists.
+pub(crate) fn set_key(entries: &mut Vec<(String, Json)>, key: &str, value: Json) {
+    match entries.iter_mut().find(|(k, _)| k == key) {
+        Some(entry) => entry.1 = value,
+        None => entries.push((key.to_owned(), value)),
+    }
+}

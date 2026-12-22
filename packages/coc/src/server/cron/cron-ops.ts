@@ -4,9 +4,9 @@
  */
 
 import { logAutomationScopeMismatch } from '../shared/automation-scope';
-import type { CronStore } from './cron-store';
+import { cancelCron as cancelCronEntry, pauseCron as pauseCronEntry, resumeCron as resumeCronEntry } from '@plusplusoneplusplus/coc-native';
 import type { CronExecutor, CronEventEmit } from './cron-executor';
-import type { CronEntry, CronChangeEvent } from './cron-types';
+import type { CronEntry, CronChangeEvent, CronStore } from './cron-types';
 
 // ============================================================================
 // Types
@@ -78,11 +78,9 @@ function safeEmit(emit: CronEventEmit | undefined, event: CronChangeEvent): void
 
 /** Pause an active cron. Returns an error message when it isn't active. */
 export function pauseCron(ctx: CronOpsContext, cron: CronEntry, reason = 'user-paused'): string | undefined {
-    if (cron.status !== 'active') return `Cannot pause cron in status: ${cron.status}`;
+    const error = pauseCronEntry(cron, reason, true);
+    if (error) return error;
     ctx.executor.disarmTimer(cron.id);
-    cron.status = 'paused';
-    cron.pausedReason = reason;
-    cron.nextTickAt = null;
     ctx.store.update(cron);
     safeEmit(ctx.emit, { type: 'cron-paused', cron });
     return undefined;
@@ -93,18 +91,13 @@ export function pauseCron(ctx: CronOpsContext, cron: CronEntry, reason = 'user-p
  * Returns an error message when it can't resume.
  */
 export function resumeCron(ctx: CronOpsContext, cron: CronEntry, now = Date.now()): string | undefined {
-    if (cron.status !== 'paused') return `Cannot resume cron in status: ${cron.status}`;
-    if (now >= new Date(cron.expiresAt).getTime()) {
-        cron.status = 'expired';
-        cron.nextTickAt = null;
+    const resumed = resumeCronEntry(cron, now);
+    if (resumed.outcome === 'refused') return resumed.error;
+    if (resumed.outcome === 'expired') {
         ctx.store.update(cron);
         safeEmit(ctx.emit, { type: 'cron-expired', cron });
-        return 'Cron has expired and cannot be resumed';
+        return resumed.error;
     }
-    cron.status = 'active';
-    cron.pausedReason = null;
-    cron.consecutiveFailures = 0;
-    cron.nextTickAt = new Date(now + cron.intervalMs).toISOString();
     ctx.store.update(cron);
     ctx.executor.armTimer(cron);
     safeEmit(ctx.emit, { type: 'cron-resumed', cron });
@@ -114,8 +107,7 @@ export function resumeCron(ctx: CronOpsContext, cron: CronEntry, now = Date.now(
 /** Cancel a cron for good (it stays listed as cancelled). */
 export function cancelCron(ctx: CronOpsContext, cron: CronEntry): void {
     ctx.executor.disarmTimer(cron.id);
-    cron.status = 'cancelled';
-    cron.nextTickAt = null;
+    cancelCronEntry(cron);
     ctx.store.update(cron);
     safeEmit(ctx.emit, { type: 'cron-cancelled', cron });
 }
