@@ -129,7 +129,7 @@ import { useWorkspaceSettingsOwner } from '../../repo-settings/WorkspaceSettings
 import { openPanelWorkspaceResource, panelGitInput, panelNotesInput, panelWorkspaceResourceInput } from './unifiedPanelWorkspaceResources';
 import { UnifiedHtmlPageTab } from './UnifiedHtmlPageTab';
 import { BrowserTab } from './ServerBrowserTab';
-import { closeServerBrowserPage } from './serverBrowser';
+import { closeServerBrowserPage, opensInServerBrowser } from './serverBrowser';
 import { attachBrowserWebview, removeBrowserWebview } from './browserWebviewLayerStore';
 import {
     browserLabelForUrl, browserOpenInput, browserSessionKey, canvasPageInput, duplicateBrowserTabInput, isSameCocPageTab, normalizeBrowserUrl,
@@ -867,7 +867,7 @@ export function UnifiedRightPanel({
     useEffect(() => {
         const onOpenUrl = (event: Event) => {
             const detail = (event as CustomEvent<OpenBrowserUrlDetail>).detail;
-            if (!detail || detail.handled || !desktopBrowserBridge()) return;
+            if (!detail || detail.handled || !(desktopBrowserBridge() || opensInServerBrowser(workspaceId, detail.url))) return;
             const owner = detail.owner;
             if (owner && owner.scopeWorkspaceId !== workspaceId) return;
             const normalized = normalizeBrowserUrl(detail.url);

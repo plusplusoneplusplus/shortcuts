@@ -64,12 +64,12 @@ describe('chat web link routing to the panel browser tab', () => {
         expect(event.defaultPrevented).toBe(false);
     });
 
-    it('does nothing outside the desktop app', async () => {
-        const ctx = await setup(chatLink('https://google.com/'), { desktop: false });
+    it('asks the panel outside the desktop app too, where a chat\'s server may have a browser', async () => {
+        const ctx = await setup(chatLink('http://localhost:3000/'), { desktop: false });
         dispose = ctx.dispose;
         const event = ctx.click();
-        expect(ctx.events).toHaveLength(0);
-        expect(event.defaultPrevented).toBe(false);
+        expect(ctx.events).toEqual([{ url: 'http://localhost:3000/' }]);
+        expect(event.defaultPrevented).toBe(true);
     });
 
     it('leaves modifier clicks, link-handler URLs, and non-chat links alone', async () => {
