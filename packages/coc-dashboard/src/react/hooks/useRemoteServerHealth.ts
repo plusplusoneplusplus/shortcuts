@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { getServerHealth, type RemoteServer, type RemoteServerHealth, type ServerRegistryOwner } from '../utils/serverRegistry';
 import { startLiveRead } from '../api/liveRead';
 import { getRemoteServerEntry } from '../features/remote-shell/remoteConnectionStatus';
+import { tr } from '../../i18n';
 
 const POLL_INTERVAL_MS = 30_000;
 
@@ -62,7 +63,7 @@ async function checkServer(server: RemoteServer, owner: ServerRegistryOwner | un
             kind: server.kind,
             status: 'offline',
             lastChecked: Date.now(),
-            error: e instanceof Error ? e.message : 'Unknown error',
+            error: e instanceof Error ? e.message : tr('common.unknownError'),
         };
     }
 }

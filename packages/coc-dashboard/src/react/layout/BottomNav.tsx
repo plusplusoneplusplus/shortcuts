@@ -5,6 +5,7 @@ import { useApp } from '../contexts/AppContext';
 import { useBreakpoint } from '../hooks/ui/useBreakpoint';
 import type { DashboardTab } from '../types/dashboard';
 import { NAV_ITEMS } from './navDestinations';
+import { tr } from '../../i18n';
 
 // ── Contextual repo nav items (removed — handled by MobileTabBar in RepoDetail) ──
 
@@ -49,7 +50,7 @@ export function BottomNav() {
         <nav
             ref={navRef}
             className="fixed top-10 left-0 right-0 z-[8000] h-12 flex items-center overflow-x-auto border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526]"
-            aria-label="Mobile navigation"
+            aria-label={tr('layout.mobileNavigation')}
             data-testid="bottom-nav"
         >
             {NAV_ITEMS.map(({ tab, label, icon }) => {

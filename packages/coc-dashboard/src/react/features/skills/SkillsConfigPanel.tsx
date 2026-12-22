@@ -17,22 +17,24 @@ import type { EffectiveSkillPath, EffectiveSkillPathSource, EffectiveSkillPathSt
 import { useAdminServer } from '../../admin/adminTarget';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { getGlobalSkillSettings, listSkillPaths, setGlobalSkillSettings } from './skillExtensions';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 const SOURCE_BADGES: Record<EffectiveSkillPathSource, { label: string; className: string }> = {
-    'managed-global': { label: 'Managed', className: 'bg-[#5b4bdb]/15 text-[#5b4bdb]' },
-    'configured': { label: 'Configured', className: 'bg-[#8b5cf6]/15 text-[#8b5cf6]' },
-    'auto-detected': { label: 'Auto-detected', className: 'bg-[#0ca678]/15 text-[#0ca678]' },
-    'repo': { label: 'Repo', className: 'bg-[#d9822b]/15 text-[#d9822b]' },
-    'repo-group-member': { label: 'Project member', className: 'bg-[#d9822b]/15 text-[#d9822b]' },
-    'repo-extra': { label: 'Repo', className: 'bg-[#d9822b]/15 text-[#d9822b]' },
-    'bundled': { label: 'Bundled', className: 'bg-[#6b7280]/15 text-[#6b7280]' },
+    'managed-global': { label: tr('skills.managed'), className: 'bg-[#5b4bdb]/15 text-[#5b4bdb]' },
+    'configured': { label: tr('skills.configured'), className: 'bg-[#8b5cf6]/15 text-[#8b5cf6]' },
+    'auto-detected': { label: tr('skills.autoDetected'), className: 'bg-[#0ca678]/15 text-[#0ca678]' },
+    'repo': { label: tr('skills.repo'), className: 'bg-[#d9822b]/15 text-[#d9822b]' },
+    'repo-group-member': { label: tr('skills.projectMember'), className: 'bg-[#d9822b]/15 text-[#d9822b]' },
+    'repo-extra': { label: tr('skills.repo'), className: 'bg-[#d9822b]/15 text-[#d9822b]' },
+    'bundled': { label: tr('skills.bundled'), className: 'bg-[#6b7280]/15 text-[#6b7280]' },
 };
 
 const STATUS_BADGES: Record<EffectiveSkillPathStatus, { label: string; className: string }> = {
-    'available': { label: 'Available', className: 'bg-[#2ea043]/15 text-[#2ea043]' },
-    'no-skills': { label: 'No skills', className: 'bg-[#6b7280]/15 text-[#6b7280]' },
-    'missing': { label: 'Missing', className: 'bg-[#f14c4c]/15 text-[#f14c4c]' },
-    'skipped': { label: 'Skipped', className: 'bg-[#d4a72c]/15 text-[#d4a72c]' },
+    'available': { label: tr('skills.available'), className: 'bg-[#2ea043]/15 text-[#2ea043]' },
+    'no-skills': { label: tr('skills.noSkills'), className: 'bg-[#6b7280]/15 text-[#6b7280]' },
+    'missing': { label: tr('skills.missing'), className: 'bg-[#f14c4c]/15 text-[#f14c4c]' },
+    'skipped': { label: tr('skills.skipped'), className: 'bg-[#d4a72c]/15 text-[#d4a72c]' },
 };
 
 function SourceBadge({ source }: { source: EffectiveSkillPathSource }) {
@@ -70,7 +72,7 @@ export function SkillsConfigPanel() {
         // Global-only view: no repo id, so the server lists global-scoped paths.
         return listSkillPaths(adminServer.client)
             .then(setEffectivePaths)
-            .catch(err => setError(getSpaCocClientErrorMessage(err, 'Could not load skill paths')));
+            .catch(err => setError(getSpaCocClientErrorMessage(err, tr('skills.couldNotLoadSkillPaths'))));
     }, [adminServer]);
 
     const loadConfig = useCallback(() => {
@@ -87,7 +89,7 @@ export function SkillsConfigPanel() {
                 })
                 .catch(err => {
                     setConfigAvailable(false);
-                    setError(getSpaCocClientErrorMessage(err, 'Could not load skill settings'));
+                    setError(getSpaCocClientErrorMessage(err, tr('skills.couldNotLoadSkillSettings')));
                 }),
             loadEffectivePaths(),
         ]).finally(() => setLoading(false));
@@ -100,7 +102,7 @@ export function SkillsConfigPanel() {
         setError(null);
         setDisabledSkills(updated);
         setGlobalSkillSettings(adminServer.client, { globalDisabledSkills: updated })
-            .catch(err => { loadConfig(); setError(getSpaCocClientErrorMessage(err, 'Could not save skill settings')); });
+            .catch(err => { loadConfig(); setError(getSpaCocClientErrorMessage(err, tr('skills.couldNotSaveSkillSettings'))); });
     }, [adminServer, loadConfig]);
 
     const handleAddDisabled = useCallback(() => {
@@ -120,7 +122,7 @@ export function SkillsConfigPanel() {
         setGlobalExtraFolders(updated);
         setGlobalSkillSettings(adminServer.client, { globalExtraFolders: updated })
             .then(() => loadEffectivePaths())
-            .catch(err => { loadConfig(); setError(getSpaCocClientErrorMessage(err, 'Could not save skill folders')); });
+            .catch(err => { loadConfig(); setError(getSpaCocClientErrorMessage(err, tr('skills.couldNotSaveSkillFolders'))); });
     }, [adminServer, loadConfig, loadEffectivePaths]);
 
     const handleAddExtraFolder = useCallback(() => {
@@ -141,16 +143,16 @@ export function SkillsConfigPanel() {
         setAutoDetect(next);
         setGlobalSkillSettings(adminServer.client, { autoDetectDefaultFolders: next })
             .then(() => loadEffectivePaths())
-            .catch(err => { loadConfig(); setError(getSpaCocClientErrorMessage(err, 'Could not save auto-detection')); });
+            .catch(err => { loadConfig(); setError(getSpaCocClientErrorMessage(err, tr('skills.couldNotSaveAutoDetection'))); });
     }, [adminServer, autoDetect, loadConfig, loadEffectivePaths]);
 
     if (loading) {
-        return <div className="p-4 text-sm text-[#848484]">Loading config…</div>;
+        return <div className="p-4 text-sm text-[#848484]">{tr('skills.loadingConfig')}</div>;
     }
     if (!configAvailable) {
         return <div className="p-4 text-sm" role="alert">
             {error}
-            <button type="button" onClick={loadConfig} className="ml-2 underline">Retry</button>
+            <button type="button" onClick={loadConfig} className="ml-2 underline">{tr('common.retry')}</button>
         </div>;
     }
 
@@ -164,25 +166,22 @@ export function SkillsConfigPanel() {
             {/* 1. Global skills directory (managed) */}
             <div>
                 <label className="block text-xs font-medium text-[#616161] dark:text-[#999] mb-1">
-                    Global Skills Directory
+                    {tr('skills.globalSkillsDirectory')}
                 </label>
                 <div className="text-sm font-mono text-[#1e1e1e] dark:text-[#cccccc] bg-[#f3f3f3] dark:bg-[#333] px-3 py-2 rounded border border-[#e0e0e0] dark:border-[#3c3c3c]">
                     {globalDir || '~/.coc/skills/'}
                 </div>
                 <div className="text-xs text-[#848484] mt-1">
-                    CoC-managed install location. Skills installed on this page live here and apply to all repos.
+                    {tr('skills.coCManagedInstallLocationSkillsInstalled')}
                 </div>
             </div>
 
             {/* 2. Global extra skill folders (configured, read-only sources) */}
             <div data-testid="skills-global-extra-folders">
                 <label className="block text-xs font-medium text-[#616161] dark:text-[#999] mb-1">
-                    Global Extra Skill Folders
+                    {tr('skills.globalExtraSkillFolders')}
                 </label>
-                <div className="text-xs text-[#848484] mb-2">
-                    Read-only skill-source folders applied across all workspaces. CoC never installs or deletes
-                    skills in these folders. Use absolute paths or <code>~</code> for your home directory.
-                </div>
+                <div className="text-xs text-[#848484] mb-2"><Tr k="skills.readOnlySkillSourceFoldersApplied" tags={{ code: <code /> }} /></div>
                 <div className="flex flex-wrap gap-1.5 mb-2">
                     {globalExtraFolders.map(folder => (
                         <span
@@ -193,14 +192,14 @@ export function SkillsConfigPanel() {
                             <button
                                 onClick={() => handleRemoveExtraFolder(folder)}
                                 className="hover:text-[#4a3bcc] ml-0.5"
-                                title="Remove folder"
+                                title={tr('skills.removeFolder')}
                             >
                                 ✕
                             </button>
                         </span>
                     ))}
                     {globalExtraFolders.length === 0 && (
-                        <span className="text-xs text-[#848484]">No global extra folders configured.</span>
+                        <span className="text-xs text-[#848484]">{tr('skills.noGlobalExtraFoldersConfigured')}</span>
                     )}
                 </div>
                 <div className="flex items-center gap-2">
@@ -209,7 +208,7 @@ export function SkillsConfigPanel() {
                         value={newExtraFolder}
                         onChange={(e) => setNewExtraFolder(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && handleAddExtraFolder()}
-                        placeholder="Extra skill folder path…"
+                        placeholder={tr('skills.extraSkillFolderPath')}
                         className="flex-1 text-sm px-2 py-1.5 border border-[#e0e0e0] dark:border-[#3c3c3c] rounded bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] font-mono"
                     />
                     <button
@@ -217,7 +216,7 @@ export function SkillsConfigPanel() {
                         disabled={!newExtraFolder.trim()}
                         onClick={handleAddExtraFolder}
                     >
-                        Add
+                        {tr('common.add')}
                     </button>
                 </div>
             </div>
@@ -225,21 +224,21 @@ export function SkillsConfigPanel() {
             {/* 3. Detected skill folders (auto-detected OneDrive/CloudStorage) */}
             <div data-testid="skills-detected-folders">
                 <label className="block text-xs font-medium text-[#616161] dark:text-[#999] mb-1">
-                    Detected Skill Folders
+                    {tr('skills.detectedSkillFolders')}
                 </label>
                 <label className="flex items-center gap-2 text-xs text-[#616161] dark:text-[#cccccc] mb-2 cursor-pointer">
                     <input
                         type="checkbox"
                         checked={autoDetect}
                         onChange={handleToggleAutoDetect}
-                        aria-label="Auto-detect default skill folders"
+                        aria-label={tr('skills.autoDetectDefaultSkillFolders')}
                     />
-                    Auto-detect default skill folders (OneDrive / CloudStorage)
+                    {tr('skills.autoDetectDefaultSkillFoldersOneDrive')}
                 </label>
                 {!autoDetect ? (
-                    <div className="text-xs text-[#848484]">Auto-detection is disabled.</div>
+                    <div className="text-xs text-[#848484]">{tr('skills.autoDetectionIsDisabled')}</div>
                 ) : detectedVisible.length === 0 && detectedSkipped.length === 0 ? (
-                    <div className="text-xs text-[#848484]">No OneDrive skill folders detected.</div>
+                    <div className="text-xs text-[#848484]">{tr('skills.noOneDriveSkillFoldersDetected')}</div>
                 ) : (
                     <div className="flex flex-col gap-1.5">
                         {detectedVisible.map((p, i) => (
@@ -251,12 +250,12 @@ export function SkillsConfigPanel() {
                                 <code className="flex-1 break-all text-[#1e1e1e] dark:text-[#cccccc]">{p.path}</code>
                                 {p.source === 'repo-group-member' && (p.sourceRepoName || p.sourceRepoId) && (
                                     <span className="text-[#848484] whitespace-nowrap" title={p.sourceRepoId}>
-                                        from {p.sourceRepoName || p.sourceRepoId}
+                                        {tr('skills.fromSourceRepoName', { sourceRepoName: p.sourceRepoName || p.sourceRepoId })}
                                     </span>
                                 )}
                                 {typeof p.skillCount === 'number' && (
                                     <span className="text-[#848484] whitespace-nowrap">
-                                        {p.skillCount} skill{p.skillCount === 1 ? '' : 's'}
+                                        {tr('skills.countSkills', { count: p.skillCount })}
                                     </span>
                                 )}
                             </div>
@@ -264,7 +263,7 @@ export function SkillsConfigPanel() {
                         {detectedSkipped.length > 0 && (
                             <details className="text-xs text-[#848484]">
                                 <summary className="cursor-pointer">
-                                    Diagnostics ({detectedSkipped.length} skipped)
+                                    {tr('skills.diagnosticsCountSkipped', { count: detectedSkipped.length })}
                                 </summary>
                                 <div className="flex flex-col gap-1 mt-1">
                                     {detectedSkipped.map((p, i) => (
@@ -284,14 +283,13 @@ export function SkillsConfigPanel() {
             {/* 4. Effective search order (read-only diagnostic) */}
             <div data-testid="skills-effective-search-order">
                 <label className="block text-xs font-medium text-[#616161] dark:text-[#999] mb-1">
-                    Effective Search Order
+                    {tr('skills.effectiveSearchOrder')}
                 </label>
                 <div className="text-xs text-[#848484] mb-2">
-                    Read-only. The order the agent searches for skills. Showing global paths only — repo-local and
-                    per-repo extra folders are configured in each repo&apos;s settings and are not applied globally.
+                    {tr('skills.readOnlyTheOrderTheAgent')}
                 </div>
                 {effectivePaths.length === 0 ? (
-                    <div className="text-xs text-[#848484]">No effective skill paths.</div>
+                    <div className="text-xs text-[#848484]">{tr('skills.noEffectiveSkillPaths')}</div>
                 ) : (
                     <ol className="flex flex-col gap-1.5">
                         {effectivePaths.map((p, i) => (
@@ -305,7 +303,7 @@ export function SkillsConfigPanel() {
                                 <code className="flex-1 break-all text-[#1e1e1e] dark:text-[#cccccc]">{p.path}</code>
                                 {typeof p.skillCount === 'number' && (
                                     <span className="text-[#848484] whitespace-nowrap">
-                                        {p.skillCount} skill{p.skillCount === 1 ? '' : 's'}
+                                        {tr('skills.countSkills', { count: p.skillCount })}
                                     </span>
                                 )}
                             </li>
@@ -317,10 +315,10 @@ export function SkillsConfigPanel() {
             {/* 5. Globally disabled skills */}
             <div>
                 <label className="block text-xs font-medium text-[#616161] dark:text-[#999] mb-1">
-                    Globally Disabled Skills
+                    {tr('skills.globallyDisabledSkills')}
                 </label>
                 <div className="text-xs text-[#848484] mb-2">
-                    Skills listed here are disabled across all workspaces. Per-repo disabled skills are managed in each repo&apos;s Copilot settings.
+                    {tr('skills.skillsListedHereAreDisabledAcross')}
                 </div>
                 <div className="flex flex-wrap gap-1.5 mb-2">
                     {disabledSkills.map(name => (
@@ -332,14 +330,14 @@ export function SkillsConfigPanel() {
                             <button
                                 onClick={() => handleRemoveDisabled(name)}
                                 className="hover:text-[#d32f2f] ml-0.5"
-                                title="Re-enable"
+                                title={tr('skills.reEnable')}
                             >
                                 ✕
                             </button>
                         </span>
                     ))}
                     {disabledSkills.length === 0 && (
-                        <span className="text-xs text-[#848484]">No globally disabled skills.</span>
+                        <span className="text-xs text-[#848484]">{tr('skills.noGloballyDisabledSkills')}</span>
                     )}
                 </div>
                 <div className="flex items-center gap-2">
@@ -348,7 +346,7 @@ export function SkillsConfigPanel() {
                         value={newDisabledSkill}
                         onChange={(e) => setNewDisabledSkill(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && handleAddDisabled()}
-                        placeholder="Skill name to disable…"
+                        placeholder={tr('skills.skillNameToDisable')}
                         className="flex-1 text-sm px-2 py-1.5 border border-[#e0e0e0] dark:border-[#3c3c3c] rounded bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc]"
                     />
                     <button
@@ -356,7 +354,7 @@ export function SkillsConfigPanel() {
                         disabled={!newDisabledSkill.trim()}
                         onClick={handleAddDisabled}
                     >
-                        Disable
+                        {tr('skills.disable')}
                     </button>
                 </div>
             </div>

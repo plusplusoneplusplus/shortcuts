@@ -8,6 +8,7 @@
 
 import type { CSSProperties, RefObject } from 'react';
 import { SELECTION_ACTION_BUTTON_CLASS, SelectionActionsGroup } from '../../../shared/SelectionActionsGroup';
+import { tr } from '../../../../i18n';
 
 export interface CanvasSelectionToolbarProps {
     selection: string | null;
@@ -28,8 +29,8 @@ export function CanvasSelectionToolbar({
         <>
             {visible && selection && floating && position && (
                 <SelectionActionsGroup ref={actionsRef} style={position} onDismiss={onDismiss ?? (() => {})}>
-                    <button type="button" className={SELECTION_ACTION_BUTTON_CLASS} onClick={onStartComment} data-testid="canvas-panel-add-comment">Add comment</button>
-                    {onAskAi && <button type="button" className={SELECTION_ACTION_BUTTON_CLASS} onClick={onAskAi} data-testid="canvas-panel-attach-to-chat">Attach to chat</button>}
+                    <button type="button" className={SELECTION_ACTION_BUTTON_CLASS} onClick={onStartComment} data-testid="canvas-panel-add-comment">{tr('canvas.addComment')}</button>
+                    {onAskAi && <button type="button" className={SELECTION_ACTION_BUTTON_CLASS} onClick={onAskAi} data-testid="canvas-panel-attach-to-chat">{tr('canvas.attachToChat')}</button>}
                 </SelectionActionsGroup>
             )}
             {visible && selection && !floating && (
@@ -37,11 +38,11 @@ export function CanvasSelectionToolbar({
                     <span className="flex-1 truncate italic text-[#848484]">“{selection}”</span>
                     {onAskAi && (
                         <button type="button" className="underline font-semibold shrink-0 text-[#1e1e1e] dark:text-[#cccccc]" onClick={onAskAi} data-testid="canvas-panel-ask-ai">
-                            Ask AI
+                            {tr('canvas.askAi')}
                         </button>
                     )}
                     <button type="button" className="underline font-semibold shrink-0 text-[#1e1e1e] dark:text-[#cccccc]" onClick={onStartComment} data-testid="canvas-panel-add-comment">
-                        Comment
+                        {tr('canvas.comment')}
                     </button>
                 </div>
             )}

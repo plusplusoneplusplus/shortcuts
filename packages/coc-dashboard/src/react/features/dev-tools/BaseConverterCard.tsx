@@ -15,6 +15,7 @@ import {
     parseInBase,
 } from './logic/baseConverter';
 import { cardBodyClass, errorClass, inputClass, labelClass, mutedClass, readoutClass } from './styles';
+import { tr } from '../../../i18n';
 
 export function BaseConverterCard() {
     const [text, setText] = useState('255');
@@ -52,13 +53,13 @@ export function BaseConverterCard() {
                     value={text}
                     onChange={e => setText(e.target.value)}
                     spellCheck={false}
-                    placeholder="e.g. ff"
-                    aria-label="Value"
+                    placeholder={tr('devTools.eGFf')}
+                    aria-label={tr('devTools.value')}
                     data-testid="base-input"
                     className={`${inputClass} flex-1 min-w-[160px] font-mono`}
                 />
-                {baseInput(fromBase, setFromBase, 'From base', 'base-from')}
-                {baseInput(toBase, setToBase, 'To base', 'base-to')}
+                {baseInput(fromBase, setFromBase, tr('devTools.fromBase'), 'base-from')}
+                {baseInput(toBase, setToBase, tr('devTools.toBase'), 'base-to')}
                 <button
                     type="button"
                     onClick={() => {
@@ -66,11 +67,11 @@ export function BaseConverterCard() {
                         setFromBase(toBase);
                         setToBase(fromBase);
                     }}
-                    aria-label="Swap bases"
+                    aria-label={tr('devTools.swapBases')}
                     data-testid="base-swap"
                     className={`${inputClass} px-2 cursor-pointer`}
                 >
-                    Swap
+                    {tr('devTools.swap')}
                 </button>
             </div>
 
@@ -82,14 +83,14 @@ export function BaseConverterCard() {
 
             <div className="flex items-center gap-2">
                 <span className="w-16 flex-shrink-0 text-[10px] uppercase text-[#656d76] dark:text-[#999]">
-                    Base {toBase}
+                    {tr('devTools.baseToBase', { toBase })}
                 </span>
                 <code className={readoutClass} data-testid="base-output">
                     {result.ok ? result.value : '—'}
                 </code>
                 <CopyButton
                     text={result.ok ? result.value : ''}
-                    label="Copy converted value"
+                    label={tr('devTools.copyConvertedValue')}
                     testId="base-copy"
                 />
             </div>

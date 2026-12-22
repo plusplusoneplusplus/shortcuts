@@ -1,4 +1,5 @@
 import createDOMPurify from 'dompurify';
+import { tr } from '../../../i18n';
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 
@@ -27,7 +28,7 @@ export type SvgSanitizationResult =
     | { ok: false; error: string };
 
 function invalidSvg(): SvgSanitizationResult {
-    return { ok: false, error: 'Invalid SVG: expected well-formed XML with a single <svg> root.' };
+    return { ok: false, error: tr('shared.invalidSvgExpectedWellFormedXml') };
 }
 
 function parseSvg(source: string): SVGSVGElement | null {

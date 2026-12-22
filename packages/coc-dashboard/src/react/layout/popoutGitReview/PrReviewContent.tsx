@@ -22,6 +22,7 @@ import { popOutDiffPanelProps, usePopOutReviewModel } from './usePopOutReviewMod
 import type { FileChange } from '../../features/git/diff/FileTree';
 import type { ReviewChatTarget } from '../../features/git/commits/commitChatPlacement';
 import { prReads } from '../../api/pullRequests';
+import { tr } from '../../../i18n';
 
 export interface PrReviewContentProps {
     workspaceId: string;
@@ -111,7 +112,7 @@ export function PrReviewContent({ workspaceId, repoId, prId, originId, onTitleLo
     if (loading) {
         return (
             <div className="flex items-center justify-center flex-1 gap-2 text-xs text-[#848484]">
-                <Spinner size="sm" /> Loading PR diff…
+                <Spinner size="sm" />{' '}{tr('layout.loadingPrDiff')}
             </div>
         );
     }
@@ -145,9 +146,9 @@ export function PrReviewContent({ workspaceId, repoId, prId, originId, onTitleLo
                     <div className="flex flex-wrap items-center gap-2 mb-2 text-xs text-[#616161] dark:text-[#aaa]">
                         {pr.author?.displayName && <span>{pr.author.displayName}</span>}
                         {pr.sourceBranch && <span className="font-mono break-all">{pr.sourceBranch} → {pr.targetBranch}</span>}
-                        {pr.url && <a href={pr.url} target="_blank" rel="noopener noreferrer" className="text-[#5b4bdb] hover:underline">Open in browser</a>}
+                        {pr.url && <a href={pr.url} target="_blank" rel="noopener noreferrer" className="text-[#5b4bdb] hover:underline">{tr('layout.openInBrowser')}</a>}
                     </div>
-                    <PrDescription description={getPullRequestReviewSummaryText(pr) || 'No PR description provided.'} />
+                    <PrDescription description={getPullRequestReviewSummaryText(pr) || tr('layout.noPrDescriptionProvided')} />
                 </div>
             )}
             <div className="flex items-center gap-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#2a2a2a] px-3 py-1.5" data-testid="pr-popout-toolbar">
@@ -161,7 +162,7 @@ export function PrReviewContent({ workspaceId, repoId, prId, originId, onTitleLo
                     }`}
                     data-testid="pr-popout-chat-toggle"
                 >
-                    💬 Chat
+                    {tr('layout.chat')}
                 </button>
             </div>
             <PopOutReviewLayout
@@ -188,8 +189,8 @@ export function PrReviewContent({ workspaceId, repoId, prId, originId, onTitleLo
                 )}
                 overview={(
                     <div className="flex flex-col items-center justify-center flex-1 gap-2 text-xs text-[#848484]">
-                        <span>Select a file to view its diff</span>
-                        <span className="text-[10px]">{fileList.length} file{fileList.length !== 1 ? 's' : ''} changed</span>
+                        <span>{tr('layout.selectAFileToViewIts')}</span>
+                        <span className="text-[10px]">{tr('layout.countFilesChanged', { count: fileList.length })}</span>
                     </div>
                 )}
                 chatSidePanel={(
@@ -198,7 +199,7 @@ export function PrReviewContent({ workspaceId, repoId, prId, originId, onTitleLo
                         containerTestId="pr-popout-chat-container"
                         framed={(
                             <ReviewChatPlacementFrame
-                                title="PR Chat"
+                                title={tr('layout.prChat')}
                                 identifier={`#${prId}`}
                                 presentation="side-panel"
                                 onClose={chat.closeChat}
@@ -214,7 +215,7 @@ export function PrReviewContent({ workspaceId, repoId, prId, originId, onTitleLo
             />
             <PopOutReviewChatLens chat={chat}>
                 <ReviewChatPlacementFrame
-                    title="PR Chat"
+                    title={tr('layout.prChat')}
                     identifier={`#${prId}`}
                     presentation="lens"
                     onClose={chat.closeChat}

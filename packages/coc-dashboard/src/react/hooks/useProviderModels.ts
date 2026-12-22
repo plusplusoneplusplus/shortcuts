@@ -8,6 +8,7 @@ import {
 import type { CocClient } from '../api/coc-client';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { getOrFetchConfig, peekConfig, invalidateConfig, configCacheKey } from '../api/staticConfigCache';
+import { tr } from '../../i18n';
 
 /** Billing metadata preserved from the model catalog (e.g. tokenPrices.longContext.contextMax). */
 export interface ProviderModelBillingInfo {
@@ -140,7 +141,7 @@ export function useProviderModels(provider: AgentProvider, owner?: ProviderModel
             .then((data: unknown) => {
                 setModels(mapModelsResponse(data));
             })
-            .catch((e: unknown) => { setError(getSpaCocClientErrorMessage(e, `Failed to load ${provider} models`)); })
+            .catch((e: unknown) => { setError(getSpaCocClientErrorMessage(e, tr('servers.failedToLoadProviderModels', { provider }))); })
             .finally(() => setLoading(false));
     }, [provider, baseUrl, owner?.client]);
 

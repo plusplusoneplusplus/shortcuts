@@ -5,6 +5,8 @@
  * React-free; a bad pattern comes back as an error rather than throwing.
  */
 
+import { tr } from '../../../../i18n';
+
 export type RegexResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
 export interface RegexCapture {
@@ -40,12 +42,12 @@ export interface RegexRun {
 }
 
 export const REGEX_FLAGS: readonly { flag: string; label: string }[] = [
-    { flag: 'g', label: 'global' },
-    { flag: 'i', label: 'ignore case' },
-    { flag: 'm', label: 'multiline' },
-    { flag: 's', label: 'dotall' },
-    { flag: 'u', label: 'unicode' },
-    { flag: 'y', label: 'sticky' },
+    { flag: 'g', label: tr('devTools.global') },
+    { flag: 'i', label: tr('devTools.ignoreCase') },
+    { flag: 'm', label: tr('devTools.multiline') },
+    { flag: 's', label: tr('devTools.dotall') },
+    { flag: 'u', label: tr('devTools.unicode') },
+    { flag: 'y', label: tr('devTools.sticky') },
 ];
 
 /** Guard against a runaway pattern eating the browser. */
@@ -53,11 +55,11 @@ const MAX_MATCHES = 1000;
 
 /** Compile `pattern` with `flags`; an empty or invalid pattern comes back as an error. */
 export function compileRegex(pattern: string, flags: string): RegexResult<RegExp> {
-    if (!pattern) return { ok: false, error: 'Enter a pattern' };
+    if (!pattern) return { ok: false, error: tr('devTools.enterAPattern') };
     try {
         return { ok: true, value: new RegExp(pattern, flags) };
     } catch (error) {
-        return { ok: false, error: error instanceof Error ? error.message : 'Invalid pattern' };
+        return { ok: false, error: error instanceof Error ? error.message : tr('devTools.invalidPattern') };
     }
 }
 

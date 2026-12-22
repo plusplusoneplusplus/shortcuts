@@ -6,6 +6,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
 import { agentProvidersApi } from '../api/agentProviders';
 import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import { tr } from '../../i18n';
 
 export type { AgentProviderStatus };
 
@@ -49,7 +50,7 @@ export function useAgentProviders(baseUrl?: string, enabled = true): UseAgentPro
             })
             .catch((e: unknown) => {
                 // Non-fatal: keep Copilot fallback, show warning
-                setError(getSpaCocClientErrorMessage(e, 'Failed to load agent providers'));
+                setError(getSpaCocClientErrorMessage(e, tr('servers.failedToLoadAgentProviders')));
             })
             .finally(() => setLoading(false));
     }, [baseUrl]);

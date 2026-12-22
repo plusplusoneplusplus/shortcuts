@@ -33,6 +33,7 @@ import {
     useDocumentQuickAskSelection, useDocumentQuickAskThread,
     type QuickAskHistoryTurn as HistoryTurn,
 } from './useDocumentQuickAsk';
+import { tr } from '../../../../../i18n';
 
 export interface NoteQuickAskLayerProps {
     /** The WYSIWYG editor container whose selections should raise the Ask pill. */
@@ -109,7 +110,7 @@ export function NoteQuickAskLayer({ containerRef, workspaceId, editor }: NoteQui
             .then((data: { answer?: string; model?: string }) => {
                 if (!request.isCurrent()) return;
                 const answer = typeof data?.answer === 'string' ? data.answer : '';
-                if (!answer) {throw new Error('Malformed response');}
+                if (!answer) {throw new Error(tr('notes.malformedResponse'));}
                 // Persist the whole thread onto the marker. Fold this just-answered turn into the launch-time
                 // snapshot's ready turns so turn 0 *inserts* the marker and every follow-up *re-writes* its
                 // `data-qa-turns` — the marker never lags behind the thread, even if the popover was dismissed
@@ -141,7 +142,7 @@ export function NoteQuickAskLayer({ containerRef, workspaceId, editor }: NoteQui
             })
             .catch(() => {
                 if (!request.isCurrent()) return;
-                setOpen(prev => patchTurn(prev, noteId, turnIndex, { status: 'error', error: 'Lookup failed' }));
+                setOpen(prev => patchTurn(prev, noteId, turnIndex, { status: 'error', error: tr('notes.lookupFailed') }));
             })
             .finally(request.finish);
     }, [workspaceId, beginRequest, setOpen]);

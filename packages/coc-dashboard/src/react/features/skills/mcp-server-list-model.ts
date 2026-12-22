@@ -12,6 +12,7 @@
 
 import type { McpServerAuthStatus, McpServerToolsResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { isMcpToolEnabled, type EnabledMcpToolsMap } from './mcpToolsAllowList';
+import { tr } from '../../../i18n';
 
 export type DiscoveryState = 'idle' | 'loading' | 'loaded' | 'error';
 
@@ -121,7 +122,7 @@ export function isRemote(server: McpServerEntry): boolean {
 
 export function getServerDescription(server: McpServerEntry, isEnabled: boolean): string {
     const base = server.description || server.url || server.command || '';
-    if (!isEnabled) return `Disabled · ${base.toLowerCase()}`;
+    if (!isEnabled) return tr('skills.disabledBase', { base: base.toLowerCase() });
     return base;
 }
 
@@ -138,33 +139,33 @@ export function memberLabel(member: McpMemberRef): string {
 /** Full provenance sentence for a row (pill tooltip and accessible label). */
 export function describeServerSource(server: McpServerEntry, groupMode = false): string {
     if (server.source === 'member' && server.member) {
-        const parts = [`Defined in member repo ${memberLabel(server.member)}.`];
+        const parts = [tr('skills.definedInMemberRepoMember', { member: memberLabel(server.member) })];
         if (server.sharedWith?.length) {
-            parts.push(`Same definition in ${server.sharedWith.map(memberLabel).join(', ')}.`);
+            parts.push(tr('skills.sameDefinitionInMemberLabel', { memberLabel: server.sharedWith.map(memberLabel).join(', ') }));
         }
         if (server.conflicts?.length) {
-            parts.push(`Different definition in ${server.conflicts.map(memberLabel).join(', ')} is not used: the first member in project order wins.`);
+            parts.push(tr('skills.differentDefinitionInMemberLabelIsNot', { memberLabel: server.conflicts.map(memberLabel).join(', ') }));
         }
         return parts.join(' ');
     }
-    if (server.source === 'workspace') return groupMode ? "Defined in the project's own config." : 'Defined in repo config.';
-    if (server.source === 'global') return 'Defined in global config.';
-    return 'Defined in repo config.';
+    if (server.source === 'workspace') return groupMode ? tr('skills.definedInTheProjectsOwnConfig') : tr('skills.definedInRepoConfig');
+    if (server.source === 'global') return tr('skills.definedInGlobalConfig');
+    return tr('skills.definedInRepoConfig');
 }
 
 export function getSourcePillInfo(server: McpServerEntry, groupMode = false): { label: string; cls: string } {
     if (server.source === 'member' && server.member) {
         const shared = server.sharedWith?.length ? ` +${server.sharedWith.length}` : '';
         return server.conflicts?.length
-            ? { label: `${memberLabel(server.member)}${shared} · conflict`, cls: 'warn' }
+            ? { label: tr('skills.memberSharedConflict', { member: memberLabel(server.member), shared }), cls: 'warn' }
             : { label: `${memberLabel(server.member)}${shared}`, cls: 'muted' };
     }
     if (server.overriddenBy === 'workspace' || server.source === 'workspace') {
-        if (server.overriddenBy === 'workspace') return { label: 'user override', cls: 'warn' };
-        return { label: groupMode ? 'project config' : 'repo config', cls: 'muted' };
+        if (server.overriddenBy === 'workspace') return { label: tr('skills.userOverride'), cls: 'warn' };
+        return { label: groupMode ? tr('skills.projectConfig2') : tr('skills.repoConfig2'), cls: 'muted' };
     }
-    if (server.source === 'global') return { label: 'global', cls: 'muted' };
-    return { label: 'repo config', cls: 'muted' };
+    if (server.source === 'global') return { label: tr('skills.global'), cls: 'muted' };
+    return { label: tr('skills.repoConfig2'), cls: 'muted' };
 }
 
 /** Whether a server's inline "Authenticate" pill should be shown. */
@@ -200,7 +201,7 @@ export function getToolCountLabel(input: {
     const enabledCount = result.tools.filter(t => isMcpToolEnabled(allowEntry, t.name)).length;
     return {
         text: enabledCount === total ? String(total) : `${enabledCount}/${total}`,
-        title: `${enabledCount} of ${total} tools enabled`,
+        title: tr('skills.enabledCountOfTotalToolsEnabled', { enabledCount, total }),
     };
 }
 

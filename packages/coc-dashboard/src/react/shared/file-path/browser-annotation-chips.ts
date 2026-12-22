@@ -5,6 +5,7 @@ import type { AttachmentPayload } from '../../types/attachments';
 import type { BrowserDemoOwner } from './browser-bridge';
 import { sameChatOwner } from './browser-demo';
 import type { BrowserAnnotationDeliveryEvent, BrowserAnnotationImage, BrowserAnnotationSelection, BrowserAnnotationSession } from './browser-annotation';
+import { tr } from '../../../i18n';
 
 /**
  * Saved page comments queued in one chat composer. In memory only. Each chip keeps the chat and mode instance it was
@@ -58,7 +59,7 @@ export function applyBrowserAnnotationEvents(owner: BrowserDemoOwner, session: B
                 : undefined;
             const total = chips.reduce((size, chip) => size + (chip === existing ? 0 : chip.image?.dataUrl.length ?? 0), 0);
             if (total + (image?.dataUrl.length ?? 0) > MAX_SCREENSHOT_CHARACTERS) {
-                throw new Error('Browser annotation screenshots are full. Send or remove queued comments before annotating again.');
+                throw new Error(tr('shared.browserAnnotationScreenshotsAreFullSend'));
             }
             const chip: BrowserAnnotationChip = { key: `${session.identity.requestId}:${event.id}`, id: event.id,
                 number: event.number, comment: event.comment, selection: event.selection, image, owner, session };
@@ -123,7 +124,7 @@ function screenshotName(groupIndex: number, chip: BrowserAnnotationChip): string
 export function buildBrowserAnnotationAttachments(snapshot: readonly BrowserAnnotationChip[], currentCount: number): AttachmentPayload[] {
     return groupChips(snapshot).flatMap((group, index) => group.filter(chip => chip.image).map(chip => {
         const { attachment, error } = buildScreenshotAttachment(chip.image!.dataUrl, currentCount++);
-        if (!attachment) throw new Error(`Browser annotation #${chip.number}: ${error}`);
+        if (!attachment) throw new Error(tr('shared.browserAnnotationNumberError', { number: chip.number, error }));
         return { name: screenshotName(index, chip), mimeType: attachment.mimeType,
             size: attachment.size, dataUrl: attachment.dataUrl };
     }));
@@ -175,7 +176,7 @@ export function usePublishBrowserAnnotationSend(owner: BrowserDemoOwner | null,
             owner: { workspaceId, routingRef, processId },
             send: async chip => {
                 if (!senders.has(entry) || !latest.current.owner || !sameChatOwner(entry.owner, latest.current.owner)) {
-                    throw new Error('The annotation chat changed. Send the queued comment from its composer.');
+                    throw new Error(tr('shared.theAnnotationChatChangedSendThe'));
                 }
                 await latest.current.send(chip);
             },
@@ -190,16 +191,16 @@ export async function sendImmediateBrowserAnnotation(chip: BrowserAnnotationChip
     standalone?: (chip: BrowserAnnotationChip, checkCurrent: () => void) => Promise<void>): Promise<void> {
     if (!chips.includes(chip)) return;
     if ([...pendingSends].some(owner => sameChatOwner(owner, chip.owner))) {
-        throw new Error('An annotation is being sent. Send the queued comment from its composer.');
+        throw new Error(tr('shared.anAnnotationIsBeingSentSend'));
     }
     const matches = [...senders].filter(entry => sameChatOwner(entry.owner, chip.owner));
-    if (matches.length > 1 || (!matches.length && !standalone)) throw new Error('Open the annotation chat to send this queued comment.');
+    if (matches.length > 1 || (!matches.length && !standalone)) throw new Error(tr('shared.openTheAnnotationChatToSend'));
     pendingSends.add(chip.owner);
     try {
         if (matches.length) await matches[0].send(chip);
         else await standalone!(chip, () => {
             if (!chips.includes(chip) || [...senders].some(entry => sameChatOwner(entry.owner, chip.owner))) {
-                throw new Error('The annotation chat changed. Send the queued comment from its composer.');
+                throw new Error(tr('shared.theAnnotationChatChangedSendThe'));
             }
         });
     } finally { pendingSends.delete(chip.owner); }

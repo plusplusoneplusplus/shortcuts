@@ -8,6 +8,7 @@ import { useFloatingChats } from '../contexts/FloatingChatsContext';
 import { cn } from '../ui/cn';
 import { useAnchoredPanelPosition } from './useAnchoredPanelPosition';
 import { useDismiss } from '../hooks/ui/useDismiss';
+import { tr } from '../../i18n';
 
 const TYPE_ICONS: Record<NotificationEntry['type'], string> = {
     success: '✅',
@@ -18,12 +19,12 @@ const TYPE_ICONS: Record<NotificationEntry['type'], string> = {
 
 function formatTimeAgo(timestamp: number): string {
     const diff = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
-    if (diff < 60) return `${diff}s ago`;
+    if (diff < 60) return tr('shared.diffSAgo', { diff });
     const mins = Math.floor(diff / 60);
-    if (mins < 60) return `${mins}m ago`;
+    if (mins < 60) return tr('shared.minsMAgo', { mins });
     const hours = Math.floor(mins / 60);
-    if (hours < 24) return `${hours}h ago`;
-    return `${Math.floor(hours / 24)}d ago`;
+    if (hours < 24) return tr('shared.hoursHAgo', { hours });
+    return tr('shared.hoursDAgo', { hours: Math.floor(hours / 24) });
 }
 
 /** Extract `[Tag]` prefix from a notification title, if present. */
@@ -94,8 +95,8 @@ export function NotificationBell({ placement = 'down' }: NotificationBellProps =
                         ? 'bg-[#5b4bdb] text-white'
                         : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]',
                 )}
-                aria-label="Notifications"
-                title="Notifications"
+                aria-label={tr('shared.notifications')}
+                title={tr('shared.notifications')}
                 data-testid="notification-bell"
                 onClick={toggle}
             >
@@ -118,17 +119,17 @@ export function NotificationBell({ placement = 'down' }: NotificationBellProps =
                     data-testid="notification-panel"
                     data-placement={placement}
                     role="dialog"
-                    aria-label="Notifications panel"
+                    aria-label={tr('shared.notificationsPanel')}
                 >
                     {/* Header */}
                     <div className="flex items-center justify-between px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
-                        <span className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">Notifications</span>
+                        <span className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('shared.notifications')}</span>
                         <button
                             className="text-xs text-[#5b4bdb] hover:underline"
                             onClick={markAllRead}
                             data-testid="mark-all-read"
                         >
-                            Mark all read
+                            {tr('shared.markAllRead')}
                         </button>
                     </div>
 
@@ -136,7 +137,7 @@ export function NotificationBell({ placement = 'down' }: NotificationBellProps =
                     <div className="flex-1 overflow-y-auto">
                         {notifications.length === 0 ? (
                             <div className="py-8 text-center text-sm text-[#6e6e6e] dark:text-[#999]" data-testid="empty-state">
-                                No notifications yet
+                                {tr('shared.noNotificationsYet')}
                             </div>
                         ) : (
                             notifications.map(entry => (
@@ -182,19 +183,19 @@ export function NotificationBell({ placement = 'down' }: NotificationBellProps =
                                         <div className="flex items-center gap-1 shrink-0 mt-0.5">
                                             <button
                                                 className="text-sm text-[#5b4bdb] hover:underline"
-                                                aria-label={`Open process ${entry.processId} as floating dialog`}
+                                                aria-label={tr('shared.openProcessProcessIdAsFloatingDialog', { processId: entry.processId })}
                                                 data-testid="notification-float"
                                                 onClick={() => openAsFloating(entry)}
-                                                title="Open as floating dialog"
+                                                title={tr('shared.openAsFloatingDialog')}
                                             >
                                                 ⧉
                                             </button>
                                             <button
                                                 className="text-sm text-[#5b4bdb] hover:underline"
-                                                aria-label={`Go to process ${entry.processId}`}
+                                                aria-label={tr('shared.goToProcessProcessId', { processId: entry.processId })}
                                                 data-testid="notification-navigate"
                                                 onClick={() => navigateToProcess(entry.processId!, entry.workspaceId)}
-                                                title="Go to conversation"
+                                                title={tr('shared.goToConversation')}
                                             >
                                                 →
                                             </button>
@@ -213,7 +214,7 @@ export function NotificationBell({ placement = 'down' }: NotificationBellProps =
                                 onClick={clearAll}
                                 data-testid="clear-all"
                             >
-                                Clear all
+                                {tr('shared.clearAll')}
                             </button>
                         </div>
                     )}

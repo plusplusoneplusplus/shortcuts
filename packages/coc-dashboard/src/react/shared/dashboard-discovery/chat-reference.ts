@@ -10,6 +10,7 @@ import { fetchFilePreview } from '../file-viewer/fetchFilePreview';
 import { isSandboxWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { canvasReferenceRoute } from '../reportedCanvasOwners';
 import type { WorkspaceOwner } from '../../repos/workspaceOwnerContext';
+import { tr } from '../../../i18n';
 
 export { parseDashboardChatReference };
 export type { DashboardChatReference };
@@ -19,7 +20,7 @@ const isId = (value: unknown): value is string =>
 const valid = (reference: DashboardChatReference) => reference && isId(reference.serverIdentity)
     && isId(reference.workspaceId) && isId(reference.processId)
     && (reference.artifactPath === undefined || isDashboardArtifactPath(reference.artifactPath));
-const unavailable = () => new Error('Referenced chat unavailable. Reconnect its server and try again.');
+const unavailable = () => new Error(tr('shared.referencedChatUnavailableReconnectItsServer'));
 
 /**
  * Resolve and verify one exact chat without changing selection or ledger state.

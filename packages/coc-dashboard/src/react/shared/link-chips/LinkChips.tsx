@@ -30,6 +30,7 @@ import {
 import type { ThreadStage } from '../../features/projects-shell/projectsModel';
 import { HOVER_CARD_CLASS, HOVER_CLOSE_MS, HOVER_OPEN_MS, PR_STATE_COLORS, PrStateIcon, placeCard, type PrCardInfo } from './PrHoverCard';
 import { LivePrCardContent } from './LivePrCard';
+import { tr } from '../../../i18n';
 
 export { PR_BADGE_COLORS, PR_STATE_COLORS, PrStateIcon } from './PrHoverCard';
 
@@ -106,8 +107,8 @@ function ChatHoverCard({ chatRef, repos }: { chatRef: ChatLinkRef; repos: readon
         hasRepo ? `chat-prs:${chatChipKey(chatRef)}` : null,
         () => loadChatPrCounts(chatRef, workspaceId as string, repos),
     );
-    if (entry.status === 'loading') {return <span className="text-[#848484]">Loading…</span>;}
-    if (entry.status === 'error') {return <span className="text-[#848484]">Chat unavailable</span>;}
+    if (entry.status === 'loading') {return <span className="text-[#848484]">{tr('common.loading')}</span>;}
+    if (entry.status === 'error') {return <span className="text-[#848484]">{tr('shared.chatUnavailable')}</span>;}
     const counts = prs.status === 'ready' ? prs.value : null;
     // A finished chat with PRs is "Ready for review", as in the Projects Threads tab.
     const info = counts ? chatChipInfo(entry.value.process, counts.total) : entry.value.info;
@@ -121,7 +122,7 @@ function ChatHoverCard({ chatRef, repos }: { chatRef: ChatLinkRef; repos: readon
         parts.push(
             <span key="prs" className="inline-flex items-center gap-1">
                 <span className={PR_STATE_COLORS[counts.open > 0 ? 'open' : 'merged']}><PrStateIcon state={counts.open > 0 ? 'open' : 'merged'} /></span>
-                {counts.open > 0 ? `${counts.open} open` : `${counts.total} PR${counts.total === 1 ? '' : 's'}`}
+                {counts.open > 0 ? tr('shared.openOpen', { open: counts.open }) : tr('shared.countPRs', { count: counts.total })}
             </span>,
         );
     }
@@ -136,9 +137,9 @@ function ChatHoverCard({ chatRef, repos }: { chatRef: ChatLinkRef; repos: readon
 /** The hover card for a PR from its loaded link-chip entry. */
 export function prChipCardInfo(prRef: PrLinkRef, entry: { status: string; value?: PrChipData } | null): PrCardInfo {
     const repoLabel = prRepoLabel(prRef);
-    if (!entry) {return { repoLabel, message: "This repository isn't added to CoC, so its status isn't shown." };}
-    if (entry.status === 'loading') {return { repoLabel, message: 'Loading…' };}
-    if (entry.status !== 'ready' || !entry.value) {return { repoLabel, message: 'Status unavailable' };}
+    if (!entry) {return { repoLabel, message: tr('shared.thisRepositoryIsntAddedToCoC') };}
+    if (entry.status === 'loading') {return { repoLabel, message: tr('common.loading') };}
+    if (entry.status !== 'ready' || !entry.value) {return { repoLabel, message: tr('shared.statusUnavailable') };}
     const { pr, state, createdAt } = entry.value;
     const name = pr.author?.displayName;
     return {

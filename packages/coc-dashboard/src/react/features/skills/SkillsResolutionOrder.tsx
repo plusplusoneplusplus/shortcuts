@@ -1,5 +1,6 @@
 import { AgentSkillsIcons as I } from './agent-skills-icons';
 import type { SkillsResolutionItem } from './skills-ui-model';
+import { tr } from '../../../i18n';
 
 export function SkillsResolutionOrder({
     items,
@@ -12,10 +13,9 @@ export function SkillsResolutionOrder({
     if (items.length === 0) {return null;}
     return (
         <div className="ask-resolution" data-testid="skills-resolution-order">
-            <h3>Resolution order</h3>
+            <h3>{tr('skills.resolutionOrder')}</h3>
             <p>
-                When two skills share a name, the first matching folder wins.
-                {onMove ? ' Use the arrow buttons to reorder extra folders.' : ''}
+                {onMove ? tr('skills.whenTwoSkillsShareAName') : tr('skills.whenTwoSkillsShareAName2')}
             </p>
             <div className="ask-order-list">
                 {items.map((item, index) => (
@@ -30,7 +30,7 @@ export function SkillsResolutionOrder({
                             <button
                                 type="button"
                                 className="ask-icon-btn"
-                                title="Move up"
+                                title={tr('skills.moveUp')}
                                 onClick={() => item.folderPath && onMove?.(item.folderPath, -1)}
                                 disabled={!onMove || !item.reorderable || item.upDisabled}
                             >
@@ -39,7 +39,7 @@ export function SkillsResolutionOrder({
                             <button
                                 type="button"
                                 className="ask-icon-btn"
-                                title="Move down"
+                                title={tr('skills.moveDown')}
                                 onClick={() => item.folderPath && onMove?.(item.folderPath, 1)}
                                 disabled={!onMove || !item.reorderable || item.downDisabled}
                             >
@@ -48,7 +48,7 @@ export function SkillsResolutionOrder({
                             <button
                                 type="button"
                                 className="ask-icon-btn"
-                                title="Drag"
+                                title={tr('skills.drag')}
                                 style={{ cursor: onMove && item.reorderable ? 'grab' : 'default' }}
                                 disabled={!onMove || !item.reorderable}
                             >

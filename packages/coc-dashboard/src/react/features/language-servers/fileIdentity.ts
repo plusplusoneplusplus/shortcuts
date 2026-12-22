@@ -1,5 +1,6 @@
 import { repoFiles } from '../repo-detail/explorer/repoFiles';
 import { getCocClientForWorkspace, resolveCloneRoute, subscribeCloneBaseUrl } from '../../repos/cloneRegistry';
+import { tr } from '../../../i18n';
 
 export interface FileOwner {
     workspaceId: string;
@@ -12,7 +13,7 @@ export async function resolveOwnedFile(owner: FileOwner, path: string, signal: A
     const ref = owner.routingRef === undefined ? owner.workspaceId : owner.routingRef;
     const route = JSON.stringify(resolveCloneRoute(ref));
     if (resolveCloneRoute(ref).kind === 'unresolved-remote') {
-        throw new Error('The owning server is unavailable. Retry opening the file.');
+        throw new Error(tr('languageServers.theOwningServerIsUnavailableRetry'));
     }
     const client = getCocClientForWorkspace(ref);
     let changed = false;
@@ -25,12 +26,12 @@ export async function resolveOwnedFile(owner: FileOwner, path: string, signal: A
     }
     signal.throwIfAborted();
     if (changed || JSON.stringify(resolveCloneRoute(ref)) !== route || client !== getCocClientForWorkspace(ref)) {
-        throw new Error('The owning server changed. Retry opening the file.');
+        throw new Error(tr('languageServers.theOwningServerChangedRetryOpening'));
     }
     if (!result || typeof result.path !== 'string' || !result.path
         || result.path.includes('\0') || result.path.startsWith('/') || /^[a-z]:/i.test(result.path)
         || result.path.split(/[\\/]/).some(part => !part || part === '..' || part === '.')) {
-        throw new Error('Cannot confirm file identity. Retry opening the file.');
+        throw new Error(tr('languageServers.cannotConfirmFileIdentityRetryOpening'));
     }
     return result.path;
 }
@@ -50,7 +51,7 @@ export async function resolveFileOpenPath(
     const matches = (await Promise.all(candidates.map(async value => (
         await resolve(value) === identity ? value : null
     )))).filter((value): value is string => value !== null);
-    if (matches.length > 1) throw new Error('Multiple open buffers refer to this file. Close a duplicate and retry. Unsaved edits are unchanged.');
+    if (matches.length > 1) throw new Error(tr('languageServers.multipleOpenBuffersReferToThis'));
     return matches[0] ?? identity;
 }
 

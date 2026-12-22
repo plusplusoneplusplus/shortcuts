@@ -2,6 +2,7 @@
 
 import React, { useState, useCallback } from 'react';
 import { copyToClipboard } from '../utils/format';
+import { tr } from '../../i18n';
 
 interface CopySectionBtnProps {
     /** Raw markdown text for this section (heading + body). */
@@ -25,7 +26,7 @@ export function CopySectionBtn({ sectionMarkdown }: CopySectionBtnProps) {
     return (
         <button
             className="section-copy-btn text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] opacity-0 group-hover/section:opacity-100 transition-opacity text-[10px]"
-            title="Copy to clipboard"
+            title={tr('ui.copyToClipboard')}
             onClick={handleCopy}
             data-testid="section-copy-btn"
             style={{

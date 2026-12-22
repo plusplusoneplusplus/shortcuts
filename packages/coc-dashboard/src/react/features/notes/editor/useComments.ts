@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { noteCommentsApi, type CommentThread, type Comment } from '../noteCommentsApi';
 import type { TextAnchor } from '@plusplusoneplusplus/tiptap-kit/text-anchor';
+import { tr } from '../../../../i18n';
 
 export type CommentFilter = 'all' | 'open' | 'resolved';
 
@@ -88,7 +89,7 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
             const threads = await noteCommentsApi.list(workspaceIdRef.current, targetPath, rootRef.current);
             setAllThreads(sortThreads(threads));
         } catch (err: any) {
-            setError(err.message ?? 'Failed to load comments');
+            setError(err.message ?? tr('notes.failedToLoadComments'));
         } finally {
             setLoading(false);
         }
@@ -124,7 +125,7 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
     const createThread = useCallback(async (anchor: TextAnchor, initialComment: string): Promise<CommentThread> => {
         const wsId = workspaceIdRef.current;
         const path = notePathRef.current;
-        if (!path) throw new Error('No note path');
+        if (!path) throw new Error(tr('notes.noNotePath'));
 
         try {
             const created = await noteCommentsApi.create(wsId, path, anchor, initialComment, rootRef.current);
@@ -133,7 +134,7 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
             onThreadSelectRef.current?.(created.id);
             return created;
         } catch (e: any) {
-            setError(e?.message ?? 'Failed to create comment');
+            setError(e?.message ?? tr('notes.failedToCreateComment'));
             throw e;
         }
     }, []);
@@ -145,7 +146,7 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
             await noteCommentsApi.setStatus(workspaceIdRef.current, notePathRef.current!, threadId, 'resolved', rootRef.current);
         } catch (e: any) {
             setAllThreads(prev);
-            setError(e.message ?? 'Failed to resolve thread');
+            setError(e.message ?? tr('notes.failedToResolveThread'));
         }
     }, []);
 
@@ -156,7 +157,7 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
             await noteCommentsApi.setStatus(workspaceIdRef.current, notePathRef.current!, threadId, 'open', rootRef.current);
         } catch (e: any) {
             setAllThreads(prev);
-            setError(e.message ?? 'Failed to reopen thread');
+            setError(e.message ?? tr('notes.failedToReopenThread'));
         }
     }, []);
 
@@ -168,7 +169,7 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
             await noteCommentsApi.delete(workspaceIdRef.current, notePathRef.current!, threadId, rootRef.current);
         } catch (e: any) {
             setAllThreads(prev);
-            setError(e.message ?? 'Failed to delete thread');
+            setError(e.message ?? tr('notes.failedToDeleteThread'));
         }
     }, []);
 
@@ -194,7 +195,7 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
             );
         } catch (e: any) {
             setAllThreads(prev);
-            setError(e.message ?? 'Failed to add comment');
+            setError(e.message ?? tr('notes.failedToAddComment'));
         }
     }, []);
 
@@ -209,7 +210,7 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
             await noteCommentsApi.editMessage(workspaceIdRef.current, notePathRef.current!, threadId, commentId, content, rootRef.current);
         } catch (e: any) {
             setAllThreads(prev);
-            setError(e.message ?? 'Failed to edit comment');
+            setError(e.message ?? tr('notes.failedToEditComment'));
         }
     }, []);
 
@@ -226,7 +227,7 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
             await noteCommentsApi.deleteReply(workspaceIdRef.current, notePathRef.current!, threadId, commentId, rootRef.current);
         } catch (e: any) {
             setAllThreads(prev);
-            setError(e.message ?? 'Failed to delete comment');
+            setError(e.message ?? tr('notes.failedToDeleteComment'));
         }
     }, [deleteThread]);
 
@@ -241,7 +242,7 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
     const resolveWithAI = useCallback(async (documentContent: string, userContext?: string): Promise<{ taskId?: string } | void> => {
         const wsId = workspaceIdRef.current;
         const path = notePathRef.current;
-        if (!path) throw new Error('No note path');
+        if (!path) throw new Error(tr('notes.noNotePath'));
 
         setResolveWithAILoading(true);
         setError(null);
@@ -253,7 +254,7 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
             const result = await noteCommentsApi.resolveWithAI(wsId, path, documentContent, userContext, rootRef.current);
             return { taskId: result.taskId };
         } catch (e: any) {
-            setError(e.message ?? 'Failed to resolve with AI');
+            setError(e.message ?? tr('notes.failedToResolveWithAi'));
             throw e;
         } finally {
             setResolveWithAILoading(false);

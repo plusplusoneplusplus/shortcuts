@@ -14,6 +14,7 @@ import type { CanvasExport } from '../hooks/useCanvasExport';
 import type { CanvasVersions } from '../hooks/useCanvasVersions';
 import { ChevronDownIcon, CloseIcon, CollapseIcon, CommentIcon, ExpandIcon, ICON_BTN_CLASS, PopOutIcon } from './icons';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
+import { tr } from '../../../../i18n';
 
 export interface CanvasPanelHeaderProps {
     canvas: CanvasDoc | null;
@@ -121,27 +122,27 @@ export function CanvasPanelHeader({
             {titleAccessory && <div className="flex flex-1 min-w-0 items-center">{titleAccessory}</div>}
             {kind.isCode && (
                 <span className="text-[9px] uppercase px-1 py-0.5 rounded border border-[#e0e0e0] dark:border-[#474749] text-[#848484] shrink-0" data-testid="canvas-panel-language">
-                    {canvasLanguageOf(canvas) ?? 'code'}
+                    {canvasLanguageOf(canvas) ?? tr('canvas.code')}
                 </span>
             )}
             {isCopilotExtension && (
                 <span className="text-[9px] uppercase px-1 py-0.5 rounded border border-violet-300 dark:border-violet-700 text-violet-600 dark:text-violet-300 shrink-0" data-testid="canvas-panel-extension-badge">
-                    extension
+                    {tr('canvas.extension')}
                 </span>
             )}
             {kind.isExcalidraw && (
                 <span className="text-[9px] uppercase px-1 py-0.5 rounded border border-sky-300 dark:border-sky-700 text-sky-600 dark:text-sky-300 shrink-0" data-testid="canvas-panel-excalidraw-badge">
-                    diagram
+                    {tr('canvas.diagram')}
                 </span>
             )}
             {(kind.isHtml || kind.isImage) && (
                 <span className="text-[9px] uppercase px-1 py-0.5 rounded border border-amber-300 dark:border-amber-700 text-amber-600 dark:text-amber-300 shrink-0" data-testid="canvas-panel-kind-badge">
-                    {kind.isHtml ? 'html' : 'image'}
+                    {kind.isHtml ? tr('canvas.html') : tr('canvas.image')}
                 </span>
             )}
             {kind.isKusto && (
                 <span className="text-[9px] uppercase px-1 py-0.5 rounded border border-emerald-300 dark:border-emerald-700 text-emerald-600 dark:text-emerald-300 shrink-0" data-testid="canvas-panel-kusto-badge">
-                    kusto
+                    {tr('canvas.kusto')}
                 </span>
             )}
             {canvas && !isCopilotExtension && (
@@ -151,18 +152,18 @@ export function CanvasPanelHeader({
                         className="px-1 rounded disabled:opacity-30 enabled:hover:bg-[#e8e8e8] dark:enabled:hover:bg-[#2d2d2d]"
                         disabled={!olderMeta}
                         onClick={() => olderMeta && versions.openVersion(olderMeta)}
-                        aria-label="View older version"
+                        aria-label={tr('canvas.viewOlderVersion')}
                         data-testid="canvas-panel-version-older"
                     >
                         ‹
                     </button>
-                    <span data-testid="canvas-panel-revision">rev {viewingRevision}</span>
+                    <span data-testid="canvas-panel-revision">{tr('canvas.revViewingRevision', { viewingRevision })}</span>
                     <button
                         type="button"
                         className="px-1 rounded disabled:opacity-30 enabled:hover:bg-[#e8e8e8] dark:enabled:hover:bg-[#2d2d2d]"
                         disabled={!viewingVersion}
                         onClick={() => newerMeta ? versions.openVersion(newerMeta) : versions.backToLatest()}
-                        aria-label="View newer version"
+                        aria-label={tr('canvas.viewNewerVersion')}
                         data-testid="canvas-panel-version-newer"
                     >
                         ›
@@ -186,7 +187,7 @@ export function CanvasPanelHeader({
                         onClick={() => onModeChange('preview')}
                         data-testid="canvas-panel-mode-preview"
                     >
-                        Preview
+                        {tr('canvas.preview')}
                     </button>
                     <button
                         type="button"
@@ -194,7 +195,7 @@ export function CanvasPanelHeader({
                         onClick={() => onModeChange('edit')}
                         data-testid="canvas-panel-mode-edit"
                     >
-                        Edit
+                        {tr('common.edit')}
                     </button>
                 </div>
             )}
@@ -209,18 +210,18 @@ export function CanvasPanelHeader({
                             onClick={() => exporter.setExportOpen(open => !open)}
                             data-testid="canvas-panel-export"
                         >
-                            Export
+                            {tr('canvas.export')}
                         </button>
                     )}
                     {exporter.exportOpen && (
                         <div className="absolute right-0 top-6 z-20 min-w-[150px] rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] shadow-md py-1" data-testid="canvas-panel-export-menu">
                             {!kind.isImage && (
                                 <button type="button" className="block w-full text-left px-3 py-1.5 text-[12px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]" onClick={() => void exporter.copyContent()} data-testid="canvas-panel-export-copy">
-                                    Copy content
+                                    {tr('canvas.copyContent')}
                                 </button>
                             )}
                             <button type="button" className="block w-full text-left px-3 py-1.5 text-[12px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]" onClick={exporter.download} data-testid="canvas-panel-export-download">
-                                Download file
+                                {tr('canvas.downloadFile')}
                             </button>
                             {canvasTypeOf(canvas) !== 'kusto' && !kind.isHtml && !kind.isImage && (
                                 <button
@@ -229,12 +230,12 @@ export function CanvasPanelHeader({
                                     onClick={() => void exporter.exportHtml()}
                                     data-testid="canvas-panel-export-html"
                                 >
-                                    Export as HTML
+                                    {tr('canvas.exportAsHtml')}
                                 </button>
                             )}
                             {canvasTypeOf(canvas) === 'markdown' && (
                                 <button type="button" className="block w-full text-left px-3 py-1.5 text-[12px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]" onClick={() => void exporter.saveToNotes()} data-testid="canvas-panel-export-notes">
-                                    Save to Notes
+                                    {tr('canvas.saveToNotes')}
                                 </button>
                             )}
                         </div>
@@ -249,16 +250,16 @@ export function CanvasPanelHeader({
                     className="px-2 py-0.5 text-[11px] rounded text-[#616161] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
                     onClick={onCreateKusto}
                     disabled={creatingKusto}
-                    title="Create a new blank Kusto query"
+                    title={tr('canvas.createANewBlankKustoQuery')}
                     data-testid="canvas-panel-new-kusto"
                 >
-                    {creatingKusto ? 'Creating…' : 'New Kusto query'}
+                    {creatingKusto ? tr('canvas.creating') : tr('canvas.newKustoQuery')}
                 </button>
             )}
             {onReloadExtension && (
                 <button type="button" className={ICON_BTN_CLASS} onClick={onReloadExtension}
                     disabled={reloadExtensionDisabled}
-                    aria-label="Reload canvas extension" title="Reload canvas extension"
+                    aria-label={tr('canvas.reloadCanvasExtension')} title={tr('canvas.reloadCanvasExtension')}
                     data-testid="canvas-panel-reload-extension">
                     <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                         <path d="M13 6a5 5 0 10.1 4M13 2v4H9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -270,9 +271,9 @@ export function CanvasPanelHeader({
                     type="button"
                     className={`${ICON_BTN_CLASS} w-auto px-1 gap-0.5 ${comments.open ? 'text-[#5b4bdb] dark:text-[#8577f5] bg-[#efedfc] dark:bg-[#2d2a45]' : ''}`}
                     onClick={comments.onToggle}
-                    aria-label={comments.open ? 'Hide comments' : 'Show comments'}
+                    aria-label={comments.open ? tr('canvas.hideComments') : tr('canvas.showComments')}
                     aria-pressed={comments.open}
-                    title="Comments"
+                    title={tr('canvas.comments')}
                     data-testid="canvas-panel-comments-toggle"
                 >
                     <CommentIcon />
@@ -284,8 +285,8 @@ export function CanvasPanelHeader({
                     type="button"
                     className={ICON_BTN_CLASS}
                     onClick={onPopOut}
-                    aria-label="Open canvas in a new window"
-                    title="Pop out to new window"
+                    aria-label={tr('canvas.openCanvasInANewWindow')}
+                    title={tr('canvas.popOutToNewWindow')}
                     data-testid="canvas-panel-popout"
                 >
                     <PopOutIcon />
@@ -295,8 +296,8 @@ export function CanvasPanelHeader({
                 type="button"
                 className={ICON_BTN_CLASS}
                 onClick={onToggleFullscreen}
-                aria-label={isFullscreen ? 'Exit fullscreen' : 'Expand canvas to fullscreen'}
-                title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
+                aria-label={isFullscreen ? tr('canvas.exitFullscreen') : tr('canvas.expandCanvasToFullscreen')}
+                title={isFullscreen ? tr('canvas.exitFullscreenEsc') : tr('canvas.fullscreen')}
                 data-testid="canvas-panel-fullscreen"
             >
                 {isFullscreen ? <CollapseIcon /> : <ExpandIcon />}
@@ -306,8 +307,8 @@ export function CanvasPanelHeader({
                     type="button"
                     className={ICON_BTN_CLASS}
                     onClick={onClose}
-                    aria-label="Close canvas panel"
-                    title="Close"
+                    aria-label={tr('canvas.closeCanvasPanel')}
+                    title={tr('common.close')}
                     data-testid="canvas-panel-close"
                 >
                     <CloseIcon />

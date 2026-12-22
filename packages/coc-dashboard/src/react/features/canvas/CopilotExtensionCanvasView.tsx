@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCloneBaseUrl } from '../../repos/cloneRouting';
 import { resolveCloneRoute } from '../../repos/cloneRegistry';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
+import { tr } from '../../../i18n';
 
 export interface ExtensionCanvasBridge {
     open(viewId: string, workspaceId: string, canvasId: string, reload?: boolean): Promise<
@@ -70,7 +71,7 @@ export function CopilotExtensionCanvasView({
         reloadRequested.current = null;
         if (!reload && runtimeReloadError !== undefined) {
             setStatus('failed');
-            setError(runtimeReloadError || 'Failed to reload extension canvas');
+            setError(runtimeReloadError || tr('canvas.failedToReloadExtensionCanvas'));
             return;
         }
         let disposed = false;
@@ -101,14 +102,14 @@ export function CopilotExtensionCanvasView({
                     return;
                 }
                 if (previousSrc && new URL(result.src).origin === new URL(previousSrc).origin) {
-                    fail('Extension runtime is not ready. Retry to reopen the canvas.');
+                    fail(tr('canvas.extensionRuntimeIsNotReadyRetry'));
                     return;
                 }
                 guest = document.createElement('webview') as HTMLElement & { getWebContentsId(): number };
                 const attached = guest;
                 guest.setAttribute('partition', result.partition);
                 guest.setAttribute('src', result.src);
-                guest.setAttribute('aria-label', result.title || 'Extension canvas');
+                guest.setAttribute('aria-label', result.title || tr('canvas.extensionCanvas'));
                 guest.style.cssText = 'display:flex;width:100%;height:100%;';
                 guest.addEventListener('dom-ready', () => {
                     if (disposed || failed || guest !== attached) return;
@@ -128,15 +129,15 @@ export function CopilotExtensionCanvasView({
         };
         const unsubscribe = bridge.onState(state => {
             if (disposed || failed || state.viewId !== viewId) return;
-            if (state.status === 'failed') fail(state.error || 'Failed to load extension canvas');
+            if (state.status === 'failed') fail(state.error || tr('canvas.failedToLoadExtensionCanvas'));
             else if (state.status === 'reopen') {
                 if (handoffAttempted) {
-                    fail('Extension requested another runtime handoff. Retry to reopen the canvas.');
+                    fail(tr('canvas.extensionRequestedAnotherRuntimeHandoffRetry'));
                     return;
                 }
                 const previousSrc = guest?.getAttribute('src');
                 if (!previousSrc) {
-                    fail('Extension runtime handoff has no attached source.');
+                    fail(tr('canvas.extensionRuntimeHandoffHasNoAttached'));
                     return;
                 }
                 handoffAttempted = true;
@@ -158,7 +159,7 @@ export function CopilotExtensionCanvasView({
     }, [enabled, bridge, workspaceId, canvasId, routingRef, reloadNonce, retryNonce, runtimeReloadId, runtimeReloadError]);
 
     const reload = useCallback(() => {
-        if (status === 'loading' || !window.confirm('Reload this extension? This restarts its shared runtime in this conversation. Unsaved page input may be lost. Saved instance input and session files are kept. Other open canvases from this extension will refresh too. Running actions finish before reload. Actions are not replayed.')) return;
+        if (status === 'loading' || !window.confirm(tr('canvas.reloadThisExtensionThisRestartsIts'))) return;
         reloadRequested.current = { workspaceId, canvasId, routingRef };
         setStatus('loading');
         setReloadNonce(value => value + 1);
@@ -171,7 +172,7 @@ export function CopilotExtensionCanvasView({
     }, [enabled, onRegisterReload, reload, status]);
 
     if (!enabled) {
-        return <div className="p-6 text-center text-xs text-[#848484]">Open in the CoC desktop app</div>;
+        return <div className="p-6 text-center text-xs text-[#848484]">{tr('canvas.openInTheCoCDesktopApp')}</div>;
     }
     return (
         <div className="flex h-full min-h-[200px] flex-col" data-testid="copilot-extension-canvas">
@@ -182,10 +183,10 @@ export function CopilotExtensionCanvasView({
                             <div>
                                 <div role="alert">{error}</div>
                                 {runtimeReloadError === undefined && (
-                                    <button type="button" className="mt-2 rounded border px-3 py-1" onClick={() => setRetryNonce(value => value + 1)}>Retry</button>
+                                    <button type="button" className="mt-2 rounded border px-3 py-1" onClick={() => setRetryNonce(value => value + 1)}>{tr('common.retry')}</button>
                                 )}
                             </div>
-                        ) : 'Loading extension canvas…'}
+                        ) : tr('canvas.loadingExtensionCanvas')}
                     </div>
                 )}
                 <div ref={hostRef} className="h-full" hidden={status === 'failed'} />

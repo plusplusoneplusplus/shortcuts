@@ -4,6 +4,7 @@
  */
 
 import { seriesColor } from './chartSeries';
+import { tr } from '../../../i18n';
 
 export interface ChartLegendProps {
     names: string[];
@@ -38,7 +39,7 @@ export function ChartLegend({ names, hidden, onToggle }: ChartLegendProps) {
                         type="button"
                         className={`${className} cursor-pointer hover:opacity-80`}
                         aria-pressed={!off}
-                        title={off ? `Show ${name}` : `Hide ${name}`}
+                        title={off ? tr('canvas.showName', { name }) : tr('canvas.hideName', { name })}
                         onClick={() => onToggle(i)}
                     >
                         {inner}

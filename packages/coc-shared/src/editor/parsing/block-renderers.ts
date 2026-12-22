@@ -18,7 +18,30 @@ export interface TableRenderOptions {
     formatCell?: (text: string) => string;
 }
 
+/** The words a rendered code block or diagram shows. */
+export interface CodeBlockText {
+    lineCount: (count: number) => string;
+    copyCode: string;
+    collapse: string;
+    expand: string;
+    showMoreLines: (count: number) => string;
+    mermaidTitle: string;
+    loadingDiagram: string;
+}
+
+const ENGLISH_TEXT: CodeBlockText = {
+    lineCount: count => `(${count} line${count !== 1 ? 's' : ''})`,
+    copyCode: 'Copy code',
+    collapse: 'Collapse',
+    expand: 'Expand',
+    showMoreLines: count => `Show ${count} more lines`,
+    mermaidTitle: 'Mermaid Diagram',
+    loadingDiagram: 'Loading diagram...',
+};
+
 export interface CodeBlockRenderOptions {
+    /** Words in the reader's language. Default: English. */
+    text?: CodeBlockText;
     /** Syntax highlighter callback. Receives raw code and language, returns HTML.
      *  When omitted the code is HTML-escaped as plain text. */
     highlight?: (code: string, language: string) => string;
@@ -161,6 +184,7 @@ export function renderCodeBlock(block: CodeBlock, options?: CodeBlockRenderOptio
     const collapseThreshold = options?.collapseThreshold ?? 15;
     const defaultExpanded = options?.defaultExpanded ?? false;
     const commentsMap = options?.commentsMap;
+    const text = options?.text ?? ENGLISH_TEXT;
     const isCollapsible = collapsible && lineCount > collapseThreshold;
 
     // Language display
@@ -204,12 +228,12 @@ export function renderCodeBlock(block: CodeBlock, options?: CodeBlockRenderOptio
 
     let headerHtml = '<div class="code-block-header">';
     headerHtml += '<span class="code-block-language">' + escapeHtml(langDisplay) + '</span>';
-    headerHtml += '<span class="code-line-count">(' + lineCount + ' line' + (lineCount !== 1 ? 's' : '') + ')</span>';
+    headerHtml += '<span class="code-line-count">' + text.lineCount(lineCount) + '</span>';
     if (showCopyButton) {
-        headerHtml += '<button class="code-block-copy" title="Copy code">\uD83D\uDCCB</button>';
+        headerHtml += '<button class="code-block-copy" title="' + escapeAttrValue(text.copyCode) + '">\uD83D\uDCCB</button>';
     }
     if (isCollapsible) {
-        const btnTitle = defaultExpanded ? 'Collapse' : 'Expand';
+        const btnTitle = escapeAttrValue(defaultExpanded ? text.collapse : text.expand);
         const btnIcon = defaultExpanded ? '\u25BC' : '\u25B6';
         headerHtml += '<button class="code-block-collapse" title="' + btnTitle + '">' + btnIcon + '</button>';
     }
@@ -219,7 +243,7 @@ export function renderCodeBlock(block: CodeBlock, options?: CodeBlockRenderOptio
         linesHtml + '</code></pre>';
 
     const collapsedIndicator = isCollapsible
-        ? '<div class="code-block-collapsed-indicator">Show ' + (lineCount - 5) + ' more lines</div>'
+        ? '<div class="code-block-collapsed-indicator">' + text.showMoreLines(lineCount - 5) + '</div>'
         : '';
 
     return '<div class="code-block-container"' + containerAttrs + '>' +
@@ -258,17 +282,17 @@ function escapeAttrValue(str: string): string {
  * The actual diagram rendering must happen client-side (via mermaid.js);
  * this function only produces the static container markup.
  */
-export function renderMermaidContainer(block: CodeBlock): string {
+export function renderMermaidContainer(block: CodeBlock, text: CodeBlockText = ENGLISH_TEXT): string {
     const lineCount = block.code.split('\n').length;
 
     return '<div class="mermaid-container" data-start-line="' + block.startLine +
         '" data-end-line="' + block.endLine + '" data-mermaid-id="' + block.id + '">' +
         '<div class="mermaid-header">' +
-        '<span class="mermaid-label">Mermaid Diagram</span>' +
-        '<span class="mermaid-line-count">(' + lineCount + ' line' + (lineCount !== 1 ? 's' : '') + ')</span>' +
+        '<span class="mermaid-label">' + text.mermaidTitle + '</span>' +
+        '<span class="mermaid-line-count">' + text.lineCount(lineCount) + '</span>' +
         '</div>' +
         '<div class="mermaid-content">' +
-        '<div class="mermaid-preview mermaid-loading">Loading diagram...</div>' +
+        '<div class="mermaid-preview mermaid-loading">' + text.loadingDiagram + '</div>' +
         '<div class="mermaid-source" style="display: none;"><code>' + escapeHtml(block.code) + '</code></div>' +
         '</div>' +
         '</div>';

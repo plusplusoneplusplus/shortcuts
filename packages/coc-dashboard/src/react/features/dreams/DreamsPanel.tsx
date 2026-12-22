@@ -14,6 +14,8 @@ import { toQueueProcessId } from '../../utils/queue-process-id';
 import { usePanelWorkspaceResourceOpener } from '../repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
 import { notesFiles } from '../notes/notesFiles';
 import { enqueueTask } from '../../queue/queueRpc';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 /** A dream card as AutomationService answers it; category and status are one of the known names. */
 type DreamCard = DreamCardMessage & { category: DreamCardCategory; status: DreamCardStatus };
@@ -38,18 +40,18 @@ interface DreamsPanelProps {
 }
 
 const FILTERS: Array<{ id: DreamFilterId; label: string; statuses?: DreamCardStatus[]; includeHidden?: boolean }> = [
-    { id: 'visible', label: 'Visible', statuses: ['visible'] },
-    { id: 'approved', label: 'Approved', statuses: ['approved'], includeHidden: true },
-    { id: 'dismissed', label: 'Dismissed', statuses: ['dismissed'], includeHidden: true },
-    { id: 'converted', label: 'Converted', statuses: ['converted'], includeHidden: true },
-    { id: 'superseded', label: 'Superseded', statuses: ['superseded'], includeHidden: true },
-    { id: 'all', label: 'History', includeHidden: true },
+    { id: 'visible', label: tr('dreams.visible'), statuses: ['visible'] },
+    { id: 'approved', label: tr('dreams.approved'), statuses: ['approved'], includeHidden: true },
+    { id: 'dismissed', label: tr('dreams.dismissed'), statuses: ['dismissed'], includeHidden: true },
+    { id: 'converted', label: tr('dreams.converted'), statuses: ['converted'], includeHidden: true },
+    { id: 'superseded', label: tr('dreams.superseded'), statuses: ['superseded'], includeHidden: true },
+    { id: 'all', label: tr('dreams.history'), includeHidden: true },
 ];
 
 const CATEGORY_LABELS: Record<DreamCardCategory, string> = {
-    'skill-or-prompt-improvement': 'Skill / prompt',
-    'user-workflow-suggestion': 'Workflow',
-    'product-improvement': 'Product',
+    'skill-or-prompt-improvement': tr('dreams.skillPrompt'),
+    'user-workflow-suggestion': tr('dreams.workflow'),
+    'product-improvement': tr('dreams.product'),
 };
 
 const CATEGORY_STYLES: Record<DreamCardCategory, string> = {
@@ -68,26 +70,26 @@ const STATUS_STYLES: Record<DreamCardStatus, string> = {
 };
 
 const CONVERSION_LABELS: Record<DreamConversionArtifactType, string> = {
-    'skill-hardening-task': 'Skill-hardening task',
-    note: 'Note',
-    memory: 'Memory',
-    'work-item': 'Work item',
-    other: 'Other',
+    'skill-hardening-task': tr('dreams.skillHardeningTask'),
+    note: tr('dreams.note'),
+    memory: tr('dreams.memory'),
+    'work-item': tr('dreams.workItem'),
+    other: tr('dreams.other'),
 };
 
 const CATEGORY_DESCRIPTIONS: Record<DreamCardCategory, string> = {
-    'skill-or-prompt-improvement': 'Improves an agent skill, prompt, or instruction.',
-    'user-workflow-suggestion': 'Captures a repeatable workflow worth saving.',
-    'product-improvement': 'Suggests a product or backlog change.',
+    'skill-or-prompt-improvement': tr('dreams.improvesAnAgentSkillPromptOr'),
+    'user-workflow-suggestion': tr('dreams.capturesARepeatableWorkflowWorthSaving'),
+    'product-improvement': tr('dreams.suggestsAProductOrBacklogChange'),
 };
 
 const STATUS_LABELS: Record<DreamCardStatus, string> = {
-    candidate: 'Candidate',
-    visible: 'Needs review',
-    approved: 'Approved',
-    dismissed: 'Dismissed',
-    converted: 'Converted',
-    superseded: 'Superseded',
+    candidate: tr('dreams.candidate'),
+    visible: tr('dreams.needsReview'),
+    approved: tr('dreams.approved'),
+    dismissed: tr('dreams.dismissed'),
+    converted: tr('dreams.converted'),
+    superseded: tr('dreams.superseded'),
 };
 
 
@@ -113,28 +115,28 @@ function sourceHash(workspaceId: string, processId: string): string {
 function nextActionCopy(category: DreamCardCategory): string {
     switch (category) {
         case 'skill-or-prompt-improvement':
-            return 'Queue a skill-hardening task when you are ready to turn this into a concrete skill or prompt improvement.';
+            return tr('dreams.queueASkillHardeningTaskWhen');
         case 'user-workflow-suggestion':
-            return 'Save this as a note when it should become durable workflow guidance.';
+            return tr('dreams.saveThisAsANoteWhen');
         case 'product-improvement':
-            return 'Create or update a work item when you are ready to turn this into backlog work.';
+            return tr('dreams.createOrUpdateAWorkItem');
     }
 }
 
 function reviewGuidanceCopy(card: DreamCard): string {
     switch (card.status) {
         case 'candidate':
-            return 'This candidate is still hidden from normal review until it passes promotion and deduplication checks.';
+            return tr('dreams.thisCandidateIsStillHiddenFrom');
         case 'visible':
-            return 'Approve this idea to unlock next actions, or dismiss it if it is not useful enough to keep.';
+            return tr('dreams.approveThisIdeaToUnlockNext');
         case 'approved':
             return nextActionCopy(card.category);
         case 'dismissed':
-            return 'This card was dismissed and remains here only for review history.';
+            return tr('dreams.thisCardWasDismissedAndRemains');
         case 'converted':
-            return 'This card has been linked to a concrete artifact and is kept as traceable history.';
+            return tr('dreams.thisCardHasBeenLinkedTo');
         case 'superseded':
-            return 'This card was replaced by a newer or better matching dream card.';
+            return tr('dreams.thisCardWasReplacedByA');
     }
 }
 
@@ -163,26 +165,29 @@ const RUN_STATUS_LABELS: Partial<Record<AutomationRunStatus, string>> = {
     [AutomationRunStatus.MISSED]: 'missed',
 };
 
-function pluralize(count: number, singular: string, plural = `${singular}s`): string {
-    return `${count} ${count === 1 ? singular : plural}`;
-}
+const ACTION_FAILED = {
+    approve: tr('dreams.failedToApprove'),
+    dismiss: tr('dreams.failedToDismiss'),
+    supersede: tr('dreams.failedToSupersede'),
+    convert: tr('dreams.failedToConvert'),
+};
 
 function formatTurnRange(startTurnIndex: number, endTurnIndex: number): string {
     return startTurnIndex === endTurnIndex
-        ? `turn ${startTurnIndex}`
-        : `turns ${startTurnIndex}-${endTurnIndex}`;
+        ? tr('dreams.turnIndex', { index: startTurnIndex })
+        : tr('dreams.turnsStartToEnd', { start: startTurnIndex, end: endTurnIndex });
 }
 
 function sourceRangeLabel(range: DreamSourceRange, index: number): string {
-    return `Open source ${index + 1}: ${formatTurnRange(range.startTurnIndex, range.endTurnIndex)}`;
+    return tr('dreams.openSourceIndexStartTurnIndex', { index: index + 1, startTurnIndex: formatTurnRange(range.startTurnIndex, range.endTurnIndex) });
 }
 
 function sourceSummary(card: DreamCard): string {
     if (card.sourceRanges.length === 0) {
-        return 'No source ranges are attached to this card.';
+        return tr('dreams.noSourceRangesAreAttachedTo');
     }
     const conversationCount = new Set(card.sourceRanges.map(range => range.chatId)).size;
-    return `Evidence from ${pluralize(card.sourceRanges.length, 'source range')} across ${pluralize(conversationCount, 'conversation')}.`;
+    return tr('dreams.evidenceFromCountSourceRangesAcross', { count: card.sourceRanges.length, conversationCount: tr('dreams.countConversations', { count: conversationCount }) });
 }
 
 function renderDreamMarkdown(card: DreamCard): string {
@@ -237,11 +242,11 @@ function defaultNextActionKind(card: DreamCard): DreamNextActionKind {
 function availableNextActions(card: DreamCard): Array<{ kind: DreamNextActionKind; label: string }> {
     switch (card.category) {
         case 'skill-or-prompt-improvement':
-            return [{ kind: 'skill-hardening-task', label: 'Queue skill-hardening task' }];
+            return [{ kind: 'skill-hardening-task', label: tr('dreams.queueSkillHardeningTask') }];
         case 'user-workflow-suggestion':
-            return [{ kind: 'note', label: 'Save to notes' }];
+            return [{ kind: 'note', label: tr('dreams.saveToNotes') }];
         case 'product-improvement':
-            return [{ kind: 'note', label: 'Save to notes' }];
+            return [{ kind: 'note', label: tr('dreams.saveToNotes') }];
     }
 }
 
@@ -278,11 +283,10 @@ function EmptyState({ ranWithoutCards }: { ranWithoutCards: boolean }) {
         >
             <div className="max-w-md space-y-2">
                 <div className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
-                    {ranWithoutCards ? 'No new dreams from the latest run' : 'No dreams to review'}
+                    {ranWithoutCards ? tr('dreams.noNewDreamsFromTheLatest') : tr('dreams.noDreamsToReview')}
                 </div>
                 <p className="text-xs text-[#616161] dark:text-[#999]">
-                    Dreaming only shows high-confidence, deduplicated ideas. Vague, duplicate, or unactionable
-                    candidates stay hidden from this review list.
+                    {tr('dreams.dreamingOnlyShowsHighConfidenceDeduplicated')}
                 </p>
             </div>
         </div>
@@ -307,7 +311,7 @@ function ConvertDialog({ card, onClose, onSubmit }: ConvertDialogProps) {
     async function handleSubmit() {
         const trimmedId = artifactId.trim();
         if (!trimmedId) {
-            setError('Artifact ID is required.');
+            setError(tr('dreams.artifactIdIsRequired'));
             return;
         }
         setSaving(true);
@@ -333,14 +337,14 @@ function ConvertDialog({ card, onClose, onSubmit }: ConvertDialogProps) {
         >
             <div className="w-full max-w-lg rounded-lg border border-[#d0d7de] bg-white p-4 shadow-xl dark:border-[#3c3c3c] dark:bg-[#252526]">
                 <div className="mb-3">
-                    <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">Record conversion</h3>
+                    <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('dreams.recordConversion')}</h3>
                     <p className="mt-1 text-xs text-[#616161] dark:text-[#999]">
-                        This only links the dream card to an artifact you explicitly created elsewhere.
+                        {tr('dreams.thisOnlyLinksTheDreamCard')}
                     </p>
                 </div>
                 <div className="space-y-3">
                     <label className="block text-xs font-medium text-[#616161] dark:text-[#999]">
-                        Artifact type
+                        {tr('dreams.artifactType')}
                         <select
                             className="mt-1 w-full rounded border border-[#d0d7de] bg-white px-2 py-1 text-sm text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
                             value={artifactType}
@@ -353,17 +357,17 @@ function ConvertDialog({ card, onClose, onSubmit }: ConvertDialogProps) {
                         </select>
                     </label>
                     <label className="block text-xs font-medium text-[#616161] dark:text-[#999]">
-                        Artifact ID
+                        {tr('dreams.artifactId')}
                         <input
                             className="mt-1 w-full rounded border border-[#d0d7de] bg-white px-2 py-1 text-sm text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
                             value={artifactId}
                             onChange={event => setArtifactId(event.target.value)}
-                            placeholder="WI-123, note path, task id"
+                            placeholder={tr('dreams.wi123NotePathTaskId')}
                             data-testid="dream-convert-artifact-id"
                         />
                     </label>
                     <label className="block text-xs font-medium text-[#616161] dark:text-[#999]">
-                        Artifact URL (optional)
+                        {tr('dreams.artifactUrlOptional')}
                         <input
                             className="mt-1 w-full rounded border border-[#d0d7de] bg-white px-2 py-1 text-sm text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
                             value={artifactUrl}
@@ -375,9 +379,9 @@ function ConvertDialog({ card, onClose, onSubmit }: ConvertDialogProps) {
                     {error && <div className="text-xs text-red-600 dark:text-red-400" role="alert">{error}</div>}
                 </div>
                 <div className="mt-4 flex items-center justify-end gap-2">
-                    <Button variant="ghost" size="sm" onClick={onClose} disabled={saving}>Cancel</Button>
+                    <Button variant="ghost" size="sm" onClick={onClose} disabled={saving}>{tr('common.cancel')}</Button>
                     <Button size="sm" onClick={handleSubmit} loading={saving} data-testid="dream-convert-submit">
-                        Record conversion
+                        {tr('dreams.recordConversion')}
                     </Button>
                 </div>
             </div>
@@ -409,7 +413,7 @@ function NextActionDialog({ card, workspaceId, onClose, onConverted }: NextActio
             const client = getCocClientForWorkspace(workspaceId);
             if (actionKind === 'skill-hardening-task') {
                 const prompt = skillPrompt.trim();
-                if (!prompt) throw new Error('Skill-hardening prompt is required.');
+                if (!prompt) throw new Error(tr('dreams.skillHardeningPromptIsRequired'));
                 const result = await enqueueTask(client, {
                     type: 'chat',
                     priority: 'normal',
@@ -434,8 +438,8 @@ function NextActionDialog({ card, workspaceId, onClose, onConverted }: NextActio
             } else {
                 const path = notePath.trim();
                 const content = noteContent.trim();
-                if (!path) throw new Error('Note path is required.');
-                if (!content) throw new Error('Note content is required.');
+                if (!path) throw new Error(tr('dreams.notePathIsRequired'));
+                if (!content) throw new Error(tr('dreams.noteContentIsRequired'));
                 await notesFiles(client).saveContent(workspaceId, path, content);
                 // A note opens in the workspace's Notes panel tab by its path.
                 await onConverted({
@@ -459,14 +463,14 @@ function NextActionDialog({ card, workspaceId, onClose, onConverted }: NextActio
         >
             <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-[#d0d7de] bg-white p-4 shadow-xl dark:border-[#3c3c3c] dark:bg-[#252526]">
                 <div className="mb-3">
-                    <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">Take approved next action</h3>
+                    <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('dreams.takeApprovedNextAction')}</h3>
                     <p className="mt-1 text-xs text-[#616161] dark:text-[#999]">
-                        This performs the selected action only after you confirm here, then records the resulting conversion on the dream card.
+                        {tr('dreams.thisPerformsTheSelectedActionOnly')}
                     </p>
                 </div>
                 <div className="space-y-3">
                     <label className="block text-xs font-medium text-[#616161] dark:text-[#999]">
-                        Action
+                        {tr('dreams.action')}
                         <select
                             className="mt-1 w-full rounded border border-[#d0d7de] bg-white px-2 py-1 text-sm text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
                             value={actionKind}
@@ -481,7 +485,7 @@ function NextActionDialog({ card, workspaceId, onClose, onConverted }: NextActio
 
                     {actionKind === 'skill-hardening-task' && (
                         <label className="block text-xs font-medium text-[#616161] dark:text-[#999]">
-                            Skill-hardening task prompt
+                            {tr('dreams.skillHardeningTaskPrompt')}
                             <textarea
                                 className="mt-1 h-56 w-full rounded border border-[#d0d7de] bg-white px-2 py-1 font-mono text-xs text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
                                 value={skillPrompt}
@@ -494,7 +498,7 @@ function NextActionDialog({ card, workspaceId, onClose, onConverted }: NextActio
                     {actionKind === 'note' && (
                         <>
                             <label className="block text-xs font-medium text-[#616161] dark:text-[#999]">
-                                Note path
+                                {tr('dreams.notePath')}
                                 <input
                                     className="mt-1 w-full rounded border border-[#d0d7de] bg-white px-2 py-1 text-sm text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
                                     value={notePath}
@@ -503,7 +507,7 @@ function NextActionDialog({ card, workspaceId, onClose, onConverted }: NextActio
                                 />
                             </label>
                             <label className="block text-xs font-medium text-[#616161] dark:text-[#999]">
-                                Note content
+                                {tr('dreams.noteContent')}
                                 <textarea
                                     className="mt-1 h-56 w-full rounded border border-[#d0d7de] bg-white px-2 py-1 font-mono text-xs text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
                                     value={noteContent}
@@ -517,9 +521,9 @@ function NextActionDialog({ card, workspaceId, onClose, onConverted }: NextActio
                     {error && <div className="text-xs text-red-600 dark:text-red-400" role="alert">{error}</div>}
                 </div>
                 <div className="mt-4 flex items-center justify-end gap-2">
-                    <Button variant="ghost" size="sm" onClick={onClose} disabled={saving}>Cancel</Button>
+                    <Button variant="ghost" size="sm" onClick={onClose} disabled={saving}>{tr('common.cancel')}</Button>
                     <Button size="sm" onClick={handleSubmit} loading={saving} data-testid="dream-next-action-submit">
-                        Confirm and record conversion
+                        {tr('dreams.confirmAndRecordConversion')}
                     </Button>
                 </div>
             </div>
@@ -559,7 +563,7 @@ function DreamCardView({
     const noteArtifact = card.conversion?.artifactType === 'note' ? card.conversion.artifactId : null;
 
     return (
-        <Card className="bg-white p-4 dark:bg-[#252526]" data-testid={`dream-card-${card.id}`} aria-label={`Dream card ${card.id}: ${statusLabel(card.status)}`}>
+        <Card className="bg-white p-4 dark:bg-[#252526]" data-testid={`dream-card-${card.id}`} aria-label={tr('dreams.dreamCardIdStatus', { id: card.id, status: statusLabel(card.status) })}>
             <div className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
                     <div className="min-w-0 space-y-2">
@@ -571,7 +575,7 @@ function DreamCardView({
                                 {statusLabel(card.status)}
                             </span>
                             <span className="rounded-full bg-[#eeecfc] px-2 py-0.5 text-[11px] font-semibold text-[#5b4bdb] dark:bg-[#8577f5]/20 dark:text-[#79c0ff]">
-                                {formatConfidence(card.confidence)} confidence
+                                {tr('dreams.confidenceConfidence', { confidence: formatConfidence(card.confidence) })}
                             </span>
                         </div>
                         <div>
@@ -583,33 +587,33 @@ function DreamCardView({
                             </p>
                         </div>
                     </div>
-                    <div className="shrink-0 text-[11px] text-[#848484]">Updated {updatedAt}</div>
+                    <div className="shrink-0 text-[11px] text-[#848484]">{tr('dreams.updatedUpdatedAt', { updatedAt })}</div>
                 </div>
 
                 <section
                     className="rounded-lg border border-[#bfdbfe] bg-[#f2f1fd] p-3 dark:border-[#1d4ed8]/60 dark:bg-[#1e3a8a]/20"
                     data-testid={`dream-recommendation-${card.id}`}
                 >
-                    <h4 className="text-xs font-semibold uppercase tracking-wide text-[#5b4bdb] dark:text-[#79c0ff]">Recommended next step</h4>
+                    <h4 className="text-xs font-semibold uppercase tracking-wide text-[#5b4bdb] dark:text-[#79c0ff]">{tr('dreams.recommendedNextStep')}</h4>
                     <p className="mt-1 text-sm font-medium text-[#1e1e1e] dark:text-[#cccccc]">{card.recommendation}</p>
                 </section>
 
                 <section>
-                    <h4 className="text-xs font-semibold uppercase tracking-wide text-[#848484]">What CoC noticed</h4>
+                    <h4 className="text-xs font-semibold uppercase tracking-wide text-[#848484]">{tr('dreams.whatCoCNoticed')}</h4>
                     <p className="mt-1 text-sm text-[#1e1e1e] dark:text-[#cccccc]">{card.observedPattern}</p>
                 </section>
 
                 <div className="grid gap-3 md:grid-cols-2">
                     <section>
-                        <h4 className="text-xs font-semibold uppercase tracking-wide text-[#848484]">Why it matters</h4>
+                        <h4 className="text-xs font-semibold uppercase tracking-wide text-[#848484]">{tr('dreams.whyItMatters')}</h4>
                         <p className="mt-1 text-sm text-[#1e1e1e] dark:text-[#cccccc]">{card.whyItMatters}</p>
                     </section>
                     <section>
-                        <h4 className="text-xs font-semibold uppercase tracking-wide text-[#848484]">Expected impact</h4>
+                        <h4 className="text-xs font-semibold uppercase tracking-wide text-[#848484]">{tr('dreams.expectedImpact')}</h4>
                         <p className="mt-1 text-sm text-[#1e1e1e] dark:text-[#cccccc]">{card.expectedImpact}</p>
                     </section>
                     <section>
-                        <h4 className="text-xs font-semibold uppercase tracking-wide text-[#848484]">Coverage check</h4>
+                        <h4 className="text-xs font-semibold uppercase tracking-wide text-[#848484]">{tr('dreams.coverageCheck')}</h4>
                         <p className="mt-1 text-sm text-[#1e1e1e] dark:text-[#cccccc]">{card.notAlreadyCoveredRationale}</p>
                     </section>
                 </div>
@@ -618,28 +622,28 @@ function DreamCardView({
                     className="rounded-md border border-[#e0e0e0] bg-[#f6f8fa] p-3 text-xs text-[#616161] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#999]"
                     data-testid={`dream-review-guidance-${card.id}`}
                 >
-                    <div className="font-semibold uppercase tracking-wide text-[#848484]">Review guidance</div>
+                    <div className="font-semibold uppercase tracking-wide text-[#848484]">{tr('dreams.reviewGuidance')}</div>
                     <p className="mt-1">{reviewGuidanceCopy(card)}</p>
                 </div>
 
                 {(card.criticRationale || card.dedupRationale || card.conversion) && (
                     <div className="space-y-1 rounded-md bg-[#f6f8fa] p-3 text-xs text-[#616161] dark:bg-[#1e1e1e] dark:text-[#999]">
-                        <div className="font-semibold uppercase tracking-wide text-[#848484]">Review notes</div>
-                        {card.criticRationale && <p><strong>Critic rationale:</strong> {card.criticRationale}</p>}
-                        {card.dedupRationale && <p><strong>Dedup rationale:</strong> {card.dedupRationale}</p>}
+                        <div className="font-semibold uppercase tracking-wide text-[#848484]">{tr('dreams.reviewNotes')}</div>
+                        {card.criticRationale && <p><strong>{tr('dreams.criticRationale')}</strong> {card.criticRationale}</p>}
+                        {card.dedupRationale && <p><strong>{tr('dreams.dedupRationale')}</strong> {card.dedupRationale}</p>}
                         {card.conversion && (
                             <p>
-                                <strong>Conversion recorded:</strong> {CONVERSION_LABELS[card.conversion.artifactType as DreamConversionArtifactType]} {card.conversion.artifactId}
+                                <strong>{tr('dreams.conversionRecorded')}</strong> {CONVERSION_LABELS[card.conversion.artifactType as DreamConversionArtifactType]} {card.conversion.artifactId}
                                 {noteArtifact ? openPanelResource && (
                                     <>
                                         {' '}
                                         <button type="button" className="text-[#5b4bdb] hover:underline" data-testid={`dream-open-note-${card.id}`}
-                                            onClick={() => openPanelResource('notes', { notePath: noteArtifact })}>Open note</button>
+                                            onClick={() => openPanelResource('notes', { notePath: noteArtifact })}>{tr('dreams.openNote')}</button>
                                     </>
                                 ) : card.conversion.artifactUrl && (
                                     <>
                                         {' '}
-                                        <a className="text-[#5b4bdb] hover:underline" href={card.conversion.artifactUrl} target="_blank" rel="noreferrer">Open artifact</a>
+                                        <a className="text-[#5b4bdb] hover:underline" href={card.conversion.artifactUrl} target="_blank" rel="noreferrer">{tr('dreams.openArtifact')}</a>
                                     </>
                                 )}
                             </p>
@@ -648,11 +652,11 @@ function DreamCardView({
                 )}
 
                 <div>
-                    <h4 className="text-xs font-semibold uppercase tracking-wide text-[#848484]">Source evidence</h4>
+                    <h4 className="text-xs font-semibold uppercase tracking-wide text-[#848484]">{tr('dreams.sourceEvidence')}</h4>
                     <div className="mt-1 flex flex-wrap gap-2">
                         {card.sourceRanges.length === 0 ? (
                             <p className="text-xs text-[#616161] dark:text-[#999]" data-testid={`dream-no-source-evidence-${card.id}`}>
-                                No source evidence attached.
+                                {tr('dreams.noSourceEvidenceAttached')}
                             </p>
                         ) : (
                             card.sourceRanges.map((range, index) => (
@@ -672,33 +676,33 @@ function DreamCardView({
 
                 <div className="flex flex-col gap-2 border-t border-[#e0e0e0] pt-3 dark:border-[#3c3c3c] md:flex-row md:items-center md:justify-between">
                     <div className="min-w-0 text-[11px] text-[#848484]">
-                        <div className="truncate font-mono" title={card.dedupFingerprint}>Fingerprint: {card.dedupFingerprint}</div>
+                        <div className="truncate font-mono" title={card.dedupFingerprint}>{tr('dreams.fingerprintDedupFingerprint', { dedupFingerprint: card.dedupFingerprint })}</div>
                         {card.status === 'approved' && <div className="mt-1">{nextActionCopy(card.category)}</div>}
                     </div>
                     <div className="flex flex-wrap gap-2">
                         {canApprove && (
                             <Button size="sm" onClick={() => onApprove(card)} loading={busyAction === `${card.id}:approve`} disabled={isBusy}>
-                                Approve
+                                {tr('dreams.approve')}
                             </Button>
                         )}
                         {canDismiss && (
                             <Button size="sm" variant="ghost" onClick={() => onDismiss(card)} loading={busyAction === `${card.id}:dismiss`} disabled={isBusy}>
-                                Dismiss
+                                {tr('common.dismiss')}
                             </Button>
                         )}
                         {canTakeNextAction && (
                             <Button size="sm" onClick={() => onTakeNextAction(card)} disabled={isBusy} data-testid={`dream-next-action-${card.id}`}>
-                                Take next action
+                                {tr('dreams.takeNextAction')}
                             </Button>
                         )}
                         {canConvert && (
                             <Button size="sm" variant="secondary" onClick={() => onConvert(card)} disabled={isBusy} data-testid={`dream-convert-${card.id}`}>
-                                Record conversion
+                                {tr('dreams.recordConversion')}
                             </Button>
                         )}
                         {canSupersede && (
                             <Button size="sm" variant="ghost" onClick={() => onSupersede(card)} loading={busyAction === `${card.id}:supersede`} disabled={isBusy}>
-                                Supersede
+                                {tr('dreams.supersede')}
                             </Button>
                         )}
                     </div>
@@ -741,7 +745,7 @@ export function DreamsPanel({ workspaceId }: DreamsPanelProps) {
         setPreferencesError(null);
         runDreamsRequest<PerRepoPreferences>(
             () => getRepoPreferences(getCocClientForWorkspace(workspaceId), workspaceId),
-            'Failed to load dream preferences',
+            tr('dreams.failedToLoadDreamPreferences'),
         )
             .then(preferences => {
                 if (!cancelled) {
@@ -771,7 +775,7 @@ export function DreamsPanel({ workspaceId }: DreamsPanelProps) {
                     const res = await dreamsRpc(workspaceId).listDreamCards({ repoId: workspaceId, includeHidden: options.includeHidden === true, statuses: options.statuses ?? [] });
                     return res.cards as DreamCard[];
                 },
-                'Failed to load dream cards',
+                tr('dreams.failedToLoadDreamCards'),
             );
             setCards(nextCards);
         } catch (error) {
@@ -792,7 +796,7 @@ export function DreamsPanel({ workspaceId }: DreamsPanelProps) {
         try {
             await runDreamsRequest(
                 () => patchRepoPreferences(getCocClientForWorkspace(workspaceId), workspaceId, { dreams: { enabled: true } }),
-                'Failed to enable workspace dreams',
+                tr('dreams.failedToEnableWorkspaceDreams'),
             );
             setWorkspaceEnabled(true);
         } catch (error) {
@@ -812,10 +816,10 @@ export function DreamsPanel({ workspaceId }: DreamsPanelProps) {
                     const rpc = dreamsRpc(workspaceId);
                     const { automationId } = await rpc.listDreamCards({ repoId: workspaceId, statuses: ['visible'] });
                     const { run } = await rpc.runAutomation({ id: automationId });
-                    if (!run) {throw new Error('The server did not start a dream run');}
+                    if (!run) {throw new Error(tr('dreams.theServerDidNotStartA'));}
                     return run;
                 },
-                'Failed to run dreams',
+                tr('dreams.failedToRunDreams'),
             );
             setLastRun(result);
         } catch (error) {
@@ -833,7 +837,7 @@ export function DreamsPanel({ workspaceId }: DreamsPanelProps) {
         setBusyAction(`${card.id}:${action}`);
         setCardsError(null);
         try {
-            await runDreamsRequest(request, `Failed to ${action} dream card`);
+            await runDreamsRequest(request, ACTION_FAILED[action]);
             await loadCards();
         } catch (error) {
             setCardsError(error instanceof Error ? error.message : String(error));
@@ -844,7 +848,7 @@ export function DreamsPanel({ workspaceId }: DreamsPanelProps) {
     }
 
     function supersedeCard(card: DreamCard) {
-        const rationale = window.prompt('Why should this dream be superseded?');
+        const rationale = window.prompt(tr('dreams.whyShouldThisDreamBeSuperseded'));
         if (!rationale?.trim()) return;
         void performCardAction(card, 'supersede', () =>
             reviewCard({ id: card.id, repoId: workspaceId, status: 'superseded', dedupRationale: rationale.trim() }),
@@ -857,10 +861,8 @@ export function DreamsPanel({ workspaceId }: DreamsPanelProps) {
         return (
             <div className="flex h-full items-center justify-center p-6" data-testid="dreams-disabled-by-flag">
                 <div className="max-w-md rounded-lg border border-[#d0d7de] bg-white p-5 text-center dark:border-[#3c3c3c] dark:bg-[#252526]">
-                    <h2 className="text-base font-semibold text-[#1e1e1e] dark:text-[#cccccc]">Dreaming is disabled</h2>
-                    <p className="mt-2 text-sm text-[#616161] dark:text-[#999]">
-                        Enable the global <code>dreams.enabled</code> feature flag in Admin before reviewing workspace dreams.
-                    </p>
+                    <h2 className="text-base font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('dreams.dreamingIsDisabled')}</h2>
+                    <p className="mt-2 text-sm text-[#616161] dark:text-[#999]"><Tr k="dreams.enableTheGlobalDreamsEnabledFeature" tags={{ code: <code /> }} /></p>
                 </div>
             </div>
         );
@@ -878,7 +880,7 @@ export function DreamsPanel({ workspaceId }: DreamsPanelProps) {
         return (
             <div className="flex h-full items-center justify-center p-6" data-testid="dreams-error-state">
                 <div className="max-w-md rounded-lg border border-red-200 bg-red-50 p-5 text-center text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
-                    <h2 className="text-sm font-semibold">Dreams unavailable</h2>
+                    <h2 className="text-sm font-semibold">{tr('dreams.dreamsUnavailable')}</h2>
                     <p className="mt-2 text-xs">{preferencesError}</p>
                 </div>
             </div>
@@ -889,14 +891,14 @@ export function DreamsPanel({ workspaceId }: DreamsPanelProps) {
         return (
             <div className="flex h-full items-center justify-center p-6" data-testid="dreams-workspace-disabled">
                 <div className="max-w-lg rounded-lg border border-[#d0d7de] bg-white p-5 text-center dark:border-[#3c3c3c] dark:bg-[#252526]">
-                    <h2 className="text-base font-semibold text-[#1e1e1e] dark:text-[#cccccc]">Workspace dreaming is off</h2>
+                    <h2 className="text-base font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('dreams.workspaceDreamingIsOff')}</h2>
                     <p className="mt-2 text-sm text-[#616161] dark:text-[#999]">
-                        Dream cards are opt-in per workspace. Enabling this workspace does not affect any other registered repository.
+                        {tr('dreams.dreamCardsAreOptInPer')}
                     </p>
                     {preferencesError && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{preferencesError}</p>}
                     <div className="mt-4">
                         <Button onClick={enableWorkspaceDreams} loading={enablingWorkspace} data-testid="dreams-enable-workspace">
-                            Enable Dreams for this workspace
+                            {tr('dreams.enableDreamsForThisWorkspace')}
                         </Button>
                     </div>
                 </div>
@@ -908,17 +910,17 @@ export function DreamsPanel({ workspaceId }: DreamsPanelProps) {
         <div className="flex h-full min-h-0 flex-col bg-[#f6f8fa] dark:bg-[#1e1e1e]" data-testid="dreams-panel">
             <div className="flex flex-col gap-3 border-b border-[#d0d7de] bg-white px-4 py-3 dark:border-[#3c3c3c] dark:bg-[#252526] md:flex-row md:items-center md:justify-between">
                 <div>
-                    <h2 className="text-base font-semibold text-[#1e1e1e] dark:text-[#cccccc]">Dreams</h2>
+                    <h2 className="text-base font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{'Dreams'}</h2>
                     <p className="text-xs text-[#616161] dark:text-[#999]">
-                        Review high-confidence opportunities found during idle workspace reflection.
+                        {tr('dreams.reviewHighConfidenceOpportunitiesFoundDuring')}
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <Button variant="secondary" size="sm" onClick={loadCards} loading={cardsLoading && cards.length > 0}>
-                        Refresh
+                        {tr('common.refresh')}
                     </Button>
                     <Button size="sm" onClick={runNow} loading={runningNow} data-testid="dreams-run-now">
-                        Run dream now
+                        {tr('dreams.runDreamNow')}
                     </Button>
                 </div>
             </div>
@@ -926,16 +928,16 @@ export function DreamsPanel({ workspaceId }: DreamsPanelProps) {
             {lastRun && (
                 <div className="border-b border-[#d0d7de] bg-[#fff8e1] px-4 py-3 dark:border-[#3c3c3c] dark:bg-amber-950/20" data-testid="dreams-run-summary">
                     <div className="grid gap-2 md:grid-cols-4">
-                        <SummaryMetric label="Task" value={lastRun.taskId || lastRun.id} />
-                        <SummaryMetric label="Status" value={RUN_STATUS_LABELS[lastRun.status] ?? 'queued'} />
-                        <SummaryMetric label="Trigger" value={lastRun.trigger || 'manual'} />
+                        <SummaryMetric label={tr('dreams.task')} value={lastRun.taskId || lastRun.id} />
+                        <SummaryMetric label={tr('dreams.status')} value={RUN_STATUS_LABELS[lastRun.status] ?? 'queued'} />
+                        <SummaryMetric label={tr('dreams.trigger')} value={lastRun.trigger || 'manual'} />
                         <div className="rounded-md border border-[#e0e0e0] bg-white px-3 py-2 text-sm dark:border-[#3c3c3c] dark:bg-[#252526]">
-                            <div className="text-[11px] uppercase tracking-wide text-[#848484]">Activity</div>
+                            <div className="text-[11px] uppercase tracking-wide text-[#848484]">{tr('dreams.activity')}</div>
                             <a
                                 className="font-semibold text-[#5b4bdb] hover:underline dark:text-[#8577f5]"
                                 href={queueTaskActivityHash(workspaceId, lastRun)}
                             >
-                                Open task
+                                {tr('dreams.openTask')}
                             </a>
                         </div>
                     </div>

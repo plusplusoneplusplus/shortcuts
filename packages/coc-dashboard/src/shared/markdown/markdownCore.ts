@@ -16,12 +16,23 @@ import { escapeHtmlText as escapeHtml } from '@plusplusoneplusplus/tiptap-kit/ht
 import { htmlLineBreakMarkedExtension } from '../htmlLineBreaks';
 import { parseCanvasLink } from '../../react/shared/canvasLink';
 import { parseFilePathRef, recoverDashboardFileHref } from '../../react/shared/file-path-utils';
-import { renderCodeBlock, renderMermaidContainer } from '@plusplusoneplusplus/coc-shared/editor/parsing';
+import { renderCodeBlock, renderMermaidContainer, type CodeBlockText } from '@plusplusoneplusplus/coc-shared/editor/parsing';
 import {
     DEFAULT_HTML_EMBED_HEIGHT,
     isEmbeddableHtmlPath,
 } from '@plusplusoneplusplus/coc-shared/editor/rendering';
+import { tr } from '../../i18n';
 import { isHiddenContentTag, sanitizeHtmlFragment, type ResolveImageSrc } from './safeHtml';
+
+const CODE_BLOCK_TEXT: CodeBlockText = {
+    lineCount: count => tr('shared.codeLineCount', { count }),
+    copyCode: tr('shared.copyCode'),
+    collapse: tr('common.collapse'),
+    expand: tr('common.expand'),
+    showMoreLines: count => tr('shared.showMoreLines', { count }),
+    mermaidTitle: tr('shared.mermaidDiagramTitle'),
+    loadingDiagram: tr('shared.loadingDiagramDots'),
+};
 
 export interface MarkdownFlavor {
     /** Single newlines break lines (chat) instead of joining a paragraph (GitHub). */
@@ -180,17 +191,17 @@ export function createMarkdown(flavor: MarkdownFlavor): Marked {
                 const lineCount = code.split('\n').length;
                 if (language.toLowerCase() === 'mermaid') {
                     const id = `${flavor.code === 'compact' ? 'chat' : 'md'}-mermaid-${++mermaidIndex}`;
-                    return renderMermaidContainer({ language: 'mermaid', startLine: 1, endLine: lineCount + 2, code, id, isMermaid: true });
+                    return renderMermaidContainer({ language: 'mermaid', startLine: 1, endLine: lineCount + 2, code, id, isMermaid: true }, CODE_BLOCK_TEXT);
                 }
                 const id = `md-block-${++blockIndex}`;
                 if (flavor.code === 'document') {
                     return renderCodeBlock(
                         { language: language || 'plaintext', startLine: 1, endLine: lineCount + 2, code, id, isMermaid: false },
-                        { highlight, showLineNumbers: true, showCopyButton: true, showLanguageLabel: true, collapsible: true, defaultExpanded: true },
+                        { text: CODE_BLOCK_TEXT, highlight, showLineNumbers: true, showCopyButton: true, showLanguageLabel: true, collapsible: true, defaultExpanded: true },
                     );
                 }
                 return `<div class="code-block-container code-block-compact" data-raw="${escapeAttr(code).replace(/&#10;/g, '\n')}">`
-                    + '<button type="button" class="code-block-copy" title="Copy all" aria-label="Copy all" aria-live="polite">Copy</button>'
+                    + `<button type="button" class="code-block-copy" title="${tr('servers.copyAll')}" aria-label="${tr('servers.copyAll')}" aria-live="polite">${tr('common.copy')}</button>`
                     + `<pre class="code-block-content"><code${classAttr}>${source}</code></pre></div>\n`;
             },
             html(raw: string): string {

@@ -257,5 +257,7 @@
     "countClones_other": "{{count}} 个克隆",
     "countGroups_other": "{{count}} 个分组",
     "countRemotes_other": "{{count}} 个远程",
-    "clonesInGroups": "{{groups}}中的 {{clones}}"
+    "clonesInGroups": "{{groups}}中的 {{clones}}",
+    "projectQueueScope": "项目队列",
+    "projectScope": "项目"
 }

@@ -14,6 +14,8 @@ import { SettingsCard } from '../../admin/SettingsCard';
 import { AdminInputSuffix, AdminRow, AdminSeg, AdminToggle } from '../../admin/adminControls';
 import type { AgentProviderWorkActivity } from '../../shared/providerActivity';
 import { ProviderActivitySection } from './ProviderActivitySection';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 /** Editable global Dreams settings surfaced on the Dreams tab. */
 export interface DreamsConfigForm {
@@ -44,7 +46,7 @@ export interface DreamsViewProps {
 /** Inline error for a minutes field, or null when it holds a whole number ≥ 1. */
 export function dreamsMinutesError(value: string): string | null {
     const minutes = Number(value);
-    return value.trim() !== '' && Number.isInteger(minutes) && minutes >= 1 ? null : 'Must be at least 1 minute';
+    return value.trim() !== '' && Number.isInteger(minutes) && minutes >= 1 ? null : tr('dreams.mustBeAtLeast1Minute');
 }
 
 function MinutesInput({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
@@ -88,8 +90,8 @@ export function DreamsSettingsCard({
 }: DreamsSettingsCardProps) {
     return (
         <SettingsCard
-            title="Dreams"
-            description="Idle-time reflection that surfaces opt-in review cards per workspace."
+            title={'Dreams'}
+            description={tr('dreams.idleTimeReflectionThatSurfacesOpt')}
             dirty={configDirty}
             saving={configSaving}
             saveDisabled={!!(dreamsMinutesError(config.intervalMinutes) || dreamsMinutesError(config.timeoutMinutes))}
@@ -98,8 +100,8 @@ export function DreamsSettingsCard({
             data-testid="dreams-settings"
         >
             <AdminRow
-                name={<>Enable Dreams <span className="ar-badge ar-badge-accent">Experimental</span></>}
-                hint="Enables workspace opt-in review cards from idle-time reflection. Workspaces must also opt in individually."
+                name={<><Tr k="dreams.enableDreamsExperimental" tags={{ span: <span className="ar-badge ar-badge-accent" /> }} /></>}
+                hint={tr('dreams.enablesWorkspaceOptInReviewCards')}
             >
                 <AdminToggle
                     checked={config.enabled === true}
@@ -108,8 +110,8 @@ export function DreamsSettingsCard({
                 />
             </AdminRow>
             <AdminRow
-                name={<>Idle check interval <span className="ar-badge">Restart</span></>}
-                hint="How often the server checks for idle workspaces that are ready for automatic Dream runs. Takes effect after a server restart."
+                name={<><Tr k="dreams.idleCheckIntervalRestart" tags={{ span: <span className="ar-badge" /> }} /></>}
+                hint={tr('dreams.howOftenTheServerChecksFor')}
             >
                 <MinutesInput
                     id="dreams-idle-check-interval-minutes"
@@ -118,15 +120,15 @@ export function DreamsSettingsCard({
                 />
             </AdminRow>
             <AdminRow
-                name="Default provider"
-                hint="Provider used by automatic idle Dream runs. Use global default keeps Dreams aligned with the server-wide provider fallback."
+                name={tr('dreams.defaultProvider')}
+                hint={tr('dreams.providerUsedByAutomaticIdleDream')}
             >
                 <AdminSeg
                     value={config.provider}
                     onChange={provider => onConfigChange?.({ provider })}
-                    aria-label="Dreams default provider"
+                    aria-label={tr('dreams.dreamsDefaultProvider')}
                     options={[
-                        { value: '', label: 'Global', testId: 'dreams-provider-global' },
+                        { value: '', label: tr('dreams.global'), testId: 'dreams-provider-global' },
                         { value: 'copilot', label: 'Copilot', testId: 'dreams-provider-copilot' },
                         { value: 'codex', label: 'Codex', testId: 'dreams-provider-codex' },
                         { value: 'claude', label: 'Claude', testId: 'dreams-provider-claude' },
@@ -134,8 +136,8 @@ export function DreamsSettingsCard({
                 />
             </AdminRow>
             <AdminRow
-                name="Default model"
-                hint="Optional model override for idle Dream runs. Leave blank to use the selected provider's default model."
+                name={tr('dreams.defaultModel')}
+                hint={tr('dreams.optionalModelOverrideForIdleDream')}
             >
                 <input
                     id="dreams-default-model"
@@ -143,13 +145,13 @@ export function DreamsSettingsCard({
                     type="text"
                     value={config.model}
                     onChange={event => onConfigChange?.({ model: event.target.value })}
-                    placeholder="Provider default"
+                    placeholder={tr('dreams.providerDefault')}
                     data-testid="dreams-default-model"
                 />
             </AdminRow>
             <AdminRow
-                name="Run timeout"
-                hint="Timeout for each read-only analyzer and critic request in a Dream run."
+                name={tr('dreams.runTimeout')}
+                hint={tr('dreams.timeoutForEachReadOnlyAnalyzer')}
             >
                 <MinutesInput
                     id="dreams-timeout-minutes"
@@ -176,13 +178,12 @@ export function DreamsView({
         <div className="aip-page" data-testid="dreams-admin-page">
             <div className="aip-page-head">
                 <div>
-                    <h2 className="ar-page-title">Dreams</h2>
+                    <h2 className="ar-page-title">{'Dreams'}</h2>
                     <p className="ar-page-desc">
-                        Enable Dreams, tune the idle-reflection schedule and defaults, and watch the
-                        provider activity queue — all from one place.
+                        {tr('dreams.enableDreamsTuneTheIdleReflection')}
                     </p>
                 </div>
-                <span className="ar-badge ar-badge-accent"><span className="aip-dot" /> Restart-aware</span>
+                <span className="ar-badge ar-badge-accent"><span className="aip-dot" />{' '}{tr('dreams.restartAware')}</span>
             </div>
 
             <DreamsSettingsCard

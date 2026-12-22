@@ -28,6 +28,7 @@ import { useNotesRoots } from './hooks/useNotesRoots';
 import { ReviewChatPlacementFrame } from '../git/reviewChat/ReviewChatPlacementFrame';
 import { useReviewChatPresentation } from '../git/hooks/useReviewChatPresentation';
 import type { ReviewChatTarget } from '../git/commits/commitChatPlacement';
+import { tr } from '../../../i18n';
 
 export interface NotesViewProps {
     workspaceId: string;
@@ -223,7 +224,7 @@ export function NotesView({
 
     const aiUnavailableReason = isDefaultRoot
         ? undefined
-        : 'AI note actions are available only in the managed Notes collection';
+        : tr('notes.aiNoteActionsAreAvailableOnly');
 
     useEffect(() => {
         if (!isDefaultRoot && chatPanelOpen) {
@@ -562,8 +563,8 @@ export function NotesView({
         ? 'lens'
         : (noteChatLensEnabled && noteChatPinned && noteChatIsDesktop ? 'side-panel' : 'embedded');
     const railButtonLabel = isCompact
-        ? (compactSidebarOpen ? 'Hide notes sidebar' : 'Show notes sidebar')
-        : (sidebarPeeking ? 'Keep notes sidebar open' : 'Expand notes sidebar');
+        ? (compactSidebarOpen ? tr('notes.hideNotesSidebar') : tr('notes.showNotesSidebar'))
+        : (sidebarPeeking ? tr('notes.keepNotesSidebarOpen') : tr('notes.expandNotesSidebar'));
     const renderNoteChatPanel = () => (
         <NoteChatPanel
             workspaceId={workspaceId}
@@ -619,7 +620,7 @@ export function NotesView({
                         className="mt-1 text-[10px] tracking-wide text-[#848484] select-none"
                         style={{ writingMode: 'vertical-rl' }}
                     >
-                        Notes
+                        {tr('notes.notes')}
                     </span>
                 </div>
             )}
@@ -680,7 +681,7 @@ export function NotesView({
                         data-testid="notes-sidebar-resize-handle"
                         role="separator"
                         aria-orientation="vertical"
-                        aria-label="Resize notes sidebar"
+                        aria-label={tr('notes.resizeNotesSidebar')}
                         tabIndex={0}
                     />
                     {/* `«` collapse chevron — hover-revealed on the inner edge,
@@ -689,9 +690,9 @@ export function NotesView({
                         type="button"
                         className="absolute top-1 -left-6 w-6 h-6 flex items-center justify-center rounded text-[#848484] bg-[#fafafa] dark:bg-[#1e1e1e] border border-[#e0e0e0] dark:border-[#3c3c3c] opacity-0 group-hover:opacity-100 hover:text-[#333] dark:hover:text-[#ddd] transition-opacity z-10"
                         onClick={toggleSidebarCollapsed}
-                        aria-label="Collapse notes sidebar"
+                        aria-label={tr('notes.collapseNotesSidebar')}
                         aria-expanded={!sidebarCollapsed}
-                        title="Collapse notes sidebar"
+                        title={tr('notes.collapseNotesSidebar')}
                         data-testid="notes-sidebar-collapse"
                     >
                         «
@@ -708,7 +709,7 @@ export function NotesView({
                             onClick={() => setSidebarOpen(true)}
                             data-testid="notes-mobile-menu-btn"
                         >
-                            ☰ Notes
+                            {tr('notes.notes2')}
                         </button>
                         <div className="flex-1" />
                         {selectedPath && noteViewMode === 'rich' && (
@@ -760,7 +761,7 @@ export function NotesView({
                         data-testid="notes-comments-resize-handle"
                         role="separator"
                         aria-orientation="vertical"
-                        aria-label="Resize comments panel"
+                        aria-label={tr('notes.resizeCommentsPanel')}
                         tabIndex={0}
                     />
                     <div
@@ -770,13 +771,13 @@ export function NotesView({
                     >
                         <div className="flex items-center justify-between px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
                             <span className="text-xs font-semibold text-[#616161] dark:text-[#ccc] uppercase tracking-wide">
-                                Comments
+                                {tr('notes.comments')}
                             </span>
                             <button
                                 className="text-xs text-[#888] hover:text-[#333] dark:hover:text-white"
                                 onClick={() => setCommentsPanelOpen(false)}
                                 data-testid="comments-panel-close"
-                                aria-label="Close comments panel"
+                                aria-label={tr('notes.closeCommentsPanel')}
                             >
                                 ✕
                             </button>
@@ -796,7 +797,7 @@ export function NotesView({
             {/* Chat panel resize handle + panel (collapsible) */}
             {chatVisible && noteChatPresentation === 'lens' && (
                 <ReviewChatPlacementFrame
-                    title="Notes Chat"
+                    title={tr('notes.notesChat')}
                     identifier={selectedPath?.split('/').pop()?.replace(/\.md$/, '')}
                     presentation="lens"
                     onClose={closeNoteChat}
@@ -820,7 +821,7 @@ export function NotesView({
                         data-testid="notes-chat-resize-handle"
                         role="separator"
                         aria-orientation="vertical"
-                        aria-label="Resize chat panel"
+                        aria-label={tr('notes.resizeChatPanel')}
                         tabIndex={0}
                     />
                     <div
@@ -830,7 +831,7 @@ export function NotesView({
                     >
                         {noteChatLensEnabled && noteChatPinned && noteChatIsDesktop ? (
                             <ReviewChatPlacementFrame
-                                title="Notes Chat"
+                                title={tr('notes.notesChat')}
                                 identifier={selectedPath?.split('/').pop()?.replace(/\.md$/, '')}
                                 presentation="side-panel"
                                 onClose={closeNoteChat}
