@@ -1,6 +1,5 @@
 /**
- * `SyncGitRepository` against real repositories, now that every command runs in
- * the native addon.
+ * The sync mirror's git operations (`runSyncGit`) against real repositories.
  *
  * The suite exists because the port changed two things a mocked runner cannot
  * check. Blob reads no longer go through `git show`'s stdout, so byte-exactness
@@ -16,9 +15,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import { SyncGitRepository } from '../../src/server/sync/sync-git';
-
-const silentLogger = { info: () => {}, warn: () => {}, error: () => {} };
+import { runSyncGit } from '@plusplusoneplusplus/coc-native';
+import type { NativeSyncGitAnswer, NativeSyncGitOp } from '@plusplusoneplusplus/coc-native';
 
 let tmpDir: string;
 let remote: string;
@@ -37,8 +35,36 @@ function clone(name: string): string {
     return dir;
 }
 
-function repo(dir: string): SyncGitRepository {
-    return new SyncGitRepository(dir, silentLogger);
+/** The mirror at `dir`, one method per git operation. */
+function repo(dir: string) {
+    const run = (op: NativeSyncGitOp) => runSyncGit(dir, op);
+    const flag = async (op: NativeSyncGitOp) => (await run(op)).flag;
+    const text = async (op: NativeSyncGitOp) => (await run(op)).text ?? null;
+    return {
+        isUsable: () => flag({ op: 'isUsable' }),
+        ensureRemote: (remote: string) => run({ op: 'ensureRemote', remote }),
+        clone: (remote: string) => run({ op: 'clone', remote }),
+        hasRemoteCommits: () => flag({ op: 'hasRemoteCommits' }),
+        hasRemoteChanges: () => flag({ op: 'hasRemoteChanges' }),
+        stageAll: (ignore: ReadonlySet<string>) => flag({ op: 'stageAll', ignore: [...ignore] }),
+        commit: (message: string) => run({ op: 'commit', message }),
+        pull: () => flag({ op: 'pull' }),
+        push: () => run({ op: 'push' }),
+        pushTag: (name: string) => run({ op: 'pushTag', name }),
+        tag: (name: string, rev: string) => run({ op: 'tag', name, rev }),
+        headSha: () => text({ op: 'headSha' }),
+        fetchHeadSha: () => text({ op: 'fetchHeadSha' }),
+        defaultBranch: () => text({ op: 'defaultBranch' }),
+        setHeadToBranch: (branch: string) => run({ op: 'setHeadToBranch', branch }),
+        resetMixed: (rev: string) => run({ op: 'resetMixed', rev }),
+        conflictedFiles: async () => (await run({ op: 'conflictedFiles' })).files ?? [],
+        add: (file: string) => run({ op: 'add', file }),
+        checkoutTheirs: (file: string) => run({ op: 'checkoutTheirs', file }),
+        async readTree(rev: string, ignore: ReadonlySet<string>): Promise<Map<string, Buffer>> {
+            const { tree }: NativeSyncGitAnswer = await run({ op: 'readTree', rev, ignore: [...ignore] });
+            return new Map((tree ?? []).map(f => [f.path, f.bytes]));
+        },
+    };
 }
 
 /** Commit `files` in `dir` and push them to the shared remote. */
@@ -63,7 +89,7 @@ afterEach(() => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-describe('SyncGitRepository.readTree', () => {
+describe('sync mirror.readTree', () => {
     it('reads a blob byte for byte, including bytes that are not UTF-8', async () => {
         // The mirror writes what it reads back to disk, so a lossy decode here
         // would corrupt every image the user syncs with their notes.
@@ -110,7 +136,7 @@ describe('SyncGitRepository.readTree', () => {
     });
 });
 
-describe('SyncGitRepository.pull', () => {
+describe('sync mirror.pull', () => {
     it('reports a conflicting merge from the index git left behind', async () => {
         // The regression this suite is really for: the old code read the words
         // "CONFLICT"/"Automatic merge failed" off the failure, and git prints
@@ -205,7 +231,7 @@ describe('SyncGitRepository.pull', () => {
     });
 });
 
-describe('SyncGitRepository mirror lifecycle', () => {
+describe('sync mirror mirror lifecycle', () => {
     it('clones into a directory that is not a repository yet', async () => {
         // `-C <dir>` addresses the mirror now, where the old runner used `cwd`.
         // Clone is the one command that runs before the repository exists.

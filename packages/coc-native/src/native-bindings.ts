@@ -1947,6 +1947,14 @@ export declare class RepoFiles {
   replaceContent(query: string, replacement: string, files: Array<RepoReplaceFile>, options?: RepoReplaceOptions | undefined | null): Promise<RepoReplaceResult>
 }
 
+/** One running sync. Call `next` until it returns a `done` step. */
+export declare class SyncRun {
+  /** The next step, in order. Rejects if the sync ended without finishing. */
+  next(): Promise<SyncRunStep>
+  /** Answer the `resolve` step returned last. */
+  answer(answer: SyncRunAnswer): void
+}
+
 /**
  * A read-only Claude Code or Codex transcript store with a stat-keyed
  * metadata cache. Every method resolves on a libuv worker.
@@ -9585,6 +9593,49 @@ export interface SyncResolvedFile {
 export interface SyncResolvedText {
   path: string
   text: string
+}
+
+/** The AI resolver's answer to a `resolve` step. */
+export interface SyncRunAnswer {
+  success: boolean
+  response?: string
+  error?: string
+  /** The call itself failed, with this error (`String(err)`). */
+  thrown?: string
+}
+
+/** What one sync works on. */
+export interface SyncRunOptions {
+  syncRepoDir: string
+  localDir: string
+  lockPath: string
+  gitRemote: string
+  /** This device's name, for the commit message. */
+  hostname: string
+  /** Whether the previous sync's push failed. */
+  pushPending: boolean
+  /** Whether `resolve` steps can be answered. */
+  hasAi: boolean
+}
+
+/** Start a sync on a blocking worker. */
+export declare function syncRunStart(options: SyncRunOptions): Promise<SyncRun>
+
+/** Something the sync tells or asks its caller. */
+export interface SyncRunStep {
+  /**
+   * `log`, `status`, `resolve` (answer it before asking for the next
+   * step) or `done`.
+   */
+  kind: string
+  /** `log`: `info`, `warn` or `error`. */
+  level?: string
+  /** `log`: the line. */
+  message?: string
+  /** `status`: the `SyncStatus` fields that changed, as JSON. */
+  status?: string
+  /** `resolve`: what to send to the AI resolver. */
+  prompt?: string
 }
 
 /** Every regular file under `dir`, `/`-keyed, ignored names skipped. */
