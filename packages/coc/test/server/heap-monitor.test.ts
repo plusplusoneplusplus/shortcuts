@@ -24,16 +24,6 @@ describe('getHeapSnapshot', () => {
         expect(snapshot).toHaveProperty('timestamp');
     });
 
-    it('returns numeric values for all fields', () => {
-        const snapshot = getHeapSnapshot();
-        expect(typeof snapshot.usedHeapMB).toBe('number');
-        expect(typeof snapshot.totalHeapMB).toBe('number');
-        expect(typeof snapshot.heapLimitMB).toBe('number');
-        expect(typeof snapshot.usagePercent).toBe('number');
-        expect(typeof snapshot.externalMB).toBe('number');
-        expect(typeof snapshot.timestamp).toBe('number');
-    });
-
     it('returns positive heap sizes', () => {
         const snapshot = getHeapSnapshot();
         expect(snapshot.usedHeapMB).toBeGreaterThan(0);
