@@ -9,13 +9,11 @@
 import { parsePullRequestUrl } from '../triggers/pr-status-fetcher';
 import { RepoTreeService } from './tree-service';
 import {
-    ReviewProgressStore,
-    validateReviewProgressInput,
-} from './review-progress-store';
-import {
     RecentOpenedPullRequestStore,
+    ReviewProgressStore,
     validateRecentOpenedPullRequestInput,
-} from './recent-opened-pr-store';
+    validateReviewProgressInput,
+} from '@plusplusoneplusplus/coc-native';
 import { sortPullRequestsByCreatedDesc } from '@plusplusoneplusplus/coc-native';
 import { ProviderFactory } from '@plusplusoneplusplus/coc-native';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-native';
@@ -34,7 +32,6 @@ import type { IPullRequestsService, ProviderPullRequest, ProviderPullRequestAuto
 import {
     resolvePullRequestStorageScope,
     type PullRequestStorageScope,
-    type PullRequestStorageScopeInput,
 } from './pr-origin-scope';
 import { AccountNotSignedInError, pullRequestsServiceOptions } from '../accounts/accounts-service';
 import type { RepoInfo } from './types';

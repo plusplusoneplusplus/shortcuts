@@ -748,6 +748,17 @@ export type {
 export { loadNativeTriggerStore, NativeTriggerStore } from './trigger-store';
 export type { NativeTriggerRecord, NativeTriggerStoreAddon } from './trigger-store';
 export {
+    clearRepoGitInfoCache, emptyReviewProgress, loadNativeRepos, MAX_FILE_PATH_LENGTH, MAX_FILES_PER_SET,
+    MAX_RECENT_OPENED_PULL_REQUESTS, MAX_RECENT_PR_TITLE_LENGTH, MAX_RECENT_PR_WEB_URL_LENGTH,
+    RecentOpenedPullRequestStore, REPO_GIT_INFO_TTL_MS, repoInfoFromWorkspace, ReviewProgressStore,
+    validateRecentOpenedPullRequestInput, validateReviewProgressInput,
+} from './repos';
+export type {
+    NativeRepoInfo, NativeReposAddon, PullRequestStorageScopeInput, RecentOpenedPullRequestEntry,
+    RecentOpenedPullRequestValidation, RepoInfoWorkspace, ReviewProgressRecord, ReviewProgressValidation,
+    ReviewProgressWrite,
+} from './repos';
+export {
     admitTriggerDelivery,
     applyTriggerPatch,
     BASE_MOVED_RECHECK_MS,
@@ -1250,6 +1261,17 @@ export type {
     LlmToolRegistryFlags,
     NativeLlmToolRegistryAddon,
 } from './llm-tool-registry';
+export {
+    llmToolDefinition,
+    loadNativeLlmTools,
+    runLlmTool,
+    runLlmToolSync,
+} from './llm-tools';
+export type {
+    LlmToolDefinition,
+    LlmToolHost,
+    NativeLlmToolsAddon,
+} from './llm-tools';
 export {
     buildFinalCheckPrompt,
     buildRalphIterationPrompt,
