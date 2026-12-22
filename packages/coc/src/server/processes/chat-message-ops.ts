@@ -9,7 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { Attachment } from '../../agents';
-import { PASTE_THRESHOLD } from '@plusplusoneplusplus/forge';
+import { pasteThreshold } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-native';
 import { prepareWorkspaceForSend } from './prepare-send-workspace';
@@ -295,7 +295,7 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
         ) + (fields.browserDemo ? demoHistoryContext : textContext);
         // Measured against what the user actually typed — the style block is
         // server-injected and must not tip a message over the paste threshold.
-        const isPasteExternalized = (body.content as string).length > PASTE_THRESHOLD;
+        const isPasteExternalized = (body.content as string).length > pasteThreshold();
 
         const deliveryInput: FollowUpMessageInput = {
             content: messageContent,

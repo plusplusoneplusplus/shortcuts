@@ -13,7 +13,6 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { safeExistsAsync, safeReadDirAsync } from '@plusplusoneplusplus/forge';
 import { planSyncMirror } from '@plusplusoneplusplus/coc-native';
 import type { NativeSyncNameFolding, NativeSyncTreeEntry } from '@plusplusoneplusplus/coc-native';
 
@@ -24,6 +23,11 @@ import type { NativeSyncNameFolding, NativeSyncTreeEntry } from '@plusplusoneplu
  * mirror copy would delete them and force a re-clone every tick.
  */
 export const SYNC_IGNORE_NAMES: ReadonlySet<string> = new Set(['.git', '.lock']);
+
+/** Whether `p` exists (`fs.promises.access` succeeds). */
+export async function pathExists(p: string): Promise<boolean> {
+    return fs.promises.access(p).then(() => true, () => false);
+}
 
 export interface CopyDirOptions {
     /** Basenames to never copy from the source or delete from the destination. */
@@ -160,9 +164,9 @@ async function filesEqual(a: string, b: string): Promise<boolean> {
  * stat'ed nor descended into, so the sync repo's `.git` is never walked.
  */
 async function snapshotTree(dir: string, ignore?: ReadonlySet<string>): Promise<NativeSyncTreeEntry[] | undefined> {
-    const listed = await safeReadDirAsync(dir, true);
-    if (!listed.success) return undefined;
-    return Promise.all(listed.data!.map(async (entry): Promise<NativeSyncTreeEntry> => {
+    const listed = await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => undefined);
+    if (!listed) return undefined;
+    return Promise.all(listed.map(async (entry): Promise<NativeSyncTreeEntry> => {
         const isDir = entry.isDirectory();
         if (ignore?.has(entry.name)) return { name: entry.name, isDir };
         const entryPath = path.join(dir, entry.name);
@@ -240,7 +244,7 @@ export class SyncMirrorCopier {
      * direction, and a caller that forgets should not compile.
      */
     async copyLocalToRepo(hasBaseline: boolean): Promise<void> {
-        if (await safeExistsAsync(this.localDir)) {
+        if (await pathExists(this.localDir)) {
             // Never touch the sync repo's own .git / .lock on the outbound copy.
             await copyDirContents(this.localDir, this.syncRepoDir, {
                 ignore: SYNC_IGNORE_NAMES,
@@ -265,7 +269,7 @@ export class SyncMirrorCopier {
      * forgets should not compile.
      */
     async copyRepoToLocal(hasBaseline: boolean, tickStartMs: number): Promise<void> {
-        if (await safeExistsAsync(this.syncRepoDir)) {
+        if (await pathExists(this.syncRepoDir)) {
             await fs.promises.mkdir(this.localDir, { recursive: true });
             // Everything except .git and .lock, writing only changed files so an
             // idle inbound copy doesn't churn mtimes (and the notes fs-watcher).

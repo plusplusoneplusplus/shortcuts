@@ -63,7 +63,7 @@ function Fixture() {
         resizePanel(width: number, height: number) { setSize({ width, height }); },
         parse(text: string, enabled: boolean) {
             return parseSlashCommands(text, [], getActiveMetaCommands({
-                cronEnabled: false, canvasEnabled: false, browserEnabled: enabled,
+                cronEnabled: false, browserEnabled: enabled,
             }));
         },
     };

@@ -47,12 +47,11 @@ import {
 } from '@plusplusoneplusplus/coc-core';
 import {
     mergeConsecutiveContentItems,
-    rewriteLargePrompt,
     toQueueProcessId,
     USER_STOP_INTERRUPTION_REASON,
     getProcessInfo,
 } from '@plusplusoneplusplus/forge';
-import { toForwardSlashes } from '@plusplusoneplusplus/coc-native';
+import { rewriteLargePrompt, toForwardSlashes } from '@plusplusoneplusplus/coc-native';
 import { advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution, resolveRecordedProvider } from '../processes/active-provider-session';
 import type { ChatMode, ChatPayload, ChatProvider } from '../tasks/task-types';
 import { normalizeChatModeOrDefault } from '../tasks/task-types';

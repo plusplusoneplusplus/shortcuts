@@ -27,12 +27,6 @@ export {
 } from './ai-logger';
 
 // ============================================================================
-// Runtime (Async Policies + Concurrency Limiter)
-// ============================================================================
-
-export * from './runtime';
-
-// ============================================================================
 // Utils
 // ============================================================================
 
@@ -165,20 +159,6 @@ export type {
     ItemProcessEventData,
     PipelinePhaseInfo,
 } from './pipeline-types';
-
-// ============================================================================
-// Template Engine
-// ============================================================================
-
-export {
-    TEMPLATE_VARIABLE_REGEX,
-    SPECIAL_VARIABLES,
-    TemplateVariableError,
-    substituteVariables,
-    extractVariables,
-    validateVariables,
-} from './utils/template-engine';
-
 
 // ============================================================================
 // Queue System

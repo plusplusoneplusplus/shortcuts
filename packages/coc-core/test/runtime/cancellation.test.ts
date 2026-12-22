@@ -1,5 +1,5 @@
 /**
- * Isolated tests for packages/forge/src/runtime/cancellation.ts
+ * Isolated tests for packages/coc-core/src/runtime/cancellation.ts
  */
 
 import { describe, it, expect } from 'vitest';
@@ -8,8 +8,8 @@ import {
     isCancellationError,
     throwIfCancelled,
     createCancellationToken,
-} from '@plusplusoneplusplus/coc-core/runtime/cancellation';
-import { PipelineCoreError, ErrorCode } from '@plusplusoneplusplus/coc-core/errors';
+} from '../../src/runtime/cancellation';
+import { PipelineCoreError, ErrorCode } from '../../src/errors';
 
 describe('CancellationError', () => {
     it('creates with default message and CANCELLED code', () => {
