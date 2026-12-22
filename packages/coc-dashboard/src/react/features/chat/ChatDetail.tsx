@@ -21,7 +21,7 @@ import { useBotControlUpdates } from './hooks/useBotControlUpdates';
 import { plainChatFailure, type ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace, lookupCloneBaseUrl, resolveCloneRoute } from '../../repos/cloneRegistry';
 import { buildRemoteCloneKey, parseRemoteCloneKey } from '../../repos/cloneIdentity';
-import { answerDecision, chatTargetForClient, deleteQueuedMessage, forkChat, retryUsageLimitNow } from '../../api/chatUpdates';
+import { answerDecision, chatTargetForClient, deleteQueuedMessage, forkChat } from '../../api/chatUpdates';
 import { DecisionHostProvider, settledFromStored, settledFromTurns, type DecisionHost } from './conversation/tool-calls/DecisionCard';
 import { useBrowserControlScope } from '../../shared/file-path/browser-control-scope';
 import { isRemoteWorkspace } from '../../repos/remoteWorkspaceAggregation';
@@ -65,6 +65,7 @@ import { useSendMessage } from './hooks/useSendMessage';
 import { useQueuedTaskPoll } from '../../queue/hooks/useQueuedTaskPoll';
 import { useChatWindowActions } from './hooks/useChatWindowActions';
 import { useFollowUpComposerSettings } from './hooks/useFollowUpComposerSettings';
+import { useChatRestart } from './hooks/useChatRestart';
 import { useChatSidePanels } from './hooks/useChatSidePanels';
 import { usePublishChatToPanel } from './hooks/usePublishChatToPanel';
 import type { ModelInfo } from '../../hooks/useModels';
@@ -99,7 +100,6 @@ import { useDetectedPlanArtifacts } from './hooks/useDetectedPlanArtifacts';
 import { buildImplementTargets } from './implementTargets';
 import { getRalphContext } from '@plusplusoneplusplus/coc-shared/coc';
 import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-shared/coc';
-import { readPendingRestartResume, readUsageLimitRetryState, usageLimitWaitAt } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCrons } from './hooks/useCrons';
 import { CronManagementPanel } from './CronManagementPanel';
 import { RenameDialog } from '../../ui/RenameDialog';
@@ -111,20 +111,15 @@ import { InlineTurnEditor } from './conversation/InlineTurnEditor';
 import { useEditTurn } from './hooks/useEditTurn';
 import { useRewindTurn } from './hooks/useRewindTurn';
 import { EDIT_BUSY_TOOLTIP } from './hooks/rewindCapability';
-import { getProviderLabel, type ChatProvider } from './ProviderBadge';
+import type { ChatProvider } from './ProviderBadge';
 import type { ChatAttachment } from '../../types/attachments';
 import { useConversationRetrievalCapability } from './sessionContextDrop';
-import { isConcreteChatProvider, resolveActiveChatProvider, type ConcreteChatProvider } from '../../utils/providerSelection';
-import { RestartWithProviderButton } from './RestartWithProviderButton';
-import { isQuotaFailure } from '../../utils/quotaFailure';
-import { providerSwitchResendPrompt } from './providerSwitchResend';
-import { UsageLimitRetryBanner } from './UsageLimitRetryBanner';
-import { RestartResumeBanner } from './RestartResumeBanner';
+import { resolveActiveChatProvider } from '../../utils/providerSelection';
 import { useChatHistoryPagingEnabled } from './hooks/useChatHistoryPagingEnabled';
 import { ObsoleteChatReadError, scrollToTurnElement, useChatHistoryPaging } from './hooks/useChatHistoryPaging';
 import { useStickToBottom } from './hooks/useStickToBottom';
 import { listSkills } from '../skills/skillExtensions';
-import { readQueueTask, retryQueueTask } from '../../queue/queueRpc';
+import { readQueueTask } from '../../queue/queueRpc';
 import { chatRpc } from '../../api/chatRpc';
 import { plainNetworkMessage } from '../remote-shell/networkError';
 import { remoteServerLabelForUrl } from '../remote-shell/remoteConnectionStatus';
@@ -341,7 +336,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const [isScrolledUp, setIsScrolledUp] = useState(false);
     const [followUpInput, setFollowUpInput] = useState('');
     const [forking, setForking] = useState(false);
-    const [retryingTask, setRetryingTask] = useState(false);
     const [processDetails, setProcessDetails] = useState<any>(null);
     // True once the chat record request has answered (found, missing or failed).
     const [recordSettled, setRecordSettled] = useState(false);
@@ -2059,130 +2053,12 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         }
     }, [processId, forking, workspaceId]);
 
-    const openChatProcess = useCallback((targetProcessId: string) => {
-        if (onOpenProcess) {
-            onOpenProcess(targetProcessId);
-            return;
-        }
-        if (!standalone) {
-            queueDispatch({ type: 'SELECT_QUEUE_TASK', id: targetProcessId, repoId: sourceSelectionId ?? workspaceId });
-        }
-        if (workspaceId) {
-            location.hash = '#repos/' + encodeURIComponent(sourceSelectionId ?? workspaceId) + '/activity/' + encodeURIComponent(targetProcessId);
-        }
-    }, [standalone, workspaceId, sourceSelectionId, onOpenProcess, queueDispatch]);
-
-    // Re-run a failed task from its original payload in a new chat, optionally
-    // on another provider. Enqueues a fresh copy server-side and navigates to it.
-    const handleRetryTask = useCallback(async (provider?: ConcreteChatProvider) => {
-        if (retryingTask) return;
-        setRetryingTask(true);
-        try {
-            const res = await retryQueueTask(client, bareTaskId, provider || undefined);
-            const newId = res?.task?.id;
-            if (newId) {
-                openChatProcess(toQueueProcessId(String(newId)));
-            }
-        } catch (err) {
-            setError(getSpaCocClientErrorMessage(err, 'Failed to retry task.'));
-        } finally {
-            setRetryingTask(false);
-        }
-    }, [retryingTask, bareTaskId, client, openChatProcess]);
-    const handleRetrySameTask = useCallback(() => { void handleRetryTask(); }, [handleRetryTask]);
-
-    // User follow-ups after the first message; a restart re-sends only the first.
-    const laterUserMessageCount = Math.max(0, turns.filter(t => t.role === 'user' && !t.deletedAt).length - 1);
-    const restartButton = (
-        <RestartWithProviderButton
-            currentProvider={conversationProvider}
-            error={plainChatFailure(processDetails?.error) ?? null}
-            laterMessageCount={laterUserMessageCount}
-            baseUrl={owningServerBaseUrl}
-            quotaTarget={owningServerBaseUrl ?? workspaceId}
-            busy={retryingTask}
-            onRestart={(provider) => { void handleRetryTask(provider); }}
-        />
-    );
-    const restartAction = canRetryFailedTask ? restartButton : undefined;
-
-    const usageLimitRetry = readUsageLimitRetryState(metadataProcess?.metadata as Record<string, unknown> | undefined);
-    // A known retry time: the banner stands in for the error text, the partial notice and the red box.
-    const waitingOnUsageLimit = !readOnly && !!usageLimitWaitAt(effectiveStatus, usageLimitRetry);
-    const usageLimitRetryBanner = usageLimitRetry && !readOnly ? (
-        <UsageLimitRetryBanner
-            state={usageLimitRetry}
-            actions={waitingOnUsageLimit && canRetryFailedTask ? restartButton : undefined}
-            onRetryNow={() => retryUsageLimitNow(processId, chatTargetForClient(client))}
-            onCancel={() => chatRpc(client).updateChat({ chat: { id: processId }, updateMask: { paths: ['usage_limit'] } })}
-        />
-    ) : null;
-
-    // Orchestrator out of quota: continue the same conversation on another
-    // provider (behind the follow-up provider switching flag). The failed turn
-    // is already in the transcript the new provider receives, so the resend is
-    // a short continue prompt rather than a duplicate of the user's message.
-    const orchestratorQuotaHit = !!usageLimitRetry
-        || (effectiveStatus === 'failed' && isQuotaFailure(processDetails?.error ?? null));
-    const orchestratorSwitchBanner = isProjectOrchestrator && orchestratorQuotaHit && !readOnly
-        && chatProviderSwitchingEnabled && !providerSwitchDisabledReason ? (
-        <div className="mt-2" data-testid="orchestrator-provider-switch">
-            <RestartWithProviderButton
-                variant="switch"
-                currentProvider={conversationProvider}
-                error={processDetails?.error ?? 'usage limit'}
-                laterMessageCount={0}
-                baseUrl={owningServerBaseUrl}
-                quotaTarget={owningServerBaseUrl ?? workspaceId}
-                busy={sending}
-                onRestart={(provider) => {
-                    setPendingProvider(null);
-                    void sendFollowUp(providerSwitchResendPrompt(conversationProvider), 'enqueue', {
-                        includeComposerContext: false,
-                        providerOverride: provider,
-                    });
-                }}
-            />
-        </div>
-    ) : null;
-
-    const restartResume = readPendingRestartResume(metadataProcess?.metadata as Record<string, unknown> | undefined, effectiveStatus);
-    const restartResumeBanner = restartResume && !readOnly ? (
-        <RestartResumeBanner
-            state={restartResume}
-            onResumeNow={() => chatRpc(client).retryNow({ chatId: processId })}
-            onCancel={() => chatRpc(client).updateChat({ chat: { id: processId }, updateMask: { paths: ['restart_resume'] } })}
-        />
-    ) : null;
-
-    const restartedAs = metadataProcess?.metadata?.restartedAs as { processId?: string; provider?: string } | undefined;
-    const restartedFrom = metadataProcess?.metadata?.restartedFrom as string | undefined;
-    const restartLinks = (restartedAs?.processId || restartedFrom) ? (
-        <div className="flex flex-wrap gap-3 text-xs" data-testid="restart-links">
-            {restartedFrom && (
-                <button
-                    type="button"
-                    className="text-[#5b4bdb] hover:underline"
-                    onClick={() => openChatProcess(restartedFrom)}
-                    data-testid="restarted-from-link"
-                >
-                    ← Restarted from previous chat
-                </button>
-            )}
-            {restartedAs?.processId && (
-                <button
-                    type="button"
-                    className="text-[#5b4bdb] hover:underline"
-                    onClick={() => openChatProcess(restartedAs.processId!)}
-                    data-testid="restarted-as-link"
-                >
-                    {isConcreteChatProvider(restartedAs.provider)
-                        ? `Restarted on ${getProviderLabel(restartedAs.provider)} →`
-                        : 'Restarted in a new chat →'}
-                </button>
-            )}
-        </div>
-    ) : null;
+    const { retryingTask, onRetryTask, restartAction, waitingOnUsageLimit, restartNotices, noSessionNotice } = useChatRestart({
+        client, processId, bareTaskId, workspaceId, sourceSelectionId, owningServerBaseUrl, standalone, readOnly, sending, turns,
+        effectiveStatus, processDetails, metadataProcess, conversationProvider, canRetryFailedTask,
+        canSwitchOrchestratorProvider: isProjectOrchestrator && chatProviderSwitchingEnabled && !providerSwitchDisabledReason,
+        setPendingProvider, sendFollowUp, setError, onOpenProcess,
+    });
 
     const scrollToBottom = () => {
         if (conversationContainerRef.current) {
@@ -2200,24 +2076,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             kind: 'note',
         });
     }, [openFileRef, workspaceId]);
-
-    // Notice shown when a terminal task has no resumable session. For *failed*
-    // tasks (e.g. the first message failed before a session existed), offer a
-    // one-click retry that re-runs the task from its original payload.
-    const noSessionNotice = (
-        <div className="border-t border-[#e0e0e0] dark:border-[#3c3c3c] p-3">
-            <div className="text-[#848484] text-sm text-center">
-                {effectiveStatus === 'failed'
-                    ? 'This task failed before a chat session was created.'
-                    : 'Follow-up chat is not available for this process type.'}
-            </div>
-            {effectiveStatus === 'failed' && (
-                <div className="mt-2 flex justify-center">
-                    {restartButton}
-                </div>
-            )}
-        </div>
-    );
 
     // One bundle feeding both the built-in header and `onHeaderMetadataChange`,
     // so the visible header and the published metadata can never diverge.
@@ -2413,7 +2271,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         onCopySidenote={(note, text) => { try { void navigator.clipboard?.writeText(text ?? note.answer); } catch { /* ignore */ } }}
                         onFollowUpSidenote={quickAsk.followUpSidenote}
                         onRetrySidenoteTurn={quickAsk.retrySidenoteTurn}
-                        postConversationContent={usageLimitRetryBanner || orchestratorSwitchBanner || restartResumeBanner || restartLinks ? <>{usageLimitRetryBanner}{orchestratorSwitchBanner}{restartResumeBanner}{restartLinks}</> : null}
+                        postConversationContent={restartNotices}
                         restartAction={restartAction}
                         waitingOnUsageLimit={waitingOnUsageLimit}
                         isCompacting={isCompacting}
@@ -2582,7 +2440,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     isCancelling={isCancelling}
                     error={displayedError}
                     nonRetryableError={nonRetryableFollowUpError}
-                    onRetryTask={canRetryFailedTask ? handleRetrySameTask : undefined}
+                    onRetryTask={onRetryTask}
                     retryingTask={retryingTask}
                     disabledPlaceholder={disabledPlaceholder ?? undefined}
                     suggestions={suggestions}
