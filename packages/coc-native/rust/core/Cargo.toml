@@ -94,6 +94,8 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 # inode, or volume and file index on Windows); already in the tree under ignore.
 same-file = "1"
 coc-base = { path = "../base" }
+# Plugin tarballs from GitHub are gzip; already in the tree under gix.
+zlib-rs = "0.6"
 
 [dev-dependencies]
 # Already in the tree under napi's `tokio_rt`; the GitHub client tests drive

@@ -42,6 +42,7 @@ export * from './forge-git-repo';
 export * from './forge-git-services';
 export * from './forge-review';
 export * from './forge-skills';
+export * from './plugins';
 export * from './forge-queue';
 export * from './forge-tasks';
 export * from './shared-chat';
@@ -639,6 +640,43 @@ export type {
     NativeSyncTreeFile,
 } from './notes-sync';
 
+export {
+    applyGlobalPreferencesPatch,
+    applyRepoPreferencesPatch,
+    AUTO_PULL_MAX_INTERVAL_MINUTES,
+    loadNativePreferences,
+    normalizeGlobalPreferencesForRead,
+    PREFERENCES_FILE_NAME,
+    RALPH_DEFAULT_MAX_ITERATIONS,
+    RALPH_MAX_ITERATIONS_LIMIT,
+    readGlobalPreferences,
+    readPreferences,
+    readRepoPreferences,
+    resolveDefaultModel,
+    validateGlobalPreferences,
+    validatePerRepoPreferences,
+    writePreferences,
+    writeRepoPreferences,
+} from './preferences';
+export type {
+    DefaultModelMode,
+    DefaultModelsByMode,
+    GlobalPreferences,
+    LastModelsByMode,
+    LastSkillsByMode,
+    NativePreferencesAddon,
+    PerRepoPreferences,
+    PreferencesFile,
+    PreferencesPatchResult,
+    PreferencesToolPolicy,
+    ScriptTemplateEntry,
+    SkillMode,
+    SkillTemplateEntry,
+} from './preferences';
+
+export { buildDiffResolvePrompt, buildDocumentResolvePrompt, loadNativeCommentResolution } from './comment-resolution';
+export type { NativeCommentResolutionAddon, ResolveCommentItem } from './comment-resolution';
+
 export { loadNativeSqlite, NativeDatabase, nativeSqliteStatus, NativeStatement } from './sqlite';
 export type {
     NativeDatabaseOptions,
@@ -747,6 +785,17 @@ export type {
 } from './trigger-fetch';
 export { loadNativeTriggerStore, NativeTriggerStore } from './trigger-store';
 export type { NativeTriggerRecord, NativeTriggerStoreAddon } from './trigger-store';
+export {
+    clearRepoGitInfoCache, emptyReviewProgress, loadNativeRepos, MAX_FILE_PATH_LENGTH, MAX_FILES_PER_SET,
+    MAX_RECENT_OPENED_PULL_REQUESTS, MAX_RECENT_PR_TITLE_LENGTH, MAX_RECENT_PR_WEB_URL_LENGTH,
+    RecentOpenedPullRequestStore, REPO_GIT_INFO_TTL_MS, repoInfoFromWorkspace, ReviewProgressStore,
+    validateRecentOpenedPullRequestInput, validateReviewProgressInput,
+} from './repos';
+export type {
+    NativeRepoInfo, NativeReposAddon, PullRequestStorageScopeInput, RecentOpenedPullRequestEntry,
+    RecentOpenedPullRequestValidation, RepoInfoWorkspace, ReviewProgressRecord, ReviewProgressValidation,
+    ReviewProgressWrite,
+} from './repos';
 export {
     admitTriggerDelivery,
     applyTriggerPatch,
@@ -1290,6 +1339,17 @@ export type {
     NativeLlmToolRegistryAddon,
 } from './llm-tool-registry';
 export {
+    llmToolDefinition,
+    loadNativeLlmTools,
+    runLlmTool,
+    runLlmToolSync,
+} from './llm-tools';
+export type {
+    LlmToolDefinition,
+    LlmToolHost,
+    NativeLlmToolsAddon,
+} from './llm-tools';
+export {
     buildFinalCheckPrompt,
     buildRalphIterationPrompt,
     buildRalphSubmitPrompt,
@@ -1370,3 +1430,68 @@ export type {
     RalphSessionStoreOptions,
     RecordIterationOutcomeInput,
 } from './ralph-session-store';
+export {
+    buildRepoGroupAccessPolicy,
+    claimRepoGroupOrchestrator,
+    clearDueThreadReminders,
+    createRepoGroup,
+    deleteRepoGroup,
+    getRepoGroupAccess,
+    isEnvironmentId,
+    isProjectAppearanceKey,
+    isRepoGroupWorkspaceId,
+    isSafeBranchName,
+    loadNativeRepoGroups,
+    MAX_PINNED_THREADS,
+    MAX_PROJECT_NAME_LENGTH,
+    mutateRepoGroup,
+    normalizeProjectFilePath,
+    parseModelChoice,
+    parseSandboxSetupEntry,
+    PROJECT_FILES_DIR_NAME,
+    PROJECT_INSTRUCTIONS_MAX_LENGTH,
+    PROJECT_ORDER_FILE_NAME,
+    PROJECT_PINNED_FILES_MAX,
+    projectAppearance,
+    projectFilesRoot,
+    projectSettings,
+    readRepoGroup,
+    readSavedProjectOrder,
+    redactUrlCredentials,
+    REPO_GROUP_DESCRIPTION_MAX_LENGTH,
+    REPO_GROUP_FILE_NAME,
+    REPO_GROUP_ID_PREFIX,
+    RepoGroupAccessPolicyError,
+    RepoGroupConflictError,
+    repoGroupRootsOverlap,
+    RepoGroupValidationError,
+    repoUrlHasCredentials,
+    resolveRepoGroupMembers,
+    setRepoGroupPaused,
+    updateRepoGroup,
+    updateRepoGroupPinnedFiles,
+    updateRepoGroupThreadPins,
+    updateRepoGroupThreads,
+    withRepoGroupMutation,
+    writeSavedProjectOrder,
+} from './repo-groups';
+export type {
+    NativeRepoGroupsAddon,
+    ProjectNotificationSwitches,
+    ProjectRemoteRepo,
+    RepoGroupAccess,
+    RepoGroupAccessPolicy,
+    RepoGroupAppearanceUpdate,
+    RepoGroupCreateInput,
+    RepoGroupFile,
+    RepoGroupMember,
+    RepoGroupModelChoice,
+    RepoGroupModels,
+    RepoGroupRunOn,
+    RepoGroupSandboxSetup,
+    RepoGroupSettingsUpdate,
+    RepoGroupThreadMark,
+    RepoGroupUpdate,
+    RepoGroupWorkspace,
+    RepoGroupWriterConflict,
+} from './repo-groups';

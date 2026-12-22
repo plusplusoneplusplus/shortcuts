@@ -3,7 +3,9 @@
  * account the accounts resolver picks for the repo (no gh, no git, no SSH).
  */
 
-import { githubApiBase } from '@plusplusoneplusplus/coc-native';
+import { githubApiBase, type GitHubRepoRef, type GitHubTreeEntry } from '@plusplusoneplusplus/coc-native';
+
+export type { GitHubRepoRef, GitHubTreeEntry };
 
 export type PluginFetch = (url: string, init?: { headers?: Record<string, string>; signal?: AbortSignal; redirect?: 'follow' }) => Promise<{
     ok: boolean;
@@ -23,11 +25,6 @@ export class PluginSourceAccessError extends Error {
         this.name = 'PluginSourceAccessError';
     }
 }
-
-export interface GitHubRepoRef { host: string; owner: string; repo: string }
-
-/** `mode` is the git file mode; "120000" is a symlink. */
-export interface GitHubTreeEntry { path: string; mode: string; type: 'blob' | 'tree' | 'commit' }
 
 const TIMEOUT_MS = 60_000;
 /** GitHub caps tarballs well above this; plugins are small. */
