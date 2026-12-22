@@ -18,6 +18,7 @@ import {
 } from '../logger';
 import { loadConfigFile, createProcessStore, configFilePathForDataDir } from '../config';
 import { setupServerLogging } from '../server/logging/setup-server-logging';
+import { takeServeLoopPid } from '../server/admin/serve-loop-pid';
 import type { ServeCommandOptions } from '../server/types';
 import { createDevTunnelRuntime, selectDevTunnelProfile, type DevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
 
@@ -29,6 +30,7 @@ import { createDevTunnelRuntime, selectDevTunnelProfile, type DevTunnelProfile }
  * @returns Exit code (never returns normally — server runs until SIGINT)
  */
 export async function executeServe(options: ServeCommandOptions): Promise<number> {
+    takeServeLoopPid();
     const port = options.port ?? 4000;
     const host = options.host ?? '127.0.0.1';
     const dataDir = resolveDataDir(options.dataDir ?? '~/.coc');

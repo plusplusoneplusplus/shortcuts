@@ -470,6 +470,14 @@ describe('ensureNative', () => {
         expect(h.warnings.join('\n')).toMatch(/failed to build/);
     });
 
+    it('strict mode fails instead of keeping the stale addon', () => {
+        const failedBuild = harness({ runBuild: () => 101, strict: true });
+        expect(ensureNative(failedBuild.options)).toBe(1);
+
+        const noCargo = harness({ findCargo: () => null, autoInstallRust: false, strict: true });
+        expect(ensureNative(noCargo.options)).toBe(1);
+    });
+
     it('keeps all existing artifacts when a rebuild fails with array paths', () => {
         const h = harness({ binaryPath: [BINARY, LSP], runBuild: () => 101 });
 

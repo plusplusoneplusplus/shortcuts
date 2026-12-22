@@ -16,6 +16,12 @@
 .PARAMETER SkipInitialBuild
     Skip the first build (useful when you've just built manually).
 
+.PARAMETER Prebuild
+    Build only the Rust addon and helpers, then exit, without touching dist or
+    starting a server. Run it while the old server is still serving and restart
+    only if it exits 0. Binaries are staged and published by the next build, after
+    the old server has stopped, so nothing is replaced under a running server.
+
 .PARAMETER LogFile
     Path to a log file. When set, all output is written to this file with timestamps
     (in addition to the console). The file is rotated when it exceeds 10 MB.
@@ -43,6 +49,7 @@
 param(
     [int]$Port = 4000,
     [switch]$SkipInitialBuild,
+    [switch]$Prebuild,
     [string]$LogFile = '',
     [string]$TunnelId = '',
     [string]$BindAddress = '127.0.0.1'
@@ -406,6 +413,7 @@ function Build-Coc {
     Write-Log '=== Installing dependencies ===' -Color Cyan
     Push-Location $repoRoot
     try {
+        if (-not (Publish-NativeStage)) { return $false }
         npm install 2>&1 | ForEach-Object { Write-Host $_ }
         if ($LASTEXITCODE -ne 0) {
             Write-Log "npm install failed with exit code $LASTEXITCODE" -Color Red
@@ -440,6 +448,50 @@ function Build-Coc {
     } finally {
         Pop-Location
     }
+}
+
+function Get-NativeStageDir { Join-Path $repoRoot 'packages\coc-native\.native-stage' }
+
+# Moves a finished stage into place; the server must not be running.
+function Publish-NativeStage {
+    $stage = Get-NativeStageDir
+    if (-not (Test-Path $stage)) { return $true }
+    node (Join-Path $repoRoot 'packages\coc-native\scripts\publish-staged.mjs') $stage 2>&1 | ForEach-Object { Write-Host $_ }
+    if ($LASTEXITCODE -ne 0) {
+        Write-Log "Publishing the staged native build failed with exit code $LASTEXITCODE" -Color Red
+        return $false
+    }
+    return $true
+}
+
+# Writes every Rust output into a stage directory; it goes live at the next restart.
+function Invoke-PrebuildNative {
+    $stage = Get-NativeStageDir
+    Push-Location $repoRoot
+    try {
+        Write-Log '=== Prebuilding native addon (staged) ===' -Color Cyan
+        Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+        $env:COC_NATIVE_STAGE_DIR = $stage
+        $env:COC_ENSURE_NATIVE_STRICT = '1'
+        try { npm run ensure:native 2>&1 | ForEach-Object { Write-Host $_ } } finally {
+            Remove-Item Env:COC_NATIVE_STAGE_DIR, Env:COC_ENSURE_NATIVE_STRICT -ErrorAction SilentlyContinue
+        }
+        if ($LASTEXITCODE -ne 0) {
+            Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+            Write-Log "Native prebuild failed with exit code $LASTEXITCODE. The running server was not touched." -Color Red
+            return $false
+        }
+        New-Item -ItemType Directory -Force -Path $stage | Out-Null
+        New-Item -ItemType File -Force -Path (Join-Path $stage '.complete') | Out-Null
+        Write-Log 'Native prebuild succeeded. It goes live at the next restart.' -Color Green
+        return $true
+    } finally {
+        Pop-Location
+    }
+}
+
+if ($Prebuild) {
+    if (Invoke-PrebuildNative) { exit 0 } else { exit 1 }
 }
 
 # ── Main loop ──────────────────────────────────────────────────────────────────

@@ -31,6 +31,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { outputDir } from './output-dir.mjs';
 import { buildCocServer } from './build-coc-server.mjs';
 import { buildSymbolsLsp } from './build-symbols-lsp.mjs';
 import { buildWebView2 } from './build-webview2.mjs';
@@ -105,9 +106,10 @@ export function buildNative(options = {}) {
     const dts = `.napi-dts-${process.pid}.d.ts`;
 
     assertTransactionReady(root, logger);
-    const args = buildArgs({ profile, target, dts });
+    const out = outputDir(root);
+    const args = buildArgs({ profile, target, dts, outDir: out === root ? '.' : out });
 
-    const destination = path.join(root, nativeBinaryName());
+    const destination = path.join(out, nativeBinaryName());
     try {
         // napi-rs caches declarations per crate and rebuilds missing cache entries.
         run(process.execPath, [napiCli(), ...args], { cwd: root, stdio: 'inherit' });
@@ -151,7 +153,7 @@ export function buildNative(options = {}) {
         // by accident. `index.js` is the CLI's per-platform npm resolution
         // shim, which this package does not use; the loader reads from disk.
         for (const byproduct of ['index.js', dts]) {
-            fs.rmSync(path.join(root, byproduct), { force: true });
+            fs.rmSync(path.join(byproduct === dts ? root : out, byproduct), { force: true });
         }
     }
 
@@ -242,7 +244,7 @@ export function assertTransactionReady(root, logger = console) {
  * `--no-js`) and an unknown flag is not always an error, it can just be
  * ignored and leave the build subtly wrong.
  */
-export function buildArgs({ profile, target, dts }) {
+export function buildArgs({ profile, target, dts, outDir = '.' }) {
     // v3 puts artifacts next to the crate unless told otherwise; everything
     // here — the loader, the byproduct cleanup — expects the package root.
     const args = [
@@ -250,7 +252,7 @@ export function buildArgs({ profile, target, dts }) {
         '--manifest-path',
         path.join(cargoCwd, 'Cargo.toml'),
         '--output-dir',
-        '.',
+        outDir,
         '--platform',
         '--no-js',
         '--dts-cache',

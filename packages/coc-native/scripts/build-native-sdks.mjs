@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { outputDir } from './output-dir.mjs';
 import { napiCli, nativeTriple } from './build-native.mjs';
 import { ensureSubmodule } from './submodules.mjs';
 
@@ -32,7 +33,7 @@ export function sdksBinaryName(platform = process.platform, arch = process.arch)
     return `coc-native-sdks.${nativeTriple(platform, arch)}.node`;
 }
 
-export function buildArgs({ profile, target, dts }) {
+export function buildArgs({ profile, target, dts, outDir = '.' }) {
     const args = [
         'build',
         '--manifest-path',
@@ -42,7 +43,7 @@ export function buildArgs({ profile, target, dts }) {
         '--config-path',
         path.join(SDKS_ADDON_DIR, 'napi.json'),
         '--output-dir',
-        '.',
+        outDir,
         '--platform',
         '--no-js',
         '--dts',
@@ -60,7 +61,8 @@ export function buildNativeSdks(options = {}) {
     const profile = process.env.COC_NATIVE_PROFILE === 'debug' ? 'debug' : 'release';
     const target = process.env.CARGO_BUILD_TARGET;
     const dts = `.napi-sdks-dts-${process.pid}.d.ts`;
-    const destination = path.join(root, sdksBinaryName());
+    const out = outputDir(root);
+    const destination = path.join(out, sdksBinaryName());
 
     // The addon links both SDKs' bindings crates (`node/` in each submodule).
     const ensure = options.ensureSubmodule ?? ensureSubmodule;
@@ -68,12 +70,12 @@ export function buildNativeSdks(options = {}) {
         ensure(root, path.join('sdks', sdk), { marker: path.join('node', 'Cargo.toml'), logger });
     }
     try {
-        run(process.execPath, [napiCli(), ...buildArgs({ profile, target, dts })], { cwd: root, stdio: 'inherit' });
+        run(process.execPath, [napiCli(), ...buildArgs({ profile, target, dts, outDir: out === root ? '.' : out })], { cwd: root, stdio: 'inherit' });
         if (!fs.existsSync(destination)) {
             throw new Error(`napi build did not produce ${path.relative(root, destination)}`);
         }
     } finally {
-        for (const byproduct of ['index.js', dts]) fs.rmSync(path.join(root, byproduct), { force: true });
+        for (const byproduct of ['index.js', dts]) fs.rmSync(path.join(byproduct === dts ? root : out, byproduct), { force: true });
     }
     logger.log(`native addon: built ${path.relative(root, destination)}`);
 }
