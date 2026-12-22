@@ -366,6 +366,11 @@ export function isRemovedLlmToolName(toolName: string): boolean {
     return REMOVED_LLM_TOOL_NAMES.has(toolName);
 }
 
+/** Names of tools that no longer exist, as a fresh copy. */
+export function getRemovedLlmToolNames(): string[] {
+    return [...REMOVED_LLM_TOOL_NAMES];
+}
+
 export function filterRemovedLlmToolNames(toolNames: readonly string[]): string[] {
     return toolNames.filter(name => !isRemovedLlmToolName(name));
 }

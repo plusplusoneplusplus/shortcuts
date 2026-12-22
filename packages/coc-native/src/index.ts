@@ -518,6 +518,40 @@ export type {
     NativeSyncTreeFile,
 } from './notes-sync';
 
+export {
+    applyGlobalPreferencesPatch,
+    applyRepoPreferencesPatch,
+    AUTO_PULL_MAX_INTERVAL_MINUTES,
+    loadNativePreferences,
+    normalizeGlobalPreferencesForRead,
+    PREFERENCES_FILE_NAME,
+    RALPH_DEFAULT_MAX_ITERATIONS,
+    RALPH_MAX_ITERATIONS_LIMIT,
+    readGlobalPreferences,
+    readPreferences,
+    readRepoPreferences,
+    resolveDefaultModel,
+    validateGlobalPreferences,
+    validatePerRepoPreferences,
+    writePreferences,
+    writeRepoPreferences,
+} from './preferences';
+export type {
+    DefaultModelMode,
+    DefaultModelsByMode,
+    GlobalPreferences,
+    LastModelsByMode,
+    LastSkillsByMode,
+    NativePreferencesAddon,
+    PerRepoPreferences,
+    PreferencesFile,
+    PreferencesPatchResult,
+    PreferencesToolPolicy,
+    ScriptTemplateEntry,
+    SkillMode,
+    SkillTemplateEntry,
+} from './preferences';
+
 export { loadNativeSqlite, NativeDatabase, nativeSqliteStatus, NativeStatement } from './sqlite';
 export type {
     NativeDatabaseOptions,

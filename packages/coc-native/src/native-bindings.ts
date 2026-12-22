@@ -1644,6 +1644,10 @@ export interface AnchorRelocationResult {
   reason: 'exact_match' | 'fuzzy_match' | 'context_match' | 'line_fallback' | 'not_found'
 }
 
+export declare function applyGlobalPreferencesPatchJson(existingJson: string, rawPatchJson: string): PreferencesPatchJson
+
+export declare function applyRepoPreferencesPatchJson(existingJson: string, rawPatchJson: string, policyIn: PreferencesToolPolicy): PreferencesPatchJson
+
 /** One file appended to a stored user prompt. */
 export interface AttachedFileBlock {
   name: string
@@ -4817,6 +4821,8 @@ export declare function normalizeExecutionPath(pathLike: string): string
 /** `normalizeExecutionPathAsync`. */
 export declare function normalizeExecutionPathAsync(pathLike: string): Promise<string>
 
+export declare function normalizeGlobalPreferencesForReadJson(globalJson: string): string
+
 /** Normalize a Git URL for grouping, preserving casing and Azure DevOps aliases. */
 export declare function normalizeRemoteUrl(raw: string): string
 
@@ -5154,6 +5160,20 @@ export declare function planSyncMirror(input: SyncMirrorPlanInput): Array<SyncMi
 
 /** Decide the reconcile's union merge of two trees. Paths are unique per side. */
 export declare function planSyncUnionMerge(local: Array<SyncTreeFile>, remote: Array<SyncTreeFile>): SyncMergePlan
+
+/** A merge result: the merged preferences and the validated patch, as JSON. */
+export interface PreferencesPatchJson {
+  preferencesJson: string
+  patchJson: string
+}
+
+/** The LLM tool registry lists and notes-root limit validation filters with. */
+export interface PreferencesToolPolicy {
+  removedLlmTools: Array<string>
+  nonGateableLlmTools: Array<string>
+  defaultApprovalRequiredLlmTools: Array<string>
+  maxAdditionalNotesRoots: number
+}
 
 /** Metadata batch for WSL, sharing the host plan. */
 export declare function prepareGitCommitFiles(commit: string): Promise<string[][]>
@@ -5554,6 +5574,9 @@ export declare function readFreehandJournalCompactions(path: string, start: numb
  */
 export declare function readFreehandJournalUsage(path: string, start: number, tokenLimit?: number | undefined | null): Promise<FreehandJournalUsage | null>
 
+/** The file's global preferences, normalized for read. */
+export declare function readGlobalPreferencesFile(filePath: string): string
+
 /** Read one note's text and mtime. Rejects with a 404 when it is missing. */
 export declare function readNote(root: string, path: string, options: NotesContentOptions): Promise<NotesFileContent>
 
@@ -5563,6 +5586,12 @@ export declare function readNote(root: string, path: string, options: NotesConte
  * `service` and `username` attributes, nothing elsewhere. Never throws.
  */
 export declare function readOsSecret(service: string, account: string): string | null
+
+/** `{ global? }` from the global preferences file, `{}` when missing or bad. */
+export declare function readPreferencesFile(filePath: string): string
+
+/** A repo's validated preferences, `{}` when missing or bad. */
+export declare function readRepoPreferencesFile(filePath: string, policyIn: PreferencesToolPolicy): string
 
 /**
  * One skill directory, `skillDir` named `name`, as the JSON text of one
@@ -5817,6 +5846,9 @@ export declare function resolvePathInExecutionContext(basePath: string, segments
 export declare function resolveReasoningEffort(options: ResolveReasoningEffortOptions): ReasoningEffort | null
 
 export declare function resolveReasoningSelection(options: ResolveReasoningEffortOptions): ResolvedReasoningSelection
+
+/** The per-mode default model, else the repo-wide one, from the repo's file. */
+export declare function resolveRepoDefaultModel(filePath: string, mode: string | undefined | null, policyIn: PreferencesToolPolicy): string | null
 
 export declare function resolveRepoIdentity(input?: RepoIdentityInput | undefined | null): RepoIdentity
 
@@ -6498,6 +6530,10 @@ export interface UsageStatsTotals {
  */
 export declare function validateCronExpression(expr: string): void
 
+export declare function validateGlobalPreferencesJson(rawJson: string): string
+
+export declare function validatePerRepoPreferencesJson(rawJson: string, policyIn: PreferencesToolPolicy): string
+
 /**
  * `invalid` or `size-limit` for an outbound attachment that must not be
  * sent, `null` when it may be.
@@ -6586,6 +6622,12 @@ export declare function writeNote(root: string, path: string, content: string, e
  * the root itself.
  */
 export declare function writeNotesOrder(root: string, parentPath: string, order: Array<string>, options: NotesEntryOptions): Promise<void>
+
+/** Writes the data as given, pretty-printed, through a temp file. */
+export declare function writePreferencesFile(filePath: string, dataJson: string): void
+
+/** Validates and writes a repo's preferences; returns what was written. */
+export declare function writeRepoPreferencesFile(filePath: string, dataJson: string, policyIn: PreferencesToolPolicy): string
 
 export interface WslExecutionContext {
   kind: 'wsl'

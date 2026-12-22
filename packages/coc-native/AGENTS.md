@@ -59,6 +59,12 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - `store::tool_output` stores each tool call's args and result once per turn. Every turn insert packs `tool_calls` and `timeline`, and every read that returns turn rows (sync rows, pooled JSON reads, history pages, truncation) resolves them. A new turn read must do the same. Values are compared and copied as raw JSON text, never re-encoded. `rust/core/tests/fixtures/tool_output/golden.json` pins the TypeScript it replaced.
 - `store::domain` maps process, turn and workspace rows to and from forge's domain JSON (camelCase, forge's key order, absent values omitted, metadata envelope keys split out). `store::process_ops` builds on it for reads, inserts, updates, fork, reset and prompt-preview repair. Date fields carry the stored string; `NativeProcessStore` in `src/process-store.ts` turns them into `Date` objects with the old JavaScript rules. Keep the key order: callers and the dashboard compare JSON text. `rust/core/tests/fixtures/process_mapping/golden.json` pins the TypeScript it replaced; `scenarios.cjs` is shared with forge's `sqlite-process-store-golden.test.ts`.
 
+### Preferences
+
+- `preferences/` owns the dashboard preference files: `<dataDir>/preferences.json` (`{ global }`) and `<dataDir>/repos/<workspaceId>/preferences.json`, their validation, the PATCH merges and the atomic `JSON.stringify(value, null, 2)` writes. It keeps Zod 4's rules from the TypeScript it replaced: a strict per-repo field that fails resets the whole object, keys follow schema order, a caught or blanked nested value keeps an `undefined` slot that clears the old value in a merge, string `.max()` counts code points, `.int()` means a safe integer.
+- The tool lists come from coc's LLM tool registry as a `PreferencesToolPolicy`; coc's `preferences-handler.ts` binds them and fires `onRepoPreferencesChanged`. The wrapper builds file paths with `path.join`, as forge's `getRepoDataPath` does.
+- `rust/core/tests/fixtures/preferences/golden.json` pins the TypeScript it replaced (`generate-golden.cjs` runs it from git); `tests/preferences.rs` and `test/preferences-boundary.test.ts` replay it.
+
 ### Rust front
 
 `coc-server` owns the public port and proxies to the Node server on loopback. Node learns a client's real address only through `clientAddress(req)` in `packages/coc/src/server/front.ts`; use it for every locality check, never `req.socket.remoteAddress`. The desktop app uses the front; `coc serve` and Docker do not.

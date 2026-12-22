@@ -23,13 +23,11 @@ import {
     toApprovalPreferences,
     applyGlobalPreferencesPatch,
     applyRepoPreferencesPatch,
-    readPreferencesWithStatus,
-    readRepoPreferencesWithStatus,
     PREFERENCES_FILE_NAME,
 } from '../../src/server/preferences-handler';
 import { getRepoDataPath } from '../../src/server/paths';
 import type { PreferencesFile } from '../../src/server/preferences-handler';
-import type { PerRepoPreferences } from '../../src/server/preferences/schema';
+import type { PerRepoPreferences } from '../../src/server/preferences-handler';
 import { createSettingService } from '../../src/server/rpc/setting-service';
 import { create, fromJson, type JsonValue } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
@@ -223,33 +221,12 @@ describe('readPreferences / writePreferences', () => {
         expect(prefs).toEqual({});
     });
 
-    it('distinguishes missing global preferences from corrupt global preferences', () => {
-        const missing = readPreferencesWithStatus(tmpDir);
-        expect(missing.status).toBe('missing');
-        expect(missing.value).toEqual({});
-        expect(missing.warnings).toEqual([]);
-
-        fs.writeFileSync(path.join(tmpDir, PREFERENCES_FILE_NAME), '{{invalid', 'utf-8');
-        const corrupt = readPreferencesWithStatus(tmpDir);
-        expect(corrupt.status).toBe('invalid');
-        expect(corrupt.value).toEqual({});
-        expect(corrupt.warnings[0].filePath).toBe(path.join(tmpDir, PREFERENCES_FILE_NAME));
-        expect(readPreferences(tmpDir)).toEqual({});
-    });
-
-    it('distinguishes missing repo preferences from corrupt repo preferences', () => {
-        const missing = readRepoPreferencesWithStatus(tmpDir, 'repo-1');
-        expect(missing.status).toBe('missing');
-        expect(missing.value).toEqual({});
-        expect(missing.warnings).toEqual([]);
+    it('reads missing and corrupt repo preferences as empty', () => {
+        expect(readRepoPreferences(tmpDir, 'repo-1')).toEqual({});
 
         const repoPrefsPath = path.join(tmpDir, 'repos', 'repo-1', 'preferences.json');
         fs.mkdirSync(path.dirname(repoPrefsPath), { recursive: true });
         fs.writeFileSync(repoPrefsPath, '{{invalid', 'utf-8');
-        const corrupt = readRepoPreferencesWithStatus(tmpDir, 'repo-1');
-        expect(corrupt.status).toBe('invalid');
-        expect(corrupt.value).toEqual({});
-        expect(corrupt.warnings[0].filePath).toBe(repoPrefsPath);
         expect(readRepoPreferences(tmpDir, 'repo-1')).toEqual({});
     });
 

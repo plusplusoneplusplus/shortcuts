@@ -15,10 +15,10 @@ import {
     readRepoPreferences,
     writePreferences,
     writeRepoPreferences,
-} from '../../preferences/repository';
-import type { GlobalPreferences } from '../../preferences/schema';
-import { validatePerRepoPreferences } from '../../preferences/schema';
-import { applyRepoPreferencesPatch } from '../../preferences/merge-policy';
+    type GlobalPreferences,
+    validatePerRepoPreferences,
+    applyRepoPreferencesPatch,
+} from '../../preferences-handler';
 import type { StorageSnapshotDomain } from './types';
 import {
     getErrorMessage,
