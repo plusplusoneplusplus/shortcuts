@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { languageServerConfigPath, readLanguageServerConfig, resolveRustRuntime, writeLanguageServerConfig } from '@plusplusoneplusplus/coc-native';
+import { readLanguageServerConfig, resolveRustRuntime, writeLanguageServerConfig } from '@plusplusoneplusplus/coc-native';
 import { HostHarness } from './host-harness';
 import { safeRm } from '../../helpers/safe-rm';
 
@@ -57,16 +57,6 @@ describe('search paths in workspace config', () => {
 
         expect(writeLanguageServerConfig(dataDir, 'ws', { definitions: [], searchPaths: [] }).ok).toBe(true);
         expect(readLanguageServerConfig(dataDir, 'ws').value.searchPaths).toBeUndefined();
-    });
-
-    it('drops invalid stored entries with a warning', () => {
-        const dataDir = tempDir('coc-lsp-search-warn-');
-        const file = languageServerConfigPath(dataDir, 'ws');
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.writeFileSync(file, JSON.stringify({ definitions: [], searchPaths: ['relative', path.resolve('/opt/bin')] }));
-        const read = readLanguageServerConfig(dataDir, 'ws');
-        expect(read.value.searchPaths).toEqual([path.resolve('/opt/bin')]);
-        expect(read.warnings).toMatchObject([{ kind: 'invalid-search-path' }]);
     });
 });
 

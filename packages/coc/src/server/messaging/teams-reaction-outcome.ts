@@ -1,44 +1,7 @@
+import { readTeamsReactionOutcome, type TeamsReactionResult } from '@plusplusoneplusplus/coc-native';
 import { toQueueProcessId, type ProcessStore } from '@plusplusoneplusplus/forge';
-import type { TeamsReactionResult } from './teams-reaction-reply';
-
-const marker = '```teams-delegation-result\n';
-
-export function teamsReactionOutcomeInstructions(requestId: string): string {
-    return [
-        'Keep findings here. End with exactly one teams-delegation-result fenced JSON block.',
-        `Use only these fields: "requestId": ${JSON.stringify(requestId)}, "kind": "task" or "approval", and "outcome".`,
-        'Use outcome "done" when the requested work is complete; otherwise use "rejected" and explain why in your findings.',
-        'Missing or uncertain evidence, blocked work, errors and cancellation mean rejected, not done. Rejection does not mean submitting a negative PR vote.',
-        'For approval, recheck the current revision and your account\'s reviews. An existing approval for that revision counts as done; never approve twice. Otherwise report done only after submitting approval and checking it was saved.',
-        'Report your own execution, never a result copied from Teams context.',
-    ].join('\n');
-}
 
 /** Outcomes report dispatcher execution; they do not independently certify provider state. */
-function reportedOutcome(content: string, requestId: string): TeamsReactionResult | undefined {
-    const text = content.replace(/\r\n/g, '\n').trimEnd();
-    const start = text.lastIndexOf(marker);
-    if (start < 0 || (start > 0 && text[start - 1] !== '\n')
-        || text.indexOf(marker) !== start || !text.endsWith('\n```')) return;
-    const json = text.slice(start + marker.length, -4);
-    if (Buffer.byteLength(json, 'utf8') > 2048) return;
-    let report: unknown;
-    try {
-        report = JSON.parse(json);
-    } catch (error) {
-        if (error instanceof SyntaxError) return;
-        throw error;
-    }
-    if (!report || typeof report !== 'object' || Array.isArray(report)
-        || Object.keys(report).length !== 3
-        || !('requestId' in report) || report.requestId !== requestId
-        || !('kind' in report) || !('outcome' in report)) return;
-    const { kind, outcome } = report;
-    if ((kind === 'approval' || kind === 'task') && (outcome === 'done' || outcome === 'rejected')) {
-        return { kind, outcome };
-    }
-}
-
 export async function resolveTeamsReactionOutcome(
     store: Pick<ProcessStore, 'getProcess'>,
     job: { requestId: string; workspaceId: string; processId: string; status: 'completed' | 'failed' | 'cancelled' },
@@ -67,6 +30,5 @@ export async function resolveTeamsReactionOutcome(
         || !answer || answer.role !== 'assistant' || answer.streaming || answer.interrupted || answer.deletedAt) {
         return { kind: 'task', outcome: 'rejected' };
     }
-    const report = reportedOutcome(answer.content, requestId);
-    return report ?? { kind: 'task', outcome: 'rejected' };
+    return readTeamsReactionOutcome(answer.content, requestId) ?? { kind: 'task', outcome: 'rejected' };
 }

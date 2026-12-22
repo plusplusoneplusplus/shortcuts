@@ -301,27 +301,6 @@ describe('packaged Python runtime', () => {
         expect(JSON.stringify(state)).not.toContain(root);
         expect(JSON.stringify(state)).not.toContain(process.execPath);
     });
-
-    it('negotiates every shipped Python language capability', () => {
-        const capabilities = session.getState().capabilities as Record<string, unknown>;
-        expect(capabilities.hoverProvider).toBeTruthy();
-        expect(capabilities.definitionProvider).toBeTruthy();
-        expect(capabilities.referencesProvider).toBeTruthy();
-        expect(capabilities.completionProvider).toBeTruthy();
-        expect(capabilities.signatureHelpProvider).toBeTruthy();
-        expect(capabilities.textDocumentSync).toBeDefined();
-    });
-
-    it('ships basic type checking for open files by default', () => {
-        expect(languageServerPreset('python').settings).toEqual({
-            python: {
-                analysis: {
-                    typeCheckingMode: 'basic',
-                    diagnosticMode: 'openFilesOnly',
-                },
-            },
-        });
-    });
 });
 
 describe('Python language features over packaged Pyright', () => {

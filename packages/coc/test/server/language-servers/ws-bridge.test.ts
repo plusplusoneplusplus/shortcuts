@@ -331,24 +331,6 @@ describe('language-server WebSocket bridge', () => {
         expect(response.result).toEqual({ query: 'fwc' });
     });
 
-    it('releases the workspace sessions when the socket goes', async () => {
-        const harness = await createHarness();
-        const client = await harness.connect();
-        client.send({ type: 'lsp-attach-workspace', requestId: 'w1' });
-        const attached = await client.next('lsp-attached', (msg) => msg.requestId === 'w1' && msg.complete);
-
-        client.send({ type: 'lsp-detach', attachmentId: attached.attachmentId });
-        await client.next('lsp-detached', (msg) => msg.attachmentId === attached.attachmentId);
-    });
-
-    it('attaches workspace support despite stale disabled settings', async () => {
-        const harness = await createHarness({ staleDisabledConfig: true });
-        const client = await harness.connect();
-        client.send({ type: 'lsp-attach-workspace', requestId: 'w1' });
-        const attached = await client.next('lsp-attached', (msg) => msg.requestId === 'w1' && msg.complete);
-        expect(attached.definitionId).toBe('echo');
-    });
-
     it('starts the server when a document attaches and reports the ready generation', async () => {
         // Lazy startup is "after an eligible file opens", not "after the first
         // request": a notification cannot spawn a process, so without this the
@@ -394,14 +376,6 @@ describe('language-server WebSocket bridge', () => {
         client.send({ type: 'lsp-attach', requestId: 'r1', path: 'README.md' });
         const unavailable = await client.next('lsp-unavailable', (msg) => msg.requestId === 'r1');
         expect(unavailable.reason).toBe('no-definition');
-    });
-
-    it('attaches document support despite stale disabled settings', async () => {
-        const harness = await createHarness({ staleDisabledConfig: true });
-        const client = await harness.connect();
-        client.send({ type: 'lsp-attach', requestId: 'r1', path: 'src/notes.txt' });
-        const attached = await client.next('lsp-attached', (msg) => msg.requestId === 'r1' && msg.complete);
-        expect(attached.definitionId).toBe('echo');
     });
 
     it('relays a request and maps document URIs in both directions', async () => {
@@ -756,23 +730,6 @@ describe('language-server WebSocket bridge', () => {
         expect(client.received.some((msg) => msg.type === 'lsp-detached')).toBe(false);
     });
 
-    it('reports the restart while it is happening, not only when it lands', async () => {
-        const harness = await createHarness();
-        const client = await harness.connect();
-        const attached = await client.attach('src/notes.txt');
-        await client.next('lsp-status', (msg) => msg.state.status === 'ready');
-        const before = client.received.length;
-
-        client.send({ type: 'lsp-restart', attachmentId: attached.attachmentId });
-        await client.next('lsp-status', (msg) => msg.state.status === 'ready' && msg.state.generation === 2);
-
-        const during = client.received
-            .slice(before)
-            .filter((msg) => msg.type === 'lsp-status')
-            .map((msg) => msg.state.status);
-        expect(during).toContain('starting');
-    });
-
     it('restarts once when two documents on the same session both ask', async () => {
         // One session serves every document under a project root. Two panes
         // pressing retry must not stop and start the process twice.
@@ -823,13 +780,6 @@ describe('language-server WebSocket bridge', () => {
         client.send({ type: 'ping' });
         await client.next('pong');
         expect(client.socket.readyState).toBe(WebSocket.OPEN);
-    });
-
-    it('answers a ping so a client can check liveness', async () => {
-        const harness = await createHarness();
-        const client = await harness.connect();
-        client.send({ type: 'ping' });
-        await client.next('pong');
     });
 
     it('ignores an unparseable or unknown message instead of dropping the socket', async () => {

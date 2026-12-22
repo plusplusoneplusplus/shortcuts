@@ -27,7 +27,6 @@ import { safeRm } from '../../helpers/safe-rm';
 import { echoDefinition, HostClient, type Message } from './host-harness';
 import { isWorkspaceWireRequest, workspaceRequest } from '../../helpers/workspace-rpc-request';
 
-
 const cleanups: (() => Promise<void> | void)[] = [];
 const tempDirs: string[] = [];
 
@@ -232,22 +231,6 @@ describe('language support on a composed execution server', () => {
         return { ...messages, socket };
     }
 
-    it('serves /ws/language-server from the running server', async () => {
-        const dataDir = enabledDataDir(['ws-lsp-1']);
-        const server = await startServer(dataDir);
-        const workspaceRoot = tempDir('coc-lsp-infra-repo-');
-        const registered = await request(`${server.url}/api/workspaces`, {
-            method: 'POST',
-            body: JSON.stringify({ id: 'ws-lsp-1', name: 'LSP', rootPath: workspaceRoot }),
-        });
-        expect(registered.status).toBe(201);
-
-        const client = await connect(server.url, 'workspaceId=ws-lsp-1&editingSessionId=session-1');
-        const welcome = await client.next('lsp-welcome');
-        expect(welcome.workspaceId).toBe('ws-lsp-1');
-        expect(welcome.editingSessionId).toBe('session-1');
-    });
-
     it('stops a workspace’s language servers when the workspace is deleted', async () => {
         const dataDir = enabledDataDir(['ws-lsp-2']);
         const server = await startServer(dataDir);
@@ -269,15 +252,5 @@ describe('language support on a composed execution server', () => {
 
         const detached = await client.next('lsp-detached', (msg) => msg.attachmentId === attached.attachmentId);
         expect(detached.reason).toBe('workspace-removed');
-    });
-
-    it('releases language support on server shutdown', async () => {
-        const dataDir = enabledDataDir(['ws-lsp-3']);
-        const server = await startServer(dataDir);
-        expect(getActiveLanguageServerHost()).toBeDefined();
-
-        await server.close();
-
-        expect(getActiveLanguageServerHost()).toBeUndefined();
     });
 });

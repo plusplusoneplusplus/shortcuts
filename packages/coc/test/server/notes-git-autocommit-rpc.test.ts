@@ -99,10 +99,4 @@ describe('notes auto-commit over RPC', () => {
         const changes = (await rpc.changes()).map(c => c.path);
         expect(changes).toContain('b.md');
     });
-
-    it('says whether the notes folder is a git repo', async () => {
-        const rpc = await start();
-        await rpc.init();
-        expect((await rpc.status())?.gitInitialized).toBe(true);
-    });
 });

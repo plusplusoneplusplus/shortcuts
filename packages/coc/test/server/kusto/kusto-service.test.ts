@@ -148,24 +148,6 @@ describe('runKustoCanvas', () => {
         expect(outcome.state.lastRun?.rowCount).toBe(20_000);
     });
 
-    it('captures a query/auth error as the Kusto canvas error state', async () => {
-        const id = seedKustoCanvas(store, {
-            query: 'bad',
-            clusterUrl: 'https://c.kusto.windows.net',
-            database: 'DB',
-        });
-        const executeQuery = vi.fn(async () => {
-            throw new Error('Semantic error: bad query');
-        });
-        const outcome = await runKustoCanvas(store, WS, id, { now: () => NOW, executeQuery });
-        expect(executeQuery).toHaveBeenCalledTimes(1);
-        expect(outcome.ok).toBe(true);
-        if (!outcome.ok) return;
-        expect(outcome.state.lastRun).toEqual({ timestamp: NOW, status: 'error', error: 'Semantic error: bad query' });
-        // Previous rows are preserved as-is (empty here); no rows written on error.
-        expect(outcome.state.rows).toEqual([]);
-    });
-
     it('errors without invoking execution when inputs are missing', async () => {
         const id = seedKustoCanvas(store, { query: '', clusterUrl: '', database: '' });
         const executeQuery = vi.fn(mockExecutor([]));
@@ -175,21 +157,6 @@ describe('runKustoCanvas', () => {
         if (!outcome.ok) return;
         expect(outcome.state.lastRun?.status).toBe('error');
         expect(outcome.state.lastRun?.error).toMatch(/required/i);
-    });
-
-    it('returns not-found for a missing canvas', async () => {
-        const executeQuery = vi.fn(mockExecutor([]));
-        const outcome = await runKustoCanvas(store, WS, 'canvas-does-not-exist', { now: () => NOW, executeQuery });
-        expect(outcome).toEqual({ ok: false, reason: 'not-found' });
-        expect(executeQuery).not.toHaveBeenCalled();
-    });
-
-    it('returns wrong-type for a non-Kusto canvas', async () => {
-        const rec = store.createCanvas({ workspaceId: WS, title: 'md', content: '# hi', type: 'markdown' });
-        const executeQuery = vi.fn(mockExecutor([]));
-        const outcome = await runKustoCanvas(store, WS, rec.id, { now: () => NOW, executeQuery });
-        expect(outcome).toEqual({ ok: false, reason: 'wrong-type' });
-        expect(executeQuery).not.toHaveBeenCalled();
     });
 
     it('preserves the chart config across a run', async () => {

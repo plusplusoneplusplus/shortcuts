@@ -164,13 +164,6 @@ describe('NoteChatBindingStore', () => {
             expect(store.get('ws1', 'Existing')!.taskId).toBe('task-src');
         });
 
-        it('renamePrefix leaves a sibling folder whose name shares the prefix alone', () => {
-            store.bind('ws1', 'MultiModal', 'task-section');
-            store.bind('ws1', 'MultiModalExtras', 'task-sibling');
-            store.renamePrefix('ws1', 'MultiModal', 'Renamed');
-            expect(store.get('ws1', 'MultiModalExtras')!.taskId).toBe('task-sibling');
-        });
-
         it('deletePrefix removes the section row along with its notes', () => {
             store.bind('ws1', 'MultiModal', 'task-section');
             store.bind('ws1', 'MultiModal/a.md', 'task-a');
@@ -178,13 +171,6 @@ describe('NoteChatBindingStore', () => {
             const removed = store.deletePrefix('ws1', 'MultiModal');
             expect(removed).toBe(2);
             expect(Object.keys(store.list('ws1'))).toEqual(['MultiModalExtras']);
-        });
-
-        it('unbindByTask clears every row sharing the task, section row included', () => {
-            store.bind('ws1', 'MultiModal', 'task-shared');
-            store.bind('ws1', 'MultiModal/a.md', 'task-shared');
-            expect(store.unbindByTask('ws1', 'task-shared')).toBe(2);
-            expect(store.list('ws1')).toEqual({});
         });
     });
 

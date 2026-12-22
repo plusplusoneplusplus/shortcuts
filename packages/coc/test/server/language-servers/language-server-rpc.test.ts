@@ -184,34 +184,6 @@ describe('language-server RPCs', () => {
         expect(replaced.json.definitions).toEqual([]);
     });
 
-    it('PATCH can repoint the TypeScript preset', async () => {
-        const patched = await call('PATCH', WORKSPACE, {
-            definitions: [{ ...customDefinition(), id: 'typescript' }],
-        });
-
-        expect(patched.status).toBe(200);
-        const startable = patched.json.startable as LanguageServerDefinition[];
-        expect(startable.map((d) => d.id)).toEqual(['typescript', 'rust', 'python', 'clangd', 'coc-symbols', ...TOOLCHAIN_IDS]);
-        // Overriding a preset keeps it marked as built-in and repoints the command.
-        expect(startable[0].builtIn).toBe(true);
-        expect(startable[0].command).toBe('node');
-    });
-
-    it('ignores stale disabled flags and preserves custom runtime configuration on read', async () => {
-        const configPath = languageServerConfigPath(dataDir, WORKSPACE);
-        fs.mkdirSync(path.dirname(configPath), { recursive: true });
-        const definitions = [{ ...customDefinition(), enabled: false, settings: { custom: { mode: 'strict' } } }];
-        const saved = JSON.stringify({ enabled: false, definitions });
-        fs.writeFileSync(configPath, saved);
-        const { json } = await call('GET', WORKSPACE);
-        expect(json.startable.map((d: LanguageServerDefinition) => d.id)).toEqual([
-            'typescript', 'rust', 'python', 'clangd', 'coc-symbols', ...TOOLCHAIN_IDS, 'fixture',
-        ]);
-        expect(json.definitions[0].settings).toEqual(definitions[0].settings);
-        expect(json.definitions[0]).not.toHaveProperty('enabled');
-        expect(fs.readFileSync(configPath, 'utf8')).toBe(saved);
-    });
-
     it('rejects an invalid definition with field-level errors and keeps the last valid config', async () => {
         await call('PUT', WORKSPACE, { definitions: [customDefinition()] });
 

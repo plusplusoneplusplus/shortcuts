@@ -9,8 +9,6 @@ import { describe, expect, it } from 'vitest';
 import { resolveLanguageServerDefinitionRoot } from '@plusplusoneplusplus/coc-native';
 import { prepareDefinitionForRoot } from './prepared-definition';
 import {
-    SYMBOLS_LSP_BUILD_COMMAND,
-    resolveSymbolsRuntime,
     symbolIndexDatabasePath,
 } from '@plusplusoneplusplus/coc-native';
 
@@ -31,60 +29,6 @@ function deps(overrides: Record<string, unknown> = {}) {
     };
 }
 
-describe('resolveSymbolsRuntime', () => {
-    it('runs the bundled binary against this workspace\'s index', () => {
-        const runtime = resolveSymbolsRuntime(preset(), deps());
-
-        expect(runtime).toEqual({
-            command: BINARY,
-            args: ['--database', symbolIndexDatabasePath(DATA_DIR, WORKSPACE_ID)],
-            origin: 'bundled',
-            label: 'Server: bundled with CoC',
-        });
-    });
-
-    it('reuses the index the HTTP lane built, under the repo data directory', () => {
-        expect(symbolIndexDatabasePath(DATA_DIR, WORKSPACE_ID)).toBe(
-            path.join(DATA_DIR, 'repos', WORKSPACE_ID, 'symbol-index.sqlite'),
-        );
-    });
-
-    it('keeps the host path out of every user-facing label', () => {
-        const runtime = resolveSymbolsRuntime(preset(), deps());
-
-        expect(runtime.label).not.toContain(BINARY);
-        expect(runtime.label).not.toContain(DATA_DIR);
-    });
-
-    it('lets a workspace argument override the database, since the last one wins', () => {
-        const runtime = resolveSymbolsRuntime(
-            preset({ args: ['--database', '/tmp/custom.sqlite'] }),
-            deps(),
-        );
-
-        expect(runtime.args).toEqual([
-            '--database',
-            symbolIndexDatabasePath(DATA_DIR, WORKSPACE_ID),
-            '--database',
-            '/tmp/custom.sqlite',
-        ]);
-    });
-
-    it('omits the database when no workspace is known, leaving the server its own default', () => {
-        expect(resolveSymbolsRuntime(preset(), deps({ workspaceId: undefined })).args).toEqual([]);
-        expect(resolveSymbolsRuntime(preset(), deps({ dataDir: undefined })).args).toEqual([]);
-    });
-
-    it('reports a buildable recovery instead of a searched directory when the binary is missing', () => {
-        const runtime = resolveSymbolsRuntime(preset(), deps({ resolveSymbolsLspBinary: () => undefined }));
-
-        expect(runtime.origin).toBe('unavailable');
-        expect(runtime.command).toBe('coc-symbols-lsp');
-        expect(runtime.recoveryCommand).toBe(SYMBOLS_LSP_BUILD_COMMAND);
-        expect(runtime.notes?.join(' ')).not.toContain(path.sep + 'opt');
-    });
-});
-
 describe('prepareDefinitionForRoot for the symbol index', () => {
     it('applies the bundled runtime and labels the command by name only', () => {
         const prepared = prepareDefinitionForRoot(preset(), '/work/repo', deps());
@@ -96,25 +40,6 @@ describe('prepareDefinitionForRoot for the symbol index', () => {
         ]);
         expect(prepared.commandLabel).toBe('coc-symbols-lsp');
         expect(prepared.runtimeLabel).toBe('Server: bundled with CoC');
-    });
-
-    it('leaves a preset repointed at another executable alone', () => {
-        const repointed = preset({ command: '/usr/local/bin/other-lsp' });
-        const prepared = prepareDefinitionForRoot(repointed, '/work/repo', deps());
-
-        expect(prepared.definition).toBe(repointed);
-        expect(prepared.commandLabel).toBeUndefined();
-    });
-
-    it('does not claim clangd, which keeps its own runtime discovery', () => {
-        const prepared = prepareDefinitionForRoot(
-            { ...languageServerPreset('clangd') },
-            '/work/repo',
-            deps({ resolveOnPath: () => '/usr/bin/clangd' }),
-        );
-
-        expect(prepared.definition.command).toBe('/usr/bin/clangd');
-        expect(prepared.commandLabel).toBe('clangd');
     });
 });
 

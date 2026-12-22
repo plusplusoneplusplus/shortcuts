@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TrouterMessageUpdate } from '@plusplusoneplusplus/coc-native';
-import { createTeamsReactionAdmission } from '../../../src/server/messaging/teams-reaction-admission';
-import { normalizeTeamsRobotReaction } from '../../../src/server/messaging/teams-reaction-evidence';
+import { createTeamsReactionAdmission, normalizeTeamsRobotReaction } from '@plusplusoneplusplus/coc-native';
 
 const account = { tenantId: '11111111-1111-4111-8111-111111111111', userId: '22222222-2222-4222-8222-222222222222' };
 const start = Date.parse('2026-01-01T00:00:00.000Z');
