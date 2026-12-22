@@ -161,6 +161,15 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - MCP configs hold secrets. They only pass through; never log an op or a fingerprint.
 - `rust/core/tests/fixtures/project_activity/golden.json` pins the TypeScript it replaced (`tests/project_activity.rs`, `test/project-activity-boundary.test.ts`). coc keeps the store, queue and network reads, subscriptions and row building in `server/workspaces/`.
 
+### Remote servers
+
+- `remote_servers` holds what coc decides about the CoC servers a machine knows (`src/remote-servers.ts`): the saved list and its checks (`store.rs`, the `remote-servers` documents), this server's identity file (`identity.rs`), what is known about each connection (`runtime.rs`), one listing of local and remote repos with clone keys and admission answers (`directory.rs`), sandbox capacity (`capacity.rs`), and the agent actions (`actions.rs`, `sandboxes.rs`). coc's `server/servers/` keeps the network calls, connector processes, timers and the cached list. SSH and Dev Tunnel connection state is in `remote_connectors`.
+- Stateless decisions are ops of one synchronous `remoteServersRun(opJson)` call. A refused request throws the message the agent or user reads. The wrapper turns the API's 64-bit fields into numbers.
+- Listings, capacity rows and errors must never carry a path, URL, host or credential.
+- After an uncertain admission (timeout, lost answer, server error) the message must tell the agent not to start the job again; only a client error proves nothing was admitted.
+- Writes to the store bypass coc's `DocumentCollection`, so the caller runs `noteDocumentsWritten()` after each one.
+- `rust/core/tests/fixtures/remote_servers/golden.json` pins the TypeScript it replaced (`tests/remote_servers.rs`, `test/remote-servers-boundary.test.ts`).
+
 ### Workspace folders
 
 - `workspaces` holds the rest of coc's workspaces folder that is files and text: a project's shared `files/` folder (`project_files`, `src/project-files.ts`, with `createProjectFileOps`), the My Work notes and the virtual workspaces' folders (`my_work`, `src/my-work.ts`), and the repo folder picker, server file reads and repo discovery (`server_fs`, `src/server-folders.ts`). Which server paths may be read is still coc's to decide (`server/workspaces/server-fs.ts`).
