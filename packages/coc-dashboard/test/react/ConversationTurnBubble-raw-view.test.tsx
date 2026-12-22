@@ -305,8 +305,6 @@ describe('ConversationTurnBubble — raw view toggle', () => {
         expect(writeText).toHaveBeenCalledTimes(1);
         expect(writeText.mock.calls[0][0]).toContain('User raw text');
     });
-
-    // --- Visual indicator ---
 });
 
 describe('buildRawContent', () => {

@@ -2,7 +2,6 @@
  * Tests for compact assistant message header:
  * - formatShortTimestamp helper
  * - AssistantStatsBadge merged badge
- * - Header layout classes
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
