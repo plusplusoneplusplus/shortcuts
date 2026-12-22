@@ -12,7 +12,7 @@ import * as path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { resolveRustRuntime } from '@plusplusoneplusplus/coc-native';
-import { HostSession } from './host-harness';
+import { HostSession, parseExternalResourceUri } from './host-harness';
 import { safeRm } from '../../helpers/safe-rm';
 
 interface Position {
@@ -448,8 +448,10 @@ describeWithRustTooling('Rust language features over a real Cargo workspace', ()
             textDocument: { uri: uriFor('app/src/lib.rs') },
             position: positionAt(APP_RS, "is_xid_start('A')", 2),
         });
-        const targets = targetUris(result).map(fileURLToPath);
-        expect(targets.some((target) => !target.startsWith(`${root}${path.sep}`) && target.includes('unicode-ident'))).toBe(true);
+        // Outside the workspace: an opaque capability, never a host path.
+        const targets = targetUris(result).map(parseExternalResourceUri);
+        expect(targets.map((target) => target?.displayName)).toContain('lib.rs');
+        expect(JSON.stringify(result)).not.toContain('unicode-ident');
     });
 });
 

@@ -34,14 +34,16 @@ const DRAIN_GRACE: Duration = Duration::from_secs(2);
 pub type InstallResult = Result<(), String>;
 
 /// Callers waiting for a running install, by data folder and definition.
-static IN_FLIGHT: LazyLock<Mutex<HashMap<(String, String), Vec<oneshot::Sender<InstallResult>>>>> =
-    LazyLock::new(Mutex::default);
+type InFlight = HashMap<(String, String), Vec<oneshot::Sender<InstallResult>>>;
+
+static IN_FLIGHT: LazyLock<Mutex<InFlight>> = LazyLock::new(Mutex::default);
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Installs a definition's server on its own thread. Concurrent calls for the same definition share one install.
+/// Installs a definition's server on its own thread. Concurrent calls for the
+/// same definition share one install.
 pub fn install(
     data_dir: String,
     definition_id: String,
