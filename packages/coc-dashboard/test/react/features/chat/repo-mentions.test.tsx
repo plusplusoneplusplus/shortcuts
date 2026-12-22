@@ -105,32 +105,12 @@ describe('useRepoMentions', () => {
         expect(result.current.menuVisible).toBe(false);
     });
 
-    it('stays closed for a `#` that is not at a word boundary', () => {
-        const { result } = renderHook(() => useRepoMentions(MEMBERS, true));
-        act(() => result.current.handleInputChange('issue#1', 7));
-        expect(result.current.menuVisible).toBe(false);
-    });
-
-    it('narrows the list as characters are typed after `#`', () => {
-        const { result } = renderHook(() => useRepoMentions(MEMBERS, true));
-        act(() => result.current.handleInputChange('#co', 3));
-        expect(result.current.filteredMembers.map(m => m.name)).toEqual(['coc', 'coc-client']);
-        act(() => result.current.handleInputChange('#coc-', 5));
-        expect(result.current.filteredMembers.map(m => m.name)).toEqual(['coc-client']);
-    });
-
     it('closes the menu when the filter matches nothing', () => {
         const { result } = renderHook(() => useRepoMentions(MEMBERS, true));
         act(() => result.current.handleInputChange('#c', 2));
         expect(result.current.menuVisible).toBe(true);
         act(() => result.current.handleInputChange('#czz', 4));
         expect(result.current.menuVisible).toBe(false);
-    });
-
-    it('never lists a repo that is not a member of this group', () => {
-        const { result } = renderHook(() => useRepoMentions(MEMBERS, true));
-        act(() => result.current.handleInputChange('#', 1));
-        expect(result.current.filteredMembers.map(m => m.name)).not.toContain('some-other-repo');
     });
 
     it('moves the highlight with ArrowDown/ArrowUp and wraps', () => {

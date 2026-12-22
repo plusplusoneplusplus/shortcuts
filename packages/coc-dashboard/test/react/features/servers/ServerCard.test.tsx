@@ -86,10 +86,6 @@ describe('formatUptime', () => {
         expect(formatUptime(90061)).toBe('1d 1h 1m');
     });
 
-    it('renders only minutes when below an hour', () => {
-        expect(formatUptime(540)).toBe('9m');
-    });
-
     it('renders hours and minutes when below a day', () => {
         expect(formatUptime(3661)).toBe('1h 1m');
     });

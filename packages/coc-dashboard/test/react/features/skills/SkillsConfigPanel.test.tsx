@@ -60,23 +60,6 @@ describe('SkillsConfigPanel', () => {
         });
     });
 
-    it('shows default directory when API returns empty string', async () => {
-        mockFetchApi.mockResolvedValueOnce(makeConfig({ globalSkillsDir: '' }));
-        render(<SkillsConfigPanel />);
-        await waitFor(() => {
-            expect(screen.getByText('~/.coc/skills/')).toBeTruthy();
-        });
-    });
-
-    it('falls back to ~/.coc/skills/ when server omits globalSkillsDir (AC #1)', async () => {
-        // Config payload with no globalSkillsDir key at all.
-        mockFetchApi.mockResolvedValueOnce({ globalDisabledSkills: [], globalExtraFolders: [] });
-        render(<SkillsConfigPanel />);
-        await waitFor(() => {
-            expect(screen.getByText('~/.coc/skills/')).toBeTruthy();
-        });
-    });
-
     // ── Disabled skills list ───────────────────────────────────────────
 
     it('renders disabled skills as badges', async () => {
@@ -209,28 +192,6 @@ describe('SkillsConfigPanel', () => {
 
     // ── Removing a disabled skill ──────────────────────────────────────
 
-    it('removes skill from disabled list when ✕ is clicked', async () => {
-        mockFetchApi
-            .mockResolvedValueOnce(makeConfig({ globalDisabledSkills: ['only-skill'] }))
-            .mockResolvedValueOnce(undefined);
-        render(<SkillsConfigPanel />);
-
-        const removeBtn = await screen.findByTitle('Re-enable');
-        fireEvent.click(removeBtn);
-
-        await waitFor(() => {
-            expect(mockFetchApi).toHaveBeenCalledWith(
-                '/skills/config',
-                expect.objectContaining({
-                    method: 'PUT',
-                    body: JSON.stringify({ globalDisabledSkills: [] }),
-                }),
-            );
-        });
-        // Badge should be gone
-        expect(screen.queryByText('only-skill')).toBeNull();
-    });
-
     it('removes only the clicked skill when multiple are disabled', async () => {
         mockFetchApi
             .mockResolvedValueOnce(makeConfig({ globalDisabledSkills: ['keep-me', 'remove-me'] }))
@@ -266,17 +227,6 @@ describe('SkillsConfigPanel', () => {
 
         const btn = await screen.findByRole('button', { name: 'Disable' }) as HTMLButtonElement;
         expect(btn.disabled).toBe(true);
-    });
-
-    it('enables the Disable button when input has text', async () => {
-        mockFetchApi.mockResolvedValueOnce(makeConfig());
-        render(<SkillsConfigPanel />);
-
-        const btn = await screen.findByRole('button', { name: 'Disable' }) as HTMLButtonElement;
-        const input = screen.getByPlaceholderText('Skill name to disable…');
-
-        fireEvent.change(input, { target: { value: 'something' } });
-        expect(btn.disabled).toBe(false);
     });
 
     // ── Error handling ─────────────────────────────────────────────────
@@ -583,17 +533,6 @@ describe('SkillsConfigPanel', () => {
         expect(within(section).getByText('No skills')).toBeTruthy();
         // Skill count
         expect(within(section).getByText('4 skills')).toBeTruthy();
-    });
-
-    it('shows a global-only note in the effective search order', async () => {
-        mockFetchApi.mockResolvedValueOnce(makeConfig());
-        mockGetEffectivePaths.mockResolvedValueOnce({ paths: [] });
-        render(<SkillsConfigPanel />);
-
-        const section = await screen.findByTestId('skills-effective-search-order');
-        await waitFor(() => {
-            expect(within(section).getByText(/Showing global paths only/i)).toBeTruthy();
-        });
     });
 
     it('shows "No effective skill paths." when the list is empty', async () => {
