@@ -45,6 +45,7 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createDevTunnelRuntime, selectDevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { warmWslDistroCache } from '@plusplusoneplusplus/coc-native';
+import { getAccountsService } from './accounts/accounts-service';
 import { registerGitNetworkCredentials } from './accounts/git-credentials';
 import { startAgentGitCredentials } from './accounts/git-credential-helper';
 import { disposeAdoTokenResolver, ProviderFactory, ProviderType, warmAdoAccessToken } from '@plusplusoneplusplus/coc-native';
@@ -878,6 +879,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Eagerly register all known workspaces with the schedule manager so repo
     // schedules start timers immediately — not lazily on first HTTP request.
     const allWorkspaces = await store.getWorkspaces();
+    // Tokens saved by an older version sit in a file; move them to the system's
+    // secret store where there is one. Those it refuses keep working from the file.
+    void (async () => getAccountsService(dataDir).store.tokens.moveToOsStore())().catch(error =>
+        getServerLogger().warn({ error }, 'Could not move GitHub tokens to the system secret store'));
     // fetch/pull/push run by CoC send the connected account for the repo.
     const disposeGitNetworkCredentials = registerGitNetworkCredentials(dataDir, store);
     // Agents' own git commands ask `coc git-credential` for the same account.
