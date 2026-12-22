@@ -6,10 +6,10 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { parseMessagingCommand, type MessagingControlCommand } from '@plusplusoneplusplus/coc-native';
+import { formatRemoteTopics, parseMessagingCommand, type MessagingControlCommand } from '@plusplusoneplusplus/coc-native';
 import { createCache } from '../../../src/server/cache';
 import { handleMessagingCommand, type MessagingCommandContext } from '../../../src/server/messaging/messaging-commands';
-import { formatRelativeAge, formatTopicList, RemoteRefMemory } from '../../../src/server/messaging/remote-browse';
+import { RemoteRefMemory } from '../../../src/server/messaging/remote-browse';
 import { listReposOverRest } from '../../helpers/workspaces-rpc-over-rest';
 import {
     createWorkspaceDirectory, RemoteServerOfflineError,
@@ -328,10 +328,11 @@ describe('local list topics', () => {
     });
 });
 
-describe('formatTopicList', () => {
+describe('topic lines', () => {
+    const repo = { ref: '1.1', serverId: 's', server: 'S', workspaceId: 'w', name: 'R' };
     const plainFormat = { strong: (t: string) => t, code: (t: string) => t, escape: (t: string) => t };
     const line = (topic: object) =>
-        formatTopicList([{ id: 'x', ...topic }], { ...plainFormat, header: 'H', footer: 'F', now: NOW }).split('\n')[1];
+        formatRemoteTopics(repo, '1.1', [{ id: 'x', ...topic }], plainFormat, { now: NOW }).split('\n')[1];
 
     it('maps every status to an emoji, unknown to ❔', () => {
         const statuses: Array<[string | undefined, string]> = [
@@ -352,19 +353,17 @@ describe('formatTopicList', () => {
         expect(line({ title: 'a'.repeat(41) })).toBe(`${IN}1. ❔ ${'a'.repeat(39)}…`);
         expect(line({ title: '😀'.repeat(45) })).toBe(`${IN}1. ❔ ${'😀'.repeat(39)}…`);
     });
-});
 
-describe('formatRelativeAge', () => {
-    it('buckets into now / Nm / Nh / Nd and clamps future times', () => {
-        expect(formatRelativeAge(undefined, NOW)).toBeUndefined();
-        expect(formatRelativeAge(NOW - 59_999, NOW)).toBe('now');
-        expect(formatRelativeAge(NOW + HOUR, NOW)).toBe('now');
-        expect(formatRelativeAge(NOW - 60_000, NOW)).toBe('1m');
-        expect(formatRelativeAge(NOW - 59 * 60_000, NOW)).toBe('59m');
-        expect(formatRelativeAge(NOW - HOUR, NOW)).toBe('1h');
-        expect(formatRelativeAge(NOW - 23.9 * HOUR, NOW)).toBe('23h');
-        expect(formatRelativeAge(NOW - 24 * HOUR, NOW)).toBe('1d');
-        expect(formatRelativeAge(NOW - 30 * 24 * HOUR, NOW)).toBe('30d');
+    it('buckets ages into now / Nm / Nh / Nd and clamps future times', () => {
+        const cases: Array<[number, string]> = [
+            [59_999, 'now'], [-HOUR, 'now'], [60_000, '1m'], [59 * 60_000, '59m'],
+            [HOUR, '1h'], [23.9 * HOUR, '23h'], [24 * HOUR, '1d'], [30 * 24 * HOUR, '30d'],
+        ];
+        for (const [ago, age] of cases) {
+            expect(line({ title: 't', startTime: new Date(NOW - ago) })).toBe(`${IN}1. ❔ t · ${age}`);
+        }
+        expect(line({ title: 't', startTime: 'garbage' })).toBe(`${IN}1. ❔ t`);
+        expect(line({ title: 't', startTime: iso(NOW - 24 * HOUR), lastEventAt: iso(NOW - HOUR) })).toBe(`${IN}1. ❔ t · 1h`);
     });
 });
 

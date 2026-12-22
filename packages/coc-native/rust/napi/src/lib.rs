@@ -62,6 +62,7 @@ mod mcp_bridge;
 mod mcp_config;
 mod mcp_oauth;
 mod messaging;
+mod messaging_commands;
 mod notes_fs;
 mod notes_git;
 mod notes_index;

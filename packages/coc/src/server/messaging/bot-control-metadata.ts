@@ -1,13 +1,9 @@
+import { botController, readBotControlClaim } from '@plusplusoneplusplus/coc-native';
 import type { BotControlMetadata, BotControlSource } from '@plusplusoneplusplus/forge/ai';
-
-const CONTROLLERS: Record<BotControlSource, { key: string; label: string; threadHost: string }> = {
-    teams: { key: 'teams-bridge', label: 'Teams bridge', threadHost: 'teams.microsoft.com' },
-    whatsapp: { key: 'whatsapp-bridge', label: 'WhatsApp bridge', threadHost: 'web.whatsapp.com' },
-};
 
 /** Call only from authoritative bridge admission/binding paths, never a public request body. */
 export function createBotControlMetadata(source: BotControlSource): BotControlMetadata {
-    const controller = CONTROLLERS[source];
+    const controller = botController(source);
     return {
         state: 'active',
         source,
@@ -25,33 +21,12 @@ export function validateBotControlMetadata(
     value: unknown,
     authorizeThreadUrl?: AuthorizeBotThreadUrl,
 ): BotControlMetadata {
-    if (!value || typeof value !== 'object' || Array.isArray(value)
-        || !('state' in value) || value.state !== 'active'
-        || !('source' in value) || (value.source !== 'teams' && value.source !== 'whatsapp')
-        || !('controllerKey' in value) || !('controllerLabel' in value)
-        || Object.keys(value).some(key => ![
-            'state', 'source', 'controllerKey', 'controllerLabel', 'externalThreadUrl',
-        ].includes(key))) {
-        throw new BotControlValidationError('Invalid bot control metadata');
-    }
-
-    const controller = CONTROLLERS[value.source];
-    // Fixed integration identities keep account, sender, and routing data out of presentation metadata.
-    if (value.controllerKey !== controller.key || value.controllerLabel !== controller.label) {
-        throw new BotControlValidationError('Invalid bot control controller identity');
-    }
-    const metadata = createBotControlMetadata(value.source);
-    if ('externalThreadUrl' in value && value.externalThreadUrl !== undefined) {
-        const url = value.externalThreadUrl;
-        if (typeof url !== 'string' || url.length > 2048 || /[\s\\]/.test(url) || !URL.canParse(url)) {
-            throw new BotControlValidationError('Invalid bot control thread URL');
-        }
-        const parsed = new URL(url);
-        if (parsed.protocol !== 'https:' || parsed.hostname !== controller.threadHost
-            || parsed.username || parsed.password || parsed.port || parsed.hash) {
-            throw new BotControlValidationError('Invalid bot control thread URL');
-        }
-        if (!authorizeThreadUrl || !authorizeThreadUrl(value.source, url)) {
+    const controller = readBotControlClaim(value);
+    if (typeof controller === 'string') throw new BotControlValidationError(controller);
+    const metadata = createBotControlMetadata(controller.source);
+    const { externalThreadUrl: url } = value as { externalThreadUrl?: string };
+    if (url !== undefined) {
+        if (!authorizeThreadUrl?.(controller.source, url)) {
             throw new BotControlValidationError('Unauthorized bot control thread URL');
         }
         metadata.externalThreadUrl = url;

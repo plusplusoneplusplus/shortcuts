@@ -7,18 +7,27 @@
 //! - [`questions`]: how a chat reply answers a relayed `ask_user` question,
 //!   and the question's layout.
 //! - [`relay`]: the failure text that is safe to send to a chat.
+//! - [`topics`]: the topic, repo and remote-server lists, and what a `select`
+//!   argument names.
+//! - [`status`]: quota, Git status and compaction replies.
+//! - [`notices`]: completion notices of jobs started from a chat.
+//! - [`control`]: which bridge controls a conversation.
 //! - `markdown`: the marked 12 lexer the first two render from.
 //!
 //! Pure and synchronous. Lengths and split points are UTF-16 code units or
 //! UTF-8 bytes exactly where the TypeScript this replaced counted them;
-//! `tests/messaging.rs` replays its answers.
+//! `tests/messaging.rs` and `tests/messaging_commands.rs` replay its answers.
 
+pub mod control;
 mod grammar;
 mod js;
 mod markdown;
+pub mod notices;
 pub mod questions;
 pub mod relay;
+pub mod status;
 pub mod teams;
+pub mod topics;
 pub mod whatsapp;
 
 /// Block tokens of `text` with every quotation replaced by a line break, so a

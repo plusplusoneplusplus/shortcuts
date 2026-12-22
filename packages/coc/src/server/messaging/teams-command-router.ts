@@ -9,13 +9,13 @@
 
 import { isQueueProcessId, toQueueProcessId, toTaskId, type ProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
-import { chunkWhatsAppText, escapeTeamsMarkdown, teamsCodeSpan } from '@plusplusoneplusplus/coc-native';
+import { chunkWhatsAppText, escapeTeamsMarkdown, findChatWorkspace, teamsCodeSpan } from '@plusplusoneplusplus/coc-native';
 import type { MessagingGitStatusReader } from './git-status';
 import { formatMessagingHelp, isMessagingControlCommand, parseMessagingCommand, type MessagingChatMode, type MessagingCommand, type MessagingControlCommand } from '@plusplusoneplusplus/coc-native';
 import { ImageDownloadError } from '@plusplusoneplusplus/coc-native';
 import { TeamsUserStateStore } from './teams-user-state';
 import type { TeamsEventType } from './teams-attempt-store';
-import { resolveChatWorkspace, resolveWorkspace } from './chat-target';
+import { resolveChatWorkspace } from './chat-target';
 import {
     compactChatReply, handleMessagingCommand, invalidCommandReply, NO_CHAT_WORKSPACE_REPLY, readQuotaReply,
     type MessagingCompactor, type MessagingQuotaSource,
@@ -655,7 +655,7 @@ export class TeamsCommandRouter {
         const reply = (text: string) => silent ? Promise.resolve() : this.deps.sendReply(text, root);
         if (command.type === 'select-repo') {
             const workspaces = await this.deps.store.getWorkspaces();
-            const workspace = resolveWorkspace(workspaces, command.args);
+            const workspace = findChatWorkspace(workspaces, command.args);
             if (!workspace) {
                 this.deps.recordThreadCommand?.(msg);
                 await reply('❌ Repo not found. Use `/list repos` to see available repos.');

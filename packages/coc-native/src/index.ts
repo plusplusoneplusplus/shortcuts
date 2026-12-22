@@ -363,6 +363,37 @@ export type {
     TeamsOutboundSource,
     TeamsQuestion,
 } from './messaging';
+export {
+    REMOTE_TOPIC_LIMIT,
+    botController,
+    describeGitFailure,
+    findChatWorkspace,
+    findNamedRemote,
+    findNumberedRemote,
+    formatAutoCompactionDetail,
+    formatCompactReply,
+    formatGitReply,
+    formatGitSummary,
+    formatJobNoticeLine,
+    formatLocalTopics,
+    formatQuotaReply,
+    formatRemoteTopics,
+    formatRemotes,
+    formatRepoList,
+    isNumberedRemote,
+    pickLocalTopics,
+    readBotControlClaim,
+    readGitChanges,
+    readTopicTarget,
+} from './messaging-commands';
+export type {
+    ChatRemoteRepo,
+    ChatRemoteServer,
+    ChatTextFormat,
+    ChatTopicFields,
+    ChatTopicRef,
+    RemoteRepoRef,
+} from './messaging-commands';
 
 export {
     changedFeedTopics,

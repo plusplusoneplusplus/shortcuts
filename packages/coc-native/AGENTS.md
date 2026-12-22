@@ -23,6 +23,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - **Git and hosting:** Git reads and commands, GitHub and Azure DevOps clients and providers.
 - **Agents:** turn state, stdio protocols for Copilot, Claude, Codex and ACP, transcripts, the tool bridge, warm-client bookkeeping.
 - **Messaging text:** Teams and WhatsApp answer, question and failure text (`rust/core/src/messaging/`). `markdown.rs` ports the `marked` 12 lexer exactly, quirks included, because sent parts are matched against their echoes; do not swap in another Markdown crate.
+- **Messaging commands:** chat command replies, topic ranking, job notices and bot control identities (same module). Lists return styled segments; each bridge applies its own styling.
 - **Platform:** terminals, process trees, Dev Tunnels, remote-server tunnel supervisors, sandbox rules, MCP sign-in stores, webview helpers.
 - **Voice:** dictation text fixes and the learned-fix store, the AI pass's prompt and edit checks (the model call stays in `packages/coc/src/server/voice/dictation-ai-fixes.ts`), whisper.cpp model downloads and one-click install, the warm `whisper-server` pool, whisper-cli and Foundry Local transcription (`voice`). `rust/core/tests/fixtures/voice/golden.json` pins the TypeScript it replaced.
 - **Shared rules:** config registry, model selection, cron, parsing. TypeScript types for these are generated.
