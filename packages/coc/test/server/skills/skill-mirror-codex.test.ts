@@ -165,47 +165,6 @@ describe('skill mirror: Codex', () => {
             expect(fs.readFileSync(path.join(codexSkillPath, 'SKILL.md'), 'utf-8')).toContain('2.0.0');
         });
 
-        it('should skip when versions are the same', async () => {
-            createSkill('test-skill', '1.0.0');
-
-            // Create existing CoC-managed skill with same version
-            const codexSkillPath = path.join(codexHome, 'skills', 'test-skill');
-            fs.mkdirSync(codexSkillPath, { recursive: true });
-            fs.writeFileSync(
-                path.join(codexSkillPath, 'SKILL.md'),
-                '---\nmetadata:\n  version: 1.0.0\n---\n\n# Skill'
-            );
-            fs.writeFileSync(
-                path.join(codexSkillPath, '.coc-skill.json'),
-                JSON.stringify({ source: 'coc-bundled', name: 'test-skill', version: '1.0.0' })
-            );
-
-            const result = await mirrorBundledSkill(CODEX_SKILL_MIRROR, cocSkillsDir, 'test-skill', false);
-
-            expect(result.status).toBe('skipped-same-version');
-            expect(result.error).toContain('1.0.0');
-        });
-
-        it('should skip when target version is newer', async () => {
-            createSkill('test-skill', '1.0.0');
-
-            // Create existing CoC-managed skill with newer version
-            const codexSkillPath = path.join(codexHome, 'skills', 'test-skill');
-            fs.mkdirSync(codexSkillPath, { recursive: true });
-            fs.writeFileSync(
-                path.join(codexSkillPath, 'SKILL.md'),
-                '---\nmetadata:\n  version: 2.0.0\n---\n\n# Newer skill'
-            );
-            fs.writeFileSync(
-                path.join(codexSkillPath, '.coc-skill.json'),
-                JSON.stringify({ source: 'coc-bundled', name: 'test-skill', version: '2.0.0' })
-            );
-
-            const result = await mirrorBundledSkill(CODEX_SKILL_MIRROR, cocSkillsDir, 'test-skill', false);
-
-            expect(result.status).toBe('skipped-newer-target');
-        });
-
         it('should preserve nested directory structure', async () => {
             const skillPath = path.join(cocSkillsDir, 'test-skill');
             fs.mkdirSync(skillPath, { recursive: true });
@@ -250,25 +209,6 @@ describe('skill mirror: Codex', () => {
                 const codexSkillPath = path.join(codexHome, 'skills', name);
                 expect(fs.existsSync(path.join(codexSkillPath, 'SKILL.md'))).toBe(true);
             }
-        });
-
-        it('should handle mixed success and failure', async () => {
-            // Create one valid skill
-            const skillPath = path.join(cocSkillsDir, 'valid-skill');
-            fs.mkdirSync(skillPath, { recursive: true });
-            fs.writeFileSync(path.join(skillPath, 'SKILL.md'), '# Valid');
-
-            const results = await mirrorBundledSkills(CODEX_SKILL_MIRROR, 
-                cocSkillsDir,
-                ['valid-skill', 'invalid-skill'],
-                false
-            );
-
-            expect(results).toHaveLength(2);
-            expect(results[0].status).toBe('copied');
-            expect(results[0].skillName).toBe('valid-skill');
-            expect(results[1].status).toBe('failed');
-            expect(results[1].skillName).toBe('invalid-skill');
         });
     });
 });

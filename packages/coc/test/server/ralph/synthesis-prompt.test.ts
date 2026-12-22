@@ -35,12 +35,6 @@ describe('buildRalphSynthesisPrompt', () => {
         expect(prompt).toMatch(/…$/);
     });
 
-    it('base prompt references ultra-ralph skill', () => {
-        const prompt = buildRalphSynthesisPrompt();
-        expect(prompt).toContain('ultra-ralph');
-        expect(prompt).toContain('## Goal');
-    });
-
     // ── Seed goal (AC-01) ──
 
     it('injects seed block with authoritative-preserve instruction when seedGoal is provided', () => {

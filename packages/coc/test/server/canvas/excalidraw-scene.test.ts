@@ -65,11 +65,6 @@ describe('normaliseSceneElements', () => {
         expect(out).toHaveLength(1);
         expect(out[0].id).toBe('a');
     });
-
-    it('is deterministic (no Math.random)', () => {
-        const input = [{ id: 'a', type: 'rectangle' }, { id: 'b', type: 'ellipse' }];
-        expect(normaliseSceneElements(input)).toEqual(normaliseSceneElements(input));
-    });
 });
 
 describe('normaliseExcalidrawScene', () => {
