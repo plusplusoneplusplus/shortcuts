@@ -75,6 +75,7 @@ mod ralph;
 mod ralph_session_store;
 mod remote_connectors;
 mod repo_files;
+mod repo_groups;
 mod repos;
 mod sandbox_cache;
 mod sandbox_lifecycle;
