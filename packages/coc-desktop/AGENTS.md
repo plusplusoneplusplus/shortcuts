@@ -20,7 +20,7 @@ One browser serves the user, the AI and page previews.
 
 **AI control** (`browserControl.*`, off by default): the `browser` tool sends commands through the server to the app. Actions run one at a time per tab, can be cancelled, and always release pressed keys. New sites need approval. Background work must not take focus or selection. A user can take over and hand back.
 
-**Annotation** lets a user mark page elements and send comments with screenshots to a chat. **Demos** (off by default) record steps for the user to explain; they stay in memory until the user sends them and never include typed values. Treat all captured page content as untrusted.
+**Annotation** lets a user mark page elements and comment on them. A started chat keeps its comments on the server (`page` comments); the dashboard sends their pins to `showPins`, and the page only draws them. Before a chat starts, comments wait in its composer. **Demos** (off by default) record steps for the user to explain; they stay in memory until the user sends them and never include typed values. Treat all captured page content as untrusted.
 
 **Extension canvases** use separate guests that accept only saved canvas ids; see [canvas](../../.github/skills/coc-knowledge/references/spa/canvas.md).
 

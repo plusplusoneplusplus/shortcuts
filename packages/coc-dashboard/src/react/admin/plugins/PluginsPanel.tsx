@@ -65,7 +65,7 @@ export function PluginsPanel({ addToast }: PluginsPanelProps) {
     if (disabled) {
         return (
             <SettingsCard title="Plugins" badge="experimental" data-testid="plugins-disabled"
-                description="Turn on Plugins in Configure > Features to install Claude Code and Copilot plugins.">
+                description="Turn on Plugins in AI behavior > Advanced to install Claude Code and Copilot plugins.">
                 <p className="ar-hint">Plugins are off on this server.</p>
             </SettingsCard>
         );

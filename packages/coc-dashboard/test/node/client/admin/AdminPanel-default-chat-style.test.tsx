@@ -206,7 +206,7 @@ describe('AdminPanel — Default chat style select', () => {
 
         await waitFor(() => expect(screen.getByTestId('settings-chat-style')).toBeTruthy());
         expect((screen.getByTestId('select-default-chat-style') as HTMLSelectElement).value).toBe('human');
-        expect(screen.getByTestId('settings-subtab-chat').getAttribute('aria-selected')).toBe('true');
+        expect(screen.getByTestId('settings-subtab-chat').getAttribute('aria-current')).toBe('page');
     });
 
     // A default style is meaningless with no selector to seed.
@@ -217,7 +217,7 @@ describe('AdminPanel — Default chat style select', () => {
         render(<AdminPanel />);
 
         await waitFor(() => expect(screen.getByTestId('settings-chat')).toBeTruthy());
-        expect(screen.getByTestId('settings-subtab-chat').getAttribute('aria-selected')).toBe('true');
+        expect(screen.getByTestId('settings-subtab-chat').getAttribute('aria-current')).toBe('page');
         expect(screen.queryByTestId('settings-chat-style')).toBeNull();
         expect(screen.queryByTestId('select-default-chat-style')).toBeNull();
         expect(window.location.hash).toBe('#admin/settings/chat');
@@ -402,14 +402,11 @@ describe('AdminPanel — single Chat tab', () => {
         await waitFor(() => expect(screen.getByTestId('settings-chat-style')).toBeTruthy());
     }
 
-    it('shows one Chat sub-tab and no Chat Style sub-tab', async () => {
+    it('shows one Chat row and no Chat Style row', async () => {
         await openChatTab();
-        const tabs = screen.getAllByRole('tab');
-        expect(tabs.filter(t => /chat/i.test(t.textContent ?? '')).map(t => t.getAttribute('data-testid')))
-            .toEqual(['settings-subtab-chat']);
         expect(screen.queryByTestId('settings-subtab-chat-style')).toBeNull();
-        expect(screen.getByTestId('settings-subtab-chat').getAttribute('aria-selected')).toBe('true');
-        expect(tabs.filter(t => t.getAttribute('aria-selected') === 'true')).toHaveLength(1);
+        expect(screen.getByTestId('settings-subtab-chat').getAttribute('aria-current')).toBe('page');
+        expect(document.querySelectorAll('.ar-nav-item.is-active')).toHaveLength(1);
     });
 
     it('renders the Chat and Chat Style cards with every control exactly once', async () => {
@@ -419,7 +416,6 @@ describe('AdminPanel — single Chat tab', () => {
         expect(screen.getAllByTestId('settings-tab-features-chat')).toHaveLength(1);
         expect(screen.getAllByTestId('toggle-chat-followup-enabled')).toHaveLength(1);
         expect(screen.getAllByTestId('select-default-chat-style')).toHaveLength(1);
-        expect(screen.getAllByTestId('chat-style-selector-mirror')).toHaveLength(1);
         for (const style of EDITABLE_CHAT_STYLES) {
             expect(screen.getAllByTestId(`textarea-chat-style-prompt-${style}`)).toHaveLength(1);
             expect(screen.getAllByTestId(`reset-chat-style-prompt-${style}`)).toHaveLength(1);
@@ -482,7 +478,7 @@ describe('AdminPanel — single Chat tab', () => {
         await openChatTab();
         for (const sub of ['ai', 'appearance', 'features', 'integrations']) {
             fireEvent.click(screen.getByTestId(`settings-subtab-${sub}`));
-            await waitFor(() => expect(screen.getByTestId(`settings-subtab-${sub}`).getAttribute('aria-selected')).toBe('true'));
+            await waitFor(() => expect(screen.getByTestId(`settings-subtab-${sub}`).getAttribute('aria-current')).toBe('page'));
             expect(screen.queryByTestId('settings-chat-style')).toBeNull();
             expect(screen.queryByTestId('settings-chat')).toBeNull();
         }

@@ -572,12 +572,13 @@ export function turnToMessage(
     }
     if (turn !== stored) {
         const calls = turn.timeline?.length ? turn.timeline.flatMap(item => item.toolCall ? [item.toolCall] : []) : turn.toolCalls ?? [];
-        const seen = new Set<string>();
+        const args = new Map<string, typeof calls[number]['args']>();
         for (const call of calls) {
-            if (seen.has(call.id)) {continue;}
-            seen.add(call.id);
-            for (const q of answeredQuestionsOf(call)) {
+            // A call can have a start row and a finished one. The answers are on the finished row, which may lack its args.
+            if (Object.keys(call.args ?? {}).length > 0) {args.set(call.id, call.args);}
+            for (const q of answeredQuestionsOf({ ...call, args: args.get(call.id) ?? call.args })) {
                 if (open.has(q.questionId)) {continue;}
+                open.add(q.questionId);
                 parts.push(create(PartSchema, { id: `question-${q.questionId}`, kind: { case: 'question', value: create(QuestionSchema, {
                     id: q.questionId, text: q.question, options: q.options, recommended: -1,
                     allowText: q.type !== 'yes-no' && q.type !== 'confirm' && q.type !== 'select' && q.type !== 'multi-select',

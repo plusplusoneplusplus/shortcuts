@@ -1,8 +1,6 @@
 import { nativeImage, type WebContents } from 'electron';
 import { annotationPixelCrop } from './browser-annotation-crop';
-import type { BrowserAnnotationRect } from './browser-annotation-dom';
-import type { BrowserAnnotationPageSnapshot } from './browser-annotation-snapshot';
-import type { BrowserAnnotationImage } from './browser-host-contract';
+import type { BrowserAnnotationImage, BrowserAnnotationPageSnapshot, BrowserAnnotationRect } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** Nearest DIP at or before `dip` that starts on a whole device pixel; zero always does. */
 function alignedOrigin(dip: number, scale: number): number {

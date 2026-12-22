@@ -7,8 +7,46 @@ import { AIProcess, AIProcessStatus, AIProcessType, ProcessEvent, ConversationTu
 import type { ActiveProviderSession, BotControlMetadata, PendingMessage, ProcessCompactionState, GoalCheckEvent } from './ai/process-interfaces';
 import type { PipelinePhaseEvent, PipelineProgressEvent, ItemProcessEventData } from './pipeline-types';
 import type { ConversationCostEstimate, ProviderCompactionEvent, TokenUsage } from '@plusplusoneplusplus/coc-native';
-import type { ProcessOwnerProjection, RelayRequestProjection } from './relay-request-projection';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
+
+/*
+ * Narrow, transcript-free projections for request-correlated relays (for
+ * example the desktop Sentinel mirror). Stores answer these with bounded
+ * indexed reads instead of hydrating a whole conversation.
+ */
+
+/** Owner and status fields of one process, without turns or pending payloads. */
+export interface ProcessOwnerProjection {
+    id: string;
+    /** `metadata.workspaceId`, the authoritative owner used by relays. */
+    workspaceId?: string;
+    mode?: string;
+    status: AIProcessStatus;
+    error?: string;
+}
+
+/** The settled assistant turn that failed a request, reduced to safe evidence fields. */
+export interface RelayFailureEvidence {
+    interrupted: boolean;
+    interruptionReason?: string;
+    content: string;
+}
+
+/**
+ * One request's result evidence, bounded by its user turn and the next user turn.
+ * `found` is false when no user turn carries the request ID.
+ */
+export interface RelayRequestProjection {
+    found: boolean;
+    /** A buffered pending message still carries the request ID (not yet a turn). */
+    pending: boolean;
+    /** True when a later user turn bounds the request. */
+    closed: boolean;
+    /** Content of the last settled, non-display, non-interrupted assistant turn. */
+    answer?: string;
+    /** Last settled non-display assistant turn when it carries failure evidence. */
+    failure?: RelayFailureEvidence;
+}
 
 /** Where a forked copy lands, for moving a chat to another workspace. */
 /** The columns {@link ProcessStore.listProcessHeads} returns for one process. */

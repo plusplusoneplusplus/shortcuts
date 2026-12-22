@@ -7,32 +7,30 @@
  * the routing policy can be unit-tested without mounting `AdminPanel`.
  */
 import type { AdminSubTab, DashboardTab } from '../types/dashboard';
+import { matchesSettingsTerms } from './adminSettingsSearch';
 
 // ── Settings sub-tabs ───────────────────────────────────────────────────────
-// Settings sections promoted into the sidebar. Each entry maps 1:1 to a
-// `SettingsCard` in the admin page. Selection is kept in component state and
-// synced to the URL fragment so refreshes land on the same section.
-export type SettingsSubTab = 'ai' | 'chat' | 'appearance' | 'features' | 'integrations' | 'providers' | 'advanced';
+// Pages whose content is plain settings cards. Each is its own sidebar row and
+// maps to `#admin/settings/<id>`, so refreshes land on the same page.
+export type SettingsSubTab = 'appearance' | 'chat' | 'ai' | 'features' | 'providers' | 'integrations';
 
 export const SETTINGS_SUBTABS: { id: SettingsSubTab; label: string; icon: string }[] = [
-    { id: 'ai', label: 'AI & Execution', icon: '✦' },
-    { id: 'chat', label: 'Chat', icon: '◌' },
     { id: 'appearance', label: 'Appearance', icon: '◐' },
-    { id: 'features', label: 'Features', icon: '◫' },
+    { id: 'chat', label: 'Chat', icon: '◌' },
+    { id: 'ai', label: 'AI behavior', icon: '✦' },
+    { id: 'features', label: 'Code & tools', icon: '◫' },
+    { id: 'providers', label: 'Accounts', icon: '◇' },
     { id: 'integrations', label: 'Integrations', icon: '⇄' },
-    { id: 'providers', label: 'Providers', icon: '◇' },
-    { id: 'advanced', label: 'Advanced', icon: '⚙' },
 ];
-export const DEFAULT_SETTINGS_SUBTAB: SettingsSubTab = 'ai';
+export const DEFAULT_SETTINGS_SUBTAB: SettingsSubTab = 'appearance';
 export const VALID_SETTINGS_SUBTABS = new Set<SettingsSubTab>(SETTINGS_SUBTABS.map(t => t.id));
 export const SETTINGS_SUBTAB_DESCRIPTIONS: Record<SettingsSubTab, string> = {
-    ai: '',
-    chat: 'Conversation behavior, follow-up suggestions, chat style, and chat capabilities.',
-    appearance: 'Every interface preference: theme and layout, navigation, chat display, and editor UI.',
-    features: 'Enable or disable optional workspace and dashboard features.',
-    integrations: 'Desktop link handlers and local integration preferences.',
-    providers: 'Manage credentials for GitHub, Azure DevOps, and other connected providers.',
-    advanced: 'Read-only diagnostics and recovery actions.',
+    appearance: 'Theme, layout, and how chats, files and diffs are shown.',
+    chat: 'Suggestions, writing style, retries, and project thread results.',
+    ai: 'Work modes, safety checks, and limits for AI tasks.',
+    features: 'Pull requests, terminal, artifacts, and data tools.',
+    providers: 'GitHub and Azure DevOps accounts used for repos and pull requests.',
+    integrations: 'Open links in desktop apps, and connect MCP servers and clients.',
 };
 
 export function getSettingsSubTabMeta(subTab: SettingsSubTab): { id: SettingsSubTab; label: string; icon: string } {
@@ -49,12 +47,14 @@ export function parseSettingsSubTabFromHash(hash: string): SettingsSubTab | null
 
 // ── Admin sub-tab meta ──────────────────────────────────────────────────────
 const BASE_TAB_LABELS: Record<AdminSubTab, string> = {
-    settings: 'AI & Execution',
-    providers: 'Providers',
-    data: 'Backup & Reset',
+    settings: 'Settings',
+    providers: 'Accounts',
+    data: 'Backup & reset',
     server: 'Server',
-    prompts: 'System Prompts',
-    agents: 'AI Provider',
+    phones: 'Phones',
+    prompts: 'System prompts',
+    agents: 'AI providers',
+    models: 'Models',
     messaging: 'Teams',
     whatsapp: 'WhatsApp',
     browser: 'Browser',
@@ -67,8 +67,10 @@ const BASE_TAB_ICONS: Record<AdminSubTab, string> = {
     providers: '◇',
     data: '▦',
     server: '⌗',
+    phones: '▯',
     prompts: '✎',
     agents: '◉',
+    models: '▤',
     messaging: '✉',
     whatsapp: '☏',
     browser: '◎',
@@ -77,12 +79,14 @@ const BASE_TAB_ICONS: Record<AdminSubTab, string> = {
     plugins: '⧈',
 };
 const BASE_TAB_DESCRIPTIONS: Record<AdminSubTab, string> = {
-    settings: 'Default model, execution limits, timeout, and output format for AI tasks.',
-    providers: 'Manage credentials for GitHub, Azure DevOps, and other connected providers.',
-    data: 'Storage backend, JSON import / export, and destructive cleanup actions.',
+    settings: '',
+    providers: '',
+    data: 'Export or import your data, or erase it.',
     server: 'Inspect the running CoC process, change its display name, or restart it.',
-    prompts: 'Read-only view of the system prompts the assistant uses.',
+    phones: 'Pair the CoC phone apps with this server and manage paired phones.',
+    prompts: 'Add instructions to every chat, and read the built-in prompts.',
     agents: '',
+    models: 'Which models each provider offers in chats, and the model behind each effort level.',
     messaging: 'Connect a Teams channel to CoC workspaces and manage Teams features.',
     whatsapp: 'Receive commands and chat messages in a selected WhatsApp group.',
     browser: 'Desktop browser engines, sign-ins and history, plus AI browser features.',
@@ -117,16 +121,9 @@ export const ALL_TOOL_NAV_ITEMS: ToolNavItem[] = [
     { id: 'skills-toggle', tab: 'skills', label: 'Skills', icon: '⚡', description: 'Install, configure, and inspect agent skills surfaced to the assistant.' },
     { id: 'dreams-admin-toggle', tab: 'dreams-admin', label: 'Dreams', icon: '☾', description: 'Enable Dreams, tune the idle-reflection schedule and defaults, and watch provider activity.' },
     { id: 'logs-toggle', tab: 'logs', label: 'Logs', icon: '📋', description: 'Live and historical server logs streamed via SSE.' },
-    { id: 'stats-toggle', tab: 'stats', label: 'Usage & Costs', icon: '📊', description: 'Aggregated usage statistics for chats, tokens, costs, and processes.' },
+    { id: 'stats-toggle', tab: 'stats', label: 'Usage & costs', icon: '📊', description: 'Aggregated usage statistics for chats, tokens, costs, and processes.' },
     { id: 'servers-toggle', tab: 'servers', label: 'Servers', icon: '🖥', description: 'Browse running CoC server instances and their health.' },
 ];
-export const TOOL_TAB_GROUP_LABELS: Partial<Record<DashboardTab, string>> = {
-    skills: 'Knowledge',
-    'dreams-admin': 'Knowledge',
-    servers: 'Configure',
-    stats: 'Operations',
-    logs: 'Operations',
-};
 export const TOOL_NAV_LOOKUP: ReadonlyMap<DashboardTab, ToolNavItem> = new Map(ALL_TOOL_NAV_ITEMS.map(item => [item.tab, item]));
 
 // ── Nav item / group shapes ─────────────────────────────────────────────────
@@ -147,18 +144,6 @@ export interface AdminNavGroup {
     label: string;
     items: AdminNavItem[];
 }
-
-export const ADMIN_TAB_GROUP_LABELS: Partial<Record<AdminSubTab, string>> = {
-    messaging: 'Connections',
-    whatsapp: 'Connections',
-    server: 'Operations',
-    data: 'Operations',
-    prompts: 'Developer / Internals',
-    agents: 'Configure',
-    browser: 'Configure',
-    sandboxes: 'Configure',
-    voice: 'Configure',
-};
 
 export function settingsNavItem(subTab: SettingsSubTab): AdminNavItem {
     const meta = getSettingsSubTabMeta(subTab);
@@ -200,63 +185,75 @@ export interface AdminNavContext {
 }
 
 /**
- * Builds the sidebar nav groups for the given runtime context. The Browser row always shows: its server-backed
- * browser features apply everywhere, and its desktop-only preferences render an availability state outside the
- * desktop shell.
+ * Builds the sidebar nav groups for the given runtime context. Every page is one row; there is no second level. The
+ * Browser row always shows: its server-backed browser features apply everywhere, and its desktop-only preferences
+ * render an availability state outside the desktop shell.
  */
 export function buildAdminNavGroups({ serversEnabled }: AdminNavContext): AdminNavGroup[] {
-    const serversNavItems = serversEnabled ? [toolNavItem('servers')] : [];
-
     return [
         {
-            label: 'Configure',
-            items: [
-                {
-                    key: 'settings:configure',
-                    label: 'Configure',
-                    icon: '✦',
-                    testId: 'settings-nav-configure',
-                    action: { kind: 'settings', subTab: DEFAULT_SETTINGS_SUBTAB } as AdminNavAction,
-                },
-                adminNavItem('agents'),
-                adminNavItem('browser'),
-                adminNavItem('sandboxes'),
-                adminNavItem('voice'),
-                adminNavItem('plugins'),
-                ...serversNavItems,
-            ],
+            label: 'General',
+            items: [settingsNavItem('appearance'), settingsNavItem('chat'), adminNavItem('voice')],
         },
         {
-            label: 'Knowledge',
+            label: 'AI',
             items: [
+                adminNavItem('agents'),
+                adminNavItem('models'),
+                settingsNavItem('ai'),
+                adminNavItem('prompts'),
                 toolNavItem('skills'),
+                adminNavItem('plugins'),
                 toolNavItem('dreams-admin'),
             ],
         },
         {
+            label: 'Workspace',
+            items: [settingsNavItem('features'), adminNavItem('browser'), adminNavItem('sandboxes')],
+        },
+        {
             label: 'Connections',
             items: [
+                settingsNavItem('providers'),
+                ...(serversEnabled ? [toolNavItem('servers')] : []),
+                adminNavItem('phones'),
+                settingsNavItem('integrations'),
                 adminNavItem('messaging'),
                 adminNavItem('whatsapp'),
             ],
         },
         {
-            label: 'Operations',
-            items: [
-                toolNavItem('stats'),
-                toolNavItem('logs'),
-                adminNavItem('server'),
-                adminNavItem('data'),
-            ],
+            label: 'System',
+            items: [toolNavItem('stats'), adminNavItem('server'), toolNavItem('logs'), adminNavItem('data')],
         },
-        {
-            label: 'Developer / Internals',
-            items: [
-                adminNavItem('prompts'),
-                settingsNavItem('advanced'),
-            ],
-        },
-    ].filter(group => group.items.length > 0);
+    ];
+}
+
+/** Words people search for that a page's own label doesn't contain. */
+const PAGE_KEYWORDS: Record<string, string> = {
+    'settings:appearance': 'theme dark light layout look display',
+    'settings:ai': 'agent ralph parallel timeout limits tools',
+    'settings:features': 'features pull requests terminal artifacts canvas kusto',
+    'settings:providers': 'github azure devops ado credentials token sign in login providers',
+    'settings:integrations': 'mcp oauth links onenote editor',
+    'admin:agents': 'claude codex copilot provider quota default model',
+    'admin:prompts': 'instructions system prompt',
+    'admin:voice': 'dictation microphone speech whisper',
+    'admin:browser': 'chrome cookies history search engine',
+    'admin:sandboxes': 'worktree environment disk',
+    'admin:phones': 'ios android iphone mobile pair qr dev tunnel tailscale',
+    'admin:messaging': 'microsoft teams messages',
+    'admin:server': 'restart version port name data directory',
+    'admin:data': 'export import erase delete backup restore',
+    'tool:servers': 'remote machines ssh dev tunnel',
+    'tool:stats': 'tokens spend usage',
+};
+
+/** Pages whose name or keywords match every search term. */
+export function findAdminPages(groups: readonly AdminNavGroup[], terms: readonly string[]): AdminNavItem[] {
+    if (terms.length === 0) return [];
+    return groups.flatMap(group => group.items)
+        .filter(item => matchesSettingsTerms(`${item.label} ${PAGE_KEYWORDS[item.key] ?? ''}`, terms));
 }
 
 export interface ActiveNavInput {
@@ -283,16 +280,13 @@ export function deriveActiveNav({
     const activeNavKey = isToolEmbedded
         ? `tool:${activeDashboardTab}`
         : activeTab === 'settings'
-            ? (settingsSubTab === 'advanced' ? 'settings:advanced' : 'settings:configure')
+            ? `settings:${settingsSubTab}`
             : `admin:${activeTab}`;
     const activeTabLabel = activeTab === 'settings'
         ? getSettingsSubTabMeta(settingsSubTab).label
         : getAdminTabLabel(activeTab);
-    const activeBreadcrumbGroup = isToolEmbedded
-        ? TOOL_TAB_GROUP_LABELS[activeDashboardTab] ?? 'Operations'
-        : activeTab === 'settings'
-            ? 'Configure'
-            : ADMIN_TAB_GROUP_LABELS[activeTab] ?? 'Configure';
+    const activeBreadcrumbGroup = buildAdminNavGroups({ serversEnabled: true })
+        .find(group => group.items.some(item => item.key === activeNavKey))?.label ?? 'General';
     const activePageDescription = activeTab === 'settings'
         ? SETTINGS_SUBTAB_DESCRIPTIONS[settingsSubTab]
         : getAdminTabDescription(activeTab);

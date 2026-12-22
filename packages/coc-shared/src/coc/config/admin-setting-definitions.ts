@@ -71,16 +71,16 @@ export interface FeatureGroupSpec {
 
 /** Ordered groups rendered in the admin Features card. */
 export const FEATURE_CARD_GROUPS: readonly FeatureGroupSpec[] = [
-    { id: 'dashboard', heading: 'Dashboard Modules', testId: 'feature-group-dashboard' },
-    { id: 'uiGeneral', heading: 'Layout & Navigation', testId: 'feature-group-ui-general' },
-    { id: 'uiChat', heading: 'Chat Interface', testId: 'feature-group-ui-chat' },
-    { id: 'editorFiles', heading: 'Editors & Files', testId: 'feature-group-editor-files' },
-    { id: 'devTools', heading: 'Development Tools', testId: 'feature-group-dev-tools' },
-    { id: 'aiModes', heading: 'AI Execution Modes', testId: 'feature-group-ai-modes' },
-    { id: 'review', heading: 'Code Review & Collaboration', testId: 'feature-group-review' },
-    { id: 'infrastructure', heading: 'Infrastructure', testId: 'feature-group-infrastructure' },
+    { id: 'dashboard', heading: 'My Work', testId: 'feature-group-dashboard' },
+    { id: 'uiGeneral', heading: 'Layout', testId: 'feature-group-ui-general' },
+    { id: 'uiChat', heading: 'Chat list & review chat', testId: 'feature-group-ui-chat' },
+    { id: 'editorFiles', heading: 'Files & diffs', testId: 'feature-group-editor-files' },
+    { id: 'devTools', heading: 'Pull requests & terminal', testId: 'feature-group-dev-tools' },
+    { id: 'aiModes', heading: 'Agent behavior', testId: 'feature-group-ai-modes' },
+    { id: 'review', heading: 'Artifacts & AI tools', testId: 'feature-group-review' },
+    { id: 'infrastructure', heading: 'Background & connections', testId: 'feature-group-infrastructure' },
     { id: 'browserAutomation', heading: 'AI Browser Control', testId: 'feature-group-browser-automation' },
-    { id: 'browserPages', heading: 'Pages & Previews', testId: 'feature-group-browser-pages' },
+    { id: 'browserPages', heading: 'Pages & search', testId: 'feature-group-browser-pages' },
     { id: 'teamsMessages', heading: 'Messages', testId: 'feature-group-teams-messages' },
     { id: 'teamsBridge', heading: 'Teams channel bridge', testId: 'feature-group-teams-bridge' },
     { id: 'teamsOwnCommands', heading: 'IC3 @coc own commands', testId: 'feature-group-teams-own-commands' },
@@ -96,7 +96,7 @@ export type AdminSettingBadge = 'restart' | 'experimental' | 'preview';
  * Admin page a registry toggle is rendered on. Every id except `'teamsMessages'`, `'teams'`,
  * `'browser'`, `'server'`, `'sandboxes'` and `'voice'` mirrors the matching SPA Configure → Settings
  * `SettingsSubTab`; `'teamsMessages'` is the Messages on/off card at the top of the Connectors → Teams page, `'teams'` the Teams features card below it, `'browser'` the Admin → Browser
- * page, `'server'` the Admin → Server page, `'sandboxes'` the Admin → Sandboxes page and `'voice'` the Admin → Voice page. Kept local so this module stays free of SPA imports.
+ * page, `'server'` the Admin → Phones page, `'sandboxes'` the Admin → Sandboxes page and `'voice'` the Admin → Voice page. Kept local so this module stays free of SPA imports.
  */
 export type FeatureSettingTab = 'ai' | 'chat' | 'appearance' | 'features' | 'integrations' | 'teamsMessages' | 'teams' | 'browser' | 'server' | 'sandboxes' | 'voice';
 
@@ -111,6 +111,8 @@ export interface AdminSettingUiSpec {
     label: string;
     hint: string;
     badge?: AdminSettingBadge;
+    /** Rarely needed: listed in the page's closed Advanced section. */
+    advanced?: boolean;
     /** Only render when this other (boolean) setting is currently on. */
     dependsOn?: string;
     /** Defaults to a toggle when omitted. */

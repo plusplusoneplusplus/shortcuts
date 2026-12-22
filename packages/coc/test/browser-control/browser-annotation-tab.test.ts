@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BrowserAnnotationTab, BROWSER_ANNOTATION_WORLD } from '../src/browser-annotation-tab';
-import type { BrowserCdpEventListener } from '../src/browser-host-contract';
-import { buildBrowserAnnotationExpression } from '../src/browser-annotation-dom';
-import { withCdpControl } from '../src/browser-cdp-view';
+import { BrowserAnnotationTab, BROWSER_ANNOTATION_WORLD } from '../../src/browser-control/browser-annotation-tab';
+import { createCdpBrowserControl, type BrowserCdpEventListener } from '../../src/browser-control';
+import { buildBrowserAnnotationExpression } from '../../src/browser-control/browser-annotation-dom';
 
 function deferred<T = void>() {
     let resolve!: (value: T) => void;
@@ -30,12 +29,13 @@ function fixture(capture = false) {
             default: throw new Error(`Unexpected CDP command: ${method}`);
         }
     });
-    const view = withCdpControl({
+    const page = {
         cdp,
         onCdpEvent: (listener: BrowserCdpEventListener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
         waitForCdpEvents: vi.fn(async () => {}),
         ...(capture ? { captureAnnotation: vi.fn(async () => fixtureImage) } : {}),
-    });
+    };
+    const view = { ...page, control: createCdpBrowserControl(page) };
     const tab = new BrowserAnnotationTab(view, sink, 100);
     const emit = (method: string, params: Record<string, unknown> = {}, sessionId?: string) => {
         for (const listener of [...listeners]) listener(method, params, sessionId);
@@ -298,7 +298,7 @@ describe('BrowserAnnotationTab document transport', () => {
             Object.defineProperty(root, 'elementFromPoint', { configurable: true, value: () => root.querySelector('.save') });
             root.querySelector('.save')!.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, cancelable: true }));
             await f.tab.poll();
-            expect(f.sink.events).toHaveBeenLastCalledWith([{ type: 'comment', id: '1', number: 1, comment: 'Exact selected element', selection }]);
+            expect(f.sink.events).toHaveBeenLastCalledWith([{ type: 'comment', id: '1', number: 1, comment: 'Exact selected element', selection, scroll: { x: 0, y: 0 } }]);
             const click = (element: Element) => {
                 Object.defineProperty(root, 'elementFromPoint', { configurable: true, value: () => element });
                 element.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, cancelable: true }));
@@ -308,7 +308,7 @@ describe('BrowserAnnotationTab document transport', () => {
             click(root.querySelector('.save')!);
             await f.tab.poll();
             expect(f.sink.events).toHaveBeenLastCalledWith([{ type: 'comment', id: '1', number: 1,
-                comment: 'Revised comment', selection: { ...selection, immediate: false } }]);
+                comment: 'Revised comment', selection: { ...selection, immediate: false }, scroll: { x: 0, y: 0 } }]);
             click(root.querySelector('.pin')!); click(root.querySelector('.delete')!);
             await f.tab.poll();
             expect(f.sink.events).toHaveBeenLastCalledWith([{ type: 'delete', id: '1' }]);
@@ -487,7 +487,7 @@ describe('BrowserAnnotationTab document transport', () => {
             expect(f.view.captureAnnotation).toHaveBeenCalledExactlyOnceWith(selection.rect, selection.page.viewport);
             click('.save');
             await f.tab.poll();
-            expect(f.sink.events).toHaveBeenLastCalledWith([{ type: 'comment', id: '1', number: 1, comment: 'Save quickly', selection }]);
+            expect(f.sink.events).toHaveBeenLastCalledWith([{ type: 'comment', id: '1', number: 1, comment: 'Save quickly', selection, scroll: { x: 0, y: 0 } }]);
             click('.pin'); root.querySelector('textarea')!.value = 'Edit without recapture'; click('.save');
             await f.tab.poll();
             expect(f.view.captureAnnotation).toHaveBeenCalledTimes(1);

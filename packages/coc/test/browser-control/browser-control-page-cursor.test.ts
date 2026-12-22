@@ -18,6 +18,7 @@ function fixture() {
             events.push(`cursor:${/"op":"(\w+)"/.exec(expression)![1]}`);
             return { result: { value: window.eval(expression) } };
         }
+        if (expression.includes('coc-page-pins') && expression.includes('visibility')) return { result: { value: window.eval(expression) } };
         events.push(method === 'Runtime.evaluate' ? 'evaluate' : method);
         if (method === 'Page.captureScreenshot') {
             events.push(`overlay:${overlay()?.layer.style.visibility || 'none'}`);
@@ -130,6 +131,18 @@ describe('browser control cursor overlay wiring', () => {
         await page.screenshot();
         await vi.waitFor(() => expect(events).toContain('cursor:show'));
         expect(events.slice(events.indexOf('cursor:hide'))).toEqual(['cursor:hide', 'Page.captureScreenshot', 'overlay:hidden', 'cursor:show']);
+    });
+
+    it('hides comment pins for agent screenshots and restores them after', async () => {
+        const { send, page } = fixture();
+        const pins = document.documentElement.appendChild(document.createElement('coc-page-pins'));
+        const seen: string[] = [];
+        const engine = send.getMockImplementation()!;
+        send.mockImplementation((method, params) => { if (method === 'Page.captureScreenshot') seen.push(pins.style.visibility); return engine(method, params); });
+        await page.screenshot();
+        await vi.waitFor(() => expect(pins.style.visibility).toBe('visible'));
+        expect(seen).toEqual(['hidden']);
+        pins.remove();
     });
 
     it('does not touch the page around screenshots when nothing was drawn', async () => {

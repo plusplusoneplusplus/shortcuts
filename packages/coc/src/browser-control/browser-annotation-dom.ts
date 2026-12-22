@@ -1,30 +1,6 @@
-import { browserClipRect } from '@plusplusoneplusplus/coc/browser-control';
-import { browserAnnotationSnapshot, type BrowserAnnotationPageSnapshot, type BrowserAnnotationElementSnapshot } from './browser-annotation-snapshot';
-
-export interface BrowserAnnotationRect {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-}
-
-export interface BrowserAnnotationSelection {
-    type: 'selection';
-    kind: 'element' | 'area';
-    rect: BrowserAnnotationRect;
-    tag?: string;
-    immediate: boolean;
-    /** Main-requested capture handshake, unique within this document generation. */
-    captureId?: string;
-    page: BrowserAnnotationPageSnapshot;
-    element?: BrowserAnnotationElementSnapshot;
-}
-
-export type BrowserAnnotationEvent =
-    | BrowserAnnotationSelection
-    | { type: 'comment'; id: string; number: number; comment: string; selection: BrowserAnnotationSelection }
-    | { type: 'delete'; id: string }
-    | { type: 'exit'; reason: 'escape' | 'navigation' | 'removed' | 'overflow' | 'stop' };
+import type { BrowserAnnotationEvent, BrowserAnnotationExitReason, BrowserAnnotationRect, BrowserAnnotationSelection } from '@plusplusoneplusplus/coc-shared/coc';
+import { browserAnnotationSnapshot } from './browser-annotation-snapshot';
+import { browserClipRect } from './browser-control-clip';
 
 export interface BrowserAnnotationResult {
     active: boolean;
@@ -35,7 +11,9 @@ export interface BrowserAnnotationResult {
 export type BrowserAnnotationCommand = {
     /** Every command must match the generation established by the main-owned start. */
     session: string;
-} & ({ action: 'start'; captureRequired?: boolean } | { action: 'drain' | 'stop' } | { action: 'remove'; id: string }
+} & ({ action: 'start'; captureRequired?: boolean;
+    /** Report the selection and leave writing the comment to the host's own UI. */
+    pick?: boolean } | { action: 'drain' | 'stop' } | { action: 'remove'; id: string }
     | { action: 'capture'; selection: BrowserAnnotationSelection; hidden: boolean }
     | { action: 'captured'; selection: BrowserAnnotationSelection; error?: string });
 
@@ -49,7 +27,7 @@ function browserAnnotation(command: BrowserAnnotationCommand, clipRect: typeof b
         remove(id: string): void;
         capture(selection: BrowserAnnotationSelection, hidden: boolean): boolean;
         captured(selection: BrowserAnnotationSelection, error?: string): boolean;
-        dispose(reason: Extract<BrowserAnnotationEvent, { type: 'exit' }>['reason']): void;
+        dispose(reason: BrowserAnnotationExitReason): void;
     }
     const page = window as Window & { __cocBrowserAnnotation?: Mode };
     let mode = page.__cocBrowserAnnotation;
@@ -87,10 +65,10 @@ function browserAnnotation(command: BrowserAnnotationCommand, clipRect: typeof b
         style.textContent = `
             :host, * { all: initial; box-sizing: border-box; }
             .shield { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
-            .outline { position: absolute; pointer-events: none; border: 2px solid #2563eb;
-                background: rgb(37 99 235 / 12%); }
+            .outline { position: absolute; pointer-events: none; border: 2px solid #5b4bdb;
+                background: rgb(91 75 219 / 12%); }
             .label { position: absolute; pointer-events: none; padding: 3px 6px; border-radius: 4px;
-                background: #1e3a8a; color: #ffffff; font: 12px/18px sans-serif; white-space: nowrap; }
+                background: #3b2fa3; color: #ffffff; font: 12px/18px sans-serif; white-space: nowrap; }
             .editor { position: absolute; width: min(300px, 100vw); max-height: 100vh; overflow: auto;
                 padding: 12px; border: 1px solid #94a3b8; border-radius: 8px; background: #ffffff;
                 box-shadow: 0 4px 16px rgb(0 0 0 / 20%); color: #0f172a; font: 14px/20px sans-serif; }
@@ -101,13 +79,13 @@ function browserAnnotation(command: BrowserAnnotationCommand, clipRect: typeof b
                 border-radius: 4px; background: #e2e8f0; color: #0f172a; font: 14px/20px sans-serif;
                 cursor: pointer; }
             .pin { position: absolute; display: block; width: 26px; height: 26px;
-                border: 2px solid #ffffff; border-radius: 50%; background: #2563eb;
+                border: 2px solid #ffffff; border-radius: 50%; background: #5b4bdb;
                 color: #ffffff; text-align: center; font: bold 12px/22px sans-serif; cursor: pointer; }
-            .editor .save { background: #2563eb; color: #ffffff; }
+            .editor .save { background: #5b4bdb; color: #ffffff; }
             .status { display: block; color: #475569; font: 12px/18px sans-serif; }
             .editor button:disabled { opacity: .5; cursor: default; }
-            .editor :focus-visible, .pin:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
-            [hidden] { display: none; }
+            .editor :focus-visible, .pin:focus-visible { outline: 2px solid #5b4bdb; outline-offset: 2px; }
+            [hidden] { display: none !important; }
         `;
         const shield = document.createElement('div');
         shield.className = 'shield';
@@ -130,6 +108,10 @@ function browserAnnotation(command: BrowserAnnotationCommand, clipRect: typeof b
         save.className = 'save';
         save.textContent = 'Save';
         save.type = 'button';
+        const send = document.createElement('button');
+        send.className = 'send';
+        send.textContent = 'Send now';
+        send.type = 'button';
         const cancel = document.createElement('button');
         cancel.textContent = 'Cancel';
         cancel.type = 'button';
@@ -146,8 +128,10 @@ function browserAnnotation(command: BrowserAnnotationCommand, clipRect: typeof b
         retry.textContent = 'Retry screenshot';
         retry.type = 'button';
         retry.hidden = true;
-        editor.append(input, status, save, cancel, remove, retry);
+        editor.append(input, status, save, send, cancel, remove, retry);
         root.append(style, shield, outline, label, editor);
+        // Saved comments' pins (BROWSER_PINS_TAG): never a target, never in a capture.
+        const savedPins = () => document.querySelector<HTMLElement>('coc-page-pins');
         const listeners: (() => void)[] = [];
         let drag: { x: number; y: number; pointerId: number } | null = null;
         let suppressClick = false;
@@ -169,7 +153,7 @@ function browserAnnotation(command: BrowserAnnotationCommand, clipRect: typeof b
                 ? Object.fromEntries(Object.keys(part).sort().map(key => [key, part[key]])) : part);
         const matches = (selection: BrowserAnnotationSelection) => current()
             && owned.url === location.href && pending !== null && canonical(pending) === canonical(selection);
-        const updateSave = () => { save.disabled = !captureReady || !input.value.trim() || input.value.length > input.maxLength; };
+        const updateSave = () => { save.disabled = send.disabled = !captureReady || !input.value.trim() || input.value.length > input.maxLength; };
         const owned: Mode = {
             session: command.session, url: location.href, active: true, events: [],
             capture(selection, hidden) {
@@ -182,6 +166,7 @@ function browserAnnotation(command: BrowserAnnotationCommand, clipRect: typeof b
                 // Opacity keeps the input shield and editor focus in place while hiding every pixel.
                 host.style.setProperty('opacity', capturing ? '0' : '1', 'important');
                 frame.style.setProperty('opacity', capturing ? '0' : '1', 'important');
+                savedPins()?.style.setProperty('opacity', capturing ? '0' : '1', 'important');
                 return valid;
             },
             captured(selection, error) {
@@ -263,6 +248,7 @@ function browserAnnotation(command: BrowserAnnotationCommand, clipRect: typeof b
         const hit = (x: number, y: number): Element | null => {
             host.style.setProperty('display', 'none', 'important');
             frame.style.setProperty('display', 'none', 'important');
+            savedPins()?.style.setProperty('display', 'none', 'important');
             try {
                 let element = document.elementFromPoint(x, y);
                 // Open shadows can identify their actual target; closed roots and frames stay opaque.
@@ -275,6 +261,7 @@ function browserAnnotation(command: BrowserAnnotationCommand, clipRect: typeof b
             } finally {
                 host.style.setProperty('display', 'block', 'important');
                 frame.style.setProperty('display', 'block', 'important');
+                savedPins()?.style.setProperty('display', 'block', 'important');
             }
         };
         const hide = () => { outline.hidden = true; label.hidden = true; };
@@ -323,9 +310,10 @@ function browserAnnotation(command: BrowserAnnotationCommand, clipRect: typeof b
                 });
             });
         };
-        const saveComment = () => {
+        const saveComment = (immediate = false) => {
             if (!pending || !captureReady || !input.value.trim() || input.value.length > input.maxLength) return;
             let pin = editing;
+            if (immediate && !pin) pending = { ...pending, immediate };
             if (!pin) {
                 const button = document.createElement('button');
                 button.className = 'pin';
@@ -338,7 +326,7 @@ function browserAnnotation(command: BrowserAnnotationCommand, clipRect: typeof b
             } else pin.comment = input.value;
             renderPins();
             report({ type: 'comment', id: pin.id, number: pins.indexOf(pin) + 1,
-                comment: pin.comment, selection: pending });
+                comment: pin.comment, selection: pending, scroll: { x: pin.scrollX, y: pin.scrollY } });
             if (owned.active) closeEditor();
         };
         const openEditor = (selection: BrowserAnnotationSelection, pin: Pin | null = null) => {
@@ -351,7 +339,8 @@ function browserAnnotation(command: BrowserAnnotationCommand, clipRect: typeof b
             retry.hidden = true;
             updateSave();
             remove.hidden = !pin;
-            editor.hidden = false;
+            send.hidden = !!pin;
+            editor.hidden = command.pick === true;
             const rect = pin ? { ...selection.rect,
                 x: selection.rect.x + pin.scrollX - window.scrollX,
                 y: selection.rect.y + pin.scrollY - window.scrollY } : selection.rect;
@@ -363,7 +352,7 @@ function browserAnnotation(command: BrowserAnnotationCommand, clipRect: typeof b
                 left: `${Math.max(0, Math.min(rect.x, window.innerWidth - width))}px`,
                 top: `${Math.max(0, Math.min(below + height <= window.innerHeight ? below : rect.y - height - 8, window.innerHeight - height))}px`,
             });
-            input.focus({ preventScroll: true });
+            if (!command.pick) input.focus({ preventScroll: true });
         };
         const select = (selection: BrowserAnnotationSelection) => {
             if (pins.length >= 100) {
@@ -375,9 +364,10 @@ function browserAnnotation(command: BrowserAnnotationCommand, clipRect: typeof b
                 return;
             }
             if (command.captureRequired) selection = { ...selection, captureId: String(nextCaptureId++) };
+            selectedScroll = { x: window.scrollX, y: window.scrollY };
+            if (command.pick) selection = { ...selection, scroll: selectedScroll };
             report(selection);
             if (!owned.active) return;
-            selectedScroll = { x: window.scrollX, y: window.scrollY };
             openEditor(selection);
         };
         const retryCapture = () => {
@@ -396,6 +386,7 @@ function browserAnnotation(command: BrowserAnnotationCommand, clipRect: typeof b
             swallow(event, false);
             if (event.type === 'click') {
                 if (element === save) { event.preventDefault(); saveComment(); }
+                if (element === send) { event.preventDefault(); saveComment(true); }
                 if (element === cancel) { event.preventDefault(); closeEditor(); }
                 if (element === remove && editing) { event.preventDefault(); owned.remove(editing.id); }
                 if (element === retry) { event.preventDefault(); retryCapture(); }
@@ -483,13 +474,14 @@ function browserAnnotation(command: BrowserAnnotationCommand, clipRect: typeof b
             if (pending && event.key !== 'Escape' && editorInput(event)) {
                 if (event.key === 'Tab') {
                     event.preventDefault();
-                    const stops = [input, ...(!save.disabled ? [save] : []), cancel, ...(!remove.hidden ? [remove] : []), ...(!retry.hidden ? [retry] : [])];
+                    const stops = [input, ...(!save.disabled ? [save] : []), ...(!send.disabled && !send.hidden ? [send] : []), cancel, ...(!remove.hidden ? [remove] : []), ...(!retry.hidden ? [retry] : [])];
                     const index = stops.indexOf(root.activeElement as HTMLTextAreaElement | HTMLButtonElement);
                     stops[(index + (event.shiftKey ? stops.length - 1 : 1)) % stops.length].focus({ preventScroll: true });
                 } else if ((event.key === 'Enter' || event.key === ' ') && root.activeElement !== input) {
                     event.preventDefault();
                     if (!event.repeat) {
                         if (root.activeElement === save) saveComment();
+                        else if (root.activeElement === send) saveComment(true);
                         else if (root.activeElement === remove && editing) owned.remove(editing.id);
                         else if (root.activeElement === retry) retryCapture();
                         else closeEditor();

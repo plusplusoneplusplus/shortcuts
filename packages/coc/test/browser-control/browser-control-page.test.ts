@@ -6,7 +6,13 @@ import type { BrowserCdpEventListener as BrowserCdpListener } from '../../src/br
 function fixture() {
     const send = vi.fn(async (method: string, _params?: Record<string, unknown>): Promise<unknown> => method === 'Runtime.evaluate'
         ? { result: { value: { x: 10, y: 20, width: 80, height: 30, optionSteps: 2 } } } : {});
-    return { send, page: new BrowserControlPage(createCdpBrowserControl({ cdp: send }), 'linux') };
+    return { send, page: new BrowserControlPage(createCdpBrowserControl({ cdp: pinless(send) }), 'linux') };
+}
+
+/** Answers the comment pins check around screenshots: this page has none. */
+function pinless(send: (method: string, params?: Record<string, unknown>) => Promise<unknown>): typeof send {
+    return (method, params) => String(params?.expression ?? '').includes('coc-page-pins') && String(params?.expression).includes('visibility')
+        ? Promise.resolve({ result: { value: false } }) : send(method, params);
 }
 
 const mouse = [
@@ -148,7 +154,7 @@ describe('engine-neutral trusted CDP actions', () => {
     it('bounds screenshots by the engine pixel ratio when the page ratio leaves page zoom out', async () => {
         const { send } = fixture();
         // WebKit before macOS 26: page devicePixelRatio 1 at 200% zoom, 2 device pixels per CSS pixel.
-        const page = new BrowserControlPage({ ...createCdpBrowserControl({ cdp: send }), pixelRatio: async () => 2 }, 'linux');
+        const page = new BrowserControlPage({ ...createCdpBrowserControl({ cdp: pinless(send) }), pixelRatio: async () => 2 }, 'linux');
         send.mockResolvedValueOnce({ cssVisualViewport: { clientWidth: 800, clientHeight: 500, pageX: 0, pageY: 0 } })
             .mockResolvedValueOnce({ data: '/9j/fixture==' });
         await page.screenshot();

@@ -849,13 +849,19 @@ describe('Features card UI metadata', () => {
 
 describe('feature toggle settings-tab placement', () => {
     const EXPECTED_TABS: Record<string, FeatureSettingTab> = {
-        // AI & Execution
+        // AI behavior
+        'cron.enabled': 'ai',
+        'plugins.enabled': 'ai',
+        'plugins.unifiedSkills': 'ai',
+        'LLMToolSystemOne.enabled': 'ai',
+        'features.toolScripting': 'ai',
+        'features.toolScriptingMcp': 'ai',
+        'features.queryPullRequestTool': 'ai',
         'ralph.enabled': 'ai',
         'dangerousCommandGuard.enabled': 'ai',
         'effortLevels.enabled': 'ai',
         'copilot.transformTransport': 'ai',
         'codex.backgroundCompaction': 'ai',
-        'claude.baseUrl': 'ai',
         'features.gitWorktreeExecution': 'ai',
         // Chat (functional chat behavior only; chat UI lives on Appearance)
         'features.chatProviderSwitching': 'chat',
@@ -871,6 +877,8 @@ describe('feature toggle settings-tab placement', () => {
         'chat.threadResultBatching.windowSeconds': 'chat',
         'chat.threadResultBatching.maxWaitSeconds': 'chat',
         // Appearance — every UI-only preference and feature toggle
+        'myWork.enabled': 'appearance',
+        'myWork.todayView': 'appearance',
         'features.chatFolders': 'appearance',
         'features.repoGroupAggregatedChats': 'appearance',
         'features.commitChatLens': 'appearance',
@@ -888,6 +896,7 @@ describe('feature toggle settings-tab placement', () => {
         'features.browserFavorites': 'browser',
         'features.browserSearchEngine': 'browser',
         // Connectors → Teams (Messages on/off card first)
+        'features.botManagedConversations': 'teams',
         'features.teamsMessages': 'teamsMessages',
         'features.teamsBridgeObservability': 'teams',
         'features.teamsAiAnswerRelay': 'teams',
@@ -900,26 +909,20 @@ describe('feature toggle settings-tab placement', () => {
         'features.teamsReactionDelegation': 'teams',
         'teamsReactionDelegation.workspaceId': 'teams',
         'teamsReactionDelegation.dispatcherSkill': 'teams',
-        // Integrations (bot-managed conversations also covers WhatsApp)
-        'features.botManagedConversations': 'integrations',
+        // Integrations
         'mcpOauth.enabled': 'integrations',
         'features.mcpServer': 'integrations',
         'mcpOauth.autoRefresh.enabled': 'integrations',
-        'kusto.enabled': 'integrations',
-        // Features (module/tool-level toggles stay)
-        'myWork.enabled': 'features',
-        'myWork.todayView': 'features',
+        // Code & tools (module/tool-level toggles stay)
+        'kusto.enabled': 'features',
         'terminal.enabled': 'features',
         'pullRequests.enabled': 'features',
         'pullRequests.autoRepairProjectThreads': 'features',
         'servers.enabled': 'features',
         'serve.devTunnelPhonePortEnabled': 'server',
-        'cron.enabled': 'features',
         'canvas.enabled': 'features',
         'canvasExtensions.enabled': 'features',
         'canvasExtensions.singletonPerSession': 'features',
-        'plugins.enabled': 'features',
-        'plugins.unifiedSkills': 'features',
         'browserControl.backgroundEnabled': 'browser',
         'browserControl.navigationApprovalEnabled': 'browser',
         'browserControl.enabled': 'browser',
@@ -931,10 +934,6 @@ describe('feature toggle settings-tab placement', () => {
         'browserControl.annotationEnabled': 'browser',
         'browserControl.serverBrowserEnabled': 'browser',
         'excalidraw.enabled': 'features',
-        'LLMToolSystemOne.enabled': 'features',
-        'features.toolScripting': 'features',
-        'features.toolScriptingMcp': 'features',
-        'features.queryPullRequestTool': 'features',
         'features.sensitiveInput': 'browser',
         'sandboxes.location': 'sandboxes',
         'sandboxes.hostEnabled': 'sandboxes',
@@ -968,13 +967,13 @@ describe('feature toggle settings-tab placement', () => {
         }
     });
 
-    // Appearance owns every UI-only toggle, grouped under three headings; each
+    // Appearance owns every UI-only toggle, grouped under these headings; each
     // appearance group is used only on Appearance so its rows never split.
     it('groups every Appearance toggle under the interface headings', () => {
         const appearanceDefs = uiDefs.filter(d => getFeatureSettingTab(d) === 'appearance');
         const byGroup: Record<string, string[]> = {};
         for (const def of appearanceDefs) (byGroup[def.ui!.group] ??= []).push(def.key);
-        expect(Object.keys(byGroup).sort()).toEqual(['editorFiles', 'uiChat', 'uiGeneral']);
+        expect(Object.keys(byGroup).sort()).toEqual(['dashboard', 'editorFiles', 'uiChat', 'uiGeneral']);
         for (const group of ['editorFiles', 'uiChat', 'uiGeneral'] as const) {
             expect(getFeatureCardSettings(group).every(d => getFeatureSettingTab(d) === 'appearance'), group).toBe(true);
         }
@@ -985,7 +984,7 @@ describe('feature toggle settings-tab placement', () => {
             'features.commitChatLensDormantMode',
         ]);
         expect(FEATURE_CARD_GROUPS.filter(g => ['uiGeneral', 'uiChat', 'editorFiles'].includes(g.id)).map(g => g.heading))
-            .toEqual(['Layout & Navigation', 'Chat Interface', 'Editors & Files']);
+            .toEqual(['Layout', 'Chat list & review chat', 'Files & diffs']);
         // Dependent rows stay on the same tab as their parent toggle.
         expect(getFeatureSettingTab(getAdminSettingDefinition('features.commitChatLensDormantMode')!)).toBe('appearance');
     });
@@ -1006,6 +1005,7 @@ describe('feature toggle settings-tab placement', () => {
             ['features.teamsMessages', true, 'live', undefined, undefined],
             ['features.teamsBridgeObservability', false, 'live', 'teamsBridgeObservabilityEnabled', 'experimental'],
             ['features.teamsAiAnswerRelay', true, 'live', 'teamsAiAnswerRelayEnabled', 'experimental'],
+            ['features.botManagedConversations', false, 'live', 'botManagedConversationsEnabled', 'experimental'],
             ['features.teamsMessageReaction', false, 'live', 'teamsMessageReactionEnabled', 'experimental'],
             ['features.teamsOutboundCompliance', false, 'live', undefined, undefined],
             ['teamsOutboundCompliance.prompt', '', 'live', undefined, undefined],
@@ -1017,7 +1017,7 @@ describe('feature toggle settings-tab placement', () => {
             ['teamsReactionDelegation.dispatcherSkill', '', 'live', undefined, undefined],
         ]));
         expect(uiDefs.filter(d => /^features\.teams/.test(d.key)).map(d => d.key).sort())
-            .toEqual(teamsDefs.filter(d => d.key.startsWith('features.')).map(d => d.key).sort());
+            .toEqual(teamsDefs.filter(d => d.key.startsWith('features.teams')).map(d => d.key).sort());
         expect(uiDefs.filter(d => getFeatureSettingTab(d) === 'integrations').some(d => /teams/i.test(d.key))).toBe(false);
     });
 
@@ -1058,7 +1058,7 @@ describe('feature toggle settings-tab placement', () => {
         expect(getAdminSettingDefinition('browserControl.annotationEnabled')?.ui?.dependsOn).toBeUndefined();
         expect(getFeatureCardSettings('browserPages').map(d => d.key)).toEqual(['features.chatScopedBrowserTabs', 'features.browserFavorites', 'features.browserSearchEngine']);
         expect(buildRuntimeFeatureFlags({ features: { panelReopenClosedTab: false } } as never)).not.toHaveProperty('panelReopenClosedTabEnabled');
-        expect(FEATURE_CARD_GROUPS.filter(g => g.id.startsWith('browser')).map(g => g.heading)).toEqual(['AI Browser Control', 'Pages & Previews']);
+        expect(FEATURE_CARD_GROUPS.filter(g => g.id.startsWith('browser')).map(g => g.heading)).toEqual(['AI Browser Control', 'Pages & search']);
         expect(uiDefs.filter(d => getFeatureSettingTab(d) !== 'browser' && /browser/i.test(`${d.key} ${d.ui!.label}`)).map(d => d.key)).toEqual([]);
     });
 

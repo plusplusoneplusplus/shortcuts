@@ -5,7 +5,7 @@
 | RPC (`/rpc`) | Commands and reads |
 | `EventService.Watch` | Live chat output, chat lists, projects, messages, files, notifications |
 | WebSocket (`/ws`) | Dashboard-wide change events, desktop browser control, discovery |
-| WebSocket (`/ws/browser`) | One chat's server browser: tab list, page pictures, mouse and keyboard |
+| WebSocket (`/ws/browser`) | One chat's server browser: tab list, page pictures, mouse and keyboard, commenting on the page |
 
 ## Watch
 

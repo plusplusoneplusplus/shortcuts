@@ -13,7 +13,7 @@ import { test, expect } from './fixtures/server-fixture';
 // Helpers
 // ================================================================
 
-/** Navigate to admin page, open Configure, then switch to the Providers subtab. */
+/** Navigate to admin page, then open the Accounts page. */
 async function navigateToAdmin(page: import('@playwright/test').Page, serverUrl: string): Promise<void> {
     await page.goto(serverUrl);
     await page.click('#admin-toggle');
