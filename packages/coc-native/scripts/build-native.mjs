@@ -107,12 +107,14 @@ export function buildNative(options = {}) {
 
     assertTransactionReady(root, logger);
     const out = outputDir(root);
+    // napi resolves --dts against --output-dir, so with a stage it lands there.
+    const dtsFile = path.join(out, dts);
     const args = buildArgs({ profile, target, dts, outDir: out === root ? '.' : out });
 
     const destination = path.join(out, nativeBinaryName());
     try {
         // napi-rs caches declarations per crate and rebuilds missing cache entries.
-        run(process.execPath, [napiCli(), ...args], { cwd: root, stdio: 'inherit' });
+        buildStep('main addon', () => run(process.execPath, [napiCli(), ...args], { cwd: root, stdio: 'inherit' }));
 
         // napi names the binary from `napi.binaryName` in package.json; the loader
         // computes the same name independently. Fail loudly if they diverge.
@@ -124,7 +126,7 @@ export function buildNative(options = {}) {
             );
         }
 
-        const generated = fs.readFileSync(path.join(root, dts), 'utf-8');
+        const generated = fs.readFileSync(dtsFile, 'utf-8');
 
         // Core DTOs must survive a cached build as well as wrapper declarations.
         const missingExports = [
@@ -142,10 +144,14 @@ export function buildNative(options = {}) {
             );
         }
 
-        const bindings = path.join(root, BINDINGS_FILE);
-        const rendered = renderBindings(generated);
-        if (!fs.existsSync(bindings) || fs.readFileSync(bindings, 'utf-8') !== rendered) {
-            fs.writeFileSync(bindings, rendered);
+        // A staged build runs beside a live server and must not touch the working
+        // tree; the committed declarations are only refreshed by an in-place build.
+        if (out === root) {
+            const bindings = path.join(root, BINDINGS_FILE);
+            const rendered = renderBindings(generated);
+            if (!fs.existsSync(bindings) || fs.readFileSync(bindings, 'utf-8') !== rendered) {
+                fs.writeFileSync(bindings, rendered);
+            }
         }
     } finally {
         // Byproducts, cleared even when the build or a check above threw —
@@ -153,7 +159,7 @@ export function buildNative(options = {}) {
         // by accident. `index.js` is the CLI's per-platform npm resolution
         // shim, which this package does not use; the loader reads from disk.
         for (const byproduct of ['index.js', dts]) {
-            fs.rmSync(path.join(byproduct === dts ? root : out, byproduct), { force: true });
+            fs.rmSync(path.join(out, byproduct), { force: true });
         }
     }
 
@@ -170,10 +176,23 @@ export function buildNative(options = {}) {
     // explicit triple shares that directory; a bare `cargo build` would use
     // `target/<profile>` and compile every dependency a second time.
     const sharedTarget = target ?? (options.hostTriple ?? hostTriple)();
-    (options.buildSymbolsLsp ?? buildSymbolsLsp)({ profile, target: sharedTarget });
-    (options.buildCocServer ?? buildCocServer)({ profile, target: sharedTarget });
-    (options.buildWebView2 ?? buildWebView2)({ profile, target: sharedTarget });
-    (options.buildWkWebView ?? buildWkWebView)({ profile, target: sharedTarget });
+    const helpers = [
+        ['symbols-lsp', options.buildSymbolsLsp ?? buildSymbolsLsp],
+        ['coc-server', options.buildCocServer ?? buildCocServer],
+        ['webview2', options.buildWebView2 ?? buildWebView2],
+        ['wkwebview', options.buildWkWebView ?? buildWkWebView],
+    ];
+    for (const [name, build] of helpers) buildStep(name, () => build({ profile, target: sharedTarget }));
+}
+
+/** Run one build step; a failure names the step so a log reader knows what to fix. */
+export function buildStep(name, fn) {
+    try {
+        return fn();
+    } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new Error(`native build step "${name}" failed: ${reason}`, { cause: error });
+    }
 }
 
 /** The triple rustc builds for by default — what napi uses without `--target`. */
@@ -279,15 +298,23 @@ export function napiCli() {
     return found;
 }
 
+/**
+ * The `build:native` entry: the build, then the tracked TypeScript sources
+ * generated from the fresh addon. A staged build (the serve loop's live
+ * prebuild) skips the sources: they read the addon from the package root, which
+ * a stage leaves alone, and they must not change the tree beside a live server.
+ * CI regenerates them in place and fails on a diff.
+ */
+export function runBuildNative({ env = process.env, root = packageRoot, build = buildNative, generators } = {}) {
+    build();
+    if (env.COC_NATIVE_STAGE_DIR) return;
+    const name = nativeBinaryName();
+    for (const generate of generators ?? [
+        writeBaseTypes, writeSharedGitTypes, writeSharedModelTypes, writeAgentContractTypes, writeSharedEditorTypes,
+        writeSharedChatTypes, writeRuntimeConstants, writeSharedHelperTypes, writeReferenceTypes,
+    ]) generate(root, name);
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-    buildNative();
-    writeBaseTypes(packageRoot);
-    writeSharedGitTypes(packageRoot);
-    writeSharedModelTypes(packageRoot);
-    writeAgentContractTypes(packageRoot);
-    writeSharedEditorTypes(packageRoot);
-    writeSharedChatTypes(packageRoot, nativeBinaryName());
-    writeRuntimeConstants(packageRoot, nativeBinaryName());
-    writeSharedHelperTypes(packageRoot, nativeBinaryName());
-    writeReferenceTypes(packageRoot, nativeBinaryName());
+    runBuildNative();
 }

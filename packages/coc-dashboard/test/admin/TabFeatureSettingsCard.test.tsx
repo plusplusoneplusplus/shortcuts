@@ -120,6 +120,8 @@ describe('TabFeatureSettingsCard', () => {
             'sandboxes.maxBusy': 0,
             'sandboxes.minFreeMemoryGb': 2,
             'sandboxes.prewarm': true,
+            'sandboxes.wslEnabled': false,
+            'sandboxes.wslDistro': '',
         });
     });
 

@@ -81,8 +81,8 @@ function request(
 // Mock git services to avoid actual git CLI calls
 // ============================================================================
 
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
-    const actual = await importOriginal() as any;
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
         GitRangeService: vi.fn().mockImplementation(function () { return ({
@@ -98,13 +98,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
             getFileDiff: vi.fn(async () => ''),
             deleteUntrackedFile: vi.fn(async function () { return ({ success: true }); }),
         }); }),
-    };
-});
-
-vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
-    const actual = await importOriginal<Record<string, unknown>>();
-    return {
-        ...actual,
         detectRemoteUrl: gitServiceMocks.detectRemoteUrl,
         BranchService: vi.fn().mockImplementation(function () { return ({
             getRepositoryStatus: gitServiceMocks.getRepositoryStatus,

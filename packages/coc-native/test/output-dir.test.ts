@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 // @ts-expect-error untyped .mjs build helper
-import { COMPLETE_MARKER, outputDir, publishStaged } from '../scripts/output-dir.mjs';
+import { COMPLETE_MARKER, outputDir, publishStaged, checkStaged } from '../scripts/output-dir.mjs';
 
 describe('native output dir staging', () => {
     const dirs: string[] = [];
@@ -49,5 +49,16 @@ describe('native output dir staging', () => {
         expect(publishStaged(stage, root)).toEqual([]);
         expect(fs.readFileSync(path.join(root, 'addon.node'), 'utf8')).toBe('old');
         expect(fs.existsSync(stage)).toBe(false);
+    });
+
+    it('checks that every expected binary is staged or already current', () => {
+        const root = tmp();
+        const stage = path.join(root, '.native-stage');
+        fs.mkdirSync(stage);
+        fs.writeFileSync(path.join(stage, 'a.node'), 'x');
+        fs.writeFileSync(path.join(root, 'b'), 'x');
+        expect(checkStaged(stage, root, ['a.node', 'b', 'coc-server'])).toEqual({
+            staged: ['a.node'], current: ['b'], missing: ['coc-server'],
+        });
     });
 });

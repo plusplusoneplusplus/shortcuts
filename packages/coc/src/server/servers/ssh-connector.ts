@@ -49,6 +49,37 @@ function startSshProcess(command: string, args: string[]): ManagedChildProcess {
     }) as ChildProcess as ManagedChildProcess;
 }
 
+/**
+ * Every ssh child still running, across connectors. They are killed when this
+ * process exits, so a forward never outlives the server that started it (a
+ * leftover would keep holding the forwarded port for the next server).
+ */
+const liveSshChildren = new Set<ManagedChildProcess>();
+let killOnExitInstalled = false;
+
+/** Kill every ssh child still running; runs when this process exits. */
+export function killLiveSshChildren(): void {
+    for (const live of liveSshChildren) {
+        try {
+            live.kill();
+        } catch {
+            // Already gone.
+        }
+    }
+    liveSshChildren.clear();
+}
+
+function trackSshChild(child: ManagedChildProcess): void {
+    liveSshChildren.add(child);
+    const forget = () => liveSshChildren.delete(child);
+    child.once('exit', forget);
+    child.once('error', forget);
+    if (!killOnExitInstalled) {
+        killOnExitInstalled = true;
+        process.once('exit', killLiveSshChildren);
+    }
+}
+
 function serverRef(server: SshRemoteServer): SshServerRef {
     return { id: server.id, host: server.host, localPort: server.localPort };
 }
@@ -248,6 +279,7 @@ export class SshConnector {
             throw error;
         }
         this.children.set(token, child);
+        trackSshChild(child);
 
         child.stderr?.on('data', (chunk: Buffer | string) => {
             this.core.childStderr(serverId, token, chunk.toString());

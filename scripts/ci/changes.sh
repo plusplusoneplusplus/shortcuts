@@ -27,7 +27,10 @@
 #   - runs monaco-kit's typecheck and suite only when it changes monaco-kit,
 #     a dependency manifest, this script or this workflow (nothing in CoC is
 #     imported by monaco-kit), and off Linux only when the change is also
-#     Windows-sensitive as above. monaco_kit is all, linux or none.
+#     Windows-sensitive as above. monaco_kit is all, linux or none;
+#   - runs the suites that need a real WSL distribution only when it changes
+#     sandboxes, what starts the agent CLIs, how Git runs in WSL, dependencies
+#     or this workflow.
 #
 # skippable lists the jobs a pull request may leave out on those grounds.
 set -euo pipefail
@@ -41,6 +44,7 @@ deps_changed=true
 full=true
 rust_changed=true
 monaco_kit=all
+wsl=true
 if [ "${1:-}" = pull_request ]; then
     files="$(cat)"
     coc_test_macos=false
@@ -68,10 +72,13 @@ if [ "${1:-}" = pull_request ]; then
     elif [ "$coc_test_windows" = false ]; then
         monaco_kit=linux
     fi
+    if ! grep -qE '^packages/coc/src/(server/sandboxes/|agents/(wsl/|claude-cli/|copilot-cli/|[a-z]+-sdk-service\.ts$))|^packages/coc/test/(agents/wsl/|server/sandboxes/sandbox-wsl)|^packages/coc-native/rust/(base/src/|core/src/(forge_git/|sandbox_))|^package-lock\.json$|^\.github/workflows/ci\.yml$' <<<"$code"; then
+        wsl=false
+    fi
 fi
 
 if [ "${1:-}" = pull_request ] && [ "${DRAFT:-false}" = true ]; then
-    full=false macos=false coc_test_macos=false coc_test_windows=false windows=false
+    full=false macos=false coc_test_macos=false coc_test_windows=false windows=false wsl=false
 fi
 
 # A matrix exclude list for the platforms that are off.
@@ -89,9 +96,11 @@ echo "deps_changed=$deps_changed"
 echo "full=$full"
 echo "rust_changed=$rust_changed"
 echo "monaco_kit=$monaco_kit"
+echo "wsl=$wsl"
 skippable=()
 [ "$deps_changed" = true ] || skippable+=('"dependency-security"')
 [ "$rust_changed" = true ] || skippable+=('"native-rust-checks"')
+[ "$wsl" = true ] || skippable+=('"wsl-sandbox-test"')
 echo "skippable=[$(IFS=,; echo "${skippable[*]}")]"
 # Whether coc-native builds a macOS or Windows leg (coc-native-linux always runs).
 if [ "$macos" = true ] || [ "$windows" = true ]; then

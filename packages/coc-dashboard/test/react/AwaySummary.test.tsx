@@ -110,13 +110,16 @@ describe('AwaySummaryCard', () => {
 
     it('regroups a completed thread after its last PR progress report and updates when the listing changes', () => {
         const reported = buildAwaySummary([
-            result(1, 10, ci('running', { pullRequests: [{ url: 'https://github.com/o/r/pull/7', state: 'merged' }] })),
+            result(1, 10, ci('running', { pullRequests: [{ url: 'https://github.com/o/r/pull/7', state: 'open' }] })),
             result(2, 20, { title: 'Docs', outcome: 'waiting', thread: { threadId: 't3' } }),
         ], T0, T0 + 3600_000)!;
         const host = (group: 'working' | 'done'): RelayThreadHost => ({
             titleFor: () => undefined,
             open: () => false,
             groupFor: thread => thread.threadId === 't1' ? group : undefined,
+            pullRequestsFor: thread => thread.threadId === 't1'
+                ? [{ name: 'app', url: 'https://github.com/o/r/pull/7', state: 'merged' }]
+                : undefined,
         });
         const { rerender } = render(<RelayThreadProvider value={host('working')}><AwaySummaryCard summary={reported} expanded={false} onToggle={() => {}} /></RelayThreadProvider>);
         expect(screen.getByTestId('away-group-working').textContent).toContain('Fix CI');

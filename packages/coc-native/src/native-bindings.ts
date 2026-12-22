@@ -1141,6 +1141,52 @@ export declare class NativeTaskQueueStateHandle {
   planQueuedAdmission(processId: string, hasPredecessorKey: boolean, beforeQueued: boolean): QueueOrderAdmission
   /** The key of the queued task whose chain takes `repoId`'s released gate. */
   queuedGateSuccessor(repoId: string, releasedChain: string): number | null
+  /** Whether nothing is queued (markers aside) or running. */
+  isIdle(): boolean
+  /**
+   * The queued item with `key` starts running with `item` (its current
+   * fields), marking its conversation busy. Whether it was queued.
+   */
+  startQueued(key: number, item: QueueSchedulerEntry): boolean
+  /**
+   * The history entry with `key` runs again with `item`. Whether it was
+   * in the history.
+   */
+  startFromHistory(key: number, item: QueueSchedulerEntry): boolean
+  /**
+   * Running task `id`, of conversation `processId` (the task's current
+   * one), ended at `now` with `status`: it leaves the running set, frees
+   * the conversation, goes to the history and starts the cooldown clocks
+   * (the autopilot one only for `exclusive` work). The history entry, or
+   * `null` when history is off.
+   */
+  finishRunning(id: string, processId: string | undefined | null, status: string, now: number, exclusive: boolean): QueueHistoryAdd | null
+  /**
+   * Running task `id` goes back to the queue in priority order with
+   * `item`, freeing conversation `processId`. Its queue key.
+   */
+  requeueRunning(id: string, processId: string | undefined | null, item: QueueSchedulerEntry): number
+  /**
+   * The history entry with `key` is queued again with `item`, routed as
+   * an admission. Its queue key, or `null` when it was not in history.
+   */
+  requeueFromHistory(key: number, item: QueueSchedulerEntry): number | null
+  /**
+   * The queued item with `key` (task `id`) goes to the history with
+   * `status`. The history entry, or `null` when it was not queued or
+   * history is off.
+   */
+  finishQueued(key: number, id: string, status: string): QueueHistoryAdd | null
+  /** The keys of queued tasks that wait for task `id`, in queue order. */
+  queuedSuccessors(id: string): Array<number>
+  /**
+   * Undo a failed admission: the queued item with `key` (if still queued) leaves, and
+   * `repoId`'s gate goes when that admission of `taskId` opened it.
+   * Whether the gate was released.
+   */
+  rollbackAdmission(key: number | undefined | null, repoId: string | undefined | null, taskId: string, hadGate: boolean): boolean
+  /** What `getStats()` reports at `now`; sweep expiries first. */
+  stats(now: number): QueueStateStats
 }
 
 /**
@@ -2961,15 +3007,6 @@ export declare function forgeGitBranchService(repoRoot: string, op: string, inpu
 /** `clearGitSafeDirectoryCache`. */
 export declare function forgeGitClearSafeDirectoryCache(): void
 
-/** Commits `headRef` has that `baseRef` does not. */
-export declare function forgeGitCountAhead(repoRoot: string, baseRef: string, headRef: string): Promise<number>
-
-/** The checked-out branch; `null` for a detached or unborn HEAD. */
-export declare function forgeGitCurrentBranch(repoRoot: string): Promise<string | null>
-
-/** The repository's default branch and whether a remote ref named it. */
-export declare function forgeGitDefaultBranch(repoRoot: string): Promise<GitRangeDefaultBranch | null>
-
 /** `detectRemoteUrl`: `origin`, else the first remote; `null` for none. */
 export declare function forgeGitDetectRemoteUrl(repoRoot: string): Promise<string | null>
 
@@ -2999,9 +3036,6 @@ export interface ForgeGitExecOptions {
 /** A host path as git for `repoRoot` sees it (`worktreeExecutionPath`). */
 export declare function forgeGitExecutionPath(repoRoot: string, path: string): string
 
-/** A file's text at `rev`; `null` when the path names nothing there. */
-export declare function forgeGitFileAtRef(repoRoot: string, rev: string, path: string): Promise<string | null>
-
 /**
  * `loadGitHistory`: history with the shared format; a missing single
  * revision is an empty list.
@@ -3017,14 +3051,6 @@ export declare function forgeGitIsMergeTreeConflict(message: string): boolean
 export declare function forgeGitIsPushUpToDate(text: string): boolean
 
 export declare function forgeGitIsValidCommitHash(text: string): boolean
-
-/** One commit, `null` when the revision names none. */
-export declare function forgeGitLogCommit(repoRoot: string, rev: string): Promise<GitLogCommit | null>
-
-/** One page of history, newest first, unpushed commits marked. */
-export declare function forgeGitLogCommits(repoRoot: string, options: GitLogOptions): Promise<GitLogPage>
-
-export declare function forgeGitMergeBase(repoRoot: string, one: string, two: string): Promise<string | null>
 
 export declare function forgeGitParseBehindAhead(output: string): Array<number>
 
@@ -3051,25 +3077,23 @@ export declare function forgeGitReadBlob(repoRoot: string, sha: string, maxBytes
 /** `getRemoteUrl`: `null` when the remote is missing or anything fails. */
 export declare function forgeGitRemoteUrl(repoRoot: string, remote: string): Promise<string | null>
 
-/** The ref a range is measured against for `baseMode`. */
-export declare function forgeGitResolveBaseRef(repoRoot: string, baseMode: string): Promise<GitRangeBaseRef>
-
 /** `resolveGitSafeDirectory`. */
 export declare function forgeGitResolveSafeDirectory(repoRoot: string): Promise<string | null>
 
-export declare function forgeGitSplitTokens(text: string): Array<string>
+/**
+ * Run one `wt.*`, `range.*` or `patch.*` operation for `repoRoot`, with
+ * `inputJson` its arguments. Resolves with `{"result"|"error", "logs"}`
+ * JSON; `cancellation` stops range and patch reads.
+ */
+export declare function forgeGitServices(repoRoot: string, op: string, inputJson: string, cancellation?: ForgeGitCancellation | undefined | null): Promise<string>
 
-/** The working tree's change list (paths as git printed them), 15 s deadline. */
-export declare function forgeGitStatusEntries(repoRoot: string): Promise<Array<GitStatusEntry>>
+export declare function forgeGitSplitTokens(text: string): Array<string>
 
 /**
  * `submodule update --init --recursive` when `checkoutPath` has a
  * `.gitmodules`; `null` otherwise.
  */
 export declare function forgeGitSubmoduleUpdateArgs(checkoutPath: string): Array<string> | null
-
-/** The current branch's upstream; `null` when it has none. */
-export declare function forgeGitUpstreamBranch(repoRoot: string): Promise<string | null>
 
 /** `git worktree add` arguments: a new `branch`, or detached when absent. */
 export declare function forgeGitWorktreeAddArgs(target: string, base: string, branch?: string | undefined | null): Array<string>
@@ -5533,6 +5557,30 @@ export interface QueueStateSnapshot {
   /** Conversations of running tasks, in start order. */
   runningProcessIds: Array<string>
   executionReservations: Array<QueueStateReservation>
+}
+
+/** `getStats()`: counts, pauses, cooldowns and the first pause reason. */
+export interface QueueStateStats {
+  queued: number
+  running: number
+  completed: number
+  failed: number
+  cancelled: number
+  total: number
+  isPaused: boolean
+  pausedUntil?: number
+  isDraining: boolean
+  pausedRepos: Array<string>
+  isAutopilotPaused: boolean
+  autopilotPausedUntil?: number
+  /** The `all` cooldown when one is set. */
+  taskDelayMinutes?: number
+  /** When it elapses, when it holds anything back. */
+  taskDelayUntil?: number
+  autopilotTaskDelayMinutes?: number
+  autopilotTaskDelayUntil?: number
+  /** The first pause reason, as the caller's JSON. */
+  pauseReason?: string
 }
 
 export interface RalphContext {

@@ -198,7 +198,9 @@ describe('pull request file content', () => {
         const repo = tempRepo();
         const readFile = vi.fn<PullRequestFileReader>();
         const error = new NativeAddonLoadError('Missing patch capability; npm run build:native -w packages/coc-native');
-        vi.spyOn(loadNativeGit(), 'parseGitPatch').mockRejectedValueOnce(error);
+        // Patch parsing runs in the addon's git services (`parseFullDiffAsync`).
+        vi.spyOn(loadNativeGit() as unknown as { forgeGitServices: () => Promise<string> }, 'forgeGitServices')
+            .mockRejectedValueOnce(error);
         await expect(loadPullRequestFileContent(request(repo, { readFile }))).rejects.toBe(error);
         expect(readFile).not.toHaveBeenCalled();
     });

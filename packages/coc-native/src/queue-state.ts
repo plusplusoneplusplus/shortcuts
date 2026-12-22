@@ -64,6 +64,31 @@ export interface NativeRepoGate {
     reason?: string;
 }
 
+/**
+ * What the queue reports about itself, keyed and ordered as forge's
+ * `QueueStats`: a cooldown's deadline is listed (possibly `undefined`) only
+ * when its minutes are set, and `pauseReason` only when a repository has one.
+ */
+export interface NativeQueueStats<R = unknown> {
+    queued: number;
+    running: number;
+    completed: number;
+    failed: number;
+    cancelled: number;
+    total: number;
+    isPaused: boolean;
+    pausedUntil: number | undefined;
+    isDraining: boolean;
+    pausedRepos: string[];
+    isAutopilotPaused: boolean;
+    autopilotPausedUntil: number | undefined;
+    taskDelayMinutes?: number;
+    taskDelayUntil?: number;
+    autopilotTaskDelayMinutes?: number;
+    autopilotTaskDelayUntil?: number;
+    pauseReason?: R;
+}
+
 /** Fields merged into a gate; a key set to `undefined` clears that field. */
 export type NativeRepoGateUpdate = Partial<Omit<NativeRepoGate, 'chainId' | 'implementTaskId'>>;
 
@@ -72,10 +97,10 @@ export interface NativeQueueStateAddon {
     NativeTaskQueueStateHandle: typeof Bindings.NativeTaskQueueStateHandle;
 }
 
-/** The handle, from a binary new enough to hold the history. */
+/** The handle, from a binary new enough to move tasks and assemble the stats. */
 function isQueueStateAddon(addon: unknown): addon is NativeQueueStateAddon {
     const handle = (addon as NativeQueueStateAddon | null)?.NativeTaskQueueStateHandle;
-    return typeof handle === 'function' && typeof handle.prototype?.addHistory === 'function';
+    return typeof handle === 'function' && typeof handle.prototype?.finishRunning === 'function';
 }
 
 /** Throws {@link NativeAddonLoadError} for a missing, unloadable or capability-stale binary. */
@@ -465,5 +490,96 @@ export class NativeTaskQueueState {
     /** The key of the queued task whose chain takes the released gate. */
     public queuedGateSuccessor(repoId: string, releasedChain: string): number | undefined {
         return opt(this.handle.queuedGateSuccessor(repoId, releasedChain));
+    }
+
+    // ---- moves between the queue, the running set and the history --------
+
+    /** Whether nothing is queued (markers aside) or running. */
+    public isIdle(): boolean {
+        return this.handle.isIdle();
+    }
+
+    /** The queued item with `key` runs with `item`, its conversation busy. Whether it was queued. */
+    public startQueued(key: number, item: NativeQueueSchedulerEntry): boolean {
+        return this.handle.startQueued(key, item);
+    }
+
+    /** The history entry with `key` runs again with `item`. Whether it was in the history. */
+    public startFromHistory(key: number, item: NativeQueueSchedulerEntry): boolean {
+        return this.handle.startFromHistory(key, item);
+    }
+
+    /**
+     * Running task `id`, of conversation `processId` (the task's current
+     * one), ended at `now` with `status`: it frees the conversation, goes to
+     * the history and starts the cooldowns (the autopilot one only for
+     * `exclusive` work). The history entry, or `undefined` when history is off.
+     */
+    public finishRunning(
+        id: string,
+        processId: string | undefined,
+        status: string,
+        now: number,
+        exclusive: boolean,
+    ): NativeQueueHistoryAdd | undefined {
+        return opt(this.handle.finishRunning(id, processId, status, now, exclusive));
+    }
+
+    /** Running task `id` goes back to the queue in priority order with `item`. Its queue key. */
+    public requeueRunning(id: string, processId: string | undefined, item: NativeQueueSchedulerEntry): number {
+        return this.handle.requeueRunning(id, processId, item);
+    }
+
+    /** The history entry with `key` is queued again with `item`, routed as an admission. Its queue key. */
+    public requeueFromHistory(key: number, item: NativeQueueSchedulerEntry): number | undefined {
+        return opt(this.handle.requeueFromHistory(key, item));
+    }
+
+    /** The queued item with `key` (task `id`) goes to the history with `status`. The history entry. */
+    public finishQueued(key: number, id: string, status: string): NativeQueueHistoryAdd | undefined {
+        return opt(this.handle.finishQueued(key, id, status));
+    }
+
+    /** The keys of queued tasks waiting for task `id`, in queue order. */
+    public queuedSuccessors(id: string): number[] {
+        return this.handle.queuedSuccessors(id);
+    }
+
+    /**
+     * Undo a failed admission: the queued item with `key` leaves (when it is still queued), and
+     * `repoId`'s gate goes when this admission of `taskId` opened it (there
+     * was none before, `hadGate`). Whether the gate was released.
+     */
+    public rollbackAdmission(key: number | undefined, repoId: string | undefined, taskId: string, hadGate: boolean): boolean {
+        return this.handle.rollbackAdmission(key, repoId, taskId, hadGate);
+    }
+
+    /** What `getStats()` reports at `now`, with a copy of the first pause reason. Sweep expiries first. */
+    public stats<R = unknown>(now: number): NativeQueueStats<R> {
+        const s = this.handle.stats(now);
+        const stats: NativeQueueStats<R> = {
+            queued: s.queued,
+            running: s.running,
+            completed: s.completed,
+            failed: s.failed,
+            cancelled: s.cancelled,
+            total: s.total,
+            isPaused: s.isPaused,
+            pausedUntil: opt(s.pausedUntil),
+            isDraining: s.isDraining,
+            pausedRepos: s.pausedRepos,
+            isAutopilotPaused: s.isAutopilotPaused,
+            autopilotPausedUntil: opt(s.autopilotPausedUntil),
+        };
+        if (s.taskDelayMinutes !== undefined && s.taskDelayMinutes !== null) {
+            stats.taskDelayMinutes = s.taskDelayMinutes;
+            stats.taskDelayUntil = opt(s.taskDelayUntil);
+        }
+        if (s.autopilotTaskDelayMinutes !== undefined && s.autopilotTaskDelayMinutes !== null) {
+            stats.autopilotTaskDelayMinutes = s.autopilotTaskDelayMinutes;
+            stats.autopilotTaskDelayUntil = opt(s.autopilotTaskDelayUntil);
+        }
+        if (typeof s.pauseReason === 'string') stats.pauseReason = JSON.parse(s.pauseReason) as R;
+        return stats;
     }
 }

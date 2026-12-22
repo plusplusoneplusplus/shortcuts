@@ -1,4 +1,4 @@
-import type { DiffContent } from '@plusplusoneplusplus/forge';
+import type { DiffContent } from '@plusplusoneplusplus/coc-native';
 
 const STATUS_CHARS = new Map([
     ['modified', 'M'], ['added', 'A'], ['deleted', 'D'], ['renamed', 'R'],

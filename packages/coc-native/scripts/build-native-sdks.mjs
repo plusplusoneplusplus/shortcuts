@@ -20,7 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { outputDir } from './output-dir.mjs';
-import { napiCli, nativeTriple } from './build-native.mjs';
+import { buildStep, napiCli, nativeTriple } from './build-native.mjs';
 import { ensureSubmodule } from './submodules.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -70,12 +70,12 @@ export function buildNativeSdks(options = {}) {
         ensure(root, path.join('sdks', sdk), { marker: path.join('node', 'Cargo.toml'), logger });
     }
     try {
-        run(process.execPath, [napiCli(), ...buildArgs({ profile, target, dts, outDir: out === root ? '.' : out })], { cwd: root, stdio: 'inherit' });
+        buildStep('sdks addon', () => run(process.execPath, [napiCli(), ...buildArgs({ profile, target, dts, outDir: out === root ? '.' : out })], { cwd: root, stdio: 'inherit' }));
         if (!fs.existsSync(destination)) {
             throw new Error(`napi build did not produce ${path.relative(root, destination)}`);
         }
     } finally {
-        for (const byproduct of ['index.js', dts]) fs.rmSync(path.join(byproduct === dts ? root : out, byproduct), { force: true });
+        for (const byproduct of ['index.js', dts]) fs.rmSync(path.join(out, byproduct), { force: true });
     }
     logger.log(`native addon: built ${path.relative(root, destination)}`);
 }
