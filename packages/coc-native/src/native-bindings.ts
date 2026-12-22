@@ -7173,6 +7173,48 @@ export interface RepoGateUpdateRecord {
   reason?: string
 }
 
+/** True for a project icon or color key (a short lowercase slug). */
+export declare function repoGroupIsAppearanceKey(value: string): boolean
+
+/** True for a saved environment's id (`env_` and hex). */
+export declare function repoGroupIsEnvironmentId(value: string): boolean
+
+/** True for a well-formed group workspace id (`group-<slug>`). */
+export declare function repoGroupIsId(id: string): boolean
+
+/** True for a branch name git accepts and cannot read as an option. */
+export declare function repoGroupIsSafeBranchName(value: string): boolean
+
+/**
+ * A project file path with forward slashes; null when it is not a plain
+ * relative path.
+ */
+export declare function repoGroupNormalizeFilePath(value: string): string | null
+
+/** A model choice (JSON) read tolerantly; null when it picks nothing. */
+export declare function repoGroupParseModelChoice(valueJson: string): string | null
+
+/** One member's sandbox setup (JSON) read tolerantly; null when it sets nothing. */
+export declare function repoGroupParseSandboxSetup(valueJson: string): string | null
+
+/** `text` with the user name and password of every URL replaced by `***`. */
+export declare function repoGroupRedactUrlCredentials(text: string): string
+
+/**
+ * True when two folders are the same or one holds the other, by the path
+ * rules of `platform` (a `process.platform`; default this host's).
+ */
+export declare function repoGroupRootsOverlap(left: string, right: string, platform?: string | undefined | null): boolean
+
+/**
+ * Runs one group operation (`op` names it; see `repo_groups::ops::run`).
+ * `now_iso` is the time a change is stamped with.
+ */
+export declare function repoGroupRun(dataDir: string, opJson: string, nowIso: string): string
+
+/** True when a repo URL carries a password or a personal user name. */
+export declare function repoGroupUrlHasCredentials(url: string): boolean
+
 export interface RepoIdentity {
   normalizedOrigin: string | null
   repoName: string

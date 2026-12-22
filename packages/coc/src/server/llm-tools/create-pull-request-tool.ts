@@ -31,8 +31,7 @@ import {
 import { type ProcessStore } from '@plusplusoneplusplus/forge';
 import { pullRequestGit, type PullRequestGit } from '@plusplusoneplusplus/coc-native';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-native';
-import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
-import { buildRepoGroupAccessPolicy } from '../workspaces/repo-group-access-policy';
+import { buildRepoGroupAccessPolicy, isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
 import type { CreateTriggerFn } from '../triggers/create-trigger-service';
 import {
     bareTaskIdForProcess,
