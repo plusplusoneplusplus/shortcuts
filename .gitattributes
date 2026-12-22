@@ -14,9 +14,13 @@ packages/coc-native/test/fixtures/transcripts/** -text
 # Contract tests compare these generated files byte for byte with what the
 # Rust build renders (LF). A CRLF Windows checkout fails them whenever the
 # native build is skipped on a cache hit, since only the build rewrites them.
-packages/coc-native/src/native-bindings.ts text eol=lf
+packages/coc-native/src/native-bindings.ts text eol=lf merge=native-bindings
 packages/coc-native/src/generated-*.ts text eol=lf
 packages/coc-agent-sdk/src/generated-*.ts text eol=lf
 packages/coc-shared/src/**/generated-*.ts text eol=lf
 packages/coc-shared/src/coc/config/config-types.ts text eol=lf
 packages/coc-core/src/errors/generated-codes.ts text eol=lf
+
+# native-bindings.ts is generated, one block per #[napi] item. With the driver
+# configured (see scripts/merge-native-bindings.mjs), branches that add items
+# next to each other merge by block instead of conflicting.
