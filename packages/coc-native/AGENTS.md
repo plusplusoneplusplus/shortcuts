@@ -61,6 +61,11 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - `store::queue_domain` and `store::task_group_domain` map queue and task-group rows to and from forge's domain objects, which cross as JSON. Reads copy JSON columns as raw text; an update re-encodes the merged `extra` exactly as `JSON.stringify` would. `rust/core/tests/fixtures/queue_domain/golden.json` pins the TypeScript they replaced, rows written included.
 - `workspace_id` computes machine-scoped workspace IDs with this platform's `path.resolve` rules; `rust/core/tests/fixtures/workspace_id/golden.json` pins POSIX and Windows inputs.
 
+### PR triggers
+
+- `triggers` holds the decisions of coc's PR auto-repair triggers (`packages/coc/src/server/triggers`): the `ci-failure` evaluator, the CI infrastructure-failure classifier, the failed-job log excerpt and the texts around the repair prompts. `evaluate_ci_failure` is pure: it decides the tick, or asks for the failing jobs' logs or for infra-failed runs to be re-run; `evaluateCiFailure` in `src/triggers.ts` answers through the caller's callbacks and asks again. The next monitor event is an ordered patch (fields in the order the old TypeScript first set them), so `{ ...event, ...patch }` keeps the persisted key order. Provider calls (checks, job logs, reruns) and the trigger manager stay in coc. `rust/core/tests/fixtures/triggers/golden.json` pins the TypeScript it replaced (`tests/triggers.rs`, `test/triggers-boundary.test.ts`).
+- `store::trigger` owns the `triggers` rows (`NativeTriggerStore`): it creates the table, adds the Sentinel to-do columns to older ones and enforces the 50-active-trigger limit. coc's `TriggerStore` serializes and parses the JSON columns.
+
 ### Language servers
 
 - `language_servers` owns the language-server definition model for `packages/coc/src/server/language-servers`: the built-in presets (`presets.json`), the definition schema with zod 4's messages, glob matching (JavaScript `RegExp` semantics over UTF-16), server selection, project-root walks, workspace search paths and the bounded detection scan. The host, sessions, adapters and JSON-RPC stay in coc.

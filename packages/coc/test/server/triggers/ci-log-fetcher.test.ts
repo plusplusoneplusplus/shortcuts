@@ -1,27 +1,17 @@
 /**
- * createCiLogFetcher / pure-helper Tests (AC-02)
+ * createCiLogFetcher Tests (AC-02)
  *
- * Covers the production failing-check log fetcher: run parsing from check
- * `detailsUrl`s, de-duplication across jobs of one run, last-N-lines truncation,
- * per-job excerpts under a shared line budget, and the fetcher's fault-tolerant contract (resolve `undefined` rather than
- * throw when there is no token, no resolvable run, or the GitHub API fails).
+ * Covers the production failing-check log fetcher: per-job excerpts under a
+ * shared line budget, infra classification of the listed jobs, and the
+ * fetcher's fault-tolerant contract (resolve `undefined` rather than throw
+ * when there is no token, no resolvable run, or the GitHub API fails). The
+ * pure helpers are covered in coc-native (`test/ci-log-excerpt.test.ts`).
  * `fetch` and the token resolver are injected, so the test needs no network.
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import {
-    createCiLogFetcher,
-    createCiInfraRerunner,
-    extractGithubRunId,
-    collectFailingRuns,
-    parseGithubActionsRun,
-    truncateToLastLines,
-    jobFailureExcerpt,
-    perJobLineBudget,
-    DEFAULT_MAX_LOG_LINES,
-    DEFAULT_MAX_JOB_LOG_LINES,
-} from '../../../src/server/triggers/ci-log-fetcher';
-import type { CiCheckSnapshot } from '../../../src/server/triggers/ci-failure-evaluator';
+import type { CiCheckSnapshot } from '@plusplusoneplusplus/coc-native';
+import { createCiLogFetcher, createCiInfraRerunner } from '../../../src/server/triggers/ci-log-fetcher';
 
 const failing = (id: string, detailsUrl?: string): CiCheckSnapshot => ({
     id,
@@ -49,87 +39,6 @@ function fakeGitHub(jobs: Record<string, Job[]>, logs: Record<number, string | E
 }
 
 const request = (failingChecks: CiCheckSnapshot[]) => ({ workspaceId: 'ws1', originId: 'o1', prId: '7', failingChecks });
-
-describe('extractGithubRunId', () => {
-    it('extracts the run id from a job URL', () => {
-        expect(extractGithubRunId('https://github.com/o/r/actions/runs/123456789/job/987654321')).toBe('123456789');
-    });
-    it('extracts the run id from a run-only URL', () => {
-        expect(extractGithubRunId('https://github.com/o/r/actions/runs/42')).toBe('42');
-    });
-    it('returns undefined for the legacy /runs/<id> check URL', () => {
-        expect(extractGithubRunId('https://github.com/o/r/runs/987654321')).toBeUndefined();
-    });
-    it('returns undefined for blank/missing/non-matching URLs', () => {
-        expect(extractGithubRunId()).toBeUndefined();
-        expect(extractGithubRunId('')).toBeUndefined();
-        expect(extractGithubRunId('https://example.com/whatever')).toBeUndefined();
-    });
-});
-
-describe('parseGithubActionsRun / collectFailingRuns', () => {
-    it('parses host, owner, repo and run id', () => {
-        expect(parseGithubActionsRun('https://GHE.example.com/o/r/actions/runs/5/job/6'))
-            .toEqual({ host: 'ghe.example.com', owner: 'o', repo: 'r', runId: '5' });
-        expect(parseGithubActionsRun('https://github.com/o/r/runs/5')).toBeUndefined();
-        expect(parseGithubActionsRun()).toBeUndefined();
-    });
-    it('de-duplicates runs across jobs of the same run, preserving order', () => {
-        const runs = collectFailingRuns([
-            failing('a', 'https://github.com/o/r/actions/runs/100/job/1'),
-            failing('b', 'https://github.com/o/r/actions/runs/100/job/2'),
-            failing('c', 'https://github.com/o/r/actions/runs/200/job/3'),
-            failing('d'), // no URL — skipped
-        ]);
-        expect(runs.map(r => r.runId)).toEqual(['100', '200']);
-    });
-    it('returns an empty array when no check has a resolvable run', () => {
-        expect(collectFailingRuns([failing('a'), failing('b', 'https://github.com/o/r/runs/5')])).toEqual([]);
-    });
-});
-
-describe('truncateToLastLines', () => {
-    it('keeps the text unchanged when within the limit', () => {
-        expect(truncateToLastLines('a\nb\nc', 10)).toBe('a\nb\nc');
-    });
-    it('keeps the LAST N lines and prepends a truncation marker', () => {
-        const text = Array.from({ length: 50 }, (_, i) => `line ${i + 1}`).join('\n');
-        const out = truncateToLastLines(text, 5);
-        const lines = out.split('\n');
-        expect(lines[0]).toMatch(/truncated: showing last 5 of 50 lines; 45 omitted/);
-        expect(lines.slice(1)).toEqual(['line 46', 'line 47', 'line 48', 'line 49', 'line 50']);
-    });
-    it('trims trailing whitespace so a final newline is not a blank kept line', () => {
-        expect(truncateToLastLines('a\nb\n\n  ', 10)).toBe('a\nb');
-        expect(truncateToLastLines('   \n  ')).toBe('');
-    });
-    it('defaults to DEFAULT_MAX_LOG_LINES', () => {
-        const text = Array.from({ length: DEFAULT_MAX_LOG_LINES + 10 }, (_, i) => `l${i}`).join('\n');
-        const out = truncateToLastLines(text);
-        expect(out.split('\n').length).toBe(DEFAULT_MAX_LOG_LINES + 1); // +1 marker line
-    });
-});
-
-describe('jobFailureExcerpt / perJobLineBudget', () => {
-    it('strips timestamps and drops the post-job cleanup after the last ##[error]', () => {
-        const log = [
-            '2026-12-20T06:54:01.1234567Z FAIL test/docker/dockerfile-contract.test.ts',
-            '2026-12-20T06:54:02.0000000Z ##[error]Process completed with exit code 1.',
-            '2026-12-20T06:54:03.0000000Z Post job cleanup.',
-            '2026-12-20T06:54:04.0000000Z Cleaning up orphan processes',
-        ].join('\r\n');
-        expect(jobFailureExcerpt(log, 10)).toBe('FAIL test/docker/dockerfile-contract.test.ts\n##[error]Process completed with exit code 1.');
-    });
-    it('keeps the tail when the log has no ##[error] marker', () => {
-        expect(jobFailureExcerpt('a\nb\nc', 2)).toMatch(/truncated[^\n]*\nb\nc$/);
-    });
-    it('splits the total budget between jobs within the per-job bounds', () => {
-        expect(perJobLineBudget(1, 300, 80)).toBe(80);
-        expect(perJobLineBudget(5, 300, 80)).toBe(60);
-        expect(perJobLineBudget(100, 300, 80)).toBe(15);
-        expect(perJobLineBudget(0, 300, DEFAULT_MAX_JOB_LOG_LINES)).toBe(DEFAULT_MAX_JOB_LOG_LINES);
-    });
-});
 
 describe('createCiLogFetcher', () => {
     const getToken = vi.fn(async () => 'tok');

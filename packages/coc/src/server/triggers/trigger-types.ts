@@ -106,7 +106,7 @@ export interface ConditionMonitorEvent {
     ciFailureWaitSince?: number;
     /**
      * Workflow runs CoC re-ran itself because every failure of the head was a
-     * CI infrastructure failure (`ci-infra-classifier.ts`). `runs` maps a run
+     * CI infrastructure failure (coc-native's `classifyCiInfraFailure`). `runs` maps a run
      * key (`host/owner/repo/runId`) to the run attempt that was re-run. Reset
      * when the head SHA changes; caps: one rerun per run,
      * `MAX_INFRA_RERUNS_PER_HEAD` per head.
@@ -338,8 +338,12 @@ export const DEFAULT_CI_POLL_INTERVAL_MS = 60_000;
 /** Minimum allowed poll cadence (10s), mirroring the cron minimum. */
 export const MIN_POLL_INTERVAL_MS = 10_000;
 
-/** Max active triggers per server. */
+/** Max active triggers per server (enforced on insert by coc-native's trigger store). */
 export const MAX_ACTIVE_TRIGGERS = 50;
+
+// The CI repair limits below are enforced by coc-native's `evaluateCiFailure`
+// (`rust/core/src/triggers/evaluator.rs`); these copies name them for the
+// trigger manager and tests and must stay equal to the Rust constants.
 
 /**
  * Max auto-fix attempts fired per PR head SHA before the CI-failure monitor

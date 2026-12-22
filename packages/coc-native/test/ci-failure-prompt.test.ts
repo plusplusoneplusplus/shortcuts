@@ -10,14 +10,12 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-    buildCiFailurePrompt,
+    buildCiFixPrompt as buildCiFailurePrompt,
     buildBranchDeliveryContract,
     buildLogExcerptBlock,
     buildConflictRepairPrompt,
-    buildCiInfraSection,
-    buildInfraRerunNote,
-    withCiInfraSection,
-} from '../../../src/server/triggers/ci-failure-prompt';
+} from '../src/shared-helpers';
+import { buildCiInfraSection, buildInfraRerunNote, withCiInfraSection } from '../src/triggers';
 
 describe('buildBranchDeliveryContract (AC-03)', () => {
     it('binds every prohibition when no branch name is known', () => {

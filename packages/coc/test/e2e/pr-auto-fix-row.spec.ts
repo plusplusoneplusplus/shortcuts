@@ -12,7 +12,7 @@
 import { test, expect, type Page } from './fixtures/server-fixture';
 import { seedProcess } from './fixtures/seed';
 import { routeChatTurns } from './fixtures/chat-rpc';
-import { buildCiFailurePrompt, buildConflictRepairPrompt } from '../../src/server/triggers/ci-failure-prompt';
+import { buildCiFixPrompt as buildCiFailurePrompt, buildConflictRepairPrompt } from '@plusplusoneplusplus/coc-native';
 
 const now = () => new Date().toISOString();
 const PR_URL = 'https://github.com/example/repo/pull/1623';
