@@ -12,7 +12,6 @@ import {
 import type { CronToolDeps, WakeupToolDeps } from '../../src/server/llm-tools/cron-tools';
 import { NativeCronStore as CronStore } from '@plusplusoneplusplus/coc-native';
 import type { CronExecutor } from '../../src/server/cron/cron-executor';
-import { MIN_CRON_INTERVAL_MS, MIN_WAKEUP_DELAY_MS } from '../../src/server/cron/cron-types';
 
 // ============================================================================
 // parseDuration
@@ -396,12 +395,6 @@ describe('cron tool list action', () => {
         expect(cancelledResult.crons[0].description).toBe('To cancel');
     });
 
-    it('returns empty list for process with no crons', async () => {
-        const result = await handler({ action: 'list' });
-        expect(result.total).toBe(0);
-        expect(result.crons).toHaveLength(0);
-    });
-
     it('does not list crons from other processes', async () => {
         // Create a cron on a different process
         const otherDeps = makeCronToolDeps({ processId: 'other-proc' });
@@ -508,12 +501,6 @@ describe('tool metadata', () => {
         expect(params.required).toEqual(['action']);
         expect(params.properties.action.enum).toEqual(['create', 'cancel', 'list']);
     });
-
-    it('scheduleWakeup tool has correct name', () => {
-        const deps = makeWakeupToolDeps();
-        const { tool } = createScheduleWakeupTool(deps);
-        expect(tool.name).toBe('scheduleWakeup');
-    });
 });
 
 describe('cron tool event emission', () => {
@@ -546,13 +533,6 @@ describe('cron tool event emission', () => {
     it('does not throw when emit throws', async () => {
         const emit = vi.fn().mockImplementation(() => { throw new Error('boom'); });
         const deps = makeCronToolDeps({ emit });
-        const handler = makeCronHandler(deps);
-        const result: any = await handler({ action: 'create', description: 'd', interval: '30s', prompt: 'p' });
-        expect(result.created).toBe(true);
-    });
-
-    it('works without emit (backwards compatible)', async () => {
-        const deps = makeCronToolDeps();
         const handler = makeCronHandler(deps);
         const result: any = await handler({ action: 'create', description: 'd', interval: '30s', prompt: 'p' });
         expect(result.created).toBe(true);

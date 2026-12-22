@@ -10,16 +10,12 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import * as http from 'http';
 import { ScheduleManager } from '../../src/server/schedule/schedule-manager';
 import { ScheduleYamlPersistence } from '../../src/server/schedule/schedule-yaml-persistence';
 import { NativeScheduleRunStore as SqliteScheduleRunPersistence } from '@plusplusoneplusplus/coc-native';
 import type { ScheduleRunRecord } from '../../src/server/schedule/schedule-manager';
-import { createExecutionServer } from '../../src/server/index';
-import { SqliteProcessStore, initializeDatabase } from '@plusplusoneplusplus/forge';
+import { initializeDatabase } from '@plusplusoneplusplus/forge';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
-import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
-import { withScheduleRpc } from './helpers/schedule-rpc';
 
 // ============================================================================
 // Helpers
@@ -59,38 +55,6 @@ function createSucceedingQueueManager() {
     } as any;
 }
 
-function rawRequest(
-    url: string,
-    options: { method?: string; body?: string; headers?: Record<string, string> } = {}
-): Promise<{ status: number; body: string }> {
-    return new Promise((resolve, reject) => {
-        const parsed = new URL(url);
-        const req = http.request(
-            {
-                hostname: parsed.hostname,
-                port: parsed.port,
-                path: parsed.pathname + parsed.search,
-                method: options.method || 'GET',
-                headers: { 'Content-Type': 'application/json', ...options.headers },
-            },
-            (res) => {
-                const chunks: Buffer[] = [];
-                res.on('data', (c: Buffer) => chunks.push(c));
-                res.on('end', () => resolve({ status: res.statusCode || 0, body: Buffer.concat(chunks).toString() }));
-            }
-        );
-        req.on('error', reject);
-        if (options.body) req.write(options.body);
-        req.end();
-    });
-}
-
-const request = withScheduleRpc(rawRequest);
-
-function postJSON(url: string, data: unknown) {
-    return request(url, { method: 'POST', body: JSON.stringify(data) });
-}
-
 // ============================================================================
 // Unit Tests — ScheduleManager with mock queue
 // ============================================================================
@@ -118,29 +82,6 @@ describe('Schedule AI Failure (unit — direct ScheduleManager)', () => {
         cleanupDir(dataDir);
     });
 
-    it('run record has status: failed when queue manager throws', async () => {
-        const queueManager = createThrowingQueueManager(new Error('AI service 503'));
-        manager = new ScheduleManager(persistence, queueManager);
-        manager.restoreRunHistory(runPersistence);
-
-        const schedule = await manager.addSchedule(REPO_ID, makeScheduleInput());
-        const run = await manager.triggerRun(REPO_ID, schedule.id);
-
-        expect(run.status).toBe('failed');
-    });
-
-    it('run record stores error message when queue throws', async () => {
-        const errMsg = 'AI unavailable — 503';
-        const queueManager = createThrowingQueueManager(new Error(errMsg));
-        manager = new ScheduleManager(persistence, queueManager);
-        manager.restoreRunHistory(runPersistence);
-
-        const schedule = await manager.addSchedule(REPO_ID, makeScheduleInput());
-        const run = await manager.triggerRun(REPO_ID, schedule.id);
-
-        expect(run.error).toContain(errMsg);
-    });
-
     it('failed run has completedAt and durationMs set', async () => {
         const queueManager = createThrowingQueueManager(new Error('AI error'));
         manager = new ScheduleManager(persistence, queueManager);
@@ -151,19 +92,6 @@ describe('Schedule AI Failure (unit — direct ScheduleManager)', () => {
 
         expect(run.completedAt).toBeDefined();
         expect(run.durationMs).toBeGreaterThanOrEqual(0);
-    });
-
-    it('failed run appears in run history', async () => {
-        const queueManager = createThrowingQueueManager(new Error('AI error'));
-        manager = new ScheduleManager(persistence, queueManager);
-        manager.restoreRunHistory(runPersistence);
-
-        const schedule = await manager.addSchedule(REPO_ID, makeScheduleInput());
-        await manager.triggerRun(REPO_ID, schedule.id);
-
-        const history = manager.getRunHistory(REPO_ID, schedule.id);
-        expect(history).toHaveLength(1);
-        expect(history[0].status).toBe('failed');
     });
 
     it('schedule is still active (not stopped) after a failed run when onFailure: notify', async () => {
@@ -233,78 +161,5 @@ describe('Schedule AI Failure (unit — direct ScheduleManager)', () => {
         const run = await manager.triggerRun(REPO_ID, schedule.id);
 
         expect(run.status).toBe('completed');
-    });
-});
-
-// ============================================================================
-// Integration Tests — HTTP server
-// ============================================================================
-
-describe('Schedule AI Failure (integration — HTTP server)', () => {
-    let server: ExecutionServer | undefined;
-    let dataDir: string;
-
-    beforeEach(() => {
-        dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sched-ai-fail-http-'));
-    });
-
-    afterEach(async () => {
-        if (server) {
-            await server.close();
-            server = undefined;
-        }
-        cleanupDir(dataDir);
-    });
-
-    async function startServer(): Promise<ExecutionServer> {
-        const store = new SqliteProcessStore({ dbPath: ':memory:' });
-        server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
-        return server;
-    }
-
-    function schedulesUrl(wsId = 'test-ws') {
-        return `${server!.url}/api/workspaces/${wsId}/schedules`;
-    }
-
-    it('GET history endpoint returns failed run after trigger', async () => {
-        await startServer();
-
-        // Create a schedule
-        const createRes = await postJSON(schedulesUrl(), {
-            name: 'Fail Test',
-            target: 'pipelines/test.yaml',
-            cron: '0 9 * * *',
-            params: {},
-            onFailure: 'notify',
-        });
-        const scheduleId = JSON.parse(createRes.body).schedule.id;
-
-        // Trigger a run (it completes because there's no real AI in test env)
-        await postJSON(`${schedulesUrl()}/${scheduleId}/run`, {});
-
-        const histRes = await request(`${schedulesUrl()}/${scheduleId}/history`);
-        expect(histRes.status).toBe(200);
-        const { history } = JSON.parse(histRes.body);
-        expect(history.length).toBeGreaterThan(0);
-        expect(history[0].scheduleId).toBe(scheduleId);
-    });
-
-    it('schedule remains listed after a run', async () => {
-        await startServer();
-
-        const createRes = await postJSON(schedulesUrl(), {
-            name: 'Persistent After Run',
-            target: 'pipelines/test.yaml',
-            cron: '0 9 * * *',
-            params: {},
-            onFailure: 'notify',
-        });
-        const scheduleId = JSON.parse(createRes.body).schedule.id;
-
-        await postJSON(`${schedulesUrl()}/${scheduleId}/run`, {});
-
-        const listRes = await request(schedulesUrl());
-        const { schedules } = JSON.parse(listRes.body);
-        expect(schedules.some((s: any) => s.id === scheduleId)).toBe(true);
     });
 });

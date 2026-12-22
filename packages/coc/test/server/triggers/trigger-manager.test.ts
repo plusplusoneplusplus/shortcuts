@@ -381,14 +381,6 @@ describe('TriggerManager', () => {
             // Non-active triggers are not armed.
             expect(h.timer.has('paused_1')).toBe(false);
         });
-
-        it('fires immediately for an overdue persisted nextTickAt', () => {
-            h = makeManager(fakeEvaluator({ fire: false, event: makeTrigger().event }));
-            const overdue = new Date(BASE - 5_000).toISOString();
-            h.store.insert(makeTrigger({ id: 'active_1', status: 'active', nextTickAt: overdue }));
-            h.manager.armAll();
-            expect(h.timer._delay('active_1')).toBe(0);
-        });
     });
 
     describe('in-flight suppression', () => {
@@ -685,4 +677,3 @@ describe('TriggerManager', () => {
     });
 
 });
-

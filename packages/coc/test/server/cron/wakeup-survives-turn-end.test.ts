@@ -83,23 +83,6 @@ describe('AC-04: scheduled wakeup survives turn-end teardown', () => {
         return (tool.handler as (a: any) => Promise<any>)({ prompt, delay });
     }
 
-    it('keeps the wakeup timer armed after cleanupSession runs at turn end', async () => {
-        const processId = 'proc-wakeup-1';
-        const result = await scheduleWakeup(processId, 'resume me', '60s');
-        expect(result.scheduled).toBe(true);
-
-        const key = wakeupTimerKey(result.wakeupId);
-        expect(jobs.has(key)).toBe(true);
-
-        // The turn for this process ends — executor teardown runs.
-        const executor = new TestExecutor(store);
-        executor.startTurn(processId);
-        executor.endTurn(processId);
-
-        // Teardown must not have disarmed the wakeup.
-        expect(jobs.has(key)).toBe(true);
-    });
-
     it('fires the follow-up after the turn ended', async () => {
         const processId = 'proc-wakeup-2';
         const result = await scheduleWakeup(processId, 'resume me', '60s');

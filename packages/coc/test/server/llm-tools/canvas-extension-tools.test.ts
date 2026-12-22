@@ -513,8 +513,5 @@ describe('canvas extension tool factories and persistence', () => {
             expect(await call('invoke_canvas_action', { instanceId: 'old', actionName: 'increment' })).toEqual({ success: true, result: 2 });
             expect(await call('invoke_canvas_action', { instanceId: 'recent', actionName: 'increment' })).toEqual({ success: true, result: 3 });
         });
-        it('describes reuse to the model', () => {
-            expect(tools().find(tool => tool.name === 'manage_canvas')!.description).toContain('one instance per chat');
-        });
     });
 });

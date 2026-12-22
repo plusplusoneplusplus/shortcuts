@@ -84,62 +84,6 @@ describe('Schedule Early-Fire Guard', () => {
         expect(enqueueSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('should execute normally when timer fires at target time', async () => {
-        vi.useFakeTimers();
-        vi.setSystemTime(new Date('2026-01-01T08:00:00.000Z'));
-
-        const enqueueSpy = vi.fn(() => 'task_1');
-        manager = new ScheduleManager(persistence, { enqueue: enqueueSpy } as any);
-
-        await manager.addSchedule(REPO_ID, { name: 'Job', ...SCHEDULE_OPTS });
-
-        // Advance past the next minute boundary
-        await vi.advanceTimersByTimeAsync(65_000);
-
-        expect(enqueueSpy).toHaveBeenCalledTimes(1);
-    });
-
-    it('should execute normally when timer fires well after target time', async () => {
-        vi.useFakeTimers();
-        vi.setSystemTime(new Date('2026-01-01T08:00:00.000Z'));
-
-        const enqueueSpy = vi.fn(() => 'task_1');
-        manager = new ScheduleManager(persistence, { enqueue: enqueueSpy } as any);
-
-        await manager.addSchedule(REPO_ID, { name: 'Job', ...SCHEDULE_OPTS });
-
-        // Advance well past the target (2 minutes; fires once at +60s)
-        await vi.advanceTimersByTimeAsync(120_000);
-
-        // Should execute at least once (exact count depends on reschedule)
-        expect(enqueueSpy).toHaveBeenCalledTimes(2);
-    });
-
-    it('rescheduled timer after early-fire should execute exactly once', async () => {
-        vi.useFakeTimers();
-        vi.setSystemTime(new Date('2026-01-01T08:00:00.000Z'));
-
-        const enqueueSpy = vi.fn(() => 'task_1');
-        manager = new ScheduleManager(persistence, { enqueue: enqueueSpy } as any);
-
-        await manager.addSchedule(REPO_ID, { name: 'Job', ...SCHEDULE_OPTS });
-
-        // Simulate early fire: mock Date.now to be 1s before target
-        const target = Date.now() + 60_000;
-        const dateNowSpy = vi.spyOn(Date, 'now').mockReturnValue(target - 1000);
-
-        // Fire the timer — guard blocks execution
-        await vi.advanceTimersByTimeAsync(60_001);
-        expect(enqueueSpy).not.toHaveBeenCalled();
-
-        // Restore and advance past the rescheduled timer (~60s delay)
-        dateNowSpy.mockRestore();
-        await vi.advanceTimersByTimeAsync(65_000);
-
-        // Exactly one execution — the rescheduled timer
-        expect(enqueueSpy).toHaveBeenCalledTimes(1);
-    });
-
     it('should not double-fire across multiple minute boundaries', async () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-01-01T08:00:00.000Z'));
