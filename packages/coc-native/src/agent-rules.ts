@@ -387,3 +387,78 @@ export function dangerousCommandVerdict<TMatch extends { ruleId: string; descrip
 } {
     return rule('guard.verdict', { match, answer });
 }
+
+/** What CoC needs to know about a WSL distribution before it runs work there. */
+export interface WslDistroFacts {
+    name: string;
+    /** The default user's home folder (Linux path). */
+    home: string;
+    arch: 'x64' | 'arm64';
+    /** The C library is musl (Alpine). */
+    musl: boolean;
+    /** Linux programs reach this computer's loopback addresses (mirrored networking). */
+    sharesLoopback: boolean;
+}
+
+/** What a distribution's probe printed. Throws why CoC can't use the distribution. */
+export function readWslProbe(name: string, output: string): WslDistroFacts {
+    return rule('wsl.readProbe', { name, output });
+}
+
+/** Whether `dir` is one of `roots` (UNC paths into WSL) or below it, in the same distribution. */
+export function isWslAgentFolder(dir: string, roots: string[]): boolean {
+    return rule('wsl.agentFolder', { dir, roots });
+}
+
+/** A whole Windows path as `distro` opens it; any other text, and another distribution's file, as it is. */
+export function wslTextToLinux(distro: string, value: string): string {
+    // Most texts are not paths: spare them the crossing.
+    return /^(?:[A-Za-z]:|[\\/]{2})/.test(value) ? rule('wsl.toLinux', { distro, value }) : value;
+}
+
+/** The note that tells an agent it runs in `distro`, in `cwd`, and how Windows paths map. */
+export function wslAgentNote(place: { distro: string; homeDir: string; cwd: string }): string {
+    return rule('wsl.note', place);
+}
+
+/** MCP servers as a CLI in WSL can use them, and the names of those it can't reach. */
+export function wslMcpServers<T extends object>(input: { servers: Record<string, T>; distro: WslDistroFacts; systemRoot?: string }): {
+    servers: Record<string, T>;
+    skipped: string[];
+} {
+    return rule('wsl.mcpServers', input);
+}
+
+/** The variables a CLI in WSL gets out of the environment it would get on Windows. Throws when WSL can't reach its API address. */
+export function wslLaunchEnv(input: {
+    provider: string;
+    distro: WslDistroFacts;
+    env: NodeJS.ProcessEnv;
+    serverEnv: NodeJS.ProcessEnv;
+    /** The provider's folder under the Windows home. */
+    configDir?: string;
+}): Record<string, string> {
+    return rule('wsl.launchEnv', { ...input, env: { ...input.env }, serverEnv: { ...input.serverEnv } });
+}
+
+/** The `wsl.exe` command that runs `argv`, with only the variables in `env` handed over, by name. */
+export function wslRunCommand(input: {
+    distro: string;
+    argv: string[];
+    cwd: string;
+    env?: Record<string, string>;
+    serverEnv: NodeJS.ProcessEnv;
+    runId: string;
+}): { command: string; args: string[]; env: Record<string, string> } {
+    return rule('wsl.command', { ...input, serverEnv: { ...input.serverEnv } });
+}
+
+/** The npm package with a provider's Linux CLI, at the `version` this server's own CLI has. */
+export function wslAgentCliPackage(input: { provider: string; arch: string; musl: boolean; version: string }): {
+    name: string;
+    version: string;
+    /** The program's path in the package. */
+    binary: string;
+} {
+    return rule('wsl.cliPackage', input);
+}

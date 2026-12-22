@@ -1,4 +1,4 @@
-//! Replays `fixtures/{agent_rules,agent_tools}/golden.json` (what coc's
+//! Replays `fixtures/{agent_rules,agent_tools,agent_wsl}/golden.json` (what coc's
 //! TypeScript agent provider rules answered) against `agent_rules`.
 
 use coc_native_core::agent_rules::run;
@@ -9,8 +9,12 @@ fn replay(golden: &str) -> usize {
     for case in &cases {
         let Js::Str(op) = case.prop("op") else { panic!("case without op") };
         let args = case.prop("args");
-        let answer = run(&op, &args).unwrap().stringify();
-        assert_eq!(answer, case.prop("answer").stringify(), "{op} {}", args.to_json());
+        let answer = run(&op, &args).map(|answer| answer.stringify());
+        let expected = match case.prop("error") {
+            Js::Str(error) => Err(error),
+            _ => Ok(case.prop("answer").stringify()),
+        };
+        assert_eq!(answer, expected, "{op} {}", args.to_json());
     }
     cases.len()
 }
@@ -19,6 +23,7 @@ fn replay(golden: &str) -> usize {
 fn answers_match_the_typescript() {
     assert!(replay(include_str!("fixtures/agent_rules/golden.json")) > 200);
     assert!(replay(include_str!("fixtures/agent_tools/golden.json")) > 50);
+    assert!(replay(include_str!("fixtures/agent_wsl/golden.json")) > 100);
 }
 
 /// Only an approval runs the command.

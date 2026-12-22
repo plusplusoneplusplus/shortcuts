@@ -12,6 +12,7 @@ mod guard;
 mod inventory;
 mod models;
 mod tools;
+mod wsl;
 
 use crate::devtunnel::js::utf16_len;
 use crate::ralph::json::Js;
@@ -64,6 +65,14 @@ pub fn run(op: &str, args: &Js) -> Result<Js, String> {
         "codex.compactResult" => codex::compact_result(args),
         "guard.verdict" => guard::verdict(args),
         "tool.result" => tools::result(args),
+        "wsl.agentFolder" => wsl::agent_folder(args),
+        "wsl.toLinux" => wsl::to_linux(args),
+        "wsl.note" => wsl::note(args),
+        "wsl.mcpServers" => wsl::mcp_servers(args),
+        "wsl.launchEnv" => wsl::launch_env(args)?,
+        "wsl.command" => wsl::command(args)?,
+        "wsl.readProbe" => wsl::read_probe(args)?,
+        "wsl.cliPackage" => wsl::cli_package(args),
         _ => return Err(format!("unknown agent rule: {op}")),
     })
 }
