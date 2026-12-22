@@ -15,6 +15,7 @@ pub mod child_process;
 pub mod claude;
 pub mod codex;
 pub mod comment_resolution;
+pub mod comments;
 pub mod connector;
 pub mod content_search;
 pub mod copilot;
