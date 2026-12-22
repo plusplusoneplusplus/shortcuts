@@ -5,6 +5,8 @@ import { WhatsAppPairingContent, WhatsAppStatusIndicator, type WhatsAppConnectio
 import { useAdminServer, type AdminServerAccess } from './adminTarget';
 import { messagingFetch } from '../api/messagingConnections';
 import { startLiveRead } from '../api/liveRead';
+import { tr } from '../../i18n';
+import { Tr } from '../../i18n/Tr';
 
 interface WhatsAppStatus {
     enabled: boolean;
@@ -118,22 +120,22 @@ export function WhatsAppConnectionCard() {
         }
     };
 
-    return <SettingsCard title="WhatsApp" description="Receive commands and chat messages in a selected WhatsApp group." data-testid="whatsapp-connection-card">
+    return <SettingsCard title={tr('admin.whatsApp')} description={tr('admin.receiveCommandsAndChatMessagesIn')} data-testid="whatsapp-connection-card">
         <div className="ar-whatsapp">
             {error && <p role="alert" className="ar-whatsapp-error">{error}</p>}
             {!status ? <div>
-                <p role="status">{error ? 'Could not load WhatsApp status.' : 'Loading WhatsApp status…'}</p>
-                <button type="button" className="ar-btn ar-btn-secondary" onClick={() => void load()}>Refresh status</button>
+                <p role="status">{error ? tr('admin.couldNotLoadWhatsAppStatus') : tr('admin.loadingWhatsAppStatus')}</p>
+                <button type="button" className="ar-btn ar-btn-secondary" onClick={() => void load()}>{tr('admin.refreshStatus')}</button>
             </div> : <>
                 <div className="ar-whatsapp-overview">
                     <div className="ar-whatsapp-status" data-state={status.error ? 'error' : status.status}>
                         <WhatsAppStatusIndicator status={status.error ? 'error' : status.status} />
                     </div>
-                    <button type="button" className="ar-btn ar-btn-secondary" onClick={() => void load()} disabled={busy}>Refresh status</button>
+                    <button type="button" className="ar-btn ar-btn-secondary" onClick={() => void load()} disabled={busy}>{tr('admin.refreshStatus')}</button>
                 </div>
                 {status.error && <p role="alert" className="ar-whatsapp-error">{status.error}</p>}
                 <label className="ar-whatsapp-enable">
-                    <input type="checkbox" aria-label="Enable WhatsApp" checked={status.enabled} disabled={busy}
+                    <input type="checkbox" aria-label={tr('admin.enableWhatsApp')} checked={status.enabled} disabled={busy}
                         onChange={event => {
                             const enabled = event.currentTarget.checked;
                             void run(async () => {
@@ -146,18 +148,18 @@ export function WhatsAppConnectionCard() {
                                 }
                             });
                         }} />
-                    <span>Enable WhatsApp<span className="ar-whatsapp-hint">Receive commands and messages from your selected group.</span></span>
+                    <span><Tr k="admin.enableWhatsAppReceiveCommandsAndMessages" tags={{ span: <span className="ar-whatsapp-hint" /> }} /></span>
                 </label>
                 {status.enabled && <>
                     {status.status === 'connected' && <section className="ar-whatsapp-section" aria-labelledby="whatsapp-group-heading">
-                        <h4 id="whatsapp-group-heading">Chat group</h4>
-                        <p className="ar-whatsapp-hint">Choose an existing group or create one for CoC. Messages in the saved group are sent to CoC.</p>
-                        <label className="ar-whatsapp-label" htmlFor="whatsapp-group">Group</label>
+                        <h4 id="whatsapp-group-heading">{tr('admin.chatGroup')}</h4>
+                        <p className="ar-whatsapp-hint">{tr('admin.chooseAnExistingGroupOrCreate')}</p>
+                        <label className="ar-whatsapp-label" htmlFor="whatsapp-group">{tr('admin.group')}</label>
                         <div className="ar-whatsapp-controls">
                             <select id="whatsapp-group" value={groupJid} disabled={busy}
                                 onChange={event => setGroupJid(event.target.value)}
                                 className="ar-select">
-                                <option value="">Select a group</option>
+                                <option value="">{tr('admin.selectAGroup')}</option>
                                 {groupJid && !groups.some(group => group.jid === groupJid) &&
                                     <option value={groupJid}>{status.groupName ?? groupJid}</option>}
                                 {groups.map(group => <option key={group.jid} value={group.jid}>{group.name}</option>)}
@@ -165,40 +167,40 @@ export function WhatsAppConnectionCard() {
                             <button type="button" className="ar-btn ar-btn-primary" disabled={busy || !groupDirty || !groupJid}
                                 onClick={() => void run(() => request(adminServer, '/config', {
                                     groupJid, groupName: groups.find(group => group.jid === groupJid)?.name ?? status.groupName ?? null,
-                                }))}>Save group</button>
+                                }))}>{tr('admin.saveGroup')}</button>
                         </div>
-                        {groupsError && <p role="alert" className="ar-whatsapp-error">Could not load groups: {groupsError}</p>}
-                        <label className="ar-whatsapp-label" htmlFor="whatsapp-new-group-name">New group name</label>
+                        {groupsError && <p role="alert" className="ar-whatsapp-error">{tr('admin.couldNotLoadGroupsGroupsError', { groupsError })}</p>}
+                        <label className="ar-whatsapp-label" htmlFor="whatsapp-new-group-name">{tr('admin.newGroupName')}</label>
                         <div className="ar-whatsapp-controls">
                             <input id="whatsapp-new-group-name" type="text" value={newGroupName} disabled={busy}
                                 onChange={event => setNewGroupName(event.target.value)}
-                                placeholder="New group name" className="ar-input" />
+                                placeholder={tr('admin.newGroupName')} className="ar-input" />
                             <button type="button" className="ar-btn ar-btn-secondary" disabled={busy || !newGroupName.trim()}
                                 onClick={() => void run(async () => {
                                     const group = await request<WhatsAppGroup>(adminServer, '/groups', { name: newGroupName.trim() });
-                                    if (!group.jid) throw new Error('Group creation did not return a JID');
+                                    if (!group.jid) throw new Error(tr('admin.groupCreationDidNotReturnA'));
                                     await request(adminServer, '/config', { groupJid: group.jid, groupName: group.name });
                                     setNewGroupName('CoC');
                                     await loadGroups();
-                                })}>Create group</button>
+                                })}>{tr('admin.createGroup')}</button>
                         </div>
                     </section>}
                     <section className="ar-whatsapp-section" aria-labelledby="whatsapp-device-heading">
-                        <h4 id="whatsapp-device-heading">Device &amp; pairing</h4>
-                        <p className="ar-whatsapp-hint">Pair your phone to connect. Re-pairing requires scanning a new QR code.</p>
+                        <h4 id="whatsapp-device-heading">{tr('admin.devicePairing')}</h4>
+                        <p className="ar-whatsapp-hint">{tr('admin.pairYourPhoneToConnectRe')}</p>
                         <div className="ar-whatsapp-actions">
                             {status.status !== 'connected'
                                 ? <button type="button" className="ar-btn ar-btn-secondary" onClick={() => void run(async () => {
                                     await request(adminServer, '/reconnect', {});
                                     openPairing();
-                                })} disabled={busy}>Setup / Pair</button>
+                                })} disabled={busy}>{tr('admin.setupPair')}</button>
                                 : <button type="button" className="ar-btn ar-btn-danger-outline" disabled={busy}
                                     onClick={() => void run(async () => {
                                         await request(adminServer, '/reconnect', { repair: true });
                                         openPairing();
-                                    })}>Re-pair</button>}
+                                    })}>{tr('admin.rePair')}</button>}
                         </div>
-                        <label className="ar-whatsapp-label" htmlFor="whatsapp-device-name">Device name</label>
+                        <label className="ar-whatsapp-label" htmlFor="whatsapp-device-name">{tr('admin.deviceName')}</label>
                         <div className="ar-whatsapp-controls">
                             <input id="whatsapp-device-name" type="text" value={deviceName} disabled={busy}
                                 onChange={event => setDeviceName(event.target.value)}
@@ -208,17 +210,17 @@ export function WhatsAppConnectionCard() {
                                     await request(adminServer, '/config', { deviceName: deviceName.trim() });
                                     await request(adminServer, '/reconnect', { repair: true });
                                     openPairing();
-                                })}>Save &amp; Re-pair</button>
+                                })}>{tr('admin.saveRePair')}</button>
                         </div>
-                        {deviceDirty && <p className="ar-whatsapp-warning">Changing the device name requires re-pairing.</p>}
-                        {status.selfJid && <p className="ar-whatsapp-hint">Linked account: {status.selfJid}</p>}
+                        {deviceDirty && <p className="ar-whatsapp-warning">{tr('admin.changingTheDeviceNameRequiresRe')}</p>}
+                        {status.selfJid && <p className="ar-whatsapp-hint">{tr('admin.linkedAccountSelfJid', { selfJid: status.selfJid })}</p>}
                     </section>
                 </>}
             </>}
         </div>
-        <Dialog open={pairing} onClose={() => { pairingRef.current = false; setPairing(false); }} title="Pair WhatsApp">
+        <Dialog open={pairing} onClose={() => { pairingRef.current = false; setPairing(false); }} title={tr('admin.pairWhatsApp')}>
             <WhatsAppPairingContent status={status?.status} qr={status?.qr} error={status?.error}
-                groupJid={status?.groupJid} waitingHint="Check your connection and try re-pairing." />
+                groupJid={status?.groupJid} waitingHint={tr('admin.checkYourConnectionAndTryRe')} />
         </Dialog>
     </SettingsCard>;
 }

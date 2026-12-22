@@ -11,6 +11,7 @@
 
 import { shortenFilePath } from '../../../../shared';
 import type { ToolKindClass } from './toolKindUtils';
+import { tr } from '../../../../../i18n';
 
 export type ShellSemanticFamily = 'search' | 'read' | 'files' | 'git';
 
@@ -318,7 +319,7 @@ function summarizeSearch(tokens: Stage): string {
         i++;
     }
     if (pattern === null || pattern === '') return '';
-    const scope = paths.length ? ` in ${paths.map(shortenPathSafe).join(', ')}` : '';
+    const scope = paths.length ? ` ${tr('chat.inShortenPathSafe', { shortenPathSafe: paths.map(shortenPathSafe).join(', ') })}` : '';
     return `${pattern}${scope}`;
 }
 
@@ -358,10 +359,10 @@ function summarizeSedRead(rest: string[]): string {
     let rangeText = '';
     if (script) {
         const m = script.match(/^(\d+),(\d+)p?$/);
-        if (m) rangeText = `lines ${m[1]}–${m[2]}`;
+        if (m) rangeText = tr('chat.linesMM2', { m: m[1], m2: m[2] });
         else {
             const m2 = script.match(/^(\d+)p?$/);
-            if (m2) rangeText = `line ${m2[1]}`;
+            if (m2) rangeText = tr('chat.lineM2', { m2: m2[1] });
         }
     }
     if (file && rangeText) return `${shortenPathSafe(file)}, ${rangeText}`;
@@ -376,7 +377,7 @@ function summarizeFiles(tokens: Stage): string {
     if (exec === 'fd' || exec === 'fdfind') {
         const pos = rest.filter(t => !t.startsWith('-'));
         if (pos.length === 0) return '';
-        return pos[1] ? `${pos[0]} in ${shortenPathSafe(pos[1])}` : pos[0];
+        return pos[1] ? tr('chat.posInPos2', { pos: pos[0], pos2: shortenPathSafe(pos[1]) }) : pos[0];
     }
     // ls or `rg --files`
     const pos = rest.filter(t => !t.startsWith('-') && t !== '--files');
@@ -396,7 +397,7 @@ function summarizeFind(rest: string[]): string {
         }
     }
     const scope = paths.length ? paths.map(shortenPathSafe).join(', ') : '';
-    if (namePat && scope) return `${namePat} in ${scope}`;
+    if (namePat && scope) return tr('chat.namePatInScope', { namePat, scope });
     if (namePat) return namePat;
     return scope;
 }
@@ -420,10 +421,10 @@ function summarizeGit(tokens: Stage): string {
 }
 
 const FAMILY_META: Record<ShellSemanticFamily, { label: string; cls: ToolKindClass; metricKind: 'hits' | 'lines' | 'files' }> = {
-    search: { label: 'Search', cls: 'grep', metricKind: 'hits' },
-    read: { label: 'Read', cls: 'read', metricKind: 'lines' },
-    files: { label: 'Files', cls: 'glob', metricKind: 'files' },
-    git: { label: 'Git', cls: 'shell', metricKind: 'lines' },
+    search: { label: tr('common.search'), cls: 'grep', metricKind: 'hits' },
+    read: { label: tr('chat.read'), cls: 'read', metricKind: 'lines' },
+    files: { label: tr('chat.files3'), cls: 'glob', metricKind: 'files' },
+    git: { label: tr('chat.git'), cls: 'shell', metricKind: 'lines' },
 };
 
 function summarizeCommand(family: ShellSemanticFamily, primary: Stage): string {

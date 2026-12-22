@@ -8,6 +8,7 @@ import { invalidateRepoPreferences } from '../../api/repoPreferences';
 import { getOrFetchConfig, peekConfig, invalidateConfig, configCacheKey } from '../../api/staticConfigCache';
 import { useGlobalToast } from '../../contexts/ToastContext';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { tr } from '../../../i18n';
 
 const toolLabel = (tool: Extension) => tool.llmTool?.label || tool.name;
 
@@ -35,7 +36,7 @@ function ToolParams({ tool }: { tool: Extension }) {
                 className="text-[10px] italic text-[#848484]"
                 data-testid={`llm-tool-params-empty-${tool.name}`}
             >
-                Parameters unavailable
+                {tr('repoSettings.parametersUnavailable')}
             </span>
         );
     }
@@ -46,7 +47,7 @@ function ToolParams({ tool }: { tool: Extension }) {
                 className="text-[10px] italic text-[#848484]"
                 data-testid={`llm-tool-params-empty-${tool.name}`}
             >
-                No parameters
+                {tr('repoSettings.noParameters')}
             </span>
         );
     }
@@ -61,7 +62,7 @@ function ToolParams({ tool }: { tool: Extension }) {
                 onClick={() => setExpanded(v => !v)}
                 aria-expanded={expanded}
                 aria-controls={panelId}
-                aria-label={`${toolLabel(tool)}: ${count} parameter${count === 1 ? '' : 's'}`}
+                aria-label={tr('repoSettings.toolCountParameters', { count, tool: toolLabel(tool) })}
                 className="inline-flex w-fit items-center gap-1 rounded text-[10px] text-[#5b4bdb] hover:underline focus:outline-none focus-visible:ring-1 focus-visible:ring-[#5b4bdb] dark:text-[#8577f5]"
                 data-testid={`llm-tool-params-toggle-${tool.name}`}
             >
@@ -71,7 +72,7 @@ function ToolParams({ tool }: { tool: Extension }) {
                 >
                     ▸
                 </span>
-                {count} parameter{count === 1 ? '' : 's'}
+                {tr('repoSettings.countParameters', { count })}
             </button>
             {expanded && (
                 <div
@@ -153,7 +154,7 @@ export function LlmToolsPanel({ workspaceId }: LlmToolsPanelProps) {
             invalidateRepoPreferences(cloneClient, workspaceId);
         } catch (e: unknown) {
             setDisabledTools(prevDisabled);
-            addToast(getSpaCocClientErrorMessage(e, 'Failed to save LLM tools config'), 'error');
+            addToast(getSpaCocClientErrorMessage(e, tr('repoSettings.failedToSaveLlmToolsConfig')), 'error');
         } finally {
             setSaving(false);
         }
@@ -172,14 +173,14 @@ export function LlmToolsPanel({ workspaceId }: LlmToolsPanelProps) {
             invalidateRepoPreferences(cloneClient, workspaceId);
         } catch (e: unknown) {
             setApprovalTools(prevApproval);
-            addToast(getSpaCocClientErrorMessage(e, 'Failed to save LLM tools config'), 'error');
+            addToast(getSpaCocClientErrorMessage(e, tr('repoSettings.failedToSaveLlmToolsConfig')), 'error');
         } finally {
             setSaving(false);
         }
     };
 
     if (loading) {
-        return <div className="text-xs text-[#848484]" data-testid="llm-tools-loading">Loading...</div>;
+        return <div className="text-xs text-[#848484]" data-testid="llm-tools-loading">{tr('common.loadingDots')}</div>;
     }
 
     return (
@@ -219,7 +220,7 @@ export function LlmToolsPanel({ workspaceId }: LlmToolsPanelProps) {
                                         </span>
                                         {!(tool.llmTool?.enabledByDefault ?? true) && (
                                             <span className="flex-shrink-0 text-[9px] text-[#848484] bg-[#f3f3f3] dark:bg-[#333] px-1 rounded">
-                                                off
+                                                {tr('repoSettings.off')}
                                             </span>
                                         )}
                                     </div>
@@ -231,7 +232,7 @@ export function LlmToolsPanel({ workspaceId }: LlmToolsPanelProps) {
                                 {tool.llmTool?.approvalGateable && (
                                     <label
                                         className={`inline-flex w-fit items-center gap-1.5 text-[10px] text-[#1e1e1e] dark:text-[#cccccc] ${enabled ? 'cursor-pointer' : 'cursor-not-allowed'}`}
-                                        title={enabled ? 'Ask before this tool runs on interactive turns' : 'Enable the tool to require approval'}
+                                        title={enabled ? tr('repoSettings.askBeforeThisToolRunsOn') : tr('repoSettings.enableTheToolToRequireApproval')}
                                         data-testid={`llm-tool-approval-label-${tool.name}`}
                                     >
                                         <input
@@ -242,7 +243,7 @@ export function LlmToolsPanel({ workspaceId }: LlmToolsPanelProps) {
                                             disabled={saving || !enabled}
                                             data-testid={`llm-tool-approval-toggle-${tool.name}`}
                                         />
-                                        Require approval
+                                        {tr('repoSettings.requireApproval')}
                                     </label>
                                 )}
                             </div>

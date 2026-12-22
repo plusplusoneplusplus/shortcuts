@@ -10,12 +10,13 @@ import { useState } from 'react';
 import { CopyButton } from './CopyButton';
 import { parseTimestamp } from './logic/timestamp';
 import { cardBodyClass, errorClass, inputClass, mutedClass, readoutClass } from './styles';
+import { tr } from '../../../i18n';
 
 const ROWS: readonly { key: 'epochSeconds' | 'epochMs' | 'iso' | 'local'; label: string }[] = [
-    { key: 'epochSeconds', label: 'Epoch s' },
-    { key: 'epochMs', label: 'Epoch ms' },
-    { key: 'iso', label: 'ISO 8601' },
-    { key: 'local', label: 'Local' },
+    { key: 'epochSeconds', label: tr('devTools.epochS') },
+    { key: 'epochMs', label: tr('devTools.epochMs') },
+    { key: 'iso', label: tr('devTools.iso8601') },
+    { key: 'local', label: tr('devTools.local') },
 ];
 
 export function TimestampCard() {
@@ -38,19 +39,19 @@ export function TimestampCard() {
                     value={text}
                     onChange={e => setText(e.target.value)}
                     spellCheck={false}
-                    placeholder="Epoch seconds/ms, or an ISO date"
-                    aria-label="Timestamp"
+                    placeholder={tr('devTools.epochSecondsMsOrAnIso')}
+                    aria-label={tr('devTools.timestamp')}
                     data-testid="timestamp-input"
                     className={`${inputClass} flex-1 min-w-[220px] font-mono`}
                 />
                 <button
                     type="button"
                     onClick={setNow}
-                    aria-label="Use current time"
+                    aria-label={tr('devTools.useCurrentTime')}
                     data-testid="timestamp-now"
                     className={`${inputClass} px-2 cursor-pointer`}
                 >
-                    Now
+                    {tr('devTools.now')}
                 </button>
             </div>
 
@@ -61,7 +62,7 @@ export function TimestampCard() {
             ) : (
                 <>
                     <p className={mutedClass} data-testid="timestamp-detected">
-                        Read as {result.value.detectedUnit} · {result.value.relative}
+                        {tr('devTools.readAsDetectedUnitRelative', { detectedUnit: result.value.detectedUnit, relative: result.value.relative })}
                     </p>
                     <div className="flex flex-col gap-1">
                         {ROWS.map(row => {
@@ -81,7 +82,7 @@ export function TimestampCard() {
                                     </code>
                                     <CopyButton
                                         text={value}
-                                        label={`Copy ${row.label}`}
+                                        label={tr('devTools.copyLabel', { label: row.label })}
                                         testId={`timestamp-copy-${row.key}`}
                                     />
                                 </div>

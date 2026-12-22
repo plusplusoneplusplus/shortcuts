@@ -19,6 +19,7 @@ import { noopCommentBackend } from '../../notes/editor/NoteEditorCommentBackend'
 import { createTasksNoteEditorIO } from '../../../tasks/TasksNoteEditorIO';
 import { createWorkspaceFileNoteEditorIO } from '../../../tasks/WorkspaceFileNoteEditorIO';
 import { parseNoteResourceId } from './unifiedNoteTabs';
+import { tr } from '../../../../i18n';
 
 export interface UnifiedNoteTabProps {
     /** The clone that owns the note — where loads and saves route. */
@@ -61,7 +62,7 @@ export function UnifiedNoteTab({
                 className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-[#616161] dark:text-[#9d9d9d]"
                 data-testid="unified-panel-note-invalid"
             >
-                <span>This note tab cannot be opened.</span>
+                <span>{tr('repoDetail.thisNoteTabCannotBeOpened')}</span>
                 <span className="opacity-70">{label}</span>
                 <button
                     type="button"
@@ -69,7 +70,7 @@ export function UnifiedNoteTab({
                     className="mt-1 rounded border border-[#e0e0e0] px-2 py-1 hover:bg-black/[0.06] dark:border-[#474749] dark:hover:bg-white/[0.08]"
                     data-testid="unified-panel-note-invalid-close"
                 >
-                    Close tab
+                    {tr('repoDetail.closeTab')}
                 </button>
             </div>
         );

@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { prReads } from '../../../api/pullRequests';
+import { tr } from '../../../../i18n';
 
 export interface PrAutoMergeMutationContext {
     workspaceId?: string;
@@ -66,7 +67,7 @@ export function usePrAutoMergeMutation(ctx: PrAutoMergeMutationContext): UsePrAu
         }
     }, [available, workspaceId, repositoryWorkspaceId, originId, prId]);
 
-    const disabledReason = !available ? 'Auto-merge toggle needs a resolved pull request.' : null;
+    const disabledReason = !available ? tr('chat.autoMergeToggleNeedsAResolved') : null;
 
     return { enabled, busy, disabledReason, toggle };
 }

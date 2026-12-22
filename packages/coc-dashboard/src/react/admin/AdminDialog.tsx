@@ -11,6 +11,7 @@
 import { Dialog } from '../ui/Dialog';
 import { AdminPanel } from './AdminPanel';
 import { AdminTargetGate, AdminTargetProvider } from './adminTarget';
+import { tr } from '../../i18n';
 
 export interface AdminDialogProps {
     open: boolean;
@@ -23,7 +24,7 @@ export function AdminDialog({ open, onClose }: AdminDialogProps) {
         <Dialog
             open={open}
             trapFocus
-            title="Configure"
+            title={tr('admin.configure')}
             onClose={onClose}
             className="admin-dialog-panel max-w-[1100px] h-[85vh]"
             id="admin-dialog"
@@ -33,8 +34,8 @@ export function AdminDialog({ open, onClose }: AdminDialogProps) {
                     data-testid="dialog-close-btn"
                     className="absolute top-2 right-2 z-20 flex h-7 w-7 items-center justify-center rounded-md bg-white/70 dark:bg-black/40 text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/5 dark:hover:bg-white/10 text-lg leading-none backdrop-blur-sm"
                     onClick={onClose}
-                    aria-label="Close"
-                    title="Close"
+                    aria-label={tr('common.close')}
+                    title={tr('common.close')}
                 >
                     ×
                 </button>

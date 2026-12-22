@@ -12,6 +12,8 @@
  *  - the shared `BackgroundScheduler` for timing (see `TriggerManager`)
  *  - `TaskQueueManager` to enqueue and `FollowUpExecutor` to deliver actions
  *  - the `cron-store.ts` SQLite persistence pattern (see `trigger-store.ts`)
+ *
+ * This file holds the types only.
  */
 
 import type { PrAutoFixSource } from '@plusplusoneplusplus/forge';
@@ -314,51 +316,5 @@ export interface TriggerChangeEvent {
     trigger: Trigger;
 }
 
-// ============================================================================
-// Constants (mirror the cron module)
-// ============================================================================
-
-/** Default TTL for triggers (3 days), mirroring crons. */
-export const DEFAULT_TRIGGER_TTL_MS = 3 * 24 * 60 * 60 * 1000;
-
-/** Whether a trigger's TTL has elapsed; never-expiring triggers never do. */
-export function isTriggerExpired(trigger: Pick<Trigger, 'expiresAt'>, nowMs: number): boolean {
-    return trigger.expiresAt !== null && nowMs >= new Date(trigger.expiresAt).getTime();
-}
-
-/** Default PR-merge watch cadence (5 min). */
-export const DEFAULT_PR_MERGE_POLL_INTERVAL_MS = 5 * 60_000;
-
-/** Maximum backoff for a PR-merge watch after read/login errors (30 min). */
-export const MAX_PR_MERGE_BACKOFF_MS = 30 * 60_000;
-
-/** Default CI-failure poll cadence (~60s). */
-export const DEFAULT_CI_POLL_INTERVAL_MS = 60_000;
-
-/** Minimum allowed poll cadence (10s), mirroring the cron minimum. */
-export const MIN_POLL_INTERVAL_MS = 10_000;
-
-/** Max active triggers per server (enforced on insert by coc-native's trigger store). */
-export const MAX_ACTIVE_TRIGGERS = 50;
-
-// The CI repair limits below are enforced by coc-native's `evaluateCiFailure`
-// (`rust/core/src/triggers/evaluator.rs`); these copies name them for the
-// trigger manager and tests and must stay equal to the Rust constants.
-
-/**
- * Max auto-fix attempts fired per PR head SHA before the CI-failure monitor
- * stops firing and notifies the human (AC-05). The counter resets when a new
- * commit changes the head SHA.
- */
-export const MAX_CI_FIX_ATTEMPTS = 10;
-
-/**
- * Longest a CI repair waits, after the first new failure, for the head's other
- * checks to finish before it fires anyway (listing the ones still running).
- */
-export const CI_FAILURE_SETTLE_MAX_WAIT_MS = 20 * 60_000;
-/** Most workflow runs CoC re-runs on its own for CI infrastructure failures per head SHA (one each). */
-export const MAX_INFRA_RERUNS_PER_HEAD = 2;
-export const MAX_CONFLICT_FIX_ATTEMPTS = 10;
-/** Bounds repair/push chains even when every repair changes the head. */
-export const MAX_CONFLICT_FIX_TOTAL = 10;
+// Runtime constants and helpers (TTL, poll cadences, repair limits,
+// `isTriggerExpired`) live in coc-native's `trigger-lifecycle`.

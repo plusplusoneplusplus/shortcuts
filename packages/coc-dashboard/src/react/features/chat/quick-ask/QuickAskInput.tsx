@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { clampToViewport } from '../../../tasks/comments/viewportUtils';
+import { tr } from '../../../../i18n';
 
 export interface QuickAskInputProps {
     /** Viewport rect of the selection (same anchor the pill used). */
@@ -81,7 +82,7 @@ export function QuickAskInput({ rect, onSubmit, onCancel }: QuickAskInputProps) 
                         onCancel();
                     }
                 }}
-                placeholder="Ask about this…"
+                placeholder={tr('chat.askAboutThis')}
                 data-testid="quick-ask-input-field"
                 className="flex-1 min-w-0 bg-transparent outline-none text-[12px] text-[#cccccc] placeholder:text-[#6b6b6b]"
             />
@@ -92,8 +93,8 @@ export function QuickAskInput({ rect, onSubmit, onCancel }: QuickAskInputProps) 
                 onMouseDown={e => e.preventDefault()}
                 onClick={submit}
                 className="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full text-[#8577f5] hover:bg-[#2d2d2e] transition-colors"
-                title="Ask (Enter)"
-                aria-label="Ask"
+                title={tr('chat.askEnter')}
+                aria-label={tr('chat.askSend')}
             >
                 ↵
             </button>

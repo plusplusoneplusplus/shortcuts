@@ -6,6 +6,7 @@ import { getTaskGroupDescriptor } from '../features/chat/task-group-descriptors'
 import { getGroupPinTarget } from '../features/chat/group-pinning';
 import type { RepoGroupChatRow } from './repoGroupChatFeed';
 import { isUnseenGroupChat } from './repoGroupChatRowLabels';
+import { tr } from '../../i18n';
 
 export interface RepoGroupChatOwnerHierarchy {
     pins: ProcessGroupPin[];
@@ -80,11 +81,11 @@ export function groupRepoGroupChatRows(rows: RepoGroupChatRow[], searching = fal
             const groupType = ralph ? 'ralph' : ref?.groupType ?? summary?.type;
             const descriptor = groupType ? getTaskGroupDescriptor(groupType) : undefined;
             const id = descriptor?.groupable === false ? folder : ralph ?? ref?.groupId ?? summary?.groupId ?? folder;
-            const kind = id === folder && folder ? 'Folder' : descriptor?.label ?? groupType;
+            const isFolder = !!folder && id === folder;
             if (!id) { standalone.push(row); continue; }
-            const key = `${owner}|${kind === 'Folder' ? kind : descriptor?.entryKind ?? groupType}|${id}`;
-            const group: RepoGroupChatContainer = groups.get(key) ?? { key, label: kind === 'Folder' ? `Folder / ${row.item.folderName ?? id}` : `${kind} / ${id}`,
-                groupId: id, groupType: kind === 'Folder' ? undefined : groupType, summary, rows: [] };
+            const key = `${owner}|${isFolder ? 'Folder' : descriptor?.entryKind ?? groupType}|${id}`;
+            const group: RepoGroupChatContainer = groups.get(key) ?? { key, label: isFolder ? tr('repos.folderFolderName', { folderName: row.item.folderName ?? id }) : `${descriptor?.label ?? groupType} / ${id}`,
+                groupId: id, groupType: isFolder ? undefined : groupType, summary, rows: [] };
             const pinType = descriptor?.pinType ?? group.groupType;
             group.groupPinnedAt = ownerMetadata?.pins.find(pin => pin.type === pinType && pin.groupId === id)?.pinnedAt;
             group.rows.push(row);
@@ -107,7 +108,7 @@ export function groupRepoGroupChatRows(rows: RepoGroupChatRow[], searching = fal
             if (isSpawnedTreeEntry(entry)) {
                 restoreTasks(entry.root);
                 result.push({
-                    key: `${owner}|spawn|${entry.rootProcessId}`, label: 'Conversation tree',
+                    key: `${owner}|spawn|${entry.rootProcessId}`, label: tr('repos.conversationTree'),
                     entry, rows: collectSpawnedEntryTasks(entry).map(item => byItem.get(item)!),
                 });
             }
@@ -118,7 +119,7 @@ export function groupRepoGroupChatRows(rows: RepoGroupChatRow[], searching = fal
         }
     }
     const rank = new Map(rows.map((row, index) => [row.key, index]));
-    for (const group of result) if (group.label && group.label !== 'Conversation tree') group.rows.sort((a, b) =>
+    for (const group of result) if (group.label && group.label !== tr('repos.conversationTree')) group.rows.sort((a, b) =>
         getTaskTimestamp(a.item) - getTaskTimestamp(b.item) || a.key.localeCompare(b.key));
     result.sort((a, b) => Math.min(...a.rows.map(row => rank.get(row.key)!))
         - Math.min(...b.rows.map(row => rank.get(row.key)!)));

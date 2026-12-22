@@ -25,6 +25,7 @@ import type { WhisperDiffOpenContext } from '../conversation/tool-calls/WhisperC
 import { deriveOpenCanvasMemory, type OpenCanvasMemory } from '../openCanvasMemory';
 import { SourceCanvasDock, SourceCanvasPanel, useConversationSourceFiles, useSourceCanvasContent, useSourceCanvasState, useSourceCanvasTree } from '../source-canvas';
 import { WHISPER_DIFF_EVENT, WhisperDiffDock, useWhisperDiffPanelState, useWhisperDiffState } from '../whisper-diff';
+import { tr } from '../../../../i18n';
 
 export interface ChatSidePanelsOptions {
     taskId: string;
@@ -186,10 +187,10 @@ export function useChatSidePanels({ taskId, workspaceId, sourceSelectionId, canv
                 openUnifiedPanelTab(host.workspaceId, result.input);
             } else {
                 window.dispatchEvent(new CustomEvent(OPEN_PANEL_DIRECTORY_EVENT, { detail: result.detail }));
-                if (!result.detail.handled) addToast('The folder panel is unavailable in this view.', 'error');
+                if (!result.detail.handled) addToast(tr('chat.theFolderPanelIsUnavailableIn'), 'error');
             }
         }).catch(err => {
-            if (!request.signal.aborted) addToast(getSpaCocClientErrorMessage(err, 'Failed to open file.'), 'error');
+            if (!request.signal.aborted) addToast(getSpaCocClientErrorMessage(err, tr('chat.failedToOpenFile')), 'error');
         });
     }, [openSourceCanvas, unifiedPanelHost, resolvableWorkspaces, sourceSelectionId, taskId, workspaceId, addToast, appState.workspaces]);
     useEffect(() => {
@@ -299,15 +300,15 @@ export function useChatSidePanels({ taskId, workspaceId, sourceSelectionId, canv
     const sourceCanvasCover = fileCovers && sourceCanvasFileRef ? (
         <div className="absolute inset-0 z-20 flex min-h-0 flex-col bg-white dark:bg-[#1e1e1e]" data-testid="chat-file-step">
             <div className="flex flex-none items-center gap-1.5 border-b border-[#e0e0e0] px-2 py-1 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:text-[#a0a0a0]">
-                <button type="button" onClick={sourceCanvas.close} aria-label="Back to the thread" data-testid="chat-file-step-back"
+                <button type="button" onClick={sourceCanvas.close} aria-label={tr('chat.backToTheThread')} data-testid="chat-file-step-back"
                     className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">
                     <span aria-hidden="true" className="text-[15px] leading-none">‹</span>
-                    <span className="truncate">{chatTitle || 'Thread'}</span>
+                    <span className="truncate">{chatTitle || tr('chat.thread')}</span>
                 </button>
                 <span className="flex-1" />
                 <button type="button" onClick={() => setFileBeside(true)} data-testid="chat-file-step-beside"
                     className="hidden flex-none rounded-md px-1.5 py-0.5 hover:bg-[#ececec] lg:block dark:hover:bg-[#2a2d2e]">
-                    Open beside
+                    {tr('chat.openBeside')}
                 </button>
             </div>
             <div className="min-h-0 flex-1">

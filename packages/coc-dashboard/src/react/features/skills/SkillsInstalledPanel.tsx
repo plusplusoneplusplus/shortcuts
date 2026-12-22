@@ -7,6 +7,8 @@ import type { SkillInfo } from '../../shared';
 import { useAdminServer } from '../../admin/adminTarget';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { deleteSkill, getGlobalSkillSettings, getSkill, listGlobalSkills, setGlobalSkillEnabled } from './skillExtensions';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 
 export function SkillsInstalledPanel() {
@@ -27,7 +29,7 @@ export function SkillsInstalledPanel() {
         setError(null);
         listGlobalSkills(adminServer.client)
             .then(setSkills)
-            .catch(err => setError(getSpaCocClientErrorMessage(err, 'Could not load skills')))
+            .catch(err => setError(getSpaCocClientErrorMessage(err, tr('skills.couldNotLoadSkills'))))
             .finally(() => setLoading(false));
     }, [adminServer]);
 
@@ -35,7 +37,7 @@ export function SkillsInstalledPanel() {
         setConfigLoading(true);
         getGlobalSkillSettings(adminServer.client)
             .then(data => setDisabledSkills(Array.isArray(data.globalDisabledSkills) ? data.globalDisabledSkills : []))
-            .catch(err => setError(getSpaCocClientErrorMessage(err, 'Could not load skill settings')))
+            .catch(err => setError(getSpaCocClientErrorMessage(err, tr('skills.couldNotLoadSkillSettings'))))
             .finally(() => setConfigLoading(false));
     }, [adminServer]);
 
@@ -62,7 +64,7 @@ export function SkillsInstalledPanel() {
         setDetailLoading(true);
         getSkill(adminServer.client, '', name)
             .then(setSkillDetail)
-            .catch(err => { setSkillDetail(null); setError(getSpaCocClientErrorMessage(err, 'Could not load skill')); })
+            .catch(err => { setSkillDetail(null); setError(getSpaCocClientErrorMessage(err, tr('skills.couldNotLoadSkill'))); })
             .finally(() => setDetailLoading(false));
     }, [adminServer, expandedSkill]);
 
@@ -74,7 +76,7 @@ export function SkillsInstalledPanel() {
         setSaving(true);
         setGlobalSkillEnabled(adminServer.client, name, enabled)
             .then(() => setDisabledSkills(updated))
-            .catch(err => setError(getSpaCocClientErrorMessage(err, 'Could not save skill setting')))
+            .catch(err => setError(getSpaCocClientErrorMessage(err, tr('skills.couldNotSaveSkillSetting'))))
             .finally(() => setSaving(false));
     }, [adminServer, disabledSkills]);
 
@@ -88,23 +90,21 @@ export function SkillsInstalledPanel() {
                     setSkillDetail(null);
                 }
             })
-            .catch(err => setError(getSpaCocClientErrorMessage(err, 'Could not delete skill')));
+            .catch(err => setError(getSpaCocClientErrorMessage(err, tr('skills.couldNotDeleteSkill'))));
     }, [adminServer, expandedSkill]);
 
     if (loading) {
-        return <div className="p-4 text-sm text-[#848484]">Loading global skills…</div>;
+        return <div className="p-4 text-sm text-[#848484]">{tr('skills.loadingGlobalSkills')}</div>;
     }
 
     if (error && skills.length === 0) {
         return <div className="p-4 text-sm"><div role="alert" className="text-red-600">{error}</div>
-            <Button variant="ghost" size="sm" onClick={() => { loadSkills(); loadConfig(); }}>Retry</Button></div>;
+            <Button variant="ghost" size="sm" onClick={() => { loadSkills(); loadConfig(); }}>{tr('common.retry')}</Button></div>;
     }
 
     if (skills.length === 0) {
         return (
-            <div className="p-4 text-sm text-[#848484]" data-testid="skills-installed-empty">
-                No global skills found. Install one from the <strong>Gallery</strong> tab.
-            </div>
+            <div className="p-4 text-sm text-[#848484]" data-testid="skills-installed-empty"><Tr k="skills.noGlobalSkillsFoundInstallOne" tags={{ b: <strong /> }} /></div>
         );
     }
 
@@ -112,10 +112,9 @@ export function SkillsInstalledPanel() {
         <div className="p-3">
             {error && <div role="alert" className="mb-2 text-sm text-red-600">{error}</div>}
             <div className="flex items-center justify-between mb-2">
-                <div className="text-xs text-[#848484]">{skills.length} global skill(s)</div>
-                <Button variant="ghost" size="sm" onClick={() => { loadSkills(); loadConfig(); }} disabled={loading} title="Refresh Installed Skills" data-testid="skills-installed-refresh-btn">
-                    <span className={loading ? 'inline-block animate-spin' : 'inline-block'}>↻</span> Refresh
-                </Button>
+                <div className="text-xs text-[#848484]">{tr('skills.countGlobalSkillS', { count: skills.length })}</div>
+                <Button variant="ghost" size="sm" onClick={() => { loadSkills(); loadConfig(); }} disabled={loading} title={tr('skills.refreshInstalledSkills')} data-testid="skills-installed-refresh-btn">
+                    <Tr k="skills.refresh" tags={{ span: <span className={loading ? 'inline-block animate-spin' : 'inline-block'} /> }} /></Button>
             </div>
             <ul className="flex flex-col gap-2">
                 {skills.map(skill => (

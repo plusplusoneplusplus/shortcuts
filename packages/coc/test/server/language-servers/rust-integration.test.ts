@@ -12,7 +12,7 @@ import * as path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
-import { resolveRustRuntime } from '../../../src/server/language-servers/rust-adapter';
+import { resolveRustRuntime } from '@plusplusoneplusplus/coc-native';
 import { LanguageServerSession } from '../../../src/server/language-servers/session';
 import { safeRm } from '../../helpers/safe-rm';
 

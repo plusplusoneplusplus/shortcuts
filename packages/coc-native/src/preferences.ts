@@ -102,6 +102,8 @@ export interface PerRepoPreferences {
 /** Global (cross-repo) UI preferences. Unknown keys are dropped on validation. */
 export interface GlobalPreferences {
     theme?: 'light' | 'dark' | 'auto';
+    /** Language of the dashboard and desktop app (coc-shared/i18n). Absent or 'auto' follows the device. */
+    language?: 'auto' | 'en' | 'zh-Hans';
     reposSidebarCollapsed?: boolean;
     /** Display order of repository groups (normalizedUrl or `workspace:{id}`). */
     gitGroupOrder?: string[];

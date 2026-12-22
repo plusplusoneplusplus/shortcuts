@@ -12,6 +12,7 @@
 import { ComposerPopup, POPUP_HINT, PopupGlyph, popupRowClass } from './ComposerPopup';
 import { highlightMatches, splitIndices } from '../repo-detail/explorer/QuickOpen';
 import type { FileMentionResult } from './hooks/useFileMentionSearch';
+import { tr } from '../../../i18n';
 
 export interface FileMentionMenuProps {
     results: FileMentionResult[];
@@ -63,7 +64,7 @@ export function FileMentionMenu({
             highlightIndex={highlightIndex}
             minWidth={260}
             maxWidth={520}
-            ariaLabel="Insert a file path"
+            ariaLabel={tr('chat.insertAFilePath')}
             testId="file-mention-menu"
         >
             {results.map((result, i) => {

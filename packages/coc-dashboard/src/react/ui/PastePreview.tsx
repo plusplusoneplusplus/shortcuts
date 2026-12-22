@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { cn } from './cn';
+import { tr } from '../../i18n';
 
 export interface PastePreviewProps {
     charCount: number;
@@ -43,7 +44,7 @@ export function PastePreview({ charCount, previewLines, onDismiss, onOpenInPanel
                     onClick={() => setExpanded(v => !v)}
                     data-testid="paste-preview-toggle"
                 >
-                    Large content pasted ({formatCharCount(charCount)} chars)
+                    {tr('ui.largeContentPastedCharCountChars', { charCount: formatCharCount(charCount) })}
                     <span className="ml-1 text-[10px] text-[#848484]">{expanded ? '▾' : '▸'}</span>
                 </button>
                 {onOpenInPanel && (
@@ -53,13 +54,13 @@ export function PastePreview({ charCount, previewLines, onDismiss, onOpenInPanel
                         className="shrink-0 bg-transparent border-none p-0 text-xs text-[#848484] hover:underline cursor-pointer"
                         data-testid="paste-preview-open"
                     >
-                        Open in panel
+                        {tr('ui.openInPanel')}
                     </button>
                 )}
                 <button
                     type="button"
                     onClick={onDismiss}
-                    title="Remove paste preview"
+                    title={tr('ui.removePastePreview')}
                     className="shrink-0 w-5 h-5 flex items-center justify-center rounded bg-transparent border-none text-[#848484] hover:text-[#f14c4c] cursor-pointer text-sm"
                     data-testid="paste-preview-dismiss"
                 >

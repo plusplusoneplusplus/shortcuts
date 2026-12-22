@@ -2,6 +2,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { cn } from '../../ui';
 import { isMacPlatform } from '../../utils/composerKeyboardShortcuts';
+import { tr } from '../../../i18n';
 
 /**
  * Light-weight open/mode plumbing, sizing constants and storage keys for the workspace right panel, kept apart from
@@ -300,7 +301,7 @@ export function WorkspaceDockToggle({ workspaceId }: { workspaceId: string }) {
     const [isOpen] = useDockOpen(workspaceDockOpenStorageKey(workspaceId));
     const expanded = useWorkspaceDockExpanded(workspaceId) && isOpen;
     const { isMobile } = useBreakpoint();
-    const label = !isOpen ? 'Show right panel' : expanded || isMobile ? 'Hide right panel' : 'Expand right panel';
+    const label = !isOpen ? tr('repoDetail.showRightPanel') : expanded || isMobile ? tr('repoDetail.hideRightPanel') : tr('repoDetail.expandRightPanel');
     useEffect(() => {
         if (!expanded) return;
         const onKeyDown = (event: KeyboardEvent) => {
@@ -323,7 +324,7 @@ export function WorkspaceDockToggle({ workspaceId }: { workspaceId: string }) {
             aria-label={label}
             aria-expanded={isOpen}
             aria-keyshortcuts={mac ? 'Meta+\\' : 'Control+\\'}
-            title={`${label}; ${mac ? '⌘' : 'Ctrl+'}\\ shows/hides right panel`}
+            title={mac ? tr('repoDetail.labelShowsHidesRightPanel', { label }) : tr('repoDetail.labelCtrlShowsHidesRightPanel', { label })}
             className={cn(
                 'inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb]',
                 isOpen

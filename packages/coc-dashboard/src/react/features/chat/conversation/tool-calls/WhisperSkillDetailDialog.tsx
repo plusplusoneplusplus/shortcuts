@@ -13,6 +13,7 @@ import { cn } from '../../../../ui';
 import type { SkillInfo } from '../../../../shared';
 import { getCocClientForWorkspace } from '../../../../repos/cloneRegistry';
 import { getSkill } from '../../../skills/skillExtensions';
+import { tr } from '../../../../../i18n';
 
 export type SkillDetailState =
     | { status: 'loading' }
@@ -321,8 +322,8 @@ function SkillDetailDialog({ request, state, boundaryRect, onClose }: SkillDetai
                             type="button"
                             className="shrink-0 inline-flex h-6 w-6 items-center justify-center rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]"
                             onClick={onClose}
-                            aria-label="Close skill details"
-                            title="Close"
+                            aria-label={tr('chat.closeSkillDetails')}
+                            title={tr('common.close')}
                             data-testid="skill-detail-close"
                         >
                             ×
@@ -330,10 +331,10 @@ function SkillDetailDialog({ request, state, boundaryRect, onClose }: SkillDetai
                     </div>
 
                     {status === 'loading' && (
-                        <div className="text-xs text-[#848484]" data-testid="skill-detail-loading">Loading…</div>
+                        <div className="text-xs text-[#848484]" data-testid="skill-detail-loading">{tr('common.loading')}</div>
                     )}
                     {status === 'not-found' && (
-                        <div className="text-xs text-[#848484] italic" data-testid="skill-detail-not-found">Skill not found</div>
+                        <div className="text-xs text-[#848484] italic" data-testid="skill-detail-not-found">{tr('chat.skillNotFound')}</div>
                     )}
                     {skill && (
                         <>

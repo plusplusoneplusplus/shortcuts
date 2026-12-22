@@ -11,6 +11,7 @@ import { GIT_REVIEW_POPOUT_CHANNEL, type GitReviewPopOutMessage } from '../../..
 import { getGitReviewClient } from './diffSource';
 import type { ReviewRowMenuAnchor } from './ReviewFiles';
 import { commentsApi } from '../../../api/comments';
+import { tr } from '../../../../i18n';
 
 export interface FileCommentTarget {
     /** The review's raw workspace; the comment payload keeps it. */
@@ -53,7 +54,7 @@ export function useFileCommentComposer(): {
             notifyReviewComments(context);
             close(current.row);
         } catch (err) {
-            setError(err instanceof Error && err.message ? `Comment not saved: ${err.message}` : 'Comment not saved');
+            setError(err instanceof Error && err.message ? tr('git.commentNotSavedMessage', { message: err.message }) : tr('git.commentNotSaved'));
         } finally {
             saving.current = false;
         }
@@ -63,10 +64,10 @@ export function useFileCommentComposer(): {
         menuItem: ({ x, y, row }, target) => {
             const context = target.context;
             return {
-                label: 'Comment',
+                label: tr('git.comment'),
                 icon: '💬',
                 disabled: !context,
-                title: context ? `Add a comment on the whole file ${target.displayPath ?? context.filePath}` : target.unavailableReason,
+                title: context ? tr('git.addACommentOnTheWhole', { displayPath: target.displayPath ?? context.filePath }) : target.unavailableReason,
                 onClick: () => {
                     if (!context) return;
                     setError(null);
@@ -75,7 +76,7 @@ export function useFileCommentComposer(): {
             };
         },
         composer: draft && <InlineCommentPopup
-            label={`Comment on file ${draft.path}`}
+            label={tr('git.commentOnFilePath', { path: draft.path })}
             position={draft.position}
             error={error}
             onCancel={() => close(draft.row)}

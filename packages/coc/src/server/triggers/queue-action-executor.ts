@@ -15,13 +15,15 @@
  *    tags the `trigger` turnSource.
  *
  * This is a thin adapter over `TaskQueueManager` / `FollowUpExecutor`; no new
- * queue or timer plumbing is added.
+ * queue or timer plumbing is added. Which path a trigger takes (owner check,
+ * durable PR repair admission, follow-up) is coc-native's `triggerActionRoute`.
  */
 
 import * as crypto from 'crypto';
 import type { ProcessStore, TaskQueueManager, PendingMessage, PrAutoFixSource } from '@plusplusoneplusplus/forge';
 import { toTaskId, isQueueProcessId } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
+import { triggerActionRoute } from '@plusplusoneplusplus/coc-native';
 import type { ActionExecutor } from './trigger-manager';
 import type { Trigger, TriggerAction } from './trigger-types';
 import { resolveFollowUpMode } from '../executors/follow-up-mode';
@@ -64,28 +66,27 @@ export class QueueActionExecutor implements ActionExecutor {
         }
 
         const processId = action.processId;
-        if (!trigger.binding && trigger.event.monitor === 'ci-failure') {
+        const route = triggerActionRoute(trigger, !!this.deps.messageDelivery?.deliverPrRepairOnce);
+        if (route.ownerCheck && trigger.event.monitor === 'ci-failure') {
             if (await this.deps.resolveWorkspaceId(processId) !== trigger.workspaceId) {
                 throw new Error('PR repair owner workspace is missing or changed');
             }
             await this.deps.validatePrOwner?.(trigger.workspaceId, processId, trigger.event.originId, trigger.event.prId);
-            if (trigger.event.repairScope === 'ci-and-conflicts'
-                && (!this.deps.messageDelivery?.deliverPrRepairOnce || !trigger.event.repairDelivery)) {
-                throw new Error('Conflict repair requires durable owner-scoped admission');
-            }
-            if (this.deps.messageDelivery?.deliverPrRepairOnce && trigger.event.repairDelivery) {
-                const result = await this.deps.messageDelivery.deliverPrRepairOnce(
-                    trigger.workspaceId, processId, trigger.event.repairDelivery.id, {
-                        content: prompt, displayContent: prompt,
-                        turnSource: { source: 'trigger', triggerId: trigger.id, deliveryId: trigger.event.repairDelivery.id,
-                            ...(prAutoFix ? { prAutoFix } : {}) },
-                    });
-                emitDeliveryEvents(this.deps.processStore, processId, result.events);
-                if (result.path === 'buffered') await this.deps.recoverPendingMessages?.(trigger.workspaceId, processId);
-                return;
-            }
         }
-        if (trigger.binding) throw new Error('Sentinel wake rules were removed');
+        if (route.error) throw new Error(route.error);
+        const messageDelivery = this.deps.messageDelivery;
+        if (route.durable && messageDelivery?.deliverPrRepairOnce
+            && trigger.event.monitor === 'ci-failure' && trigger.event.repairDelivery) {
+            const result = await messageDelivery.deliverPrRepairOnce(
+                trigger.workspaceId, processId, trigger.event.repairDelivery.id, {
+                    content: prompt, displayContent: prompt,
+                    turnSource: { source: 'trigger', triggerId: trigger.id, deliveryId: trigger.event.repairDelivery.id,
+                        ...(prAutoFix ? { prAutoFix } : {}) },
+                });
+            emitDeliveryEvents(this.deps.processStore, processId, result.events);
+            if (result.path === 'buffered') await this.deps.recoverPendingMessages?.(trigger.workspaceId, processId);
+            return;
+        }
         if (await this.isProcessMidTurn(processId)) {
             await this.bufferPendingMessage(trigger, action, prompt, prAutoFix);
             return;

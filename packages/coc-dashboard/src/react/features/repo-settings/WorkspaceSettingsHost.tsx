@@ -1,5 +1,6 @@
 import { createContext, Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { tr } from '../../../i18n';
 
 interface SettingsHost {
     ownerKey: string;
@@ -80,7 +81,7 @@ export function WorkspaceSettingsSlot({ ownerKey, reloadNonce = 0 }: { ownerKey:
         host.attach(node);
         return () => host.detach(node);
     }, [matches, host, node]);
-    if (!matches) return <div role="status">Settings for this workspace are unavailable.</div>;
+    if (!matches) return <div role="status">{tr('repoSettings.settingsForThisWorkspaceAreUnavailable')}</div>;
     return <div ref={setNode} className="h-full min-h-0 min-w-0 overflow-hidden" data-testid="panel-settings-host" />;
 }
 

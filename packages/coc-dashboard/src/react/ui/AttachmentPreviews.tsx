@@ -3,6 +3,7 @@ import { cn } from './cn';
 import { ImageLightbox } from './ImageLightbox';
 import type { ChatAttachment } from '../types/attachments';
 import { getAttachmentIcon, formatFileSize } from '../types/attachments';
+import { tr } from '../../i18n';
 
 export interface AttachmentPreviewsProps {
     attachments: ChatAttachment[];
@@ -37,7 +38,7 @@ export function AttachmentPreviews({ attachments, onRemove, className, ...props 
                             />
                             <button
                                 onClick={(e) => { e.stopPropagation(); onRemove(attachment.id); }}
-                                title={`Remove ${attachment.name}`}
+                                title={tr('ui.removeName', { name: attachment.name })}
                                 data-testid={`remove-attachment-${attachment.id}`}
                                 className="absolute top-0 right-0 w-6 h-6 rounded-bl-md bg-black/60 text-white text-xs flex items-center justify-center opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity cursor-pointer border-none"
                             >
@@ -56,7 +57,7 @@ export function AttachmentPreviews({ attachments, onRemove, className, ...props 
                             <span className="text-[10px] text-[#a0a0a0] dark:text-[#666] shrink-0">{formatFileSize(attachment.size)}</span>
                             <button
                                 onClick={(e) => { e.stopPropagation(); onRemove(attachment.id); }}
-                                title={`Remove ${attachment.name}`}
+                                title={tr('ui.removeName', { name: attachment.name })}
                                 data-testid={`remove-attachment-${attachment.id}`}
                                 className="shrink-0 w-4 h-4 flex items-center justify-center rounded-full text-[#a0a0a0] hover:text-[#f14c4c] text-xs cursor-pointer border-none bg-transparent opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity"
                             >
@@ -68,7 +69,7 @@ export function AttachmentPreviews({ attachments, onRemove, className, ...props 
             </div>
             <ImageLightbox
                 src={lightboxSrc}
-                alt="Attachment preview"
+                alt={tr('ui.attachmentPreview')}
                 onClose={() => setLightboxSrc(null)}
             />
         </>

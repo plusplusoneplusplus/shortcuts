@@ -116,7 +116,7 @@ import { SyncEngine } from './sync/sync-engine';
 import { DEFAULT_SYNC_INTERVAL_MINUTES } from './sync/sync-constants';
 import { createMcpRequestHandler, createLoopbackChatToolsClient, createRemoteChatToolsSource } from './mcp/mcp-routes';
 import { NotesSearchService } from './notes/notes-search-service';
-import { onRepoPreferencesChanged } from './preferences-handler';
+import { onRepoPreferencesChanged, readGlobalPreferences } from './preferences-handler';
 import { createDecisionService } from './decisions/decision-service';
 import { createKustoClientRuntime } from './kusto/kusto-client-runtime';
 import { getDefaultSkillsToInstall } from './skills/default-skill-selection';
@@ -298,8 +298,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const store = options.store ?? new SqliteProcessStore({ dbPath: ':memory:' });
     fs.mkdirSync(dataDir, { recursive: true });
     const serverIdentity = getOrCreateServerIdentity(dataDir);
-    // Typed events to and from other CoC servers (rust: peer_channel).
-    const peerChannel = new PeerChannel(serverIdentity, dataDir);
 
     // Resolve the default WSL distro before anything normalizes a path into a
     // workspace identity. The lookup spawns `wsl.exe`, so it has to happen once,
@@ -929,6 +927,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const routes: Route[] = [];
     // Change signals for the watch streams and the EventService `changes` target.
     const changeFeed = new ServerChangeFeed();
+    // Typed events to and from other CoC servers (rust: peer_channel). Opened
+    // after the startup capability checks so a failed start never leaves
+    // peer-channel.db open (Windows then can't remove the data folder).
+    const peerChannel = new PeerChannel(serverIdentity, dataDir);
     const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime, rpc: rpcDeps } = registerAllRoutes(routes, {
         store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler, changeFeed, peerChannel,
         notesGitTimerManager,
@@ -1001,9 +1003,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
                 hostname: liveConfig.serve?.serverName || shortenHostname(rawHostname),
                 features: buildRuntimeFeatures(liveConfig),
                 bindAddress: publicHost,
+                language: readGlobalPreferences(dataDir).language,
             });
         },
-        store, spaETag: () => getBundleETag(runtimeConfigService.revision),
+        store, spaETag: () => getBundleETag(`${runtimeConfigService.revision}:${readGlobalPreferences(dataDir).language}`),
         staticDir: DASHBOARD_DIST_DIR,
         getIconSvg: () => generateIconSvg(rawHostname),
     });

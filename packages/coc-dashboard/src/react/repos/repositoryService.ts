@@ -12,6 +12,7 @@ import { getRepoGit, listRepoGit, type RepoGit } from './repoGitRead';
 import { gitService } from '../features/git/gitService';
 import { serverFiles } from '../features/repo-detail/explorer/repoFiles';
 import { listWorkspaceRows, listWorkspaceRowsWithPlanCounts, repoClient, workspaceInfoFromRepo } from './projectRepos';
+import { tr } from '../../i18n';
 
 export async function listWorkspaces(): Promise<WorkspaceInfo[]> {
     return listWorkspaceRows(getSpaCocClient());
@@ -137,7 +138,7 @@ async function loadRemoteWorkspaceTargetSource(server: RemoteServer): Promise<{ 
     try {
         const health = await getServerHealth(server);
         if (health.status !== 'online' || !health.effectiveUrl) {
-            return { warning: `${serverLabel}: ${health.error || 'remote CoC is offline'}` };
+            return { warning: `${serverLabel}: ${health.error || tr('repos.remoteCoCIsOffline')}` };
         }
 
         const remoteClient = new CocClient({
@@ -162,7 +163,7 @@ async function loadRemoteWorkspaceTargetSource(server: RemoteServer): Promise<{ 
             },
         };
     } catch (error) {
-        return { warning: `${serverLabel}: ${getRepositoryApiErrorMessage(error, 'failed to load remote workspaces')}` };
+        return { warning: `${serverLabel}: ${getRepositoryApiErrorMessage(error, tr('repos.failedToLoadRemoteWorkspaces'))}` };
     }
 }
 

@@ -1,4 +1,5 @@
 import type { ClientGoalCheck, ClientTimelineItem } from '../../../types/dashboard';
+import { tr } from '../../../../i18n';
 
 /** The `/goal` checks recorded on a turn's timeline, in order. */
 export function goalChecks(timeline: ClientTimelineItem[] | undefined): ClientGoalCheck[] {
@@ -11,11 +12,11 @@ export function goalChecks(timeline: ClientTimelineItem[] | undefined): ClientGo
 export function describeGoalCheck(check: ClientGoalCheck, streaming: boolean): string {
     const reason = check.reason ? ` · ${check.reason}` : '';
     switch (check.phase) {
-        case 'checking': return streaming ? `Round ${check.round} · Checking the goal…` : `Round ${check.round} · Goal check did not finish`;
-        case 'not_met': return `Round ${check.round} · Not met yet${reason}`;
-        case 'met': return `Goal met after ${check.round} ${check.round === 1 ? 'round' : 'rounds'}${reason}`;
-        case 'impossible': return `Goal impossible${reason}`;
-        case 'error': return `Goal stopped${reason}`;
+        case 'checking': return streaming ? tr('chat.roundRoundCheckingTheGoal', { round: check.round }) : tr('chat.roundRoundGoalCheckDidNot', { round: check.round });
+        case 'not_met': return tr('chat.roundRoundNotMetYetReason', { round: check.round, reason });
+        case 'met': return tr('chat.goalMetAfterCountRoundsReason', { count: check.round, reason });
+        case 'impossible': return tr('chat.goalImpossibleReason', { reason });
+        case 'error': return tr('chat.goalStoppedReason', { reason });
     }
 }
 

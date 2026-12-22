@@ -11,6 +11,7 @@ import {
     MAX_FILE_SIZE_LABEL,
     getAttachmentCategory,
 } from '../../../types/attachments';
+import { tr } from '../../../../i18n';
 
 /**
  * Estimate the decoded byte size of a base64 data URL without materializing the bytes. Every 4 base64 chars encode 3
@@ -54,16 +55,16 @@ export function buildScreenshotAttachment(
     now: number = Date.now(),
 ): BuildScreenshotAttachmentResult {
     if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
-        return { attachment: null, error: 'Screenshot is not a valid image.' };
+        return { attachment: null, error: tr('chat.screenshotIsNotAValidImage') };
     }
     if (currentCount >= maxAttachments) {
-        return { attachment: null, error: `Maximum ${maxAttachments} attachments allowed.` };
+        return { attachment: null, error: tr('chat.maximumMaxAttachmentsAttachmentsAllowed', { maxAttachments }) };
     }
     const size = estimateDataUrlBytes(dataUrl);
     if (size > MAX_FILE_SIZE) {
         return {
             attachment: null,
-            error: `Screenshot exceeds the ${MAX_FILE_SIZE_LABEL} limit.`,
+            error: tr('chat.screenshotExceedsTheMaxFileSize', { MAX_FILE_SIZE_LABEL }),
         };
     }
     const mimeMatch = /^data:([^;,]+)/.exec(dataUrl);

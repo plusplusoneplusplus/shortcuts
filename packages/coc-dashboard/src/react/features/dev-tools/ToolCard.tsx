@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 
 import { ErrorBoundary } from '../../ui/ErrorBoundary';
 import { errorClass } from './styles';
+import { tr } from '../../../i18n';
 
 export interface ToolCardProps {
     id: string;
@@ -55,8 +56,7 @@ export function ToolCard({ id, name, description, expanded, onToggle, children }
                     <ErrorBoundary
                         fallback={(error) => (
                             <div className={`${errorClass} pt-2`} data-testid={`dev-tool-error-${id}`}>
-                                This tool crashed: {error?.message || 'unknown error'}. Collapse and
-                                reopen the card to reset it.
+                                {tr('devTools.thisToolCrashedMessageCollapseAnd', { message: error?.message || tr('devTools.unknownError') })}
                             </div>
                         )}
                     >

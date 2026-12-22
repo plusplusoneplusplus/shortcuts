@@ -16,6 +16,8 @@ import { PdfJsRenderer } from '@plusplusoneplusplus/tiptap-embeds/pdf';
 import { PDF_WORKER_URL } from './pdfWorker';
 import type { PdfPopupTarget } from './PdfPopupDialog';
 import type { PaperLinkInfo } from './paperLink';
+import { tr } from '../../../../../i18n';
+import { Tr } from '../../../../../i18n/Tr';
 
 export interface PaperInlineViewerProps {
     /** The classified paper link to render. */
@@ -65,8 +67,8 @@ export function PaperInlineViewer({ info, resolveSource, onClose }: PaperInlineV
                     type="button"
                     className="paper-embed-inline-close"
                     data-testid="paper-inline-close"
-                    title="Close inline viewer"
-                    aria-label="Close inline paper viewer"
+                    title={tr('notes.closeInlineViewer')}
+                    aria-label={tr('notes.closeInlinePaperViewer')}
                     onClick={onClose}
                 >
                     ✕
@@ -75,18 +77,12 @@ export function PaperInlineViewer({ info, resolveSource, onClose }: PaperInlineV
 
             {status === 'loading' && (
                 <div className="paper-embed-inline-status" data-testid="paper-inline-loading">
-                    Loading paper…
+                    {tr('notes.loadingPaper')}
                 </div>
             )}
 
             {status === 'error' && (
-                <div className="paper-embed-inline-error" data-testid="paper-inline-error">
-                    Couldn’t load this paper.{' '}
-                    <a href={info.href} target="_blank" rel="noopener noreferrer">
-                        Open it in a new tab
-                    </a>
-                    .
-                </div>
+                <div className="paper-embed-inline-error" data-testid="paper-inline-error"><Tr k="notes.couldntLoadThisPaperOpenIt" tags={{ link: <a href={info.href} target="_blank" rel="noopener noreferrer" /> }} /></div>
             )}
 
             {status === 'ready' && target && (
@@ -111,13 +107,7 @@ export function PaperInlineViewer({ info, resolveSource, onClose }: PaperInlineV
                             onError={() => setPdfJsFailed(true)}
                         />
                     )}
-                    <div className="pdf-node-view-fallback">
-                        If the PDF does not display,{' '}
-                        <a href={info.href} target="_blank" rel="noopener noreferrer">
-                            open it in a new tab
-                        </a>
-                        .
-                    </div>
+                    <div className="pdf-node-view-fallback"><Tr k="notes.ifThePdfDoesNotDisplay" tags={{ link: <a href={info.href} target="_blank" rel="noopener noreferrer" /> }} /></div>
                 </div>
             )}
         </div>

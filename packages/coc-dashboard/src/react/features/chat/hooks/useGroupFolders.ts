@@ -17,6 +17,7 @@ import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { chatListApi } from '../../../api/chatList';
 import { buildGroupFolderMap, getGroupFolderKey } from '../group-folder-key';
 import type { ProcessGroupFolderType } from '@plusplusoneplusplus/coc-shared/coc';
+import { tr } from '../../../../i18n';
 
 export interface UseGroupFoldersOptions {
     /** Surfaces failures; the list itself never blanks on an error. */
@@ -134,7 +135,7 @@ export function useGroupFolders(
             await api.setGroupFolder(workspaceId, type, groupId, folderId);
         } catch {
             applyOverride(type, groupId, previous);
-            onError?.(folderId === null ? 'Could not remove from folder' : 'Could not move to folder');
+            onError?.(folderId === null ? tr('chat.couldNotRemoveFromFolder') : tr('chat.couldNotMoveToFolder'));
         }
     }, [workspaceId, applyOverride, onError]);
 

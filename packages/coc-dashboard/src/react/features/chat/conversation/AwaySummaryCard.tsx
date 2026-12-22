@@ -7,6 +7,7 @@ import { ThreadQuestionCard } from './ThreadQuestionCard';
 import { AWAY_GROUP_TITLES, AWAY_GROUPS, awayDuration, withAwayThreadGroups, type AwayGroup, type AwayPullRequest, type AwayRow, type AwaySummary } from './awaySummary';
 import { useRelayThreadHost } from './relayThreadContext';
 import { readLastRead } from './UnreadDivider';
+import { locale, tr } from '../../../../i18n';
 
 const ROWS_PER_GROUP = 3;
 
@@ -34,7 +35,7 @@ function PullRequestTag({ pr }: { pr: AwayPullRequest }) {
 }
 
 function timeText(time: number): string {
-    return new Date(time).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    return new Date(time).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
 }
 
 function ThreadRowView({ row }: { row: AwayRow }) {
@@ -56,7 +57,7 @@ function ThreadRowView({ row }: { row: AwayRow }) {
                     {(row.pullRequests.length > 0 || row.updates.length > 1) && (
                         <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
                             {row.pullRequests.slice(0, 3).map(pr => <PullRequestTag key={pr.label} pr={pr} />)}
-                            {row.updates.length > 1 && <span className="text-[11.5px] text-[#848484]">{row.updates.length} updates</span>}
+                            {row.updates.length > 1 && <span className="text-[11.5px] text-[#848484]">{tr('chat.countUpdates', { count: row.updates.length })}</span>}
                         </span>
                     )}
                 </span>
@@ -73,14 +74,14 @@ function ThreadRowView({ row }: { row: AwayRow }) {
                     {row.updates.map(update => (
                         <div key={update.key} className="min-w-0">
                             <div className="text-[11.5px] text-[#848484]">
-                                {timeText(update.time)} · {update.outcome === 'running' ? 'Pull request' : update.outcome === 'waiting' ? 'Needs your answer' : update.outcome === 'completed' ? 'Result' : update.outcome}
+                                {timeText(update.time)} · {update.outcome === 'running' ? tr('chat.pullRequest') : update.outcome === 'waiting' ? tr('chat.needsYourAnswer') : update.outcome === 'completed' ? tr('chat.result') : update.outcome}
                             </div>
                             {update.text && <p className="m-0 whitespace-pre-wrap break-words text-[13px] text-[#1e1e1e] dark:text-[#d4d4d4]">{update.text}</p>}
                         </div>
                     ))}
                     {row.href && (
                         <a href={row.href} onClick={openThread} className="text-[12.5px] font-medium text-[#5b4bdb] dark:text-[#a59bf8]" data-testid="away-open-thread">
-                            View thread
+                            {tr('chat.viewThread')}
                         </a>
                     )}
                 </div>
@@ -102,10 +103,10 @@ export function AwaySummaryCard({ summary: reportedSummary, expanded, onToggle }
         <div className="my-2 rounded-xl border border-[#d6d1f5] bg-[#f7f6fd] px-3 pb-1 pt-2.5 text-[13px] dark:border-[#3a3758] dark:bg-[#1f1e2a]"
             data-testid="away-summary">
             <div className="flex items-baseline gap-2">
-                <span className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#5b4bdb] dark:text-[#a59bf8]">While you were away</span>
+                <span className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#5b4bdb] dark:text-[#a59bf8]">{tr('chat.whileYouWereAway')}</span>
                 <span className="flex-1" />
                 <span className="text-[12px] text-[#848484]">
-                    {awayDuration(summary.start, summary.end)} · {threads} thread{threads === 1 ? '' : 's'}
+                    {tr('chat.startCountThreads', { count: threads, start: awayDuration(summary.start, summary.end) })}
                 </span>
             </div>
             {!expanded && (
@@ -124,7 +125,7 @@ export function AwaySummaryCard({ summary: reportedSummary, expanded, onToggle }
                                 {shown.length < rows.length && (
                                     <button type="button" className="ml-4 bg-transparent py-1 text-[12.5px] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#e0e0e0]"
                                         onClick={() => setAllOf(prev => new Set(prev).add(group))}>
-                                        +{rows.length - shown.length} more
+                                        {tr('chat.countMore2', { count: rows.length - shown.length })}
                                     </button>
                                 )}
                             </div>
@@ -135,7 +136,7 @@ export function AwaySummaryCard({ summary: reportedSummary, expanded, onToggle }
             <button type="button" onClick={onToggle} aria-expanded={expanded}
                 className="mt-1.5 flex w-full items-center justify-between border-t border-[#e3e0f5] bg-transparent px-1 py-2 text-[13px] font-medium text-[#5b4bdb] dark:border-[#2c2b38] dark:text-[#a59bf8]"
                 data-testid="away-toggle">
-                <span>{expanded ? 'Show summary' : `Show all ${summary.turnIndices.length} messages`}</span>
+                <span>{expanded ? tr('chat.showSummary') : tr('chat.showAllCountMessages', { count: summary.turnIndices.length })}</span>
                 <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" className={expanded ? 'rotate-180' : ''}>
                     <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>

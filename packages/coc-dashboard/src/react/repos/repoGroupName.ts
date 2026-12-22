@@ -10,13 +10,14 @@
 
 import { getWorkspaceSelectionId } from './cloneIdentity';
 import { getHostname } from '../utils/config';
+import { tr } from '../../i18n';
 
 /** Anything with an id/name pair; both workspace shapes qualify. */
 type NamedWorkspace = { id?: unknown; name?: unknown; remote?: { serverId?: unknown; serverLabel?: string; cloneKey?: unknown } | null };
 
 export function getRepoGroupServerName(workspace: NamedWorkspace): string {
-    if (!workspace.remote) return getHostname() ?? 'Local';
-    return workspace.remote.serverLabel || String(workspace.remote.serverId || 'Remote');
+    if (!workspace.remote) return getHostname() ?? tr('repos.local');
+    return workspace.remote.serverLabel || String(workspace.remote.serverId || tr('layout.remote'));
 }
 
 /**

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import { cn } from '../../../ui/cn';
 import { explorerApi } from './explorerApi';
+import { tr } from '../../../../i18n';
 
 /** Prefix used to mark trusted absolute-path file selections. */
 export const TRUSTED_PATH_PREFIX = '__trusted__:';
@@ -207,7 +208,7 @@ export function ExactOpen({ workspaceId, routingRef, open, onClose, onFileSelect
             >
                 {/* Header label */}
                 <div className="px-3 pt-2 pb-0">
-                    <span className="text-[10px] text-[#848484] uppercase tracking-wide">Open File (Exact Match)</span>
+                    <span className="text-[10px] text-[#848484] uppercase tracking-wide">{tr('repoDetail.openFileExactMatch')}</span>
                 </div>
 
                 {/* Search input */}
@@ -219,7 +220,7 @@ export function ExactOpen({ workspaceId, routingRef, open, onClose, onFileSelect
                         value={query}
                         onChange={e => setQuery(e.target.value)}
                         onKeyDown={handleKeyDown}
-                        placeholder="Type exact filename…"
+                        placeholder={tr('repoDetail.typeExactFilename')}
                         className={cn(
                             'flex-1 bg-transparent text-sm text-[#1e1e1e] dark:text-[#cccccc]',
                             'outline-none border-none placeholder-[#999] dark:placeholder-[#888]',
@@ -237,12 +238,12 @@ export function ExactOpen({ workspaceId, routingRef, open, onClose, onFileSelect
                     )}
                     {hasExactMatch && !isTrustedPath && (
                         <span className="text-[10px] text-[#4caf50] ml-2" data-testid="exact-open-exact-badge">
-                            exact
+                            {tr('repoDetail.exact')}
                         </span>
                     )}
                     {isTrustedPath && results.length > 0 && (
                         <span className="text-[10px] text-[#5b4bdb] ml-2" data-testid="exact-open-trusted-badge">
-                            trusted file
+                            {tr('repoDetail.trustedFile')}
                         </span>
                     )}
                 </div>
@@ -255,11 +256,11 @@ export function ExactOpen({ workspaceId, routingRef, open, onClose, onFileSelect
                 >
                     {loading ? (
                         <div className="flex items-center justify-center py-4 text-sm text-[#848484]">
-                            Loading files…
+                            {tr('repoDetail.loadingFiles')}
                         </div>
                     ) : results.length === 0 ? (
                         <div className="flex items-center justify-center py-4 text-sm text-[#848484]" data-testid="exact-open-no-results">
-                            {isAbsolutePath(query.trim()) ? 'File not found or outside trusted directories' : 'No exact match'}
+                            {isAbsolutePath(query.trim()) ? tr('repoDetail.fileNotFoundOrOutsideTrusted') : tr('repoDetail.noExactMatch')}
                         </div>
                     ) : (
                         results.map((filePath, idx) => {
@@ -305,8 +306,8 @@ export function ExactOpen({ workspaceId, routingRef, open, onClose, onFileSelect
 
                 {/* Footer hint */}
                 <div className="flex items-center justify-between px-3 py-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c] text-[10px] text-[#848484]">
-                    <span>↑↓ navigate · ↵ open · esc close</span>
-                    {results.length > 0 && <span>{results.length} results</span>}
+                    <span>{tr('repoDetail.navigateOpenEscClose')}</span>
+                    {results.length > 0 && <span>{tr('repoDetail.countResults', { count: results.length })}</span>}
                 </div>
             </div>
         </div>

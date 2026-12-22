@@ -4,6 +4,7 @@ import { cn } from '../../ui';
 import { checkStatusClass, findingTagClass } from './pr-derived-data';
 import { checkStatusLabel } from './PrChecksSummary';
 import type { PrCheckRow, MergeReadinessItem } from './pr-derived-data';
+import { tr } from '../../../i18n';
 
 interface PrChecksTableProps {
     rows: PrCheckRow[];
@@ -19,10 +20,10 @@ export function PrChecksTable({ rows }: PrChecksTableProps) {
         >
             <header className="flex min-h-[30px] items-center justify-between gap-1.5 border-b border-gray-200 bg-gray-50 px-2 py-1 dark:border-gray-700 dark:bg-gray-800/60">
                 <h2 className="m-0 text-[13px] font-semibold leading-tight text-gray-900 dark:text-gray-100">
-                    Checks and CI
+                    {tr('pullRequests.checksAndCi')}
                 </h2>
                 <span className="inline-flex min-h-[20px] items-center gap-1 rounded-full bg-green-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">
-                    {passingCount} passing
+                    {tr('pullRequests.passingCountPassing', { passingCount })}
                 </span>
             </header>
             <div className="overflow-x-auto">
@@ -31,23 +32,23 @@ export function PrChecksTable({ rows }: PrChecksTableProps) {
                         className="m-0 px-2 py-3 text-[11px] italic text-gray-500 dark:text-gray-400"
                         data-testid="pr-checks-empty"
                     >
-                        No CI checks reported for this pull request yet.
+                        {tr('pullRequests.noCiChecksReportedForThis')}
                     </p>
                 ) : (
                     <table className="w-full border-collapse text-[12px]">
                         <thead>
                             <tr className="bg-gray-50 dark:bg-gray-800/60">
                                 <th className="border-b border-gray-200 px-[7px] py-[5px] text-left text-[11px] font-semibold uppercase tracking-normal text-gray-500 dark:border-gray-700 dark:text-gray-400">
-                                    Check
+                                    {tr('pullRequests.check')}
                                 </th>
                                 <th className="border-b border-gray-200 px-[7px] py-[5px] text-left text-[11px] font-semibold uppercase tracking-normal text-gray-500 dark:border-gray-700 dark:text-gray-400">
-                                    Status
+                                    {tr('pullRequests.status')}
                                 </th>
                                 <th className="border-b border-gray-200 px-[7px] py-[5px] text-left text-[11px] font-semibold uppercase tracking-normal text-gray-500 dark:border-gray-700 dark:text-gray-400">
-                                    Duration
+                                    {tr('pullRequests.duration')}
                                 </th>
                                 <th className="border-b border-gray-200 px-[7px] py-[5px] text-left text-[11px] font-semibold uppercase tracking-normal text-gray-500 dark:border-gray-700 dark:text-gray-400">
-                                    Details
+                                    {tr('pullRequests.details')}
                                 </th>
                             </tr>
                         </thead>
@@ -106,7 +107,7 @@ export function PrMergeReadiness({ items }: PrMergeReadinessProps) {
         >
             <header className="flex min-h-[30px] items-center justify-between gap-1.5 border-b border-gray-200 bg-gray-50 px-2 py-1 dark:border-gray-700 dark:bg-gray-800/60">
                 <h2 className="m-0 text-[13px] font-semibold leading-tight text-gray-900 dark:text-gray-100">
-                    Merge readiness
+                    {tr('pullRequests.mergeReadiness')}
                 </h2>
                 <span
                     className={cn(
@@ -116,7 +117,7 @@ export function PrMergeReadiness({ items }: PrMergeReadinessProps) {
                             : 'bg-green-600 text-white',
                     )}
                 >
-                    {blocked ? 'Almost' : 'Ready'}
+                    {blocked ? tr('pullRequests.almost') : tr('pullRequests.ready')}
                 </span>
             </header>
             <ul className="m-0 grid list-none gap-1 p-2">

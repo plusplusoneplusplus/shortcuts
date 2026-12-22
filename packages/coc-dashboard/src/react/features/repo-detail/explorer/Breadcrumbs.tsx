@@ -1,6 +1,7 @@
 /** Breadcrumbs — clickable path breadcrumb bar for spatial orientation in the explorer. */
 
 import { cn } from '../../../ui/cn';
+import { tr } from '../../../../i18n';
 
 export interface BreadcrumbsProps {
     /** Path segments from repo root to current directory, e.g. ["src", "server", "spa"] */
@@ -16,7 +17,7 @@ export function Breadcrumbs({ segments, onNavigate, repoName, className }: Bread
 
     return (
         <nav
-            aria-label="Breadcrumb"
+            aria-label={tr('repoDetail.breadcrumb')}
             className={cn('overflow-x-auto px-3 py-1', className)}
             data-testid="explorer-breadcrumbs"
         >

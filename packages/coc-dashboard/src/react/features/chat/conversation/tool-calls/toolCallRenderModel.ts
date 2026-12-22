@@ -22,6 +22,7 @@ import {
     type CodexFileChange,
     type ToolLikeForNormalization,
 } from './toolNormalization';
+import { tr } from '../../../../../i18n';
 
 /**
  * Display overrides for tools whose raw name reads poorly and whose runs can be long. `label` replaces the wire name
@@ -29,7 +30,7 @@ import {
  * reported progress yet.
  */
 export const LONG_RUNNING_TOOL_DISPLAY: Record<string, { label: string; waitingText: string }> = {
-    read_batch: { label: 'Reading files', waitingText: 'Reading files… This can take a while' },
+    read_batch: { label: tr('chat.readingFiles'), waitingText: tr('chat.readingFilesThisCanTakeA') },
 };
 
 export const MAX_RESULT_LENGTH = 5000;
@@ -83,7 +84,7 @@ export function getAskUserQuestionSummary(args: Record<string, any>): string {
             .map(question => typeof question.question === 'string' ? question.question.trim() : '')
             .filter(Boolean);
         if (questions.length > 0) {
-            const suffix = questions.length > 1 ? ` (+${questions.length - 1} more)` : '';
+            const suffix = questions.length > 1 ? ` ${tr('chat.countMore3', { count: questions.length - 1 })}` : '';
             return `${truncateSummary(questions[0], 80 - suffix.length)}${suffix}`;
         }
     }
@@ -102,7 +103,7 @@ export function getToolSummary(toolName: string, args: any, rawArgs?: any): stri
         if (changes.length === 1) {
             return shortenPath(changes[0].path);
         }
-        return changes.length > 1 ? `${changes.length} files` : '';
+        return changes.length > 1 ? tr('chat.countFiles3', { count: changes.length }) : '';
     }
     if (!args || typeof args !== 'object') return '';
 
@@ -115,7 +116,7 @@ export function getToolSummary(toolName: string, args: any, rawArgs?: any): stri
                 .find(value => Array.isArray(value)) as unknown[] | undefined;
             if (!paths || paths.length === 0) return '';
             if (paths.length === 1) return typeof paths[0] === 'string' ? shortenPath(paths[0]) : '1 file';
-            return `${paths.length} files`;
+            return tr('chat.countFiles3', { count: paths.length });
         }
         case 'grep': {
             const parts: string[] = [];
@@ -152,7 +153,7 @@ export function getToolSummary(toolName: string, args: any, rawArgs?: any): stri
             const parts: string[] = [];
             if (args.pattern) parts.push(args.pattern);
             else if (args.glob_pattern) parts.push(args.glob_pattern);
-            if (args.path) parts.push(`in ${shortenPath(args.path)}`);
+            if (args.path) parts.push(tr('chat.inPath', { path: shortenPath(args.path) }));
             return parts.join(' ');
         }
         case 'sql': {
@@ -184,14 +185,14 @@ export function getToolSummary(toolName: string, args: any, rawArgs?: any): stri
         case 'read_agent': {
             const agentId = args.agent_id ? String(args.agent_id) : '';
             const wait = args.wait ? ' (wait)' : '';
-            return agentId ? `Agent ${agentId}${wait}` : '';
+            return agentId ? tr('chat.agentAgentIdWait', { agentId, wait }) : '';
         }
         case 'task_complete': {
             if (typeof args.summary === 'string' && args.summary.trim()) {
                 const s = args.summary.trim();
                 return s.length > 80 ? `${s.slice(0, 77)}...` : s;
             }
-            return 'Task completed';
+            return tr('chat.taskCompleted');
         }
         case 'suggest_follow_ups': {
             if (Array.isArray(args.suggestions)) {
@@ -200,8 +201,8 @@ export function getToolSummary(toolName: string, args: any, rawArgs?: any): stri
             return '';
         }
         case 'ask_user': {
-            if (Array.isArray(args.close)) return args.close.length === 1 ? 'Close answered question' : `Close ${args.close.length} answered questions`;
-            return getAskUserQuestionSummary(args) || 'Ask user';
+            if (Array.isArray(args.close)) return args.close.length === 1 ? tr('chat.closeAnsweredQuestion') : tr('chat.closeCountAnsweredQuestions', { count: args.close.length });
+            return getAskUserQuestionSummary(args) || tr('chat.askUser');
         }
         default: {
             for (const key of ['path', 'filePath', 'file', 'pattern', 'query', 'command', 'url']) {
@@ -281,7 +282,7 @@ export function getResponseSize(result: unknown, availableResponseBytes?: number
     return {
         bytes,
         label: unit === 0 ? `${bytes} B` : `${(bytes / 1024 ** unit).toFixed(1)} ${units[unit]}`,
-        explanation: `Available response content: ${formatCount(bytes)} bytes (UTF-8, before display clipping). Includes serialized JSON/base64 when present; excludes unavailable or omitted content. Not a token count or original payload size.`,
+        explanation: tr('chat.availableResponseContentBytesBytesUtf', { bytes: formatCount(bytes) }),
     };
 }
 
@@ -444,7 +445,7 @@ export function buildToolCallRenderModel(
         : isToolScript ? prettyJson(presentation.text) : presentation.text;
     const isResultTruncated = resultText.length > MAX_RESULT_LENGTH;
     const visibleResult = isResultTruncated
-        ? `${resultText.slice(0, TRUNCATED_RESULT_LENGTH)}\n... (output truncated — showing ${formatCount(TRUNCATED_RESULT_LENGTH)} of ${formatCount(resultText.length)} chars)`
+        ? tr('chat.resultTextOutputTruncatedShowingTruncatedResult', { resultText: resultText.slice(0, TRUNCATED_RESULT_LENGTH), TRUNCATED_RESULT_LENGTH: formatCount(TRUNCATED_RESULT_LENGTH), count: formatCount(resultText.length) })
         : resultText;
     const popoverResultText = name === 'apply_patch' && applyPatchText ? applyPatchText
         : presentation.images.length ? normalized.result ?? '' : resultText;
@@ -531,6 +532,6 @@ export function buildToolCallRenderModel(
         metric,
         rowSummary,
         progressText,
-        runningStatusLabel: isRunning ? `${displayName}, in progress` : '',
+        runningStatusLabel: isRunning ? tr('chat.displayNameInProgress', { displayName }) : '',
     };
 }

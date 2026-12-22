@@ -9,6 +9,7 @@
 
 import { ComposerPopup, POPUP_HINT, PopupGlyph, popupRowClass } from './ComposerPopup';
 import type { ModelInfo } from '../../hooks/useModels';
+import { tr } from '../../../i18n';
 
 export interface ModelCommandMenuProps {
     models: ModelInfo[];
@@ -69,7 +70,7 @@ export function ModelCommandMenu({
             highlightIndex={highlightIndex}
             minWidth={220}
             maxWidth={480}
-            ariaLabel="Select model"
+            ariaLabel={tr('chat.selectModel')}
             testId="model-command-menu"
         >
             {showClearRow && (
@@ -85,10 +86,10 @@ export function ModelCommandMenu({
                     }}
                     className={popupRowClass(false, 'border-b border-[#e0e0e0] dark:border-[#3c3c3c]')}
                     data-testid="model-command-menu-clear"
-                    title="Clear the override and use the session/default model"
+                    title={tr('chat.clearTheOverrideAndUseThe')}
                 >
                     <ModelIcon className="text-[#848484] dark:text-[#999]" />
-                    <span className="font-medium leading-tight min-w-0 truncate">Use default</span>
+                    <span className="font-medium leading-tight min-w-0 truncate">{tr('chat.useDefault')}</span>
                 </button>
             )}
             {filtered.map((model, i) => {

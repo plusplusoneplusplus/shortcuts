@@ -14,6 +14,7 @@ import type { GroupFolderTarget } from './group-folder-key';
 import { copyToClipboard } from '../../utils/format';
 import { formatMetadataText } from './conversation/ConversationMetadataPopover';
 import { buildRalphSessionCopyInfo } from './task-group-copy-info';
+import { tr } from '../../../i18n';
 
 /** Preset hold lengths offered under the per-task "Freeze for…" submenu. */
 const FREEZE_DURATION_PRESETS: readonly QueueFreezeDurationHours[] = [1, 2, 4, 8, 24];
@@ -118,7 +119,7 @@ export function buildChatListContextMenuItems(ctx: ChatListContextMenuContext): 
     const { taskId, taskStatus } = contextMenu;
     const groupPinAction = contextMenu.groupPin && onSetGroupPin
         ? {
-            label: contextMenu.groupPin.isPinned ? 'Unpin' : 'Pin to top',
+            label: contextMenu.groupPin.isPinned ? tr('chat.unpin') : tr('chat.pinToTop'),
             icon: '📌',
             onClick: () => {
                 setGroupPinned(contextMenu.groupPin!.type, contextMenu.groupPin!.groupId, !contextMenu.groupPin!.isPinned);
@@ -144,20 +145,20 @@ export function buildChatListContextMenuItems(ctx: ChatListContextMenuContext): 
         const anyArchived   = ids.some(id => archivedChatIds?.has(id));
         const anyUnarchived = ids.some(id => !archivedChatIds?.has(id));
         return [
-            { label: `${ids.length} tasks selected`, icon: '', disabled: true, onClick: () => {} },
+            { label: tr('chat.countTasksSelected', { count: ids.length }), icon: '', disabled: true, onClick: () => {} },
             { label: '', icon: '', separator: true, onClick: () => {} },
-            ...(anyUnseen && onMarkRead    ? [{ label: 'Mark as Read',   icon: '✓', onClick: () => { ids.forEach(id => onMarkRead!(id));   closeContextMenu(); } }] : []),
-            ...(anySeen && onMarkUnread    ? [{ label: 'Mark as Unread', icon: '●', onClick: () => { ids.forEach(id => onMarkUnread!(id)); closeContextMenu(); } }] : []),
+            ...(anyUnseen && onMarkRead    ? [{ label: tr('chat.markAsRead'),   icon: '✓', onClick: () => { ids.forEach(id => onMarkRead!(id));   closeContextMenu(); } }] : []),
+            ...(anySeen && onMarkUnread    ? [{ label: tr('chat.markAsUnread'), icon: '●', onClick: () => { ids.forEach(id => onMarkUnread!(id)); closeContextMenu(); } }] : []),
             ...(groupPinAction ? [groupPinAction] : []),
-            ...(!groupPinAction && anyPinned && onUnpinChat   ? [{ label: 'Unpin',          icon: '📌', onClick: () => { ids.forEach(id => onUnpinChat!(id)); closeContextMenu(); } }] : []),
-            ...(!groupPinAction && anyUnpinned && onPinChat   ? [{ label: 'Pin to top',     icon: '📌', onClick: () => { ids.forEach(id => onPinChat!(id));   closeContextMenu(); } }] : []),
+            ...(!groupPinAction && anyPinned && onUnpinChat   ? [{ label: tr('chat.unpin'),          icon: '📌', onClick: () => { ids.forEach(id => onUnpinChat!(id)); closeContextMenu(); } }] : []),
+            ...(!groupPinAction && anyUnpinned && onPinChat   ? [{ label: tr('chat.pinToTop'),     icon: '📌', onClick: () => { ids.forEach(id => onPinChat!(id));   closeContextMenu(); } }] : []),
             ...(contextMenu.groupFolder
                 ? buildGroupMoveToFolderItems(contextMenu.groupFolder)
                 : buildMoveToFolderItems(ids)),
-            ...(anyUnarchived && onArchiveChats  ? [{ label: 'Archive',   icon: '📦', onClick: () => { onArchiveChats!(ids);   closeContextMenu(); } }] : []),
-            ...(anyArchived  && onUnarchiveChats ? [{ label: 'Unarchive', icon: '📤', onClick: () => { onUnarchiveChats!(ids); closeContextMenu(); } }] : []),
+            ...(anyUnarchived && onArchiveChats  ? [{ label: tr('common.archive'),   icon: '📦', onClick: () => { onArchiveChats!(ids);   closeContextMenu(); } }] : []),
+            ...(anyArchived  && onUnarchiveChats ? [{ label: tr('chat.unarchive'), icon: '📤', onClick: () => { onUnarchiveChats!(ids); closeContextMenu(); } }] : []),
             ...(ids.length <= 20 ? [{
-                label: ids.length === 1 ? 'Summarize chat' : `Summarize ${ids.length} chats`,
+                label: ids.length === 1 ? tr('chat.summarizeChat') : tr('chat.summarizeCountChats', { count: ids.length }),
                 icon: '📝',
                 onClick: () => {
                     closeContextMenu();
@@ -166,7 +167,7 @@ export function buildChatListContextMenuItems(ctx: ChatListContextMenuContext): 
                 },
             }] : []),
             {
-                label: ids.length === 1 ? 'Copy metadata' : `Copy metadata (${ids.length} chats)`,
+                label: ids.length === 1 ? tr('chat.copyMetadata') : tr('chat.copyMetadataCountChats', { count: ids.length }),
                 icon: '📋',
                 onClick: () => {
                     const tasks = ids
@@ -178,7 +179,7 @@ export function buildChatListContextMenuItems(ctx: ChatListContextMenuContext): 
                 },
             },
             ...(contextMenu.ralphSession ? [{
-                label: 'Copy session info',
+                label: tr('chat.copySessionInfo'),
                 icon: '📎',
                 onClick: () => {
                     void copyToClipboard(buildRalphSessionCopyInfo(contextMenu.ralphSession!, ids));
@@ -187,15 +188,15 @@ export function buildChatListContextMenuItems(ctx: ChatListContextMenuContext): 
             }] : []),
             // Rename available only for single-item selection
             ...(ids.length === 1 ? [{
-                label: 'Rename', icon: '✏️', onClick: () => {
+                label: tr('common.rename'), icon: '✏️', onClick: () => {
                     const task = history.find(t => t.id === ids[0]);
                     setRenameTarget({ taskId: ids[0], title: task?.displayName || task?.title || task?.type || '' });
                     closeContextMenu();
                 },
             }] : []),
             { label: '', icon: '', separator: true, onClick: () => {} },
-            { label: `Delete ${ids.length} chats…`, icon: '🗑', onClick: () => {
-                if (confirm(`Delete ${ids.length} chats? This cannot be undone.`)) {
+            { label: tr('chat.deleteCountChats', { count: ids.length }), icon: '🗑', onClick: () => {
+                if (confirm(tr('chat.deleteCountChatsThisCannotBe', { count: ids.length }))) {
                     ids.forEach(id => deleteChatDirect(id));
                     setSelectedHistoryIds(new Set());
                 }
@@ -207,18 +208,18 @@ export function buildChatListContextMenuItems(ctx: ChatListContextMenuContext): 
     if (taskStatus === 'running') {
         const isPinned = pinnedChatIds?.has(taskId) ?? false;
         return [
-            ...(isPinned && onUnpinChat ? [{ label: 'Unpin', icon: '📌', onClick: () => onUnpinChat(taskId) }] : []),
-            ...(!isPinned && onPinChat ? [{ label: 'Pin to top', icon: '📌', onClick: () => onPinChat(taskId) }] : []),
+            ...(isPinned && onUnpinChat ? [{ label: tr('chat.unpin'), icon: '📌', onClick: () => onUnpinChat(taskId) }] : []),
+            ...(!isPinned && onPinChat ? [{ label: tr('chat.pinToTop'), icon: '📌', onClick: () => onPinChat(taskId) }] : []),
             ...(contextMenu.groupFolder
                 ? buildGroupMoveToFolderItems(contextMenu.groupFolder)
                 : buildMoveToFolderItems([taskId])),
-            { label: 'Copy metadata', icon: '📋', onClick: () => {
+            { label: tr('chat.copyMetadata'), icon: '📋', onClick: () => {
                 const task = running.find((t: any) => t.id === taskId);
                 if (task) void copyToClipboard(formatMetadataText(task));
                 closeContextMenu();
             }},
             { label: '', icon: '', separator: true, onClick: () => {} },
-            { label: 'Cancel', icon: '✕', onClick: () => handleCancel(taskId) },
+            { label: tr('common.cancel'), icon: '✕', onClick: () => handleCancel(taskId) },
         ];
     }
     if (taskStatus === 'completed') {
@@ -227,21 +228,21 @@ export function buildChatListContextMenuItems(ctx: ChatListContextMenuContext): 
         const isArchived = archivedChatIds?.has(taskId) ?? false;
         const task = history.find(t => t.id === taskId);
         return [
-            ...(isPinned && onUnpinChat ? [{ label: 'Unpin', icon: '📌', onClick: () => onUnpinChat(taskId) }] : []),
-            ...(!isPinned && onPinChat ? [{ label: 'Pin to top', icon: '📌', onClick: () => onPinChat(taskId) }] : []),
-            ...(isUnseen && onMarkRead ? [{ label: 'Mark as Read', icon: '✓', onClick: () => onMarkRead(taskId) }] : []),
-            ...(!isUnseen && onMarkUnread ? [{ label: 'Mark as Unread', icon: '●', onClick: () => onMarkUnread(taskId) }] : []),
-            { label: 'Rename', icon: '✏️', onClick: () => {
+            ...(isPinned && onUnpinChat ? [{ label: tr('chat.unpin'), icon: '📌', onClick: () => onUnpinChat(taskId) }] : []),
+            ...(!isPinned && onPinChat ? [{ label: tr('chat.pinToTop'), icon: '📌', onClick: () => onPinChat(taskId) }] : []),
+            ...(isUnseen && onMarkRead ? [{ label: tr('chat.markAsRead'), icon: '✓', onClick: () => onMarkRead(taskId) }] : []),
+            ...(!isUnseen && onMarkUnread ? [{ label: tr('chat.markAsUnread'), icon: '●', onClick: () => onMarkUnread(taskId) }] : []),
+            { label: tr('common.rename'), icon: '✏️', onClick: () => {
                 setRenameTarget({ taskId, title: (task as any)?.customTitle || '' });
                 closeContextMenu();
             }},
             ...(contextMenu.groupFolder
                 ? buildGroupMoveToFolderItems(contextMenu.groupFolder)
                 : buildMoveToFolderItems([taskId])),
-            ...(isArchived && onUnarchiveChat ? [{ label: 'Unarchive', icon: '📤', onClick: () => onUnarchiveChat(taskId) }] : []),
-            ...(!isArchived && onArchiveChat ? [{ label: 'Archive', icon: '📦', onClick: () => onArchiveChat(taskId) }] : []),
+            ...(isArchived && onUnarchiveChat ? [{ label: tr('chat.unarchive'), icon: '📤', onClick: () => onUnarchiveChat(taskId) }] : []),
+            ...(!isArchived && onArchiveChat ? [{ label: tr('common.archive'), icon: '📦', onClick: () => onArchiveChat(taskId) }] : []),
             { label: '', icon: '', separator: true, onClick: () => {} },
-            { label: 'Delete chat', icon: '🗑', onClick: () => handleDeleteChat(taskId) },
+            { label: tr('chat.deleteChat'), icon: '🗑', onClick: () => handleDeleteChat(taskId) },
         ];
     }
     const queuedIndex = queued.findIndex(t => t.id === taskId);
@@ -250,22 +251,22 @@ export function buildChatListContextMenuItems(ctx: ChatListContextMenuContext): 
     const isHeld = isAutopilotPaused && task?.payload?.mode === 'autopilot' && !task?.admitted;
     const isAdmitted = isAutopilotPaused && task?.payload?.mode === 'autopilot' && !!task?.admitted;
     return [
-        ...(queuedIndex > 0 ? [{ label: 'Move Up', icon: '▲', onClick: () => handleMoveUp(taskId) }] : []),
-        { label: 'Move to Top', icon: '⏬', onClick: () => handleMoveToTop(taskId) },
+        ...(queuedIndex > 0 ? [{ label: tr('chat.moveUp'), icon: '▲', onClick: () => handleMoveUp(taskId) }] : []),
+        { label: tr('chat.moveToTop'), icon: '⏬', onClick: () => handleMoveToTop(taskId) },
         { label: '', icon: '', separator: true, onClick: () => {} },
-        ...(isHeld ? [{ label: 'Schedule Immediately', icon: '🚀', onClick: () => handleAdmit(taskId) }] : []),
-        ...(isAdmitted ? [{ label: 'Cancel Scheduling', icon: '🚫', onClick: () => handleUnadmit(taskId) }] : []),
+        ...(isHeld ? [{ label: tr('chat.scheduleImmediately'), icon: '🚀', onClick: () => handleAdmit(taskId) }] : []),
+        ...(isAdmitted ? [{ label: tr('chat.cancelScheduling'), icon: '🚫', onClick: () => handleUnadmit(taskId) }] : []),
         ...((isHeld || isAdmitted) ? [{ label: '', icon: '', separator: true, onClick: () => {} }] : []),
-        { label: 'Copy metadata', icon: '📋', onClick: () => {
+        { label: tr('chat.copyMetadata'), icon: '📋', onClick: () => {
             if (task) void copyToClipboard(formatMetadataText(task));
             closeContextMenu();
         }},
         ...(isFrozen
-            ? [{ label: 'Unfreeze', icon: '▶', onClick: () => handleUnfreeze(taskId) }]
+            ? [{ label: tr('chat.unfreeze'), icon: '▶', onClick: () => handleUnfreeze(taskId) }]
             : [
-                { label: 'Freeze', icon: '❄', onClick: () => handleFreeze(taskId) },
+                { label: tr('chat.freeze'), icon: '❄', onClick: () => handleFreeze(taskId) },
                 {
-                    label: 'Freeze for…',
+                    label: tr('chat.freezeFor'),
                     icon: '⏳',
                     onClick: () => { /* submenu parent */ },
                     children: FREEZE_DURATION_PRESETS.map(hours => ({
@@ -275,6 +276,6 @@ export function buildChatListContextMenuItems(ctx: ChatListContextMenuContext): 
                     })),
                 },
             ]),
-        { label: 'Cancel', icon: '✕', onClick: () => handleCancel(taskId) },
+        { label: tr('common.cancel'), icon: '✕', onClick: () => handleCancel(taskId) },
     ];
 }

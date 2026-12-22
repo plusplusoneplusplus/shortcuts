@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { highlightSettingsTerms, matchesSettingsTerms, nodeText, useAdminSettingsSearch } from './adminSettingsSearch';
+import { tr } from '../../i18n';
 
 /** Where a value comes from; shown only once it is no longer the plain built-in default. */
 export function SourceBadge({ source, isDefault }: { source?: string; isDefault?: boolean }) {
@@ -15,7 +16,7 @@ export function SourceBadge({ source, isDefault }: { source?: string; isDefault?
     const modifiedClass = isDefault === false ? ' ar-src-modified' : '';
     const label = isDefault === false ? 'modified' : s;
     const title = isDefault === false
-        ? `Value differs from the built-in default (source: ${s})`
+        ? tr('admin.valueDiffersFromTheBuiltIn', { s })
         : `Source: ${s}`;
     return <span className={`ar-src ${variant}${modifiedClass}`.trim()} title={title}>{label}</span>;
 }
@@ -26,7 +27,7 @@ export function AdminAdvanced({ children, 'data-testid': dataTestId }: { childre
     if (terms.length > 0) return <>{children}</>;
     return (
         <details className="ar-advanced" data-testid={dataTestId}>
-            <summary>Advanced</summary>
+            <summary>{tr('admin.advanced')}</summary>
             {children}
         </details>
     );

@@ -8,8 +8,9 @@
 
 import { diffArrays } from 'diff';
 import type { BlameLine } from '@plusplusoneplusplus/coc-api';
+import { tr } from '../../../../i18n';
 
-export const NOT_COMMITTED_LABEL = 'Not committed yet';
+export const NOT_COMMITTED_LABEL = tr('repoDetail.notCommittedYet');
 
 /** One run of consecutive buffer lines with the same attribution. */
 export interface FileBlameRun {

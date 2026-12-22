@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { languageServersApi, languageServersFor } from './languageServersApi';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
+import { tr } from '../../../i18n';
 
 export interface LanguageServerInstallState {
     /** True when the host can install this server with one click. */
@@ -50,7 +51,7 @@ export function useLanguageServerInstall(
             await api.install(workspaceId, definitionId);
             return true;
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Install failed');
+            setError(err instanceof Error ? err.message : tr('languageServers.installFailed'));
             return false;
         } finally {
             setInstalling(false);

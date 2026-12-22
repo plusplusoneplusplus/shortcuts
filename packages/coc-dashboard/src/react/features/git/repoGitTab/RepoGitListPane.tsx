@@ -15,6 +15,7 @@ import { isGitCommitLookupEnabled } from '../../../utils/config';
 import { isLookupCandidate } from './useRepoGitSelection';
 import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
 import type { GitRepoStateInfo } from './types';
+import { tr } from '../../../../i18n';
 
 export interface RepoGitListPaneProps {
     workspaceId: string;
@@ -113,7 +114,7 @@ function ErrorBanner({ message, onDismiss, testId }: {
             <button
                 onClick={onDismiss}
                 className="text-[#d32f2f] dark:text-[#f48771] hover:opacity-70 leading-none shrink-0"
-                aria-label="Dismiss error"
+                aria-label={tr('git.dismissError')}
                 data-testid={`${testId}-dismiss`}
                 type="button"
             >
@@ -140,19 +141,19 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
             className="px-4 py-1.5 text-xs border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fff3cd] dark:bg-[#3c3520] text-[#856404] dark:text-[#ffc107]"
             data-testid="git-scenario-banner"
         >
-            {`↓${behind} commit${behind !== 1 ? 's' : ''} behind`} — consider pulling
+            {tr('git.valueConsiderPulling', { value: tr('git.countCommitsBehind', { count: behind }) })}
         </div>
     ) : null;
 
     const commitListPanel = searchQuery && commits.length === 0 ? (
         <div className="text-sm text-[#848484] py-8 text-center px-4" data-testid="git-search-empty">
-            No commits match &ldquo;{searchQuery}&rdquo;
+            {tr('git.noCommitsMatchSearchQuery', { searchQuery })}
         </div>
     ) : (
         <CommitList
             sourceSelectionId={props.sourceSelectionId}
             sourceWorkspaceName={props.sourceWorkspaceName}
-            title="History"
+            title={tr('git.history')}
             commits={pendingReorder || commits}
             unpushedCount={searchQuery ? 0 : unpushedCount}
             selectedHash={props.selectedCommit?.hash}
@@ -219,10 +220,10 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                                 onCommitLookup(searchQuery.trim());
                             }
                         }}
-                        placeholder={isSplitWorkspace ? 'Search commits…' : 'Search subject, hash, author, path…'}
+                        placeholder={isSplitWorkspace ? tr('git.searchCommits') : tr('git.searchSubjectHashAuthorPath')}
                         className={`flex-1 bg-transparent outline-none leading-5 text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#999] min-w-0 py-px ${isSplitWorkspace ? 'text-[12px]' : 'text-[13px]'}`}
                         data-testid="git-search-input"
-                        aria-label="Search commits by subject, hash, author, or path"
+                        aria-label={tr('git.searchCommitsBySubjectHashAuthor')}
                     />
                     {searchQuery ? (
                         <>
@@ -232,14 +233,14 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                                         className="shrink-0 text-[11px] text-[#848484] dark:text-[#888] leading-none pr-1 whitespace-nowrap animate-pulse"
                                         data-testid="git-commit-lookup-loading"
                                     >
-                                        Looking up…
+                                        {tr('git.lookingUp')}
                                     </span>
                                 ) : (
                                     <span
                                         className="shrink-0 text-[11px] text-[#5b4bdb] dark:text-[#8577f5] leading-none pr-1 whitespace-nowrap"
                                         data-testid="git-commit-lookup-hint"
                                     >
-                                        ↵ open commit
+                                        {tr('git.openCommit')}
                                     </span>
                                 )
                             )}
@@ -247,7 +248,7 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                                 onClick={() => { onHideSearch(); onDismissCommitLookupError(); }}
                                 className="shrink-0 text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] leading-none px-1"
                                 data-testid="git-search-clear"
-                                aria-label="Clear search"
+                                aria-label={tr('git.clearSearch')}
                                 type="button"
                             >
                                 ×
@@ -258,7 +259,7 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                             className="shrink-0 inline-flex items-center justify-center min-w-[16px] h-[18px] px-1 font-mono text-[11px] leading-none text-[#999] dark:text-[#888] border border-[#d0d0d0] dark:border-[#3c3c3c] rounded bg-[#f5f5f5] dark:bg-[#252526]"
                             aria-hidden="true"
                             data-testid="git-search-kbd"
-                            title="Press / to focus search"
+                            title={tr('git.pressToFocusSearch')}
                         >
                             /
                         </span>
@@ -313,8 +314,8 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                     data-testid="conflict-banner"
                 >
                     <div className="font-semibold text-[#856404] dark:text-[#e5c07b] mb-1">
-                        ⚠️ {repoState.operation.charAt(0).toUpperCase() + repoState.operation.slice(1)} in progress
-                        {repoState.conflictFiles.length > 0 && ` — ${repoState.conflictFiles.length} conflict file${repoState.conflictFiles.length !== 1 ? 's' : ''}`}
+                        {tr('git.valueInProgress', { value: repoState.operation.charAt(0).toUpperCase() + repoState.operation.slice(1) })}
+                        {repoState.conflictFiles.length > 0 && tr('git.countConflictFiles', { count: repoState.conflictFiles.length })}
                     </div>
                     <div className="flex gap-2 mt-2 flex-wrap">
                         <button
@@ -322,21 +323,21 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                             className="px-2 py-1 rounded text-xs font-medium bg-[#5b4bdb] text-white hover:bg-[#005fa3]"
                             data-testid="conflict-resolve-ai-btn"
                         >
-                            Resolve with AI ⚡
+                            {tr('git.resolveWithAi')}
                         </button>
                         <button
                             onClick={props.onConflictContinue}
                             className="px-2 py-1 rounded text-xs font-medium bg-[#e0e0e0] dark:bg-[#3c3c3c] text-[#333] dark:text-[#ccc] hover:bg-[#ccc] dark:hover:bg-[#555]"
                             data-testid="conflict-continue-btn"
                         >
-                            Continue
+                            {tr('git.continue')}
                         </button>
                         <button
                             onClick={props.onConflictAbort}
                             className="px-2 py-1 rounded text-xs font-medium bg-[#e0e0e0] dark:bg-[#3c3c3c] text-[#d32f2f] hover:bg-[#ccc] dark:hover:bg-[#555]"
                             data-testid="conflict-abort-btn"
                         >
-                            Abort
+                            {tr('git.abort')}
                         </button>
                     </div>
                 </div>
@@ -347,7 +348,7 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                     data-testid="reorder-confirmation-bar"
                 >
                     <span className="text-[#333] dark:text-[#ccc]">
-                        Reorder {unpushedCount} unpushed commit{unpushedCount !== 1 ? 's' : ''}?
+                        {tr('git.reorderCountUnpushedCommits', { count: unpushedCount })}
                     </span>
                     <div className="flex gap-2">
                         <button
@@ -355,14 +356,14 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                             className="px-2 py-1 rounded text-xs font-medium bg-[#5b4bdb] text-white hover:bg-[#005fa3]"
                             data-testid="reorder-apply-btn"
                         >
-                            Apply
+                            {tr('git.apply')}
                         </button>
                         <button
                             onClick={props.onCancelReorder}
                             className="px-2 py-1 rounded text-xs font-medium bg-[#e0e0e0] dark:bg-[#3c3c3c] text-[#333] dark:text-[#ccc] hover:bg-[#ccc] dark:hover:bg-[#555]"
                             data-testid="reorder-cancel-btn"
                         >
-                            Cancel
+                            {tr('common.cancel')}
                         </button>
                     </div>
                 </div>
@@ -373,7 +374,7 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                     <button
                         onClick={onDismissCommitLookupError}
                         className="ml-2 text-[#d32f2f] dark:text-[#f48771] hover:opacity-70 leading-none"
-                        aria-label="Dismiss error"
+                        aria-label={tr('git.dismissError')}
                         data-testid="git-commit-lookup-error-dismiss"
                         type="button"
                     >
@@ -390,7 +391,7 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                         className="w-full text-xs text-[#848484] dark:text-[#858585] hover:text-[#3c3c3c] dark:hover:text-[#cccccc] disabled:opacity-50 disabled:cursor-not-allowed py-1"
                         data-testid="git-load-more-btn"
                     >
-                        {isLoadingMore ? 'Loading…' : 'Load more'}
+                        {isLoadingMore ? tr('common.loading') : tr('git.loadMore')}
                     </button>
                 </div>
             )}

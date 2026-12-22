@@ -17,6 +17,7 @@ import { getRepoSelectionId, isRepoSelected } from './cloneIdentity';
 import { getGlobalPreferences, updateGlobalPreferences } from './repositoryService';
 import { useWorkspaceNavigation } from '../hooks/useWorkspaceNavigation';
 import { useDismiss } from '../hooks/ui/useDismiss';
+import { tr } from '../../i18n';
 
 const GROUP_DRAG_MIME = 'application/x-git-group-drag';
 const GROUP_EXPANDED_KEY = 'coc-git-group-expanded-state';
@@ -189,12 +190,12 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
     const cloneGroups = groups.filter(g => g.repos.length >= 2);
     const totalRunning = repos.reduce((s, r) => s + (r.stats?.running || 0), 0);
     const totalCompleted = repos.reduce((s, r) => s + (r.stats?.success || 0), 0);
-    let footerText = `${repos.length} repo${repos.length !== 1 ? 's' : ''}`;
+    let footerText = tr('repos.countRepos', { count: repos.length });
     if (cloneGroups.length > 0) {
         const cloneCount = cloneGroups.reduce((s, g) => s + g.repos.length, 0);
-        footerText += ` | ${cloneCount} clone${cloneCount !== 1 ? 's' : ''} in ${cloneGroups.length} group${cloneGroups.length !== 1 ? 's' : ''}`;
+        footerText += ` | ${tr('repos.clonesInGroups', { clones: tr('repos.countClones', { count: cloneCount }), groups: tr('repos.countGroups', { count: cloneGroups.length }) })}`;
     }
-    footerText += ` | ${totalRunning} running | ${totalCompleted} completed`;
+    footerText += ` ${tr('repos.totalRunningRunningTotalCompletedCompleted', { totalRunning, totalCompleted })}`;
 
     // ── Render ─────────────────────────────────────────────────────────
 
@@ -227,7 +228,7 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
                         >
                             <span
                                 className="drag-handle text-[#c0c0c0] dark:text-[#555] opacity-0 group-hover:opacity-100 cursor-grab active:cursor-grabbing select-none flex-shrink-0 mr-0.5"
-                                title="Drag to reorder"
+                                title={tr('repos.dragToReorder')}
                                 aria-hidden="true"
                             >⠿</span>
                             <span>{group.expanded ? '▾' : '▸'}</span>
@@ -265,7 +266,7 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
                 <div className="relative group">
                     <span
                         className="drag-handle absolute left-0 top-1/2 -translate-y-1/2 text-[#c0c0c0] dark:text-[#555] opacity-0 group-hover:opacity-100 cursor-grab active:cursor-grabbing select-none z-10 pl-0.5 text-[10px]"
-                        title="Drag to reorder"
+                        title={tr('repos.dragToReorder')}
                         aria-hidden="true"
                     >⠿</span>
                     <RepoCard
@@ -283,16 +284,16 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
         <div className="flex flex-col h-full">
             {/* Header with add button */}
             <div className="flex items-center justify-between px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
-                <span className="text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc]">Repositories</span>
+                <span className="text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('repos.repositories')}</span>
                 <div className="flex items-center gap-1.5">
                     <Button
                         variant="ghost"
                         size="sm"
                         data-testid="customize-repo-tabs-button"
-                        title="Customize repo tab order"
+                        title={tr('repos.customizeRepoTabOrder')}
                         onClick={openRepoTabCustomizeMode}
                     >
-                        Reorder
+                        {tr('repos.reorder')}
                     </Button>
                     <div className="relative" ref={menuRef}>
                         <Button
@@ -302,7 +303,7 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
                             data-testid="add-repo-btn"
                             onClick={() => setMenuOpen(prev => !prev)}
                         >
-                            + Add ▾
+                            {tr('repos.add')}
                         </Button>
                         {menuOpen && (
                             <ul className="absolute right-0 top-full mt-1 z-50 min-w-[160px] bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded shadow-md text-xs py-1">
@@ -313,7 +314,7 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
                                         data-testid="add-single-repo-item"
                                         onClick={() => { setMenuOpen(false); setAddOpen(true); }}
                                     >
-                                        Add Repository
+                                        {tr('repos.addRepository')}
                                     </button>
                                 </li>
                                 <li>
@@ -323,7 +324,7 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
                                         data-testid="add-workspace-folder-item"
                                         onClick={() => { setMenuOpen(false); setAddFolderOpen(true); }}
                                     >
-                                        Add Workspace Folder
+                                        {tr('repos.addWorkspaceFolder')}
                                     </button>
                                 </li>
                                 <li>
@@ -333,7 +334,7 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
                                         data-testid="clone-repository-item"
                                         onClick={() => { setMenuOpen(false); setCloneOpen(true); }}
                                     >
-                                        Clone Repository
+                                        {tr('repos.cloneRepository')}
                                     </button>
                                 </li>
                             </ul>

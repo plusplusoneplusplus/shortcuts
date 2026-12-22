@@ -15,6 +15,7 @@ import type {
 } from '../../../comments/task-comments-types';
 import { commentsApi } from '../../api/comments';
 import type { DocumentContext } from '../../utils/document-context';
+import { tr } from '../../../i18n';
 
 // ── Request/Response Types ──
 
@@ -88,7 +89,7 @@ export interface UseTaskCommentsReturn {
 }
 
 function commentLoadError(error: unknown): string {
-    return getSpaCocClientErrorMessage(error, 'Failed to load comments');
+    return getSpaCocClientErrorMessage(error, tr('tasks.failedToLoadComments'));
 }
 
 export function useTaskComments(wsId: string, taskPath: string): UseTaskCommentsReturn {
@@ -159,7 +160,7 @@ export function useTaskComments(wsId: string, taskPath: string): UseTaskComments
             }
         } catch (err) {
             if (isCurrent()) {
-                const msg = getSpaCocClientErrorMessage(err, 'AI request failed');
+                const msg = getSpaCocClientErrorMessage(err, tr('tasks.aiRequestFailed'));
                 setAiErrors(prev => new Map(prev).set(id, msg));
             }
         } finally {
@@ -188,7 +189,7 @@ export function useTaskComments(wsId: string, taskPath: string): UseTaskComments
             try {
                 await commentsApi(getSpaCocClient()).resolve(wsId, 'file', taskPath, { documentContent, ...(userContext ? { userContext } : {}), ...(skills?.length ? { skills } : {}) });
             } catch {
-                throw new Error('Batch resolve failed');
+                throw new Error(tr('tasks.batchResolveFailed'));
             }
             return { totalCount };
         },
@@ -200,7 +201,7 @@ export function useTaskComments(wsId: string, taskPath: string): UseTaskComments
             try {
                 await commentsApi(getSpaCocClient()).resolve(wsId, 'file', taskPath, { commentId: id, documentContent, ...(userContext ? { userContext } : {}), ...(skills?.length ? { skills } : {}) });
             } catch {
-                throw new Error('AI resolve failed');
+                throw new Error(tr('tasks.aiResolveFailed'));
             }
             return {};
         },

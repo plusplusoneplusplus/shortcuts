@@ -23,6 +23,7 @@ import {
     NOTES_STACKED_SCROLL_ROOT_ID,
 } from './NotesTreeExpansion';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
+import { tr } from '../../../../i18n';
 
 /** Synthetic root node used when right-clicking empty space in the sidebar. */
 const ROOT_NODE: NoteTreeNode = { name: '', path: '', type: 'notebook' };
@@ -776,20 +777,20 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
         // Multi-selection context menu: show bulk actions when right-clicking a selected item
         if (multiSelectedPaths.size > 1 && multiSelectedPaths.has(node.path)) {
             const items: ContextMenuItem[] = [
-                { label: 'Cut', onClick: () => handleCutPaths(multiSelectedPaths) },
-                { label: 'Copy', onClick: () => handleCopyPaths(multiSelectedPaths) },
+                { label: tr('notes.cut'), onClick: () => handleCutPaths(multiSelectedPaths) },
+                { label: tr('common.copy'), onClick: () => handleCopyPaths(multiSelectedPaths) },
             ];
             if (clipboard) {
-                items.push({ label: 'Paste', onClick: () => void handlePaste(node) });
+                items.push({ label: tr('notes.paste'), onClick: () => void handlePaste(node) });
             }
             items.push(
                 { separator: true, label: '', onClick: () => {} },
-                { label: 'Copy Paths', onClick: () => copySelectionPaths('path') },
-                { label: 'Copy Links', onClick: () => copySelectionPaths('link') },
-                { label: 'Copy Absolute Paths', onClick: () => copySelectionPaths('absolute') },
+                { label: tr('notes.copyPaths'), onClick: () => copySelectionPaths('path') },
+                { label: tr('notes.copyLinks'), onClick: () => copySelectionPaths('link') },
+                { label: tr('notes.copyAbsolutePaths'), onClick: () => copySelectionPaths('absolute') },
                 { separator: true, label: '', onClick: () => {} },
                 {
-                    label: `Delete Selected (${bulkDelete.paths.length})`,
+                    label: tr('notes.deleteSelectedCount', { count: bulkDelete.paths.length }),
                     disabled: bulkDelete.paths.length === 0,
                     onClick: () => openDialog('delete-selected', node, bulkDelete),
                 },
@@ -800,8 +801,8 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
         // Root-level context menu (right-click on empty space)
         if (node.path === '' && node.name === '') {
             return [
-                { label: 'New Notebook', onClick: () => openDialog('create-notebook', node) },
-                { label: 'New Note', onClick: () => openDialog('create-page', node) },
+                { label: tr('notes.newNotebook'), onClick: () => openDialog('create-notebook', node) },
+                { label: tr('notes.newNote'), onClick: () => openDialog('create-page', node) },
             ];
         }
 
@@ -810,50 +811,50 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
 
         if (isFolder) {
             const items: ContextMenuItem[] = [
-                { label: 'Copy Path', onClick: () => copyTextAndRestoreFocus(node.path) },
-                { label: 'Copy Link', onClick: () => copyTextAndRestoreFocus(`[[note:${node.path}/]]`) },
-                { label: 'Copy Absolute Path', onClick: () => copyTextAndRestoreFocus(notesRoot ? notesRoot + '/' + node.path : null) },
+                { label: tr('notes.copyPath'), onClick: () => copyTextAndRestoreFocus(node.path) },
+                { label: tr('notes.copyLink2'), onClick: () => copyTextAndRestoreFocus(`[[note:${node.path}/]]`) },
+                { label: tr('notes.copyAbsolutePath'), onClick: () => copyTextAndRestoreFocus(notesRoot ? notesRoot + '/' + node.path : null) },
             ];
             // Cut/Copy the folder subtree; Paste into it. System folders can't be
             // cut/copied (managed roots), but you can still paste rows into them.
             const fileOps: ContextMenuItem[] = [];
             if (!isSys) {
                 fileOps.push(
-                    { label: 'Cut', onClick: () => handleCutPaths([node.path]) },
-                    { label: 'Copy', onClick: () => handleCopyPaths([node.path]) },
+                    { label: tr('notes.cut'), onClick: () => handleCutPaths([node.path]) },
+                    { label: tr('common.copy'), onClick: () => handleCopyPaths([node.path]) },
                 );
             }
             if (clipboard) {
-                fileOps.push({ label: 'Paste', onClick: () => void handlePaste(node) });
+                fileOps.push({ label: tr('notes.paste'), onClick: () => void handlePaste(node) });
             }
             if (fileOps.length > 0) {
                 items.push({ separator: true, label: '', onClick: () => {} }, ...fileOps);
             }
             items.push(
                 { separator: true, label: '', onClick: () => {} },
-                { label: 'Create Page', onClick: () => openDialog('create-page', node) },
-                { label: 'Create Section', onClick: () => openDialog('create-section', node) },
+                { label: tr('notes.createPage'), onClick: () => openDialog('create-page', node) },
+                { label: tr('notes.createSection'), onClick: () => openDialog('create-section', node) },
             );
             if (!isSys) {
                 items.push(
                     { separator: true, label: '', onClick: () => {} },
-                    { label: 'Rename', onClick: () => handleStartInlineRename(node) },
-                    { label: 'Delete', onClick: () => openDialog('delete', node) },
+                    { label: tr('common.rename'), onClick: () => handleStartInlineRename(node) },
+                    { label: tr('common.delete'), onClick: () => openDialog('delete', node) },
                 );
             }
             return items;
         }
         return [
-            { label: 'Copy Path', onClick: () => copyTextAndRestoreFocus(node.path) },
-            { label: 'Copy Link', onClick: () => copyTextAndRestoreFocus(`[[note:${node.path}]]`) },
-            { label: 'Copy Absolute Path', onClick: () => copyTextAndRestoreFocus(notesRoot ? notesRoot + '/' + node.path : null) },
+            { label: tr('notes.copyPath'), onClick: () => copyTextAndRestoreFocus(node.path) },
+            { label: tr('notes.copyLink2'), onClick: () => copyTextAndRestoreFocus(`[[note:${node.path}]]`) },
+            { label: tr('notes.copyAbsolutePath'), onClick: () => copyTextAndRestoreFocus(notesRoot ? notesRoot + '/' + node.path : null) },
             { separator: true, label: '', onClick: () => {} },
-            { label: 'Cut', onClick: () => handleCutPaths([node.path]) },
-            { label: 'Copy', onClick: () => handleCopyPaths([node.path]) },
-            ...(clipboard ? [{ label: 'Paste', onClick: () => void handlePaste(node) }] : []),
+            { label: tr('notes.cut'), onClick: () => handleCutPaths([node.path]) },
+            { label: tr('common.copy'), onClick: () => handleCopyPaths([node.path]) },
+            ...(clipboard ? [{ label: tr('notes.paste'), onClick: () => void handlePaste(node) }] : []),
             { separator: true, label: '', onClick: () => {} },
-            { label: 'Rename', onClick: () => handleStartInlineRename(node) },
-            { label: 'Delete', onClick: () => openDialog('delete', node) },
+            { label: tr('common.rename'), onClick: () => handleStartInlineRename(node) },
+            { label: tr('common.delete'), onClick: () => openDialog('delete', node) },
         ];
     };
 
@@ -963,12 +964,12 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                 onSelectRoot?.('default');
             }
             await onRootsChanged?.();
-            addToast('Removed note collection', 'success');
+            addToast(tr('notes.removedNoteCollection'), 'success');
         } catch (error) {
             addToast(
                 error instanceof Error && error.message
                     ? error.message
-                    : `Failed to remove root '${rootId}'`,
+                    : tr('notes.failedToRemoveRootRootId', { rootId }),
                 'error',
             );
         } finally {
@@ -1000,20 +1001,20 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                 await notesApi.deleteNode(workspaceId, p, notesRootParam(rootId));
                 onNoteDeleted?.(p);
             } catch (err) {
-                failures.push(`${p}: ${err instanceof Error && err.message ? err.message : 'delete failed'}`);
+                failures.push(`${p}: ${err instanceof Error && err.message ? err.message : tr('notes.deleteFailed')}`);
             }
         }
         clearSelection();
         await refreshRoot(rootId);
         if (failures.length > 0) {
             const shown = failures.slice(0, 3).join('; ');
-            const more = failures.length > 3 ? ` (+${failures.length - 3} more)` : '';
+            const more = failures.length > 3 ? ` ${tr('notes.andCountMore', { count: failures.length - 3 })}` : '';
             addToast(
-                `Deleted ${paths.length - failures.length} of ${paths.length}. Failed — ${shown}${more}`,
+                tr('notes.deletedCountOfCount2FailedShown', { count: paths.length - failures.length, count2: paths.length, shown, more }),
                 'error',
             );
         } else {
-            addToast(`Deleted ${paths.length} item${paths.length === 1 ? '' : 's'}`, 'success');
+            addToast(tr('notes.deletedCountItems', { count: paths.length }), 'success');
         }
     }, [workspaceId, onNoteDeleted, clearSelection, refreshRoot, addToast]);
 
@@ -1026,8 +1027,8 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                     className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-transparent text-[#1f2328] dark:text-[#cccccc] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2d2e] disabled:opacity-40 disabled:cursor-not-allowed"
                     onClick={onGoBack}
                     disabled={!canGoBack}
-                    aria-label="Previous note"
-                    title="Previous note"
+                    aria-label={tr('notes.previousNote')}
+                    title={tr('notes.previousNote')}
                     data-testid="notes-back-btn"
                 >
                     <svg className="w-4 h-4" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -1039,8 +1040,8 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                     className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-transparent text-[#1f2328] dark:text-[#cccccc] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2d2e] disabled:opacity-40 disabled:cursor-not-allowed"
                     onClick={onGoForward}
                     disabled={!canGoForward}
-                    aria-label="Next note"
-                    title="Next note"
+                    aria-label={tr('notes.nextNote')}
+                    title={tr('notes.nextNote')}
                     data-testid="notes-next-btn"
                 >
                     <svg className="w-4 h-4" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -1049,15 +1050,15 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                 </button>
                 {/* Static title — roots are labelled by their own section headers below. */}
                 <span className="flex-1 min-w-0 text-[13px] font-semibold text-[#1f2328] dark:text-[#cccccc] truncate">
-                    Notes
+                    {tr('notes.notes')}
                 </span>
                 <button
                     type="button"
                     className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-transparent text-[#1f2328] dark:text-[#cccccc] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2d2e] disabled:opacity-40 disabled:cursor-not-allowed"
                     onClick={() => void handleRefreshNotes()}
                     disabled={loading}
-                    aria-label="Refresh Notes"
-                    title="Refresh Notes"
+                    aria-label={tr('notes.refreshNotes')}
+                    title={tr('notes.refreshNotes')}
                     data-testid="refresh-notes-btn"
                 >
                     <svg className="w-4 h-4" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -1071,15 +1072,15 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                         className="inline-flex items-center justify-center gap-1.5 min-h-[28px] px-2.5 rounded-md border border-black/15 bg-[#1f883d] text-white text-[13px] font-semibold leading-none shadow-[0_1px_0_rgba(31,35,40,0.1)] hover:bg-[#1a7f37] disabled:opacity-50 disabled:cursor-not-allowed"
                         onClick={() => setAddDropdownOpen(prev => !prev)}
                         data-testid="add-note-btn"
-                        aria-label="New"
+                        aria-label={tr('notes.new')}
                         aria-haspopup="menu"
                         aria-expanded={addDropdownOpen}
-                        title="New"
+                        title={tr('notes.new')}
                     >
                         <svg className="w-4 h-4" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                             <path d="M3 8h10M8 3v10" />
                         </svg>
-                        <span>New</span>
+                        <span>{tr('notes.new')}</span>
                     </button>
                     {addDropdownOpen && (
                         <div
@@ -1093,7 +1094,7 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                                 data-testid="add-note-new-notebook"
                                 role="menuitem"
                             >
-                                📓 New Notebook
+                                {tr('notes.newNotebook2')}
                             </button>
                             <button
                                 className={`w-full text-left px-3 py-1.5 text-xs ${
@@ -1106,7 +1107,7 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                                 data-testid="add-note-new-page"
                                 role="menuitem"
                             >
-                                📄 New Page
+                                {tr('notes.newPage')}
                             </button>
                         </div>
                     )}
@@ -1131,11 +1132,11 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                     </svg>
                     <input
                         type="search"
-                        placeholder="Search notes"
+                        placeholder={tr('notes.searchNotes')}
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         className="w-full h-7 pl-7 pr-2 rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[13px] text-[#1f2328] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb] dark:focus:border-[#8577f5] focus:shadow-[0_0_0_3px_rgba(9,105,218,0.18)]"
-                        aria-label="Search notes"
+                        aria-label={tr('notes.searchNotes')}
                         data-testid="notes-search-input"
                     />
                 </div>
@@ -1151,22 +1152,22 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                         className="inline-flex items-center gap-1 min-h-[18px] px-1.5 rounded-full border border-[#cdc7f8] dark:border-[#3a567e] bg-[#eeecfc] dark:bg-[#0a3b66]/40 text-[#5b4bdb] dark:text-[#79c0ff] text-[12px] whitespace-nowrap"
                         data-testid="notes-updated-pill"
                     >
-                        {updatedCount} updated
+                        {tr('notes.updatedCountUpdated', { updatedCount })}
                     </span>
                 )}
                 <span
                     className="inline-flex items-center gap-1 min-h-[18px] px-1.5 rounded-full border border-[#d8dee4] dark:border-[#3c3c3c] bg-white dark:bg-transparent text-[#656d76] dark:text-[#9d9d9d] text-[12px] whitespace-nowrap"
                     data-testid="notes-pages-pill"
                 >
-                    {totalPages} {totalPages === 1 ? 'page' : 'pages'}
+                    {totalPages} {totalPages === 1 ? tr('notes.page') : tr('notes.pages')}
                 </span>
                 {gitInitialized && (
                     <span
                         className="inline-flex items-center gap-1 min-h-[18px] px-1.5 rounded-full border border-[#aceebb] dark:border-[#2ea043]/40 bg-[#dafbe1] dark:bg-[#0f5132]/30 text-[#1a7f37] dark:text-[#56d364] text-[12px] whitespace-nowrap"
                         data-testid="notes-tracked-pill"
-                        title="Notes are tracked by git"
+                        title={tr('notes.notesAreTrackedByGit')}
                     >
-                        tracked
+                        {tr('notes.tracked')}
                     </span>
                 )}
             </div>
@@ -1200,19 +1201,19 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                                     isProtected: isProtectedRoot,
                                     protectedReason: isProtectedRoot
                                         ? (root.isDefault
-                                            ? 'Default managed root cannot be removed'
-                                            : 'Managed through Task/Plans settings and cannot be removed')
+                                            ? tr('notes.defaultManagedRootCannotBeRemoved')
+                                            : tr('notes.managedThroughTaskPlansSettingsAnd'))
                                         : undefined,
                                     actions: [{
                                         id: 'remove-root',
-                                        label: removingRootId === rootId ? 'Removing…' : 'Remove root',
+                                        label: removingRootId === rootId ? tr('notes.removing') : tr('notes.removeRoot'),
                                         danger: true,
                                         disabled: isProtectedRoot || removingRootId !== null,
                                         title: isProtectedRoot
                                             ? (root.isDefault
-                                                ? 'Default managed root cannot be removed'
-                                                : 'Managed through Task/Plans settings and cannot be removed')
-                                            : `Remove ${root.label} from this workspace`,
+                                                ? tr('notes.defaultManagedRootCannotBeRemoved')
+                                                : tr('notes.managedThroughTaskPlansSettingsAnd'))
+                                            : tr('notes.removeLabelFromThisWorkspace', { label: root.label }),
                                         onSelect: () => { void handleRemoveRoot(rootId); },
                                     }],
                                 }}
@@ -1312,13 +1313,13 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                     data-testid="notes-selection-badge"
                 >
                     <span className="text-[12px] text-[#656d76] dark:text-[#9d9d9d] bg-[#d0d7de]/40 dark:bg-[#3c3c3c]/60 rounded px-1.5 py-0.5">
-                        {multiSelectedPaths.size} selected
+                        {tr('notes.sizeSelected', { size: multiSelectedPaths.size })}
                     </span>
                     <button
                         type="button"
                         className="text-[12px] text-[#656d76] dark:text-[#9d9d9d] hover:text-[#1f2328] dark:hover:text-[#cccccc] leading-none"
                         onClick={clearSelection}
-                        aria-label="Clear selection"
+                        aria-label={tr('notes.clearSelection')}
                         data-testid="notes-clear-selection-btn"
                     >
                         ✕

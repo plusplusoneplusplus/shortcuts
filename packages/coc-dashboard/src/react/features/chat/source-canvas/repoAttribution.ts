@@ -15,6 +15,7 @@ import {
     type ConversationSourceFile,
 } from './conversationSourceFiles';
 import { getSourceCanvasDisplayPath } from './resolve';
+import { tr } from '../../../../i18n';
 
 /** VS Code-ish accents, picked to stay legible on both the light (`#f8f8f8`) and dark (`#252526`) panel chrome. */
 export const REPO_ACCENT_COLORS = [
@@ -32,7 +33,7 @@ export const REPO_ACCENT_COLORS = [
 export const UNRESOLVED_REPO_COLOR = '#848484';
 
 /** Label used for the switcher bucket of not-yet-resolved files. */
-export const UNRESOLVED_REPO_LABEL = 'Other';
+export const UNRESOLVED_REPO_LABEL = tr('chat.other');
 
 function basename(p: string): string {
     const normalized = p.replace(/\\/g, '/').replace(/\/+$/, '');

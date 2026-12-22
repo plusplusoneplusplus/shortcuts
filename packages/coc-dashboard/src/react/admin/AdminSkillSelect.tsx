@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { SkillInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { useAdminServer } from './adminTarget';
 import { loadEnabledAdminWorkspaceSkills } from './adminWorkspaceSkills';
+import { tr } from '../../i18n';
 
 export function AdminSkillSelect({ workspaceId, value, onChange, label, 'data-testid': testId }: {
     workspaceId: string;
@@ -26,7 +27,7 @@ export function AdminSkillSelect({ workspaceId, value, onChange, label, 'data-te
                 if (current) setResult({ owner: adminServer, workspaceId, skills });
             }).catch(() => {
                 if (current) setResult({ owner: adminServer, workspaceId,
-                    error: 'Unable to load dispatcher skills. Check the execution workspace and refresh before saving.' });
+                    error: tr('admin.unableToLoadDispatcherSkillsCheck') });
             });
         }
         return () => { current = false; };
@@ -39,20 +40,20 @@ export function AdminSkillSelect({ workspaceId, value, onChange, label, 'data-te
             <select className="ar-select ar-med" aria-label={label} data-testid={testId}
                 value={value} disabled={skills === undefined}
                 onChange={event => onChange(event.target.value)}>
-                <option value="">{!workspaceId ? 'Select an execution workspace first'
-                    : scoped?.error ? 'Skills unavailable'
-                    : skills === undefined ? 'Loading skills...' : 'Select a dispatcher skill'}</option>
+                <option value="">{!workspaceId ? tr('admin.selectAnExecutionWorkspaceFirst')
+                    : scoped?.error ? tr('admin.skillsUnavailable')
+                    : skills === undefined ? tr('admin.loadingSkills') : tr('admin.selectADispatcherSkill')}</option>
                 {value && !skills?.some(skill => skill.name === value) && (
-                    <option value={value}>{value} (unavailable)</option>
+                    <option value={value}>{tr('admin.valueUnavailable', { value })}</option>
                 )}
                 {skills?.map(skill => <option key={skill.name} value={skill.name}>{skill.name}</option>)}
             </select>
-            {unavailable && <p className="ar-teams-error" role="alert">The saved dispatcher skill is missing or disabled in this workspace. Select an enabled skill.</p>}
-            {skills?.length === 0 && <p className="ar-hint">Install or enable a dispatcher skill in this workspace first.</p>}
+            {unavailable && <p className="ar-teams-error" role="alert">{tr('admin.theSavedDispatcherSkillIsMissing')}</p>}
+            {skills?.length === 0 && <p className="ar-hint">{tr('admin.installOrEnableADispatcherSkill')}</p>}
             {scoped?.error && <p className="ar-teams-error" role="alert">{scoped.error}</p>}
             <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" disabled={!workspaceId}
-                onClick={() => setRetry(current => current + 1)} aria-label={`Refresh ${label.toLowerCase()} list`}>
-                Refresh skills
+                onClick={() => setRetry(current => current + 1)} aria-label={tr('admin.refreshLabelList', { label: label.toLowerCase() })}>
+                {tr('admin.refreshSkills')}
             </button>
         </div>
     );

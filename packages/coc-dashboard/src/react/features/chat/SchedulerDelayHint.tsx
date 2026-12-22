@@ -1,11 +1,12 @@
 import React from 'react';
 import './scheduler-delay-hint.css';
+import { tr } from '../../../i18n';
 
 export function schedulerDelayLabel(minutes: number | undefined, scope: 'all' | 'autopilot'): string | undefined {
     if (minutes === undefined || !Number.isInteger(minutes) || minutes <= 0 || minutes > 1440) {
         return undefined;
     }
-    return `Delay between tasks: ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} (${scope === 'all' ? 'ALL scope: all tasks' : 'AP scope: autopilot tasks'})`;
+    return tr('chat.delayBetweenTasksCountMinutesValue', { count: minutes, value: scope === 'all' ? tr('chat.allScopeAllTasks') : tr('chat.apScopeAutopilotTasks') });
 }
 
 /** The owning queue supplies configuration; countdowns and pause state are separate. */

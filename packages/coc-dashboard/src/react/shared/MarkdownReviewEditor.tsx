@@ -41,27 +41,28 @@ import {
     resolveMarkdownReviewSelection,
 } from './markdown-document/markdownReviewSelection';
 import { tasksFiles } from '../tasks/tasksRpc';
+import { tr } from '../../i18n';
 
 const MARKDOWN_EXTENSIONS = new Set(['md', 'markdown', 'mdx']);
 
 type ReviewViewMode = 'review' | 'rich' | 'source';
 
 const REVIEW_MODE_OPTIONS: readonly ModeOption<ReviewViewMode>[] = [
-    { value: 'review', label: 'Preview' },
-    { value: 'source', label: 'Source' },
+    { value: 'review', label: tr('shared.preview') },
+    { value: 'source', label: tr('shared.source') },
 ] as const;
 
 const RICH_MODE_OPTIONS: readonly ModeOption<ReviewViewMode>[] = [
-    { value: 'review', label: 'Preview' },
-    { value: 'rich', label: 'Rich', testId: 'review-mode-rich' },
-    { value: 'source', label: 'Source' },
+    { value: 'review', label: tr('shared.preview') },
+    { value: 'rich', label: tr('shared.rich'), testId: 'review-mode-rich' },
+    { value: 'source', label: tr('shared.source') },
 ] as const;
 
 const TASK_STATUS_OPTIONS = [
-    { value: 'pending', label: '⏳ Pending' },
-    { value: 'in-progress', label: '🔄 In Progress' },
-    { value: 'done', label: '✅ Done' },
-    { value: 'future', label: '📋 Future' },
+    { value: 'pending', label: tr('shared.pending') },
+    { value: 'in-progress', label: tr('shared.inProgress') },
+    { value: 'done', label: tr('shared.done') },
+    { value: 'future', label: tr('shared.future') },
 ] as const;
 
 export function parseFrontmatterStatus(content: string): string | undefined {
@@ -161,8 +162,8 @@ export function MarkdownReviewEditor({
         workspaceId: wsId,
         documentPath: filePath,
         io: reviewIo,
-        confirmBeforeLoadMessage: 'You have unsaved changes to the current file. Discard and load the new file?',
-        confirmRefreshMessage: 'You have unsaved changes. Discard and refresh?',
+        confirmBeforeLoadMessage: tr('shared.youHaveUnsavedChangesToThe'),
+        confirmRefreshMessage: tr('shared.youHaveUnsavedChangesDiscardAnd'),
         onDiscardDirty: () => {
             setEditedContent(rawContentRef.current);
             setRichDirty(false);
@@ -175,7 +176,7 @@ export function MarkdownReviewEditor({
             setSaveError(null);
         },
         onSaveError: (err) => {
-            setSaveError(getSpaCocClientErrorMessage(err, 'Failed to save'));
+            setSaveError(getSpaCocClientErrorMessage(err, tr('shared.failedToSave')));
         },
     });
     const rawContent = documentSession.content;
@@ -217,7 +218,7 @@ export function MarkdownReviewEditor({
             await tasksFiles(getSpaCocClient()).updateStatus(wsId, filePath, newStatus);
         } catch {
             setTaskStatus(prev);
-            addToast('Failed to update status', 'error');
+            addToast(tr('shared.failedToUpdateStatus'), 'error');
         }
     }, [wsId, filePath, taskStatus, addToast]);
 
@@ -345,7 +346,7 @@ export function MarkdownReviewEditor({
             setEditedContent(contentToSave);
             if (viewMode === 'rich') setRichDirty(false);
         } catch (err) {
-            setSaveError(getSpaCocClientErrorMessage(err, 'Failed to save'));
+            setSaveError(getSpaCocClientErrorMessage(err, tr('shared.failedToSave')));
         }
     }, [isDirty, saving, editedContent, viewMode, documentSession]);
 
@@ -536,7 +537,7 @@ export function MarkdownReviewEditor({
     const handleCustomAskAIFromSelection = useCallback(async () => {
         if (!savedSelection) return;
         setContextMenuVisible(false);
-        setResolveDialogState({ open: true, mode: 'custom-ask', title: 'Ask AI about Selection' });
+        setResolveDialogState({ open: true, mode: 'custom-ask', title: tr('shared.askAiAboutSelection') });
     }, [savedSelection]);
 
     const handleCustomAskSubmit = useCallback(async (question: string, skills: string[]) => {
@@ -577,9 +578,9 @@ export function MarkdownReviewEditor({
         if (shouldSkipResolveDialog()) {
             try {
                 const result = await resolveWithAI(rawContent, filePath);
-                addToast(`Batch resolve queued for ${result.totalCount} open comment(s).`, 'info');
+                addToast(tr('shared.batchResolveQueuedForTotalCountOpen', { totalCount: result.totalCount }), 'info');
             } catch (err) {
-                addToast(`Batch resolve failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+                addToast(tr('shared.batchResolveFailedMessage', { message: err instanceof Error ? err.message : String(err) }), 'error');
             }
             return;
         }
@@ -588,14 +589,14 @@ export function MarkdownReviewEditor({
             workspaceId: wsId,
             mode: 'resolve',
             resolveContext: {
-                title: 'Resolve with AI',
+                title: tr('shared.resolveWithAi'),
                 commentCount: openCount,
                 onSubmit: async (ctx: string, sk: string[]) => {
                     try {
                         const result = await resolveWithAI(rawContent, filePath, ctx || undefined, sk.length > 0 ? sk : undefined);
-                        addToast(`Batch resolve queued for ${result.totalCount} open comment(s).`, 'info');
+                        addToast(tr('shared.batchResolveQueuedForTotalCountOpen', { totalCount: result.totalCount }), 'info');
                     } catch (err) {
-                        addToast(`Batch resolve failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+                        addToast(tr('shared.batchResolveFailedMessage', { message: err instanceof Error ? err.message : String(err) }), 'error');
                     }
                 },
             },
@@ -606,9 +607,9 @@ export function MarkdownReviewEditor({
         if (shouldSkipResolveDialog()) {
             try {
                 await fixWithAI(id, rawContent, filePath);
-                addToast('Fix with AI queued.', 'info');
+                addToast(tr('shared.fixWithAiQueued'), 'info');
             } catch (err) {
-                addToast(`Fix failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+                addToast(tr('shared.fixFailedMessage', { message: err instanceof Error ? err.message : String(err) }), 'error');
             }
             return;
         }
@@ -617,14 +618,14 @@ export function MarkdownReviewEditor({
             workspaceId: wsId,
             mode: 'resolve',
             resolveContext: {
-                title: 'Fix with AI',
+                title: tr('shared.fixWithAi'),
                 commentCount: 1,
                 onSubmit: async (ctx: string, sk: string[]) => {
                     try {
                         await fixWithAI(id, rawContent, filePath, ctx || undefined, sk.length > 0 ? sk : undefined);
-                        addToast('Fix with AI queued.', 'info');
+                        addToast(tr('shared.fixWithAiQueued'), 'info');
                     } catch (err) {
-                        addToast(`Fix failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+                        addToast(tr('shared.fixFailedMessage', { message: err instanceof Error ? err.message : String(err) }), 'error');
                     }
                 },
             },
@@ -633,7 +634,7 @@ export function MarkdownReviewEditor({
 
     const handleCopyPrompt = useCallback(() => {
         copyResolvePrompt(rawContent, filePath);
-        addToast('Resolve prompt copied to clipboard.', 'success');
+        addToast(tr('shared.resolvePromptCopiedToClipboard'), 'success');
     }, [copyResolvePrompt, rawContent, filePath, addToast]);
 
     const handleResolveDialogSubmit = useCallback(async (userContext: string, skills: string[]) => {
@@ -643,20 +644,20 @@ export function MarkdownReviewEditor({
 
     const handleCopyWithContext = useCallback(async () => {
         const text = savedSelection?.text || rawContent;
-        const absolutePath = resolveAbsolutePath(filePath) || '(unknown file)';
-        const pathLabel = absolutePath || '(unknown file)';
+        const absolutePath = resolveAbsolutePath(filePath) || tr('shared.unknownFile');
+        const pathLabel = absolutePath || tr('shared.unknownFile');
         const formatted = `${pathLabel}\n\`\`\`\n${text}\n\`\`\``;
         try {
             await navigator.clipboard.writeText(formatted);
-            addToast('Copied with context', 'success');
+            addToast(tr('shared.copiedWithContext'), 'success');
         } catch {
-            addToast('Failed to copy — clipboard access denied', 'error');
+            addToast(tr('shared.failedToCopyClipboardAccessDenied'), 'error');
         }
     }, [savedSelection, rawContent, filePath, resolveAbsolutePath, addToast]);
 
     const handleSwitchToReview = useCallback(() => {
         if (isDirty) {
-            if (!window.confirm('You have unsaved changes. Discard and switch to Preview?')) return;
+            if (!window.confirm(tr('shared.youHaveUnsavedChangesDiscardAnd2'))) return;
             if (viewMode === 'source') setEditedContent(rawContent);
             if (viewMode === 'rich') setRichDirty(false);
             documentSession.setDirty(false);
@@ -666,7 +667,7 @@ export function MarkdownReviewEditor({
 
     const handleSwitchToRich = useCallback(() => {
         if (viewMode === 'source' && isDirty) {
-            if (!window.confirm('You have unsaved changes. Discard and switch to Rich?')) return;
+            if (!window.confirm(tr('shared.youHaveUnsavedChangesDiscardAnd3'))) return;
             setEditedContent(rawContent);
             documentSession.setDirty(false);
         }
@@ -675,7 +676,7 @@ export function MarkdownReviewEditor({
 
     const handleSwitchToSource = useCallback(() => {
         if (viewMode === 'rich' && richDirty) {
-            if (!window.confirm('You have unsaved changes. Discard and switch to Source?')) return;
+            if (!window.confirm(tr('shared.youHaveUnsavedChangesDiscardAnd4'))) return;
             setRichDirty(false);
             documentSession.setDirty(false);
         }
@@ -754,18 +755,18 @@ export function MarkdownReviewEditor({
                                 onClick={handleRefresh}
                                 disabled={loading}
                                 data-testid="markdown-review-refresh-btn"
-                                aria-label="Refresh"
-                                title="Refresh (Ctrl+Shift+R)"
+                                aria-label={tr('common.refresh')}
+                                title={tr('shared.refreshCtrlShiftR')}
                             >{loading ? '⏳' : '↻'}</button>
                             {(filePath.endsWith('.md') || filePath.endsWith('.markdown')) && (
                                 <select
                                     value={taskStatus ?? ''}
                                     onChange={e => handleStatusChange(e.target.value)}
                                     className="task-status-select"
-                                    aria-label="Task status"
+                                    aria-label={tr('shared.taskStatus')}
                                     data-testid="task-status-select"
                                 >
-                                    <option value="" disabled>— Status —</option>
+                                    <option value="" disabled>{tr('shared.status')}</option>
                                     {TASK_STATUS_OPTIONS.map(o => (
                                         <option key={o.value} value={o.value}>{o.label}</option>
                                     ))}
@@ -840,7 +841,7 @@ export function MarkdownReviewEditor({
                 <button
                     className="fixed bottom-20 right-4 z-[9000] flex items-center gap-1.5 bg-[#5b4bdb] text-white text-sm font-medium px-3 py-2 rounded-full shadow-lg"
                     onClick={() => setMobileSidebarOpen(o => !o)}
-                    aria-label={`Comments (${comments.length})`}
+                    aria-label={tr('shared.commentsCount', { count: comments.length })}
                     data-testid="mobile-comments-toggle"
                 >
                     💬 <span>{comments.length}</span>
@@ -852,20 +853,20 @@ export function MarkdownReviewEditor({
                     position={contextMenuPos}
                     items={[
                         {
-                            label: 'Add comment',
+                            label: tr('shared.addComment'),
                             icon: '💬',
                             disabled: !savedSelection,
                             onClick: handleAddCommentFromMenu,
                         },
                         {
-                            label: 'Copy with Context',
+                            label: tr('shared.copyWithContext'),
                             icon: '📋',
                             disabled: !rawContent,
                             onClick: handleCopyWithContext,
                         },
                         { label: '', separator: true, onClick: () => {} },
                         {
-                            label: 'Ask AI',
+                            label: tr('shared.askAi'),
                             icon: '🤖',
                             disabled: !savedSelection,
                             onClick: () => {},
@@ -873,7 +874,7 @@ export function MarkdownReviewEditor({
                                 label: `${cmd.icon ?? ''} ${cmd.label}`.trim(),
                                 onClick: () => handleAskAIFromSelection(cmd.id),
                             })).concat([{
-                                label: '💬 Custom...',
+                                label: tr('shared.custom'),
                                 onClick: () => handleCustomAskAIFromSelection(),
                             }]),
                         },
@@ -892,19 +893,19 @@ export function MarkdownReviewEditor({
                         className="flex items-center gap-1 px-2 py-1 text-sm text-[#1e1e1e] dark:text-[#cccccc] rounded hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 whitespace-nowrap"
                         onClick={handleAddCommentFromMenu}
                     >
-                        💬 Comment
+                        {tr('shared.comment')}
                     </button>
                     <div className="w-px h-4 bg-[#e0e0e0] dark:bg-[#3c3c3c]" />
                     <button
                         className="flex items-center gap-1 px-2 py-1 text-sm text-[#1e1e1e] dark:text-[#cccccc] rounded hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 whitespace-nowrap"
                         onClick={() => { dismissMobileActionBar(); handleAskAIFromSelection(DASHBOARD_AI_COMMANDS[0]?.id ?? ''); }}
                     >
-                        🤖 Ask AI
+                        {tr('shared.askAi2')}
                     </button>
                     <button
                         className="ml-1 p-1 text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]"
                         onClick={dismissMobileActionBar}
-                        aria-label="Dismiss"
+                        aria-label={tr('common.dismiss')}
                     >
                         ✕
                     </button>

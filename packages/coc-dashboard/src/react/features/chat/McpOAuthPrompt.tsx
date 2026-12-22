@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { McpAuthStatus } from '@plusplusoneplusplus/coc-api';
 import type { McpOAuthPromptAuth, useChatMcpOAuthPrompts } from './hooks/useChatMcpOAuthPrompts';
 import type { McpOAuthPromptData } from './hooks/useChatSSE';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 export type McpOAuthPromptStatus = 'waiting' | 'authorizing' | 'completed' | 'failed';
 
@@ -63,7 +65,7 @@ export function McpOAuthPrompt({ data, auth, onDismiss, onCompleted, onFailed }:
                     stopPolling();
                     activeRef.current = false;
                     setStatus('failed');
-                    setErrorMessage(entry.error || 'Authorization failed');
+                    setErrorMessage(entry.error || tr('chat.authorizationFailed'));
                     onFailed?.(data.requestId);
                 }
             } catch {
@@ -78,7 +80,7 @@ export function McpOAuthPrompt({ data, auth, onDismiss, onCompleted, onFailed }:
             activeRef.current = false;
             stopPolling();
             setStatus('failed');
-            setErrorMessage('Authorization timed out');
+            setErrorMessage(tr('chat.authorizationTimedOut'));
             onFailed?.(data.requestId);
         }, POLL_TIMEOUT_MS);
     }, [data, auth, onCompleted, onFailed, stopPolling]);
@@ -109,21 +111,20 @@ export function McpOAuthPrompt({ data, auth, onDismiss, onCompleted, onFailed }:
                     {status === 'waiting' && (
                         <>
                             <p className="text-sm font-medium text-[#1f2328] dark:text-[#e6edf3]">
-                                <strong>{data.serverName}</strong> requires authentication
-                            </p>
+                                <Tr k="chat.serverNameRequiresAuthentication" vars={{ serverName: data.serverName }} tags={{ b: <strong /> }} /></p>
                             <p className="text-xs text-[#656d76] dark:text-[#8b949e] mt-1">
-                                Authorize access to continue using this MCP server.
+                                {tr('chat.authorizeAccessToContinueUsingThis')}
                             </p>
                             {data.authorizationUrl ? (
                                 <button
                                     onClick={handleAuthorize}
                                     className="mt-3 px-3 py-1.5 text-xs font-medium rounded-md bg-[#5b4bdb] text-white hover:bg-[#4a3bcc] transition-colors"
                                 >
-                                    Authorize in Browser
+                                    {tr('chat.authorizeInBrowser')}
                                 </button>
                             ) : (
                                 <p className="text-xs text-[#656d76] dark:text-[#8b949e] mt-2 italic">
-                                    Please authenticate with {data.serverName} at {data.serverUrl} and retry.
+                                    {tr('chat.pleaseAuthenticateWithServerNameAtServerUrl', { serverName: data.serverName, serverUrl: data.serverUrl })}
                                 </p>
                             )}
                         </>
@@ -132,10 +133,10 @@ export function McpOAuthPrompt({ data, auth, onDismiss, onCompleted, onFailed }:
                     {status === 'authorizing' && (
                         <>
                             <p className="text-sm font-medium text-[#1f2328] dark:text-[#e6edf3]">
-                                Waiting for {data.serverName} authorization…
+                                {tr('chat.waitingForServerNameAuthorization', { serverName: data.serverName })}
                             </p>
                             <p className="text-xs text-[#656d76] dark:text-[#8b949e] mt-1">
-                                Complete the sign-in in your browser. This will auto-detect when done.
+                                {tr('chat.completeTheSignInInYour')}
                             </p>
                             {data.authorizationUrl && (
                                 <a
@@ -144,26 +145,26 @@ export function McpOAuthPrompt({ data, auth, onDismiss, onCompleted, onFailed }:
                                     rel="noopener noreferrer"
                                     className="text-xs text-[#5b4bdb] hover:underline mt-2 inline-block"
                                 >
-                                    Open authorization page again ↗
+                                    {tr('chat.openAuthorizationPageAgain')}
                                 </a>
                             )}
                             <div className="mt-2 flex items-center gap-2">
                                 <div className="w-3 h-3 border-2 border-[#5b4bdb] border-t-transparent rounded-full animate-spin" />
-                                <span className="text-xs text-[#656d76] dark:text-[#8b949e]">Polling…</span>
+                                <span className="text-xs text-[#656d76] dark:text-[#8b949e]">{tr('chat.polling')}</span>
                             </div>
                         </>
                     )}
 
                     {status === 'completed' && (
                         <p className="text-sm font-medium text-green-700 dark:text-green-400">
-                            ✓ Authorized — retrying…
+                            {tr('chat.authorizedRetrying')}
                         </p>
                     )}
 
                     {status === 'failed' && (
                         <>
                             <p className="text-sm font-medium text-red-700 dark:text-red-400">
-                                Authorization failed
+                                {tr('chat.authorizationFailed')}
                             </p>
                             {errorMessage && (
                                 <p className="text-xs text-red-600 dark:text-red-400 mt-1">{errorMessage}</p>
@@ -173,15 +174,15 @@ export function McpOAuthPrompt({ data, auth, onDismiss, onCompleted, onFailed }:
                                     onClick={() => { activeRef.current = true; setStatus('waiting'); setErrorMessage(undefined); handleAuthorize(); }}
                                     className="mt-2 px-3 py-1.5 text-xs font-medium rounded-md bg-[#5b4bdb] text-white hover:bg-[#4a3bcc] transition-colors"
                                 >
-                                    Try Again
+                                    {tr('chat.tryAgain')}
                                 </button>
                             )}
                         </>
                     )}
                     <button type="button" onClick={handleDismiss}
-                        aria-label={`Dismiss authentication request for ${data.serverName}`}
+                        aria-label={tr('chat.dismissAuthenticationRequestForServerName', { serverName: data.serverName })}
                         className="mt-2 min-h-8 px-2 text-xs rounded text-[#656d76] dark:text-[#8b949e] hover:underline focus-visible:outline focus-visible:outline-2">
-                        Dismiss
+                        {tr('common.dismiss')}
                     </button>
                 </div>
             </div>
@@ -192,21 +193,21 @@ export function McpOAuthPrompt({ data, auth, onDismiss, onCompleted, onFailed }:
 /** Bulk dismissal captures only the requests currently visible in this owner. */
 export function McpOAuthPrompts({ controls }: { controls: ReturnType<typeof useChatMcpOAuthPrompts> }) {
     if (controls.prompts.length === 0 && !controls.cancellationFailed) return null;
-    return <section aria-label="MCP authentication requests">
+    return <section aria-label={tr('chat.mcpAuthenticationRequests')}>
         {controls.prompts.length > 1 && <div className="mx-2 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs text-[#656d76] dark:text-[#8b949e]">MCP authentication</span>
+            <span className="text-xs text-[#656d76] dark:text-[#8b949e]">{tr('chat.mcpAuthentication')}</span>
             <button type="button" onClick={() => controls.dismiss(controls.prompts.map(p => p.requestId))}
-                aria-label="Dismiss all MCP authentication requests shown in this chat"
+                aria-label={tr('chat.dismissAllMcpAuthenticationRequestsShown')}
                 className="min-h-8 px-2 text-xs rounded text-[#656d76] dark:text-[#8b949e] hover:underline focus-visible:outline focus-visible:outline-2">
-                Dismiss all ({controls.prompts.length})
+                {tr('chat.dismissAllCount', { count: controls.prompts.length })}
             </button>
         </div>}
         {controls.prompts.map(data => <McpOAuthPrompt key={data.requestId} data={data}
             auth={controls.auth} onCompleted={controls.remove} onFailed={controls.remove}
             onDismiss={id => controls.dismiss([id])} />)}
         {controls.cancellationFailed && <div role="alert" className="mx-2 text-xs text-red-700 dark:text-red-400">
-            A dismissed authentication request could not be cancelled. Sign-in has not been confirmed.
-            <button type="button" className="min-h-8 px-2 underline" onClick={controls.retryDismissal}>Retry dismissal</button>
+            {tr('chat.aDismissedAuthenticationRequestCouldNot')}
+            <button type="button" className="min-h-8 px-2 underline" onClick={controls.retryDismissal}>{tr('chat.retryDismissal')}</button>
         </div>}
     </section>;
 }

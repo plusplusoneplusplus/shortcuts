@@ -287,6 +287,13 @@ describe('readPreferences / writePreferences', () => {
         });
     });
 
+    it('keeps a known language and drops others', () => {
+        writePreferences(tmpDir, { global: { theme: 'dark', language: 'zh-Hans' } });
+        expect(readPreferences(tmpDir).global).toEqual({ theme: 'dark', language: 'zh-Hans' });
+        fs.writeFileSync(path.join(tmpDir, 'preferences.json'), JSON.stringify({ global: { theme: 'dark', language: 'xx' } }));
+        expect(readPreferences(tmpDir).global).toEqual({ theme: 'dark' });
+    });
+
     it('strips unknown keys in global during read', () => {
         fs.writeFileSync(
             path.join(tmpDir, PREFERENCES_FILE_NAME),

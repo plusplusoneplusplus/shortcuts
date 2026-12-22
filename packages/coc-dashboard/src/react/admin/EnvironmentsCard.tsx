@@ -4,6 +4,7 @@ import { ProjectService, type SavedEnvironment } from '@plusplusoneplusplus/coc-
 import { SettingsCard } from './SettingsCard';
 import { useAdminServer } from './adminTarget';
 import { createRpcClient } from '../api/rpc';
+import { tr } from '../../i18n';
 
 interface RepoRow { repoUrl: string; command: string; copy: string }
 interface VariableRow { name: string; value: string }
@@ -48,7 +49,7 @@ export function environmentSummary(env: SavedEnvironment): string {
 
 function errorText(err: unknown, fallback: string): string {
     if (err instanceof ConnectError) {
-        if (err.code === Code.Unimplemented || err.code === Code.NotFound && !err.rawMessage) return 'This machine runs an older CoC without environments.';
+        if (err.code === Code.Unimplemented || err.code === Code.NotFound && !err.rawMessage) return tr('admin.thisMachineRunsAnOlderCoC');
         return err.rawMessage || fallback;
     }
     return err instanceof Error ? err.message : fallback;
@@ -72,72 +73,72 @@ function EnvironmentEditor({ initial, busy, onSave, onCancel, onDelete }: {
     return (
         <div className="flex flex-col gap-3 rounded-md border border-[var(--ar-border)] p-3" data-testid="environment-editor">
             <label className="flex flex-col gap-1 text-[12.5px]">
-                <span className="font-medium">Name</span>
-                <input className="ar-input" value={draft.name} placeholder="Node app" maxLength={80} autoFocus
+                <span className="font-medium">{tr('common.name')}</span>
+                <input className="ar-input" value={draft.name} placeholder={tr('admin.nodeApp')} maxLength={80} autoFocus
                     onChange={e => set({ name: e.target.value })} data-testid="environment-name" />
             </label>
 
             <div className="flex flex-col gap-1.5">
-                <span className="text-[12.5px] font-medium">Setup steps</span>
-                <span className="ar-hint">Run once in each fresh sandbox checkout of that repo.</span>
+                <span className="text-[12.5px] font-medium">{tr('admin.setupSteps')}</span>
+                <span className="ar-hint">{tr('admin.runOnceInEachFreshSandbox')}</span>
                 {draft.repos.map((row, i) => (
                     <div key={i} className="flex flex-wrap gap-1.5" data-testid="environment-repo-row">
                         <input className="ar-input" style={{ flex: '2 1 200px' }} placeholder="github.com/owner/repo" value={row.repoUrl}
-                            aria-label="Repo URL" onChange={e => update('repos', i, { repoUrl: e.target.value })} />
-                        <input className="ar-input font-mono" style={{ flex: '2 1 200px' }} placeholder="npm ci" value={row.command}
-                            aria-label="Setup command" onChange={e => update('repos', i, { command: e.target.value })} />
-                        <input className="ar-input" style={{ flex: '1 1 140px' }} placeholder="Copy files, e.g. .env.local" value={row.copy}
-                            aria-label="Ignored files to copy" onChange={e => update('repos', i, { copy: e.target.value })} />
-                        <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" aria-label="Remove setup step" onClick={() => remove('repos', i)}>✕</button>
+                            aria-label={tr('admin.repoUrl')} onChange={e => update('repos', i, { repoUrl: e.target.value })} />
+                        <input className="ar-input font-mono" style={{ flex: '2 1 200px' }} placeholder={tr('admin.npmCi')} value={row.command}
+                            aria-label={tr('admin.setupCommand')} onChange={e => update('repos', i, { command: e.target.value })} />
+                        <input className="ar-input" style={{ flex: '1 1 140px' }} placeholder={tr('admin.copyFilesEGEnvLocal')} value={row.copy}
+                            aria-label={tr('admin.ignoredFilesToCopy')} onChange={e => update('repos', i, { copy: e.target.value })} />
+                        <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" aria-label={tr('admin.removeSetupStep')} onClick={() => remove('repos', i)}>✕</button>
                     </div>
                 ))}
                 <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm self-start" data-testid="environment-add-repo"
-                    onClick={() => set({ repos: [...draft.repos, { repoUrl: '', command: '', copy: '' }] })}>Add a repo</button>
+                    onClick={() => set({ repos: [...draft.repos, { repoUrl: '', command: '', copy: '' }] })}>{tr('admin.addARepo')}</button>
             </div>
 
             <div className="flex flex-col gap-1.5">
-                <span className="text-[12.5px] font-medium">Variables</span>
+                <span className="text-[12.5px] font-medium">{tr('admin.variables')}</span>
                 {draft.variables.map((row, i) => (
                     <div key={i} className="flex gap-1.5" data-testid="environment-variable-row">
-                        <input className="ar-input font-mono" style={{ flex: '1 1 160px' }} placeholder="NAME" value={row.name}
-                            aria-label="Variable name" onChange={e => update('variables', i, { name: e.target.value })} />
-                        <input className="ar-input font-mono" style={{ flex: '2 1 220px' }} placeholder="value" value={row.value}
-                            aria-label="Variable value" onChange={e => update('variables', i, { value: e.target.value })} />
-                        <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" aria-label="Remove variable" onClick={() => remove('variables', i)}>✕</button>
+                        <input className="ar-input font-mono" style={{ flex: '1 1 160px' }} placeholder={tr('admin.name')} value={row.name}
+                            aria-label={tr('admin.variableName')} onChange={e => update('variables', i, { name: e.target.value })} />
+                        <input className="ar-input font-mono" style={{ flex: '2 1 220px' }} placeholder={tr('admin.value')} value={row.value}
+                            aria-label={tr('admin.variableValue')} onChange={e => update('variables', i, { value: e.target.value })} />
+                        <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" aria-label={tr('admin.removeVariable')} onClick={() => remove('variables', i)}>✕</button>
                     </div>
                 ))}
                 <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm self-start" data-testid="environment-add-variable"
-                    onClick={() => set({ variables: [...draft.variables, { name: '', value: '' }] })}>Add a variable</button>
+                    onClick={() => set({ variables: [...draft.variables, { name: '', value: '' }] })}>{tr('admin.addAVariable')}</button>
             </div>
 
             <div className="flex flex-col gap-1.5">
-                <span className="text-[12.5px] font-medium">Secrets</span>
-                <span className="ar-hint">Stored only on this machine. Values can be replaced but not shown.</span>
+                <span className="text-[12.5px] font-medium">{tr('admin.secrets')}</span>
+                <span className="ar-hint">{tr('admin.storedOnlyOnThisMachineValues')}</span>
                 {draft.secrets.map((row, i) => (
                     <div key={i} className="flex gap-1.5" data-testid="environment-secret-row" style={row.removed ? { opacity: 0.5 } : undefined}>
-                        <input className="ar-input font-mono" style={{ flex: '1 1 160px' }} placeholder="NAME" value={row.name} disabled={row.existing}
-                            aria-label="Secret name" onChange={e => update('secrets', i, { name: e.target.value })} />
+                        <input className="ar-input font-mono" style={{ flex: '1 1 160px' }} placeholder={tr('admin.name')} value={row.name} disabled={row.existing}
+                            aria-label={tr('admin.secretName')} onChange={e => update('secrets', i, { name: e.target.value })} />
                         <input className="ar-input font-mono" style={{ flex: '2 1 220px' }} type="password" autoComplete="off" value={row.value} disabled={row.removed}
-                            placeholder={row.existing ? 'Saved. Type to replace' : 'value'} aria-label="Secret value"
+                            placeholder={row.existing ? tr('admin.savedTypeToReplace') : tr('admin.value')} aria-label={tr('admin.secretValue')}
                             onChange={e => update('secrets', i, { value: e.target.value })} />
-                        <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" aria-label={row.removed ? 'Keep secret' : 'Remove secret'}
+                        <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" aria-label={row.removed ? tr('admin.keepSecret') : tr('admin.removeSecret')}
                             onClick={() => row.existing
                                 ? update('secrets', i, { removed: !row.removed, value: '' })
-                                : set({ secrets: draft.secrets.filter((_, j) => j !== i) })}>{row.removed ? 'Undo' : '✕'}</button>
+                                : set({ secrets: draft.secrets.filter((_, j) => j !== i) })}>{row.removed ? tr('admin.undo') : '✕'}</button>
                     </div>
                 ))}
                 <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm self-start" data-testid="environment-add-secret"
-                    onClick={() => set({ secrets: [...draft.secrets, { name: '', value: '', existing: false, removed: false }] })}>Add a secret</button>
+                    onClick={() => set({ secrets: [...draft.secrets, { name: '', value: '', existing: false, removed: false }] })}>{tr('admin.addASecret')}</button>
             </div>
 
             <div className="flex items-center gap-2">
                 <button type="button" className="ar-btn ar-btn-primary ar-btn-sm" disabled={busy || !draft.name.trim()}
-                    onClick={() => onSave(draft)} data-testid="environment-save">{busy ? 'Saving...' : 'Save'}</button>
-                <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" disabled={busy} onClick={onCancel}>Cancel</button>
+                    onClick={() => onSave(draft)} data-testid="environment-save">{busy ? tr('common.savingDots') : tr('common.save')}</button>
+                <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" disabled={busy} onClick={onCancel}>{tr('common.cancel')}</button>
                 {onDelete && <span className="ml-auto">
                     {confirmDelete
-                        ? <button type="button" className="ar-btn ar-btn-danger ar-btn-sm" disabled={busy} onClick={onDelete} data-testid="environment-delete-confirm">Delete for good?</button>
-                        : <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm text-[var(--ar-danger)]" disabled={busy} onClick={() => setConfirmDelete(true)} data-testid="environment-delete">Delete</button>}
+                        ? <button type="button" className="ar-btn ar-btn-danger ar-btn-sm" disabled={busy} onClick={onDelete} data-testid="environment-delete-confirm">{tr('admin.deleteForGood')}</button>
+                        : <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm text-[var(--ar-danger)]" disabled={busy} onClick={() => setConfirmDelete(true)} data-testid="environment-delete">{tr('common.delete')}</button>}
                 </span>}
             </div>
         </div>
@@ -164,7 +165,7 @@ export function EnvironmentsCard() {
                 const body = await environments.listSavedEnvironments({}, { signal: controller.signal });
                 if (!controller.signal.aborted) { setRows(body.environments); setError(null); }
             } catch (err) {
-                if (!controller.signal.aborted) setError(errorText(err, 'Environments unavailable.'));
+                if (!controller.signal.aborted) setError(errorText(err, tr('admin.environmentsUnavailable')));
             }
         })();
         return () => controller.abort();
@@ -191,31 +192,31 @@ export function EnvironmentsCard() {
         } else {
             await environments.updateSavedEnvironment({ ...req, updateMask: { paths: ['name', 'repos', 'variables'] } });
         }
-    }, 'Could not save the environment.');
+    }, tr('admin.couldNotSaveTheEnvironment'));
 
     return (
-        <SettingsCard title="Environments" description="Setup steps, variables and secrets a project's sandboxes and chats start with." data-testid="environments-card">
+        <SettingsCard title={tr('admin.environments')} description={tr('admin.setupStepsVariablesAndSecretsA')} data-testid="environments-card">
             <div className="flex flex-col gap-2">
                 {error && <p className="ar-teams-error" role="alert" data-testid="environments-error">{error}</p>}
-                {rows === null && !error && <p className="ar-hint">Loading...</p>}
-                {rows?.length === 0 && editing !== 'new' && <p className="ar-hint" data-testid="environments-empty">No environments yet.</p>}
+                {rows === null && !error && <p className="ar-hint">{tr('common.loadingDots')}</p>}
+                {rows?.length === 0 && editing !== 'new' && <p className="ar-hint" data-testid="environments-empty">{tr('admin.noEnvironmentsYet')}</p>}
                 {rows?.map(env => editing === env.id
                     ? <EnvironmentEditor key={env.id} initial={draftFromEnvironment(env)} busy={busy} onSave={draft => void save(draft)} onCancel={() => setEditing(null)}
-                        onDelete={() => void run(() => environments.deleteSavedEnvironment({ id: env.id }), 'Could not delete the environment.')} />
+                        onDelete={() => void run(() => environments.deleteSavedEnvironment({ id: env.id }), tr('admin.couldNotDeleteTheEnvironment'))} />
                     : (
                         <div key={env.id} className="flex items-center gap-3 border-b border-[var(--ar-border)] py-1.5" data-testid="environment-row">
                             <div className="min-w-0 flex-1">
                                 <div className="font-semibold">{env.name}</div>
                                 <div className="text-[11.5px] text-[var(--ar-text-mute)]">
-                                    {environmentSummary(env)}{env.projectIds.length ? ` · used by ${env.projectIds.length} ${env.projectIds.length === 1 ? 'project' : 'projects'}` : ''}
+                                    {environmentSummary(env)}{env.projectIds.length ? tr('admin.usedByCountProjects', { count: env.projectIds.length }) : ''}
                                 </div>
                             </div>
-                            <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" disabled={editing !== null} onClick={() => setEditing(env.id)} data-testid="environment-edit">Edit</button>
+                            <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" disabled={editing !== null} onClick={() => setEditing(env.id)} data-testid="environment-edit">{tr('common.edit')}</button>
                         </div>
                     ))}
                 {editing === 'new'
                     ? <EnvironmentEditor initial={draftFromEnvironment()} busy={busy} onSave={draft => void save(draft)} onCancel={() => setEditing(null)} />
-                    : rows !== null && <button type="button" className="ar-btn ar-btn-sm self-start" disabled={editing !== null} onClick={() => setEditing('new')} data-testid="environment-new">New environment</button>}
+                    : rows !== null && <button type="button" className="ar-btn ar-btn-sm self-start" disabled={editing !== null} onClick={() => setEditing('new')} data-testid="environment-new">{tr('admin.newEnvironment')}</button>}
             </div>
         </SettingsCard>
     );

@@ -12,7 +12,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
-import { resolvePythonRuntime } from '../../../src/server/language-servers/python-adapter';
+import { resolvePythonRuntime } from '@plusplusoneplusplus/coc-native';
 import { LanguageServerSession } from '../../../src/server/language-servers/session';
 import { safeRm } from '../../helpers/safe-rm';
 

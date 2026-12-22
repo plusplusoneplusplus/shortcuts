@@ -19,6 +19,7 @@ import { WorktreeChip } from '../../../shared/WorktreeChip';
 import { useWorktreeCleanup } from '../../../shared/useWorktreeCleanup';
 import { gitService } from '../gitService';
 import { worktreeOf } from '../gitModels';
+import { tr } from '../../../../i18n';
 
 interface WorktreeListProps {
     workspaceId: string;
@@ -30,8 +31,8 @@ interface WorktreeListProps {
 
 /** Short, human-facing label for the run a worktree is linked to. */
 function linkedRunLabel(record: WorktreeMetadata): string | null {
-    if (record.ralphSessionId) return `Ralph session ${record.ralphSessionId}`;
-    if (record.processId) return `Task ${record.processId}`;
+    if (record.ralphSessionId) return tr('git.ralphSessionRalphSessionId', { ralphSessionId: record.ralphSessionId });
+    if (record.processId) return tr('git.taskProcessId', { processId: record.processId });
     return null;
 }
 
@@ -51,7 +52,7 @@ export function WorktreeList({ workspaceId, refreshKey, compact }: WorktreeListP
                 setRecords(data.worktrees.map(w => worktreeOf(workspaceId, w)));
                 setError(null);
             })
-            .catch(err => setError(getSpaCocClientErrorMessage(err, 'Failed to load worktrees')));
+            .catch(err => setError(getSpaCocClientErrorMessage(err, tr('git.failedToLoadWorktrees'))));
     }, [cocClient, workspaceId]);
 
     useEffect(() => {
@@ -87,7 +88,7 @@ export function WorktreeList({ workspaceId, refreshKey, compact }: WorktreeListP
                 ? 'worktree-list border-l-[3px] border-l-[#8250df] dark:border-l-[#a371f7] bg-white dark:bg-[#1e1e1e] overflow-hidden'
                 : 'worktree-list rounded-md border border-[#8250df]/30 dark:border-[#a371f7]/35 border-l-[3px] border-l-[#8250df] dark:border-l-[#a371f7] bg-white dark:bg-[#1e1e1e] overflow-hidden'}
             data-testid="worktree-list"
-            aria-label="CoC Git worktrees"
+            aria-label={tr('git.coCGitWorktrees')}
         >
             <div
                 role="button"
@@ -104,13 +105,13 @@ export function WorktreeList({ workspaceId, refreshKey, compact }: WorktreeListP
                         className="inline-flex items-center gap-1 px-1.5 py-px rounded-full font-mono font-semibold uppercase tracking-[0.06em] text-[9px] leading-[1.4] text-[#8250df] dark:text-[#a371f7] bg-[#8250df]/10 dark:bg-[#a371f7]/15 border border-[#8250df]/30 dark:border-[#a371f7]/35 whitespace-nowrap flex-shrink-0"
                         data-testid="worktree-list-badge"
                     >
-                        <span aria-hidden="true">🌳</span> Worktrees
+                        <span aria-hidden="true">🌳</span>{' '}{tr('git.worktrees')}
                     </span>
                     <span
                         className="text-[10.5px] text-[#616161] dark:text-[#999] truncate min-w-0"
                         data-testid="worktree-list-summary"
                     >
-                        {activeCount} active · {records.length} total
+                        {tr('git.activeCountActiveCountTotal', { activeCount, count: records.length })}
                     </span>
                 </span>
             </div>

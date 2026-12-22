@@ -24,7 +24,7 @@ import {
     writeLanguageServerConfig,
 } from '../../../src/server/language-servers/repository';
 import type { PrepareDefinitionDeps } from '../../../src/server/language-servers/adapters';
-import { symbolIndexDatabasePath } from '../../../src/server/language-servers/symbols-adapter';
+import { symbolIndexDatabasePath } from '@plusplusoneplusplus/coc-native';
 import { safeRm } from '../../helpers/safe-rm';
 
 const FIXTURE_SERVER = path.join(__dirname, 'fixtures', 'echo-language-server.mjs');

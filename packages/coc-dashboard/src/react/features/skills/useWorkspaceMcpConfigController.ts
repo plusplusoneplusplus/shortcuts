@@ -33,6 +33,7 @@ import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { MCP_KINDS, mcpExtensions, mcpPolicyLists, mcpServerEntry, mcpServerSources } from './mcpExtensions';
 import { normalizeEnabledMcpTools, type EnabledMcpToolsMap } from './mcpToolsAllowList';
 import type { McpServerEntry, McpServerSources } from './mcp-server-list-model';
+import { tr } from '../../../i18n';
 
 export type WorkspaceMcpClient = Pick<CocClient, 'options'>;
 export type WorkspaceMcpClientResolver = (workspaceId: string) => WorkspaceMcpClient;
@@ -130,7 +131,7 @@ export function useWorkspaceMcpConfigController({
             })
             .catch((e: unknown) => {
                 if (genRef.current !== gen) return;
-                setError(getSpaCocClientErrorMessage(e, 'Failed to load MCP config'));
+                setError(getSpaCocClientErrorMessage(e, tr('skills.failedToLoadMcpConfig')));
             })
             .finally(() => {
                 if (genRef.current !== gen) return;
@@ -209,7 +210,7 @@ export function useWorkspaceMcpConfigController({
                 adoptPolicy({ servers: result.enabledMcpServers, tools: result.enabledMcpTools });
             } catch (e) {
                 if (genRef.current !== gen) return;
-                setError(getSpaCocClientErrorMessage(e, 'Failed to save'));
+                setError(getSpaCocClientErrorMessage(e, tr('skills.failedToSave')));
                 // A newer mutation already superseded this write — rolling back
                 // here would clobber state the user just asked for.
                 if (revisionRef.current !== sentRevision) return;

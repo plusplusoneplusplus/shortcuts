@@ -176,6 +176,46 @@ pub fn output_text(program: &str, args: &[String], timeout: Duration) -> io::Res
     }
 }
 
+/// `spawnSync(program, args, { cwd, env, timeout, encoding: 'utf8' })` for a
+/// short probe: stdin and stderr closed, stdout decoded as lossy UTF-8. `env`
+/// replaces the inherited environment when given. `None` when the spawn
+/// fails, the deadline passes (the tree is killed) or the exit is non-zero.
+pub fn probe_stdout(
+    program: &str,
+    args: &[String],
+    cwd: &str,
+    env: Option<&[(String, String)]>,
+    timeout: Duration,
+) -> Option<String> {
+    let mut command = command(program, args, Stdio::null());
+    command.stderr(Stdio::null()).current_dir(cwd);
+    if let Some(env) = env {
+        command.env_clear().envs(env.iter().map(|(key, value)| (key, value)));
+    }
+    let mut child = command.spawn().ok()?;
+    let mut stdout = child.stdout.take()?;
+    let reader = thread::spawn(move || {
+        let mut bytes = Vec::new();
+        io::Read::read_to_end(&mut stdout, &mut bytes).map(|_| bytes)
+    });
+    let deadline = Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => {}
+            Err(_) => return None,
+        }
+        if Instant::now() >= deadline {
+            kill_tree(&mut child, SIGKILL);
+            let _ = child.wait();
+            return None;
+        }
+        thread::sleep(WAIT_POLL);
+    };
+    let bytes = reader.join().ok()?.ok()?;
+    status.success().then(|| String::from_utf8_lossy(&bytes).into_owned())
+}
+
 /// A spawned child watched by a waiter thread: [`Supervised::kill`] reaches
 /// its whole tree until the waiter reaps it, and is a no-op afterwards.
 pub struct Supervised {

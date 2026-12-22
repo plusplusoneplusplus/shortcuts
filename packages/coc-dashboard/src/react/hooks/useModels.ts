@@ -10,6 +10,7 @@ import { getSupportedReasoningEfforts, KNOWN_REASONING_EFFORTS } from '@plusplus
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { getActiveProvider } from '../utils/config';
 import { getOrFetchConfig, peekConfig, invalidateConfig, configCacheKey } from '../api/staticConfigCache';
+import { tr } from '../../i18n';
 
 /** Billing metadata preserved from the model catalog (e.g. tokenPrices.longContext.contextMax). */
 export interface ModelBillingInfo {
@@ -146,7 +147,7 @@ export function useModels(providerOverride?: string, baseUrl?: string, enabled =
                 setModels(mapModelsResponse(data));
             })
             .catch((e: unknown) => {
-                if (!cancelled) setError(getSpaCocClientErrorMessage(e, 'Failed to load models'));
+                if (!cancelled) setError(getSpaCocClientErrorMessage(e, tr('servers.failedToLoadModels')));
             })
             .finally(() => {
                 if (!cancelled) setLoading(false);

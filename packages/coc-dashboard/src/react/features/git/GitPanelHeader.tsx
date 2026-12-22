@@ -5,6 +5,7 @@ import { formatRelativeTime } from '../../utils/format';
 import { GitAutoPullControl, type AutoPullSetting } from './GitAutoPullControl';
 import type { AutoPullStatus } from '@plusplusoneplusplus/coc-api';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { locale, tr } from '../../../i18n';
 
 interface GitPanelHeaderProps {
     /** Optional repo-group member selector, placed before the branch pill. */
@@ -138,7 +139,7 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
                                     className={`git-action-btn flex items-center gap-1 hover:bg-[#f3f3f3] dark:hover:bg-[#3c3c3c] transition-colors text-[#616161] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#ccc] disabled:opacity-50 ${compact ? 'px-1 text-[10px] leading-[16px]' : 'px-1.5 text-[11px] leading-[22px]'}`}
                                     onClick={() => handleAction(onPull)}
                                     disabled={!!isActioning}
-                                    title="Pull --rebase from remote"
+                                    title={tr('git.pullRebaseFromRemote')}
                                     data-testid="git-sync-primary-btn"
                                 >
                                     {isActioning ? (
@@ -151,7 +152,7 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
                                             <path fillRule="evenodd" d="M8 1a.5.5 0 01.5.5v11.793l3.146-3.147a.5.5 0 01.708.708l-4 4a.5.5 0 01-.708 0l-4-4a.5.5 0 01.708-.708L7.5 13.293V1.5A.5.5 0 018 1z" />
                                         </svg>
                                     )}
-                                    <span className={repositorySelector ? '[@container_(max-width:399px)]:hidden' : '[@container_(max-width:279px)]:hidden'}>Pull</span>
+                                    <span className={repositorySelector ? '[@container_(max-width:399px)]:hidden' : '[@container_(max-width:279px)]:hidden'}>{tr('git.pull')}</span>
                                 </button>
 
                                 {/* Chevron toggle */}
@@ -159,7 +160,7 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
                                     className={`git-action-btn flex items-center px-1 border-l border-[#e0e0e0] dark:border-[#3c3c3c] hover:bg-[#f3f3f3] dark:hover:bg-[#3c3c3c] transition-colors text-[#616161] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#ccc] disabled:opacity-50 ${compact ? 'text-[10px] leading-[16px]' : 'text-[11px] leading-[22px]'}`}
                                     onClick={() => setDropdownOpen(prev => !prev)}
                                     disabled={!!isActioning}
-                                    title="More git actions"
+                                    title={tr('git.moreGitActions')}
                                     data-testid="git-sync-dropdown-toggle"
                                     type="button"
                                 >
@@ -177,28 +178,28 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
                                         <button
                                             className="flex w-full items-center gap-2 px-3 py-1 text-xs text-[#1e1e1e] dark:text-[#ccc] hover:bg-[#e0e0e0] dark:hover:bg-[#3c3c3c] transition-colors"
                                             onClick={() => handleAction(onFetch)}
-                                            title="Fetch from remote"
+                                            title={tr('git.fetchFromRemote')}
                                             data-testid="git-fetch-btn"
                                             type="button"
                                         >
                                             <svg className="w-3 h-3 flex-shrink-0" viewBox="0 0 16 16" fill="currentColor">
                                                 <path d="M8 1a.5.5 0 01.5.5v5.793l2.146-2.147a.5.5 0 01.708.708l-3 3a.5.5 0 01-.708 0l-3-3a.5.5 0 11.708-.708L7.5 7.293V1.5A.5.5 0 018 1zM2 13.5a.5.5 0 01.5-.5h11a.5.5 0 010 1h-11a.5.5 0 01-.5-.5z" />
                                             </svg>
-                                            Fetch
+                                            {tr('git.fetch')}
                                         </button>
                                     )}
                                     {onPull && (
                                         <button
                                             className="flex w-full items-center gap-2 px-3 py-1 text-xs text-[#1e1e1e] dark:text-[#ccc] hover:bg-[#e0e0e0] dark:hover:bg-[#3c3c3c] transition-colors"
                                             onClick={() => handleAction(onPull)}
-                                            title="Pull --rebase from remote"
+                                            title={tr('git.pullRebaseFromRemote')}
                                             data-testid="git-pull-btn"
                                             type="button"
                                         >
                                             <svg className="w-3 h-3 flex-shrink-0" viewBox="0 0 16 16" fill="currentColor">
                                                 <path fillRule="evenodd" d="M8 1a.5.5 0 01.5.5v11.793l3.146-3.147a.5.5 0 01.708.708l-4 4a.5.5 0 01-.708 0l-4-4a.5.5 0 01.708-.708L7.5 13.293V1.5A.5.5 0 018 1z" />
                                             </svg>
-                                            Pull
+                                            {tr('git.pull')}
                                         </button>
                                     )}
                                     {pullAll && (
@@ -206,28 +207,28 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
                                             className="flex w-full items-center gap-2 px-3 py-1 text-xs text-[#1e1e1e] dark:text-[#ccc] hover:bg-[#e0e0e0] dark:hover:bg-[#3c3c3c] transition-colors whitespace-nowrap disabled:opacity-50"
                                             onClick={() => handleAction(pullAll.onClick)}
                                             disabled={pullAll.running || pullAll.count === 0}
-                                            title="Pull --rebase every repo in this project (skips dirty repos)"
+                                            title={tr('git.pullRebaseEveryRepoInThis')}
                                             data-testid="git-pull-all-btn"
                                             type="button"
                                         >
                                             <svg className="w-3 h-3 flex-shrink-0" viewBox="0 0 16 16" fill="currentColor">
                                                 <path fillRule="evenodd" d="M8 1a.5.5 0 01.5.5v11.793l3.146-3.147a.5.5 0 01.708.708l-4 4a.5.5 0 01-.708 0l-4-4a.5.5 0 01.708-.708L7.5 13.293V1.5A.5.5 0 018 1z" />
                                             </svg>
-                                            Pull all {pullAll.count} repos
+                                            {tr('git.pullAllCountRepos', { count: pullAll.count })}
                                         </button>
                                     )}
                                     {onPush && (
                                         <button
                                             className="flex w-full items-center gap-2 px-3 py-1 text-xs text-[#1e1e1e] dark:text-[#ccc] hover:bg-[#e0e0e0] dark:hover:bg-[#3c3c3c] transition-colors"
                                             onClick={() => handleAction(onPush)}
-                                            title="Push to remote"
+                                            title={tr('git.pushToRemote')}
                                             data-testid="git-push-btn"
                                             type="button"
                                         >
                                             <svg className="w-3 h-3 flex-shrink-0" viewBox="0 0 16 16" fill="currentColor">
                                                 <path fillRule="evenodd" d="M8 15a.5.5 0 01-.5-.5V2.707L4.354 5.854a.5.5 0 11-.708-.708l4-4a.5.5 0 01.708 0l4 4a.5.5 0 01-.708.708L8.5 2.707V14.5a.5.5 0 01-.5.5z" />
                                             </svg>
-                                            Push
+                                            {tr('git.push')}
                                         </button>
                                     )}
                                     {onRebaseAutosquash && (
@@ -235,7 +236,7 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
                                             className="flex w-full items-center gap-2 px-3 py-1 text-xs text-[#1e1e1e] dark:text-[#ccc] hover:bg-[#e0e0e0] dark:hover:bg-[#3c3c3c] transition-colors disabled:opacity-50"
                                             onClick={() => handleAction(onRebaseAutosquash)}
                                             disabled={!!rebasing}
-                                            title="Non-interactive git rebase -i --autosquash against upstream"
+                                            title={tr('git.nonInteractiveGitRebaseIAutosquash')}
                                             data-testid="git-rebase-autosquash-btn"
                                             type="button"
                                         >
@@ -250,7 +251,7 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
                                                     <path d="M8 4.466V.534a.25.25 0 01.41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 018 4.466z" />
                                                 </svg>
                                             )}
-                                            Rebase (autosquash)
+                                            {tr('git.rebaseAutosquash')}
                                         </button>
                                     )}
                                 </div>
@@ -275,14 +276,14 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
                 className={`git-refresh-btn flex shrink-0 items-center justify-center gap-1 rounded-md hover:bg-white dark:hover:bg-[#2d2d2d] transition-colors text-[#616161] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#ccc] disabled:opacity-50 ${compact ? 'min-w-[18px] h-[18px] px-0.5' : 'min-w-6 h-6 px-1'}`}
                 onClick={onRefresh}
                 disabled={refreshing}
-                title="Refresh git data"
+                title={tr('git.refreshGitData')}
                 data-testid="git-refresh-btn"
             >
                 {/* Last refreshed timestamp, shown inside the refresh button */}
                 {lastRefreshedAt != null && (
                     <span
                         className={`text-[#999] dark:text-[#777] whitespace-nowrap shrink-0 hidden sm:inline tabular-nums [@container_(max-width:319px)]:!hidden ${compact ? 'text-[10px]' : 'text-[11px]'}`}
-                        title={new Date(lastRefreshedAt).toLocaleString()}
+                        title={new Date(lastRefreshedAt).toLocaleString(locale)}
                         data-testid="git-last-refreshed"
                     >
                         {compact

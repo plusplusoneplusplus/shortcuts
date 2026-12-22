@@ -18,6 +18,7 @@ import { toContentChanges } from '../../language-servers/monacoBridge';
 import { useLanguageDocument } from '../../language-servers/useLanguageDocument';
 import { createFilePreviewTransport, type FilePreviewIdentity } from './filePreviewIdentity';
 import { isExplorerPathDeleting, setExplorerFileDirty, useIsExplorerPathDeleting } from './explorerDirtyStore';
+import { tr } from '../../../../i18n';
 
 /** What a host needs to render the "Reload from disk" button for this pane. */
 export interface FileReloadControl {
@@ -248,9 +249,9 @@ export function useFilePreviewSession({ identity, fileName, markdownPreview, rev
             setRevealRetired(true);
         });
         if (result.kind === 'failed') {
-            setReloadNotice({ message: `Could not reload from disk: ${result.message}`, error: true });
+            setReloadNotice({ message: tr('repoDetail.couldNotReloadFromDiskMessage', { message: result.message }), error: true });
         } else if (result.kind === 'edited') {
-            setReloadNotice({ message: 'The file was edited or saved during the reload, so your buffer was kept. Reload again to replace it.', error: false });
+            setReloadNotice({ message: tr('repoDetail.theFileWasEditedOrSaved'), error: false });
         }
     }, [reload]);
     const reloadBusy = reloading || reloadPrompt || isSaving || loading;

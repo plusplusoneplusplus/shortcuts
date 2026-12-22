@@ -52,6 +52,7 @@ import type { PrAutoMergeInfo, PrStatusCardItem, PrStatusCardPr } from './prStat
 import { applyCachedPrStatusRow, prStatusRowCacheKey, readPrStatusRow, rememberPrStatusRow } from './prStatusRowCache';
 import { getRepoGit } from '../../../repos/repoGitRead';
 import { startLiveRead } from '../../../api/liveRead';
+import { tr } from '../../../../i18n';
 
 export interface UsePrChatStatusItemsOptions {
     /** Currently-loaded conversation turns (PRs are detected in their tool output). */
@@ -423,7 +424,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
                                 ? {
                                     ...item,
                                     reviewersState: 'error',
-                                    reviewersError: getSpaCocClientErrorMessage(err, 'Failed to load reviewers.'),
+                                    reviewersError: getSpaCocClientErrorMessage(err, tr('chat.failedToLoadReviewers')),
                                 }
                                 : item,
                         ),
@@ -465,7 +466,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
                             if (!pr) {
                                 // A malformed payload on a background refresh must not blank good data.
                                 if (silent && item.state === 'ready') return item;
-                                return { ...item, state: 'error', error: 'Pull request details unavailable.' };
+                                return { ...item, state: 'error', error: tr('chat.pullRequestDetailsUnavailable') };
                             }
                             return {
                                 ...item,
@@ -494,7 +495,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
                             if (item.key !== association.key) return item;
                             // A transient background-refresh failure keeps the stale row visible.
                             if (silent && item.state === 'ready') return item;
-                            return { ...item, state: 'error', error: getSpaCocClientErrorMessage(err, 'Failed to load pull request.') };
+                            return { ...item, state: 'error', error: getSpaCocClientErrorMessage(err, tr('chat.failedToLoadPullRequest')) };
                         }),
                     );
                 });
@@ -542,7 +543,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
                     setItems(prev =>
                         prev.map(item =>
                             item.key === association.key
-                                ? { ...item, checksState: 'error', checksError: getSpaCocClientErrorMessage(err, 'Failed to load checks.') }
+                                ? { ...item, checksState: 'error', checksError: getSpaCocClientErrorMessage(err, tr('chat.failedToLoadChecks')) }
                                 : item,
                         ),
                     );

@@ -5,6 +5,7 @@ import { useCocClient } from '../../../repos/cloneRouting';
 import { WorkResourceNavigationContext } from './workResourceNavigation';
 import type { UnifiedPanelTab } from './unifiedPanelTabsModel';
 import { getRepoGit } from '../../../repos/repoGitRead';
+import { tr } from '../../../../i18n';
 
 export function UnifiedWorkResourceTab({ tab, scopeId }: { tab: UnifiedPanelTab; scopeId: string }) {
     const ownerId = tab.ownerRoutingRef ?? tab.ownerWorkspaceId;
@@ -27,8 +28,8 @@ function WorkResourceContent({ tab, ownerId }: { tab: UnifiedPanelTab; ownerId: 
         }).catch(error => { if (current) setError(String(error)); });
         return () => { current = false; };
     }, [client, tab.ownerWorkspaceId, attempt]);
-    if (error) return <div role="alert" className="p-3 break-words">{error} <button onClick={() => setAttempt(n => n + 1)}>Retry</button></div>;
-    if (!info) return <div role="status" className="p-3">Loading repository…</div>;
+    if (error) return <div role="alert" className="p-3 break-words">{error} <button onClick={() => setAttempt(n => n + 1)}>{tr('common.retry')}</button></div>;
+    if (!info) return <div role="status" className="p-3">{tr('repoDetail.loadingRepository')}</div>;
     return <div className="h-full min-h-0 min-w-0 overflow-hidden">
         {<PullRequestsTab repoId={tab.ownerWorkspaceId} workspaceId={tab.ownerWorkspaceId}
                 attachmentDestinationId={ownerId} remoteUrl={info.remoteUrl || undefined} />}

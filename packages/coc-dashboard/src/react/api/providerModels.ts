@@ -10,6 +10,7 @@ import { dashboardRemoteBaseUrl } from '@plusplusoneplusplus/coc-shared/coc';
 import { ExtensionService, type AgentProvider, type Model } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient } from './rpc';
 import { getApiBase } from '../utils/config';
+import { tr } from '../../i18n';
 
 /** Where the call goes: a REST base (`/api`, a remote origin, an agent prefix) and its fetch. */
 export interface ProviderRpcTarget {
@@ -79,7 +80,7 @@ export const providerId = (provider: string) => `provider:${provider}`;
 /** A provider's whole catalog and model settings (GetExtension "provider:<id>"). */
 export async function getAgentProvider(c: ReturnType<typeof clientFor>, provider: string): Promise<AgentProvider> {
     const { extension } = await c.getExtension({ id: providerId(provider) });
-    if (!extension?.agentProvider) {throw new Error(`Unknown provider: ${provider}`);}
+    if (!extension?.agentProvider) {throw new Error(tr('servers.unknownProviderProvider', { provider }));}
     return extension.agentProvider;
 }
 
@@ -88,7 +89,7 @@ export async function updateAgentProvider(
     c: ReturnType<typeof clientFor>, provider: string, fields: Partial<Pick<AgentProvider, 'enabledModels' | 'modelEfforts' | 'effortTiers'>>, path: string,
 ): Promise<AgentProvider> {
     const { extension } = await c.updateExtension({ extension: { id: providerId(provider), agentProvider: fields }, updateMask: { paths: [`agent_provider.${path}`] } });
-    if (!extension?.agentProvider) {throw new Error(`Unknown provider: ${provider}`);}
+    if (!extension?.agentProvider) {throw new Error(tr('servers.unknownProviderProvider', { provider }));}
     return extension.agentProvider;
 }
 

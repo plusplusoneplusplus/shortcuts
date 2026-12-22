@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Dialog } from '../../ui/Dialog';
 import { Button } from '../../ui';
 import { ModalJobAiControls, type ResolvedModalJobAiSelection, useModalJobAiSelection } from '../../shared/ModalJobAiControls';
+import { tr } from '../../../i18n';
 
 export interface SkillContextDialogProps {
     open: boolean;
@@ -32,7 +33,7 @@ export function SkillContextDialog({ open, workspaceId, skillName, targetSummary
         try {
             await onConfirm(userContext.trim(), aiSelection.resolved);
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Failed to enqueue skill');
+            setError(err instanceof Error ? err.message : tr('chat.failedToEnqueueSkill'));
         } finally {
             setLoading(false);
         }
@@ -42,14 +43,14 @@ export function SkillContextDialog({ open, workspaceId, skillName, targetSummary
         <Dialog
             open={open}
             onClose={onClose}
-            title={`Run Skill: ${skillName}`}
+            title={tr('chat.runSkillSkillName', { skillName })}
             footer={
                 <>
                     <Button variant="secondary" onClick={onClose} disabled={loading}>
-                        Cancel
+                        {tr('common.cancel')}
                     </Button>
                     <Button variant="primary" onClick={handleConfirm} disabled={loading}>
-                        {loading ? 'Running…' : 'Run'}
+                        {loading ? tr('chat.running3') : tr('chat.run')}
                     </Button>
                 </>
             }
@@ -58,7 +59,7 @@ export function SkillContextDialog({ open, workspaceId, skillName, targetSummary
             <textarea
                 className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 resize-none focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                 rows={4}
-                placeholder="Add instructions or context for the skill (optional)…"
+                placeholder={tr('chat.addInstructionsOrContextForThe')}
                 value={userContext}
                 onChange={e => setUserContext(e.target.value)}
                 disabled={loading}

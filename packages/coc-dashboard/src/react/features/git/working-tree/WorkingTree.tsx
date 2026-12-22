@@ -17,6 +17,8 @@ import { CommitMessageModal, type CommitMode, type CommitScope, type GeneratedCo
 import { gitService } from '../gitService';
 import { commentsApi } from '../../../api/comments';
 import { readWorkingTree } from '../gitModels';
+import { tr } from '../../../../i18n';
+import { Tr } from '../../../../i18n/Tr';
 
 // ── Types ──
 
@@ -144,15 +146,15 @@ function FileLineCounts({ change }: { change: WorkingTreeChange }) {
     const { additions, deletions, isBinary, stage } = change;
     const available = typeof additions === 'number' && Number.isSafeInteger(additions) && additions >= 0
         && typeof deletions === 'number' && Number.isSafeInteger(deletions) && deletions >= 0;
-    const label = isBinary ? 'Binary file; line counts unavailable'
-        : available ? `${stage}: ${additions} lines added, ${deletions} lines deleted`
-            : `${stage}: line counts unavailable`;
+    const label = isBinary ? tr('git.binaryFileLineCountsUnavailable')
+        : available ? tr('git.stageAdditionsLinesAddedDeletionsLines', { stage, additions, deletions })
+            : tr('git.stageLineCountsUnavailable', { stage });
     return (
         <span role="img" aria-label={label} title={label} className="inline-flex gap-1 whitespace-nowrap text-[10px] tabular-nums flex-shrink-0">
             {available && !isBinary ? <>
                 <span aria-hidden="true" className="text-[#16825d] dark:text-[#3fb950]">+{additions}</span>
                 <span aria-hidden="true" className="text-[#d32f2f] dark:text-[#f48771]">−{deletions}</span>
-            </> : <span aria-hidden="true" className="text-[#848484]">{isBinary ? 'Binary' : '—'}</span>}
+            </> : <span aria-hidden="true" className="text-[#848484]">{isBinary ? tr('git.binary2') : '—'}</span>}
         </span>
     );
 }
@@ -181,7 +183,7 @@ function FileActions({
         <span className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex-shrink-0">
             <button
                 className="w-5 h-5 flex items-center justify-center rounded text-[10px] text-[#848484] hover:bg-[#e8e8e8] dark:hover:bg-[#3c3c3c] transition-colors"
-                title={copied ? 'Copied!' : 'Copy path'}
+                title={copied ? tr('common.copiedExclaim') : tr('git.copyPath')}
                 onClick={handleCopyPath}
                 data-testid={`copy-path-btn-${change.filePath}`}
             >
@@ -192,7 +194,7 @@ function FileActions({
                 <>
                     <ActionButton
                         label="+"
-                        title="Stage"
+                        title={tr('git.stage')}
                         onClick={() => onAction('stage')}
                         disabled={busy}
                         colorClass="text-[#16825d] hover:bg-[#d4edda] dark:hover:bg-[#1a3a22]"
@@ -200,7 +202,7 @@ function FileActions({
                     />
                     <ActionButton
                         label="↩"
-                        title="Discard changes"
+                        title={tr('git.discardChanges')}
                         onClick={() => onAction('discard')}
                         disabled={busy}
                         colorClass="text-[#d32f2f] hover:bg-[#fdecea] dark:hover:bg-[#3c2020]"
@@ -211,7 +213,7 @@ function FileActions({
             {change.stage === 'staged' && (
                 <ActionButton
                     label="−"
-                    title="Unstage"
+                    title={tr('git.unstage')}
                     onClick={() => onAction('unstage')}
                     disabled={busy}
                     colorClass="text-[#f57c00] hover:bg-[#fff3e0] dark:hover:bg-[#3a2800]"
@@ -222,7 +224,7 @@ function FileActions({
                 <>
                     <ActionButton
                         label="+"
-                        title="Stage (add)"
+                        title={tr('git.stageAdd')}
                         onClick={() => onAction('stage')}
                         disabled={busy}
                         colorClass="text-[#16825d] hover:bg-[#d4edda] dark:hover:bg-[#1a3a22]"
@@ -230,7 +232,7 @@ function FileActions({
                     />
                     <ActionButton
                         label="✕"
-                        title="Delete file"
+                        title={tr('git.deleteFile')}
                         onClick={() => onAction('delete')}
                         disabled={busy}
                         colorClass="text-[#d32f2f] hover:bg-[#fdecea] dark:hover:bg-[#3c2020]"
@@ -285,10 +287,10 @@ function Section({ title, count, children, defaultExpanded = true, onStageAll, o
                         className="text-[10px] px-1.5 py-0.5 rounded border border-[#5b4bdb] text-[#5b4bdb] hover:bg-[#5b4bdb] hover:text-white dark:border-[#8577f5] dark:text-[#8577f5] dark:hover:bg-[#8577f5] dark:hover:text-white transition-colors disabled:opacity-40 flex-shrink-0"
                         onClick={(e) => { e.stopPropagation(); onStageAll(); }}
                         disabled={stagingAll}
-                        title="Stage all"
+                        title={tr('git.stageAll')}
                         data-testid={`${testId}-stage-all`}
                     >
-                        + All
+                        {tr('git.all')}
                     </button>
                 )}
                 {onUnstageAll && count > 0 && (
@@ -296,16 +298,16 @@ function Section({ title, count, children, defaultExpanded = true, onStageAll, o
                         className="text-[10px] px-1.5 py-0.5 rounded border border-[#f57c00] text-[#f57c00] hover:bg-[#f57c00] hover:text-white dark:border-[#ffb74d] dark:text-[#ffb74d] dark:hover:bg-[#ffb74d] dark:hover:text-[#1e1e1e] transition-colors disabled:opacity-40 flex-shrink-0"
                         onClick={(e) => { e.stopPropagation(); onUnstageAll(); }}
                         disabled={stagingAll}
-                        title="Unstage all"
+                        title={tr('git.unstageAll')}
                         data-testid={`${testId}-unstage-all`}
                     >
-                        − All
+                        {tr('git.all2')}
                     </button>
                 )}
             </div>
             {expanded && count === 0 && (
                 <div className="pl-10 pr-4 py-1.5 text-xs text-[#848484] italic border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
-                    No changes
+                    {tr('git.noChanges2')}
                 </div>
             )}
             {expanded && count > 0 && (
@@ -327,8 +329,7 @@ export function CompactWorkingTreeSummary({ staged, modified, untracked }: { sta
     if (staged + modified + untracked === 0) {
         return (
             <span data-testid="working-tree-clean">
-                <span className="text-[#16825d] dark:text-[#3fb950]" aria-hidden="true">✓</span> clean
-            </span>
+                <Tr k="git.clean2" tags={{ span: <span className="text-[#16825d] dark:text-[#3fb950]" aria-hidden="true" /> }} /></span>
         );
     }
     return (
@@ -377,7 +378,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                 setUntrackedTruncated(data.untrackedTruncated ?? false);
                 setUntrackedTotal(data.untrackedTotal ?? 0);
             })
-            .catch(err => { if (request === changesRequestRef.current) setError(err.message || 'Failed to load changes'); });
+            .catch(err => { if (request === changesRequestRef.current) setError(err.message || tr('git.failedToLoadChanges')); });
     }, [workspaceId, cloneClient]);
 
     useEffect(() => {
@@ -428,11 +429,11 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
         try {
             const op = action === 'delete' ? 'deleteUntracked' : action;
             const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: op, value: { paths: [filePath] } } });
-            if (!result.success) throw new Error(result.message || `${action} failed`);
+            if (!result.success) throw new Error(result.message || tr('git.actionFailed', { action }));
             await fetchChanges();
             onRefresh?.();
         } catch (err: any) {
-            setActionError(err.message || `${action} failed`);
+            setActionError(err.message || tr('git.actionFailed', { action }));
         } finally {
             setBusy(filePath, false);
         }
@@ -444,12 +445,12 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
         try {
             const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'stage', value: { paths: files.map(f => f.filePath) } } });
             if (!result.success) {
-                throw new Error(result.errors.join(', ') || result.message || 'Stage failed');
+                throw new Error(result.errors.join(', ') || result.message || tr('git.stageFailed'));
             }
             await fetchChanges();
             onRefresh?.();
         } catch (err: any) {
-            setActionError(err.message || 'Stage all failed');
+            setActionError(err.message || tr('git.stageAllFailed'));
         } finally {
             setStagingAll(false);
         }
@@ -461,12 +462,12 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
         try {
             const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'unstage', value: { paths: files.map(f => f.filePath) } } });
             if (!result.success) {
-                throw new Error(result.errors.join(', ') || result.message || 'Unstage failed');
+                throw new Error(result.errors.join(', ') || result.message || tr('git.unstageFailed'));
             }
             await fetchChanges();
             onRefresh?.();
         } catch (err: any) {
-            setActionError(err.message || 'Unstage all failed');
+            setActionError(err.message || tr('git.unstageAllFailed'));
         } finally {
             setStagingAll(false);
         }
@@ -480,10 +481,10 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
         try {
             const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'discardAll', value: {} } });
             if (!result.success) {
-                setActionError(result.errors.length ? result.errors.join('; ') : 'Discard all failed');
+                setActionError(result.errors.length ? result.errors.join('; ') : tr('git.discardAllFailed'));
             }
         } catch (err: any) {
-            setActionError(err.message || 'Discard all failed');
+            setActionError(err.message || tr('git.discardAllFailed'));
         } finally {
             // Always re-read so the tree reflects any partial completion, even on error.
             await fetchChanges();
@@ -509,12 +510,12 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
         const r = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'generateMessage', value: {} } });
         const scope = { mode: (r.commitMode || 'staged') as CommitMode, fileCount: r.fileCount };
         // "Nothing to commit" carries the scope the server saw, for the dialog.
-        if (!r.success) throw Object.assign(new Error(r.message || 'Could not generate a commit message.'), { body: scope });
+        if (!r.success) throw Object.assign(new Error(r.message || tr('git.couldNotGenerateACommitMessage')), { body: scope });
         return { message: r.generatedMessage, ...scope };
     }, [cloneClient, workspaceId]);
     const commitWorkingTree = useCallback(async (message: string) => {
         const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'commit', value: { message } } });
-        if (!result.success) throw new Error(result.message || 'Commit failed');
+        if (!result.success) throw new Error(result.message || tr('git.commitFailed2'));
         setCommitDialogScope(null);
         setActionError(null);
         await fetchChanges();
@@ -592,7 +593,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
     if (loading) {
         return (
             <div className="flex items-center gap-2 px-4 py-2 text-xs text-[#848484]" data-testid="working-tree-loading">
-                <Spinner size="sm" /> Loading changes...
+                <Spinner size="sm" />{' '}{tr('git.loadingChanges')}
             </div>
         );
     }
@@ -615,7 +616,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                 ? 'working-tree border-l-[3px] border-l-[#16825d] dark:border-l-[#3fb950] bg-white dark:bg-[#1e1e1e] overflow-hidden'
                 : 'working-tree rounded-md border border-[#16825d]/30 dark:border-[#3fb950]/35 border-l-[3px] border-l-[#16825d] dark:border-l-[#3fb950] bg-white dark:bg-[#1e1e1e] overflow-hidden'}
             data-testid="working-tree"
-            aria-label="Working Changes"
+            aria-label={tr('git.workingChanges')}
         >
             {actionError && (
                 <div className="px-4 py-1.5 text-xs text-[#d32f2f] dark:text-[#f48771] bg-[#fdecea] dark:bg-[#3c2020] border-b border-[#e0e0e0] dark:border-[#3c3c3c]" data-testid="working-tree-action-error">
@@ -639,16 +640,16 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                             className="inline-flex items-center px-1.5 py-px rounded-full font-mono font-semibold uppercase tracking-[0.06em] text-[9px] leading-[1.4] text-[#16825d] dark:text-[#3fb950] bg-[#dafbe1] dark:bg-[#3fb950]/15 border border-[#16825d]/30 dark:border-[#3fb950]/35 whitespace-nowrap flex-shrink-0"
                             data-testid="working-tree-badge"
                         >
-                            {compact ? 'Local' : 'Local Tree'}
+                            {compact ? tr('git.local') : tr('git.localTree')}
                         </span>
                         <span
                             className="text-[10.5px] text-[#616161] dark:text-[#999] truncate min-w-0"
                             data-testid="working-tree-summary"
-                            title={`${staged.length} staged · ${unstaged.length} modified · ${untracked.length} untracked`}
+                            title={tr('git.countStagedCount2ModifiedCount3Untracked', { count: staged.length, count2: unstaged.length, count3: untracked.length })}
                         >
                             {compact
                                 ? <CompactWorkingTreeSummary staged={staged.length} modified={unstaged.length} untracked={untracked.length} />
-                                : `${staged.length} staged · ${unstaged.length} modified · ${untracked.length} untracked`}
+                                : tr('git.countStagedCount2ModifiedCount3Untracked', { count: staged.length, count2: unstaged.length, count3: untracked.length })}
                         </span>
                     </span>
                     {/* The compact summary already carries every count, so the total is dropped there. */}
@@ -656,38 +657,38 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                         <span
                             className="ml-auto inline-flex items-center justify-center rounded-full bg-white dark:bg-[#1e1e1e] border border-[#16825d]/35 dark:border-[#3fb950]/40 text-[#16825d] dark:text-[#3fb950] font-mono font-semibold text-[10px] tabular-nums whitespace-nowrap flex-shrink-0 min-w-[44px] px-1.5 py-0.5"
                             data-testid="working-tree-file-count"
-                            title={`${totalCount} files`}
+                            title={tr('git.totalCountFiles', { totalCount })}
                         >
-                            {`${totalCount} files`}
+                            {tr('git.totalCountFiles', { totalCount })}
                         </span>
                     )}
                     <button
                         onClick={(e) => { e.stopPropagation(); openCommitDialog(); }}
                         disabled={totalCount === 0 || stagingAll || discardingAll}
-                        title={staged.length > 0 ? 'Commit the staged files with an AI-drafted message' : 'Stage and commit all changes with an AI-drafted message'}
+                        title={staged.length > 0 ? tr('git.commitTheStagedFilesWithAn') : tr('git.stageAndCommitAllChangesWith')}
                         className="ml-1 inline-flex items-center gap-1 text-[10.5px] px-1.5 py-0.5 rounded border border-[#16825d]/35 dark:border-[#3fb950]/40 text-[#16825d] dark:text-[#3fb950] hover:bg-[#16825d] hover:text-white dark:hover:bg-[#3fb950] dark:hover:text-[#1e1e1e] transition-colors flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                         data-testid="working-tree-commit-btn"
                     >
-                        {compact ? '✓ Commit' : '✓ Commit…'}
+                        {compact ? tr('git.commit3') : tr('git.commit4')}
                     </button>
                     {onAllChangesClick && totalCount > 0 && (
                         <button
                             onClick={(e) => { e.stopPropagation(); onAllChangesClick(); }}
-                            title="Show all working changes in one view"
+                            title={tr('git.showAllWorkingChangesInOne')}
                             className="ml-1 inline-flex items-center gap-1 text-[10.5px] px-1.5 py-0.5 rounded border border-transparent hover:border-[#5b4bdb]/35 dark:hover:border-[#8577f5]/35 text-[#616161] dark:text-[#9d9d9d] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] transition-colors flex-shrink-0"
                             data-testid="working-tree-all-changes-btn"
                         >
-                            {compact ? '≡' : '≡ All diffs'}
+                            {compact ? '≡' : tr('git.allDiffs')}
                         </button>
                     )}
                     {onAllCommentsClick && (
                         <button
                             onClick={(e) => { e.stopPropagation(); onAllCommentsClick(); }}
-                            title="Show all working-tree comments"
+                            title={tr('git.showAllWorkingTreeComments')}
                             className="ml-1 inline-flex items-center gap-1 text-[10.5px] px-1.5 py-0.5 rounded border border-transparent hover:border-[#5b4bdb]/35 dark:hover:border-[#8577f5]/35 text-[#616161] dark:text-[#9d9d9d] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] transition-colors flex-shrink-0"
                             data-testid="working-tree-all-comments-btn"
                         >
-                            💬 {compact ? (allWorkingComments.length || '') : `Comments ${allWorkingComments.length > 0 ? allWorkingComments.length : ''}`}
+                            💬 {compact ? (allWorkingComments.length || '') : tr('git.commentsCount', { count: allWorkingComments.length > 0 ? allWorkingComments.length : '' })}
                         </button>
                     )}
                 </div>
@@ -702,16 +703,16 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                                     className="text-[10px] px-1.5 py-0.5 rounded border border-[#d32f2f] text-[#d32f2f] hover:bg-[#d32f2f] hover:text-white dark:border-[#f48771] dark:text-[#f48771] dark:hover:bg-[#f48771] dark:hover:text-[#1e1e1e] transition-colors disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 flex-shrink-0"
                                     onClick={(e) => { e.stopPropagation(); handleDiscardAll(); }}
                                     disabled={discardingAll || stagingAll}
-                                    title="Discard all changes — staged, unstaged, and untracked. This is irreversible."
+                                    title={tr('git.discardAllChangesStagedUnstagedAnd')}
                                     data-testid="working-tree-discard-all"
                                 >
                                     {discardingAll && <Spinner size="sm" />}
-                                    {discardingAll ? 'Discarding…' : '↩ Discard All'}
+                                    {discardingAll ? tr('git.discarding') : tr('git.discardAll')}
                                 </button>
                             </div>
                         )}
                         <Section
-                            title="Staged"
+                            title={tr('git.staged')}
                             count={staged.length}
                             onUnstageAll={() => handleUnstageAll(staged)}
                             stagingAll={stagingAll}
@@ -721,7 +722,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                         </Section>
 
                         <Section
-                            title="Changes"
+                            title={tr('git.changes')}
                             count={unstaged.length}
                             onStageAll={() => handleStageAll(unstaged)}
                             stagingAll={stagingAll}
@@ -731,7 +732,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                         </Section>
 
                         <Section
-                            title="Untracked"
+                            title={tr('git.untracked')}
                             count={untrackedTruncated ? untrackedTotal : untracked.length}
                             onStageAll={() => handleStageAll(untracked)}
                             stagingAll={stagingAll}
@@ -744,7 +745,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                                     className="pl-5 pr-2 py-1.5 text-[11px] text-[#848484] dark:text-[#9d9d9d] italic"
                                     data-testid="working-tree-untracked-truncated"
                                 >
-                                    +{untrackedTotal - untracked.length} more untracked files (not shown)
+                                    {tr('git.untrackedTotalMoreUntrackedFilesNotShown', { untrackedTotal: untrackedTotal - untracked.length })}
                                 </div>
                             )}
                         </Section>

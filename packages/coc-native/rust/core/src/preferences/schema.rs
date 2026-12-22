@@ -493,6 +493,8 @@ fn global(v: &Val) -> Result<Val, ()> {
         )?))
     };
     let theme = |v: &Val| one_of(v, &["light", "dark", "auto"]);
+    // coc-shared/i18n LANGUAGE_SETTINGS: absent or 'auto' follows the device.
+    let language = |v: &Val| one_of(v, &["auto", "en", "zh-Hans"]);
     let plain_list = |v: &Val| non_empty_list(v, None, |s| !s.is_empty());
     let recent = |v: &Val| non_empty_list(v, Some(8), |s| !s.is_empty());
     let pinned = |v: &Val| non_empty_list(v, Some(8), pinned_scope);
@@ -501,6 +503,7 @@ fn global(v: &Val) -> Result<Val, ()> {
         v,
         &[
             ("theme", &theme),
+            ("language", &language),
             ("reposSidebarCollapsed", &boolean),
             ("gitGroupOrder", &plain_list),
             ("repoTabOrder", &plain_list),

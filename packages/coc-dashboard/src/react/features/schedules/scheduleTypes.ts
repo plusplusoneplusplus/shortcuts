@@ -8,6 +8,7 @@ export function normalizePromptScheduleMode(mode: unknown, fallback: PromptSched
 
 import { describeRepoEventTrigger, type Schedule } from '@plusplusoneplusplus/coc-shared/coc';
 import { describeNextRun, describeScheduleClock } from './scheduleClock';
+import { tr } from '../../../i18n';
 
 export type { Schedule, ScheduleRunRecord as RunRecord } from '@plusplusoneplusplus/coc-shared/coc';
 
@@ -32,5 +33,5 @@ export function describeScheduleTriggers(schedule: Pick<Schedule, 'cronDescripti
         ...(schedule.events ?? []).map(describeRepoEventTrigger),
         schedule.api ? 'API' : null,
     ].filter(Boolean);
-    return parts.length > 0 ? parts.join(' · ') : 'Run by hand';
+    return parts.length > 0 ? parts.join(' · ') : tr('schedules.runByHand');
 }

@@ -1,3 +1,4 @@
+import { tr } from '../../../../i18n';
 /**
  * Named saved sets for the Bit flag decoder card.
  *
@@ -114,7 +115,7 @@ export function nextSetId(store: BitFlagStore): string {
  * itself, so renaming a set to its own name is a no-op rather than a bump to `Foo 2`.
  */
 export function uniqueSetName(store: BitFlagStore, base: string, excludeId?: string): string {
-    const trimmed = base.trim() || 'Set';
+    const trimmed = base.trim() || tr('devTools.flagSet');
     const taken = new Set(store.sets.filter(s => s.id !== excludeId).map(s => s.name));
     if (!taken.has(trimmed)) return trimmed;
     for (let n = 2; ; n += 1) {
@@ -131,7 +132,7 @@ export function defaultSetName(store: BitFlagStore, parsedName: string | null): 
     if (parsedName && parsedName.trim()) return uniqueSetName(store, parsedName);
     const taken = new Set(store.sets.map(s => s.name));
     for (let n = 1; ; n += 1) {
-        const candidate = `Set ${n}`;
+        const candidate = tr('devTools.flagSetN', { n });
         if (!taken.has(candidate)) return candidate;
     }
 }

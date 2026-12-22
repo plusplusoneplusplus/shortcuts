@@ -2,8 +2,7 @@
  * CoC host adapter for orchestrating one completed Ralph iteration.
  *
  * Responsibilities:
- *  1. Ask ./portable for portable iteration action intents via
- *     decideRalphIterationActions.
+ *  1. Ask coc-native's decideRalphIterationActions for the action intents.
  *  2. Apply CoC-owned side effects: journal writes, task enqueueing, WS broadcast.
  *  3. When the decision says autonomous work is complete, enqueue a final-check
  *     task with in-memory + persistent idempotency guards.
@@ -17,7 +16,7 @@ import {
     decideRalphIterationActions,
     type ParsedProgressSection,
     type RalphIterationCompletionReason,
-} from './portable';
+} from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { RalphSessionCompleteReason } from './types';

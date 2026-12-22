@@ -15,6 +15,7 @@ import { useUnifiedPanelHost } from '../../repo-detail/unified-right-panel/unifi
 import { openChangedFileSource, openFileMenuItem } from './changedFileSource';
 import { useFileCommentComposer } from './fileCommentComposer';
 import { useCopyChangedFilePath } from './copyChangedFilePath';
+import { tr } from '../../../../i18n';
 
 type Props = Pick<FileDiffPanelProps, 'workspaceId' | 'attachmentDestinationId' | 'source' | 'reviewChat' | 'focusComment' | 'createDiffEditor'> & {
     comparisonKey: string;
@@ -38,7 +39,7 @@ export function GitFileReview(props: Props) {
         props.source.cacheKey, props.source.fileContextRefs, props.source.routingTarget, endpoint,
         !!props.source.fetchFileContent]);
     if (props.source.routingTarget && resolveCloneRoute(props.source.routingTarget).kind === 'unresolved-remote') {
-        return <div role="alert" className="git-review-empty">Git review owner is unavailable</div>;
+        return <div role="alert" className="git-review-empty">{tr('git.gitReviewOwnerIsUnavailable')}</div>;
     }
     return <GitFileReviewContent key={identity} {...props} identity={identity} />;
 }
@@ -56,7 +57,7 @@ function GitFileReviewContent({ identity, ...props }: Props & { identity: string
         setContentSearchTarget(undefined);
         const next = new ReviewContentSearchController(filesRef.current.map(file => ({ id: reviewFileKey(file), path: file.path })), file => {
             const source = sourceRef.current;
-            if (!source.fetchFileContent) throw new Error('Review content loader is unavailable');
+            if (!source.fetchFileContent) throw new Error(tr('git.reviewContentLoaderIsUnavailable'));
             return source.fetchFileContent(file.path);
         });
         setController(next);

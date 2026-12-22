@@ -15,6 +15,7 @@ import {
     type ChatAutomationItem,
 } from './chatAutomationModel';
 import type { ChatAutomationState } from './useChatAutomation';
+import { tr } from '../../../../i18n';
 
 const STATUS_STYLES: Record<string, string> = {
     active: 'text-[#15703a] dark:text-[#4ade80] bg-[#e6f4ea] dark:bg-[#1a3a2a]',
@@ -27,7 +28,7 @@ function statusLabel(item: ChatAutomationItem): string {
     if (item.source === 'usage-limit-retry') return 'waiting';
     const trigger = item.trigger;
     if (trigger.outcome === 'fired') return 'fired';
-    if (trigger.outcome === 'closed-unmerged') return 'closed, not merged';
+    if (trigger.outcome === 'closed-unmerged') return tr('repoDetail.closedNotMerged');
     if (trigger.outcome === 'skipped') return 'skipped';
     if (trigger.outcome === 'error') return 'error';
     return trigger.status === 'disarmed' ? 'stopped' : trigger.status;
@@ -47,9 +48,9 @@ function describe(item: ChatAutomationItem): { title: string; fullTitle?: string
             fullTitle: cron.prompt,
             meta: joinMeta([
                 formatCronInterval(cron.intervalMs),
-                cron.status === 'active' && cron.nextTickAt && `next ${formatRelativeTime(cron.nextTickAt)}`,
-                cron.lastTickAt ? `last ${formatRelativeTime(cron.lastTickAt)}` : 'not run yet',
-                `${cron.tickCount} run${cron.tickCount === 1 ? '' : 's'}`,
+                cron.status === 'active' && cron.nextTickAt && tr('repoDetail.nextNextTickAt', { nextTickAt: formatRelativeTime(cron.nextTickAt) }),
+                cron.lastTickAt ? tr('repoDetail.lastLastTickAt', { lastTickAt: formatRelativeTime(cron.lastTickAt) }) : tr('repoDetail.notRunYet'),
+                tr('repoDetail.countRuns', { count: cron.tickCount }),
             ]),
             ...(cron.pausedReason ? { note: cron.pausedReason } : {}),
         };
@@ -57,25 +58,25 @@ function describe(item: ChatAutomationItem): { title: string; fullTitle?: string
     if (item.source === 'usage-limit-retry') {
         const { retry } = item;
         return {
-            title: `Retry after the ${getProviderLabel(retry.provider as ChatProvider)} usage limit resets`,
+            title: tr('repoDetail.retryAfterTheProviderUsageLimit', { provider: getProviderLabel(retry.provider as ChatProvider) }),
             meta: joinMeta([
-                `fires ${formatRelativeTime(retry.firesAt)}`,
-                retry.resetSource === 'backoff' ? 'reset time unknown, checking again' : null,
-                retry.attempt > 1 && `attempt ${retry.attempt}`,
+                tr('repoDetail.firesFiresAt', { firesAt: formatRelativeTime(retry.firesAt) }),
+                retry.resetSource === 'backoff' ? tr('repoDetail.resetTimeUnknownCheckingAgain') : null,
+                retry.attempt > 1 && tr('repoDetail.attemptAttempt', { attempt: retry.attempt }),
             ]),
         };
     }
     const { trigger } = item;
     const event = trigger.event;
-    if (event.monitor !== 'ci-failure') return { title: 'Watcher', meta: '' };
+    if (event.monitor !== 'ci-failure') return { title: tr('repoDetail.watcher'), meta: '' };
     const attempts = event.attemptCount ?? 0;
     return {
-        title: `Auto-fix ${event.repairScope === 'ci-and-conflicts' ? 'CI and conflicts' : 'CI'} on PR #${event.prId}`,
+        title: event.repairScope === 'ci-and-conflicts' ? tr('repoDetail.autoFixCiAndConflictsOn', { prId: event.prId }) : tr('repoDetail.autoFixCiOnPrPrId', { prId: event.prId }),
         meta: joinMeta([
-            `checks every ${Math.max(1, Math.round(event.pollIntervalMs / 60_000))}m`,
-            attempts > 0 && `${attempts} fix${attempts === 1 ? '' : 'es'} on this commit`,
-            trigger.lastTickAt && `checked ${formatRelativeTime(trigger.lastTickAt)}`,
-            trigger.status === 'active' && trigger.nextTickAt && `next ${formatRelativeTime(trigger.nextTickAt)}`,
+            tr('repoDetail.checksEveryValueM', { value: Math.max(1, Math.round(event.pollIntervalMs / 60_000)) }),
+            attempts > 0 && tr('repoDetail.countFixesOnThisCommit', { count: attempts }),
+            trigger.lastTickAt && tr('repoDetail.checkedLastTickAt', { lastTickAt: formatRelativeTime(trigger.lastTickAt) }),
+            trigger.status === 'active' && trigger.nextTickAt && tr('repoDetail.nextNextTickAt', { nextTickAt: formatRelativeTime(trigger.nextTickAt) }),
         ]),
         ...(event.conflictBlocked ? { note: event.conflictBlocked } : event.repairStatus ? { note: event.repairStatus } : {}),
     };
@@ -114,29 +115,29 @@ export function AutomationRow({ item, automation, chatHref }: {
             </div>
             <div className="flex flex-shrink-0 items-center gap-1">
                 {chatHref && (
-                    <a className="text-[11px] px-1.5 text-[#4a3bcc] dark:text-[#8577f5] hover:underline" href={chatHref} data-testid={`automation-chat-${item.id}`}>Chat</a>
+                    <a className="text-[11px] px-1.5 text-[#4a3bcc] dark:text-[#8577f5] hover:underline" href={chatHref} data-testid={`automation-chat-${item.id}`}>{tr('common.chat')}</a>
                 )}
                 {item.source === 'usage-limit-retry' && (
                     <Button size="sm" variant="secondary" disabled={busy} onClick={() => run(() => automation.resume(item))}
-                        data-testid={`automation-retry-now-${item.id}`}>Retry now</Button>
+                        data-testid={`automation-retry-now-${item.id}`}>{tr('repoDetail.retryNow')}</Button>
                 )}
                 {item.status === 'active' && item.source !== 'usage-limit-retry' && (
                     <Button size="sm" variant="secondary" disabled={busy} onClick={() => run(() => automation.pause(item))}
-                        data-testid={`automation-pause-${item.id}`}>Pause</Button>
+                        data-testid={`automation-pause-${item.id}`}>{tr('repoDetail.pause')}</Button>
                 )}
                 {item.status === 'paused' && (
                     <Button size="sm" variant="secondary" disabled={busy}
-                        onClick={() => run(() => automation.resume(item))} data-testid={`automation-resume-${item.id}`}>Resume</Button>
+                        onClick={() => run(() => automation.resume(item))} data-testid={`automation-resume-${item.id}`}>{tr('repoDetail.resume')}</Button>
                 )}
                 {confirmDelete ? (
                     <>
                         <Button size="sm" variant="danger" disabled={busy} onClick={() => run(() => automation.remove(item))}
-                            data-testid={`automation-confirm-delete-${item.id}`}>{live ? 'Delete' : 'Clear'}</Button>
-                        <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmDelete(false)}>Cancel</Button>
+                            data-testid={`automation-confirm-delete-${item.id}`}>{live ? tr('common.delete') : tr('common.clear')}</Button>
+                        <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmDelete(false)}>{tr('common.cancel')}</Button>
                     </>
                 ) : (
                     <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmDelete(true)}
-                        aria-label={`${live ? 'Delete' : 'Clear'} ${title}`} data-testid={`automation-delete-${item.id}`}>{live ? 'Delete' : 'Clear'}</Button>
+                        aria-label={`${live ? tr('common.delete') : tr('common.clear')} ${title}`} data-testid={`automation-delete-${item.id}`}>{live ? tr('common.delete') : tr('common.clear')}</Button>
                 )}
             </div>
         </li>
@@ -152,19 +153,19 @@ export function UnifiedAutomationTab({ automation }: {
         <div className="h-full overflow-y-auto bg-white dark:bg-[#1e1e1e]" data-testid="automation-tab">
             <div className="flex items-center gap-1.5 px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
                 <CronIcon className="w-3.5 h-3.5 text-[#6b6b6b] dark:text-[#9ca3af]" />
-                <span className="text-[12px] font-semibold text-[#1e1e1e] dark:text-[#cccccc]">Automation</span>
-                <span className="text-[11px] text-[#6b6b6b] dark:text-[#9ca3af]">What runs in this chat on its own</span>
-                <Button className="ml-auto" size="sm" variant="ghost" onClick={automation.refresh} data-testid="automation-refresh">Refresh</Button>
+                <span className="text-[12px] font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('repoDetail.automation')}</span>
+                <span className="text-[11px] text-[#6b6b6b] dark:text-[#9ca3af]">{tr('repoDetail.whatRunsInThisChatOn')}</span>
+                <Button className="ml-auto" size="sm" variant="ghost" onClick={automation.refresh} data-testid="automation-refresh">{tr('common.refresh')}</Button>
             </div>
-            {unavailable && <p role="status" className="px-3 py-3 text-[12px] text-[#6b6b6b]">Automation is unavailable: the chat's server is not connected.</p>}
+            {unavailable && <p role="status" className="px-3 py-3 text-[12px] text-[#6b6b6b]">{tr('repoDetail.automationIsUnavailableTheChatsServer')}</p>}
             {error && <p role="alert" className="px-3 py-2 text-[11px] text-[#cf222e] dark:text-[#f87171]">{error}</p>}
             {!unavailable && groups.length === 0 && (loading
-                ? <p role="status" className="px-3 py-3 text-[12px] text-[#6b6b6b]">Loading automation…</p>
+                ? <p role="status" className="px-3 py-3 text-[12px] text-[#6b6b6b]">{tr('repoDetail.loadingAutomation')}</p>
                 : (
                     <div className="px-3 py-6 text-center text-[12px] text-[#6b6b6b] dark:text-[#9ca3af]" data-testid="automation-empty">
-                        <p className="font-medium text-[#1e1e1e] dark:text-[#cccccc]">No automation in this chat yet</p>
-                        <p className="mt-1">Ask the agent to check something on a schedule, like “every hour, check the build”.</p>
-                        <p className="mt-1">Or turn on Auto-fix CI on one of this chat's pull requests.</p>
+                        <p className="font-medium text-[#1e1e1e] dark:text-[#cccccc]">{tr('repoDetail.noAutomationInThisChatYet')}</p>
+                        <p className="mt-1">{tr('repoDetail.askTheAgentToCheckSomething')}</p>
+                        <p className="mt-1">{tr('repoDetail.orTurnOnAutoFixCi')}</p>
                     </div>
                 ))}
             {groups.map(({ group, items }) => {
