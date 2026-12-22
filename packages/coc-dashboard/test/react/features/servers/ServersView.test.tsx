@@ -461,7 +461,7 @@ describe('ServersView', () => {
         // Optimistic transient surfaces on the row and outlives the request.
         await waitFor(() => expect(screen.getByTestId('server-row-restarting')).toBeTruthy());
         // Immediate re-poll instead of waiting for the 30s POLL_INTERVAL_MS cycle.
-        expect(healthMocks.refetch).toHaveBeenCalled();
+        expect(healthMocks.refetch).toHaveBeenCalledWith('a');
     });
 
     it('a failed restart neither re-polls nor leaves an optimistic "Restarting…" indicator', async () => {

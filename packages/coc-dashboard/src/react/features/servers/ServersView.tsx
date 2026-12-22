@@ -394,6 +394,7 @@ function ServerRow({
                     </>
                 )}
                 {status === 'checking' && <span className="text-[#e5a92b] whitespace-nowrap">probing…</span>}
+                {(status === 'connecting' || status === 'idle') && <span className="text-[#e5a92b] whitespace-nowrap">{status === 'connecting' ? 'connecting…' : 'idle'}</span>}
             </div>
             {/* Hidden for test compatibility */}
             {kind === 'devtunnel' && 'tunnelId' in server && (
@@ -1021,7 +1022,7 @@ export function ServersView() {
             // Optimistic transient that outlives the request, plus an immediate
             // re-poll so the offline→online cycle surfaces without the 30s wait.
             beginRestarting(id);
-            refetchHealth();
+            refetchHealth(id);
         } catch (e) {
             // Restart never fired: clear any transient and surface the error inline.
             clearRestarting(id);
