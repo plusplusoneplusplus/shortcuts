@@ -7,7 +7,7 @@ import type { CanvasUpdateNotifier } from '../canvas/canvas-update-notifier';
 import { resolveOwnerCanvasExtensions } from './generated-packages';
 import type { CanvasExtensionHostRegistry, CanvasExtensionOwner } from './host-registry';
 import {
-    listCanvasExtensionInstances, listGeneratedPackages, readCanvasExtensionInstance, writeGeneratedPublication,
+    confirmGeneratedPackage, listCanvasExtensionInstances, readCanvasExtensionInstance, resolveCanvasExtensionInstance,
     type CanvasExtensionInstance, type CanvasExtensionRecord as NativeCanvasExtensionRecord,
 } from '@plusplusoneplusplus/coc-native';
 
@@ -103,8 +103,7 @@ export async function reloadCanvasExtensionInstances(
             runtimeReload: { id },
         }, record.canvas, { refreshOnly: true });
     }
-    const generated = listGeneratedPackages(deps.dataDir, deps).find(item => item.extension.extensionKey === instance.extensionKey);
-    if (generated?.status === 'failed') writeGeneratedPublication(deps.dataDir, deps, { ...generated, status: 'committed' });
+    confirmGeneratedPackage(deps.canvasStore, deps, instance.extensionKey);
     const result = results.get(target.canvas.id)!;
     return {
         success: true, canvasId: target.canvas.id, instanceId: instance.instanceId, reused: true,
@@ -115,7 +114,7 @@ export async function reloadCanvasExtensionInstances(
 
 export function persistCanvasExtensionInstance(
     deps: CanvasExtensionInstanceDeps, instance: CanvasExtensionInstance, existing?: CanvasRecord,
-    notification?: { refreshOnly?: boolean; silent?: boolean; recordId?: string },
+    notification?: { refreshOnly?: boolean },
 ): CanvasRecord {
     const content = JSON.stringify(instance);
     let canvas: CanvasRecord;
@@ -127,11 +126,11 @@ export function persistCanvasExtensionInstance(
         canvas = result.canvas;
     } else {
         canvas = deps.canvasStore.createCanvas({
-            id: notification?.recordId, workspaceId: deps.workspaceId, processId: deps.processId,
+            workspaceId: deps.workspaceId, processId: deps.processId,
             title: instance.title, content, type: 'copilot-extension', editor: 'ai',
         });
     }
-    if (!notification?.silent) deps.notifier.canvasUpdated(deps.workspaceId, canvas, 'ai', notification);
+    deps.notifier.canvasUpdated(deps.workspaceId, canvas, 'ai', notification);
     return canvas;
 }
 
@@ -169,22 +168,9 @@ export function openCanvasExtensionByKey(deps: CanvasExtensionInstanceDeps, exte
         if (!extension) throw new Error(`Canvas extension is unavailable: ${extensionKey}`);
         const [declaration] = await deps.hosts.declarations({ workspaceId: deps.workspaceId, processId: deps.processId }, extension);
         if (!declaration) throw new Error(`Canvas extension declares no canvas: ${extensionKey}`);
-        const reuse = reusableInstance(listCanvasExtensionInstances(deps.canvasStore, deps), extensionKey, declaration.id);
-        const opened = await openInstance(deps, {
-            canvasId: `${extensionKey}/${declaration.id}`,
-            ...(reuse ? { instanceId: reuse.instance.instanceId } : {}),
-        });
+        const opened = await openInstance(deps, { canvasId: `${extensionKey}/${declaration.id}` });
         return { ...opened, extensionKey };
     });
-}
-
-/**
- * The conversation's instance of one canvas: an open one first, else a closed one,
- * most recently updated first. Older duplicates stay saved and reopenable by ID.
- */
-function reusableInstance(saved: CanvasExtensionRecord[], extensionKey: string, canvasId: string) {
-    const matches = saved.filter(({ instance }) => instance.extensionKey === extensionKey && instance.canvasId === canvasId);
-    return matches.find(({ instance }) => !instance.closed) ?? matches[0];
 }
 
 async function openInstance(deps: CanvasExtensionInstanceDeps, args: OpenCanvasExtensionArgs, signal?: AbortSignal, refreshOnly = false) {
@@ -207,13 +193,8 @@ async function openInstance(deps: CanvasExtensionInstanceDeps, args: OpenCanvasE
     signal?.throwIfAborted();
     const declaration = declarations.find(item => item.id === canvasId);
     if (!declaration) throw new Error(`Unknown canvas: ${args.canvasId}`);
-    const saved = listCanvasExtensionInstances(deps.canvasStore, deps);
-    let existing = args.instanceId === undefined ? undefined : saved.find(record => record.instance.instanceId === args.instanceId);
-    if (existing && (existing.instance.extensionKey !== extension.extensionKey || existing.instance.canvasId !== canvasId)) {
-        throw new Error('Canvas instance belongs to another canvas');
-    }
     // One instance per chat: a new or unknown instance ID resolves to this chat's saved instance.
-    if (!existing) existing = reusableInstance(saved, extension.extensionKey, canvasId);
+    const existing = resolveCanvasExtensionInstance(deps.canvasStore, deps, extension.extensionKey, canvasId, args.instanceId);
     const instanceId = existing?.instance.instanceId ?? args.instanceId ?? randomUUID();
     const input = args.input ?? existing?.instance.input;
     const result = await deps.hosts.open(owner, extension, { canvasId, instanceId, ...(input ? { input } : {}) });
@@ -229,7 +210,6 @@ async function openInstance(deps: CanvasExtensionInstanceDeps, args: OpenCanvasE
         if (!existing) await deps.hosts.close(owner, extension, instanceId).catch(() => {});
         throw error;
     }
-    const generated = listGeneratedPackages(deps.dataDir, deps).find(item => item.extension.extensionKey === extension.extensionKey);
-    if (generated?.status === 'failed') writeGeneratedPublication(deps.dataDir, deps, { ...generated, status: 'committed' });
+    confirmGeneratedPackage(deps.canvasStore, deps, extension.extensionKey);
     return { success: true, canvasId: canvas.id, instanceId, reused: Boolean(existing), title, url: result.url, embed: `canvas://${canvas.id}` };
 }

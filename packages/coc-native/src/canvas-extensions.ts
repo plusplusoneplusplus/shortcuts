@@ -1,13 +1,11 @@
 /**
  * Canvas-extension storage and planning, in Rust
  * (`rust/core/src/canvas_extensions/`): where an owner's session state and
- * generated packages live, the extension folder scan, saved instance record
- * checks, generated package staging and publication records, the
- * managed-path guard, and the `session.mcp.list` mapping. Was coc's
- * `server/canvas-extensions/` `session-workspace`, `instance-records`,
- * `tool-metadata` and most of `discovery`, `generated-packages` and
- * `mcp-server-list`. coc keeps the extension host, the Node child
- * processes, the owner operation queue and the publication orchestration.
+ * generated packages live, the extension folder scan, saved instance checks
+ * and lookup, generated package staging, publishing, replacing, recovering
+ * and deleting packages with their records, the managed-path guard, and the
+ * `session.mcp.list` mapping. coc keeps the registry of running hosts and
+ * the owner operation queue, and runs the extension during a publication.
  *
  * Package records cross as JSON text so their key order survives. Thrown
  * errors keep the TypeScript's class, message and Node `code`; where the
@@ -20,6 +18,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
+import type { CanvasRecordStore, CanvasStoreDescriptor } from './canvas-store';
 import type * as Bindings from './native-bindings';
 
 /** The exact addon slice this module requires. */
@@ -28,7 +27,6 @@ export interface NativeCanvasExtensionsAddon {
     canvasExtListSessionOwners: typeof Bindings.canvasExtListSessionOwners;
     canvasExtDiscoverDirectory: typeof Bindings.canvasExtDiscoverDirectory;
     canvasExtCheckInstance: typeof Bindings.canvasExtCheckInstance;
-    canvasExtGeneratedKeyPrefix: typeof Bindings.canvasExtGeneratedKeyPrefix;
     canvasExtGeneratedOwnerRoot: typeof Bindings.canvasExtGeneratedOwnerRoot;
     canvasExtGeneratedPackageRoot: typeof Bindings.canvasExtGeneratedPackageRoot;
     canvasExtGeneratedExtensionKey: typeof Bindings.canvasExtGeneratedExtensionKey;
@@ -40,14 +38,24 @@ export interface NativeCanvasExtensionsAddon {
     canvasExtReadSource: typeof Bindings.canvasExtReadSource;
     canvasExtStageGeneratedPackage: typeof Bindings.canvasExtStageGeneratedPackage;
     canvasMcpServerStatuses: typeof Bindings.canvasMcpServerStatuses;
+    canvasExtListInstances: typeof Bindings.canvasExtListInstances;
+    canvasExtResolveInstance: typeof Bindings.canvasExtResolveInstance;
+    canvasExtDeleteGeneratedRecords: typeof Bindings.canvasExtDeleteGeneratedRecords;
+    canvasExtReconcilePublications: typeof Bindings.canvasExtReconcilePublications;
+    canvasExtBeginDeletion: typeof Bindings.canvasExtBeginDeletion;
+    canvasExtFinishDeletion: typeof Bindings.canvasExtFinishDeletion;
+    canvasExtConfirmPackage: typeof Bindings.canvasExtConfirmPackage;
+    NativeCanvasPublication: typeof Bindings.NativeCanvasPublication;
 }
 
 const EXPORTS = [
     'canvasExtSessionWorkspacePath', 'canvasExtListSessionOwners', 'canvasExtDiscoverDirectory', 'canvasExtCheckInstance',
-    'canvasExtGeneratedKeyPrefix', 'canvasExtGeneratedOwnerRoot', 'canvasExtGeneratedPackageRoot',
+    'canvasExtGeneratedOwnerRoot', 'canvasExtGeneratedPackageRoot',
     'canvasExtGeneratedExtensionKey', 'canvasExtAssertManagedPath', 'canvasExtRemoveManagedPath',
     'canvasExtReadGeneratedPackage', 'canvasExtListGeneratedPackages', 'canvasExtWriteGeneratedPublication',
     'canvasExtReadSource', 'canvasExtStageGeneratedPackage', 'canvasMcpServerStatuses',
+    'canvasExtListInstances', 'canvasExtResolveInstance', 'canvasExtDeleteGeneratedRecords', 'canvasExtReconcilePublications',
+    'canvasExtBeginDeletion', 'canvasExtFinishDeletion', 'canvasExtConfirmPackage', 'NativeCanvasPublication',
 ] as const;
 
 let cached: NativeCanvasExtensionsAddon | undefined;
@@ -75,6 +83,12 @@ function rethrow(error: unknown): never {
         if (match) {
             // A publication `JSON.parse` rejects: let V8 word the SyntaxError.
             if (match[2] === 'JSON_SYNTAX') JSON.parse(match[3]);
+            // A tool answers with `data`; everything else reads the message.
+            if (match[2] === 'REVISION_CONFLICT') {
+                throw Object.assign(new Error(match[3]), {
+                    data: { code: 'revision-conflict', message: 'Read the canvas and retry with its current revision' },
+                });
+            }
             const rebuilt = new (ERROR_CLASSES[match[1]] ?? Error)(match[3]);
             if (match[2]) Object.defineProperty(rebuilt, 'code', { value: match[2], enumerable: true, writable: true, configurable: true });
             throw rebuilt;
@@ -89,6 +103,11 @@ function call<T>(fn: () => T): T {
     } catch (error) {
         return rethrow(error);
     }
+}
+
+/** A call on a canvas store's native half. */
+function onStore<D extends CanvasStoreDescriptor, T>(store: RecordStore<D>, fn: (native: Bindings.NativeCanvasStore) => T): T {
+    return call(() => store.callNative(fn));
 }
 
 async function callAsync<T>(fn: () => Promise<T>): Promise<T> {
@@ -157,12 +176,9 @@ export interface CanvasExtensionSourceRecord {
     content: string;
 }
 
-/** The canvas store calls the instance helpers make. */
-export interface CanvasExtensionRecordStore<R extends CanvasExtensionSourceRecord> {
-    listCanvases(workspaceId: string, filter?: { processId?: string }): { id: string; type: string }[];
-    getCanvas(workspaceId: string, id: string): R | undefined | null;
-    deleteCanvas(workspaceId: string, id: string): unknown;
-}
+/** A canvas store and the record its reads return. */
+type RecordStore<D extends CanvasStoreDescriptor> = CanvasRecordStore<D, unknown, string>;
+type StoredRecord<D extends CanvasStoreDescriptor> = D & { content: string };
 
 export interface CanvasExtensionRecord<R extends CanvasExtensionSourceRecord = CanvasExtensionSourceRecord> {
     canvas: R;
@@ -258,21 +274,31 @@ export function readCanvasExtensionInstance(canvas: CanvasExtensionSourceRecord)
     return JSON.parse(canvas.content) as CanvasExtensionInstance;
 }
 
-export function listCanvasExtensionInstances<R extends CanvasExtensionSourceRecord>(
-    store: CanvasExtensionRecordStore<R>, owner: SessionOwner,
-): CanvasExtensionRecord<R>[] {
-    return store.listCanvases(owner.workspaceId, { processId: owner.processId })
-        .filter(canvas => canvas.type === 'copilot-extension')
-        .map(descriptor => {
-            const canvas = store.getCanvas(owner.workspaceId, descriptor.id);
-            if (!canvas) throw new Error(`Canvas disappeared: ${descriptor.id}`);
-            return { canvas, instance: readCanvasExtensionInstance(canvas) };
-        });
+/** Every saved instance of a conversation, newest first. */
+export function listCanvasExtensionInstances<D extends CanvasStoreDescriptor>(
+    store: RecordStore<D>, owner: SessionOwner,
+): CanvasExtensionRecord<StoredRecord<D>>[] {
+    const native = loadNativeCanvasExtensions();
+    return JSON.parse(onStore(store, inner => native.canvasExtListInstances(inner, owner.workspaceId, owner.processId)));
+}
+
+/**
+ * The saved instance an open request means: the named one, else the
+ * conversation's instance of that canvas (an open one first, then the most
+ * recently updated). Throws when `instanceId` belongs to another canvas.
+ */
+export function resolveCanvasExtensionInstance<D extends CanvasStoreDescriptor>(
+    store: RecordStore<D>, owner: SessionOwner, extensionKey: string, canvasId: string, instanceId?: string,
+): CanvasExtensionRecord<StoredRecord<D>> | undefined {
+    const native = loadNativeCanvasExtensions();
+    const text = onStore(store, inner =>
+        native.canvasExtResolveInstance(inner, owner.workspaceId, owner.processId, extensionKey, canvasId, instanceId));
+    return text ? JSON.parse(text) : undefined;
 }
 
 /** Registry hydration restores open instances only, scoped to the exact conversation. */
-export function loadCanvasExtensionInstances<R extends CanvasExtensionSourceRecord>(
-    store: CanvasExtensionRecordStore<R>, owner: SessionOwner, extensionKey: string,
+export function loadCanvasExtensionInstances<D extends CanvasStoreDescriptor>(
+    store: RecordStore<D>, owner: SessionOwner, extensionKey: string,
 ): CanvasInstanceRequest[] {
     return listCanvasExtensionInstances(store, owner)
         .filter(({ instance }) => instance.extensionKey === extensionKey && !instance.closed)
@@ -280,13 +306,9 @@ export function loadCanvasExtensionInstances<R extends CanvasExtensionSourceReco
 }
 
 /** Conversation deletion removes generated identities even if their package cleanup previously failed. */
-export function deleteGeneratedCanvasRecords<R extends CanvasExtensionSourceRecord>(
-    store: CanvasExtensionRecordStore<R>, owner: SessionOwner,
-): string[] {
-    const prefix = loadNativeCanvasExtensions().canvasExtGeneratedKeyPrefix(owner.workspaceId, owner.processId);
-    const records = listCanvasExtensionInstances(store, owner).filter(record => record.instance.extensionKey.startsWith(prefix));
-    for (const record of records) store.deleteCanvas(owner.workspaceId, record.canvas.id);
-    return records.map(record => record.canvas.id);
+export function deleteGeneratedCanvasRecords<D extends CanvasStoreDescriptor>(store: RecordStore<D>, owner: SessionOwner): string[] {
+    const native = loadNativeCanvasExtensions();
+    return onStore(store, inner => native.canvasExtDeleteGeneratedRecords(inner, owner.workspaceId, owner.processId));
 }
 
 // ============================================================================
@@ -361,6 +383,111 @@ export function stageGeneratedPackage(dataDir: string, owner: SessionOwner, cont
         JSON.stringify({ sourcePath: args.sourcePath, assets: args.assets }), id, randomUUID(),
     ));
     return JSON.parse(text) as GeneratedPackage;
+}
+
+// ============================================================================
+// Publications
+// ============================================================================
+
+/** What to run between staging a candidate package and committing it. */
+export interface CanvasPublicationPlan {
+    candidate: GeneratedPackage;
+    /** The committed package being replaced. */
+    previous?: GeneratedPackage;
+    declaredCanvasId: string;
+    /** Every canvas the candidate has to declare. */
+    requiredCanvasIds: string[];
+    /** The instances to open on the candidate, the published one first. */
+    openings: { request: CanvasInstanceRequest; title?: string }[];
+}
+
+/** The records written, and why the cleanup after them stopped. */
+export interface CanvasPublicationWrites<R> {
+    canvases: R[];
+    cleanupError?: string;
+}
+
+/**
+ * One staged and journalled candidate. The caller holds the owner's operation
+ * queue, runs the plan, then commits or rolls back.
+ */
+export class CanvasPublication<D extends CanvasStoreDescriptor = CanvasStoreDescriptor> {
+    readonly plan: CanvasPublicationPlan;
+
+    private constructor(private readonly store: RecordStore<D>, private readonly native: Bindings.NativeCanvasPublication) {
+        const { candidate, previous, declaredCanvasId, requiredCanvasIds, openings } = native.plan();
+        this.plan = {
+            candidate: JSON.parse(candidate), ...(previous ? { previous: JSON.parse(previous) } : {}), declaredCanvasId, requiredCanvasIds,
+            openings: openings.map(({ canvasId, instanceId, input, title }) => ({
+                request: { canvasId, instanceId, ...(input ? { input: JSON.parse(input) } : {}) }, title,
+            })),
+        };
+    }
+
+    /** Check the `extension_canvas` arguments, recover the owner's packages, then stage and journal the candidate. */
+    static begin<D extends CanvasStoreDescriptor>(
+        store: RecordStore<D>, owner: SessionOwner, context: { cwd: string; roots: string[] }, args: unknown,
+    ): CanvasPublication<D> {
+        assertOwnerId(owner);
+        const { NativeCanvasPublication } = loadNativeCanvasExtensions();
+        return new CanvasPublication(store, onStore(store, inner => NativeCanvasPublication.begin(
+            inner, owner.workspaceId, owner.processId, context.cwd, context.roots, JSON.stringify(args ?? null),
+        )));
+    }
+
+    /** Save the opened instances, `titles` in plan order, and commit. The published record comes first. */
+    commit(titles: string[]): CanvasPublicationWrites<StoredRecord<D>> {
+        return this.writes(() => this.native.commit(titles));
+    }
+
+    /**
+     * Remove the candidate and go back to the committed package.
+     * `retired`: its extension was already stopped, so its canvases need a
+     * reload. `active`: the owner still allows the publication. `refresh`:
+     * and its caller has not cancelled it.
+     */
+    rollback(state: { retired: boolean; active: boolean; refresh: boolean }): CanvasPublicationWrites<StoredRecord<D>> {
+        return this.writes(() => this.native.rollback(state.retired, state.active, state.refresh));
+    }
+
+    private writes(fn: () => Bindings.CanvasPublicationWrites): CanvasPublicationWrites<StoredRecord<D>> {
+        const { canvases, cleanupError } = onStore(this.store, fn);
+        return { canvases: canvases.map(text => JSON.parse(text)), ...(cleanupError ? { cleanupError } : {}) };
+    }
+}
+
+/** Undo or finish what a stopped server left behind. Never starts extension code. */
+export function reconcileCanvasPublications<D extends CanvasStoreDescriptor>(store: RecordStore<D>, owner: SessionOwner): void {
+    assertOwnerId(owner);
+    const native = loadNativeCanvasExtensions();
+    onStore(store, inner => native.canvasExtReconcilePublications(inner, owner.workspaceId, owner.processId));
+}
+
+/** Mark a generated package as being deleted, so a crash finishes the job at the next start. */
+export function beginGeneratedPackageDeletion<D extends CanvasStoreDescriptor>(
+    store: RecordStore<D>, owner: SessionOwner, extensionKey: string,
+): GeneratedPackage {
+    assertOwnerId(owner);
+    const native = loadNativeCanvasExtensions();
+    return JSON.parse(onStore(store, inner => native.canvasExtBeginDeletion(inner, owner.workspaceId, owner.processId, extensionKey)));
+}
+
+/** Remove a marked package, its state and its records once its extension has stopped. Returns the records. */
+export function finishGeneratedPackageDeletion<D extends CanvasStoreDescriptor>(
+    store: RecordStore<D>, owner: SessionOwner, id: string,
+): StoredRecord<D>[] {
+    const native = loadNativeCanvasExtensions();
+    return onStore(store, inner => native.canvasExtFinishDeletion(inner, owner.workspaceId, owner.processId, id))
+        .map(text => JSON.parse(text));
+}
+
+/** A successful open or reload clears a generated package's failed replacement. */
+export function confirmGeneratedPackage<D extends CanvasStoreDescriptor>(
+    store: RecordStore<D>, owner: SessionOwner, extensionKey: string,
+): void {
+    assertOwnerId(owner);
+    const native = loadNativeCanvasExtensions();
+    onStore(store, inner => native.canvasExtConfirmPackage(inner, owner.workspaceId, owner.processId, extensionKey));
 }
 
 // ============================================================================
