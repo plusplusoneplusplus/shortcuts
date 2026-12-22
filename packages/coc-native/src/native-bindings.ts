@@ -4537,6 +4537,15 @@ export interface LanguageServerRootWalk {
   probes: Array<LanguageServerRootProbe>
 }
 
+/**
+ * Answers one adapter question (`op`, e.g. `prepare`, `resolveRoot`,
+ * `rust.resolve`, `installer.plan`) for a JSON request. Probes named in
+ * `injected` call `host(JSON.stringify([probe, ...args]))`, which answers
+ * `{"value": ..}` or `{"thrown": true}`. Returns `{"value": ..}`, or
+ * `{"thrown": true}` when a probe threw.
+ */
+export declare function languageServerRuntime(op: string, request: string, injected: Array<string>, host: (arg: string) => string): string
+
 /** The parts of a definition selection reads. */
 export interface LanguageServerSelectionCandidate {
   id: string

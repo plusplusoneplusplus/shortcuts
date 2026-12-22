@@ -9,7 +9,7 @@ import {
     applyTypeScriptRuntime,
     isAtLeast,
     resolveTypeScriptRuntime,
-} from '../../../src/server/language-servers/typescript-adapter';
+} from '@plusplusoneplusplus/coc-native';
 import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
 
 const NODE = path.join(path.sep, 'usr', 'bin', 'node');

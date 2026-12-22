@@ -17,10 +17,10 @@ import {
     EXTERNAL_SOURCE_MAX_BYTES,
     ExternalSourceRegistry,
     canonicalizeExternalFile,
-    externalSemanticTokensRequest,
     readExternalSource,
     type ExternalSourceGrant,
 } from '../../../src/server/language-servers/external-sources';
+import { externalSemanticTokensRequest } from '@plusplusoneplusplus/coc-native';
 import { safeRm } from '../../helpers/safe-rm';
 
 const tempDirs: string[] = [];
