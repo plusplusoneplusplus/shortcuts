@@ -62,6 +62,12 @@ describe('update_project_instructions', () => {
         expect(instructions.write).toHaveBeenCalledWith('group-p', text);
     });
 
+    it('tells the model in its description that task lists belong in a project file', () => {
+        const { tool } = setup();
+        expect(tool.description).toContain('Only lasting rules every thread needs belong here');
+        expect(tool.description).toContain('project file');
+    });
+
     it('returns an error result instead of throwing', async () => {
         const { instructions, call } = setup();
         instructions.write.mockRejectedValue(new Error('Project not found'));

@@ -3,7 +3,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
+import { registerCanvasRoutes } from '../../../src/server/canvas/canvas-routes';
 import { removeManagedPath } from '../../../src/server/canvas-extensions/generated-packages';
+import type { Route } from '../../../src/server/types';
 
 vi.mock('node:fs', async importOriginal => {
     const actual = await importOriginal<typeof import('node:fs')>();
@@ -47,6 +49,14 @@ describe('unsupported artifact retirement', () => {
             expect(() => removeManagedPath(root, path.join(root, 'escape'))).toThrow('symlink');
             expect(fs.readFileSync(path.join(outside, 'keep'), 'utf8')).toBe('keep');
         } finally { fs.rmSync(outside, { recursive: true, force: true }); }
+    });
+    it('registers no retired artifact or file routes', () => {
+        const routes: Route[] = [];
+        registerCanvasRoutes(routes, root);
+        for (const suffix of ['extension', 'capabilities/bump', 'files', 'files/data.csv']) {
+            const url = `/api/workspaces/ws/canvases/old/${suffix}`;
+            expect(routes.some(route => route.pattern instanceof RegExp && route.pattern.test(url))).toBe(false);
+        }
     });
     it('retries a failed retirement without marking it complete', () => {
         const canvas = store.createCanvas({ workspaceId: 'ws', type: 'kusto', title: 'retire', content: '{}' });

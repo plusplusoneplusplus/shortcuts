@@ -8,6 +8,15 @@ describe('createSuggestFollowUpsTool', () => {
         expect(tool.name).toBe('suggest_follow_ups');
     });
 
+    it('has description, parameters, and handler properties', () => {
+        const tool = createSuggestFollowUpsTool();
+        expect(tool.description).toBeDefined();
+        expect(typeof tool.description).toBe('string');
+        expect(tool.parameters).toBeDefined();
+        expect(tool.handler).toBeDefined();
+        expect(typeof tool.handler).toBe('function');
+    });
+
     it('tells the model to write its answer as visible text before calling', () => {
         // Regression: Claude sometimes left the whole answer in thinking and only
         // called this tool, so the chat showed nothing but a closing line.
@@ -53,4 +62,12 @@ describe('createSuggestFollowUpsTool', () => {
         const result = await tool.handler(input);
         expect(result).toEqual({ suggestions: ['Q1', 'Q2', 'Q3'] });
     });
+
+    it('handler is a passthrough — output equals input (deep equality)', async () => {
+        const tool = createSuggestFollowUpsTool();
+        const input = { suggestions: ['How does auth work?', 'Show me the API routes', 'Generate the fix'] };
+        const result = await tool.handler(input);
+        expect(result).toEqual(input);
+    });
+
 });

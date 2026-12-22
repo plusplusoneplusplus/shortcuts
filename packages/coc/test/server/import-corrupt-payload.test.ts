@@ -123,6 +123,15 @@ describe('Import Corrupt / Malformed Payload (HTTP) — Section 3', () => {
         expect(res.status).toBe(400);
     });
 
+    it('JSON number root 42 → 400', async () => {
+        const res = await request(`${baseUrl}/api/admin/import`, {
+            method: 'POST',
+            body: '42',
+            headers: { 'Content-Type': 'application/json' },
+        });
+        expect(res.status).toBe(400);
+    });
+
     it('JSON null root → 400', async () => {
         const res = await request(`${baseUrl}/api/admin/import`, {
             method: 'POST',

@@ -48,9 +48,48 @@ describe('query_pull_request registry', () => {
 });
 
 describe('LLM_TOOL_REGISTRY', () => {
+    it('contains all expected tools', () => {
+        const names = LLM_TOOL_REGISTRY.map(t => t.name);
+        expect(names).toContain('suggest_follow_ups');
+        expect(names).toContain('search_conversations');
+        expect(names).toContain('get_conversation');
+        expect(names).toContain('ask_user');
+        expect(names).toContain('send_message');
+        expect(names).not.toContain('get_work_item');
+        expect(names).not.toContain('create_update_work_item');
+        expect(names).not.toContain('create_work_item');
+        expect(names).not.toContain('update_work_item');
+        expect(names).not.toContain('create_bug');
+        expect(names).not.toContain('memory');
+        expect(names).toContain('tavily_web_search');
+    });
+
     it('has unique tool names', () => {
         const names = LLM_TOOL_REGISTRY.map(t => t.name);
         expect(new Set(names).size).toBe(names.length);
+    });
+
+    it('each tool has required metadata fields', () => {
+        for (const tool of LLM_TOOL_REGISTRY) {
+            expect(tool.name).toBeTruthy();
+            expect(tool.label).toBeTruthy();
+            expect(tool.description).toBeTruthy();
+            expect(typeof tool.enabledByDefault).toBe('boolean');
+        }
+    });
+
+    it('tavily_web_search is disabled by default', () => {
+        const tavily = LLM_TOOL_REGISTRY.find(t => t.name === 'tavily_web_search');
+        expect(tavily).toBeDefined();
+        expect(tavily!.enabledByDefault).toBe(false);
+    });
+
+    it('send_message is enabled by default', () => {
+        const entry = LLM_TOOL_REGISTRY.find(t => t.name === 'send_message');
+        expect(entry).toBeDefined();
+        expect(entry!.enabledByDefault).toBe(true);
+        // Exactly one registry entry named send_message.
+        expect(LLM_TOOL_REGISTRY.filter(t => t.name === 'send_message')).toHaveLength(1);
     });
 
     it('all other tools are enabled by default', () => {
@@ -67,6 +106,10 @@ describe('DEFAULT_DISABLED_LLM_TOOLS', () => {
         expect(DEFAULT_DISABLED_LLM_TOOLS).toContain('tavily_web_search');
     });
 
+    it('does not contain the enabled-by-default send_message tool', () => {
+        expect(DEFAULT_DISABLED_LLM_TOOLS).not.toContain('send_message');
+    });
+
     it('does not contain enabled-by-default tools', () => {
         for (const tool of LLM_TOOL_REGISTRY.filter(t => t.enabledByDefault)) {
             expect(DEFAULT_DISABLED_LLM_TOOLS).not.toContain(tool.name);
@@ -75,6 +118,13 @@ describe('DEFAULT_DISABLED_LLM_TOOLS', () => {
 });
 
 describe('getEffectiveDefaultDisabledTools', () => {
+    it('disables web search tools and never the removed work-item tools', () => {
+        expect(getEffectiveDefaultDisabledTools()).toContain('tavily_web_search');
+        expect(getEffectiveDefaultDisabledTools()).not.toContain('get_work_item');
+        expect(getEffectiveDefaultDisabledTools()).not.toContain('create_update_work_item');
+        expect(getEffectiveDefaultDisabledTools()).not.toContain('create_bug');
+    });
+
     it('returns the registry defaults as a fresh copy', () => {
         const first = getEffectiveDefaultDisabledTools();
         expect(first).toEqual(DEFAULT_DISABLED_LLM_TOOLS);
@@ -127,6 +177,17 @@ describe('filterDisabledLlmTools', () => {
         expect(names).not.toContain('memory');
     });
 
+    it('handles empty tools array', () => {
+        const filtered = filterDisabledLlmTools([], ['memory']);
+        expect(filtered).toHaveLength(0);
+    });
+
+    it('preserves tool objects by reference', () => {
+        const filtered = filterDisabledLlmTools(mockTools, ['tavily_web_search']);
+        expect(filtered[0]).toBe(mockTools[0]);
+        expect(filtered[1]).toBe(mockTools[2]);
+    });
+
     it('removes stale removed tools even when explicitly enabled', () => {
         const filtered = filterDisabledLlmTools([
             { name: 'suggest_follow_ups', handler: () => {} },
@@ -140,6 +201,12 @@ describe('filterDisabledLlmTools', () => {
 });
 
 describe('getEffectiveLlmToolRegistry', () => {
+    it('filters out scheduleWakeup when cronEnabled is false', async () => {
+        const { getEffectiveLlmToolRegistry } = await import('../../../src/server/llm-tools/llm-tool-registry');
+        const names = getEffectiveLlmToolRegistry({ cronEnabled: false }).map(t => t.name);
+        expect(names).not.toContain('scheduleWakeup');
+    });
+
     it('filters out scheduleWakeup when cronEnabled is omitted (default off)', async () => {
         const { getEffectiveLlmToolRegistry } = await import('../../../src/server/llm-tools/llm-tool-registry');
         const names = getEffectiveLlmToolRegistry().map(t => t.name);
@@ -154,6 +221,13 @@ describe('getEffectiveLlmToolRegistry', () => {
         expect(getEffectiveLlmToolRegistry({ cronEnabled: true, canvasExtensionsEnabled: true, kustoEnabled: true, llmToolSystemOneEnabled: true, browserControlEnabled: true, chatPadEnabled: true })).toHaveLength(LLM_TOOL_REGISTRY.length);
     });
 
+    it('no longer advertises the removed excalidraw tools regardless of flags', async () => {
+        const { getEffectiveLlmToolRegistry } = await import('../../../src/server/llm-tools/llm-tool-registry');
+        const names = getEffectiveLlmToolRegistry({ cronEnabled: true }).map(t => t.name);
+        expect(names).not.toContain('create_or_update_excalidraw');
+        expect(names).not.toContain('read_excalidraw');
+    });
+
     it('returns registry minus feature-gated entries when all off', async () => {
         const { getEffectiveLlmToolRegistry } = await import('../../../src/server/llm-tools/llm-tool-registry');
         // Wakeup, four installed-extension tools, three Kusto tools, System One, browser and pad_set are feature-gated.
@@ -165,6 +239,14 @@ describe('getEffectiveLlmToolRegistry', () => {
         expect(getEffectiveLlmToolRegistry().map(tool => tool.name)).not.toContain('browser');
         expect(getEffectiveLlmToolRegistry({ browserControlEnabled: false }).map(tool => tool.name)).not.toContain('browser');
         expect(getEffectiveLlmToolRegistry({ browserControlEnabled: true }).find(tool => tool.name === 'browser')?.enabledByDefault).toBe(true);
+    });
+
+    it('filters out kusto_query when kustoEnabled is false', async () => {
+        const { getEffectiveLlmToolRegistry } = await import('../../../src/server/llm-tools/llm-tool-registry');
+        const names = getEffectiveLlmToolRegistry({ kustoEnabled: false }).map(t => t.name);
+        expect(names).not.toContain('kusto_query');
+        expect(names).not.toContain('execute_kusto_query');
+        expect(names).not.toContain('execute_kusto_command');
     });
 
     it('filters out kusto_query when kustoEnabled is omitted (default off)', async () => {

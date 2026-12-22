@@ -767,6 +767,16 @@ describe('GET /api/repos/:repoId/search/content', () => {
     });
 });
 
+describe('removed symbol search route', () => {
+    it('does not expose the symbol index over HTTP', async () => {
+        seedDefaultRepo();
+
+        const response = await fetch(`${baseUrl}/api/repos/${REPO_ID}/search/symbols?q=Widget`);
+
+        expect(response.status).toBe(404);
+    });
+});
+
 describe('GET /api/repos/:repoId/reveal', () => {
     beforeEach(() => {
         revealSpawnCalls.length = 0;

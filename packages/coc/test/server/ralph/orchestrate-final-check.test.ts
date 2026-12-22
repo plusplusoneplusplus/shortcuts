@@ -439,6 +439,19 @@ describe('orchestrateFinalCheck', () => {
             );
         });
     });
+
+    describe('legacy session (no finalChecks array)', () => {
+        it('correctly reports no existing gap loops (cap check passes)', async () => {
+            const session = makeSession(); // no finalChecks
+            const deps = makeDeps({ maxGapFixLoops: 3 });
+            (deps.store.readSessionRecord as Mock).mockResolvedValue(session);
+
+            await orchestrateFinalCheck(makeInput(makeGapsResponse('Fix it.'), deps));
+
+            // Should start a loop (not hit cap on first check)
+            expect(deps.store.startNewLoop).toHaveBeenCalledTimes(1);
+        });
+    });
 });
 
 

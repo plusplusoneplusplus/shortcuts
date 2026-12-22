@@ -49,6 +49,10 @@ describe('finalCheckIdempotencyKey', () => {
 describe('wasFinalCheckEnqueued / markFinalCheckEnqueued', () => {
     beforeEach(() => { _clearFinalCheckEnqueuedSet(); });
 
+    it('returns false before any mark', () => {
+        expect(wasFinalCheckEnqueued('sess-01', 4)).toBe(false);
+    });
+
     it('returns true after marking', () => {
         markFinalCheckEnqueued('sess-01', 4);
         expect(wasFinalCheckEnqueued('sess-01', 4)).toBe(true);
@@ -79,6 +83,11 @@ describe('sessionHasFinalCheckFor', () => {
         expect(sessionHasFinalCheckFor(session, 4)).toBe(false);
     });
 
+    it('returns false when finalChecks is empty', () => {
+        const session = makeSession({ finalChecks: [] });
+        expect(sessionHasFinalCheckFor(session, 4)).toBe(false);
+    });
+
     it('returns true when a check with matching sourceIteration exists', () => {
         const session = makeSession({
             finalChecks: [{
@@ -105,6 +114,10 @@ describe('sessionHasFinalCheckFor', () => {
 describe('nextCheckIndex', () => {
     it('returns 1 when finalChecks is absent', () => {
         expect(nextCheckIndex(makeSession())).toBe(1);
+    });
+
+    it('returns 1 when finalChecks is empty', () => {
+        expect(nextCheckIndex(makeSession({ finalChecks: [] }))).toBe(1);
     });
 
     it('returns length + 1', () => {

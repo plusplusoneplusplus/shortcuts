@@ -90,6 +90,14 @@ async function writeProvidersJson(dataDir: string, content: unknown): Promise<vo
 // ============================================================================
 
 describe('createTavilyWebSearchTool — shape', () => {
+    it('returns a tool named "tavily_web_search" with description, params, handler', () => {
+        const { tool } = createTavilyWebSearchTool({ dataDir: '/tmp', apiKey: 'k' });
+        expect(tool.name).toBe('tavily_web_search');
+        expect(typeof tool.description).toBe('string');
+        expect(tool.parameters).toBeDefined();
+        expect(typeof tool.handler).toBe('function');
+    });
+
     it('parameters declare `query` as required and the optional fields', () => {
         const { tool } = createTavilyWebSearchTool({ dataDir: '/tmp', apiKey: 'k' });
         const params = tool.parameters as Record<string, any>;

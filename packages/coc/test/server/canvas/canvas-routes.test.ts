@@ -3,8 +3,10 @@ import { Code } from '@connectrpc/connect';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createCanvasUpdateNotifier } from '../../../src/server/canvas/canvas-update-notifier';
 import * as fs from 'fs';
+import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
+import { createRouter } from '../../../src/server/shared/router';
 import { registerCanvasRoutes } from '../../../src/server/canvas/canvas-routes';
 import { artifactFilesRpc, artifactsRoot, recordPath, rpcCode, rpcFailure } from '../../helpers/artifact-files-rpc';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
@@ -13,9 +15,46 @@ import type { ProcessWebSocketServer } from '../../../src/server/streaming/webso
 
 const WS = 'route-workspace';
 
+function request(handler: ReturnType<typeof createRouter>, method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> {
+    return new Promise((resolve, reject) => {
+        const server = http.createServer(handler);
+        server.listen(0, '127.0.0.1', () => {
+            const address = server.address();
+            if (!address || typeof address === 'string') {
+                server.close(() => reject(new Error('Server did not bind')));
+                return;
+            }
+            const payload = body === undefined ? undefined : JSON.stringify(body);
+            const req = http.request({
+                hostname: '127.0.0.1',
+                port: address.port,
+                path,
+                method,
+                headers: payload ? {
+                    'Content-Type': 'application/json',
+                    'Content-Length': Buffer.byteLength(payload),
+                } : undefined,
+            }, (res) => {
+                const chunks: Buffer[] = [];
+                res.on('data', chunk => chunks.push(chunk));
+                res.on('end', () => {
+                    server.close(() => {
+                        const text = Buffer.concat(chunks).toString('utf8');
+                        resolve({ status: res.statusCode ?? 0, body: text ? JSON.parse(text) : undefined });
+                    });
+                });
+            });
+            req.on('error', error => server.close(() => reject(error)));
+            if (payload) req.write(payload);
+            req.end();
+        });
+    });
+}
+
 describe('canvas routes', () => {
     let dataDir: string;
     let store: CanvasStore;
+    let handler: ReturnType<typeof createRouter>;
     let rpc: ReturnType<typeof artifactFilesRpc>;
     let broadcastProcessEvent: ReturnType<typeof vi.fn>;
 
@@ -36,6 +75,7 @@ describe('canvas routes', () => {
         broadcastProcessEvent = vi.fn();
         const routes: Route[] = [];
         rpc = artifactFilesRpc(registerCanvasRoutes(routes, dataDir, () => ({ broadcastProcessEvent } as unknown as ProcessWebSocketServer)));
+        handler = createRouter({ routes, spaHtml: '' });
     });
 
     afterEach(() => {
@@ -114,6 +154,15 @@ describe('canvas routes', () => {
         expect(v1.file?.revision).toBe('1');
 
         expect(await rpcCode(rpc.getFile({ root: artifactsRoot(), path: recordPath(WS, c.id), revision: '9' }))).toBe(Code.NotFound);
+    });
+
+    it('404s extension routes for a non-extension canvas', async () => {
+        const md = store.createCanvas({ workspaceId: WS, title: 'Doc', content: 'hi' });
+        const ext = await request(handler, 'GET', `/api/workspaces/${WS}/canvases/${md.id}/extension`);
+        expect(ext.status).toBe(404);
+
+        const cap = await request(handler, 'POST', `/api/workspaces/${WS}/canvases/${md.id}/capabilities/x`, { params: {} });
+        expect(cap.status).toBe(404);
     });
 
     it('rejects an empty save', async () => {

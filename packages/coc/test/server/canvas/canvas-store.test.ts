@@ -429,6 +429,37 @@ describe('excalidraw canvases inherit canvas features (AC-06)', () => {
         expect(store.listVersions(WS, c.id).map(v => v.revision)).toEqual([2, 1]);
         expect(store.getVersion(WS, c.id, 1)?.content).toBe(scene('box1'));
     });
+
+    it('returns a revision conflict on a stale expectedRevision', () => {
+        const c = store.createCanvas({ workspaceId: WS, title: 'Arch', content: scene('box1'), type: 'excalidraw' });
+        store.updateCanvas(WS, c.id, { content: scene('box2'), editor: 'ai' }); // -> revision 2
+
+        const stale = store.updateCanvas(WS, c.id, { content: scene('box3'), editor: 'ai', expectedRevision: 1 });
+        expect(stale).toEqual({ ok: false, reason: 'revision-conflict', currentRevision: 2 });
+        // Content unchanged by the rejected write.
+        expect(JSON.parse(store.getCanvas(WS, c.id)!.content).elements[0].id).toBe('box2');
+    });
+
+    it('supports anchored comments on an excalidraw canvas', () => {
+        const c = store.createCanvas({ workspaceId: WS, title: 'Arch', content: scene('box1'), type: 'excalidraw' });
+        const comment = {
+            id: '11111111-1111-4111-8111-111111111111', selectedText: 'box1', comment: 'rename this box', status: 'open' as const,
+            createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+        };
+
+        expect(store.updateComments(WS, c.id, () => [comment])).toBe(true);
+        expect(store.readComments(WS, c.id)).toEqual([comment]);
+    });
+
+    it('lists an excalidraw canvas filtered by processId', () => {
+        const diagram = store.createCanvas({ workspaceId: WS, title: 'Arch', content: scene('box1'), type: 'excalidraw', processId: 'p-diagram' });
+        store.createCanvas({ workspaceId: WS, title: 'Notes', content: '# notes', processId: 'p-other' });
+
+        const list = store.listCanvases(WS, { processId: 'p-diagram' });
+        expect(list).toHaveLength(1);
+        expect(list[0].id).toBe(diagram.id);
+        expect(list[0].type).toBe('excalidraw');
+    });
 });
 
 describe('Kusto canvases persist state as content JSON (AC-01)', () => {
@@ -452,6 +483,12 @@ describe('Kusto canvases persist state as content JSON (AC-01)', () => {
         rows: [['TEXAS'], ['KANSAS']],
         truncated: false,
         lastRun: { timestamp: '2026-07-18T00:00:00.000Z', status: 'success', rowCount: 2 },
+    });
+
+    it('creates a Kusto canvas of type "kusto"', () => {
+        const c = store.createCanvas({ workspaceId: WS, title: 'Storms', content: state('StormEvents | take 2'), type: 'kusto' });
+        expect(c.type).toBe('kusto');
+        expect(JSON.parse(c.content).query).toBe('StormEvents | take 2');
     });
 
     it('survives a reload (fresh store instance) with state intact', () => {

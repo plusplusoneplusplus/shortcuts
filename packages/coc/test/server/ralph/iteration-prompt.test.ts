@@ -69,6 +69,19 @@ describe('buildRalphIterationPrompt', () => {
         expect(prompt.indexOf('Human input is a last resort')).toBeLessThan(prompt.indexOf('<goal>'));
     });
 
+    it('includes progress path and iteration counter before the <goal> block', () => {
+        const prompt = buildRalphIterationPrompt({
+            originalGoal: 'goal text',
+            progressPath: '/p/progress.md',
+            currentIteration: 2,
+            maxIterations: 5,
+        });
+        const pathIdx = prompt.indexOf('/p/progress.md');
+        const goalIdx = prompt.indexOf('<goal>');
+        expect(pathIdx).toBeGreaterThan(-1);
+        expect(pathIdx).toBeLessThan(goalIdx);
+    });
+
     it('uses default iteration 1 of 20 when neither currentIteration nor maxIterations is supplied', () => {
         const prompt = buildRalphIterationPrompt({
             originalGoal: 'do x',
@@ -106,6 +119,21 @@ describe('buildRalphIterationPrompt', () => {
         const prompt = buildRalphIterationPrompt({ originalGoal: goal });
         expect(prompt).not.toContain('[truncated]');
         expect(prompt).toContain(goal);
+    });
+
+    it('preserves non-ASCII characters in the goal', () => {
+        const goal = 'Implementér diff–providers (日本語)';
+        const prompt = buildRalphIterationPrompt({ originalGoal: goal });
+        expect(prompt).toContain(goal);
+    });
+
+    it('does not contain old WORK_INTENT or SPEC_CONTRACT scaffolding', () => {
+        const prompt = buildRalphIterationPrompt({ originalGoal: 'some goal' });
+        expect(prompt).not.toContain('<work_intent>');
+        expect(prompt).not.toContain('<spec_contract>');
+        expect(prompt).not.toContain('Emit RALPH_NEXT');
+        expect(prompt).not.toContain('Emit RALPH_COMPLETE');
+        expect(prompt).not.toContain('## Iteration <N>');
     });
 
     it('returns empty input with the skill pointer and needs-input contract', () => {

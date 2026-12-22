@@ -54,6 +54,14 @@ describe('stripMarkTags', () => {
     it('returns unchanged text when no mark tags present', () => {
         expect(stripMarkTags('plain text')).toBe('plain text');
     });
+
+    it('handles empty string', () => {
+        expect(stripMarkTags('')).toBe('');
+    });
+
+    it('handles consecutive mark tags', () => {
+        expect(stripMarkTags('<mark></mark><mark>test</mark>')).toBe('test');
+    });
 });
 
 describe('createSearchConversationsTool', () => {
@@ -240,5 +248,19 @@ describe('createSearchConversationsTool', () => {
 
         const item = result.results[0];
         expect(Object.keys(item).sort()).toEqual(['processId', 'snippet', 'startTime', 'status', 'title']);
+    });
+
+    it('separate factory invocations are isolated', async () => {
+        const store1 = makeMockStore({ results: [], total: 0 });
+        const store2 = makeMockStore({ results: [makeSearchResult()], total: 1 });
+
+        const { tool: tool1 } = createSearchConversationsTool(store1, 'ws-1');
+        const { tool: tool2 } = createSearchConversationsTool(store2, 'ws-2');
+
+        const result1 = await tool1.handler({ query: 'test' }, invocationStub);
+        const result2 = await tool2.handler({ query: 'test' }, invocationStub);
+
+        expect(result1.total).toBe(0);
+        expect(result2.total).toBe(1);
     });
 });

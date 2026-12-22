@@ -61,6 +61,16 @@ describe('createResolveCommentTool', () => {
         expect(getResolutions().get('c1')).toBe('second attempt');
     });
 
+    it('separate invocations are isolated', () => {
+        const tool1 = createResolveCommentTool();
+        const tool2 = createResolveCommentTool();
+
+        tool1.tool.handler({ commentId: 'c1', summary: 'fix 1' }, invocationStub);
+
+        expect(tool1.getResolvedIds()).toEqual(['c1']);
+        expect(tool2.getResolvedIds()).toEqual([]);
+    });
+
     it('getResolutions returns a Map of commentId → summary', () => {
         const { tool, getResolutions } = createResolveCommentTool();
 
