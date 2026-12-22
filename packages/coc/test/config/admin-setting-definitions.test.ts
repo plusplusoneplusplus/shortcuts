@@ -934,6 +934,7 @@ describe('feature toggle settings-tab placement', () => {
         'browserControl.annotationEnabled': 'browser',
         'browserControl.serverBrowserEnabled': 'browser',
         'browserControl.shareSignInEnabled': 'browser',
+        'browserControl.openPagesEnabled': 'browser',
         'excalidraw.enabled': 'features',
         'features.sensitiveInput': 'browser',
         'sandboxes.location': 'sandboxes',
@@ -1044,18 +1045,20 @@ describe('feature toggle settings-tab placement', () => {
             ['browserControl.annotationEnabled', 'browserAutomation', true, undefined, 'live', 'browserAnnotationEnabled', undefined, 'toggle-browser-annotation-enabled'],
             ['browserControl.serverBrowserEnabled', 'browserAutomation', false, undefined, 'live', 'serverBrowserEnabled', 'experimental', 'toggle-server-browser-enabled'],
             ['browserControl.shareSignInEnabled', 'browserAutomation', false, undefined, 'live', 'browserShareSignInEnabled', 'experimental', 'toggle-browser-share-sign-in-enabled'],
+            ['browserControl.openPagesEnabled', 'browserAutomation', true, undefined, 'live', undefined, 'experimental', 'toggle-browser-open-pages-enabled'],
             ['features.chatScopedBrowserTabs', 'browserPages', false, undefined, 'live', 'chatScopedBrowserTabsEnabled', 'experimental', 'toggle-chat-scoped-browser-tabs-enabled'],
             ['features.browserFavorites', 'browserPages', false, undefined, 'live', 'browserFavoritesEnabled', 'experimental', 'toggle-browser-favorites-enabled'],
             ['features.browserSearchEngine', 'browserPages', 'off', undefined, 'live', 'browserSearchEngine', undefined, 'select-browser-search-engine'],
             ['features.sensitiveInput', 'browserAutomation', false, undefined, 'live', undefined, 'experimental', 'toggle-sensitive-input-enabled'],
         ]));
-        expect(getFeatureCardSettings('browserAutomation').map(d => d.key)).toEqual(['browserControl.enabled', 'browserControl.framesEnabled', 'browserControl.richPasteEnabled', 'browserControl.backgroundEnabled', 'browserControl.navigationApprovalEnabled', 'browserControl.humanTakeoverEnabled', 'browserControl.cursorOverlayEnabled', 'browserControl.demoRecordingEnabled', 'browserControl.annotationEnabled', 'browserControl.serverBrowserEnabled', 'browserControl.shareSignInEnabled', 'features.sensitiveInput']);
+        expect(getFeatureCardSettings('browserAutomation').map(d => d.key)).toEqual(['browserControl.enabled', 'browserControl.framesEnabled', 'browserControl.richPasteEnabled', 'browserControl.backgroundEnabled', 'browserControl.navigationApprovalEnabled', 'browserControl.humanTakeoverEnabled', 'browserControl.cursorOverlayEnabled', 'browserControl.demoRecordingEnabled', 'browserControl.annotationEnabled', 'browserControl.serverBrowserEnabled', 'browserControl.shareSignInEnabled', 'features.sensitiveInput', 'browserControl.openPagesEnabled']);
         expect(getAdminSettingDefinition('browserControl.framesEnabled')?.ui?.dependsOn).toBe('browserControl.enabled');
         expect(getAdminSettingDefinition('browserControl.backgroundEnabled')?.ui?.dependsOn).toBe('browserControl.enabled');
         expect(getAdminSettingDefinition('browserControl.navigationApprovalEnabled')?.ui?.dependsOn).toBe('browserControl.enabled');
         expect(getAdminSettingDefinition('browserControl.humanTakeoverEnabled')?.ui?.dependsOn).toBe('browserControl.enabled');
         expect(getAdminSettingDefinition('browserControl.serverBrowserEnabled')?.ui?.dependsOn).toBe('browserControl.enabled');
         expect(getAdminSettingDefinition('browserControl.shareSignInEnabled')?.ui?.dependsOn).toBe('browserControl.serverBrowserEnabled');
+        expect(getAdminSettingDefinition('browserControl.openPagesEnabled')?.ui?.dependsOn).toBe('browserControl.enabled');
         // Demo recording is human-driven, so it does not depend on AI browser control.
         expect(getAdminSettingDefinition('browserControl.demoRecordingEnabled')?.ui?.dependsOn).toBeUndefined();
         expect(getAdminSettingDefinition('browserControl.annotationEnabled')?.ui?.dependsOn).toBeUndefined();

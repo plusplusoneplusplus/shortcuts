@@ -217,8 +217,13 @@ describe('BrowserStreamServer', () => {
             // A viewer with its own editor only gets the selection; leaving ends the mode.
             viewer.send({ type: 'annotate', tab: 'v', requestId: 'r2', action: 'start', pick: true });
             await eventually(() => expect(viewer.annotation.at(-1)).toEqual({ requestId: 'r2', type: 'started', active: true }));
+            // It can still scroll to what it wants to pick.
+            const scrollY = async () => (await page.cdp('Runtime.evaluate', { returnByValue: true, expression: 'scrollY' }) as { result: { value: number } }).result.value;
+            const top = await scrollY() + 10;
+            viewer.send({ type: 'input', tab: 'v', input: { kind: 'wheel', x: 0.2, y: 0.5, deltaX: 0, deltaY: 10 } });
+            await eventually(async () => expect(await scrollY()).toBe(top));
             click(90, 150);
-            await eventually(() => expect(events().at(-1)).toMatchObject({ type: 'selection', scroll: { x: 0 }, image: { width: 80 } }));
+            await eventually(() => expect(events().at(-1)).toMatchObject({ type: 'selection', scroll: { x: 0, y: top }, image: { width: 80 } }));
             viewer.close();
             await eventually(() => expect(browser.currentTabs('["ws","p"]')[0].commenting).toBe(false));
 

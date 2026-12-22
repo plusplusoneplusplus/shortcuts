@@ -1520,8 +1520,8 @@
       "runtimeFlag": "browserAnnotationEnabled",
       "ui": {
         "group": "browserAutomation",
-        "hint": "Select page elements or areas and attach screenshot comments to chat messages in desktop browser tabs.",
-        "label": "Browser annotations",
+        "hint": "Pick elements or areas of a page in the browser and leave comments for the AI, with screenshots.",
+        "label": "Comment on web pages",
         "order": 18,
         "tab": "browser",
         "testId": "toggle-browser-annotation-enabled"
@@ -1565,6 +1565,25 @@
         "order": 20,
         "tab": "browser",
         "testId": "toggle-browser-share-sign-in-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "browserControl.openPagesEnabled",
+      "default": true,
+      "runtime": "live",
+      "ui": {
+        "badge": "experimental",
+        "dependsOn": "browserControl.enabled",
+        "group": "browserAutomation",
+        "hint": "When the AI builds a web page, it opens the page beside the chat, without /browser. Your keyboard stays where it is.",
+        "label": "Open the page the AI is building",
+        "order": 22,
+        "tab": "browser",
+        "testId": "toggle-browser-open-pages-enabled"
       },
       "value": {
         "kind": "boolean"

@@ -514,7 +514,8 @@ function browserAnnotation(command: BrowserAnnotationCommand, clipRect: typeof b
                 if (!current()) return;
                 if ('clientX' in event && (editorPointer(event) || pinPointer(event))) return;
                 if (['keyup', 'beforeinput', 'input', 'compositionstart', 'compositionupdate', 'compositionend', 'copy', 'cut', 'paste'].includes(name) && editorInput(event)) return;
-                swallow(event);
+                // Without an editor on the page, the host scrolls it to reach the next element.
+                swallow(event, name !== 'wheel' || !command.pick || !!pending);
             });
         }
         for (const name of ['pagehide', 'beforeunload', 'hashchange', 'popstate'] as const) {
