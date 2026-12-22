@@ -25,6 +25,7 @@ import { cronsApi, triggersApi } from '../../../api/chatAutomations';
 import { chatReads } from '../../../api/chatReads';
 import { chatRpc } from '../../../api/chatRpc';
 import { startLiveRead } from '../../../api/liveRead';
+import { tr } from '../../../../i18n';
 
 /** Polling backstop for missed socket events, while the window is visible. */
 // Cron, trigger and wake-up changes arrive as /ws events; this is only a safety re-read.
@@ -83,10 +84,10 @@ export function useChatAutomation(owner: ChatAutomationOwner | null): ChatAutoma
         const seq = ++sequence.current;
         const failures: string[] = [];
         const read = <T,>(promise: Promise<T>, fallback: T, label: string): Promise<T> =>
-            promise.catch(failure => { failures.push(errorMessage(failure, `Could not read ${label}.`)); return fallback; });
+            promise.catch(failure => { failures.push(errorMessage(failure, tr('repoDetail.couldNotReadLabel', { label }))); return fallback; });
         const [nextCrons, nextTriggers, nextProcess] = await Promise.all([
             isCronEnabled() ? read(cronsApi(client).list(ownerWorkspaceId), null as CronEntry[] | null, 'schedules') : Promise.resolve([] as CronEntry[]),
-            read(triggersApi(client).list(ownerWorkspaceId), null as Trigger[] | null, 'PR watches'),
+            read(triggersApi(client).list(ownerWorkspaceId), null as Trigger[] | null, tr('repoDetail.prWatches')),
             // A usage-limit auto-retry lives on the chat's metadata (and needs wakeups).
             isCronEnabled()
                 ? Promise.resolve().then(() => chatReads(client).get(processId, { workspace: ownerWorkspaceId, exclude: 'conversation' })).catch(() => null)
@@ -131,7 +132,7 @@ export function useChatAutomation(owner: ChatAutomationOwner | null): ChatAutoma
             await runAutomationAction(client, ownerWorkspaceId, item, action, processId);
             setError(null);
         } catch (failure) {
-            setError(errorMessage(failure, 'Could not update this automation.'));
+            setError(errorMessage(failure, tr('repoDetail.couldNotUpdateThisAutomation')));
         }
         await load();
     }, [client, ownerWorkspaceId, processId, load]);
@@ -154,7 +155,7 @@ export async function runAutomationAction(
     processId?: string,
 ): Promise<void> {
     if (item.source === 'usage-limit-retry') {
-        if (!processId) throw new Error('A usage-limit retry needs its chat.');
+        if (!processId) throw new Error(tr('repoDetail.aUsageLimitRetryNeedsIts'));
         // "Resume" on a waiting retry means retry now; it has no pause.
         if (action === 'remove') await chatRpc(client).updateChat({ chat: { id: processId }, updateMask: { paths: ['usage_limit'] } });
         else if (action === 'resume') await retryUsageLimitNow(processId, chatTargetForClient(client));

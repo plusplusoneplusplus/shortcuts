@@ -22,6 +22,7 @@ import { cn } from '../../ui/cn';
 import { formatStepDuration, type StartupRow, type ThreadStartupTimes } from '../../shared/sandboxStartup';
 import { getHostname } from '../../utils/config';
 import type { ShellProject } from './projectsModel';
+import { tr } from '../../../i18n';
 
 export type RunLocationKind = 'local' | 'local-sandbox' | 'remote' | 'remote-sandbox';
 
@@ -45,7 +46,7 @@ function localName(): string {
 
 /** Where a chat in the project's own folder runs: this computer, or the server that owns the project. */
 export function projectRunLocation(project: ProjectHost | null | undefined): RunLocation {
-    if (project?.baseUrl) return { kind: 'remote', machine: project.serverLabel ?? project.serverId ?? 'a remote server' };
+    if (project?.baseUrl) return { kind: 'remote', machine: project.serverLabel ?? project.serverId ?? tr('projects.aRemoteServer') };
     return { kind: 'local', machine: localName() };
 }
 
@@ -59,7 +60,7 @@ export function sandboxRunLocation(project: ProjectHost | null | undefined, chat
     };
     if (chat.serverId === LOCAL_SANDBOX_SERVER_ID) {
         return project?.baseUrl
-            ? { kind: 'remote-sandbox', machine: project.serverLabel ?? project.serverId ?? 'a remote server', ...branch }
+            ? { kind: 'remote-sandbox', machine: project.serverLabel ?? project.serverId ?? tr('projects.aRemoteServer'), ...branch }
             : { kind: 'local-sandbox', machine: localName(), ...branch };
     }
     return { kind: 'remote-sandbox', machine: chat.serverLabel || chat.serverId, ...branch };
@@ -74,16 +75,16 @@ export function withStartup(location: RunLocation, startup: ThreadStartupTimes |
 export function runLocationTip(location: RunLocation): { heading: string; line: string } {
     const remote = location.kind === 'remote' || location.kind === 'remote-sandbox';
     const heading = remote
-        ? `Runs on ${location.machine}`
-        : location.machine ? `Runs on this computer (${location.machine})` : 'Runs on this computer';
+        ? tr('projects.runsOnMachine', { machine: location.machine })
+        : location.machine ? tr('projects.runsOnThisComputerMachine', { machine: location.machine }) : tr('projects.runsOnThisComputer');
     const sandbox = location.kind === 'local-sandbox' || location.kind === 'remote-sandbox';
     const line = !sandbox
-        ? 'In the project folder'
+        ? tr('projects.inTheProjectFolder')
         : location.closed === 'parked'
-            ? `Sandbox closed${location.branch ? `; work kept on ${location.branch}` : ''}`
+            ? tr('projects.sandboxClosedValue', { value: location.branch ? tr('projects.workKeptOnBranch', { branch: location.branch }) : '' })
             : location.closed === 'removed'
-                ? `Sandbox deleted${location.branch ? `; work was on ${location.branch}` : ''}`
-                : `In its own sandbox${location.branch ? ` · ${location.branch}` : ''}`;
+                ? tr('projects.sandboxDeletedValue', { value: location.branch ? tr('projects.workWasOnBranch', { branch: location.branch }) : '' })
+                : tr('projects.inItsOwnSandboxValue', { value: location.branch ? ` · ${location.branch}` : '' });
     return { heading, line };
 }
 
@@ -116,7 +117,7 @@ function CopyBranchButton({ branch }: { branch: string }) {
     };
     return (
         <button type="button" onClick={copy} data-testid="run-location-copy-branch"
-            aria-label={copied ? 'Copied branch name' : 'Copy branch name'} title={copied ? 'Copied' : 'Copy branch name'}
+            aria-label={copied ? tr('projects.copiedBranchName') : tr('projects.copyBranchName')} title={copied ? tr('common.copied') : tr('projects.copyBranchName')}
             className="inline-flex flex-none items-center justify-center w-5 h-5 rounded text-[#6b6b6b] dark:text-[#a0a0a0] hover:bg-black/5 dark:hover:bg-white/10 hover:text-[#1a1a1a] dark:hover:text-white">
             <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
                 {copied ? CHECK_ICON : COPY_ICON}
@@ -159,7 +160,7 @@ function StartupLine({ row, strong, testId }: { row: StartupRow; strong?: boolea
 function StartupTimes({ startup }: { startup: ThreadStartupTimes }) {
     return (
         <div data-testid="run-location-startup" className="mt-2 border-t border-black/10 dark:border-white/10 pt-1.5 text-[12px]">
-            <div className="font-semibold text-[#1a1a1a] dark:text-[#f0f0f0]">Startup</div>
+            <div className="font-semibold text-[#1a1a1a] dark:text-[#f0f0f0]">{tr('projects.startup')}</div>
             {startup.milestones.map(row => <StartupLine key={row.label} row={row} testId="run-location-startup-milestone" />)}
             {startup.steps.length > 0 && (
                 <div className="mt-1 text-[#6b6b6b] dark:text-[#a0a0a0]">

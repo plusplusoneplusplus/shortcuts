@@ -10,11 +10,12 @@
 
 import {
     builtInLanguageServerDefinitions,
+    installableDefinitionIds,
     mergeWithBuiltIns,
     type LanguageServerDefinition,
 } from '@plusplusoneplusplus/coc-native';
 import { getActiveLanguageServerManager } from './active';
-import { installableDefinitionIds, installLanguageServer } from './installer';
+import { installLanguageServer } from './installer';
 import type { LanguageServerManager } from './manager';
 import type { LanguageServerConfig } from './repository';
 import {

@@ -4,6 +4,7 @@ import {
     MIN_HTML_EMBED_HEIGHT,
 } from '@plusplusoneplusplus/coc-shared/editor/rendering';
 import { getSpaApiUrl, getSpaCocClient } from '../api/cocClient';
+import { tr } from '../../i18n';
 
 function clampHeight(value: number): number {
     if (!Number.isFinite(value)) return DEFAULT_HTML_EMBED_HEIGHT;
@@ -12,7 +13,7 @@ function clampHeight(value: number): number {
 
 function basename(filePath: string): string {
     const normalized = filePath.replace(/\\/g, '/');
-    return normalized.split('/').filter(Boolean).pop() || 'HTML preview';
+    return normalized.split('/').filter(Boolean).pop() || tr('shared.htmlPreview');
 }
 
 function storageKey(wsId: string, href: string): string {
@@ -45,12 +46,12 @@ function showError(container: HTMLElement, url: string): void {
     container.innerHTML = '';
     const error = document.createElement('div');
     error.className = 'md-html-embed-error';
-    error.textContent = 'Could not load preview · ';
+    error.textContent = `${tr('shared.couldNotLoadPreview2')} `;
     const link = document.createElement('a');
     link.href = url;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
-    link.textContent = 'open file';
+    link.textContent = tr('shared.openFile');
     error.prepend(document.createTextNode('Warning: '));
     error.appendChild(link);
     container.appendChild(error);
@@ -82,17 +83,17 @@ function mountOne(placeholder: HTMLElement, wsId: string): void {
 
     const open = document.createElement('button');
     open.type = 'button';
-    open.textContent = 'Open in new tab';
+    open.textContent = tr('shared.openInNewTab');
     open.addEventListener('click', () => window.open(url, '_blank', 'noopener,noreferrer'));
 
     const maximize = document.createElement('button');
     maximize.type = 'button';
-    maximize.textContent = 'Maximize';
-    maximize.title = 'Maximize preview to a floating dialog';
+    maximize.textContent = tr('shared.maximize');
+    maximize.title = tr('shared.maximizePreviewToAFloatingDialog');
 
     const reload = document.createElement('button');
     reload.type = 'button';
-    reload.textContent = 'Reload';
+    reload.textContent = tr('shared.reload');
 
     actions.append(open, maximize, reload);
     toolbar.append(title, actions);
@@ -103,20 +104,20 @@ function mountOne(placeholder: HTMLElement, wsId: string): void {
 
     const loading = document.createElement('div');
     loading.className = 'md-html-embed-loading';
-    loading.textContent = 'Loading preview...';
+    loading.textContent = tr('shared.loadingPreview');
 
     const iframe = document.createElement('iframe');
     iframe.className = 'md-html-embed-frame';
     iframe.setAttribute('sandbox', 'allow-scripts');
     iframe.setAttribute('referrerpolicy', 'no-referrer');
     iframe.setAttribute('loading', 'lazy');
-    iframe.title = 'Embedded HTML preview';
+    iframe.title = tr('shared.embeddedHtmlPreview');
     iframe.addEventListener('load', () => loading.remove());
     iframe.addEventListener('error', () => showError(frameWrap, url));
 
     const resize = document.createElement('div');
     resize.className = 'md-html-embed-resize';
-    resize.title = 'Drag to resize';
+    resize.title = tr('shared.dragToResize');
     resize.addEventListener('mousedown', (event) => {
         event.preventDefault();
         const startY = event.clientY;
@@ -154,8 +155,8 @@ function mountOne(placeholder: HTMLElement, wsId: string): void {
         }
         overlay.remove();
         overlay = null;
-        maximize.textContent = 'Maximize';
-        maximize.title = 'Maximize preview to a floating dialog';
+        maximize.textContent = tr('shared.maximize');
+        maximize.title = tr('shared.maximizePreviewToAFloatingDialog');
     };
 
     const openMaximized = () => {
@@ -164,7 +165,7 @@ function mountOne(placeholder: HTMLElement, wsId: string): void {
         overlay.className = 'md-html-embed-overlay';
         overlay.setAttribute('role', 'dialog');
         overlay.setAttribute('aria-modal', 'true');
-        overlay.setAttribute('aria-label', `${basename(href)} preview`);
+        overlay.setAttribute('aria-label', tr('shared.hrefPreview', { href: basename(href) }));
 
         const backdrop = document.createElement('div');
         backdrop.className = 'md-html-embed-overlay-backdrop';
@@ -186,12 +187,12 @@ function mountOne(placeholder: HTMLElement, wsId: string): void {
 
         const dialogOpen = document.createElement('button');
         dialogOpen.type = 'button';
-        dialogOpen.textContent = 'Open in new tab';
+        dialogOpen.textContent = tr('shared.openInNewTab');
         dialogOpen.addEventListener('click', () => window.open(url, '_blank', 'noopener,noreferrer'));
 
         const dialogReload = document.createElement('button');
         dialogReload.type = 'button';
-        dialogReload.textContent = 'Reload';
+        dialogReload.textContent = tr('shared.reload');
         dialogReload.addEventListener('click', () => {
             iframe.removeAttribute('src');
             void loadFrame();
@@ -199,8 +200,8 @@ function mountOne(placeholder: HTMLElement, wsId: string): void {
 
         const restore = document.createElement('button');
         restore.type = 'button';
-        restore.textContent = 'Close';
-        restore.title = 'Close (Esc)';
+        restore.textContent = tr('common.close');
+        restore.title = tr('shared.closeEsc');
         restore.addEventListener('click', restoreFromMaximized);
 
         dialogActions.append(dialogOpen, dialogReload, restore);
@@ -224,8 +225,8 @@ function mountOne(placeholder: HTMLElement, wsId: string): void {
         };
         document.addEventListener('keydown', escHandler);
 
-        maximize.textContent = 'Restore';
-        maximize.title = 'Restore preview';
+        maximize.textContent = tr('shared.restore');
+        maximize.title = tr('shared.restorePreview');
     };
 
     maximize.addEventListener('click', () => {
@@ -237,7 +238,7 @@ function mountOne(placeholder: HTMLElement, wsId: string): void {
     });
 
     const loadFrame = async () => {
-        loading.textContent = 'Loading preview...';
+        loading.textContent = tr('shared.loadingPreview');
         if (!loading.isConnected) frameWrap.prepend(loading);
         try {
             await getSpaCocClient().tasks.previewWorkspaceHtml(wsId, href);

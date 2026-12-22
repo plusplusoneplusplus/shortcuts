@@ -37,6 +37,7 @@ import {
     type CommentZoneManager,
     type PlacedCommentThread,
 } from './monacoCommentThreads';
+import { tr } from '../../../../i18n';
 
 /** The diff the editor currently shows, as last computed by Monaco. */
 export interface MonacoDiffCommentState {
@@ -194,15 +195,15 @@ export const MonacoDiffCommentLayer = forwardRef<MonacoDiffCommentLayerHandle, M
         useEffect(() => {
             if (!editor) return;
             const actions = editor.addSelectionActions([
-                { id: 'coc.diff.comment.add', label: 'Add Comment', run: addComment },
+                { id: 'coc.diff.comment.add', label: tr('git.addComment'), run: addComment },
                 {
-                    id: 'coc.diff.comment.askAI', label: 'Ask AI About Selection', run: (sel) => {
+                    id: 'coc.diff.comment.askAI', label: tr('git.askAiAboutSelection'), run: (sel) => {
                         const request = buildRequest(sel);
                         if (request) latest.current.onAskAI?.(request.selection, request.selectedText);
                     },
                 },
                 {
-                    id: 'coc.diff.comment.copyContext', label: 'Copy Selection as Context', run: (sel) => {
+                    id: 'coc.diff.comment.copyContext', label: tr('git.copySelectionAsContext'), run: (sel) => {
                         const request = buildRequest(sel);
                         if (request) latest.current.onCopyAsContext?.(request.selection, request.selectedText);
                     },
@@ -229,7 +230,7 @@ export const MonacoDiffCommentLayer = forwardRef<MonacoDiffCommentLayerHandle, M
                             aria-expanded={orphansOpen}
                             data-testid="monaco-comment-orphans-toggle"
                         >
-                            {orphansOpen ? '▾' : '▸'} {orphaned.length} comment{orphaned.length > 1 ? 's' : ''} no longer match this version of the file
+                            {tr('git.valueCountCommentsNoLongerMatch', { count: orphaned.length, value: orphansOpen ? '▾' : '▸' })}
                         </button>
                         {orphansOpen && (
                             <div className="flex flex-col gap-1 px-3 pb-2">
@@ -265,8 +266,8 @@ export const MonacoDiffCommentLayer = forwardRef<MonacoDiffCommentLayerHandle, M
                             <button
                                 type="button"
                                 className="coc-diff-comment-glyph-button"
-                                title="Add comment"
-                                aria-label="Add comment"
+                                title={tr('git.addComment2')}
+                                aria-label={tr('git.addComment2')}
                                 onClick={() => addComment(selection)}
                                 data-testid="monaco-diff-add-comment"
                             >
@@ -278,8 +279,8 @@ export const MonacoDiffCommentLayer = forwardRef<MonacoDiffCommentLayerHandle, M
                                 type="button"
                                 draggable
                                 className="coc-diff-comment-glyph-button cursor-grab"
-                                title="Drag selection to chat"
-                                aria-label="Drag selection to chat"
+                                title={tr('git.dragSelectionToChat')}
+                                aria-label={tr('git.dragSelectionToChat')}
                                 onDragStart={(event) => {
                                     const request = buildRequest(selection);
                                     if (request) writeMonacoDiffSelectionDragStart(event, {
@@ -356,8 +357,8 @@ function CommentThreadZone({ placement, expanded, onExpandedChange, onHeight, fo
                 aria-expanded={expanded}
                 data-testid="monaco-comment-thread-toggle"
             >
-                {expanded ? '▾' : '▸'} {resolved ? 'Resolved comment' : 'Comment'}
-                {status === 'recovered' && <span className="ml-1 italic" data-testid="monaco-comment-thread-recovered">(relocated)</span>}
+                {expanded ? '▾' : '▸'} {resolved ? tr('git.resolvedComment') : tr('git.comment')}
+                {status === 'recovered' && <span className="ml-1 italic" data-testid="monaco-comment-thread-recovered">{tr('git.relocated')}</span>}
             </button>
             {expanded && <div className="max-w-[720px]">{children}</div>}
         </div>

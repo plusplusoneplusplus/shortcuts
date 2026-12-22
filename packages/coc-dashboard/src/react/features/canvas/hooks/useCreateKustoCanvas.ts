@@ -10,6 +10,7 @@ import type { CocClient } from '../../../api/coc-client';
 import type { File } from '@plusplusoneplusplus/coc-api';
 import { buildBlankKustoContent, extractKustoSeed, pickLatestKustoCanvas } from '../kustoCreate';
 import { canvasIdOf, chatIdOf, createCanvas, getCanvas, listCanvases, type CanvasDoc } from '../canvasRecords';
+import { tr } from '../../../../i18n';
 
 export interface UseCreateKustoCanvasOptions {
     client: CocClient;
@@ -57,7 +58,7 @@ export function useCreateKustoCanvas({
             onCanvasCreated?.(canvasIdOf(created));
             onSelectCanvas?.(canvasIdOf(created));
         } catch {
-            notify('Failed to create Kusto query', 'error');
+            notify(tr('canvas.failedToCreateKustoQuery'), 'error');
         } finally {
             setCreating(false);
         }

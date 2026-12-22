@@ -15,9 +15,10 @@ import { DIFF_LANGUAGE_MAX_CHARS } from './diffLanguageEligibility';
 import type { DiffDefinitionNavigate } from './diffLanguageMount';
 import type { DiffLanguageMountContext } from './monacoDiffController';
 import { DIFF_REF_URI_SCHEME } from './monacoDiffOptions';
+import { tr } from '../../../../i18n';
 
 /** Appended to each Peek target line; Peek has no per-result label of its own. */
-export const CURRENT_CODE_TAG = 'current code';
+export const CURRENT_CODE_TAG = tr('git.currentCode');
 
 type MonacoPreviewModel = Pick<MonacoApi.editor.ITextModel, 'deltaDecorations'> & { isDisposed?(): boolean };
 
@@ -50,7 +51,7 @@ export function mountDiffCurrentCodeModel(options: MountDiffCurrentCodeOptions):
         languageForFileName: getMonacoLanguage,
         load: options.loadSource ?? (async (path, signal) => {
             const blob = await explorerApi.readBlob(workspaceId, path, { signal }, routingRef);
-            if (blob.encoding !== 'utf-8') throw new Error('Definition source is not readable text.');
+            if (blob.encoding !== 'utf-8') throw new Error(tr('git.definitionSourceIsNotReadableText'));
             return blob.content;
         }),
     });
@@ -116,7 +117,7 @@ export function mountDiffCurrentCodeModel(options: MountDiffCurrentCodeOptions):
     const hover = monaco.languages.registerHoverProvider(languageId, {
         provideHover: (target, position, token) => target !== model ? null : request(token, async signal => {
             if ((await lookup(position, signal)).length === 0) return null;
-            return { contents: [{ value: 'Definition lookup: **current code**' }] };
+            return { contents: [{ value: tr('git.definitionLookupCurrentCode') }] };
         }),
     });
     const cue = installDefinitionLinkCue({

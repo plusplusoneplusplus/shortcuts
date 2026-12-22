@@ -9,6 +9,7 @@ import { cn } from '../../ui';
 import { getCocClientFor, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { pluginsApi, type PluginsState } from '../../admin/plugins/pluginsApi';
 import { isGloballyOn, isPluginsState } from '../../admin/plugins/pluginsModel';
+import { tr } from '../../../i18n';
 
 const FIELD = 'rounded-lg border border-[#d4d4d4] bg-[#fafafa] text-[13px] dark:border-[#3c3c3c] dark:bg-[#1e1e1e]';
 const MUTED = 'text-[12px] text-[#616161] dark:text-[#a0a0a0]';
@@ -30,12 +31,12 @@ export function ProjectPluginRows({ projectId, baseUrl }: { projectId: string; b
         return (
             <div data-testid="project-settings-plugins">
                 <div className="my-3 border-t border-[#ececec] dark:border-[#333]" />
-                <div className="text-[13px] font-medium">Plugins</div>
+                <div className="text-[13px] font-medium">{tr('projects.plugins')}</div>
                 <div className={cn('mt-0.5', MUTED)} data-testid="project-settings-plugins-empty">
-                    No plugins installed yet.{' '}
+                    {tr('projects.noPluginsInstalledYet')}{' '}
                     {baseUrl
-                        ? 'Install them in Settings > Plugins on the server that owns this project.'
-                        : <a href="#admin/plugins" className="underline" data-testid="project-settings-plugins-manage">Install plugins in Settings</a>}
+                        ? tr('projects.installThemInSettingsPluginsOn')
+                        : <a href="#admin/plugins" className="underline" data-testid="project-settings-plugins-manage">{tr('projects.installPluginsInSettings')}</a>}
                 </div>
             </div>
         );
@@ -44,8 +45,8 @@ export function ProjectPluginRows({ projectId, baseUrl }: { projectId: string; b
     return (
         <div data-testid="project-settings-plugins">
             <div className="my-3 border-t border-[#ececec] dark:border-[#333]" />
-            <div className="text-[13px] font-medium">Plugins</div>
-            <div className={cn('mt-0.5', MUTED)}>Claude and Copilot chats in this project load the plugins that are on.</div>
+            <div className="text-[13px] font-medium">{tr('projects.plugins')}</div>
+            <div className={cn('mt-0.5', MUTED)}>{tr('projects.claudeAndCopilotChatsInThis')}</div>
             {state.plugins.map(p => {
                 const override = overrides[p.id];
                 const value: Choice = override === undefined ? 'default' : override ? 'on' : 'off';
@@ -55,7 +56,7 @@ export function ProjectPluginRows({ projectId, baseUrl }: { projectId: string; b
                             <div className="text-[13px] font-medium">{p.name}</div>
                             {p.description && <div className={cn('mt-0.5 truncate', MUTED)}>{p.description}</div>}
                         </div>
-                        <select value={value} aria-label={`${p.name} in this project`} className={cn('px-2 py-1', FIELD)}
+                        <select value={value} aria-label={tr('projects.nameInThisProject', { name: p.name })} className={cn('px-2 py-1', FIELD)}
                             data-testid={`project-settings-plugin-select-${p.id}`}
                             onChange={async e => {
                                 const next = e.target.value as Choice;
@@ -65,12 +66,12 @@ export function ProjectPluginRows({ projectId, baseUrl }: { projectId: string; b
                                     const fresh = await api.list({ projectId });
                                     setState(isPluginsState(fresh) ? fresh : null);
                                 } catch (err) {
-                                    setError(getSpaCocClientErrorMessage(err, 'Could not save.'));
+                                    setError(getSpaCocClientErrorMessage(err, tr('projects.couldNotSave')));
                                 }
                             }}>
-                            <option value="default">Default ({isGloballyOn(state.enablement, p.id) ? 'on' : 'off'})</option>
-                            <option value="on">On</option>
-                            <option value="off">Off</option>
+                            <option value="default">{isGloballyOn(state.enablement, p.id) ? tr('projects.defaultOn') : tr('projects.defaultOff')}</option>
+                            <option value="on">{tr('common.on')}</option>
+                            <option value="off">{tr('common.off')}</option>
                         </select>
                     </div>
                 );

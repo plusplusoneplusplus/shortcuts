@@ -1,6 +1,7 @@
 /** DiffContextMenu — portal-based right-click context menu for diff viewers. */
 
 import { ContextMenu } from './ContextMenu';
+import { tr } from '../../../i18n';
 
 export interface DiffContextMenuProps {
     visible: boolean;
@@ -14,9 +15,9 @@ export interface DiffContextMenuProps {
 export function DiffContextMenu({ visible, position, onAddComment, onClose, onAskAI, onCopyAsContext }: DiffContextMenuProps) {
     if (!visible) return null;
     const items = [
-        { label: 'Add comment', icon: '💬', onClick: onAddComment },
-        ...(onAskAI ? [{ label: 'Ask AI', icon: '🤖', onClick: onAskAI }] : []),
-        ...(onCopyAsContext ? [{ label: 'Copy as context', icon: '📋', onClick: onCopyAsContext }] : []),
+        { label: tr('tasks.addComment'), icon: '💬', onClick: onAddComment },
+        ...(onAskAI ? [{ label: tr('tasks.askAi'), icon: '🤖', onClick: onAskAI }] : []),
+        ...(onCopyAsContext ? [{ label: tr('tasks.copyAsContext'), icon: '📋', onClick: onCopyAsContext }] : []),
     ];
     return (
         <ContextMenu

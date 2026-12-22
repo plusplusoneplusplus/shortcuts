@@ -10,6 +10,7 @@ import { getBrowserTakeover, subscribeBrowserTakeover } from './browser-takeover
 import { getBrowserControlActivity, subscribeBrowserControlActivity } from './browser-control-activity';
 import { fetchRuntimeConfig, runtimeTargetOf } from '../../api/runtimeConfig';
 import { subscribeServerChanges, subscribeServerConnected } from '../../api/serverChanges';
+import { tr } from '../../../i18n';
 
 function subscribeConfig(listener: () => void) {
     window.addEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, listener);
@@ -101,7 +102,7 @@ export function BrowserAnnotationButton(props: BrowserAnnotationButtonProps) {
     useEffect(() => {
         let disposed = false;
         void props.bridge.setEnabled(props.sessionKey, resolved).catch(() => {
-            if (!disposed) setError('Could not turn on commenting. Retry Comment.');
+            if (!disposed) setError(tr('shared.couldNotTurnOnCommentingRetry'));
         });
         return () => { disposed = true; };
     }, [props.bridge, props.sessionKey, resolved]);
@@ -114,7 +115,7 @@ export function BrowserAnnotationButton(props: BrowserAnnotationButtonProps) {
         operation.current = current;
         if (live.current) setPhase('stopping');
         try { await previous.stop(); }
-        catch { if (live.current) setError('Could not stop commenting. Retry Comment or close the tab.'); }
+        catch { if (live.current) setError(tr('shared.couldNotStopCommentingRetryComment')); }
         finally {
             if (operation.current === current) {
                 operation.current = null;
@@ -145,7 +146,7 @@ export function BrowserAnnotationButton(props: BrowserAnnotationButtonProps) {
         } catch (failure) {
             if (image) from.retainCapture(event.selection.captureId, image);
             receive(owner, from, [{ ...event, selection: { ...event.selection, immediate: false } }]);
-            if (live.current) setError(`Could not save the comment, so it is waiting in the message box. ${failure instanceof Error ? failure.message : String(failure)}`);
+            if (live.current) setError(tr('shared.couldNotSaveTheCommentSo', { message: failure instanceof Error ? failure.message : String(failure) }));
         }
     };
 
@@ -189,10 +190,10 @@ export function BrowserAnnotationButton(props: BrowserAnnotationButtonProps) {
             const started = await next.start();
             if (session.current !== next) return;
             if (started) setPhase('on');
-            else { session.current = null; setPhase('off'); setError('Commenting is unavailable. Check that this page is ready and retry.'); }
+            else { session.current = null; setPhase('off'); setError(tr('shared.commentingIsUnavailableCheckThatThis')); }
         } catch {
             if (session.current === next) {
-                session.current = null; setPhase('off'); setError('Could not start commenting. Retry Comment.');
+                session.current = null; setPhase('off'); setError(tr('shared.couldNotStartCommentingRetryComment'));
             }
         } finally { if (operation.current === current) operation.current = null; }
     };
@@ -211,18 +212,18 @@ export function BrowserAnnotationButton(props: BrowserAnnotationButtonProps) {
     const alert = error && <span role="alert" className="w-full text-xs text-[#cf222e]">{error}</span>;
     if (!resolved || props.excluded) return alert;
     const agent = takeover?.status === 'agent' || Boolean(activity && (!takeover || takeover.status === 'terminated'));
-    const reason = !props.bridge.supported ? 'Commenting is unavailable in this desktop version.'
-        : !props.ready ? 'Open a loaded web page to comment on.'
-        : !props.active ? 'Select this tab to comment.'
-        : !props.chatOwner ? 'Open a chat to receive comments.'
-        : agent && !takeoverEnabled ? 'Enable human takeover in Admin → Browser to comment during an agent turn.'
-        : takeover?.status === 'taking-over' || takeover?.status === 'checking' ? 'Wait for browser control to settle.' : null;
+    const reason = !props.bridge.supported ? tr('shared.commentingIsUnavailableInThisDesktop')
+        : !props.ready ? tr('shared.openALoadedWebPageTo')
+        : !props.active ? tr('shared.selectThisTabToComment')
+        : !props.chatOwner ? tr('shared.openAChatToReceiveComments')
+        : agent && !takeoverEnabled ? tr('shared.enableHumanTakeoverInAdminBrowser')
+        : takeover?.status === 'taking-over' || takeover?.status === 'checking' ? tr('shared.waitForBrowserControlToSettle') : null;
     const pending = phase === 'starting' || phase === 'stopping';
     return <>
-        <button type="button" aria-label="Comment on page" aria-pressed={phase === 'on'} disabled={pending || Boolean(reason)}
-            title={reason ?? (phase === 'on' ? 'Stop commenting (Esc)' : agent ? 'Take over and comment on this page' : 'Comment on this page')}
+        <button type="button" aria-label={tr('shared.commentOnPage')} aria-pressed={phase === 'on'} disabled={pending || Boolean(reason)}
+            title={reason ?? (phase === 'on' ? tr('shared.stopCommentingEsc') : agent ? tr('shared.takeOverAndCommentOnThis') : tr('shared.commentOnThisPage'))}
             className="shrink-0 rounded-lg border border-black/10 dark:border-white/15 px-2 py-1 text-xs hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-50 aria-pressed:border-[#5b4bdb] aria-pressed:bg-[#5b4bdb]/10 aria-pressed:text-[#5b4bdb] dark:aria-pressed:border-[#8577f5] dark:aria-pressed:bg-[#8577f5]/15 dark:aria-pressed:text-[#8577f5]"
-            onClick={() => { void toggle(); }}>{phase === 'starting' ? 'Starting…' : phase === 'stopping' ? 'Exiting…' : 'Comment'}</button>
+            onClick={() => { void toggle(); }}>{phase === 'starting' ? tr('shared.starting') : phase === 'stopping' ? tr('shared.exiting') : tr('shared.comment2')}</button>
         {alert}
     </>;
 }

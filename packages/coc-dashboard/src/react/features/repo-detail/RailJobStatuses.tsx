@@ -4,6 +4,7 @@ import { getTaskDef } from '@plusplusoneplusplus/coc-shared/coc';
 import type { QueueJob } from '../../queue/hooks/useRepoQueueStats';
 import { queueJobHash } from '../../queue/queueJobRoute';
 import { RailHoverPreview, RailPreviewRow, type RailControls, type RailPreviewControl } from './RailHoverPreview';
+import { tr } from '../../../i18n';
 
 type Status = 'running' | 'queued';
 
@@ -45,8 +46,8 @@ export function RailJobStatuses({ runningCount, queuedCount, preview, opener, ..
         return {
             key: status,
             count,
-            label: `${count} ${status} ${count === 1 ? 'job' : 'jobs'}`,
-            heading: running ? 'Running jobs' : 'Queued jobs',
+            label: tr('repoDetail.countStatusJobs', { count, status }),
+            heading: running ? tr('repoDetail.runningJobs') : tr('repoDetail.queuedJobs'),
             className: running
                 ? 'border-[#cdc7f8] bg-[#f2f1fd] text-[#5b4bdb] hover:bg-[#e5e2fb] dark:border-[#3d31a6] dark:bg-[#2b2752] dark:text-[#4daaf0] dark:hover:bg-[#2b2752]'
                 : 'border-[#efd99c] bg-[#fff8e7] text-[#a06b00] hover:bg-[#fff1cc] dark:border-[#70551c] dark:bg-[#382d16] dark:text-[#e0aa36] dark:hover:bg-[#44371b]',
@@ -60,7 +61,7 @@ export function RailJobStatuses({ runningCount, queuedCount, preview, opener, ..
             ),
             renderRows: dismiss => preview?.[status].map(job => {
                 const pauseMarker = job.kind === 'pause-marker';
-                const title = job.displayName || (pauseMarker ? 'Queue pause' : getTaskDef(job.type ?? '')?.label || job.type || 'Job');
+                const title = job.displayName || (pauseMarker ? tr('repoDetail.queuePause') : getTaskDef(job.type ?? '')?.label || job.type || tr('repoDetail.job'));
                 const href = pauseMarker ? undefined : queueJobHash(preview.routeId, job);
                 return (
                     <RailPreviewRow

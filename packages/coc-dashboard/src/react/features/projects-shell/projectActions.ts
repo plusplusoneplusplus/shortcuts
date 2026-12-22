@@ -12,6 +12,7 @@ import { registerWorkspace } from '../../repos/repositoryService';
 import { workspaceInfoFromRepo } from '../../repos/projectRepos';
 import { serverFiles } from '../repo-detail/explorer/repoFiles';
 import { pinProjectFile, uploadProjectFile } from './projectFilesService';
+import { tr } from '../../../i18n';
 
 /** Last path segment of a folder path, on either separator. */
 export function folderName(folderPath: string): string {
@@ -26,7 +27,7 @@ export function folderName(folderPath: string): string {
  */
 export async function registerFolder(folderPath: string, baseUrl?: string): Promise<WorkspaceInfo> {
     const rootPath = folderPath.trim();
-    if (!rootPath) throw new Error('Enter a folder path.');
+    if (!rootPath) throw new Error(tr('projects.enterAFolderPath'));
     await serverFiles(getCocClientFor(baseUrl)).listFolders(rootPath);
     return registerWorkspace({ name: folderName(rootPath), rootPath }, baseUrl);
 }
@@ -37,7 +38,7 @@ export async function registerFolder(folderPath: string, baseUrl?: string): Prom
  */
 export async function createProject(name: string, members: string[], baseUrl?: string): Promise<WorkspaceInfo> {
     const trimmed = name.trim();
-    if (!trimmed) throw new Error('Enter a project name.');
+    if (!trimmed) throw new Error(tr('projects.enterAProjectName'));
     const project = await createRepoGroup({
         name: trimmed, repoIds: members, ...(baseUrl ? {} : { runServerId: LOCAL_SANDBOX_SERVER_ID }),
     }, baseUrl);
@@ -63,7 +64,7 @@ export async function detachFromProject(groupId: string, workspaceId: string, ba
 /** Rename a project. */
 export async function renameProject(groupId: string, name: string, baseUrl?: string): Promise<void> {
     const trimmed = name.trim();
-    if (!trimmed) throw new Error('Enter a project name.');
+    if (!trimmed) throw new Error(tr('projects.enterAProjectName'));
     await updateProject(groupId, { name: trimmed }, ['name'], baseUrl);
 }
 
@@ -137,7 +138,7 @@ export async function moveProject(projectId: string, sortOrder: number, baseUrl?
  */
 export async function startProjectWithGoal(projectId: string, goal: string, files: readonly File[], baseUrl?: string): Promise<string> {
     const text = goal.trim();
-    if (!text) throw new Error('Describe what you want to work on.');
+    if (!text) throw new Error(tr('projects.describeWhatYouWantToWork'));
     const saved: string[] = [];
     for (const file of files) {
         const entry = await uploadProjectFile(projectId, '', file, baseUrl);
@@ -148,7 +149,7 @@ export async function startProjectWithGoal(projectId: string, goal: string, file
         projectId, mode: ChatMode.ASK, text: goalPrompt(text, saved),
     });
     const id = res.chat?.id;
-    if (!id) throw new Error('The project chat did not start.');
+    if (!id) throw new Error(tr('projects.theProjectChatDidNotStart'));
     return id;
 }
 

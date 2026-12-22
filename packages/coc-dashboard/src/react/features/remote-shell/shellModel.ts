@@ -9,6 +9,7 @@ import { getRepoSelectionId } from '../../repos/cloneIdentity';
 import type { RemoteConnectionStatus, RemoteQueueStatus } from '../../repos/remoteWorkspaceAggregation';
 import type { RepoSubTab } from '../../types/dashboard';
 import { isWorkspaceSubTab, type SubTabDef } from '../repo-detail/repoSubTabs';
+import { tr } from '../../../i18n';
 
 // ── Tab scoping ──────────────────────────────────────────────────────────────
 
@@ -159,8 +160,8 @@ export function describeRemoveBlock(repo: RepoData, status: CloneStatus | undefi
     if (status !== 'offline' && status !== 'connecting') return null;
     const label = typeof marker.serverLabel === 'string' && marker.serverLabel.trim()
         ? marker.serverLabel
-        : 'the remote server';
-    return `Cannot remove - ${label} is offline`;
+        : tr('layout.theRemoteServer');
+    return tr('layout.cannotRemoveLabelIsOffline', { label });
 }
 
 /**
@@ -179,10 +180,9 @@ export function describeActiveWork(
     const queued = (entry.queued ?? []).filter(t => !isHiddenTask(t)).length;
     if (running + queued === 0) return null;
     const parts: string[] = [];
-    if (running > 0) parts.push(`${running} running`);
-    if (queued > 0) parts.push(`${queued} queued`);
-    const noun = running + queued === 1 ? 'chat' : 'chats';
-    return `${parts.join(', ')} ${noun} will keep running`;
+    if (running > 0) parts.push(tr('layout.runningRunning', { running }));
+    if (queued > 0) parts.push(tr('layout.queuedQueued', { queued }));
+    return tr('layout.chatsWillKeepRunning', { parts: parts.join(', '), count: running + queued });
 }
 
 // ── Remote summary ───────────────────────────────────────────────────────────
@@ -253,6 +253,6 @@ export function remoteProviderLabel(normalizedUrl: string | null | undefined): s
         case 'github':
             return 'GitHub';
         default:
-            return 'Remote';
+            return tr('layout.remote');
     }
 }

@@ -4,6 +4,7 @@ import {
     type AttachedContextItem,
     type AttachedPointerContextItem,
 } from '../features/chat/hooks/useAttachedContext';
+import { tr } from '../../i18n';
 
 export interface AttachedContextPreviewsProps {
     items: AttachedContextItem[];
@@ -21,10 +22,10 @@ function isPointerContextItem(item: AttachedContextItem): item is AttachedPointe
 }
 
 function getPointerContextLabel(item: AttachedPointerContextItem): string {
-    if (item.kind === 'git-file') return 'File';
-    if (item.kind === 'work-item') return 'Work Item';
-    if (item.kind === 'commit') return 'Commit';
-    if (item.kind === 'range') return 'Range';
+    if (item.kind === 'git-file') return tr('ui.file');
+    if (item.kind === 'work-item') return tr('ui.workItem');
+    if (item.kind === 'commit') return tr('ui.commit');
+    if (item.kind === 'range') return tr('ui.range');
     return 'PR';
 }
 
@@ -103,16 +104,16 @@ export function AttachedContextPreviews({ items, onRemove, className, ...props }
                                 : 'text-[#848484]',
                     )}>
                         {item.kind === 'session'
-                            ? 'Session'
+                            ? tr('ui.session')
                             : item.kind === 'ralph-session'
-                                ? 'RALPH'
+                                ? tr('ui.ralph')
                                 : item.kind === 'diff-selection'
-                                    ? 'Diff'
+                                    ? tr('ui.diff')
                                 : item.kind === 'file-selection'
-                                    ? 'File'
+                                    ? tr('ui.file')
                                 : isPointerContextItem(item)
                                     ? getPointerContextLabel(item)
-                                    : item.role === 'user' ? 'You' : 'Assistant'}
+                                    : item.role === 'user' ? tr('ui.you') : tr('ui.assistant')}
                     </span>
                     <span className="flex-1 min-w-0 truncate text-[#1e1e1e] dark:text-[#cccccc]">
                         {item.kind === 'session' ? (
@@ -143,7 +144,7 @@ export function AttachedContextPreviews({ items, onRemove, className, ...props }
                                         className="ml-1 px-1 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-[10px]"
                                         data-testid="attached-diff-selection-truncated"
                                     >
-                                        truncated
+                                        {tr('ui.truncated')}
                                     </span>
                                 )}
                                 <span className="ml-1 text-emerald-700/80 dark:text-emerald-300/80 font-mono">{item.preview}</span>
@@ -156,7 +157,7 @@ export function AttachedContextPreviews({ items, onRemove, className, ...props }
                                         className="ml-1 px-1 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-[10px]"
                                         data-testid="attached-file-selection-truncated"
                                     >
-                                        truncated
+                                        {tr('ui.truncated')}
                                     </span>
                                 )}
                                 <span className="ml-1 text-indigo-700/80 dark:text-indigo-300/80 font-mono">{item.preview}</span>
@@ -178,8 +179,8 @@ export function AttachedContextPreviews({ items, onRemove, className, ...props }
                     <button
                         type="button"
                         onClick={() => onRemove(item.id)}
-                        title="Remove context"
-                        aria-label="Remove context"
+                        title={tr('ui.removeContext')}
+                        aria-label={tr('ui.removeContext')}
                         className="shrink-0 w-5 h-5 flex items-center justify-center rounded bg-transparent border-none text-[#848484] hover:text-[#f14c4c] cursor-pointer text-sm"
                         data-testid="attached-context-remove"
                     >

@@ -9,16 +9,17 @@
  * `ci-and-conflicts` scope, for GitHub and Azure DevOps alike (the monitor
  * reads provider mergeability through the shared PR service).
  *
- * Armed once per (origin, PR, chat): the `pr_auto_repair_armed` row records
- * it, so a person who turns auto-fix off for a PR is never overridden by a
- * later turn re-detecting the same PR. The admin setting
+ * Armed once per (origin, PR, chat): the `pr_auto_repair_armed` row
+ * (coc-native's `NativePrAutoRepairLedger`) records it, so a person who
+ * turns auto-fix off for a PR is never overridden by a later turn
+ * re-detecting the same PR. The admin setting
  * `pullRequests.autoRepairProjectThreads` turns the default off.
  *
  * Best effort: never throws. A PR must never fail because its monitor could
  * not be armed.
  */
 
-import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { NativePrAutoRepairLedger, type NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { isSandboxWorkspaceId } from '../sandboxes/sandbox-service';
@@ -49,34 +50,6 @@ export type AutoArmPrRepairResult =
     | { armed: true; trigger: Trigger }
     | { armed: false; reason: 'disabled' | 'not-project-thread' | 'already-armed-once' | 'unavailable' | 'orchestrator' | 'failed'; error?: string };
 
-/** Remembers which (origin, PR, chat) were auto-armed, so a person's opt-out sticks. */
-export class PrAutoRepairLedger {
-    private readonly db: NativeDatabase;
-
-    constructor(db: NativeDatabase) {
-        this.db = db;
-        db.exec(`
-            CREATE TABLE IF NOT EXISTS pr_auto_repair_armed (
-                origin_id TEXT NOT NULL,
-                pr_id TEXT NOT NULL,
-                task_id TEXT NOT NULL,
-                armed_at TEXT NOT NULL,
-                PRIMARY KEY (origin_id, pr_id, task_id)
-            )
-        `);
-    }
-
-    has(originId: string, prId: string, taskId: string): boolean {
-        return !!this.db.prepare('SELECT 1 AS hit FROM pr_auto_repair_armed WHERE origin_id = ? AND pr_id = ? AND task_id = ?')
-            .get(originId, prId, taskId);
-    }
-
-    record(originId: string, prId: string, taskId: string, now = new Date().toISOString()): void {
-        this.db.prepare('INSERT OR IGNORE INTO pr_auto_repair_armed (origin_id, pr_id, task_id, armed_at) VALUES (?, ?, ?, ?)')
-            .run(originId, prId, taskId, now);
-    }
-}
-
 /**
  * Arm auto-fix (CI and conflicts) for `target`, owned by `processId` in
  * `workspaceId`, unless it is off, not a project thread, or was armed before.
@@ -93,7 +66,7 @@ export async function autoArmPrRepair(
         const db = deps.getDatabase?.();
         if (!db || !deps.createTrigger) return { armed: false, reason: 'unavailable' };
         if (deps.isOrchestrator && await deps.isOrchestrator(processId)) return { armed: false, reason: 'orchestrator' };
-        const ledger = new PrAutoRepairLedger(db);
+        const ledger = new NativePrAutoRepairLedger(db);
         const taskId = bareTaskIdForProcess(processId);
         if (ledger.has(target.originId, target.prId, taskId)) return { armed: false, reason: 'already-armed-once' };
         const trigger = await deps.createTrigger(workspaceId, {

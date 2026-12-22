@@ -5,6 +5,7 @@ import type { AttachmentPayload } from '../../../types/attachments';
 import type { EnqueueTaskRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { gitService, isNotFound } from '../gitService';
 import { enqueueTask } from '../../../queue/queueRpc';
+import { tr } from '../../../../i18n';
 
 export interface UseCommitChatBindingOptions {
     workspaceId: string;
@@ -79,7 +80,7 @@ export function useCommitChatBinding(opts: UseCommitChatBindingOptions): UseComm
             .catch(err => {
                 if (cancelled) return;
                 if (isNotFound(err)) setTaskId(null);
-                else setError('Failed to load commit chat');
+                else setError(tr('git.failedToLoadCommitChat'));
             })
             .finally(() => { if (!cancelled) setLoading(false); });
 
@@ -117,7 +118,7 @@ export function useCommitChatBinding(opts: UseCommitChatBindingOptions): UseComm
                 ...(options.config ? { config: options.config } : {}),
             });
             const newTaskId = res.task?.id ?? (res as { id?: string }).id;
-            if (!newTaskId) throw new Error('Failed to create commit chat task');
+            if (!newTaskId) throw new Error(tr('git.failedToCreateCommitChatTask'));
 
             await gitService(getCocClientForWorkspace(workspaceId))
                 .run({ repoId: workspaceId, op: { case: 'bindChat', value: { sha: commitHash, chatId: newTaskId } } });
@@ -129,7 +130,7 @@ export function useCommitChatBinding(opts: UseCommitChatBindingOptions): UseComm
             return newTaskId;
         } catch (err: any) {
             if (isCurrentRequest(requestedWorkspaceId, requestedCommitHash)) {
-                setError(err?.message ?? 'Failed to create commit chat');
+                setError(err?.message ?? tr('git.failedToCreateCommitChat'));
             }
             return null;
         }
@@ -152,7 +153,7 @@ export function useCommitChatBinding(opts: UseCommitChatBindingOptions): UseComm
             return true;
         } catch (err: any) {
             if (isCurrentRequest(requestedWorkspaceId, requestedCommitHash)) {
-                setError(err?.message ?? 'Failed to start fresh commit chat');
+                setError(err?.message ?? tr('git.failedToStartFreshCommitChat'));
             }
             return false;
         } finally {
@@ -188,7 +189,7 @@ export function useCommitChatBinding(opts: UseCommitChatBindingOptions): UseComm
             if (isCurrentRequest(requestedWorkspaceId, requestedCommitHash)) {
                 setTaskId(previousTaskId);
                 taskIdRef.current = previousTaskId;
-                setError(err?.message ?? 'Failed to attach chat to this commit');
+                setError(err?.message ?? tr('git.failedToAttachChatToThis'));
             }
             return false;
         }

@@ -27,6 +27,7 @@ import { DOCK_MIN_CHAT_WIDTH, DOCK_MIN_WIDTH, RESIZE_HANDLE_TOTAL } from './Work
 import { RailJobOpenerContext, RailJobStatuses, type RailJobOpener, type RailJobPreview } from './RailJobStatuses';
 import { RailControlsContext, type RailControls } from './RailHoverPreview';
 import { RailStatusSlotContext } from '../../layout/railStatusSlot';
+import { tr } from '../../../i18n';
 
 export { splitWorkspaceWidthStorageKey } from './WorkspaceLeftWidth';
 
@@ -115,7 +116,7 @@ const CHAT_SPLIT_INITIAL_HEIGHT = 320;
  * Label for the chat segment of the mobile switcher. The desktop section header reads "CHAT" (it labels one half of a
  * split); the mobile control is a tab over a list of conversations, so it reads "Chats".
  */
-const MOBILE_CHAT_SEGMENT_LABEL = 'Chats';
+const MOBILE_CHAT_SEGMENT_LABEL = tr('repoDetail.chats');
 
 /** Fraction of the left column height that the Git section occupies by default (~1/3). */
 const GIT_DEFAULT_FRACTION = 1 / 3;
@@ -207,7 +208,7 @@ function SectionHeader({ label, collapsed, onToggle, testId, extra }: SectionHea
                 onClick={onToggle}
                 data-testid={testId}
                 aria-expanded={!collapsed}
-                title={collapsed ? `Expand ${label}` : `Collapse ${label}`}
+                title={collapsed ? tr('repoDetail.expandLabel', { label }) : tr('repoDetail.collapseLabel', { label })}
                 className={cn(
                     'group flex items-center gap-1 px-1.5 text-left select-none',
                     extra ? 'flex-shrink-0' : 'w-full flex-1',
@@ -246,7 +247,7 @@ export function SplitWorkspacePanel({
     chatList,
     gitList,
     detail,
-    chatLabel = 'Chat',
+    chatLabel = tr('common.chat'),
     chatHeaderExtra,
     gitLabel = 'Git',
     gitHeaderExtra,
@@ -422,10 +423,10 @@ export function SplitWorkspacePanel({
                                 }}
                                 aria-label={mobilePane.pane === 'chat' && mobileChatBackLabel
                                     ? mobileChatBackLabel
-                                    : `Back to ${mobilePane.pane === 'git' ? gitLabel : MOBILE_CHAT_SEGMENT_LABEL} list`}
+                                    : tr('repoDetail.backToGitLabelList', { gitLabel: mobilePane.pane === 'git' ? gitLabel : MOBILE_CHAT_SEGMENT_LABEL })}
                                 data-testid="split-workspace-mobile-back"
                             >
-                                {mobilePane.pane === 'chat' && mobileChatBackLabel ? mobileChatBackLabel : '← Back'}
+                                {mobilePane.pane === 'chat' && mobileChatBackLabel ? mobileChatBackLabel : tr('repoDetail.back')}
                             </button>
                         </div>
                     ) : (
@@ -442,7 +443,7 @@ export function SplitWorkspacePanel({
                                     { value: 'chat', label: MOBILE_CHAT_SEGMENT_LABEL, testId: 'split-workspace-mobile-pane-chat' },
                                     { value: 'git', label: gitLabel, testId: 'split-workspace-mobile-pane-git' },
                                 ]}
-                                aria-label="Workspace pane"
+                                aria-label={tr('repoDetail.workspacePane')}
                             />
                         </div>
                     )}
@@ -527,8 +528,8 @@ export function SplitWorkspacePanel({
                         type="button"
                         className={`w-7 h-7 flex items-center justify-center rounded text-[#848484] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]${peeking ? ' bg-[#e8e8e8] text-[#333] ring-1 ring-[#5b4bdb]/40 dark:bg-[#2d2d2d] dark:text-[#ddd]' : ''}`}
                         onClick={toggleLeftCollapsed}
-                        aria-label={peeking ? 'Keep sidebar open' : 'Expand sidebar'}
-                        title={peeking ? 'Keep sidebar open' : 'Expand sidebar'}
+                        aria-label={peeking ? tr('repoDetail.keepSidebarOpen') : tr('repoDetail.expandSidebar')}
+                        title={peeking ? tr('repoDetail.keepSidebarOpen') : tr('repoDetail.expandSidebar')}
                         data-testid="split-workspace-left-expand"
                     >
                         »
@@ -538,8 +539,8 @@ export function SplitWorkspacePanel({
                             type="button"
                             className="w-7 h-7 flex items-center justify-center rounded text-[#848484] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]"
                             onClick={onNewChat}
-                            aria-label="Start a new conversation"
-                            title="Start a new conversation"
+                            aria-label={tr('repoDetail.startANewConversation')}
+                            title={tr('repoDetail.startANewConversation')}
                             data-testid="split-workspace-left-new-chat"
                         >
                             <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
@@ -570,7 +571,7 @@ export function SplitWorkspacePanel({
                             className="mt-1 text-[10px] tracking-wide text-[#848484] select-none"
                             style={{ writingMode: 'vertical-rl' }}
                         >
-                            Workspace
+                            {tr('repoDetail.workspace')}
                         </span>
                     )}
                     {railStatusActions && (
@@ -641,7 +642,7 @@ export function SplitWorkspacePanel({
                         data-testid="split-workspace-divider"
                         role="separator"
                         aria-orientation="horizontal"
-                        aria-label="Resize chat and git panels"
+                        aria-label={tr('repoDetail.resizeChatAndGitPanels')}
                         aria-valuemin={CHAT_SPLIT_MIN_HEIGHT}
                         aria-valuemax={CHAT_SPLIT_MAX_HEIGHT}
                         aria-valuenow={chatHalf.width}
@@ -714,7 +715,7 @@ export function SplitWorkspacePanel({
                         data-testid="split-workspace-width-divider"
                         role="separator"
                         aria-orientation="vertical"
-                        aria-label="Resize left panel width"
+                        aria-label={tr('repoDetail.resizeLeftPanelWidth')}
                         aria-valuemin={LEFT_COLUMN_MIN_WIDTH}
                         aria-valuemax={leftMaxWidth}
                         aria-valuenow={leftColumn.width}
@@ -728,8 +729,8 @@ export function SplitWorkspacePanel({
                         type="button"
                         className="absolute top-1 -left-6 w-6 h-6 flex items-center justify-center rounded text-[#848484] bg-[#fafafa] dark:bg-[#1e1e1e] border border-[#e0e0e0] dark:border-[#3c3c3c] opacity-0 group-hover:opacity-100 hover:text-[#333] dark:hover:text-[#ddd] transition-opacity z-10"
                         onClick={toggleLeftCollapsed}
-                        aria-label="Collapse sidebar"
-                        title="Collapse sidebar"
+                        aria-label={tr('repoDetail.collapseSidebar')}
+                        title={tr('repoDetail.collapseSidebar')}
                         data-testid="split-workspace-left-collapse"
                     >
                         «

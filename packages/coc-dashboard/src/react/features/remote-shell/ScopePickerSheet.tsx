@@ -18,6 +18,7 @@ import {
 } from './scopePickerGlyphs';
 import { useScopePickerModel } from './useScopePickerModel';
 import { FooterActionIcon, ScopeSearchIcon, useMobileScopePicker } from './mobileScopePicker';
+import { tr } from '../../../i18n';
 
 export interface ScopePickerSheetProps {
     open: boolean;
@@ -39,7 +40,7 @@ export function ScopePickerSheet({ open, onClose, repos, repo }: ScopePickerShee
 
     return (
         <>
-            <BottomSheet isOpen={open} onClose={onClose} title="Workspaces" height={80}>
+            <BottomSheet isOpen={open} onClose={onClose} title={tr('layout.workspaces')} height={80}>
                 <div data-testid="scope-picker-sheet" className="px-2 pb-4">
                     <div className="flex items-center gap-1.5 px-2 py-2 mx-1 rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-[#f6f8fa] dark:bg-[#252526]">
                         <ScopeSearchIcon />
@@ -47,15 +48,15 @@ export function ScopePickerSheet({ open, onClose, repos, repo }: ScopePickerShee
                             data-testid="scope-picker-search"
                             value={query}
                             onChange={e => setQuery(e.target.value)}
-                            placeholder="Search workspaces and projects"
-                            aria-label="Search workspaces and projects"
+                            placeholder={tr('layout.searchWorkspacesAndProjects')}
+                            aria-label={tr('layout.searchWorkspacesAndProjects')}
                             className="min-w-0 flex-1 bg-transparent outline-none text-[13px] text-[#1f2328] dark:text-[#cccccc] placeholder:text-[#848484]"
                         />
                     </div>
 
                     {renderSections('scope-picker')}
 
-                    <PickerSection label={query.trim() ? 'Search results' : 'Repositories'} />
+                    <PickerSection label={query.trim() ? tr('layout.searchResults') : tr('layout.repositories')} />
                     {remoteRows.length > 0 ? remoteRows.map(row => (
                         <PickerRow
                             key={row.key}
@@ -81,7 +82,7 @@ export function ScopePickerSheet({ open, onClose, repos, repo }: ScopePickerShee
                                         <button
                                             data-testid="remote-dropdown-row-menu"
                                             data-remote-key={row.key}
-                                            aria-label={`More actions for ${row.summary.name}`}
+                                            aria-label={tr('layout.moreActionsForName', { name: row.summary.name })}
                                             onClick={e => {
                                                 e.stopPropagation();
                                                 openRepoMenu(row.soleClone!, e.currentTarget);
@@ -95,11 +96,11 @@ export function ScopePickerSheet({ open, onClose, repos, repo }: ScopePickerShee
                             }
                         />
                     )) : (
-                        <PickerEmpty>No remotes found</PickerEmpty>
+                        <PickerEmpty>{tr('layout.noRemotesFound')}</PickerEmpty>
                     )}
 
                     <div className="mt-2 pt-2 border-t border-[#eaeef2] dark:border-[#3c3c3c]">
-                        <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-[0.07em] text-[#848484] dark:text-[#777]">Add repository</div>
+                        <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-[0.07em] text-[#848484] dark:text-[#777]">{tr('layout.addRepository')}</div>
                         {footerActions.map(action => (
                             <button
                                 key={action.key}

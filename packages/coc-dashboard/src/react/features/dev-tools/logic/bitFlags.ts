@@ -17,6 +17,7 @@
  */
 
 import { type CalcWidth, evaluate, maskFor, toHexLiteral, truncate } from './calculator';
+import { tr } from '../../../../i18n';
 
 /**
  * What a parsed name turned out to be.
@@ -173,7 +174,7 @@ function normalizeExpression(expr: string, known: Map<string, bigint>): { ok: tr
         }
         return `0x${value.toString(16)}`;
     });
-    if (unresolved.length > 0) return { ok: false, error: `unknown name "${unresolved[0]}"` };
+    if (unresolved.length > 0) return { ok: false, error: tr('devTools.unknownNameName', { name: unresolved[0] }) };
     return { ok: true, text };
 }
 
@@ -305,7 +306,7 @@ export function parseFlagDefinitions(source: string): ParsedFlagSet {
                 continue;
             }
             if (result.kind !== 'int') {
-                fail('value is not an integer');
+                fail(tr('devTools.valueIsNotAnInteger'));
                 continue;
             }
             value = result.value;
@@ -313,7 +314,7 @@ export function parseFlagDefinitions(source: string): ParsedFlagSet {
 
         if (def.enumId !== null) autoCounters.set(def.enumId, value + 1n);
         if (values.has(def.name)) {
-            warnings.push(`"${def.name}" is defined more than once — keeping the last definition`);
+            warnings.push(tr('devTools.nameIsDefinedMoreThanOnce', { name: def.name }));
             order.splice(order.indexOf(def.name), 1);
         }
         values.set(def.name, value);
@@ -335,13 +336,13 @@ export function parseFlagDefinitions(source: string): ParsedFlagSet {
         if (parsedLineSet.has(i) || failureLines.has(i + 1)) continue;
         const text = (cleanedLines[i] ?? '').trim();
         if (text.length === 0 || STRUCTURAL.test(text)) continue;
-        skipped.push({ line: i + 1, text: originalLines[i]!, reason: 'not a flag definition' });
+        skipped.push({ line: i + 1, text: originalLines[i]!, reason: tr('devTools.notAFlagDefinition') });
     }
     skipped.sort((a, b) => a.line - b.line);
 
     const sequential = entries.length > 0 && (usedAuto || looksSequential(entries.map(e => e.value)));
     if (sequential) {
-        warnings.push('this looks like a sequential enum, not a bit flag enum');
+        warnings.push(tr('devTools.looksLikeASequentialEnum'));
     }
 
     return {
@@ -480,7 +481,7 @@ function summarizeDecoded(
         if ((alias.value & ~named) !== 0n) pieces.push(alias.name);
     }
     for (const field of parts.fields) pieces.push(`${field.name}=${field.value}`);
-    if (parts.unknown !== 0n) pieces.push(`unknown ${toHexLiteral(parts.unknown, width)}`);
+    if (parts.unknown !== 0n) pieces.push(tr('devTools.unknownValue', { value: toHexLiteral(parts.unknown, width) }));
     return pieces.length > 0 ? pieces.join(' | ') : toHexLiteral(parts.value, width);
 }
 

@@ -34,6 +34,7 @@ import { CanvasBodyRenderer } from './components/CanvasBodyRenderer';
 import { CanvasCommentsPanel } from './components/CanvasCommentsPanel';
 import { markQuotedText } from '../../shared/markdown-document/sourceAnchors';
 import type { CanvasUpdatedEvent } from '../chat/hooks/useChatSSE';
+import { tr } from '../../../i18n';
 
 export interface CanvasPanelProps {
     /** Only the unified canvas tab may attach a desktop extension guest. */
@@ -224,14 +225,14 @@ function CanvasPanelBody({
     const handleCanvasSaved = useCallback((saved: CanvasDoc) => adoptSaved(saved), [adoptSaved]);
 
     const imageMenuItems = useMemo((): ContextMenuItem[] => [{
-        label: 'Copy image',
+        label: tr('canvas.copyImage'),
         icon: '🖼️',
         onClick: async () => {
             if (!imageMenu) return;
             try {
                 await copyImageToClipboard(imageMenu.src);
             } catch {
-                notify('Failed to copy image', 'error');
+                notify(tr('canvas.failedToCopyImage'), 'error');
             }
         },
     }], [imageMenu, notify]);

@@ -1,8 +1,9 @@
 import type { BotControlPresentation } from '@plusplusoneplusplus/coc-shared/coc';
+import { tr } from '../../i18n';
 
 const SOURCES = {
-    teams: { label: 'Teams', controller: 'Teams bridge', host: 'teams.microsoft.com' },
-    whatsapp: { label: 'WhatsApp', controller: 'WhatsApp bridge', host: 'web.whatsapp.com' },
+    teams: { label: 'Teams', controller: tr('ui.teamsBridge'), host: 'teams.microsoft.com' },
+    whatsapp: { label: 'WhatsApp', controller: tr('ui.whatsAppBridge'), host: 'web.whatsapp.com' },
 };
 
 /** Only consume the owning server's gated public projection, never private metadata or payloads. */

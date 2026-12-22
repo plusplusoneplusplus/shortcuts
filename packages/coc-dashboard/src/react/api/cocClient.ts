@@ -2,6 +2,7 @@ import { buildApiUrl, CocApiError, CocClient, CocNetworkError, type CocRequestOp
 import { ConnectError } from '@connectrpc/connect';
 import { getApiBase } from '../utils/config';
 import { dashboardRemoteBaseUrl } from '@plusplusoneplusplus/coc-shared/coc';
+import { tr } from '../../i18n';
 
 /**
  * A repo switch issues ~30 reads at once while a browser sends at most six per server. Reads default to low priority;
@@ -122,7 +123,7 @@ export function getSpaApiUrl(path: string, query?: Record<string, QueryPrimitive
 
 export function translateSpaCocClientError(error: unknown): never {
     if (error instanceof CocApiError) {
-        throw new Error(`API error: ${error.status} ${error.statusText}`);
+        throw new Error(tr('servers.apiErrorStatusStatusText', { status: error.status, statusText: error.statusText }));
     }
     if (error instanceof CocNetworkError && error.cause instanceof Error) {
         throw new Error(error.cause.message);

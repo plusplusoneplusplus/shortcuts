@@ -10,6 +10,7 @@ import type { AgentProviderStatus, AgentProvidersResponse, ModelQueryRequest, Pr
 import { Code, ConnectError } from '@connectrpc/connect';
 import { afterOpenChat } from './backgroundReads';
 import { call, getAgentProvider, updateAgentProvider, type ProviderRpcTarget } from './providerModels';
+import { tr } from '../../i18n';
 
 export interface ProviderInstallStatusResponse {
     status: ProviderInstallStatus;
@@ -135,7 +136,7 @@ export function agentProvidersApi(client: Pick<CocClient, 'options'>): AgentProv
                 // A provider that answered with an error: show its message.
                 return {
                     success: false, provider,
-                    error: error instanceof Error ? error.message : 'Model query failed',
+                    error: error instanceof Error ? error.message : tr('servers.modelQueryFailed'),
                     ...(request.model ? { model: request.model } : {}),
                     durationMs: Date.now() - startedAt,
                 };

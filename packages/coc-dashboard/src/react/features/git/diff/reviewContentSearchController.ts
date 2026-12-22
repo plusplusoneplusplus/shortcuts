@@ -6,6 +6,7 @@ import {
     type ReviewSearchContents,
     type ReviewSearchSideFilter,
 } from './reviewContentSearch';
+import { tr } from '../../../../i18n';
 
 /** IDs distinguish staged/unstaged entries that display the same path. */
 export interface ReviewSearchFile {
@@ -121,14 +122,14 @@ export class ReviewContentSearchController {
                     return this.load(entry.file);
                 }).then(response => {
                     if (this.disposed) return;
-                    if (!response) throw new Error('Invalid file content response');
+                    if (!response) throw new Error(tr('git.invalidFileContentResponse'));
                     if (response.binary || response.tooLarge) {
                         entry.state = { status: 'skipped', reason: response.binary ? 'binary' : 'tooLarge' };
                     } else {
                         const { base, head } = response;
                         if (typeof base?.exists !== 'boolean' || typeof head?.exists !== 'boolean'
                             || typeof base.content !== 'string' || typeof head.content !== 'string') {
-                            throw new Error('Invalid file content response');
+                            throw new Error(tr('git.invalidFileContentResponse'));
                         }
                         entry.state = { status: 'loaded', contents: {
                             old: base.exists ? base.content : null,

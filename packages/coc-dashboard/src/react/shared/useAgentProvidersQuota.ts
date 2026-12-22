@@ -10,6 +10,7 @@ import {
     type CloneRouteResolution,
 } from '../repos/cloneRegistry';
 import { startLiveRead } from '../api/liveRead';
+import { tr } from '../../i18n';
 
 export const AGENT_PROVIDER_QUOTA_POLL_MS = 5 * 60 * 1000;
 
@@ -37,7 +38,7 @@ export function fetchProviderQuota(client: Parameters<typeof rpcTargetOf>[0], re
         .listExtensions({ kinds: [ExtensionKind.PROVIDER], providerQuota: true, refresh }, signal ? { signal } : undefined);
 }
 
-const UNRESOLVED_REMOTE_ERROR = 'Remote server route is unavailable';
+const UNRESOLVED_REMOTE_ERROR = tr('shared.remoteServerRouteIsUnavailable');
 
 function routeOwnerKey(route: CloneRouteResolution): string {
     return route.kind === 'remote' ? `remote:${route.baseUrl}` : route.kind;
@@ -108,7 +109,7 @@ export function useAgentProvidersQuota(
                 quotaData: previous.ownerKey === ownerKey ? previous.quotaData : null,
                 loading: false,
                 refreshing: false,
-                error: getSpaCocClientErrorMessage(err, 'Failed to load provider quota'),
+                error: getSpaCocClientErrorMessage(err, tr('shared.failedToLoadProviderQuota')),
             }));
         }
     }, [ownerKey, route.kind, route.kind === 'remote' ? route.baseUrl : undefined]);

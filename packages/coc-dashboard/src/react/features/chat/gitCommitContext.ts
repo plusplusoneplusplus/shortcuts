@@ -1,6 +1,7 @@
 import { parseRemoteCloneKey } from '../../repos/cloneIdentity';
 import { resolveCloneRoute } from '../../repos/cloneRegistry';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
+import { tr } from '../../../i18n';
 
 type CommitSource = { sourceWorkspaceId: string; sourceRoutingRef?: string | null };
 
@@ -20,17 +21,17 @@ export function gitCommitContextScopeError(source: CommitSource, ownerRoutingRef
     const sourceClone = parseRemoteCloneKey(source.sourceRoutingRef ?? '');
     const ownerClone = parseRemoteCloneKey(ownerRoutingRef ?? '');
     if (source.sourceRoutingRef != null && (!sourceClone || sourceClone.workspaceId !== source.sourceWorkspaceId)) {
-        return 'Select the concrete source repository before attaching this commit.';
+        return tr('chat.selectTheConcreteSourceRepositoryBefore');
     }
     const sourceRoute = resolveCloneRoute(source.sourceRoutingRef ?? null);
     const ownerRoute = resolveCloneRoute(ownerRoutingRef);
     if (sourceRoute.kind === 'unresolved-remote' || ownerRoute.kind === 'unresolved-remote') {
-        return 'The commit owning server is unavailable. Reconnect it before attaching or sending.';
+        return tr('chat.theCommitOwningServerIsUnavailable');
     }
     if (sourceRoute.kind !== ownerRoute.kind
         || (sourceClone && ownerClone && sourceClone.serverId !== ownerClone.serverId)
         || (sourceRoute.kind === 'remote' && ownerRoute.kind === 'remote' && sourceRoute.baseUrl !== ownerRoute.baseUrl)) {
-        return 'Attach this commit only to a chat on its owning server.';
+        return tr('chat.attachThisCommitOnlyToA');
     }
     return null;
 }

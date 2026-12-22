@@ -14,6 +14,7 @@ import { formatRelativeTime } from '../../../utils/format';
 import { FileDiffPanel } from '../../git/diff/FileDiffPanel';
 import { createCommitDiffSource, getGitReviewClient } from '../../git/diff/diffSource';
 import { gitService } from '../../git/gitService';
+import { locale, tr } from '../../../../i18n';
 
 /** The file's path at a history commit (renames move it). */
 const pathOf = (c: Commit): string => c.file?.path ?? '';
@@ -111,7 +112,7 @@ export function UnifiedFileHistory({ workspaceId, routingRef, filePath, onClose 
                     <span className="min-w-0 truncate" title={selected.subject}>{selected.subject}</span>
                     {selected.file?.oldPath && (
                         <span className="ml-auto flex-shrink-0 truncate text-[10px] text-[#848484]" title={`${selected.file.oldPath} → ${pathOf(selected)}`}>
-                            renamed from {selected.file.oldPath}
+                            {tr('repoDetail.renamedFromOldPath', { oldPath: selected.file.oldPath })}
                         </span>
                     )}
                 </div>
@@ -123,7 +124,7 @@ export function UnifiedFileHistory({ workspaceId, routingRef, filePath, onClose 
                         source={source}
                         showChatToggle={false}
                         onBack={() => setSelected(null)}
-                        backLabel="History"
+                        backLabel={tr('repoDetail.history')}
                         backTestId="file-history-diff-back"
                     />
                 </div>
@@ -140,27 +141,27 @@ export function UnifiedFileHistory({ workspaceId, routingRef, filePath, onClose 
                     onClick={onClose}
                     data-testid="file-history-back"
                 >
-                    ← File
+                    {tr('repoDetail.file2')}
                 </button>
                 <span className="min-w-0 truncate text-[11px] text-[#616161] dark:text-[#9d9d9d]" title={filePath}>
-                    History of {filePath}
+                    {tr('repoDetail.historyOfFilePath', { filePath })}
                 </span>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto" data-testid="file-history-list">
                 {state.status === 'loading' && (
                     <div className="flex items-center gap-2 px-3 py-3 text-xs text-[#848484]" data-testid="file-history-loading">
-                        <Spinner size="sm" /> Loading history…
+                        <Spinner size="sm" />{' '}{tr('repoDetail.loadingHistory')}
                     </div>
                 )}
                 {state.status === 'error' && (
                     <div className="flex flex-col items-start gap-2 px-3 py-3 text-xs" data-testid="file-history-error">
                         <span className="text-[#a1260d] dark:text-[#f48771]" role="alert">{state.message}</span>
-                        <Button variant="secondary" size="sm" onClick={load}>Retry</Button>
+                        <Button variant="secondary" size="sm" onClick={load}>{tr('common.retry')}</Button>
                     </div>
                 )}
                 {state.status === 'loaded' && state.commits.length === 0 && (
                     <div className="px-3 py-3 text-xs italic text-[#848484]" data-testid="file-history-empty">
-                        No commits on this branch changed this file.
+                        {tr('repoDetail.noCommitsOnThisBranchChanged')}
                     </div>
                 )}
                 {state.status === 'loaded' && state.commits.map(commit => (
@@ -178,7 +179,7 @@ export function UnifiedFileHistory({ workspaceId, routingRef, filePath, onClose 
                         </span>
                         <span className="flex min-w-0 items-center gap-2 text-[11px] text-[#848484]">
                             <span className="min-w-0 truncate">{commit.author}</span>
-                            <span className="flex-shrink-0" title={dateOf(commit).toLocaleString()}>{formatRelativeTime(dateOf(commit).toISOString())}</span>
+                            <span className="flex-shrink-0" title={dateOf(commit).toLocaleString(locale)}>{formatRelativeTime(dateOf(commit).toISOString())}</span>
                         </span>
                     </button>
                 ))}
@@ -190,7 +191,7 @@ export function UnifiedFileHistory({ workspaceId, routingRef, filePath, onClose 
                 {state.status === 'loaded' && state.hasMore && (
                     <div className="px-3 py-2">
                         <Button variant="secondary" size="sm" onClick={loadMore} disabled={state.loadingMore} data-testid="file-history-more">
-                            {state.loadingMore ? 'Loading…' : 'Load more'}
+                            {state.loadingMore ? tr('common.loading') : tr('repoDetail.loadMore')}
                         </Button>
                     </div>
                 )}

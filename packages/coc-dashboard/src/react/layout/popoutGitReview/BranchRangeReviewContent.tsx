@@ -10,6 +10,7 @@ import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
 import { gitService } from '../../features/git/gitService';
 import { compareBaseOf } from '../../features/git/gitModels';
 import { branchRangeCacheEntry } from '../../features/git/repoGitTab/gitDataCacheEntries';
+import { tr } from '../../../i18n';
 
 export interface BranchRangeReviewContentProps {
     workspaceId: string;
@@ -48,7 +49,7 @@ export function BranchRangeReviewContent({ workspaceId, baseMode = 'default-bran
     if (loading) {
         return (
             <div className="flex items-center justify-center flex-1 gap-2 text-xs text-[#848484]">
-                <Spinner size="sm" /> Loading branch range…
+                <Spinner size="sm" />{' '}{tr('layout.loadingBranchRange')}
             </div>
         );
     }
@@ -56,7 +57,7 @@ export function BranchRangeReviewContent({ workspaceId, baseMode = 'default-bran
     if (error || !range) {
         return (
             <div className="flex items-center justify-center flex-1 text-xs text-[#d32f2f] dark:text-[#f48771]">
-                {error || 'No branch range data available.'}
+                {error || tr('layout.noBranchRangeDataAvailable')}
             </div>
         );
     }

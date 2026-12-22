@@ -5,6 +5,7 @@
 
 import { useEffect } from 'react';
 import { clearDiffDefinitionReturn, returnToDiffDefinitionOrigin, useDiffDefinitionReturn } from './diffDefinitionReturn';
+import { tr } from '../../../../i18n';
 
 export interface DiffDefinitionReturnChipProps {
     scopeWorkspaceId: string;
@@ -22,18 +23,18 @@ export function DiffDefinitionReturnChip({ scopeWorkspaceId, tabId }: DiffDefini
                 type="button"
                 onClick={() => returnToDiffDefinitionOrigin(scopeWorkspaceId, tabId)}
                 className="max-w-full truncate rounded border border-[#5b4bdb]/40 px-1.5 text-[10px] text-[#5b4bdb] dark:text-[#8577f5] hover:bg-[#5b4bdb]/10"
-                title="Back to the diff where go to definition started (Alt+←)"
+                title={tr('git.backToTheDiffWhereGo')}
                 data-testid="diff-definition-return-chip"
             >
-                ← Back to {entry.label}
+                {tr('git.backToLabel', { label: entry.label })}
             </button>
             {entry.currentCode && (
                 <span
                     className="ml-2 flex-shrink-0 rounded border border-amber-500/50 bg-amber-100/95 px-1.5 text-[10px] font-medium text-amber-900 dark:bg-amber-950/95 dark:text-amber-200"
-                    title="The definition could not be located in the reviewed version, so this tab shows the current code."
+                    title={tr('git.theDefinitionCouldNotBeLocated')}
                     data-testid="diff-definition-current-code-label"
                 >
-                    Current code — not the reviewed version
+                    {tr('git.currentCodeNotTheReviewedVersion')}
                 </span>
             )}
         </div>

@@ -19,10 +19,11 @@
  */
 
 import { useCallback, useSyncExternalStore } from 'react';
+import { tr } from '../../../../i18n';
 
 /** Prompt shown when a workspace switch would discard unsaved explorer edits. */
 export const EXPLORER_UNSAVED_SWITCH_MESSAGE =
-    'You have unsaved changes in the file editor. Discard them and switch workspaces?';
+    tr('repoDetail.youHaveUnsavedChangesInThe');
 
 // ── Module-level per-workspace dirty registry + pub/sub. ──
 
@@ -77,7 +78,7 @@ export function useIsExplorerPathDeleting(owner: string, path: string): boolean 
 }
 
 export function beginExplorerFileSave(owner: string, path: string): () => void {
-    if (isExplorerPathDeleting(owner, path)) throw new Error('Cannot save a file while it is being deleted.');
+    if (isExplorerPathDeleting(owner, path)) throw new Error(tr('repoDetail.cannotSaveAFileWhileIt'));
     const token = Symbol();
     savingFiles.set(token, { owner, path });
     return () => { savingFiles.delete(token); };
@@ -85,7 +86,7 @@ export function beginExplorerFileSave(owner: string, path: string): () => void {
 
 export class ExplorerDeleteBlockedError extends Error {
     constructor(readonly paths: readonly string[]) {
-        super('Save or discard affected edits and wait for saves to finish before deleting.');
+        super(tr('repoDetail.saveOrDiscardAffectedEditsAnd'));
     }
 }
 
@@ -94,7 +95,7 @@ export function acquireExplorerDeletion(owner: string, path: string): () => void
     if (blockers.length) throw new ExplorerDeleteBlockedError(blockers);
     if ([...deletingPaths.values()].some(deletion => deletion.owner === owner
         && (isExplorerPathAffected(path, deletion.path) || isExplorerPathAffected(deletion.path, path)))) {
-        throw new Error('An overlapping deletion is already in progress.');
+        throw new Error(tr('repoDetail.anOverlappingDeletionIsAlreadyIn'));
     }
     const token = Symbol();
     deletingPaths.set(token, { owner, path });

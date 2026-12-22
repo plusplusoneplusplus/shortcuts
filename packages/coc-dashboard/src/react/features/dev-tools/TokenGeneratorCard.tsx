@@ -18,6 +18,7 @@ import {
     generateTokens,
 } from './logic/tokens';
 import { cardBodyClass, errorClass, inputClass, labelClass, mutedClass, readoutClass } from './styles';
+import { tr } from '../../../i18n';
 
 export function TokenGeneratorCard() {
     const [kind, setKind] = useState<TokenKind>('uuid');
@@ -65,7 +66,7 @@ export function TokenGeneratorCard() {
 
                 {kind !== 'uuid' && (
                     <label className={labelClass}>
-                        Bytes
+                        {tr('devTools.bytes')}
                         <input
                             type="number"
                             min={MIN_TOKEN_BYTES}
@@ -76,7 +77,7 @@ export function TokenGeneratorCard() {
                                 setByteLength(next);
                                 regenerate({ byteLength: next });
                             }}
-                            aria-label="Token length in bytes"
+                            aria-label={tr('devTools.tokenLengthInBytes')}
                             data-testid="token-bytes"
                             className={`${inputClass} w-20`}
                         />
@@ -84,7 +85,7 @@ export function TokenGeneratorCard() {
                 )}
 
                 <label className={labelClass}>
-                    Count
+                    {tr('devTools.count')}
                     <input
                         type="number"
                         min={MIN_TOKEN_COUNT}
@@ -95,7 +96,7 @@ export function TokenGeneratorCard() {
                             setCount(next);
                             regenerate({ count: next });
                         }}
-                        aria-label="How many to generate"
+                        aria-label={tr('devTools.howManyToGenerate')}
                         data-testid="token-count"
                         className={`${inputClass} w-16`}
                     />
@@ -107,7 +108,7 @@ export function TokenGeneratorCard() {
                     data-testid="token-generate"
                     className={`${inputClass} px-2 cursor-pointer`}
                 >
-                    Generate
+                    {tr('devTools.generate')}
                 </button>
             </div>
 
@@ -123,16 +124,16 @@ export function TokenGeneratorCard() {
                                 <code className={readoutClass} data-testid={`token-value-${i}`}>
                                     {value}
                                 </code>
-                                <CopyButton text={value} label={`Copy value ${i + 1}`} testId={`token-copy-${i}`} />
+                                <CopyButton text={value} label={tr('devTools.copyValueI', { i: i + 1 })} testId={`token-copy-${i}`} />
                             </div>
                         ))}
                     </div>
                     {values.length > 1 && (
                         <div className="flex items-center gap-2">
-                            <span className={mutedClass}>{values.length} values</span>
+                            <span className={mutedClass}>{tr('devTools.countValues', { count: values.length })}</span>
                             <CopyButton
                                 text={values.join('\n')}
-                                label="Copy all values"
+                                label={tr('devTools.copyAllValues')}
                                 testId="token-copy-all"
                             />
                         </div>

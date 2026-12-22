@@ -8,6 +8,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Spinner } from '../../../ui';
+import { tr } from '../../../../i18n';
 
 export type CommitMode = 'staged' | 'all';
 
@@ -32,10 +33,10 @@ interface CommitMessageModalProps {
 
 /** One-line description of what the commit will take. */
 export function describeCommitScope({ mode, fileCount }: CommitScope): string {
-    const files = `${fileCount} file${fileCount === 1 ? '' : 's'}`;
+    const files = tr('git.countFiles2', { count: fileCount });
     return mode === 'staged'
-        ? `Commits the ${files} you staged. Unstaged and untracked changes stay as they are.`
-        : `Nothing is staged, so all ${files} (including untracked) will be staged and committed.`;
+        ? tr('git.commitsTheFilesYouStagedUnstaged', { files })
+        : tr('git.nothingIsStagedSoAllFiles', { files });
 }
 
 function scopeFromError(err: unknown): CommitScope | null {
@@ -78,7 +79,7 @@ export function CommitMessageModal({ initialScope, generate, commit, onCancel }:
                 if (request !== requestRef.current) return;
                 const errScope = scopeFromError(err);
                 if (errScope) setScope(errScope);
-                setGenerateError(errorText(err, 'Could not generate a commit message.'));
+                setGenerateError(errorText(err, tr('git.couldNotGenerateACommitMessage')));
             })
             .finally(() => {
                 if (request !== requestRef.current) return;
@@ -100,7 +101,7 @@ export function CommitMessageModal({ initialScope, generate, commit, onCancel }:
         try {
             await commit(message);
         } catch (err) {
-            setCommitError(errorText(err, 'Commit failed.'));
+            setCommitError(errorText(err, tr('git.commitFailed')));
             setCommitting(false);
         }
     };
@@ -128,7 +129,7 @@ export function CommitMessageModal({ initialScope, generate, commit, onCancel }:
                 aria-labelledby="commit-message-modal-title"
                 className="bg-[var(--vscode-editor-background,#1e1e1e)] border border-[var(--vscode-panel-border,#333)] rounded-md shadow-xl w-[560px] max-w-full mx-4 p-5 flex flex-col gap-3"
             >
-                <h2 id="commit-message-modal-title" className="text-sm font-semibold text-[var(--vscode-foreground,#ccc)]">Commit Changes</h2>
+                <h2 id="commit-message-modal-title" className="text-sm font-semibold text-[var(--vscode-foreground,#ccc)]">{tr('git.commitChanges')}</h2>
 
                 <p data-testid="commit-scope" className="text-xs text-[var(--vscode-descriptionForeground,#999)]">
                     {describeCommitScope(scope)}
@@ -137,11 +138,11 @@ export function CommitMessageModal({ initialScope, generate, commit, onCancel }:
                 <div className="flex flex-col gap-1">
                     <div className="flex items-center justify-between gap-2">
                         <label htmlFor="commit-message-textarea" className="text-xs text-[var(--vscode-descriptionForeground,#999)]">
-                            Commit message
+                            {tr('git.commitMessage')}
                         </label>
                         {generating && (
                             <span data-testid="commit-message-generating" className="inline-flex items-center gap-1 text-xs text-[var(--vscode-descriptionForeground,#999)]">
-                                <Spinner size="sm" /> Generating with AI…
+                                <Spinner size="sm" />{' '}{tr('git.generatingWithAi')}
                             </span>
                         )}
                     </div>
@@ -154,11 +155,11 @@ export function CommitMessageModal({ initialScope, generate, commit, onCancel }:
                         onChange={(e) => { setMessage(e.target.value); setCommitError(null); }}
                         rows={10}
                         className="w-full px-2 py-1.5 text-sm rounded border border-[var(--vscode-input-border,#555)] bg-[var(--vscode-input-background,#3c3c3c)] text-[var(--vscode-input-foreground,#ccc)] outline-none focus:border-[#5b4bdb] resize-y font-mono"
-                        placeholder={generating ? '' : 'type(scope): subject\n\nWhat changed and why.'}
+                        placeholder={generating ? '' : tr('git.typeScopeSubjectWhatChangedAnd')}
                     />
                     {generateError && (
                         <span data-testid="commit-message-generate-error" className="text-xs text-[#f0ad4e]">
-                            AI message failed: {generateError} You can type a message yourself.
+                            {tr('git.aiMessageFailedGenerateErrorYouCan', { generateError })}
                         </span>
                     )}
                     {commitError && (
@@ -175,7 +176,7 @@ export function CommitMessageModal({ initialScope, generate, commit, onCancel }:
                         disabled={generating || committing}
                         className="px-3 py-1.5 text-xs rounded border border-[var(--vscode-button-border,#555)] text-[var(--vscode-foreground,#ccc)] bg-transparent hover:bg-[var(--vscode-toolbar-hoverBackground,#2a2d2e)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                     >
-                        ↻ Regenerate
+                        {tr('git.regenerate')}
                     </button>
                     <div className="flex gap-2">
                         <button
@@ -184,17 +185,17 @@ export function CommitMessageModal({ initialScope, generate, commit, onCancel }:
                             disabled={committing}
                             className="px-3 py-1.5 text-xs rounded border border-[var(--vscode-button-border,#555)] text-[var(--vscode-foreground,#ccc)] bg-transparent hover:bg-[var(--vscode-toolbar-hoverBackground,#2a2d2e)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                         >
-                            Cancel
+                            {tr('common.cancel')}
                         </button>
                         <button
                             data-testid="commit-message-commit-btn"
                             onClick={() => void handleCommit()}
                             disabled={!canCommit}
-                            title="Commit (Ctrl+Enter)"
+                            title={tr('git.commitCtrlEnter')}
                             className="px-3 py-1.5 text-xs rounded bg-[#5b4bdb] hover:bg-[#1a8ad4] text-white font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1"
                         >
                             {committing && <Spinner size="sm" />}
-                            {committing ? 'Committing…' : 'Commit'}
+                            {committing ? tr('git.committing') : tr('git.commit2')}
                         </button>
                     </div>
                 </div>

@@ -65,6 +65,7 @@ import { backgroundRefreshPaused } from '../shared/backgroundRefresh';
 import type { AggregatedRemoteWorkspaces, RemoteSourceFailure, RemoteWorkspaceInfo } from '../repos/remoteWorkspaceAggregation';
 import { ralphSessions } from '../api/ralphSessions';
 import { getRepoGit, listRepoGit } from '../repos/repoGitRead';
+import { tr } from '../../i18n';
 
 type GitInfoBatchTrigger = 'initial-topology-load' | 'topology-change' | 'reconnect' | 'manual-refresh';
 
@@ -363,7 +364,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                     warnings: [
                         error instanceof Error
                             ? error.message
-                            : 'Failed to load remote CoC workspaces',
+                            : tr('layout.failedToLoadRemoteCoCWorkspaces'),
                     ],
                     failures: [],
                 })),

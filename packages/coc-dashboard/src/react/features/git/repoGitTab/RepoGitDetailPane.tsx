@@ -16,6 +16,7 @@ import { WorkingChangesSummary } from '../working-tree/WorkingChangesSummary';
 import type { BranchRangeInfo } from '../branches/BranchChanges';
 import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
 import type { HunkTarget, RightPanelView, WorkingTreeStage } from './types';
+import { tr } from '../../../../i18n';
 
 export interface RepoGitDetailPaneProps {
     workspaceId: string;
@@ -98,7 +99,7 @@ export function RepoGitDetailPane({
     if ((view?.type === 'branch-range' || view?.type === 'branch-range-comments' || view?.type === 'branch-file') && !branchRangeData) {
         return (
             <div className="flex-1 flex items-center justify-center text-sm text-[#848484]" data-testid="git-detail-no-branch-range">
-                No branch changes to show
+                {tr('git.noBranchChangesToShow')}
             </div>
         );
     }
@@ -164,7 +165,7 @@ export function RepoGitDetailPane({
         return (
             <div className="flex flex-col h-full p-4 gap-3" data-testid="git-multi-commit-panel">
                 <div className="text-sm font-semibold text-[#1e1e1e] dark:text-[#ccc]">
-                    {view.commits.length} commits selected
+                    {tr('git.countCommitsSelected', { count: view.commits.length })}
                 </div>
                 <div className="flex flex-col gap-1 overflow-y-auto">
                     {view.commits.map(c => (
@@ -180,7 +181,7 @@ export function RepoGitDetailPane({
 
     return (
         <div className="flex-1 flex items-center justify-center text-sm text-[#848484]" data-testid="git-detail-empty">
-            Select a commit to view details
+            {tr('git.selectACommitToViewDetails')}
         </div>
     );
 }
@@ -196,12 +197,12 @@ function pickerViews(
     if (branchRangeData && onSelectBranchRange) {
         const count = branchRangeData.commitCount;
         views.push({
-            id: 'branch-range', label: 'Branch changes', onSelect: onSelectBranchRange,
-            detail: `${count} ${count === 1 ? 'commit' : 'commits'} vs ${branchRangeData.baseRef}`,
+            id: 'branch-range', label: tr('git.branchChanges'), onSelect: onSelectBranchRange,
+            detail: tr('git.countCommitsVsBaseRef', { count, baseRef: branchRangeData.baseRef }),
         });
     }
     if (onSelectWorkingChanges) views.push({
-        id: 'working-changes', label: 'Uncommitted changes', onSelect: onSelectWorkingChanges, detail: workingChangesDetail,
+        id: 'working-changes', label: tr('git.uncommittedChanges'), onSelect: onSelectWorkingChanges, detail: workingChangesDetail,
     });
     return views;
 }

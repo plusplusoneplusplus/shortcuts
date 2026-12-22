@@ -23,7 +23,7 @@ import {
     writeLanguageServerConfig,
     getLanguageServerConfigPath,
 } from '../../../src/server/language-servers/repository';
-import { resolveRustRuntime } from '../../../src/server/language-servers/rust-adapter';
+import { resolveRustRuntime } from '@plusplusoneplusplus/coc-native';
 import { safeRm } from '../../helpers/safe-rm';
 
 const FIXTURE_SERVER = path.join(__dirname, 'fixtures', 'echo-language-server.mjs');

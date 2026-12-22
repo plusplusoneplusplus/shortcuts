@@ -7,6 +7,7 @@
  */
 import React from 'react';
 import { Button, Dialog } from '../../ui';
+import { tr } from '../../../i18n';
 
 export interface ChatFolderDeleteDialogProps {
     open: boolean;
@@ -25,21 +26,21 @@ export function ChatFolderDeleteDialog({
     onConfirm,
 }: ChatFolderDeleteDialogProps): React.ReactElement | null {
     if (!open) {return null;}
-    const chats = memberCount === 1 ? '1 chat' : `${memberCount} chats`;
+    const chats = tr('chat.chatCount', { count: memberCount });
     return (
         <Dialog
             open={open}
             onClose={onCancel}
-            title={`Delete "${folderName}"?`}
+            title={tr('chat.deleteFolderName', { folderName })}
             id="chat-folder-delete-dialog"
             className="max-w-[420px]"
             footer={
                 <div className="flex justify-end gap-2">
                     <Button variant="ghost" size="sm" onClick={onCancel} data-testid="chat-folder-delete-cancel">
-                        Cancel
+                        {tr('common.cancel')}
                     </Button>
                     <Button variant="danger" size="sm" onClick={onConfirm} data-testid="chat-folder-delete-confirm">
-                        Delete folder
+                        {tr('chat.deleteFolder')}
                     </Button>
                 </div>
             }
@@ -48,8 +49,7 @@ export function ChatFolderDeleteDialog({
                 className="text-[13px] leading-relaxed text-[#1e1e1e] dark:text-[#cccccc]"
                 data-testid="chat-folder-delete-copy"
             >
-                No conversations will be deleted. {chats} will become unfiled and go back to the
-                normal date list.
+                {tr('chat.noConversationsWillBeDeletedChats', { chats })}
             </p>
         </Dialog>
     );

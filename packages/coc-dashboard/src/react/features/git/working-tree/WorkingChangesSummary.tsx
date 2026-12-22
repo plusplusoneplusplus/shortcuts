@@ -8,6 +8,7 @@ import type { GitWorkingTreeChangesResponse } from '@plusplusoneplusplus/coc-sha
 import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { readWorkingTree } from '../gitModels';
+import { tr } from '../../../../i18n';
 
 /** Distinct changed paths; a file both staged and unstaged counts once, capped untracked files use the server total. */
 export function countWorkingChangeFiles(data: Pick<GitWorkingTreeChangesResponse, 'changes' | 'untrackedTotal'>): number {
@@ -18,7 +19,7 @@ export function countWorkingChangeFiles(data: Pick<GitWorkingTreeChangesResponse
 }
 
 export function formatWorkingChangesSummary(count: number): string {
-    return count === 0 ? 'No changes' : `${count} ${count === 1 ? 'file' : 'files'}`;
+    return count === 0 ? tr('git.noChanges2') : tr('git.countFiles2', { count });
 }
 
 export function WorkingChangesSummary({ workspaceId, attachmentDestinationId }: { workspaceId: string; attachmentDestinationId?: string }) {

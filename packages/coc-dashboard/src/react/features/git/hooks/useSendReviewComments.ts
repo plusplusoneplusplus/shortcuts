@@ -1,6 +1,7 @@
 import type { DiffComment } from '../../../../comments/diff-comment-types';
 import { formatDiffCommentsPrompt, formatReviewCommentsPrompt, unresolvedReviewComments, type DiffCommentPromptContext, type ReviewCommentScope } from '../../../utils/diffCommentPrompt';
 import { useCurrentChatSend } from '../../repo-detail/unified-right-panel/currentChatSend';
+import { tr } from '../../../../i18n';
 
 /** Reuse the copy formatters, retaining the source repo when reviewing a group member. */
 export function useSendReviewComments(
@@ -13,7 +14,7 @@ export function useSendReviewComments(
         sendDisabledReason: chat.disabledReason,
         confirmAutopilotBeforeSend: chat.requiresAutopilotConfirmation,
         onSendPrompt: async (switchToAutopilot = false) => {
-            if (!context || !unresolvedReviewComments(comments).length) throw new Error('No unresolved comments to send.');
+            if (!context || !unresolvedReviewComments(comments).length) throw new Error(tr('git.noUnresolvedCommentsToSend'));
             const prompt = 'kind' in context
                 ? formatReviewCommentsPrompt(context, comments)
                 : formatDiffCommentsPrompt(context, unresolvedReviewComments(comments));

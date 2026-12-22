@@ -19,6 +19,7 @@ import {
 } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetForBaseUrl, rpcTargetOf } from '../api/rpc';
 import type { AttachmentPayload } from '../types/attachments';
+import { tr } from '../../i18n';
 
 /** Max length of a member description, mirrored from the server. */
 export const REPO_GROUP_DESCRIPTION_MAX_LENGTH = 280;
@@ -122,7 +123,7 @@ export interface RepoGroupServerOption {
 
 export const LOCAL_REPO_GROUP_SERVER: RepoGroupServerOption = {
     id: LOCAL_REPO_GROUP_SERVER_ID,
-    label: 'Local',
+    label: tr('repos.local'),
 };
 
 function isOnline(server: RemoteServer): boolean {

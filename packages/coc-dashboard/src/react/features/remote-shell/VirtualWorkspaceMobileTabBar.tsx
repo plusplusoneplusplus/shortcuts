@@ -14,6 +14,7 @@ import { MobileTabBar, type MobileTabBarAction } from '../../layout/MobileTabBar
 import type { RepoSubTab } from '../../types/dashboard';
 import { useVirtualWorkspaceHeader } from './useVirtualWorkspaceHeader';
 import type { VirtualWorkspaceHeaderConfig } from './virtualWorkspaceHeader';
+import { tr } from '../../../i18n';
 
 export interface VirtualWorkspaceMobileTabBarProps {
     config: VirtualWorkspaceHeaderConfig;
@@ -49,7 +50,7 @@ export function VirtualWorkspaceMobileTabBar({ config, pinnedTabs }: VirtualWork
         <button
             className="flex items-center gap-1 min-w-0 w-full text-left group touch-target"
             onClick={() => { dispatch({ type: 'SET_SELECTED_REPO', id: null }); location.hash = ''; }}
-            aria-label={`Back to workspaces from ${config.label}`}
+            aria-label={tr('layout.backToWorkspacesFromLabel', { label: config.label })}
             data-testid={`${prefix}-name-back`}
         >
             <span aria-hidden className="text-[10px] flex-shrink-0">{config.icon}</span>

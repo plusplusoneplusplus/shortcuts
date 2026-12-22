@@ -8,6 +8,8 @@
  * line/column, so the position is recovered from the message and translated back into line/column against the input.
  */
 
+import { tr } from '../../../../i18n';
+
 export type JsonResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
 export const MIN_JSON_INDENT = 0;
@@ -23,20 +25,20 @@ export function positionToLineColumn(text: string, offset: number): { line: numb
 
 /** Rewrite a `JSON.parse` error into `<message> (line L, column C)` when the engine gave us enough to locate it. */
 function describeParseError(error: unknown, text: string): string {
-    const message = error instanceof Error ? error.message : 'Invalid JSON';
+    const message = error instanceof Error ? error.message : tr('devTools.invalidJson');
     const positionMatch = /at position (\d+)/.exec(message);
     if (positionMatch) {
         const { line, column } = positionToLineColumn(text, Number(positionMatch[1]));
         // V8 ≥ 20 already appends "(line X column Y)"; don't double it up.
         if (/line \d+/.test(message)) return message;
-        return `${message} (line ${line}, column ${column})`;
+        return tr('devTools.messageLineLineColumnColumn', { message, line, column });
     }
     return message;
 }
 
 /** Parse `text`, returning the value or a located error message. */
 export function parseJson(text: string): JsonResult<unknown> {
-    if (!text.trim()) return { ok: false, error: 'Enter some JSON' };
+    if (!text.trim()) return { ok: false, error: tr('devTools.enterSomeJson') };
     try {
         return { ok: true, value: JSON.parse(text) };
     } catch (error) {
@@ -47,7 +49,7 @@ export function parseJson(text: string): JsonResult<unknown> {
 /** Pretty-print with `indent` spaces (0 collapses to the minified form). */
 export function formatJson(text: string, indent: number): JsonResult<string> {
     if (!Number.isInteger(indent) || indent < MIN_JSON_INDENT || indent > MAX_JSON_INDENT) {
-        return { ok: false, error: `Indent must be a whole number from ${MIN_JSON_INDENT} to ${MAX_JSON_INDENT}` };
+        return { ok: false, error: tr('devTools.indentMustBeAWholeNumber', { MIN_JSON_INDENT, MAX_JSON_INDENT }) };
     }
     const parsed = parseJson(text);
     if (!parsed.ok) return parsed;

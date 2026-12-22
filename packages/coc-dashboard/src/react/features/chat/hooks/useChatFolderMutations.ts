@@ -19,6 +19,7 @@ import {
     type DeletedChatFolderSnapshot,
 } from '../chat-folder-mutations';
 import { diffFolderSortIndexes, reorderChatFolders } from '../chat-folder-drag';
+import { tr } from '../../../../i18n';
 
 /** A delete waiting on the confirm dialog. Only non-empty folders get one. */
 export interface PendingChatFolderDelete {
@@ -124,7 +125,7 @@ export function useChatFolderMutations(options: UseChatFolderMutationsOptions): 
             setFolders(prev => insertFolderAtTop(prev, folder));
             return folder;
         } catch {
-            fail('Could not create folder');
+            fail(tr('chat.couldNotCreateFolder'));
             return null;
         }
     }, [workspaceId, setFolders, fail]);
@@ -145,7 +146,7 @@ export function useChatFolderMutations(options: UseChatFolderMutationsOptions): 
         try {
             await api.updateChatFolder(workspaceId, folderId, { name });
         } catch {
-            fail('Could not rename folder');
+            fail(tr('chat.couldNotRenameFolder'));
         }
     }, [workspaceId, setFolders, fail]);
 
@@ -158,7 +159,7 @@ export function useChatFolderMutations(options: UseChatFolderMutationsOptions): 
         try {
             await api.updateChatFolder(workspaceId, folderId, { color });
         } catch {
-            fail('Could not change folder color');
+            fail(tr('chat.couldNotChangeFolderColor'));
         }
     }, [workspaceId, setFolders, fail]);
 
@@ -185,7 +186,7 @@ export function useChatFolderMutations(options: UseChatFolderMutationsOptions): 
             }
         } catch {
             setFolders(before);
-            fail('Could not reorder folders');
+            fail(tr('chat.couldNotReorderFolders'));
         }
     }, [workspaceId, setFolders, fail]);
 
@@ -202,7 +203,7 @@ export function useChatFolderMutations(options: UseChatFolderMutationsOptions): 
             await api.deleteChatFolder(workspaceId, folder.id);
         } catch {
             setUndoSnapshot(null);
-            fail('Could not delete folder');
+            fail(tr('chat.couldNotDeleteFolder'));
         }
     }, [workspaceId, setFolders, fail]);
 
@@ -250,7 +251,7 @@ export function useChatFolderMutations(options: UseChatFolderMutationsOptions): 
                 onProcessFoldersChanged?.(snapshot.memberIds, folder.id);
             }
         } catch {
-            fail('Could not restore folder');
+            fail(tr('chat.couldNotRestoreFolder'));
         }
     }, [undoSnapshot, workspaceId, setFolders, onProcessFoldersChanged, fail]);
 

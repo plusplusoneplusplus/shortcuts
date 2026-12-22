@@ -10,6 +10,7 @@ import { useCallback, useRef, useState } from 'react';
 import { cn } from '../../ui';
 import type { VirtualWorkspaceHeaderAction } from './virtualWorkspaceHeader';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { tr } from '../../../i18n';
 
 export interface VirtualWorkspaceHeaderActionsMenuProps {
     actions: VirtualWorkspaceHeaderAction[];
@@ -45,8 +46,8 @@ export function VirtualWorkspaceHeaderActionsMenu({
                 type="button"
                 aria-haspopup="menu"
                 aria-expanded={open}
-                aria-label="More actions"
-                title="More actions"
+                aria-label={tr('layout.moreActions')}
+                title={tr('layout.moreActions')}
                 data-testid={`${prefix}-actions-overflow-btn`}
                 onClick={() => setOpen(o => !o)}
                 className="touch-target inline-flex items-center justify-center px-2 py-1 rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#3c3c3c] hover:bg-[#e8e8e8] dark:hover:bg-[#4a4a4a] text-[#333] dark:text-[#ccc] transition-colors"

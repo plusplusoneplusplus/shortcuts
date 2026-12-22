@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { desktopBrowserBridge, type BrowserDemoCommand, type BrowserDemoState } from './browser-bridge';
 import { getBrowserDemoForOwner, getBrowserDemoForView, isBrowserDemoChatInView, runBrowserDemoCommand, subscribeBrowserDemos } from './browser-demo';
 import { isBrowserDemoRecordingEnabled } from '../../utils/config';
+import { tr } from '../../../i18n';
 
 export interface BrowserDemoStripProps {
     /** The tab's concrete owner workspace. */
@@ -20,9 +21,9 @@ export interface BrowserDemoStripProps {
 }
 
 const PAUSE_TEXT: Record<string, string> = {
-    user: 'Paused',
-    scope: 'Paused — open this chat to continue',
-    disconnected: 'Paused — server disconnected',
+    user: tr('shared.paused'),
+    scope: tr('shared.pausedOpenThisChatToContinue'),
+    disconnected: tr('shared.pausedServerDisconnected'),
 };
 
 /**
@@ -57,7 +58,7 @@ export function BrowserDemoStrip({ workspaceId, processId, routingRef, viewId, r
             const result = await runBrowserDemoCommand(command);
             if (!result.ok) {
                 setError({ viewId, text: result.reason === 'engine-unsupported' || result.reason === 'handshake-failed'
-                    ? `Demo recording is unavailable in this browser engine: ${result.message}` : result.message });
+                    ? tr('shared.demoRecordingIsUnavailableInThis', { message: result.message }) : result.message });
             }
             return result.ok;
         } finally {
@@ -71,60 +72,60 @@ export function BrowserDemoStrip({ workspaceId, processId, routingRef, viewId, r
     if (!demo) {
         const supported = Boolean(desktopBrowserBridge()?.demo);
         const capturing = ownerDemo && ownerDemo.status !== 'stopped' ? ownerDemo : null;
-        const reason = !supported ? 'Demo recording is unavailable in this desktop version.'
-            : !owner ? 'Open a chat to record a demo.'
-            : !inView ? 'Open the recording chat to continue.'
-            : ownerDemo?.status === 'stopped' ? 'Review or discard this chat’s demo first.'
-            : !ready ? 'Open a web page to record a demo.' : null;
+        const reason = !supported ? tr('shared.demoRecordingIsUnavailableInThis2')
+            : !owner ? tr('shared.openAChatToRecordA')
+            : !inView ? tr('shared.openTheRecordingChatToContinue')
+            : ownerDemo?.status === 'stopped' ? tr('shared.reviewOrDiscardThisChatsDemo')
+            : !ready ? tr('shared.openAWebPageToRecord') : null;
         if (capturing) {
             return <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="browser-demo-add">
                 <button type="button" className={button} disabled={pending || !ready || !inView}
-                    title={ready ? 'Capture this tab in the chat’s demo recording' : 'Open a web page first.'}
-                    onClick={() => { void run({ action: 'add-tab', id: capturing.id, viewId }); }}>Add to recording</button>
+                    title={ready ? tr('shared.captureThisTabInTheChats') : tr('shared.openAWebPageFirst')}
+                    onClick={() => { void run({ action: 'add-tab', id: capturing.id, viewId }); }}>{tr('shared.addToRecording')}</button>
                 {alert}
             </div>;
         }
         return <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="browser-demo-record">
-            <button type="button" className={button} disabled={pending || reason !== null} title={reason ?? 'Record your steps in this tab as a demo for this chat'}
-                aria-label="Record demo" onClick={() => { if (owner) void run({ action: 'start', owner, viewId }); }}>
-                <span aria-hidden="true" className="mr-1 inline-block h-2 w-2 rounded-full bg-[#d13438]" />Record
+            <button type="button" className={button} disabled={pending || reason !== null} title={reason ?? tr('shared.recordYourStepsInThisTab')}
+                aria-label={tr('shared.recordDemo')} onClick={() => { if (owner) void run({ action: 'start', owner, viewId }); }}>
+                <span aria-hidden="true" className="mr-1 inline-block h-2 w-2 rounded-full bg-[#d13438]" />{tr('shared.record')}
             </button>
             {!supported && <span role="status">{reason}</span>}
             {alert}
         </div>;
     }
 
-    const steps = `${demo.stepCount} step${demo.stepCount === 1 ? '' : 's'}`;
-    const tabs = `${demo.tabCount} tab${demo.tabCount === 1 ? '' : 's'}`;
-    const label = demo.status === 'recording' ? `Recording demo · ${steps} · ${tabs}`
+    const steps = tr('shared.countSteps', { count: demo.stepCount });
+    const tabs = tr('shared.countTabs', { count: demo.tabCount });
+    const label = demo.status === 'recording' ? tr('shared.recordingDemoStepsTabs', { steps, tabs })
         : demo.status === 'paused' ? `${PAUSE_TEXT[demo.pauseReason ?? 'user']} · ${steps} · ${tabs}`
-        : `Demo ready to review · ${steps} · ${tabs}`;
+        : tr('shared.demoReadyToReviewStepsTabs', { steps, tabs });
     const discarding = confirmDiscard === demo.id;
     return <div className="w-full min-w-0 flex flex-wrap items-center gap-2 rounded-xl bg-black/[.03] dark:bg-white/[.04] p-2 text-xs"
         data-testid="browser-demo-strip" data-status={demo.status}>
         <span aria-hidden="true" className={`inline-block h-2 w-2 rounded-full ${demo.status === 'recording' ? 'bg-[#d13438] motion-safe:animate-pulse' : 'bg-[#8a8886]'}`} />
         <span role="status" aria-live="polite">{label}</span>
         {discarding ? <>
-            <span>Discard this demo? Steps are deleted and cannot be recovered.</span>
+            <span>{tr('shared.discardThisDemoStepsAreDeleted')}</span>
             <button type="button" className={button} disabled={pending}
-                onClick={() => { void run({ action: 'discard', id: demo.id }).then(ok => { if (ok) setConfirmDiscard(null); }); }}>Discard demo</button>
-            <button type="button" className={button} onClick={() => setConfirmDiscard(null)}>Keep</button>
+                onClick={() => { void run({ action: 'discard', id: demo.id }).then(ok => { if (ok) setConfirmDiscard(null); }); }}>{tr('shared.discardDemo')}</button>
+            <button type="button" className={button} onClick={() => setConfirmDiscard(null)}>{tr('shared.keep')}</button>
         </> : <>
-            {demo.status === 'recording' && <button type="button" className={button} disabled={pending} onClick={() => { void run({ action: 'pause', id: demo.id, reason: 'user' }); }}>Pause</button>}
+            {demo.status === 'recording' && <button type="button" className={button} disabled={pending} onClick={() => { void run({ action: 'pause', id: demo.id, reason: 'user' }); }}>{tr('shared.pause')}</button>}
             {demo.status === 'paused' && <button type="button" className={button} disabled={pending || !inView}
-                title={!inView ? 'Open the recording chat to continue.' : undefined}
-                onClick={() => { void run({ action: 'resume', id: demo.id }); }}>Resume</button>}
+                title={!inView ? tr('shared.openTheRecordingChatToContinue') : undefined}
+                onClick={() => { void run({ action: 'resume', id: demo.id }); }}>{tr('shared.resume')}</button>}
             {demo.status !== 'stopped' && <button type="button" className={button} disabled={pending} onClick={() => {
                 void run({ action: 'stop', id: demo.id }).then(ok => { if (ok && onReview) onReview(demo); });
-            }}>Stop</button>}
-            {demo.status === 'stopped' && onReview && <button type="button" className={button} onClick={() => onReview(demo)}>Review</button>}
+            }}>{tr('shared.stop')}</button>}
+            {demo.status === 'stopped' && onReview && <button type="button" className={button} onClick={() => onReview(demo)}>{tr('shared.review')}</button>}
             {demo.status === 'stopped' && <button type="button" className={button} disabled={pending || !inView}
-                title={!inView ? 'Open the recording chat to continue.' : undefined}
-                onClick={() => { void run({ action: 'resume', id: demo.id }); }}>Resume recording</button>}
-            <button type="button" className={button} disabled={pending} onClick={() => setConfirmDiscard(demo.id)}>Discard</button>
+                title={!inView ? tr('shared.openTheRecordingChatToContinue') : undefined}
+                onClick={() => { void run({ action: 'resume', id: demo.id }); }}>{tr('shared.resumeRecording')}</button>}
+            <button type="button" className={button} disabled={pending} onClick={() => setConfirmDiscard(demo.id)}>{tr('shared.discard')}</button>
         </>}
-        {demo.incomplete && <span className="w-full" role="note">Some steps could not be captured. Review will show the gaps.</span>}
-        {demo.status !== 'stopped' && <span className="w-full opacity-70">AI browser input is paused for this chat. Typed values, passwords and screenshots are never captured.</span>}
+        {demo.incomplete && <span className="w-full" role="note">{tr('shared.someStepsCouldNotBeCaptured2')}</span>}
+        {demo.status !== 'stopped' && <span className="w-full opacity-70">{tr('shared.aiBrowserInputIsPausedFor')}</span>}
         {alert}
     </div>;
 }

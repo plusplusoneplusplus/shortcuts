@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { isRecord } from '../../utils/typeGuards';
 import { AskUserMarkdown } from './AskUserMarkdown';
+import { tr } from '../../../i18n';
 
 interface AskUserOption {
     value: string;
@@ -177,14 +178,14 @@ function optionLabel(question: AskUserHistoryQuestion, value: string): string {
 }
 
 function formatAnswer(question: AskUserHistoryQuestion, answer: unknown): string {
-    if (answer === undefined || answer === null) return 'No answer recorded';
+    if (answer === undefined || answer === null) return tr('chat.noAnswerRecorded');
     if (Array.isArray(answer)) {
-        if (answer.length === 0) return 'No selections';
+        if (answer.length === 0) return tr('chat.noSelections');
         return answer.map(item => formatAnswer(question, item)).join(', ');
     }
     if (typeof answer === 'boolean') {
-        if (question.type === 'confirm') return answer ? 'Confirm' : 'Cancel';
-        return answer ? 'Yes' : 'No';
+        if (question.type === 'confirm') return answer ? tr('chat.confirm') : tr('common.cancel');
+        return answer ? tr('common.yes') : tr('common.no');
     }
     if (typeof answer === 'string') return optionLabel(question, answer);
     if (typeof answer === 'number') return String(answer);
@@ -197,7 +198,7 @@ function DraftAnswer({ text }: { text: string }) {
     return <>
         <pre className="whitespace-pre-wrap break-words font-[inherit]" style={!expanded && long ? { maxHeight: '9em', overflow: 'hidden' } : undefined}>{text}</pre>
         {long && <button type="button" className="text-xs text-[#5b4bdb] hover:underline" aria-expanded={expanded}
-            onClick={() => setExpanded(value => !value)}>{expanded ? 'Show less' : 'Show more'}</button>}
+            onClick={() => setExpanded(value => !value)}>{expanded ? tr('common.showLess') : tr('common.showMore')}</button>}
     </>;
 }
 
@@ -210,12 +211,12 @@ function AskUserClosedCard({ closed }: { closed: AskUserClosedQuestion[] }) {
         >
             <div className="flex items-center gap-2 mb-1.5">
                 <span className="text-xs font-semibold text-[#5b4bdb] dark:text-[#79c0ff]" aria-hidden="true">Q</span>
-                <p className="text-xs font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]">{closed.length === 1 ? 'Closed question' : 'Closed questions'}</p>
+                <p className="text-xs font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]">{closed.length === 1 ? tr('chat.closedQuestion') : tr('chat.closedQuestions')}</p>
                 <span
                     className="rounded-full bg-[#e5e2fb] dark:bg-[#17324d] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-[#5b4bdb] dark:text-[#79c0ff]"
                     data-testid="ask-user-history-status"
                 >
-                    {allAnswered ? 'Answered in chat' : 'Closed'}
+                    {allAnswered ? tr('chat.answeredInChat') : tr('chat.closed')}
                 </span>
             </div>
             <div className="space-y-1.5">
@@ -227,10 +228,10 @@ function AskUserClosedCard({ closed }: { closed: AskUserClosedQuestion[] }) {
                         />
                         <div className="mt-1 flex items-start gap-2 rounded-md bg-[#f3f4f6] dark:bg-[#252526] px-2 py-1 text-[13px]">
                             <span className="shrink-0 text-[10px] leading-5 font-semibold uppercase tracking-wide text-[#6b7280] dark:text-[#9aa0a6]">
-                                {item.answer !== undefined ? 'Answered in chat' : 'Closed'}
+                                {item.answer !== undefined ? tr('chat.answeredInChat') : tr('chat.closed')}
                             </span>
                             <span className="min-w-0 whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
-                                {item.answer ?? 'No longer needed'}
+                                {item.answer ?? tr('chat.noLongerNeeded')}
                             </span>
                         </div>
                     </div>
@@ -252,14 +253,14 @@ export function AskUserHistoryCard({ toolCall }: { toolCall: AskUserHistoryToolC
     const answeredCount = answers.filter(answer => !answer.skipped && answer.answer !== undefined && !(answer.deferred === true || answer.reason === 'needs-context')).length;
     const skippedCount = answers.filter(answer => answer.skipped).length;
     const statusLabel = posted
-        ? 'Sent'
+        ? tr('chat.sent')
         : deferredCount === questions.length
-        ? 'Need context'
+        ? tr('chat.needContext')
         : skippedCount === questions.length
-        ? 'Skipped'
+        ? tr('chat.skipped')
         : answeredCount > 0
-            ? 'Answered'
-            : 'Resolved';
+            ? tr('chat.answered')
+            : tr('chat.resolved');
     const nestQuestionCards = questions.length > 1;
 
     return (
@@ -269,7 +270,7 @@ export function AskUserHistoryCard({ toolCall }: { toolCall: AskUserHistoryToolC
         >
             <div className="flex items-center gap-2 mb-1.5">
                 <span className="text-xs font-semibold text-[#5b4bdb] dark:text-[#79c0ff]" aria-hidden="true">Q</span>
-                <p className="text-xs font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]">Asked user</p>
+                <p className="text-xs font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]">{tr('chat.askedUser')}</p>
                 <span
                     className="rounded-full bg-[#e5e2fb] dark:bg-[#17324d] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-[#5b4bdb] dark:text-[#79c0ff]"
                     data-testid="ask-user-history-status"
@@ -277,7 +278,7 @@ export function AskUserHistoryCard({ toolCall }: { toolCall: AskUserHistoryToolC
                     {statusLabel}
                 </span>
                 <p className="text-[11px] text-[#848484]">
-                    {questions.length === 1 ? '1 question' : `${questions.length} questions`}
+                    {questions.length === 1 ? tr('chat.n1Question') : tr('chat.countQuestions', { count: questions.length })}
                 </p>
             </div>
 
@@ -307,7 +308,7 @@ export function AskUserHistoryCard({ toolCall }: { toolCall: AskUserHistoryToolC
 
                             {question.options && question.options.length > 0 && (
                                 <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[#848484]" data-testid="ask-user-history-options">
-                                    <span className="text-[10px] font-medium uppercase tracking-wide">Options</span>
+                                    <span className="text-[10px] font-medium uppercase tracking-wide">{tr('chat.options')}</span>
                                     {question.options.map(option => (
                                         <span
                                             key={option.value}
@@ -327,18 +328,18 @@ export function AskUserHistoryCard({ toolCall }: { toolCall: AskUserHistoryToolC
                                 data-deferred={deferred ? 'true' : 'false'}
                             >
                                 <span className="shrink-0 text-[10px] leading-5 font-semibold uppercase tracking-wide text-[#6b7280] dark:text-[#9aa0a6]">
-                                    {skipped ? 'Skipped' : deferred ? 'Need context' : 'Answer'}
+                                    {skipped ? tr('chat.skipped') : deferred ? tr('chat.needContext') : tr('chat.answer')}
                                 </span>
                                 <div className="min-w-0 whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
                                     {question.type === 'textarea' && !skipped && !deferred && typeof answer?.answer === 'string' ? (
                                         <>
-                                            {typeof answer.edited === 'boolean' && <span className="inline-block rounded-full bg-[#5b4bdb]/10 px-2 text-[11px]">{answer.edited ? 'Edited' : 'Sent as drafted'}</span>}
+                                            {typeof answer.edited === 'boolean' && <span className="inline-block rounded-full bg-[#5b4bdb]/10 px-2 text-[11px]">{answer.edited ? tr('chat.edited') : tr('chat.sentAsDrafted')}</span>}
                                             <DraftAnswer text={answer.answer} />
                                         </>
-                                    ) : <span>{skipped ? 'Question skipped' : deferred ? 'Need more context' : formatAnswer(question, answer?.answer)}</span>}
+                                    ) : <span>{skipped ? tr('chat.questionSkipped') : deferred ? tr('chat.needMoreContext') : formatAnswer(question, answer?.answer)}</span>}
                                     {deferred && answer?.note && (
                                         <p className="mt-1 text-[11px] text-[#6b7280] dark:text-[#9aa0a6]" data-testid="ask-user-history-deferred-note">
-                                            Note: {answer.note}
+                                            {tr('chat.noteNote', { note: answer.note })}
                                         </p>
                                     )}
                                 </div>

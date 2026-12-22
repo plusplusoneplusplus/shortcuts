@@ -15,6 +15,8 @@ import { DockedStatusFooter } from '../../layout/DockedStatusFooter';
 import { getWorkspacePreferences } from '../../hooks/preferences/preferencesApi';
 import { useGlobalToast } from '../../contexts/ToastContext';
 import type { NotesGitLogEntry, NotesGitDiff } from '@plusplusoneplusplus/coc-shared/coc';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 interface NotesGitTabProps {
     workspaceId: string;
@@ -44,11 +46,10 @@ function NotesGitInitPrompt({ onInit }: { onInit: () => void }) {
             <div className="max-w-md w-full mx-4 p-8 rounded-lg border border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#252526] text-center">
                 <div className="text-3xl mb-4">📝</div>
                 <h2 className="text-base font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">
-                    Enable version tracking for your notes
+                    {tr('notes.enableVersionTrackingForYourNotes')}
                 </h2>
                 <p className="text-sm text-[#848484] mb-6">
-                    Track changes to your notes with git. You'll be able to see history, diffs,
-                    and restore previous versions.
+                    {tr('notes.trackChangesToYourNotesWith')}
                 </p>
                 <Button
                     variant="primary"
@@ -56,7 +57,7 @@ function NotesGitInitPrompt({ onInit }: { onInit: () => void }) {
                     loading={initing}
                     data-testid="notes-git-init-btn"
                 >
-                    Initialize Git Tracking
+                    {tr('notes.initializeGitTracking')}
                 </Button>
             </div>
         </div>
@@ -94,26 +95,26 @@ function NotesGitStatusSection({
         <>
             {workingTreeClean ? (
                 <div className="px-4 py-2 text-xs text-[#22863a] dark:text-[#85e89d]" data-testid="notes-git-status">
-                    ● Clean ✔
+                    {tr('notes.clean')}
                 </div>
             ) : (
                 <div className="px-4 py-2 text-xs space-y-0.5" data-testid="notes-git-status">
                     {modifiedCount > 0 && (
                         <div className="flex items-center gap-1.5">
                             <span className="inline-block w-2 h-2 rounded-full bg-[#e5a100]" />
-                            <span className="text-[#1e1e1e] dark:text-[#cccccc]">{modifiedCount} modified</span>
+                            <span className="text-[#1e1e1e] dark:text-[#cccccc]">{tr('notes.modifiedCountModified', { modifiedCount })}</span>
                         </div>
                     )}
                     {addedCount > 0 && (
                         <div className="flex items-center gap-1.5">
                             <span className="inline-block w-2 h-2 rounded-full bg-[#22863a]" />
-                            <span className="text-[#1e1e1e] dark:text-[#cccccc]">{addedCount} new</span>
+                            <span className="text-[#1e1e1e] dark:text-[#cccccc]">{tr('notes.addedCountNew', { addedCount })}</span>
                         </div>
                     )}
                     {deletedCount > 0 && (
                         <div className="flex items-center gap-1.5">
                             <span className="inline-block w-2 h-2 rounded-full bg-[#d32f2f]" />
-                            <span className="text-[#1e1e1e] dark:text-[#cccccc]">{deletedCount} deleted</span>
+                            <span className="text-[#1e1e1e] dark:text-[#cccccc]">{tr('notes.deletedCountDeleted', { deletedCount })}</span>
                         </div>
                     )}
                 </div>
@@ -161,21 +162,20 @@ function NotesGitSyncStatus({
                 <div className="flex items-center gap-1.5">
                     <span className="inline-block w-2 h-2 rounded-full bg-[#e5a100]" />
                     <span className="text-[#1e1e1e] dark:text-[#cccccc]">
-                        ↑ {aheadCount} commit{aheadCount === 1 ? '' : 's'} not pushed
+                        {tr('notes.countCommitsNotPushed', { count: aheadCount })}
                     </span>
                 </div>
             )}
             {behindCount > 0 && (
                 <div className="flex items-center gap-1.5">
                     <span className="inline-block w-2 h-2 rounded-full bg-[#848484]" />
-                    <span className="text-[#848484]">
-                        ↓ {behindCount} behind <span className="opacity-70">(since last sync)</span>
+                    <span className="text-[#848484]"><Tr k="notes.behindCountBehindSinceLastSync" vars={{ behindCount }} tags={{ span: <span className="opacity-70" /> }} />
                     </span>
                 </div>
             )}
             {aheadCount === 0 && behindCount === 0 && (
                 <div className="flex items-center gap-1.5 text-[#22863a] dark:text-[#85e89d]">
-                    <span>✔ Synced with origin</span>
+                    <span>{tr('notes.syncedWithOrigin')}</span>
                 </div>
             )}
         </div>
@@ -187,12 +187,12 @@ function NotesGitSyncStatus({
 function formatRelativeTime(iso: string): string {
     const diff = Date.now() - new Date(iso).getTime();
     const mins = Math.floor(diff / 60000);
-    if (mins < 1) return 'just now';
-    if (mins < 60) return `${mins}m ago`;
+    if (mins < 1) return tr('notes.justNow');
+    if (mins < 60) return tr('notes.minsMAgo', { mins });
     const hrs = Math.floor(mins / 60);
-    if (hrs < 24) return `${hrs}h ago`;
+    if (hrs < 24) return tr('notes.hrsHAgo', { hrs });
     const days = Math.floor(hrs / 24);
-    if (days < 30) return `${days}d ago`;
+    if (days < 30) return tr('notes.daysDAgo', { days });
     return new Date(iso).toLocaleDateString();
 }
 
@@ -208,7 +208,7 @@ function NotesGitHistoryList({
     if (log.length === 0) {
         return (
             <div className="px-4 py-6 text-xs text-[#848484] text-center" data-testid="notes-git-history">
-                No commits yet
+                {tr('notes.noCommitsYet')}
             </div>
         );
     }
@@ -279,7 +279,7 @@ function NotesGitDetailPane({
                     className="text-xs text-[#5b4bdb] dark:text-[#8577f5] flex items-center gap-1 hover:underline"
                     data-testid="notes-git-mobile-back-btn"
                 >
-                    ← Back to list
+                    {tr('notes.backToList')}
                 </button>
             </div>
             {/* Commit metadata */}
@@ -289,7 +289,7 @@ function NotesGitDetailPane({
                         <span
                             className="font-mono text-xs text-[#5b4bdb] dark:text-[#8577f5] cursor-pointer hover:underline"
                             onClick={() => navigator.clipboard.writeText(entry.hash)}
-                            title="Click to copy full hash"
+                            title={tr('notes.clickToCopyFullHash')}
                         >
                             {entry.hash}
                         </span>
@@ -333,7 +333,7 @@ function NotesGitDetailPane({
                     />
                 ) : (
                     <div className="flex items-center justify-center h-full text-sm text-[#848484]">
-                        No changes in this commit.
+                        {tr('notes.noChangesInThisCommit')}
                     </div>
                 )}
             </div>
@@ -367,18 +367,18 @@ function ResetFromOriginConfirm({
                 <div className="flex items-center gap-2 mb-2">
                     <span className="text-xl" aria-hidden>⚠️</span>
                     <h2 className="text-base font-semibold text-red-700 dark:text-red-300">
-                        Reset notes from origin
+                        {tr('notes.resetNotesFromOrigin')}
                     </h2>
                 </div>
                 <p className="text-sm text-[#1e1e1e] dark:text-[#cccccc] mb-2">
-                    This wipes all local notes and their version history, then re-clones from:
+                    {tr('notes.thisWipesAllLocalNotesAnd')}
                 </p>
                 <div className="text-xs font-mono break-all mb-3 px-2 py-1 rounded bg-[#f0f0f0] dark:bg-[#2d2d2d] text-[#1e1e1e] dark:text-[#cccccc]">
                     {remoteUrl}
-                    <span className="text-[#848484]"> @ {branch || 'main'}</span>
+                    <span className="text-[#848484]"> @ {branch || tr('notes.main')}</span>
                 </div>
                 <p className="text-xs text-red-600 dark:text-red-400 mb-4">
-                    There is no backup and this cannot be undone.
+                    {tr('notes.thereIsNoBackupAndThis')}
                 </p>
                 <div className="flex justify-end gap-2">
                     <button
@@ -388,7 +388,7 @@ function ResetFromOriginConfirm({
                         className="px-3 py-1 text-xs rounded border border-[#e0e0e0] dark:border-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f0f0f0] dark:hover:bg-[#2a2a2a] disabled:opacity-60"
                         data-testid="notes-git-reset-cancel-btn"
                     >
-                        Cancel
+                        {tr('common.cancel')}
                     </button>
                     <button
                         type="button"
@@ -397,7 +397,7 @@ function ResetFromOriginConfirm({
                         className="px-3 py-1 text-xs rounded bg-red-600 text-white hover:bg-red-700 disabled:opacity-60 disabled:cursor-not-allowed"
                         data-testid="notes-git-reset-confirm-btn"
                     >
-                        {resetting ? 'Resetting…' : 'Yes, reset from origin'}
+                        {resetting ? tr('notes.resetting') : tr('notes.yesResetFromOrigin')}
                     </button>
                 </div>
             </div>
@@ -479,12 +479,12 @@ export function NotesGitTab({ workspaceId, isDefaultRoot = true, dockStatusFoote
         try {
             const result = await sync();
             const actions = [
-                result.pulled ? 'pulled' : null,
-                result.pushed ? 'pushed' : null,
-            ].filter(Boolean).join(' + ') || 'up to date';
-            addToast(`Notes synced with origin (${result.branch}: ${actions})`, 'success');
+                result.pulled ? tr('notes.pulled') : null,
+                result.pushed ? tr('notes.pushed') : null,
+            ].filter(Boolean).join(' + ') || tr('notes.upToDate');
+            addToast(tr('notes.notesSyncedWithOriginBranchActions', { branch: result.branch, actions }), 'success');
         } catch (err: any) {
-            addToast(err?.message ?? 'Failed to sync notes with origin', 'error');
+            addToast(err?.message ?? tr('notes.failedToSyncNotesWithOrigin'), 'error');
         } finally {
             setSyncing(false);
         }
@@ -497,9 +497,9 @@ export function NotesGitTab({ workspaceId, isDefaultRoot = true, dockStatusFoote
             setSelectedHash(null);
             setDiffData(null);
             setShowResetConfirm(false);
-            addToast(`Notes reset from origin (${clonedBranch})`, 'success');
+            addToast(tr('notes.notesResetFromOriginClonedBranch', { clonedBranch }), 'success');
         } catch (err: any) {
-            addToast(err?.message ?? 'Failed to reset notes from origin', 'error');
+            addToast(err?.message ?? tr('notes.failedToResetNotesFromOrigin'), 'error');
         } finally {
             setResetting(false);
         }
@@ -521,13 +521,13 @@ export function NotesGitTab({ workspaceId, isDefaultRoot = true, dockStatusFoote
                 <div className="max-w-md w-full mx-4 p-8 rounded-lg border border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#252526] text-center">
                     <div className="text-3xl mb-4">📂</div>
                     <h2 className="text-base font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">
-                        Git tracking not available
+                        {tr('notes.gitTrackingNotAvailable')}
                     </h2>
                     <p className="text-sm text-[#848484] mb-2">
-                        Version tracking is only available for the default managed notes root.
+                        {tr('notes.versionTrackingIsOnlyAvailableFor')}
                     </p>
                     <p className="text-xs text-[#848484]">
-                        This folder is part of your workspace repository and is already tracked by its own git history.
+                        {tr('notes.thisFolderIsPartOfYour')}
                     </p>
                 </div>
             </div>
@@ -544,7 +544,7 @@ export function NotesGitTab({ workspaceId, isDefaultRoot = true, dockStatusFoote
                     onClick={refresh}
                     data-testid="notes-git-retry-btn"
                 >
-                    Retry
+                    {tr('common.retry')}
                 </button>
             </div>
         );
@@ -567,7 +567,7 @@ export function NotesGitTab({ workspaceId, isDefaultRoot = true, dockStatusFoote
                     type="text"
                     value={commitMsg}
                     onChange={e => setCommitMsg(e.target.value)}
-                    placeholder="Commit message…"
+                    placeholder={tr('notes.commitMessage')}
                     className="px-2 py-1 text-xs rounded border border-[#e0e0e0] dark:border-[#474749] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb] w-40"
                     data-testid="notes-git-commit-msg-input"
                     onKeyDown={e => { if (e.key === 'Enter') handleCommitNow(); }}
@@ -577,7 +577,7 @@ export function NotesGitTab({ workspaceId, isDefaultRoot = true, dockStatusFoote
                 variant="ghost"
                 size="sm"
                 onClick={() => setShowMsgInput(v => !v)}
-                title="Custom commit message"
+                title={tr('notes.customCommitMessage')}
                 data-testid="notes-git-toggle-msg-btn"
             >
                 ✏️
@@ -590,7 +590,7 @@ export function NotesGitTab({ workspaceId, isDefaultRoot = true, dockStatusFoote
                 disabled={status?.clean}
                 data-testid="notes-git-commit-btn"
             >
-                Commit Now
+                {tr('notes.commitNow')}
             </Button>
             {hasRemote && (
                 <Button
@@ -598,10 +598,10 @@ export function NotesGitTab({ workspaceId, isDefaultRoot = true, dockStatusFoote
                     size="sm"
                     onClick={handleSync}
                     loading={syncing}
-                    title="Commit local changes, pull from origin, and push to the configured remote"
+                    title={tr('notes.commitLocalChangesPullFromOrigin')}
                     data-testid="notes-git-sync-btn"
                 >
-                    Sync
+                    {tr('notes.sync')}
                 </Button>
             )}
             {hasRemote && (
@@ -609,11 +609,11 @@ export function NotesGitTab({ workspaceId, isDefaultRoot = true, dockStatusFoote
                     variant="ghost"
                     size="sm"
                     onClick={() => setShowResetConfirm(true)}
-                    title="Wipe local notes and re-clone from the configured origin"
+                    title={tr('notes.wipeLocalNotesAndReClone')}
                     className="text-red-600 dark:text-red-400"
                     data-testid="notes-git-reset-btn"
                 >
-                    Reset from origin
+                    {tr('notes.resetFromOrigin')}
                 </Button>
             )}
         </div>
@@ -637,7 +637,7 @@ export function NotesGitTab({ workspaceId, isDefaultRoot = true, dockStatusFoote
             >
                 <style>{`@media (min-width: 1024px) { [data-testid="notes-git-sidebar"] { width: ${sidebarWidth}px !important; } }`}</style>
                 <SectionHeader
-                    title="Notes Git"
+                    title={tr('notes.notesGit')}
                     onRefresh={refresh}
                     actions={commitActions}
                     className="px-4 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]"
@@ -656,7 +656,7 @@ export function NotesGitTab({ workspaceId, isDefaultRoot = true, dockStatusFoote
                 data-testid="notes-git-resize-handle"
                 role="separator"
                 aria-orientation="vertical"
-                aria-label="Resize sidebar"
+                aria-label={tr('notes.resizeSidebar')}
                 tabIndex={0}
             />
             {/* Right panel — detail */}
@@ -671,7 +671,7 @@ export function NotesGitTab({ workspaceId, isDefaultRoot = true, dockStatusFoote
                     />
                 ) : (
                     <div className="flex-1 flex items-center justify-center text-sm text-[#848484]" data-testid="notes-git-detail-empty">
-                        Select a commit to view details
+                        {tr('notes.selectACommitToViewDetails')}
                     </div>
                 )}
             </main>

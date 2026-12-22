@@ -9,6 +9,7 @@ import { useMemo, useState } from 'react';
 import { DEV_TOOLS, DEFAULT_EXPANDED_TOOL_ID } from './registry';
 import { filterTools } from './logic/filterTools';
 import { ToolCard } from './ToolCard';
+import { tr } from '../../../i18n';
 
 export function DevToolsPanel() {
     const [query, setQuery] = useState('');
@@ -28,14 +29,14 @@ export function DevToolsPanel() {
                 type="text"
                 value={query}
                 onChange={e => setQuery(e.target.value)}
-                placeholder="Filter tools…"
-                aria-label="Filter tools"
+                placeholder={tr('devTools.filterTools')}
+                aria-label={tr('devTools.filterTools2')}
                 data-testid="dev-tools-filter"
                 className="w-full h-8 px-2 rounded border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#848484] focus:outline-none focus:border-[#5b4bdb]"
             />
             {visible.length === 0 ? (
                 <p className="text-xs text-[#656d76] dark:text-[#999]" data-testid="dev-tools-empty">
-                    No tools match
+                    {tr('devTools.noToolsMatch')}
                 </p>
             ) : (
                 <div className="flex flex-col gap-2">

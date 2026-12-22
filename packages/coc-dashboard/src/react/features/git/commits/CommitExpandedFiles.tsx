@@ -6,6 +6,7 @@
 import { buildFileTree, compactFolders, FileTreeView, FlatFileList } from '../diff/FileTree';
 import type { FileChange, FilesViewMode } from '../diff/FileTree';
 import type { GitCommitItem } from './commitListTypes';
+import { tr } from '../../../../i18n';
 
 export function CommitExpandedFiles({ commit, files, isFilesLoading, viewMode, selectedFile, onFileSelect, fileCommentMap, repoRoot }: {
     commit: GitCommitItem;
@@ -20,7 +21,7 @@ export function CommitExpandedFiles({ commit, files, isFilesLoading, viewMode, s
     return (
         <div className="pl-8 pr-3 py-1 bg-[#f8f8f8] dark:bg-[#1e1e1e] border-b border-[#e0e0e0] dark:border-[#3c3c3c]" data-testid={`commit-files-${commit.shortHash}`}>
             {isFilesLoading ? (
-                <div className="text-[11px] text-[#848484] py-1" data-testid="commit-files-loading">Loading files...</div>
+                <div className="text-[11px] text-[#848484] py-1" data-testid="commit-files-loading">{tr('git.loadingFiles')}</div>
             ) : files && files.length > 0 ? (
                 <>
                     {viewMode === 'tree' ? (
@@ -45,7 +46,7 @@ export function CommitExpandedFiles({ commit, files, isFilesLoading, viewMode, s
                     )}
                 </>
             ) : files ? (
-                <div className="text-[11px] text-[#848484] py-1">No files changed</div>
+                <div className="text-[11px] text-[#848484] py-1">{tr('git.noFilesChanged')}</div>
             ) : null}
         </div>
     );

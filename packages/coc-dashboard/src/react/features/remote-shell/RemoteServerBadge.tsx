@@ -7,6 +7,8 @@
  * a repo from remote server Dev Box`, or the generic `Includes a repo from a remote server` when no name is known.
  */
 
+import { tr } from '../../../i18n';
+
 function CloudGlyph() {
     return (
         <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -18,8 +20,8 @@ function CloudGlyph() {
 /** Hover + accessible label for the marker. */
 export function remoteServerBadgeLabel(servers: readonly string[]): string {
     const names = servers.filter(name => name.trim());
-    if (names.length === 0) return 'Includes a repo from a remote server';
-    return `Includes a repo from remote server ${names.join(', ')}`;
+    if (names.length === 0) return tr('layout.includesARepoFromARemote');
+    return tr('layout.includesARepoFromRemoteServer', { names: names.join(', ') });
 }
 
 export interface RemoteServerBadgeProps {

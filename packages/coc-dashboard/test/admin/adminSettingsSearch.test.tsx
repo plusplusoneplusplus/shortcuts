@@ -12,6 +12,7 @@ import {
     parseSettingsQuery,
 } from '../../src/react/admin/adminSettingsSearch';
 import { AdminRow } from '../../src/react/admin/adminControls';
+import { Tr } from '../../src/i18n/Tr';
 
 describe('parseSettingsQuery', () => {
     it('lower-cases and splits on whitespace, dropping blanks', () => {
@@ -90,5 +91,16 @@ describe('AdminRow in settings search', () => {
         expect(screen.queryByTestId('row-timeout')).toBeNull();
         expect(screen.getByText('Settings › AI & Execution')).toBeTruthy();
         expect(screen.getByTestId('row-model').querySelector('mark')?.textContent).toBe('Model');
+    });
+});
+
+describe('translated settings', () => {
+    it('finds a Chinese term inside a longer word, and an English one only at a word start', () => {
+        expect(matchesSettingsTerms('为其他服务器托管沙盒', ['沙盒'])).toBe(true);
+        expect(matchesSettingsTerms('support', ['port'])).toBe(false);
+    });
+
+    it('reads the text of a message element', () => {
+        expect(nodeText(<Tr k="admin.locationLocation" vars={{ location: '/tmp' }} tags={{ code: <code /> }} />)).toBe('Location: /tmp');
     });
 });

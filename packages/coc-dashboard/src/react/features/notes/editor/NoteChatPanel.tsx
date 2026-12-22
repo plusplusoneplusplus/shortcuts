@@ -14,6 +14,8 @@ import type { NoteTextReference } from './useNoteReferences';
 import type { ChatMode } from '../../../repos/modeConfig';
 import { useApp } from '../../../contexts/AppContext';
 import { resolveWorkspaceName } from '../../../utils/workspace';
+import { tr } from '../../../../i18n';
+import { Tr } from '../../../../i18n/Tr';
 
 // ── Allowed modes for Note Chat ──────────────────────────────────────────────
 // Notes Chat is intentionally limited to Ask and Autopilot; Ralph and every
@@ -68,7 +70,7 @@ export function NoteChatPanel({ workspaceId, notePath, noteTitle, onClose, onBef
     const { state: appState } = useApp();
     const workspaceLabel = resolveWorkspaceName(workspaceId, null, appState.workspaces) ?? workspaceId;
     const workspaceRoot = appState.workspaces?.find((w: any) => w.id === workspaceId)?.rootPath;
-    const noteContextLabel = noteTitle || notePath?.split('/').pop()?.replace(/\.md$/, '') || 'No note selected';
+    const noteContextLabel = noteTitle || notePath?.split('/').pop()?.replace(/\.md$/, '') || tr('notes.noNoteSelected');
     // The section the selected note belongs to (its nearest parent folder), or null at the notes root. Drives the
     // Section toggle segment, the section header label, and the "Use section scope" banner action.
     const sectionPath = noteSectionOf(notePath);
@@ -194,7 +196,7 @@ export function NoteChatPanel({ workspaceId, notePath, noteTitle, onClose, onBef
         // createChat swallows request errors and returns null. Surface that as a rejection so the shared composer
         // keeps the input, references, and attachments and shows its inline error — no binding was created.
         if (!newTaskId) {
-            throw new Error('Failed to create Notes chat. Please try again.');
+            throw new Error(tr('notes.failedToCreateNotesChatPlease'));
         }
         return newTaskId;
     }, [onBeforeSend, createChat]);
@@ -227,10 +229,10 @@ export function NoteChatPanel({ workspaceId, notePath, noteTitle, onClose, onBef
     }, [onClearReferences]);
 
     const emptyStateText = scope === 'per-note'
-        ? 'Ask about this note…'
+        ? tr('notes.askAboutThisNote')
         : scope === 'per-section'
-            ? `Ask about the notes in ${sectionLabel ?? 'this folder'} — one chat per folder`
-            : 'Ask about your notes — one chat per workspace';
+            ? tr('notes.askAboutTheNotesInSectionLabel', { sectionLabel: sectionLabel ?? tr('notes.thisFolder') })
+            : tr('notes.askAboutYourNotesOneChat');
 
     return (
         <div className="flex flex-col bg-[#f8f8f8] dark:bg-[#1e1e1e] overflow-hidden h-full w-full"
@@ -260,8 +262,8 @@ export function NoteChatPanel({ workspaceId, notePath, noteTitle, onClose, onBef
                     <div className="flex-1 flex items-center justify-center">
                         <div className="text-center text-[#848484]">
                             <div className="text-3xl mb-2">📝</div>
-                            <div className="text-sm font-medium mb-1">No note selected</div>
-                            <div className="text-xs">Select a note to start chatting</div>
+                            <div className="text-sm font-medium mb-1">{tr('notes.noNoteSelected')}</div>
+                            <div className="text-xs">{tr('notes.selectANoteToStartChatting')}</div>
                         </div>
                     </div>
                 ) : (
@@ -279,9 +281,9 @@ export function NoteChatPanel({ workspaceId, notePath, noteTitle, onClose, onBef
                             enableRalphDirectGoal={false}
                             testIdPrefix="note-chat"
                             heroIcon="🤖"
-                            heroTitle="Notes Chat"
+                            heroTitle={tr('notes.notesChat')}
                             heroDescription={emptyStateText}
-                            placeholder="Ask about your notes..."
+                            placeholder={tr('notes.askAboutYourNotes')}
                             draftKey={notesChatDraftKey(workspaceId, scope, notePath)}
                             pendingPrefix={pendingPrefix}
                             onClearPendingPrefix={clearPendingPrefix}
@@ -314,12 +316,7 @@ export function NoteChatPanel({ workspaceId, notePath, noteTitle, onClose, onBef
                             data-testid="note-switch-divider"
                         >
                             <div className="truncate text-[10px] text-[#848484]" title={pendingSwitchNotePath}>
-                                <span aria-hidden="true">📝</span> Now viewing{' '}
-                                <span className="font-medium text-[#1e1e1e] dark:text-[#cccccc]">
-                                    {pendingSwitchNotePath.split('/').pop()?.replace(/\.md$/, '') ?? pendingSwitchNotePath}
-                                </span>
-                                {' '}— included with your next message
-                            </div>
+                                <Tr k="notes.nowViewingPopIncludedWithYour" vars={{ pop: pendingSwitchNotePath.split('/').pop()?.replace(/\.md$/, '') ?? pendingSwitchNotePath }} tags={{ span: <span aria-hidden="true" />, span2: <span className="font-medium text-[#1e1e1e] dark:text-[#cccccc]" /> }} /></div>
                         </div>
                     )}
                     {references && references.length > 0 && (
@@ -337,7 +334,7 @@ export function NoteChatPanel({ workspaceId, notePath, noteTitle, onClose, onBef
                         openNotePath={notePath ?? undefined}
                         variant="floating"
                         standalone
-                        title="Notes Chat"
+                        title={tr('notes.notesChat')}
                         hideHeader
                         allowedModes={NOTE_CHAT_ALLOWED_MODES}
                         hidePlanBanners

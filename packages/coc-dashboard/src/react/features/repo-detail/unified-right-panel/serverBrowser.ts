@@ -10,6 +10,7 @@ import { resolveCloneRoute, subscribeCloneBaseUrl } from '../../../repos/cloneRe
 import { getWsPath } from '../../../utils/config';
 import { getRemoteServers } from '../../../utils/serverRegistry';
 import { isLoopbackUrl } from './unifiedBrowserTabs';
+import { tr } from '../../../../i18n';
 
 export interface ServerBrowserChat {
     workspaceId: string;
@@ -100,7 +101,7 @@ export class ServerBrowserConnection {
                 if (reply.type === 'shared') settle(resolve);
                 else if (reply.type === 'error') settle(() => reject(new Error(reply.message)));
             });
-            const timer = setTimeout(() => settle(() => reject(new Error('The server did not answer. Try again.'))), SHARE_MS);
+            const timer = setTimeout(() => settle(() => reject(new Error(tr('repoDetail.theServerDidNotAnswerTry')))), SHARE_MS);
             void this.connected().then(() => waiting && this.send({ type: 'share', key: secret, tab: viewId, url, cookies }));
         });
     }
@@ -270,12 +271,12 @@ export function opensInServerBrowser(scope: string, url: string): boolean {
  */
 export async function signInServerName(chat: ServerBrowserChat): Promise<string> {
     const route = resolveCloneRoute(chat.routingRef);
-    if (route.kind === 'local') return "this computer's CoC server";
-    if (route.kind === 'unresolved-remote') throw new Error("The chat's server is not connected.");
+    if (route.kind === 'local') return tr('repoDetail.thisComputersCoCServer');
+    if (route.kind === 'unresolved-remote') throw new Error(tr('repoDetail.theChatsServerIsNotConnected'));
     const base = route.baseUrl.replace(/\/+$/, '');
     const server = (await getRemoteServers()).find(({ effectiveUrl }) => effectiveUrl?.replace(/\/+$/, '') === base);
     if (server?.kind === 'ssh' || server?.kind === 'url' && isPrivateAddress(new URL(base))) return server.label;
-    throw new Error('Sign-ins can be shared only with a server connected over SSH, Tailscale or https.');
+    throw new Error(tr('repoDetail.signInsCanBeSharedOnly'));
 }
 
 function isPrivateAddress({ protocol, hostname, href }: URL): boolean {

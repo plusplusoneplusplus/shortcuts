@@ -7,6 +7,7 @@
 import type { RepoGroupChatFeedModel, RepoGroupChatRow } from '../../repos/repoGroupChatFeed';
 import type { InboxItem, InboxReadState } from './InboxView';
 import { threadState, timeAgo, type ProcessSummaryLike, type ShellProject } from './projectsModel';
+import { tr } from '../../../i18n';
 
 export interface ProjectStatus {
     working: number;
@@ -81,16 +82,16 @@ export function mergeProjectStatuses(
 export function projectStatusParts(status: ProjectStatus | undefined, now = Date.now()): { key: 'working' | 'needs-you' | 'activity'; text: string }[] {
     if (!status) {return [];}
     const parts: { key: 'working' | 'needs-you' | 'activity'; text: string }[] = [];
-    if (status.working > 0) {parts.push({ key: 'working', text: `${status.working} working` });}
-    if (status.needsYou > 0) {parts.push({ key: 'needs-you', text: `${status.needsYou} need${status.needsYou === 1 ? 's' : ''} you` });}
+    if (status.working > 0) {parts.push({ key: 'working', text: tr('projects.workingWorking', { working: status.working }) });}
+    if (status.needsYou > 0) {parts.push({ key: 'needs-you', text: tr('projects.countNeedYou', { count: status.needsYou }) });}
     const ago = timeAgo(status.lastActivityAt, now);
-    if (ago) {parts.push({ key: 'activity', text: ago === 'now' ? 'Active now' : `Active ${ago} ago` });}
+    if (ago) {parts.push({ key: 'activity', text: ago === 'now' ? tr('projects.activeNow') : tr('projects.activeAgoAgo', { ago }) });}
     return parts;
 }
 
 export function repoCountLabel(count: number | undefined): string | null {
     if (count === undefined) {return null;}
-    return `${count} repo${count === 1 ? '' : 's'}`;
+    return tr('projects.countRepos', { count });
 }
 
 /** Projects whose sandbox threads this computer's Inbox lists: its own projects. Remote ones list theirs on their server. */

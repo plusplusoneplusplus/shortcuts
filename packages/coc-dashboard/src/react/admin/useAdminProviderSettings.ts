@@ -14,6 +14,7 @@ import { applyRuntimeConfigPatch } from '../utils/config';
 import { normalizeAutoProviderRoutingConfig, PROVIDER_IDS, type NormalizedAutoProviderRoutingConfig } from './autoRoutingConfig';
 import { useAdminServer } from './adminTarget';
 import { checkClaudeProxy, updateServerConfig } from '../api/settings';
+import { tr } from '../../i18n';
 
 /** Providers that can be turned off. Copilot is always on. */
 export type OptionalProvider = Exclude<AdminConcreteAgentProvider, 'copilot'>;
@@ -124,7 +125,7 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
                 }
                 return true;
             } catch (err: unknown) {
-                addToast(getSpaCocClientErrorMessage(err, 'Save failed'), 'error');
+                addToast(getSpaCocClientErrorMessage(err, tr('common.saveFailed')), 'error');
                 show(savedRef.current);
                 return false;
             } finally {
@@ -168,7 +169,7 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
         try {
             await api.installProvider(provider);
         } catch (err: unknown) {
-            settle('install-failed', getSpaCocClientErrorMessage(err, 'Install request failed'));
+            settle('install-failed', getSpaCocClientErrorMessage(err, tr('admin.installRequestFailed')));
             return;
         }
         if (installPollRef.current) clearInterval(installPollRef.current);
@@ -199,7 +200,7 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
         try {
             setQuotaData(await fetchProviderQuota(adminServer.client, force));
         } catch (err: unknown) {
-            setQuotaError(getSpaCocClientErrorMessage(err, 'Failed to fetch quota'));
+            setQuotaError(getSpaCocClientErrorMessage(err, tr('admin.failedToFetchQuota')));
         } finally {
             setQuotaLoading(false);
         }
@@ -211,7 +212,7 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
 
     /** Whether the server can reach a proxy at `url`: null when it can, else why not. */
     const testProxy = useCallback((url: string): Promise<string | null> =>
-        checkClaudeProxy(url, adminServer.client).then(() => null, err => getSpaCocClientErrorMessage(err, 'No answer from the proxy')),
+        checkClaudeProxy(url, adminServer.client).then(() => null, err => getSpaCocClientErrorMessage(err, tr('admin.noAnswerFromTheProxy'))),
     [adminServer]);
 
     /** Checks every provider and its usage again. */

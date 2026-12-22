@@ -2,6 +2,7 @@ import { GIT_FILE_CONTEXT_DRAG_KIND, type GitFileContextDragPayload } from './se
 import { parseRemoteCloneKey } from '../../repos/cloneIdentity';
 import { resolveCloneRoute } from '../../repos/cloneRegistry';
 import { gitCommitContextScopeError } from './gitCommitContext';
+import { tr } from '../../../i18n';
 
 /** Accept immutable commits (or their first parent), never mutable branch names. */
 export function isReviewedFileRevision(value: unknown): value is string {
@@ -41,7 +42,7 @@ export function createWorkingTreeFileContextPayload(tab: { ownerWorkspaceId: str
 }
 
 export function gitFileContextDuplicateError(source: Pick<GitFileContextDragPayload, 'side'>): string {
-    return source.side === 'working-tree' ? 'This file is already attached to the message.' : 'This file revision is already attached to the message.';
+    return source.side === 'working-tree' ? tr('chat.thisFileIsAlreadyAttachedTo') : tr('chat.thisFileRevisionIsAlreadyAttached');
 }
 
 export function gitFileContextScopeError(source: Pick<GitFileContextDragPayload, 'sourceRoutingRef' | 'sourceWorkspaceId'>, owner?: string | null): string | null {

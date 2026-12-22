@@ -9,6 +9,7 @@ import { GitService, type NotesMirror, type NotesMirrorReconcile, type NotesMirr
 import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 import { useGlobalToast } from '../../contexts/ToastContext';
 import { startLiveRead } from '../../api/liveRead';
+import { locale, tr } from '../../../i18n';
 
 const labelClass = 'text-xs w-28 shrink-0 text-[#616161] dark:text-[#999]';
 const inputClass =
@@ -68,7 +69,7 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
     const handleSave = useCallback(async () => {
         const interval = Number(intervalMinutes);
         if (intervalMinutes.trim() !== '' && (isNaN(interval) || !Number.isInteger(interval) || interval < 1)) {
-            addToast('Sync interval must be a positive integer', 'error');
+            addToast(tr('repoSettings.syncIntervalMustBeAPositive'), 'error');
             return;
         }
         setSaving(true);
@@ -79,11 +80,11 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
                     intervalMinutes: interval || 5,
                 },
             });
-            addToast('Sync settings saved', 'success');
+            addToast(tr('repoSettings.syncSettingsSaved'), 'success');
             setSnapshot({ gitRemote, intervalMinutes });
             fetchStatus();
         } catch (err: unknown) {
-            addToast(getSpaCocClientErrorMessage(err, 'Save failed'), 'error');
+            addToast(getSpaCocClientErrorMessage(err, tr('common.saveFailed')), 'error');
         } finally {
             setSaving(false);
         }
@@ -100,12 +101,12 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
             const result = (await createRpcClient(GitService, rpcTargetOf(client)).run({ repoId: workspaceId, op: { case: 'syncNotesMirror', value: {} } })).notesMirror;
             setStatus(result ?? null);
             if (result?.lastError) {
-                addToast(`Sync error: ${result.lastError}`, 'error');
+                addToast(tr('repoSettings.syncErrorLastError', { lastError: result.lastError }), 'error');
             } else {
-                addToast('Sync completed', 'success');
+                addToast(tr('repoSettings.syncCompleted'), 'success');
             }
         } catch (err: unknown) {
-            addToast(getSpaCocClientErrorMessage(err, 'Sync trigger failed'), 'error');
+            addToast(getSpaCocClientErrorMessage(err, tr('repoSettings.syncTriggerFailed')), 'error');
         } finally {
             setTriggering(false);
         }
@@ -113,11 +114,11 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
 
     return (
         <div className="flex flex-col gap-4" data-testid="sync-settings-section">
-            <p className={sectionHeadClass}>Git Sync</p>
+            <p className={sectionHeadClass}>{tr('repoSettings.gitSync')}</p>
 
             {/* Git Remote URL */}
             <div className="flex items-start gap-2">
-                <span className={labelClass}>Git Remote</span>
+                <span className={labelClass}>{tr('repoSettings.gitRemote')}</span>
                 <input
                     className={`${inputClass} w-full`}
                     type="text"
@@ -130,7 +131,7 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
 
             {/* Sync Interval */}
             <div className="flex items-start gap-2">
-                <span className={labelClass}>Interval</span>
+                <span className={labelClass}>{tr('repoSettings.interval')}</span>
                 <div className="flex items-center gap-1">
                     <input
                         className={`${inputClass}`}
@@ -141,7 +142,7 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
                         style={{ width: 70 }}
                         data-testid="input-sync-interval"
                     />
-                    <span className="text-xs text-[#616161] dark:text-[#999]">min</span>
+                    <span className="text-xs text-[#616161] dark:text-[#999]">{tr('repoSettings.min')}</span>
                 </div>
             </div>
 
@@ -155,7 +156,7 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
                         disabled={saving}
                         data-testid="btn-sync-save"
                     >
-                        {saving ? 'Saving…' : 'Save'}
+                        {saving ? tr('common.saving') : tr('common.save')}
                     </button>
                     <button
                         type="button"
@@ -163,14 +164,14 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
                         onClick={handleCancel}
                         data-testid="btn-sync-cancel"
                     >
-                        Cancel
+                        {tr('common.cancel')}
                     </button>
                 </div>
             )}
 
             {status && (
                 <div className="flex items-start gap-2">
-                    <span className={labelClass}>Status</span>
+                    <span className={labelClass}>{tr('repoSettings.status')}</span>
                     <div className="flex items-center gap-2">
                         <StatusPill status={status} />
                         {status.enabled && (
@@ -181,7 +182,7 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
                                 disabled={triggering || status.inProgress}
                                 data-testid="btn-sync-trigger"
                             >
-                                {triggering ? 'Syncing…' : 'Sync Now'}
+                                {triggering ? tr('repoSettings.syncing') : tr('repoSettings.syncNow')}
                             </button>
                         )}
                     </div>
@@ -191,23 +192,23 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
             {/* Last sync info */}
             {status?.lastSyncTime && (
                 <div className="flex items-start gap-2">
-                    <span className={labelClass}>Last Sync</span>
+                    <span className={labelClass}>{tr('repoSettings.lastSync')}</span>
                     <span className="text-xs text-[#656d76] dark:text-[#999]">
-                        {timestampDate(status.lastSyncTime).toLocaleString()}
+                        {timestampDate(status.lastSyncTime).toLocaleString(locale)}
                     </span>
                 </div>
             )}
             {status?.lastError && (
                 <div className="flex items-start gap-2">
-                    <span className={labelClass}>Error</span>
+                    <span className={labelClass}>{tr('common.error')}</span>
                     <span className="text-xs text-[#cf222e] dark:text-[#f85149]">{status.lastError}</span>
                 </div>
             )}
             {status?.pushPending && status.lastPushError && (
                 <div className="flex items-start gap-2" data-testid="sync-push-pending-detail">
-                    <span className={labelClass}>Push</span>
+                    <span className={labelClass}>{tr('repoSettings.push')}</span>
                     <span className="text-xs text-[#9a6700] dark:text-[#d29922]">
-                        Last push failed and will retry — {status.lastPushError}
+                        {tr('repoSettings.lastPushFailedAndWillRetry', { lastPushError: status.lastPushError })}
                     </span>
                 </div>
             )}
@@ -220,10 +221,9 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
                 re-runs to heal an unrelated remote has last time's report sitting on the status already. */}
             {status?.reconcileInProgress ? (
                 <div className="flex items-start gap-2" data-testid="sync-reconcile-progress">
-                    <span className={labelClass}>First Merge</span>
+                    <span className={labelClass}>{tr('repoSettings.firstMerge')}</span>
                     <span className="text-xs text-[#9a6700] dark:text-[#d29922]">
-                        Merging this device's notes with the remote for the first time. This can take a
-                        minute — nothing is deleted on either side.
+                        {tr('repoSettings.mergingThisDevicesNotesWithThe')}
                     </span>
                 </div>
             ) : status?.reconcileReport ? (
@@ -244,17 +244,15 @@ export function reconcileSummaryText(report: NotesMirrorReconcile): string {
     const count = (outcome: string) => report.counts[outcome] ?? 0;
     const combinedNames = report.combined.length > 0 ? ` (${report.combined.join(', ')})` : '';
     const sentence =
-        `Merged ${report.total} ${report.total === 1 ? 'note' : 'notes'} — ` +
-        `${count('identical')} identical, ${count('addedFromLocal')} added from this device, ` +
-        `${count('keptFromRemote')} kept from remote, ${count('combined')} combined by AI${combinedNames}.`;
+        tr('repoSettings.mergedCountNotesValueIdenticalValue2', { count: report.total, value: count('identical'), value2: count('addedFromLocal'), value3: count('keptFromRemote'), value4: count('combined'), combinedNames });
     const needsReview = report.combined.length > 0 || report.flagged.length > 0;
-    return needsReview ? `${sentence} Review recommended.` : sentence;
+    return needsReview ? tr('repoSettings.sentenceReviewRecommended', { sentence }) : sentence;
 }
 
 function ReconcileReportRow({ report }: { report: NotesMirrorReconcile }) {
     return (
         <div className="flex items-start gap-2" data-testid="sync-reconcile-report">
-            <span className={labelClass}>First Merge</span>
+            <span className={labelClass}>{tr('repoSettings.firstMerge')}</span>
             <div className="flex flex-col gap-1">
                 <span className="text-xs text-[#656d76] dark:text-[#999]" data-testid="sync-reconcile-summary">
                     {reconcileSummaryText(report)}
@@ -263,15 +261,14 @@ function ReconcileReportRow({ report }: { report: NotesMirrorReconcile }) {
                     <ul className="flex flex-col gap-0.5" data-testid="sync-reconcile-flagged">
                         {report.flagged.map(f => (
                             <li key={f.path} className="text-xs text-[#9a6700] dark:text-[#d29922]">
-                                {f.path} — both versions differ and can't be combined; this device's copy
-                                kept at {f.localVariantPath}
+                                {tr('repoSettings.pathBothVersionsDifferAndCant', { path: f.path, localVariantPath: f.localVariantPath })}
                             </li>
                         ))}
                     </ul>
                 )}
                 {report.backupTag && (
                     <span className="text-xs text-[#656d76] dark:text-[#999]" data-testid="sync-reconcile-backup">
-                        The remote's pre-merge state is tagged {report.backupTag}.
+                        {tr('repoSettings.theRemotesPreMergeStateIs', { backupTag: report.backupTag })}
                     </span>
                 )}
             </div>
@@ -282,9 +279,9 @@ function ReconcileReportRow({ report }: { report: NotesMirrorReconcile }) {
 /** How a resolution strategy reads on the panel; the fallback is lossy, so it stands out. */
 function resolutionStrategyText(strategy: string): string {
     switch (strategy) {
-        case 'ai': return 'combined (AI)';
-        case 'simple': return 'combined (textual)';
-        case 'keptRemoteFallback': return "kept remote copy, this device's edit dropped";
+        case 'ai': return tr('repoSettings.combinedAi');
+        case 'simple': return tr('repoSettings.combinedTextual');
+        case 'keptRemoteFallback': return tr('repoSettings.keptRemoteCopyThisDevicesEdit');
         default: return strategy;
     }
 }
@@ -296,7 +293,7 @@ function resolutionStrategyText(strategy: string): string {
 function ResolutionReportRow({ report }: { report: NotesMirrorResolution }) {
     return (
         <div className="flex items-start gap-2" data-testid="sync-resolution-report">
-            <span className={labelClass}>Last Merge</span>
+            <span className={labelClass}>{tr('repoSettings.lastMerge')}</span>
             <ul className="flex flex-col gap-0.5" data-testid="sync-resolution-files">
                 {report.files.map(f => {
                     const lossy = f.strategy === 'keptRemoteFallback';
@@ -320,22 +317,22 @@ function StatusPill({ status }: { status: NotesMirror }) {
     // Checked before inProgress: both are true during the merge, and the merge is
     // the one that runs long enough for a plain "Syncing…" to look stuck.
     if (status.reconcileInProgress) {
-        return <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-[#fff8c5] dark:bg-[#3d2e00] text-[#9a6700] dark:text-[#d29922]" data-testid="sync-status-pill">⟳ Merging notes…</span>;
+        return <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-[#fff8c5] dark:bg-[#3d2e00] text-[#9a6700] dark:text-[#d29922]" data-testid="sync-status-pill">{tr('repoSettings.mergingNotes')}</span>;
     }
     if (status.inProgress) {
-        return <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-[#fff8c5] dark:bg-[#3d2e00] text-[#9a6700] dark:text-[#d29922]" data-testid="sync-status-pill">⟳ Syncing…</span>;
+        return <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-[#fff8c5] dark:bg-[#3d2e00] text-[#9a6700] dark:text-[#d29922]" data-testid="sync-status-pill">{tr('repoSettings.syncing2')}</span>;
     }
     if (status.lastError) {
-        return <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-[#ffebe9] dark:bg-[#3d1c1c] text-[#cf222e] dark:text-[#f85149]" data-testid="sync-status-pill">✗ Error</span>;
+        return <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-[#ffebe9] dark:bg-[#3d1c1c] text-[#cf222e] dark:text-[#f85149]" data-testid="sync-status-pill">{tr('repoSettings.error')}</span>;
     }
     // Soft, retrying state: the local sync completed but the commit hasn't reached
     // the remote. Amber rather than red — sync isn't broken, the push just didn't
     // land yet — and below a hard error, which means the tick didn't complete.
     if (status.pushPending) {
-        return <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-[#fff8c5] dark:bg-[#3d2e00] text-[#9a6700] dark:text-[#d29922]" data-testid="sync-status-pill">⚠ Push pending</span>;
+        return <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-[#fff8c5] dark:bg-[#3d2e00] text-[#9a6700] dark:text-[#d29922]" data-testid="sync-status-pill">{tr('repoSettings.pushPending')}</span>;
     }
     if (status.enabled) {
-        return <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-[#dafbe1] dark:bg-[#1a3524] text-[#1a7f37] dark:text-[#3fb950]" data-testid="sync-status-pill">✓ OK</span>;
+        return <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-[#dafbe1] dark:bg-[#1a3524] text-[#1a7f37] dark:text-[#3fb950]" data-testid="sync-status-pill">{tr('repoSettings.ok')}</span>;
     }
-    return <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-[#f6f8fa] dark:bg-[#2a2a2a] text-[#656d76] dark:text-[#999]" data-testid="sync-status-pill">○ Disabled</span>;
+    return <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-[#f6f8fa] dark:bg-[#2a2a2a] text-[#656d76] dark:text-[#999]" data-testid="sync-status-pill">{tr('repoSettings.disabled')}</span>;
 }

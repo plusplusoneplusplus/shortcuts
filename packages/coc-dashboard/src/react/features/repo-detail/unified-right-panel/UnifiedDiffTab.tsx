@@ -33,6 +33,7 @@ import { useEffect } from 'react';
 import { WhisperDiffPanel, useWhisperDiffState } from '../../chat/whisper-diff';
 import { chatChangesSourceId, useUnifiedChatChangesEntry } from './unifiedChatChanges';
 import { registerUnifiedDiffSource, useUnifiedDiffSource } from './unifiedDiffSources';
+import { tr } from '../../../../i18n';
 
 export interface UnifiedDiffTabProps {
     /** The tab's `resourceId` — a `unifiedDiffSources` source id. */
@@ -96,7 +97,7 @@ export function UnifiedDiffTab({
                 className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-[#616161] dark:text-[#9d9d9d]"
                 data-testid="unified-panel-diff-loading"
             >
-                <span>Loading changes…</span>
+                <span>{tr('repoDetail.loadingChanges')}</span>
                 <span className="opacity-70">{label}</span>
             </div>
         );
@@ -108,11 +109,10 @@ export function UnifiedDiffTab({
                 className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-[#616161] dark:text-[#9d9d9d]"
                 data-testid="unified-panel-diff-expired"
             >
-                <span>This diff is no longer available.</span>
+                <span>{tr('repoDetail.thisDiffIsNoLongerAvailable')}</span>
                 <span className="opacity-70">{label}</span>
                 <span className="opacity-70">
-                    It is rebuilt from the chat that produced it — reopen it from that
-                    conversation to see it again.
+                    {tr('repoDetail.itIsRebuiltFromTheChat')}
                 </span>
                 <button
                     type="button"
@@ -120,7 +120,7 @@ export function UnifiedDiffTab({
                     className="mt-1 rounded border border-[#e0e0e0] px-2 py-1 hover:bg-black/[0.06] dark:border-[#474749] dark:hover:bg-white/[0.08]"
                     data-testid="unified-panel-diff-expired-close"
                 >
-                    Close tab
+                    {tr('repoDetail.closeTab')}
                 </button>
             </div>
         );

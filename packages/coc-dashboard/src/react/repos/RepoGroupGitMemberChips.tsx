@@ -14,6 +14,7 @@ import { cn } from '../ui/cn';
 import type { Repo } from '@plusplusoneplusplus/coc-api';
 import type { RepoGroupMemberGitInfo } from './useRepoGroupMemberGitInfo';
 import { RepoGroupGitMemberPicker, RepoGroupMemberGitStatus, repoGroupMemberLabel } from './RepoGroupGitMemberPicker';
+import { tr } from '../../i18n';
 
 /** Most chips drawn before the rest move behind "+N". */
 export const MAX_CHIPS = 6;
@@ -44,7 +45,7 @@ export function RepoGroupGitMemberChips({ members, selectedId, onSelect, onHover
     return (
         <div
             role="toolbar"
-            aria-label="Repositories"
+            aria-label={tr('repos.repositories')}
             data-testid="repo-group-git-member-chips"
             className="flex flex-shrink-0 flex-wrap items-center gap-1 border-b border-[#e5e5e5] px-2 py-1.5 dark:border-[#333]"
         >

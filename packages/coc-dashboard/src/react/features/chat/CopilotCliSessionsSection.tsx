@@ -11,6 +11,7 @@ import { chatRpc } from '../../api/chatRpc';
 import type { CocClient } from '../../api/coc-client';
 import { formatRelativeTime } from '../../utils/format';
 import { cn } from '../../ui';
+import { tr } from '../../../i18n';
 
 export const COPILOT_CLI_SECTION_PAGE_SIZE = 50;
 
@@ -82,16 +83,16 @@ export function CopilotCliSessionsSection({ client, repoId, onOpenChat, onImport
                     data-testid="copilot-cli-section-toggle"
                 >
                     <span className="text-[10px]">{expanded ? '▼' : '▶'}</span>
-                    Copilot CLI
+                    {tr('chat.copilotCli')}
                 </button>
                 <button
                     type="button"
                     className="ml-auto text-[10px] text-[#5b4bdb] dark:text-[#8577f5] hover:underline"
                     onClick={() => setAllFolders(v => !v)}
-                    title={allFolders ? 'Show only sessions started in this repo' : 'Show Copilot CLI sessions from every folder'}
+                    title={allFolders ? tr('chat.showOnlySessionsStartedInThis') : tr('chat.showCopilotCliSessionsFromEvery')}
                     data-testid="copilot-cli-folder-toggle"
                 >
-                    {allFolders ? 'This repo' : 'All folders'}
+                    {allFolders ? tr('chat.thisRepo') : tr('chat.allFolders')}
                 </button>
                 <span className="text-[10px] leading-none font-mono tabular-nums text-[#848484] dark:text-[#a0a0a0]">{total}</span>
             </div>
@@ -99,7 +100,7 @@ export function CopilotCliSessionsSection({ client, repoId, onOpenChat, onImport
                 <div className="flex flex-col">
                     {error && <div className="px-3 py-1 text-xs text-red-600 dark:text-red-400" role="alert" data-testid="copilot-cli-error">{error}</div>}
                     {sessions.length === 0 && (
-                        <div className="px-3 py-2 text-xs text-[#848484]" data-testid="copilot-cli-empty">No Copilot CLI sessions.</div>
+                        <div className="px-3 py-2 text-xs text-[#848484]" data-testid="copilot-cli-empty">{tr('chat.noCopilotCliSessions')}</div>
                     )}
                     {sessions.map(session => {
                         const updated = session.updatedAt ? timestampDate(session.updatedAt).toISOString() : undefined;
@@ -118,12 +119,12 @@ export function CopilotCliSessionsSection({ client, repoId, onOpenChat, onImport
                                 data-testid="copilot-cli-row"
                                 data-session-id={session.sessionId}
                             >
-                                <span className="shrink-0 text-[9px] font-mono font-semibold px-1 py-px rounded border border-[#d0d0d0] dark:border-[#4a4a4a] text-[#606060] dark:text-[#a0a0a0]">CLI</span>
+                                <span className="shrink-0 text-[9px] font-mono font-semibold px-1 py-px rounded border border-[#d0d0d0] dark:border-[#4a4a4a] text-[#606060] dark:text-[#a0a0a0]">{tr('chat.cli')}</span>
                                 <span className="flex-1 min-w-0">
                                     <span className="block truncate text-[13px] text-[#1e1e1e] dark:text-[#cccccc]">{session.title}</span>
                                     {allFolders && <span className="block truncate text-[11px] text-[#848484]">{session.folder}</span>}
                                 </span>
-                                <span className="shrink-0 text-[11px] text-[#848484]">{importing ? 'Opening…' : formatRelativeTime(updated)}</span>
+                                <span className="shrink-0 text-[11px] text-[#848484]">{importing ? tr('chat.opening') : formatRelativeTime(updated)}</span>
                             </button>
                         );
                     })}

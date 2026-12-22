@@ -1,5 +1,6 @@
 import { NOTE_REFERENCE_MAX } from './useNoteReferences';
 import type { NoteTextReference } from './useNoteReferences';
+import { tr } from '../../../../i18n';
 
 export interface NoteReferenceChipsProps {
     references: NoteTextReference[];
@@ -34,16 +35,16 @@ export function NoteReferenceChips({ references, onRemove, className }: NoteRefe
                     {ref.truncated && (
                         <span
                             className="shrink-0 text-[10px] text-amber-600 dark:text-amber-400"
-                            title="Selection exceeded 4000 characters and was truncated"
+                            title={tr('notes.selectionExceeded4000CharactersAndWas')}
                             data-testid="note-reference-chip-truncated"
                         >
-                            ⚠ truncated
+                            {tr('notes.truncated')}
                         </span>
                     )}
                     <button
                         type="button"
                         onClick={() => onRemove(ref.id)}
-                        title="Remove reference"
+                        title={tr('notes.removeReference')}
                         className="shrink-0 w-5 h-5 flex items-center justify-center rounded bg-transparent border-none text-[#848484] hover:text-[#f14c4c] cursor-pointer text-sm"
                         data-testid="note-reference-chip-remove"
                     >
@@ -56,7 +57,7 @@ export function NoteReferenceChips({ references, onRemove, className }: NoteRefe
                     className="text-[10px] text-[#848484] px-1"
                     data-testid="note-reference-max-notice"
                 >
-                    Max {NOTE_REFERENCE_MAX} references reached
+                    {tr('notes.maxNoteReferenceMaxReferencesReached', { NOTE_REFERENCE_MAX })}
                 </div>
             )}
         </div>

@@ -11,6 +11,7 @@
 
 import { ExtensionService, McpAuthStatus } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient } from '../../api/rpc';
+import { tr } from '../../../i18n';
 
 export const AUTH_POLL_INTERVAL_MS = 2_000;
 export const AUTH_POLL_TIMEOUT_MS = 10 * 60 * 1_000;
@@ -72,7 +73,7 @@ export class McpOAuthFlowController {
                 }
                 if (entry?.status === McpAuthStatus.FAILED) {
                     this.stop(key);
-                    handlers.onFailed(entry.error || 'Authorization failed');
+                    handlers.onFailed(entry.error || tr('skills.authorizationFailed'));
                     return;
                 }
             } catch {
@@ -81,7 +82,7 @@ export class McpOAuthFlowController {
             // Always check the timeout so a stuck/gone entry never polls forever.
             if (Date.now() - startedAt > timeoutMs) {
                 this.stop(key);
-                handlers.onFailed('Authorization timed out');
+                handlers.onFailed(tr('skills.authorizationTimedOut'));
             }
         };
 

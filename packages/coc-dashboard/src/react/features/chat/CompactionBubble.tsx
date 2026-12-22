@@ -1,5 +1,6 @@
 import { Spinner } from '../../ui';
 import { cn } from '../../ui/cn';
+import { tr } from '../../../i18n';
 
 export interface CompactionBubbleProps {
     /** Custom instructions typed after the `/compact` token, if any. */
@@ -32,7 +33,7 @@ export function CompactionBubble({ instructions, queued, onCancel }: CompactionB
                     className="font-mono text-[12px] text-[#1f2328] dark:text-[#cccccc] break-words"
                     data-testid="compaction-bubble-command"
                 >
-                    /compact{trimmed ? ` ${trimmed}` : ''}
+                    {`/compact${trimmed ? ` ${trimmed}` : ''}`}
                 </div>
                 <div
                     className="mt-1 flex items-center gap-2 text-[12px] text-[#6b7280] dark:text-[#9aa0a6]"
@@ -41,8 +42,8 @@ export function CompactionBubble({ instructions, queued, onCancel }: CompactionB
                     aria-live="polite"
                 >
                     <Spinner size="sm" />
-                    <span>{queued ? 'Compaction queued' : 'Compacting context…'}</span>
-                    {queued && onCancel && <button type="button" onClick={onCancel}>Cancel</button>}
+                    <span>{queued ? tr('chat.compactionQueued') : tr('chat.compactingContext')}</span>
+                    {queued && onCancel && <button type="button" onClick={onCancel}>{tr('common.cancel')}</button>}
                 </div>
             </div>
         </div>
@@ -53,9 +54,9 @@ export function CompactionBubble({ instructions, queued, onCancel }: CompactionB
 export function CompactionErrorNote({ error, onDismiss }: { error: string; onDismiss?: () => void }) {
     return (
         <div role="status" data-testid="compaction-error" className="flex items-start gap-2 text-xs text-[#848484]">
-            <span className="min-w-0 break-words">Compaction didn't run: {error}</span>
+            <span className="min-w-0 break-words">{tr('chat.compactionDidntRunError', { error })}</span>
             {onDismiss && (
-                <button type="button" aria-label="Dismiss" title="Dismiss" onClick={onDismiss}
+                <button type="button" aria-label={tr('common.dismiss')} title={tr('common.dismiss')} onClick={onDismiss}
                     className="shrink-0 px-1 leading-none hover:text-[#1e1e1e] dark:hover:text-[#cccccc]">×</button>
             )}
         </div>

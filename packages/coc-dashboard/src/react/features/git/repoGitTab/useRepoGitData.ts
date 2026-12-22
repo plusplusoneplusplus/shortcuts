@@ -25,6 +25,7 @@ import { reconcileSelectionAfterRefresh, selectedCommitHashOf } from './selectio
 import type { GitRepoStateInfo, RefreshSelectionOptions, RightPanelView } from './types';
 import { commitItemOf, compareBaseOf } from '../gitModels';
 import { gitService } from '../gitService';
+import { tr } from '../../../../i18n';
 
 /** Commits requested per page; also the "there may be more" threshold. */
 export { COMMIT_PAGE_SIZE } from '../commits/outgoingCommits';
@@ -320,7 +321,7 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
                 const { changed, next } = reconcileSelectionAfterRefresh(viewBeforeRefresh, loaded, options);
                 if (changed) selection.setView(next);
             })
-            .catch(err => { if (isCurrent()) setRefreshError(err.message || 'Refresh failed'); })
+            .catch(err => { if (isCurrent()) setRefreshError(err.message || tr('git.refreshFailed')); })
             .finally(() => {
                 if (ownerGeneration !== ownerGenerationRef.current) return;
                 refreshingRef.current = false;
@@ -378,7 +379,7 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
                     void fetchBranchRange(false, undefined, true);
                 }
             })
-            .catch(err => { if (!cancelled && request === commitRequestRef.current) setError(err.message || 'Failed to load commits'); })
+            .catch(err => { if (!cancelled && request === commitRequestRef.current) setError(err.message || tr('git.failedToLoadCommits')); })
             .finally(() => { if (!cancelled) setLoading(false); });
         return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps

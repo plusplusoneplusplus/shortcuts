@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { notesApi } from '../notesApi';
 import { wordDiff, type DiffChunk } from '@plusplusoneplusplus/tiptap-kit/edit-diff';
 import { Spinner } from '../../../ui/Spinner';
+import { tr } from '../../../../i18n';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -18,15 +19,15 @@ export interface NoteFileVersion {
 function relativeDate(iso: string): string {
     const diffMs = Date.now() - new Date(iso).getTime();
     const s = Math.floor(diffMs / 1000);
-    if (s < 60) return 'just now';
+    if (s < 60) return tr('notes.justNow');
     const m = Math.floor(s / 60);
-    if (m < 60) return `${m}m ago`;
+    if (m < 60) return tr('notes.mMAgo', { m });
     const h = Math.floor(m / 60);
-    if (h < 24) return `${h}h ago`;
+    if (h < 24) return tr('notes.hHAgo', { h });
     const d = Math.floor(h / 24);
-    if (d < 30) return `${d}d ago`;
+    if (d < 30) return tr('notes.dDAgo', { d });
     const mo = Math.floor(d / 30);
-    return `${mo}mo ago`;
+    return tr('notes.moMoAgo', { mo });
 }
 
 function displayName(version: NoteFileVersion): string {
@@ -57,7 +58,7 @@ function DiffPreview({ chunks }: { chunks: DiffChunk[] }) {
     if (lines.every(l => l.type === 'equal')) {
         return (
             <p className="text-xs text-[#848484] dark:text-[#666] italic py-2">
-                No differences from current version.
+                {tr('notes.noDifferencesFromCurrentVersion')}
             </p>
         );
     }
@@ -119,17 +120,17 @@ function VersionRow({ version, onPreview, onRestore, restoring }: VersionRowProp
                     <button
                         type="button"
                         className="text-[10px] px-1.5 py-0.5 rounded text-[#5b4bdb] dark:text-[#8577f5] hover:bg-[#e0eef9] dark:hover:bg-[#2b2752] opacity-0 group-hover:opacity-100 transition-opacity"
-                        title="Preview this version"
+                        title={tr('notes.previewThisVersion')}
                         onClick={() => onPreview(version)}
                         data-testid={`version-preview-${version.shortHash}`}
                     >
-                        Preview
+                        {tr('notes.preview')}
                     </button>
                     {!confirmRestore ? (
                         <button
                             type="button"
                             className="text-[10px] px-1.5 py-0.5 rounded text-[#888] hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/20 opacity-0 group-hover:opacity-100 transition-opacity"
-                            title="Restore this version"
+                            title={tr('notes.restoreThisVersion')}
                             onClick={() => setConfirmRestore(true)}
                             data-testid={`version-restore-${version.shortHash}`}
                         >
@@ -137,7 +138,7 @@ function VersionRow({ version, onPreview, onRestore, restoring }: VersionRowProp
                         </button>
                     ) : (
                         <div className="flex items-center gap-1">
-                            <span className="text-[9px] text-amber-600 dark:text-amber-400">Overwrite?</span>
+                            <span className="text-[9px] text-amber-600 dark:text-amber-400">{tr('notes.overwrite')}</span>
                             <button
                                 type="button"
                                 className="text-[9px] px-1 py-0.5 rounded bg-amber-500 text-white hover:bg-amber-600 disabled:opacity-50"
@@ -145,14 +146,14 @@ function VersionRow({ version, onPreview, onRestore, restoring }: VersionRowProp
                                 disabled={restoring}
                                 data-testid={`version-restore-confirm-${version.shortHash}`}
                             >
-                                Yes
+                                {tr('common.yes')}
                             </button>
                             <button
                                 type="button"
                                 className="text-[9px] px-1 py-0.5 rounded text-[#888] hover:text-[#333] dark:hover:text-white"
                                 onClick={() => setConfirmRestore(false)}
                             >
-                                No
+                                {tr('common.no')}
                             </button>
                         </div>
                     )}
@@ -189,7 +190,7 @@ function PreviewDialog({ version, workspaceId, notePath, currentContent, onClose
                 if (!cancelled) { setContent(c); setLoading(false); }
             })
             .catch((err) => {
-                if (!cancelled) { setError(err?.message ?? 'Failed to load version'); setLoading(false); }
+                if (!cancelled) { setError(err?.message ?? tr('notes.failedToLoadVersion')); setLoading(false); }
             });
         return () => { cancelled = true; };
     }, [workspaceId, version.hash, notePath]);
@@ -226,14 +227,14 @@ function PreviewDialog({ version, workspaceId, notePath, currentContent, onClose
                                 onClick={() => setShowDiff(v => !v)}
                                 data-testid="version-diff-toggle"
                             >
-                                {showDiff ? 'Show raw' : 'Show diff'}
+                                {showDiff ? tr('notes.showRaw') : tr('notes.showDiff')}
                             </button>
                         )}
                         <button
                             type="button"
                             className="text-[#888] hover:text-[#333] dark:hover:text-white text-sm"
                             onClick={onClose}
-                            aria-label="Close"
+                            aria-label={tr('common.close')}
                         >
                             ✕
                         </button>
@@ -244,7 +245,7 @@ function PreviewDialog({ version, workspaceId, notePath, currentContent, onClose
                 <div className="flex-1 overflow-y-auto px-4 py-3">
                     {loading && (
                         <div className="flex items-center gap-2 text-xs text-[#848484]">
-                            <Spinner size="sm" /> Loading…
+                            <Spinner size="sm" />{' '}{tr('common.loading')}
                         </div>
                     )}
                     {error && (
@@ -270,7 +271,7 @@ function PreviewDialog({ version, workspaceId, notePath, currentContent, onClose
                                 className="text-xs px-3 py-1 rounded text-[#888] hover:text-[#333] dark:hover:text-white border border-[#ccc] dark:border-[#555]"
                                 onClick={onClose}
                             >
-                                Close
+                                {tr('common.close')}
                             </button>
                             <button
                                 type="button"
@@ -279,20 +280,20 @@ function PreviewDialog({ version, workspaceId, notePath, currentContent, onClose
                                 disabled={loading || !!error}
                                 data-testid="version-preview-restore-btn"
                             >
-                                ↩ Restore this version
+                                {tr('notes.restoreThisVersion2')}
                             </button>
                         </>
                     ) : (
                         <>
                             <span className="text-xs text-amber-600 dark:text-amber-400 mr-2">
-                                Current content will be overwritten. Continue?
+                                {tr('notes.currentContentWillBeOverwrittenContinue')}
                             </span>
                             <button
                                 type="button"
                                 className="text-xs px-3 py-1 rounded text-[#888] hover:text-[#333] dark:hover:text-white border border-[#ccc] dark:border-[#555]"
                                 onClick={() => setConfirmRestore(false)}
                             >
-                                Cancel
+                                {tr('common.cancel')}
                             </button>
                             <button
                                 type="button"
@@ -300,7 +301,7 @@ function PreviewDialog({ version, workspaceId, notePath, currentContent, onClose
                                 onClick={() => { onRestore(version); onClose(); }}
                                 data-testid="version-preview-restore-confirm-btn"
                             >
-                                Yes, restore
+                                {tr('notes.yesRestore')}
                             </button>
                         </>
                     )}
@@ -353,7 +354,7 @@ export function NoteVersionHistoryPanel({
         setError(null);
         notesApi.getFileLog(workspaceId, notePath)
             .then(({ entries }) => { setVersions(entries); setLoading(false); })
-            .catch((err) => { setError(err?.message ?? 'Failed to load history'); setLoading(false); });
+            .catch((err) => { setError(err?.message ?? tr('notes.failedToLoadHistory')); setLoading(false); });
     }, [workspaceId, notePath, gitInitialized]);
 
     useEffect(() => {
@@ -370,7 +371,7 @@ export function NoteVersionHistoryPanel({
             setCheckpointName('');
             loadHistory();
         } catch (err: any) {
-            setCheckpointError(err?.message ?? 'Failed to save checkpoint');
+            setCheckpointError(err?.message ?? tr('notes.failedToSaveCheckpoint'));
         } finally {
             setSavingCheckpoint(false);
         }
@@ -386,7 +387,7 @@ export function NoteVersionHistoryPanel({
             setTimeout(() => setRestoreSuccess(false), 3000);
             onReload();
         } catch (err: any) {
-            setRestoreError(err?.message ?? 'Failed to restore version');
+            setRestoreError(err?.message ?? tr('notes.failedToRestoreVersion'));
         } finally {
             setRestoring(false);
         }
@@ -404,13 +405,13 @@ export function NoteVersionHistoryPanel({
             {/* Header */}
             <div className="flex items-center justify-between px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
                 <span className="text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
-                    🕐 Version History
+                    {tr('notes.versionHistory')}
                 </span>
                 <button
                     type="button"
                     className="text-[#888] hover:text-[#333] dark:hover:text-white text-xs"
                     onClick={onClose}
-                    aria-label="Close version history"
+                    aria-label={tr('notes.closeVersionHistory')}
                     data-testid="version-history-close-btn"
                 >
                     ✕
@@ -421,10 +422,10 @@ export function NoteVersionHistoryPanel({
                 <div className="flex flex-col items-center justify-center py-8 gap-2 px-4 text-center">
                     <span className="text-2xl">🔒</span>
                     <p className="text-xs text-[#848484] dark:text-[#666] italic">
-                        Git tracking is not enabled for this workspace.
+                        {tr('notes.gitTrackingIsNotEnabledFor')}
                     </p>
                     <p className="text-[10px] text-[#5b4bdb] dark:text-[#8577f5]">
-                        Enable it in Repo Settings → Notes tab.
+                        {tr('notes.enableItInRepoSettingsNotes')}
                     </p>
                 </div>
             ) : (
@@ -432,13 +433,13 @@ export function NoteVersionHistoryPanel({
                     {/* Save checkpoint form */}
                     <div className="px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
                         <p className="text-[10px] font-medium text-[#616161] dark:text-[#999] mb-1">
-                            Save named checkpoint
+                            {tr('notes.saveNamedCheckpoint')}
                         </p>
                         <div className="flex gap-1">
                             <input
                                 type="text"
                                 className="flex-1 text-xs px-2 py-1 rounded border border-[#ccc] dark:border-[#555] bg-white dark:bg-[#2d2d2d] text-[#1e1e1e] dark:text-[#cccccc] placeholder-[#aaa] focus:outline-none focus:border-[#5b4bdb]"
-                                placeholder="Checkpoint name…"
+                                placeholder={tr('notes.checkpointName')}
                                 value={checkpointName}
                                 onChange={e => setCheckpointName(e.target.value)}
                                 onKeyDown={e => { if (e.key === 'Enter') handleSaveCheckpoint(); }}
@@ -452,7 +453,7 @@ export function NoteVersionHistoryPanel({
                                 disabled={savingCheckpoint || !checkpointName.trim()}
                                 data-testid="checkpoint-save-btn"
                             >
-                                {savingCheckpoint ? '…' : 'Save'}
+                                {savingCheckpoint ? '…' : tr('common.save')}
                             </button>
                         </div>
                         {checkpointError && (
@@ -465,7 +466,7 @@ export function NoteVersionHistoryPanel({
                     {/* Restore status messages */}
                     {restoreSuccess && (
                         <div className="px-3 py-1.5 text-[10px] text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20 border-b border-[#e0e0e0] dark:border-[#3c3c3c]" data-testid="restore-success">
-                            ✓ Version restored successfully.
+                            {tr('notes.versionRestoredSuccessfully')}
                         </div>
                     )}
                     {restoreError && (
@@ -478,7 +479,7 @@ export function NoteVersionHistoryPanel({
                     <div className="flex-1 overflow-y-auto">
                         {loading && (
                             <div className="flex items-center gap-2 justify-center py-6 text-xs text-[#848484]" data-testid="version-history-loading">
-                                <Spinner size="sm" /> Loading history…
+                                <Spinner size="sm" />{' '}{tr('notes.loadingHistory')}
                             </div>
                         )}
 
@@ -486,7 +487,7 @@ export function NoteVersionHistoryPanel({
                             <div className="px-3 py-2" data-testid="version-history-error">
                                 <span className="text-xs text-red-500">{error}</span>
                                 <button className="ml-2 text-xs text-[#5b4bdb] underline" onClick={loadHistory}>
-                                    Retry
+                                    {tr('common.retry')}
                                 </button>
                             </div>
                         )}
@@ -497,7 +498,7 @@ export function NoteVersionHistoryPanel({
                                 data-testid="version-history-empty"
                             >
                                 <span className="text-2xl">📜</span>
-                                <span>No history for this file yet.</span>
+                                <span>{tr('notes.noHistoryForThisFileYet')}</span>
                             </div>
                         )}
 
@@ -507,7 +508,7 @@ export function NoteVersionHistoryPanel({
                                 {checkpoints.length > 0 && (
                                     <>
                                         <div className="px-3 py-1 bg-[#f0f6ff] dark:bg-[#1a2a3a] text-[10px] font-semibold text-[#5b4bdb] dark:text-[#8577f5] sticky top-0">
-                                            📌 Named Checkpoints
+                                            {tr('notes.namedCheckpoints')}
                                         </div>
                                         {checkpoints.map(v => (
                                             <VersionRow
@@ -525,7 +526,7 @@ export function NoteVersionHistoryPanel({
                                 {autoCommits.length > 0 && (
                                     <>
                                         <div className="px-3 py-1 bg-[#f5f5f5] dark:bg-[#252525] text-[10px] font-semibold text-[#616161] dark:text-[#999] sticky top-0">
-                                            🔄 Auto-commits
+                                            {tr('notes.autoCommits')}
                                         </div>
                                         {autoCommits.map(v => (
                                             <VersionRow

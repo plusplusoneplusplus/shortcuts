@@ -3,6 +3,7 @@
  */
 import { PreviewKind, type FilePreview } from '@plusplusoneplusplus/coc-api';
 import type { FileBlob } from '../../../shared/file-viewer/types';
+import { tr } from '../../../../i18n';
 
 /** Bytes as base64, in chunks so large images don't overflow the argument list. */
 export function base64Of(bytes: Uint8Array): string {
@@ -16,11 +17,11 @@ export function base64Of(bytes: Uint8Array): string {
 /** Adapt text/image previews to the shared viewer's blob contract. */
 export function toFileBlob(res: FilePreview): FileBlob {
     if (res.kind === PreviewKind.IMAGE_TOO_LARGE) {
-        throw new Error('Image too large to preview (max 2 MB).');
+        throw new Error(tr('chat.imageTooLargeToPreviewMax'));
     }
     if (res.kind === PreviewKind.IMAGE) {
         if (res.data.length === 0 || !res.mimeType.startsWith('image/')) {
-            throw new Error('Invalid image preview');
+            throw new Error(tr('chat.invalidImagePreview'));
         }
         return { content: base64Of(res.data), encoding: 'base64', mimeType: res.mimeType };
     }

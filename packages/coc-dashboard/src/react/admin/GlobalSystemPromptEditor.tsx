@@ -12,6 +12,7 @@ import { SettingsCard } from './SettingsCard';
 import { useAdminSaveShortcut } from './useAdminSaveShortcut';
 import { useAdminDirtyGuard, useAdminServer } from './adminTarget';
 import { getServerConfig, updateServerConfig } from '../api/settings';
+import { tr } from '../../i18n';
 
 interface GlobalSystemPromptEditorProps {
     onError: (msg: string) => void;
@@ -40,7 +41,7 @@ export function GlobalSystemPromptEditor({ onError }: GlobalSystemPromptEditorPr
             setSaved(current);
             savedRef.current = current;
         } catch (err: unknown) {
-            onErrorRef.current(getSpaCocClientErrorMessage(err, 'Failed to load global system prompt'));
+            onErrorRef.current(getSpaCocClientErrorMessage(err, tr('admin.failedToLoadGlobalSystemPrompt')));
         } finally {
             setLoading(false);
         }
@@ -66,7 +67,7 @@ export function GlobalSystemPromptEditor({ onError }: GlobalSystemPromptEditorPr
             setSaved(applied);
             savedRef.current = applied;
         } catch (err: unknown) {
-            setError(getSpaCocClientErrorMessage(err, 'Failed to save global system prompt'));
+            setError(getSpaCocClientErrorMessage(err, tr('admin.failedToSaveGlobalSystemPrompt')));
         } finally {
             inFlight.current = false;
             setSaving(false);
@@ -89,7 +90,7 @@ export function GlobalSystemPromptEditor({ onError }: GlobalSystemPromptEditorPr
             setSaved('');
             savedRef.current = '';
         } catch (err: unknown) {
-            setError(getSpaCocClientErrorMessage(err, 'Failed to clear global system prompt'));
+            setError(getSpaCocClientErrorMessage(err, tr('admin.failedToClearGlobalSystemPrompt')));
         } finally {
             inFlight.current = false;
             setSaving(false);
@@ -97,13 +98,13 @@ export function GlobalSystemPromptEditor({ onError }: GlobalSystemPromptEditorPr
     }, [adminServer]);
 
     useAdminSaveShortcut(true, [{ dirty, saving: loading || saving, onSave: handleSave }]);
-    useAdminDirtyGuard('global-system-prompt', { label: 'Global system prompt', dirty, saving, save: handleSave });
+    useAdminDirtyGuard('global-system-prompt', { label: tr('admin.globalSystemPrompt'), dirty, saving, save: handleSave });
 
     if (loading) {
         return (
             <section className="ar-card" data-testid="global-system-prompt-loading">
                 <div className="ar-card-body flex items-center gap-2 text-sm text-[#848484]">
-                    <Spinner size="sm" /> Loading global prompt…
+                    <Spinner size="sm" />{' '}{tr('admin.loadingGlobalPrompt')}
                 </div>
             </section>
         );
@@ -111,8 +112,8 @@ export function GlobalSystemPromptEditor({ onError }: GlobalSystemPromptEditorPr
 
     return (
         <SettingsCard
-            title="Global System Prompt"
-            description="Injected into every user-facing agent session across Copilot, Codex, and Claude. It supplements — but does not override — CoC runtime constraints (read-only mode, tool policy, permissions). Leave empty to disable."
+            title={tr('admin.globalSystemPrompt2')}
+            description={tr('admin.injectedIntoEveryUserFacingAgent')}
             badge="Global"
             dirty={dirty}
             saving={saving}
@@ -125,7 +126,7 @@ export function GlobalSystemPromptEditor({ onError }: GlobalSystemPromptEditorPr
                 rows={8}
                 value={value}
                 onChange={e => setValue(e.target.value)}
-                placeholder="e.g. Always cite file paths as clickable links and keep replies concise."
+                placeholder={tr('admin.eGAlwaysCiteFilePaths')}
                 disabled={saving}
                 data-testid="global-system-prompt-input"
                 style={{ fontFamily: 'monospace', fontSize: '12px', resize: 'vertical' }}
@@ -140,9 +141,9 @@ export function GlobalSystemPromptEditor({ onError }: GlobalSystemPromptEditorPr
                     onClick={handleClear}
                     disabled={saving || (!saved && !value)}
                     data-testid="global-system-prompt-clear"
-                    title="Clear the stored global system prompt"
+                    title={tr('admin.clearTheStoredGlobalSystemPrompt')}
                 >
-                    Clear
+                    {tr('common.clear')}
                 </button>
             </div>
         </SettingsCard>

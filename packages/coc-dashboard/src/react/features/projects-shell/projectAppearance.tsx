@@ -5,6 +5,7 @@
  */
 
 import { cn } from '../../ui';
+import { tr } from '../../../i18n';
 
 export const PROJECT_ICONS: Record<string, JSX.Element> = {
     folder: <path d="M2 4.5h4l1.5 1.5H14v7H2z" />,
@@ -45,24 +46,24 @@ export const PROJECT_ICONS: Record<string, JSX.Element> = {
 const DEFAULT_ICON = <><rect x="1.5" y="3" width="13" height="10" rx="1.5" /><path d="M1.5 6h13" /></>;
 
 export const PROJECT_COLORS: Record<string, { label: string; fg: string; bg: string }> = {
-    gray: { label: 'Gray', fg: '#8a8a8a', bg: 'rgba(138,138,138,0.18)' },
-    brown: { label: 'Brown', fg: '#a16b47', bg: 'rgba(161,107,71,0.18)' },
-    red: { label: 'Red', fg: '#ef4444', bg: 'rgba(239,68,68,0.16)' },
-    rose: { label: 'Rose', fg: '#f43f5e', bg: 'rgba(244,63,94,0.16)' },
-    orange: { label: 'Orange', fg: '#f97316', bg: 'rgba(249,115,22,0.16)' },
-    amber: { label: 'Amber', fg: '#d97706', bg: 'rgba(245,158,11,0.18)' },
-    yellow: { label: 'Yellow', fg: '#ca8a04', bg: 'rgba(234,179,8,0.18)' },
-    lime: { label: 'Lime', fg: '#65a30d', bg: 'rgba(132,204,22,0.18)' },
-    green: { label: 'Green', fg: '#16a34a', bg: 'rgba(34,197,94,0.16)' },
-    emerald: { label: 'Emerald', fg: '#059669', bg: 'rgba(16,185,129,0.16)' },
-    teal: { label: 'Teal', fg: '#0d9488', bg: 'rgba(20,184,166,0.16)' },
-    cyan: { label: 'Cyan', fg: '#0891b2', bg: 'rgba(6,182,212,0.16)' },
-    sky: { label: 'Sky', fg: '#0284c7', bg: 'rgba(14,165,233,0.16)' },
-    blue: { label: 'Blue', fg: '#3b82f6', bg: 'rgba(59,130,246,0.16)' },
-    indigo: { label: 'Indigo', fg: '#6366f1', bg: 'rgba(99,102,241,0.16)' },
-    purple: { label: 'Purple', fg: '#a855f7', bg: 'rgba(168,85,247,0.16)' },
-    fuchsia: { label: 'Fuchsia', fg: '#d946ef', bg: 'rgba(217,70,239,0.16)' },
-    pink: { label: 'Pink', fg: '#ec4899', bg: 'rgba(236,72,153,0.16)' },
+    gray: { label: tr('projects.gray'), fg: '#8a8a8a', bg: 'rgba(138,138,138,0.18)' },
+    brown: { label: tr('projects.brown'), fg: '#a16b47', bg: 'rgba(161,107,71,0.18)' },
+    red: { label: tr('projects.red'), fg: '#ef4444', bg: 'rgba(239,68,68,0.16)' },
+    rose: { label: tr('projects.rose'), fg: '#f43f5e', bg: 'rgba(244,63,94,0.16)' },
+    orange: { label: tr('projects.orange'), fg: '#f97316', bg: 'rgba(249,115,22,0.16)' },
+    amber: { label: tr('projects.amber'), fg: '#d97706', bg: 'rgba(245,158,11,0.18)' },
+    yellow: { label: tr('projects.yellow'), fg: '#ca8a04', bg: 'rgba(234,179,8,0.18)' },
+    lime: { label: tr('projects.lime'), fg: '#65a30d', bg: 'rgba(132,204,22,0.18)' },
+    green: { label: tr('projects.green'), fg: '#16a34a', bg: 'rgba(34,197,94,0.16)' },
+    emerald: { label: tr('projects.emerald'), fg: '#059669', bg: 'rgba(16,185,129,0.16)' },
+    teal: { label: tr('projects.teal'), fg: '#0d9488', bg: 'rgba(20,184,166,0.16)' },
+    cyan: { label: tr('projects.cyan'), fg: '#0891b2', bg: 'rgba(6,182,212,0.16)' },
+    sky: { label: tr('projects.sky'), fg: '#0284c7', bg: 'rgba(14,165,233,0.16)' },
+    blue: { label: tr('projects.blue'), fg: '#3b82f6', bg: 'rgba(59,130,246,0.16)' },
+    indigo: { label: tr('projects.indigo'), fg: '#6366f1', bg: 'rgba(99,102,241,0.16)' },
+    purple: { label: tr('projects.purple'), fg: '#a855f7', bg: 'rgba(168,85,247,0.16)' },
+    fuchsia: { label: tr('projects.fuchsia'), fg: '#d946ef', bg: 'rgba(217,70,239,0.16)' },
+    pink: { label: tr('projects.pink'), fg: '#ec4899', bg: 'rgba(236,72,153,0.16)' },
 };
 
 export const PROJECT_ICON_KEYS = Object.keys(PROJECT_ICONS);

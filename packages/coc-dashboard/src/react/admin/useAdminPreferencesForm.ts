@@ -1,15 +1,17 @@
 /**
- * useAdminPreferencesForm — controller for the "Theme & chat display" card.
+ * useAdminPreferencesForm — controller for the "Theme, language & chat display" card.
  *
  * The card hydrates from two sources — the resolved admin config and the global preferences endpoint — so it exposes
  * two hydrate helpers that each patch the shared dirty snapshot.
  */
 import { useCallback, useState } from 'react';
+import { isLanguageSetting, type LanguageSetting } from '@plusplusoneplusplus/coc-shared/i18n';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { invalidateDisplaySettings } from '../hooks/preferences/useDisplaySettings';
 import { invalidateHtmlEmbedPreference } from '../hooks/preferences/useHtmlEmbedPreference';
 import { useAdminServer } from './adminTarget';
 import { patchUserPreferences, updateServerConfig } from '../api/settings';
+import { tr } from '../../i18n';
 
 export type Theme = 'light' | 'dark' | 'auto';
 export type TaskCardDensity = 'compact' | 'dense';
@@ -17,6 +19,7 @@ export type ToolCompactness = 0 | 1 | 2 | 3;
 
 interface AppearanceSnapshot {
     theme: string;
+    languageSetting: LanguageSetting;
     reposSidebarCollapsed: boolean;
     htmlEmbedEnabled: boolean;
     promptAutocompleteEnabled: boolean;
@@ -33,6 +36,7 @@ export interface UseAdminPreferencesFormOptions {
 export function useAdminPreferencesForm({ addToast }: UseAdminPreferencesFormOptions) {
     const adminServer = useAdminServer();
     const [theme, setTheme] = useState<Theme>('auto');
+    const [languageSetting, setLanguageSetting] = useState<LanguageSetting>('auto');
     const [reposSidebarCollapsed, setReposSidebarCollapsed] = useState(false);
     const [htmlEmbedEnabled, setHtmlEmbedEnabled] = useState(true);
     const [promptAutocompleteEnabled, setPromptAutocompleteEnabled] = useState(false);
@@ -43,6 +47,7 @@ export function useAdminPreferencesForm({ addToast }: UseAdminPreferencesFormOpt
     const [appearanceSaving, setAppearanceSaving] = useState(false);
     const [appearanceSnapshot, setAppearanceSnapshot] = useState<AppearanceSnapshot>({
         theme: 'auto',
+        languageSetting: 'auto',
         reposSidebarCollapsed: false,
         htmlEmbedEnabled: true,
         promptAutocompleteEnabled: false,
@@ -66,11 +71,13 @@ export function useAdminPreferencesForm({ addToast }: UseAdminPreferencesFormOpt
     /** Loads the global-preference values (theme, embeds, autocomplete). */
     const hydrateFromPreferences = useCallback((data: any) => {
         const t = (data.theme ?? 'auto') as Theme;
+        const l = isLanguageSetting(data.language) ? data.language : 'auto';
         const r = data.reposSidebarCollapsed ?? false;
         const h = data.htmlEmbed?.enabled !== false;
         const pae = data.promptAutocomplete?.enabled === true;
         const paai = data.promptAutocomplete?.ai?.enabled === true;
         setTheme(t);
+        setLanguageSetting(l);
         setReposSidebarCollapsed(r);
         setHtmlEmbedEnabled(h);
         setPromptAutocompleteEnabled(pae);
@@ -78,6 +85,7 @@ export function useAdminPreferencesForm({ addToast }: UseAdminPreferencesFormOpt
         setAppearanceSnapshot(prev => ({
             ...prev,
             theme: t,
+            languageSetting: l,
             reposSidebarCollapsed: r,
             htmlEmbedEnabled: h,
             promptAutocompleteEnabled: pae,
@@ -86,6 +94,7 @@ export function useAdminPreferencesForm({ addToast }: UseAdminPreferencesFormOpt
     }, []);
 
     const appearanceDirty = theme !== appearanceSnapshot.theme ||
+        languageSetting !== appearanceSnapshot.languageSetting ||
         reposSidebarCollapsed !== appearanceSnapshot.reposSidebarCollapsed ||
         htmlEmbedEnabled !== appearanceSnapshot.htmlEmbedEnabled ||
         promptAutocompleteEnabled !== appearanceSnapshot.promptAutocompleteEnabled ||
@@ -98,7 +107,8 @@ export function useAdminPreferencesForm({ addToast }: UseAdminPreferencesFormOpt
         setAppearanceSaving(true);
         try {
             // Save preferences (theme, reposSidebarCollapsed, htmlEmbed)
-            const prefsChanged = theme !== appearanceSnapshot.theme ||
+            const languageChanged = languageSetting !== appearanceSnapshot.languageSetting;
+            const prefsChanged = theme !== appearanceSnapshot.theme || languageChanged ||
                 reposSidebarCollapsed !== appearanceSnapshot.reposSidebarCollapsed ||
                 htmlEmbedEnabled !== appearanceSnapshot.htmlEmbedEnabled ||
                 promptAutocompleteEnabled !== appearanceSnapshot.promptAutocompleteEnabled ||
@@ -106,6 +116,7 @@ export function useAdminPreferencesForm({ addToast }: UseAdminPreferencesFormOpt
             if (prefsChanged) {
                 await patchUserPreferences({
                     theme,
+                    language: languageSetting,
                     reposSidebarCollapsed,
                     htmlEmbed: { enabled: htmlEmbedEnabled },
                     promptAutocomplete: {
@@ -121,11 +132,12 @@ export function useAdminPreferencesForm({ addToast }: UseAdminPreferencesFormOpt
             if (configChanged) {
                 await updateServerConfig({ taskCardDensity, showReportIntent, toolCompactness }, adminServer.client);
             }
-            addToast('Settings saved', 'success');
+            addToast(tr('admin.settingsSaved'), 'success');
             if (!adminServer.isRemote) invalidateDisplaySettings();
             if (!adminServer.isRemote) invalidateHtmlEmbedPreference();
             setAppearanceSnapshot({
                 theme,
+                languageSetting,
                 reposSidebarCollapsed,
                 htmlEmbedEnabled,
                 promptAutocompleteEnabled,
@@ -134,14 +146,17 @@ export function useAdminPreferencesForm({ addToast }: UseAdminPreferencesFormOpt
                 showReportIntent,
                 toolCompactness,
             });
+            // Text is fixed when the page loads, so a new language needs a new page.
+            if (languageChanged && !adminServer.isRemote) window.location.reload();
         } catch (err: unknown) {
-            addToast(getSpaCocClientErrorMessage(err, 'Save failed'), 'error');
+            addToast(getSpaCocClientErrorMessage(err, tr('common.saveFailed')), 'error');
         } finally {
             setAppearanceSaving(false);
         }
-    }, [adminServer, theme, reposSidebarCollapsed, htmlEmbedEnabled, promptAutocompleteEnabled, promptAutocompleteAiEnabled, taskCardDensity, showReportIntent, toolCompactness, appearanceSnapshot, addToast]);
+    }, [adminServer, theme, languageSetting, reposSidebarCollapsed, htmlEmbedEnabled, promptAutocompleteEnabled, promptAutocompleteAiEnabled, taskCardDensity, showReportIntent, toolCompactness, appearanceSnapshot, addToast]);
     const handleCancelAppearance = useCallback(() => {
         setTheme(appearanceSnapshot.theme as Theme);
+        setLanguageSetting(appearanceSnapshot.languageSetting);
         setReposSidebarCollapsed(appearanceSnapshot.reposSidebarCollapsed);
         setHtmlEmbedEnabled(appearanceSnapshot.htmlEmbedEnabled);
         setPromptAutocompleteEnabled(appearanceSnapshot.promptAutocompleteEnabled);
@@ -153,6 +168,7 @@ export function useAdminPreferencesForm({ addToast }: UseAdminPreferencesFormOpt
 
     return {
         theme, setTheme,
+        languageSetting, setLanguageSetting,
         reposSidebarCollapsed, setReposSidebarCollapsed,
         htmlEmbedEnabled, setHtmlEmbedEnabled,
         promptAutocompleteEnabled, setPromptAutocompleteEnabled,

@@ -16,6 +16,7 @@ import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
 import type { CiFixCheck } from '@plusplusoneplusplus/coc-shared/coc';
 import { triggersApi } from '../../../api/chatAutomations';
 import { startLiveRead } from '../../../api/liveRead';
+import { tr } from '../../../../i18n';
 
 export interface PrAutoFixTriggerContext {
     /** Whether the chip wires auto-fix controls (gates all behaviour). */
@@ -105,7 +106,7 @@ export function usePrAutoFixTrigger(ctx: PrAutoFixTriggerContext): UsePrAutoFixT
                 setError(null);
             })
             .catch(err => {
-                if (isCurrent() && readVersionRef.current === version) setError(getSpaCocClientErrorMessage(err, 'Unable to read PR auto-fix status.'));
+                if (isCurrent() && readVersionRef.current === version) setError(getSpaCocClientErrorMessage(err, tr('chat.unableToReadPrAutoFix')));
             });
     }, [available, workspaceId, processId, originId, prId]);
 
@@ -134,7 +135,7 @@ export function usePrAutoFixTrigger(ctx: PrAutoFixTriggerContext): UsePrAutoFixT
             });
             if (isCurrent()) setMonitor(created);
         } catch (err) {
-            if (isCurrent()) setError(getSpaCocClientErrorMessage(err, 'Failed to arm PR auto-fix.'));
+            if (isCurrent()) setError(getSpaCocClientErrorMessage(err, tr('chat.failedToArmPrAutoFix')));
         } finally {
             operationRef.current = false;
             if (mountedRef.current) setBusy(false);
@@ -152,7 +153,7 @@ export function usePrAutoFixTrigger(ctx: PrAutoFixTriggerContext): UsePrAutoFixT
             await triggersApi(getCocClientForWorkspace(workspaceId)).delete(workspaceId, armedTriggerId);
             if (isCurrent()) setMonitor(null);
         } catch (err) {
-            if (isCurrent()) setError(getSpaCocClientErrorMessage(err, 'Failed to disarm CI auto-fix.'));
+            if (isCurrent()) setError(getSpaCocClientErrorMessage(err, tr('chat.failedToDisarmCiAutoFix')));
         } finally {
             operationRef.current = false;
             if (mountedRef.current) setBusy(false);
@@ -173,7 +174,7 @@ export function usePrAutoFixTrigger(ctx: PrAutoFixTriggerContext): UsePrAutoFixT
                 });
                 if (isCurrent()) setMonitor(repaired);
             } catch (err) {
-                if (isCurrent()) setError(getSpaCocClientErrorMessage(err, 'Failed to send fix message.'));
+                if (isCurrent()) setError(getSpaCocClientErrorMessage(err, tr('chat.failedToSendFixMessage')));
             } finally {
                 operationRef.current = false;
                 if (mountedRef.current) setBusy(false);
@@ -183,9 +184,9 @@ export function usePrAutoFixTrigger(ctx: PrAutoFixTriggerContext): UsePrAutoFixT
     );
 
     const disabledReason = !available
-        ? 'Auto-fix needs a resolved pull request and conversation.'
+        ? tr('chat.autoFixNeedsAResolvedPull')
         : busy
-            ? 'Working…'
+            ? tr('chat.working')
             : null;
 
     return {

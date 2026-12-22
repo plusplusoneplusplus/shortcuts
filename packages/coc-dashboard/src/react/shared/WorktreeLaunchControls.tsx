@@ -9,6 +9,7 @@
 import { useEffect, useState } from 'react';
 import type { WorktreeExecutionRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { fetchRuntimeConfig } from '../api/runtimeConfig';
+import { tr } from '../../i18n';
 
 export interface WorktreeLaunchState {
     /** Whether the user opted into isolated worktree execution. */
@@ -142,8 +143,8 @@ export function WorktreeLaunchControls({
     const isChecked = enabled && !blocked;
 
     const blockedMessage = notGitRepo
-        ? 'The selected workspace is not a Git repository, so worktree execution is unavailable.'
-        : 'The selected target does not support Git worktree execution.';
+        ? tr('shared.theSelectedWorkspaceIsNotA')
+        : tr('shared.theSelectedTargetDoesNotSupport');
 
     return (
         <div data-testid={`${testIdPrefix}-worktree-controls`} className="rounded border border-[#d0d0d0] dark:border-[#3c3c3c] px-2 py-2 space-y-1.5">
@@ -157,9 +158,9 @@ export function WorktreeLaunchControls({
                     className="mt-0.5"
                 />
                 <span>
-                    <span className="font-medium">Use isolated Git worktree</span>
+                    <span className="font-medium">{tr('shared.useIsolatedGitWorktree')}</span>
                     <span className="block text-[11px] text-[#848484]">
-                        Run in a dedicated per-run checkout; your current workspace checkout stays untouched.
+                        {tr('shared.runInADedicatedPerRun')}
                     </span>
                 </span>
             </label>
@@ -173,7 +174,7 @@ export function WorktreeLaunchControls({
             {isChecked && (
                 <div className="space-y-1 pl-6" data-testid={`${testIdPrefix}-worktree-details`}>
                     <label className="block text-[11px] text-[#848484]" htmlFor={`${testIdPrefix}-worktree-base-ref`}>
-                        Base ref/SHA (optional)
+                        {tr('shared.baseRefShaOptional')}
                     </label>
                     <input
                         id={`${testIdPrefix}-worktree-base-ref`}
@@ -182,11 +183,11 @@ export function WorktreeLaunchControls({
                         value={baseRef}
                         disabled={disabled}
                         onChange={(e) => onBaseRefChange(e.target.value)}
-                        placeholder="Defaults to current HEAD"
+                        placeholder={tr('shared.defaultsToCurrentHead')}
                         className="w-full rounded border border-[#d0d0d0] dark:border-[#4a4a4a] bg-white dark:bg-[#1e1e1e] text-xs text-[#1e1e1e] dark:text-[#cccccc] px-2 py-1 focus:outline-none focus:ring-2 focus:ring-purple-500/30 disabled:opacity-60"
                     />
                     <p className="text-[11px] text-amber-600 dark:text-amber-400" data-testid={`${testIdPrefix}-worktree-dirty-warning`}>
-                        Uncommitted changes in the source checkout are not copied into the worktree.
+                        {tr('shared.uncommittedChangesInTheSourceCheckout')}
                     </p>
                 </div>
             )}

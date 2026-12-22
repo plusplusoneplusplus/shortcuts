@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react';
 import { CopyButton } from './CopyButton';
 import { HASH_ALGORITHMS, type HashAlgorithm, type HashResult, hashAll } from './logic/hash';
 import { cardBodyClass, errorClass, mutedClass, readoutClass, textareaClass } from './styles';
+import { tr } from '../../../i18n';
 
 type Digests = Partial<Record<HashAlgorithm, HashResult>>;
 
@@ -33,8 +34,8 @@ export function HashCard() {
                 value={text}
                 onChange={e => setText(e.target.value)}
                 spellCheck={false}
-                placeholder="Text to hash"
-                aria-label="Hash input"
+                placeholder={tr('devTools.textToHash')}
+                aria-label={tr('devTools.hashInput')}
                 data-testid="hash-input"
                 className={textareaClass}
             />
@@ -60,7 +61,7 @@ export function HashCard() {
                                     {result?.ok && (
                                         <CopyButton
                                             text={result.value}
-                                            label={`Copy ${algorithm}`}
+                                            label={tr('devTools.copyAlgorithm', { algorithm })}
                                             testId={`hash-copy-${id}`}
                                         />
                                     )}
@@ -72,7 +73,7 @@ export function HashCard() {
             </div>
 
             <p className={mutedClass} data-testid="hash-md5-note">
-                MD5 is omitted: WebCrypto does not implement it, and it is unsafe for anything but legacy checksums.
+                {tr('devTools.md5IsOmittedWebCryptoDoesNot')}
             </p>
         </div>
     );
