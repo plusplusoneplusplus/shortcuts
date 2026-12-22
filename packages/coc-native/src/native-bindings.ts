@@ -1534,6 +1534,50 @@ export declare class NativeTeamsAttempts {
   event(id: string, event: string, reason: string | undefined | null, now: number): void
 }
 
+/** The Teams answer relay's records. */
+export declare class NativeTeamsReceipts {
+  constructor(dataDir: string)
+  load(workspaceIds: Array<string>, now: number): void
+  get(file: string): NativeTeamsReceipt | null
+  setStatus(file: string, status: string): void
+  /** Saves the task a follow-up runs as. */
+  setTask(file: string, taskId: string): void
+  threadRoots(teamId: string, channelId: string): Array<string>
+  foundRoot(root: NativeTeamsMessageRef): void
+  thread(root: NativeTeamsMessageRef): NativeTeamsThreadChat | null
+  select(root: NativeTeamsMessageRef, workspaceId: string, processId: string | undefined | null, taskId: string | undefined | null, commandId: string | undefined | null, now: number): void
+  hasCommand(root: NativeTeamsMessageRef, messageId: string): boolean
+  recordCommand(root: NativeTeamsMessageRef, messageId: string): void
+  hasMessage(message: NativeTeamsMessageRef, admittedOnly: boolean): boolean
+  taskOf(message: NativeTeamsMessageRef): string | null
+  isOwnReply(root: NativeTeamsMessageRef, messageId: string, text: string): boolean
+  hasSeen(root: NativeTeamsMessageRef, messageId: string, at: number): boolean
+  recordSeen(root: NativeTeamsMessageRef, messageId: string, at: number): void
+  recordSent(root: NativeTeamsMessageRef, messageId: string): void
+  admit(request: NativeTeamsAdmission, now: number): NativeTeamsAdmitted
+  discard(file: string): void
+  acknowledgeTask(taskId: string): void
+  acknowledgeMessage(message: NativeTeamsMessageRef): Array<string>
+  unsettled(): Array<NativeTeamsReceipt>
+  starting(teamId: string, channelId: string, id: string): NativeTeamsReceipt | null
+  asking(processId: string, requestId: string): NativeTeamsReceipt | null
+  taskEnded(task: NativeTeamsEndedTask): void
+  nextDue(cursor: number, taskId: string | undefined | null, now: number): NativeTeamsDueReceipt | null
+  tasksOf(processId: string): Array<string>
+  nextRetry(): number | null
+  startAnswer(file: string, text: string, source?: string | undefined | null): NativeTeamsAnswerStep
+  nextPart(file: string, source?: string | undefined | null): NativeTeamsAnswerStep
+  partSent(file: string, messageId: string, now: number): boolean
+  /** Teams refused the send; returns whether it is tried again. */
+  partRefused(file: string, retryAfterMs: number | undefined | null, now: number): boolean
+  endAnswer(file: string): void
+  fileOf(workspaceId: string, message: NativeTeamsMessageRef): string | null
+  releasing(workspaceId: string, processId: string): boolean
+  unreleased(): Array<NativeTeamsReceipt>
+  release(file: string): NativeTeamsRelease | null
+  setRelease(file: string, state: string): void
+}
+
 /** Every Teams user's selection. */
 export declare class NativeTeamsUserStates {
   constructor(file: string)
@@ -4887,6 +4931,8 @@ export declare function isSameNormalizedOrigin(a?: string | undefined | null, b?
 
 export declare function isSameRepoClone(source: RepoIdentity, target: RepoIdentity): boolean
 
+export declare function isSameTeamsUser(a: string, b: string): boolean
+
 /** Whether `run_tool_script` may call the tool. */
 export declare function isScriptableLlmTool(toolName: string): boolean
 
@@ -6683,6 +6729,29 @@ export interface NativeTaskRootOptions {
   workspaceId: string
 }
 
+/** A request to take on. */
+export interface NativeTeamsAdmission {
+  workspaceId: string
+  teamId: string
+  channelId: string
+  messageId: string
+  rootId: string
+  taskId: string
+  processId: string
+  requestId?: string
+  admissionOnly: boolean
+  pending: boolean
+}
+
+/**
+ * Exactly one field is set: the new receipt's `file`, or the task the
+ * message was taken on as before.
+ */
+export interface NativeTeamsAdmitted {
+  file?: string
+  duplicateOf?: string
+}
+
 /** How an answer's parts are labeled and bounded. */
 export interface NativeTeamsAnswerLabels {
   request: string
@@ -6690,6 +6759,13 @@ export interface NativeTeamsAnswerLabels {
   reservedContext?: string
   legacyAttribution: boolean
   maxBytes: number
+}
+
+/** What to do next with an answer: `source`, `send`, `done` or `stopped`. */
+export interface NativeTeamsAnswerStep {
+  kind: string
+  /** What to send, or why the answer stopped. */
+  text?: string
 }
 
 /** The chat a channel is bound to. */
@@ -6714,6 +6790,36 @@ export interface NativeTeamsChannelLookup {
   chat?: NativeTeamsChannelChat
 }
 
+export interface NativeTeamsChatSettings {
+  /** `all`, `mentionsAndReplies` or `off`. */
+  groups: string
+  doNotDisturb: boolean
+  muted: Array<string>
+  storeAccount?: NativeTeamsStoreAccount
+}
+
+/** A receipt that is due, and the position to go on from. */
+export interface NativeTeamsDueReceipt {
+  cursor: number
+  receipt: NativeTeamsReceipt
+}
+
+/** A queue task that ended. */
+export interface NativeTeamsEndedTask {
+  id: string
+  workspaceId?: string
+  processId?: string
+  requestId?: string
+  status: string
+}
+
+/** A message or thread in a channel. */
+export interface NativeTeamsMessageRef {
+  teamId: string
+  channelId: string
+  id: string
+}
+
 /** A relayed question's parts. */
 export interface NativeTeamsQuestion {
   progress?: string
@@ -6721,6 +6827,48 @@ export interface NativeTeamsQuestion {
   options: Array<string>
   draft?: string
   hint: string
+}
+
+/** One receipt: its file, and its fields as JSON text. */
+export interface NativeTeamsReceipt {
+  file: string
+  value: string
+}
+
+/** What giving up a binding takes: `done`, `shared` or `last`. */
+export interface NativeTeamsRelease {
+  kind: string
+  /** The task that started the chat. */
+  origin?: string
+}
+
+/** What is known about a request and its chat. */
+export interface NativeTeamsRequestState {
+  followUp: boolean
+  taskStatus?: string
+  receiptStatus?: string
+  chatStatus?: string
+  turnFound: boolean
+  answered: boolean
+  closed: boolean
+}
+
+export interface NativeTeamsStoreAccount {
+  provider: string
+  userId: string
+}
+
+/** What a thread's replies continue. */
+export interface NativeTeamsThreadChat {
+  /** The chat was selected in the thread, not started by its first message. */
+  selected: boolean
+  workspaceId: string
+  processId?: string
+  taskId?: string
+  /** The thread's own binding was given up. */
+  released: boolean
+  /** Every request to the chat was given up. */
+  chatReleased: boolean
 }
 
 /** One field of a user's state to set; without `value` it is cleared. */
@@ -8136,6 +8284,8 @@ export declare function readSkillDirectory(skillDir: string, name: string): Prom
  */
 export declare function readSkillFolder(installPath: string): Promise<string>
 
+export declare function readTeamsChatSettings(file: string): NativeTeamsChatSettings
+
 /** A workspace's WhatsApp request receipts as JSON text, checked. */
 export declare function readWhatsAppReceipts(file: string, workspaceId: string): string
 
@@ -8806,6 +8956,8 @@ export declare function saveRepoScheduleYamls(dir: string, entriesJson: string):
 /** Write `<dir>/<entry.id>.yaml` atomically (js-yaml output, width 120). */
 export declare function saveScheduleYaml(dir: string, entryJson: string): Promise<void>
 
+export declare function saveTeamsChatSettings(file: string, settings: NativeTeamsChatSettings): void
+
 /** `compacted` records in whole lines from `fromOffset` on. */
 export declare function scanCodexRolloutCompactions(rolloutPath: string, fromOffset: number): Promise<CodexRolloutCompactionScan>
 
@@ -9332,8 +9484,15 @@ export interface TaskTypeDef {
 
 export declare function teamsChannelBinding(file: string, identity: NativeTeamsChannelIdentity): NativeTeamsChannelLookup
 
+export declare function teamsChatIdFromStore(conversationId: string): string | null
+
 /** A Markdown code span whose fence is longer than any backtick run in `text`. */
 export declare function teamsCodeSpan(text: string): string
+
+/** What to tell the thread: `wait`, `answer`, `failed` or `cancelled`. */
+export declare function teamsRequestOutcome(state: NativeTeamsRequestState): string
+
+export declare function teamsStoreConversationId(chatId: string): string
 
 export interface TemplateResult {
   text?: string

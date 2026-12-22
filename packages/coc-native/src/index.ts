@@ -150,6 +150,7 @@ export * from './teams-graph-request';
 export * from './teams-ic3-policy';
 export * from './teams-mcp-policy';
 export * from './teams-notification-scheduler';
+export * from './teams-relay';
 export * from './teams-trouter-rules';
 export * from './teams/auth';
 export * from './teams/azure-cli-credential';
