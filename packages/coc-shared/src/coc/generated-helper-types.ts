@@ -411,6 +411,7 @@ export interface BrowserCommandResult {
   valueJson?: string
   valueTruncated?: boolean
   handoffNote?: string
+  lateBlock?: string
 image?: { data: string; mimeType: 'image/jpeg' | 'image/png' }
 }
 
