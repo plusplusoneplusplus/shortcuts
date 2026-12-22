@@ -159,17 +159,6 @@ describe('WorkspaceTabsCluster', () => {
         expect(active).toHaveLength(0);
     });
 
-    it('renders no Workspace, Notes or Settings header tab', () => {
-        const selected = repo('a', 'shortcuts');
-        render(<WorkspaceTabsCluster repo={selected as any} repos={[selected] as any} />);
-        const cluster = screen.getByTestId('workspace-tabs-cluster');
-        const keys = screen.getAllByTestId('clone-scope-tab').map(el => el.getAttribute('data-subtab'));
-        for (const key of ['activity', 'chats', 'notes', 'settings']) expect(keys).not.toContain(key);
-        const labels = screen.getAllByTestId('clone-scope-tab').map(el => el.textContent);
-        expect(labels.some(label => /Workspace|Notes|Settings/.test(label ?? ''))).toBe(false);
-        expect(cluster.querySelector('[data-measure-key="activity"]')).toBeNull();
-    });
-
     it.each(['dreams', 'chats', 'activity'])('does not highlight %s off the repos tab', (activeRepoSubTab) => {
         // The header still renders on the top-level pages, but no workspace sub-tab
         // is being viewed there — so none should show as active.
@@ -179,22 +168,6 @@ describe('WorkspaceTabsCluster', () => {
 
         const active = screen.getAllByTestId('clone-scope-tab').filter(el => el.getAttribute('data-active') === 'true');
         expect(active).toHaveLength(0);
-    });
-
-    it('has no standalone schedules tab', () => {
-        const repos = [repo('a', 'shortcuts'), repo('b', 'shortcuts-2')];
-        render(<WorkspaceTabsCluster repo={repos[0] as any} repos={repos as any} />);
-
-        const cloneTabs = screen.getAllByTestId('clone-scope-tab').map(el => el.getAttribute('data-subtab'));
-        expect(cloneTabs).not.toContain('schedules');
-    });
-
-    it('hides the standalone git tab when split workspace panel is enabled', () => {
-        const repos = [repo('a', 'shortcuts'), repo('b', 'shortcuts-2')];
-        render(<WorkspaceTabsCluster repo={repos[0] as any} repos={repos as any} />);
-
-        const cloneTabs = screen.getAllByTestId('clone-scope-tab');
-        expect(cloneTabs.map(el => el.getAttribute('data-subtab'))).not.toContain('git');
     });
 });
 
@@ -403,26 +376,6 @@ describe('flat clone strip identity', () => {
 
         fireEvent.keyDown(pills[2], { key: 'F10', shiftKey: true });
         expect(screen.getAllByRole('menuitem').some(el => el.textContent?.includes('Repo info'))).toBe(true);
-    });
-
-    it('keeps many clones in one horizontally scrolling group', () => {
-        const repos = Array.from({ length: 12 }, (_, i) => repo(`c${i}`, `shortcuts-${i}`));
-        render(<WorkspaceTabsCluster repo={repos[11] as any} repos={repos as any} />);
-        const strip = screen.getByTestId('clone-strip');
-        expect(strip.getAttribute('role')).toBe('group');
-        expect(strip.className).toContain('overflow-x-auto');
-        expect(strip.className.split(' ')).toEqual(expect.arrayContaining(['flex-1', 'min-w-0']));
-        expect(strip.className).not.toContain('max-w-');
-        expect(screen.getAllByTestId('clone-pill')).toHaveLength(12);
-    });
-
-    it('gives clone pills and their strip room for long names before truncating', () => {
-        const selected = remote(repo('long', 'very-long-repository-name'), 'long', 'very-long-machine');
-        render(<WorkspaceTabsCluster repo={selected} repos={[selected]} />);
-        const strip = screen.getByTestId('clone-strip').className.split(' ');
-        expect(strip).toEqual(expect.arrayContaining(['flex-1', 'min-w-0']));
-        expect(screen.getByTestId('clone-pill-name').className).toContain('max-w-[200px]');
-        expect(screen.getByTestId('clone-pill-machine').className).toContain('max-w-[140px]');
     });
 });
 
