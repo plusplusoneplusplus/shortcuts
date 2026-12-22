@@ -15,7 +15,7 @@ import * as path from 'path';
 import { registerFileService } from '../../src/server/rpc/file-service';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { createProjectSearchOps } from '../../src/server/workspaces/project-search-ops';
-import { createProjectFileOps } from '../../src/server/workspaces/project-file-ops';
+import { createProjectFileOps } from '@plusplusoneplusplus/coc-native';
 import { isProjectSearchWireRequest, projectSearchRequest } from '../helpers/project-search-rpc-request';
 import {
     apportionMatchQuota,

@@ -1,8 +1,7 @@
 import { Ic3DirectMessageClient, Ic3ReactionClient, TeamsOperationError } from '@plusplusoneplusplus/coc-native';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { TeamsIc3Account, TeamsIc3SessionOptions } from '@plusplusoneplusplus/coc-native';
-import { formatTeamsAnswerChunks, TEAMS_ANSWER_MAX_BYTES } from './teams-answer-format';
-import { escapeTeamsHtml, formatTeamsOutbound } from './teams-outbound-format';
+import { escapeTeamsHtml, formatTeamsAnswerChunks, formatTeamsOutbound, TEAMS_ANSWER_MAX_BYTES } from '@plusplusoneplusplus/coc-native';
 import { checkTeamsOutboundCompliance, TeamsOutboundComplianceFailed, TeamsOutboundComplianceRejected, type TeamsOutboundCompliance } from './teams-outbound-compliance';
 
 export interface TeamsIc3CommandSource {

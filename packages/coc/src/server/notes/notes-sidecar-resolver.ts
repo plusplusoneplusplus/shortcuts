@@ -20,8 +20,8 @@
 import * as os from 'os';
 import * as path from 'path';
 import { isWithinDirectory } from '@plusplusoneplusplus/coc-native';
-import { encodeRootPath } from './notes-root-resolver';
-import type { ResolvedNotesRoot } from './notes-root-resolver';
+import { encodeRootPath } from '@plusplusoneplusplus/coc-native';
+import type { ResolvedNotesRoot } from '@plusplusoneplusplus/coc-native';
 import { loadNativeNotesFs, isNativeNotesPathError } from '@plusplusoneplusplus/coc-native';
 
 /** Directory under the workspace data dir holding all managed sidecars. */

@@ -339,6 +339,32 @@ export type {
 } from './connector';
 
 export {
+    TEAMS_ANSWER_MAX_BYTES,
+    TEAMS_CHANNEL_PREFIX,
+    escapeTeamsHtml,
+    escapeTeamsMarkdown,
+    formatTeamsAnswerChunks,
+    formatTeamsOutbound,
+    formatTeamsQuestion,
+    formatTeamsQuestionChunks,
+    formatWhatsAppAnswer,
+    formatWhatsAppResultChunks,
+    parseQuestionReply,
+    questionHint,
+    questionOptionLines,
+    relayFailureMessage,
+    teamsCodeSpan,
+    withoutMarkdownBlockquotes,
+} from './messaging';
+export type {
+    RelayFailure,
+    RelayQuestionReply,
+    RelayQuestionShape,
+    TeamsOutboundSource,
+    TeamsQuestion,
+} from './messaging';
+
+export {
     changedFeedTopics,
     chatRestartRecovery,
     continuePage,
@@ -572,6 +598,40 @@ export {
     NotesFsError,
     toNotesFsError,
 } from './notes-fs';
+
+export {
+    canonicalizeExistingNotesDirectory,
+    createNotesRootOps,
+    DEFAULT_ROOT_ID,
+    discoverTaskDerivedNotesRoots,
+    encodeRootPath,
+    isRootResolveError,
+    loadNativeNotesRoots,
+    MAX_ADDITIONAL_NOTES_ROOTS,
+    NotesRootError,
+    resolveAllTaskRoots,
+    resolveExistingTaskRoots,
+    resolveNotesRoot,
+    resolveTaskRoot,
+    TASK_DERIVED_ROOT_ID_PREFIX,
+    taskRootPathComparisonKey,
+    validateNotesRootPath,
+} from './notes-roots';
+export type {
+    ExistingTaskRoot,
+    ExistingTaskRootSource,
+    NativeNotesRootsAddon,
+    NotesRootEntry,
+    NotesRootErrorKind,
+    NotesRootOps,
+    NotesRootPreferences,
+    NotesRootResolveError,
+    NotesRootWorkspaceSource,
+    ResolvedNotesRoot,
+    TaskDerivedNotesRoot,
+    TaskRootInfo,
+    TaskRootOptions,
+} from './notes-roots';
 
 export { loadNativeNotesGit, nativeNotesGitStatus, NotesGitError, notesGitRepo } from './notes-git';
 export type {
@@ -1471,6 +1531,25 @@ export type {
     RalphWorktreeMetadata,
 } from './ralph';
 export {
+    admitRalphGrilling,
+    extractGoalSpecFromGrillingResponse,
+    goalRevision,
+    isValidRalphGoal,
+    loadNativeRalphGrilling,
+    projectRalphGrillingState,
+    RalphGrillingStore,
+    reconcileRalphGrillingGoal,
+    resolveRalphExecutionOwner,
+} from './ralph-grilling';
+export type {
+    NativeRalphGrillingAddon,
+    RalphGoalReadiness,
+    RalphGrillingMetadataPatch,
+    RalphGrillingProcessView,
+    RalphGrillingState,
+    RalphExecutionOwner,
+} from './ralph-grilling';
+export {
     loadNativeRalphSessionStore,
     RalphSessionStore,
     registerRalphSessionChangeListener,
@@ -1549,3 +1628,47 @@ export type {
     RepoGroupWorkspace,
     RepoGroupWriterConflict,
 } from './repo-groups';
+export {
+    createProjectFileOps,
+    loadNativeProjectFiles,
+    projectFileContentType,
+    projectFileForRead,
+    projectFileMimeType,
+    ProjectFileNotFoundError,
+    ProjectFilePathError,
+    projectFilesContextSection,
+    projectFilesStorage,
+    ProjectNotFoundError,
+    resolveProjectFilePath,
+} from './project-files';
+export type {
+    NativeProjectFilesAddon,
+    ProjectFileEntry,
+    ProjectFileOps,
+    ProjectFileOpsDeps,
+    ProjectFilesStorage,
+    ProjectFolderListing,
+} from './project-files';
+export {
+    createMyWorkOps,
+    ensureGlobalWorkspace,
+    ensureMyWorkWorkspace,
+    GLOBAL_WORKSPACE_ID,
+    GLOBAL_WORKSPACE_NAME,
+    loadNativeMyWork,
+    MY_WORK_WORKSPACE_ID,
+    MY_WORK_WORKSPACE_NAME,
+    seedMyWorkDefaultNotes,
+} from './my-work';
+export type { MyWorkOps, MyWorkTask, MyWorkTaskPatch, MyWorkTasks, NativeMyWorkAddon } from './my-work';
+export {
+    browseServerFolder,
+    DiscoverReposError,
+    findUnregisteredRepos,
+    hasGitDirectory,
+    loadNativeServerFolders,
+    readServerFile,
+    resolveServerPath,
+    ServerFsError,
+} from './server-folders';
+export type { BrowseFolderResult, BrowseRoot, NativeServerFoldersAddon, ServerFile } from './server-folders';

@@ -5,7 +5,7 @@
 
 import type { AIProcess, ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
 import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
-import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
+import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 
 /** How many recent topics `list topics` shows and `select topic <n>` indexes into. */
 export const TOPIC_LIST_LIMIT = 10;

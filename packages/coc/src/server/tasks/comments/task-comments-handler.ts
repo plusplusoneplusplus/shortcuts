@@ -8,7 +8,7 @@
 import * as path from 'path';
 import type { MultiRepoQueueRouter } from '../../queue/multi-repo-queue-router';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { resolveTaskRoot } from '../task-root-resolver';
+import { resolveTaskRoot } from '@plusplusoneplusplus/coc-native';
 import { TaskCommentsManager } from './task-comments-manager';
 import type { TaskComment, DocumentContext } from './task-comments-manager';
 import { relocateCommentsIfNeeded } from './task-comments-relocation';

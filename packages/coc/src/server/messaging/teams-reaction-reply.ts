@@ -1,6 +1,5 @@
-import { Ic3ReactionClient } from '@plusplusoneplusplus/coc-native';
+import { escapeTeamsHtml, Ic3ReactionClient, TEAMS_CHANNEL_PREFIX } from '@plusplusoneplusplus/coc-native';
 import { sendTeamsIc3SourceReply, type TeamsIc3CommandSource } from './teams-ic3-own-command-reply';
-import { escapeTeamsHtml, TEAMS_CHANNEL_PREFIX } from './teams-outbound-format';
 
 /** Request-owned dispatcher outcomes, not independent provider verification. */
 export interface TeamsReactionResult {

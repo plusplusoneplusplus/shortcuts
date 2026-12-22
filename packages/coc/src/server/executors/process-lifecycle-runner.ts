@@ -19,7 +19,7 @@
 
 import { resolveRelaySender } from '../processes/relay-sender';
 import * as path from 'path';
-import { reconcileRalphGoal } from '../ralph/grilling-state';
+import { reconcileRalphGoal } from '../ralph/grilling-ops';
 import type {
     AIProcess,
     ConversationTurn,

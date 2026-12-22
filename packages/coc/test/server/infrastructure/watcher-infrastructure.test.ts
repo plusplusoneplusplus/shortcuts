@@ -5,7 +5,8 @@ import { FakeNativeWatchService } from '../../helpers/fake-native-watch-service'
 import { createWatcherInfrastructure } from '../../../src/server/infrastructure/watcher-infrastructure';
 import { getRepoDataPath } from '../../../src/server/paths';
 
-vi.mock('../../../src/server/tasks/task-root-resolver', () => ({
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     resolveTaskRoot: ({ dataDir, workspaceId }: { dataDir: string; workspaceId: string }) => ({
         absolutePath: path.join(dataDir, workspaceId, 'resolved-tasks'),
     }),

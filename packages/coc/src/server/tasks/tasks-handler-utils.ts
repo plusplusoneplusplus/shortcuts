@@ -168,20 +168,6 @@ export async function readTasksSettings(dataDir: string, workspaceId: string): P
 }
 
 /**
- * Synchronous settings read for request-time root resolution. Notes root
- * resolution is synchronous, so this keeps task settings as the single source
- * of truth without caching or copying folder paths into Notes preferences.
- */
-export function readTasksSettingsSync(dataDir: string, workspaceId: string): TasksSettings {
-    const filePath = getRepoDataPath(dataDir, workspaceId, TASKS_SETTINGS_FILE);
-    try {
-        return parseTasksSettings(fs.readFileSync(filePath, 'utf-8')) ?? { folderPaths: [], persisted: false };
-    } catch {
-        return { folderPaths: [], persisted: false };
-    }
-}
-
-/**
  * Write per-workspace tasks settings.
  */
 export async function writeTasksSettings(dataDir: string, workspaceId: string, settings: TasksSettings): Promise<void> {

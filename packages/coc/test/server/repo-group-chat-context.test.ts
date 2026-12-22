@@ -29,7 +29,7 @@ import {
     SANDBOX_PR_WATCH_SENTENCE,
 } from '../../src/server/workspaces/repo-group-chat-context';
 import { DocumentCollection } from '../../src/server/storage/document-collection';
-import { projectFilesContextSection } from '../../src/server/workspaces/project-files';
+import { projectFilesContextSection } from '@plusplusoneplusplus/coc-native';
 import type { ConversationTurn } from '@plusplusoneplusplus/forge';
 
 describe('repo-group-chat-context', () => {

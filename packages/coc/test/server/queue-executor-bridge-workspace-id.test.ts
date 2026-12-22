@@ -83,7 +83,8 @@ vi.mock('@plusplusoneplusplus/coc-server', async (importOriginal) => {
 
 // Spy on resolveTaskRoot so we can assert what workspaceId was passed
 const mockResolveTaskRoot = vi.fn();
-vi.mock('../../src/server/tasks/task-root-resolver', () => ({
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     resolveTaskRoot: (...args: any[]) => {
         mockResolveTaskRoot(...args);
         // Return a plausible result

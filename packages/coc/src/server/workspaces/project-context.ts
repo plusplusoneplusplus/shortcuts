@@ -23,7 +23,7 @@ import { computeWorkspaceId } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { execGitAsync, sandboxParseRepoUrl as parseSandboxRepoUrl } from '@plusplusoneplusplus/coc-native';
 import { gitAuthHeader, gitHeaderEnv } from '../accounts/git-credentials';
-import { ProjectFilePathError, resolveProjectFilePath } from './project-files';
+import { ProjectFilePathError, resolveProjectFilePath } from '@plusplusoneplusplus/coc-native';
 import {
     PROJECT_PINNED_FILES_MAX,
     REPO_GROUP_DESCRIPTION_MAX_LENGTH,

@@ -56,7 +56,7 @@ pub fn image_extension(file_path: &str) -> String {
 
 /// Node's `path.extname` on this platform: the last `.` of the last segment
 /// onward, but nothing for a leading dot (`.png`) or for `..`.
-fn node_extname(file_path: &str) -> &str {
+pub(crate) fn node_extname(file_path: &str) -> &str {
     let is_sep = |c: char| c == '/' || (cfg!(windows) && c == '\\');
     let trimmed = file_path.trim_end_matches(is_sep);
     let base = match trimmed.rfind(is_sep) {
