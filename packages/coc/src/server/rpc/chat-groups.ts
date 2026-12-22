@@ -7,7 +7,7 @@
 import { create, type JsonObject } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { ChatGroupSchema, type ChatGroup } from '@plusplusoneplusplus/coc-api';
-import type { ListTaskGroupsOptions, TaskGroupSummaryRecord } from '@plusplusoneplusplus/forge';
+import type { ListTaskGroupsOptions, TaskGroupSummaryRecord } from '@plusplusoneplusplus/coc-native';
 
 /** What ListChatGroups reads (TaskGroupService). */
 export interface ChatGroupSource {

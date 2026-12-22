@@ -1,5 +1,4 @@
 import { initializeProcessDatabase, NativeDatabase, NativeSchemaTooOldError } from '@plusplusoneplusplus/coc-native';
-export type DatabaseType = NativeDatabase;
 
 /** Mirrors `processSchemaInfo().version` from coc-native; a test keeps them equal. */
 export const SCHEMA_VERSION = 48;

@@ -4,6 +4,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { RemoteServerStore } from '../../src/server/servers/remote-server-store';
+import { DocumentCollection } from '../../src/server/storage/document-collection';
+import { THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-native';
+import { getServerLogger } from '../../src/server/logging/server-logger';
 
 describe('RemoteServerStore', () => {
     let dataDir: string;
@@ -84,6 +87,87 @@ describe('RemoteServerStore', () => {
         expect(reloaded.list()).toEqual(expect.arrayContaining([created, ssh]));
         expect(reloaded.get(ssh.id)).toEqual(ssh);
     });
+
+    it('recovers a pre-upgrade identity from matching stored thread reports', () => {
+        const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-01T00:00:00Z'));
+        const server = store.create({ kind: 'ssh', label: 'Remote', host: 'remote', localPort: 52001 });
+        now.mockRestore();
+        const database = db.getDatabase();
+        const links = new DocumentCollection(database, 'remote-project-chats');
+        links.put('project', 'thread', {
+            id: 'thread', serverId: server.id, projectId: 'project', parentProcessId: 'parent',
+            workspaceId: 'workspace', processId: 'child',
+        });
+        database.prepare("INSERT INTO processes (id, workspace_id, status, start_time) VALUES (?, ?, ?, ?)")
+            .run('parent', 'project', 'completed', '2026-12-01T00:00:00Z');
+        const insert = database.prepare("INSERT INTO conversation_turns (process_id, turn_index, role, content, timestamp, relay_request_id) VALUES (?, ?, ?, ?, ?, ?)");
+        const report = (identity: string) => `${THREAD_RESULT_PREFIX}\n${JSON.stringify({
+            thread: { threadId: 'thread', workspaceId: 'workspace', processId: 'child', serverIdentity: identity },
+        })}`;
+        insert.run('parent', 0, 'user', report('trusted'), '2026-12-20T00:00:00Z', `thread-report-${'a'.repeat(64)}`);
+
+        const migrated = new RemoteServerStore(database);
+        expect(migrated.get(server.id)).toMatchObject({ expectedIdentity: 'trusted' });
+        expect(new RemoteServerStore(database).get(server.id)).toMatchObject({ expectedIdentity: 'trusted' });
+
+        // A changed endpoint must not inherit the previous binding.
+        expect(migrated.update(server.id, { localPort: 52002 })).not.toHaveProperty('expectedIdentity', 'trusted');
+    });
+
+    it.each(['missing', 'conflicting', 'conflicting after regression', 'only after regression'] as const)(
+        'does not recover an identity when evidence is %s', evidence => {
+            const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-01T00:00:00Z'));
+            const server = store.create({ kind: 'ssh', label: 'Remote', host: 'remote', localPort: 52001 });
+            now.mockRestore();
+            const database = db.getDatabase();
+            new DocumentCollection(database, 'remote-project-chats').put('project', 'thread', {
+                id: 'thread', serverId: server.id, projectId: 'project', parentProcessId: 'parent',
+                workspaceId: 'workspace', processId: 'child',
+            });
+            database.prepare("INSERT INTO processes (id, workspace_id, status, start_time) VALUES (?, ?, ?, ?)")
+                .run('parent', 'project', 'completed', '2026-12-01T00:00:00Z');
+            const insert = database.prepare("INSERT INTO conversation_turns (process_id, turn_index, role, content, timestamp, relay_request_id) VALUES (?, ?, ?, ?, ?, ?)");
+            const add = (index: number, identity: string, timestamp: string) => insert.run(
+                'parent', index, 'user', `${THREAD_RESULT_PREFIX}\n${JSON.stringify({
+                    thread: { threadId: 'thread', workspaceId: 'workspace', processId: 'child', serverIdentity: identity },
+                })}`, timestamp, `thread-report-${String(index).repeat(64)}`,
+            );
+            if (evidence === 'conflicting' || evidence === 'conflicting after regression') {
+                add(0, 'first', '2026-12-20T00:00:00Z');
+                add(1, 'second', evidence === 'conflicting' ? '2026-12-21T00:00:00Z' : '2026-12-22T07:00:00Z');
+            }
+            if (evidence === 'only after regression') add(0, 'untrusted', '2026-12-22T07:00:00Z');
+            expect(new RemoteServerStore(database).get(server.id)).not.toHaveProperty('expectedIdentity');
+        },
+    );
+
+    it.each(['malformed document', 'missing conversation_turns'] as const)(
+        'continues without seeding if migration finds a %s', problem => {
+            const server = store.create({ kind: 'ssh', label: 'Remote', host: 'remote', localPort: 52001 });
+            const database = db.getDatabase();
+            if (problem === 'malformed document') {
+                database.prepare("INSERT INTO documents (collection, workspace_id, id, json, updated_at) VALUES (?, ?, ?, ?, ?)")
+                    .run('remote-project-chats', 'project', 'broken', '{', 0);
+            } else {
+                new DocumentCollection(database, 'remote-project-chats').put('project', 'thread', {
+                    id: 'thread', serverId: server.id, projectId: 'project', parentProcessId: 'parent',
+                    workspaceId: 'workspace', processId: 'child',
+                });
+                database.exec('DROP TABLE conversation_turns');
+            }
+            const warn = vi.spyOn(getServerLogger(), 'warn');
+            try {
+                const reloaded = new RemoteServerStore(database);
+                expect(reloaded.get(server.id)).not.toHaveProperty('expectedIdentity');
+                expect(warn).toHaveBeenCalledWith(
+                    expect.objectContaining({ error: expect.anything() }),
+                    'Could not recover legacy SSH server identities',
+                );
+            } finally {
+                warn.mockRestore();
+            }
+        },
+    );
 
     it('lists entries oldest first', () => {
         const now = vi.spyOn(Date, 'now');
