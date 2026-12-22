@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { BrowserHostError, type BrowserEngineHost, type BrowserEventSink, type BrowserHostedView, type BrowserSiteFacts, type BrowserViewRequest } from './browser-host-contract';
 import type { BrowserImportCookie } from './browser-cookie-import';
-import { wkSiteCookies, type WkSiteCookies } from './browser-sign-in-share';
+import { nativeSiteCookies, type NativeSiteCookies } from './browser-sign-in-share';
 import { downloadSource, type BrowserDownloadStore } from './browser-downloads';
 import { loadBrowserFavicon } from './browser-favicon';
 import { validateBrowserUrl, type BrowserAvailability, type BrowserSiteCertificate, type BrowserViewState } from './browser-view-policy';
@@ -13,22 +13,24 @@ import type { HtmlPageBounds } from './html-page-policy';
 import { captureWebView2Annotation } from './webview2-annotation-capture';
 import { WebView2Downloads, supportedWebView2Download, validWebView2DownloadId } from './webview2-downloads';
 import { browserMessage } from '@plusplusoneplusplus/coc-native/browser';
-import { WkWebViewBrowserControl } from './wkwebview-browser-control';
-import { WkWebViewProcess } from './wkwebview-process';
+import { isClickOnceRequest, type BrowserApplicationRequest } from './browser-clickonce';
+import { NativeBrowserControl } from './native-browser-control';
+import { WEBVIEW2, WKWEBVIEW, type NativeBrowserEngine } from './native-browser-engine';
+import { NativeHelperProcess } from './native-browser-process';
 import { tr } from './i18n';
 
 const execFileAsync = promisify(execFile);
 
 /** Page-declared icons plus the site's default `/favicon.ico`, read in the control world after a load finishes. */
-export const WKWEBVIEW_FAVICON_LINKS = `(() => {
+export const NATIVE_FAVICON_LINKS = `(() => {
     const links = [...document.querySelectorAll('link[rel~="icon" i][href]')].map(link => link.href);
     return /^https?:$/.test(location.protocol) ? [...links, new URL('/favicon.ico', location.href).href] : links;
 })()`;
 /** In-memory Electron session for icon fetches: no page cookies, but the system proxy like other app traffic. */
-const WKWEBVIEW_FAVICON_PARTITION = 'coc-wkwebview-favicons';
+const NATIVE_FAVICON_PARTITION = 'coc-native-browser-favicons';
 
 /** The helper's server-certificate summary (display names, Unix-second validity), or undefined if malformed. */
-export function wkWebViewCertificate(value: unknown): BrowserSiteCertificate | undefined {
+export function nativeCertificate(value: unknown): BrowserSiteCertificate | undefined {
     if (!value || typeof value !== 'object') return undefined;
     const { subject, issuer, validStart, validExpiry } = value as Record<string, unknown>;
     if (typeof subject !== 'string' || typeof issuer !== 'string') return undefined;
@@ -45,8 +47,12 @@ interface NativeEntry {
     state: BrowserViewState;
     bounds: HtmlPageBounds | null;
     background: boolean;
-    parentWindow: number;
+    parent: string;
     window: BrowserWindow;
+    /** The page asked for the whole window (a video, a game). */
+    fullscreen: boolean;
+    /** The window was already full screen when the page asked. */
+    wasFullscreen: boolean;
     pageZoom: number;
     tabShortcuts?: boolean;
     /** This view's own control turn gate; a popup is also gated while its root is. */
@@ -55,7 +61,7 @@ interface NativeEntry {
     pendingGates: Set<number>;
     navigationError?: Error;
     /** Replaced when a crashed view is reopened; the old one stays failed. */
-    control: WkWebViewBrowserControl;
+    control: NativeBrowserControl;
     /** Bumped on every navigation main or the page starts and every committed document. */
     documentGeneration: number;
     favicon?: string;
@@ -72,37 +78,34 @@ interface NativeEntry {
  * `location` assignments) only after it reports the load finished, so control readiness
  * waits this long after a load stops before treating the page as settled.
  */
-export const WKWEBVIEW_LOAD_SETTLE_MS = 150;
+export const NATIVE_LOAD_SETTLE_MS = 150;
+
+/** Chromium takes clicks half a second after it starts laying a page out, drawn or not. Layout starts before the load stops. */
+export const NATIVE_FIRST_DRAW_MS = 550;
+/** Has the page drawn anything of its own yet? A page of nothing but frames never says so. */
+export const NATIVE_HAS_DRAWN = "performance.getEntriesByName('first-contentful-paint').length > 0";
 
 const WINDOW_PLACEMENT_EVENTS = ['move', 'resize', 'enter-full-screen', 'leave-full-screen'] as const;
 const WINDOW_VISIBILITY_EVENTS = ['minimize', 'restore', 'hide', 'show'] as const;
 
 /**
- * AppKit window number of an Electron window: macOS media source ids are `window:<CGWindowID>:0`,
- * and a CGWindowID is the NSWindow's windowNumber.
+ * The system's own browser engine, WebView2 on Windows or WKWebView on macOS. The `skiff`
+ * helper owns the pages and speaks one protocol; `native-browser-engine.ts` holds what differs.
  */
-export function wkWebViewParentWindow(window: Pick<BrowserWindow, 'getMediaSourceId'>): number {
-    const number = Number(/^window:(\d+):/.exec(window.getMediaSourceId())?.[1]);
-    if (!Number.isSafeInteger(number) || number <= 0) throw new BrowserHostError('no-window', 'Browser window has no native window.');
-    return number;
-}
-
-/**
- * macOS WKWebView engine. Each tab is a borderless panel owned by the `skiff` helper,
- * placed over the owner window at screen coordinates main pushes.
- */
-export class WkWebViewBrowserHost implements BrowserEngineHost {
-    readonly engine = 'wkwebview' as const;
+export class NativeBrowserHost implements BrowserEngineHost {
+    readonly engine: 'webview2' | 'wkwebview';
+    private readonly system: NativeBrowserEngine;
     private readonly views = new Map<string, NativeEntry>();
     private sequence = 0;
-    private readonly process: WkWebViewProcess;
-    /** WKDownload transfers share WebView2's main-owned approval and progress rules. */
+    private readonly process: NativeHelperProcess;
     private readonly downloads?: WebView2Downloads;
 
-    constructor(profilePath: string, store?: BrowserDownloadStore,
+    constructor(engine: 'webview2' | 'wkwebview', profilePath: string, store?: BrowserDownloadStore,
         private readonly chooseDownload?: (ownerId: number, filename: string) => Promise<string | undefined>,
         private readonly downloadOwnerCurrent: (ownerId: number) => boolean = () => false) {
-        this.process = new WkWebViewProcess(() => this.binary(), profilePath, message => this.event(message), error => {
+        this.engine = engine;
+        this.system = engine === 'webview2' ? WEBVIEW2 : WKWEBVIEW;
+        this.process = new NativeHelperProcess(this.system.name, () => this.system.binary(), profilePath, message => this.event(message), error => {
             this.downloads?.failed();
             for (const entry of [...this.views.values()]) {
                 if (entry.root) { this.remove(entry.nativeId, entry); continue; }
@@ -111,45 +114,40 @@ export class WkWebViewBrowserHost implements BrowserEngineHost {
                 entry.sink.state(entry.state);
             }
         });
-        if (store && chooseDownload) this.downloads = new WebView2Downloads(store, (op, payload) => this.process.request(op, payload), 'wkwebview');
-    }
-
-    private binary(): string {
-        // Only macOS desktop hosts load the helper.
-        return (require('@plusplusoneplusplus/coc-native') as typeof import('@plusplusoneplusplus/coc-native')).loadWkWebViewBinary();
+        if (store && chooseDownload) this.downloads = new WebView2Downloads(store, (op, payload) => this.process.request(op, payload), engine);
     }
 
     private checked?: Promise<BrowserAvailability>;
 
-    /** The OS version and the shipped helper don't change while CoC runs, so the check runs once. */
+    /** What a machine can do doesn't change while CoC runs, except that a missing part may be installed. */
     availability(): Promise<BrowserAvailability> {
-        this.checked ??= this.check();
+        this.checked ??= this.check().then(result => {
+            if (!result.available && result.reason !== 'unsupported-platform') this.checked = undefined;
+            return result;
+        });
         return this.checked;
     }
 
     private async check(): Promise<BrowserAvailability> {
-        if (process.platform !== 'darwin') {
-            return { engine: this.engine, available: false, reason: 'unsupported-platform', message: tr('browser.webkitPlatform') };
-        }
+        const { engine, system } = this;
+        if (!system.supported()) return { engine, available: false, reason: 'unsupported-platform', message: tr(system.unsupported) };
         try {
-            const { stdout } = await execFileAsync(this.binary(), ['--check'], { timeout: 10_000 });
+            const { stdout } = await execFileAsync(system.binary(), ['--check'], { timeout: 10_000, windowsHide: true });
             const result = browserMessage(JSON.parse(stdout));
-            if (result?.available === true) { return { engine: this.engine, available: true }; }
-            if (result?.reason === 'unsupported-platform') {
-                return { engine: this.engine, available: false, reason: 'unsupported-platform', message: tr('browser.webkitVersion') };
-            }
-            return { engine: this.engine, available: false, reason: 'native-unavailable', message: tr('browser.webkitCheckFailed') };
+            if (result?.available === true) { return { engine, available: true }; }
+            const known = typeof result?.reason === 'string' ? system.unavailable[result.reason] : undefined;
+            const { reason, message } = known ?? { reason: 'native-unavailable' as const, message: system.checkFailed };
+            return { engine, available: false, reason, message: tr(message) };
         } catch (error) {
-            return { engine: this.engine, available: false, reason: 'native-unavailable', message: error instanceof Error ? error.message : String(error) };
+            return { engine, available: false, reason: 'native-unavailable', message: error instanceof Error ? error.message : String(error) };
         }
     }
 
-    /** Screen rectangle in Electron DIPs (top-left origin); undefined leaves the panel unplaced. */
-    private bounds(entry: NativeEntry): HtmlPageBounds | undefined {
-        if (!entry.bounds || entry.window.isDestroyed()) { return undefined; }
-        const content = entry.window.getContentBounds();
-        if (entry.window.isFullScreen()) return content;
-        return { x: content.x + entry.bounds.x, y: content.y + entry.bounds.y, width: entry.bounds.width, height: entry.bounds.height };
+    /** The view's place in the owner window; null leaves it unplaced. */
+    private bounds(entry: NativeEntry): (HtmlPageBounds & { contentOrigin: { x: number; y: number } }) | null {
+        if (!entry.bounds || entry.window.isDestroyed()) { return null; }
+        const { width, height } = entry.window.getContentBounds();
+        return { ...(entry.fullscreen ? { x: 0, y: 0, width, height } : entry.bounds), contentOrigin: this.system.contentOrigin(entry.window) };
     }
 
     private parentVisible(entry: NativeEntry): boolean {
@@ -159,8 +157,9 @@ export class WkWebViewBrowserHost implements BrowserEngineHost {
     private openPayload(entry: NativeEntry): Record<string, unknown> {
         const bounds = this.bounds(entry);
         return {
-            viewId: entry.nativeId, url: entry.request.url, parentWindow: entry.parentWindow, visible: this.parentVisible(entry),
+            viewId: entry.nativeId, url: entry.request.url, parent: entry.parent, visible: this.parentVisible(entry),
             pageZoomPercent: entry.pageZoom, ...(bounds ? { bounds } : {}), ...(entry.tabShortcuts ? { tabShortcuts: true } : {}),
+            ...(entry.request.clickOnceEnabled ? { clickOnceEnabled: true } : {}),
             ...(this.gated(entry) ? { navigationGate: true } : {}),
         };
     }
@@ -169,13 +168,13 @@ export class WkWebViewBrowserHost implements BrowserEngineHost {
         const owner = webContents.fromId(request.ownerId);
         const window = owner ? BrowserWindow.fromWebContents(owner) : null;
         if (!window || window.isDestroyed() || window.webContents !== owner) { throw new BrowserHostError('no-window', 'Browser window is closed.'); }
-        const parentWindow = wkWebViewParentWindow(window);
+        const parent = this.system.parent(window);
         const id = `${request.ownerId}:${request.viewId}:${++this.sequence}`;
         const failed = (error: unknown) => this.viewFailure(entry, error);
         const entry: NativeEntry = {
-            nativeId: id, request, sink, window, parentWindow, bounds: null, background: false, pageZoom: request.pageZoomPercent ?? 100,
+            nativeId: id, request, sink, window, parent, bounds: null, background: false, fullscreen: false, wasFullscreen: window.isFullScreen(), pageZoom: request.pageZoomPercent ?? 100,
             navigationGate: request.navigationGate === true, pendingGates: new Set(),
-            state: { viewId: request.viewId, engine: 'wkwebview', url: request.url, title: '', canGoBack: false, canGoForward: false, loading: true },
+            state: { viewId: request.viewId, engine: this.engine, url: request.url, title: '', canGoBack: false, canGoForward: false, loading: true },
             control: this.control(id), documentGeneration: 0,
             reposition: () => {
                 if (entry.bounds && this.views.get(id) === entry) { void this.process.request('bounds', { viewId: id, bounds: this.bounds(entry) }).catch(failed); }
@@ -195,8 +194,8 @@ export class WkWebViewBrowserHost implements BrowserEngineHost {
         return this.hosted(entry);
     }
 
-    private control(nativeId: string): WkWebViewBrowserControl {
-        return new WkWebViewBrowserControl((op, payload) => this.process.request(op as 'evaluate', { ...payload, viewId: nativeId }));
+    private control(nativeId: string): NativeBrowserControl {
+        return new NativeBrowserControl((op, payload) => this.process.request(op as 'evaluate', { ...payload, viewId: nativeId }));
     }
 
     private hosted(entry: NativeEntry): BrowserHostedView {
@@ -217,8 +216,12 @@ export class WkWebViewBrowserHost implements BrowserEngineHost {
                     live();
                     if (entry.navigationError) throw entry.navigationError;
                     if (entry.state.error) throw new BrowserHostError(entry.state.errorCode ?? 'navigation-failed', entry.state.error);
-                    if (!entry.pendingGates.size && !entry.state.loading
-                        && performance.now() - (entry.loadStoppedAt ?? -Infinity) >= WKWEBVIEW_LOAD_SETTLE_MS) return;
+                    const settled = performance.now() - (entry.loadStoppedAt ?? -Infinity);
+                    if (!entry.pendingGates.size && !entry.state.loading && settled >= NATIVE_LOAD_SETTLE_MS) {
+                        if (!this.system.dropsEarlyClicks || settled >= NATIVE_FIRST_DRAW_MS) return;
+                        const { documentGeneration } = entry;
+                        if (await this.hasDrawn(entry) && entry.documentGeneration === documentGeneration && !entry.state.loading) return;
+                    }
                     await delay(25, undefined, { signal });
                 }
             },
@@ -234,20 +237,19 @@ export class WkWebViewBrowserHost implements BrowserEngineHost {
             },
             // Every view shares the profile's data store, so a tab import is a profile import.
             importCookies: cookies => this.importCookies(cookies),
-            siteCookies: async site => wkSiteCookies(await this.process.request('site-cookies', { url: `https://${site}/` }) as WkSiteCookies),
-            // WebKit fails invalid certificates without offering to proceed (no challenge handler).
+            siteCookies: async site => nativeSiteCookies(await this.process.request('site-cookies', { url: `https://${site}/` }) as NativeSiteCookies),
             siteFacts: async url => {
-                const facts: BrowserSiteFacts = { rejectsInvalidCertificates: true, certificateError: false };
+                const facts: BrowserSiteFacts = { rejectsInvalidCertificates: this.system.rejectsInvalidCertificates, certificateError: false };
                 const [site, cookies] = await Promise.allSettled([
                     this.process.request('site-info', url ? { viewId: id, url } : { viewId: id }),
-                    // The helper replies with a count only; names and values stay in WebKit.
+                    // The helper replies with a count only; names and values stay in the engine.
                     url ? this.process.request('cookie-count', { url }) : undefined,
                 ]);
                 // Failures are reported as unavailable facts; helper errors are never surfaced.
                 if (site.status === 'fulfilled') {
                     const info = site.value as { certificateError?: unknown; certificate?: unknown } | undefined;
                     facts.certificateError = info?.certificateError === true;
-                    const certificate = wkWebViewCertificate(info?.certificate);
+                    const certificate = nativeCertificate(info?.certificate);
                     if (url && certificate) facts.certificate = certificate;
                 }
                 if (cookies.status === 'fulfilled') {
@@ -315,8 +317,7 @@ export class WkWebViewBrowserHost implements BrowserEngineHost {
             setBounds: async bounds => {
                 if (entry.root) { return; }
                 entry.bounds = bounds;
-                const placed = this.bounds(entry);
-                await this.process.request('bounds', { viewId: id, ...(placed ? { bounds: placed } : {}) });
+                await this.process.request('bounds', { viewId: id, bounds: this.bounds(entry) });
             },
             setBackgroundControl: async enabled => {
                 if (entry.root || entry.background === enabled || this.views.get(id) !== entry) { return; }
@@ -343,10 +344,13 @@ export class WkWebViewBrowserHost implements BrowserEngineHost {
     }
 
     /**
-     * The helper holds the load in WebKit's policy check; the sink decides (an agent turn waits
-     * for the user) and main releases or cancels it. Closing the view cancels it natively.
+     * The helper holds the load; the sink decides (an agent turn waits for the user) and main
+     * releases or cancels it. Closing the view cancels it natively.
      */
     private navigationGate(entry: NativeEntry, url: string, gateId: number): void {
+        // A newer load replaces one the user never answered.
+        for (const older of entry.pendingGates) this.refuseGate(entry, older);
+        entry.pendingGates.clear();
         entry.pendingGates.add(gateId);
         entry.navigationError = undefined;
         const decision = entry.root
@@ -358,8 +362,13 @@ export class WkWebViewBrowserHost implements BrowserEngineHost {
             return this.process.request('navigation-decision', { viewId: entry.nativeId, gateId, allow });
         }).catch(error => {
             if (entry.pendingGates.has(gateId)) entry.navigationError = error instanceof Error ? error : new Error(String(error));
-            console.error('[coc-desktop] WKWebView navigation decision failed:', error);
+            console.error('[coc-desktop] Native browser navigation decision failed:', error);
         }).finally(() => entry.pendingGates.delete(gateId));
+    }
+
+    private refuseGate(entry: NativeEntry, gateId: number): void {
+        void this.process.request('navigation-decision', { viewId: entry.nativeId, gateId, allow: false })
+            .catch(error => console.error('[coc-desktop] Native browser navigation decision failed:', error));
     }
 
     private remove(id: string, entry: NativeEntry): void {
@@ -374,6 +383,7 @@ export class WkWebViewBrowserHost implements BrowserEngineHost {
             return;
         }
         this.removePopups(entry);
+        if (entry.fullscreen && !entry.wasFullscreen && !entry.window.isDestroyed()) entry.window.setFullScreen(false);
         for (const event of WINDOW_PLACEMENT_EVENTS) entry.window.removeListener(event as 'move', entry.reposition);
         for (const event of WINDOW_VISIBILITY_EVENTS) entry.window.removeListener(event as 'show', entry.parentChanged);
     }
@@ -384,13 +394,20 @@ export class WkWebViewBrowserHost implements BrowserEngineHost {
         }
     }
 
-    /** Keyboard returns to the owner window; the helper panel resigns key when another window becomes key. */
+    /** Gives the keyboard back to the owner window: Electron focuses its page, the helper lets go of the native focus. */
     async focusOwner(ownerId: number): Promise<void> {
         const entry = [...this.views.values()].find(view => !view.root && view.request.ownerId === ownerId && view.bounds);
         if (entry && !entry.window.isDestroyed()) {
-            entry.window.focus();
+            if (this.system.ownWindows) entry.window.focus();
             entry.window.webContents.focus();
+            if (this.process.running) await this.process.request('focus-host', { viewId: entry.nativeId });
         }
+    }
+
+    private async hasDrawn(entry: NativeEntry): Promise<boolean> {
+        const result = await this.process.request('evaluate', { viewId: entry.nativeId, expression: NATIVE_HAS_DRAWN, world: 'coc-control' })
+            .catch(() => undefined) as { value?: unknown } | undefined;
+        return result?.value === true;
     }
 
     private clearFavicon(entry: NativeEntry): void {
@@ -411,10 +428,10 @@ export class WkWebViewBrowserHost implements BrowserEngineHost {
         const current = () => this.views.get(entry.nativeId) === entry && entry.faviconRequest === request
             && !request.signal.aborted && entry.documentGeneration === documentGeneration;
         void (async () => {
-            const result = await this.process.request('evaluate', { viewId: entry.nativeId, expression: WKWEBVIEW_FAVICON_LINKS, world: 'coc-control' }) as { value?: unknown } | undefined;
+            const result = await this.process.request('evaluate', { viewId: entry.nativeId, expression: NATIVE_FAVICON_LINKS, world: 'coc-control' }) as { value?: unknown } | undefined;
             const urls = Array.isArray(result?.value) ? result.value : [];
             if (!current()) return;
-            const favicons = session.fromPartition(WKWEBVIEW_FAVICON_PARTITION);
+            const favicons = session.fromPartition(NATIVE_FAVICON_PARTITION);
             const favicon = await loadBrowserFavicon((url, init) => favicons.fetch(url, init), urls, request.signal);
             if (!current()) return;
             entry.faviconRequest = undefined;
@@ -454,7 +471,7 @@ export class WkWebViewBrowserHost implements BrowserEngineHost {
                 ...root, root, nativeId: message.viewId, tabShortcuts: false,
                 request: { ...root.request, viewId, url: message.url },
                 state: { ...root.state, viewId, url: message.url, title: '', loading: true, canGoBack: false, canGoForward: false, error: undefined, errorCode: undefined, favicon: undefined },
-                bounds: null, background: false, control: this.control(message.viewId), favicon: undefined, faviconRequest: undefined,
+                bounds: null, background: false, fullscreen: false, control: this.control(message.viewId), favicon: undefined, faviconRequest: undefined,
                 navigationGate: false, pendingGates: new Set(), navigationError: undefined,
             };
             this.views.set(message.viewId, popup);
@@ -477,10 +494,7 @@ export class WkWebViewBrowserHost implements BrowserEngineHost {
             const gateId = message.gateId;
             if (typeof gateId !== 'number' || !Number.isSafeInteger(gateId) || gateId <= 0) { return; }
             if (typeof message.url === 'string' && validateBrowserUrl(message.url).ok) { this.navigationGate(entry, message.url, gateId); }
-            else {
-                void this.process.request('navigation-decision', { viewId: entry.nativeId, gateId, allow: false })
-                    .catch(error => console.error('[coc-desktop] WKWebView navigation decision failed:', error));
-            }
+            else { this.refuseGate(entry, gateId); }
             return;
         }
         if (message.event === 'popup-closed') {
@@ -491,27 +505,29 @@ export class WkWebViewBrowserHost implements BrowserEngineHost {
             entry.sink.controlFocused?.();
         } else if (message.event === 'frame-navigated' || message.event === 'frame-detached') {
             // A new document never inherits the previous site's icon.
-            if (message.event === 'frame-navigated' && message.frameId === 'main') this.clearFavicon(entry);
+            if (!this.system.reportsDocuments && message.event === 'frame-navigated' && message.frameId === 'main') this.clearFavicon(entry);
             entry.control.frameEvent(message.event, message);
         } else if (message.event === 'state') {
             const state = browserMessage(message.state);
             if (!state || typeof state.url !== 'string' || typeof state.title !== 'string'
                 || typeof state.canGoBack !== 'boolean' || typeof state.canGoForward !== 'boolean' || typeof state.loading !== 'boolean') {
-                this.viewFailure(entry, new Error('WKWebView returned invalid navigation state.'));
+                this.viewFailure(entry, new Error('The browser helper returned invalid navigation state.'));
                 return;
             }
             const finished = entry.state.loading && !state.loading;
             if (finished) entry.loadStoppedAt = performance.now();
             if (!entry.root && state.loading && !entry.state.loading) entry.sink.navigationStarted?.();
-            if (state.loading || state.url !== entry.state.url) entry.documentGeneration++;
+            if (!this.system.reportsDocuments && (state.loading || state.url !== entry.state.url)) entry.documentGeneration++;
             entry.state = {
-                viewId: entry.request.viewId, engine: 'wkwebview',
+                viewId: entry.request.viewId, engine: this.engine,
                 url: state.url, title: state.title, canGoBack: state.canGoBack, canGoForward: state.canGoForward, loading: state.loading,
                 ...(typeof state.error === 'string' ? { error: state.error } : {}),
-                ...(state.errorCode === 'runtime-crashed' || state.errorCode === 'navigation-failed' ? { errorCode: state.errorCode } : {}),
-                ...(entry.favicon && typeof state.error !== 'string' ? { favicon: entry.favicon } : {}),
+                ...(state.errorCode === 'runtime-crashed' || state.errorCode === 'navigation-failed' || state.errorCode === 'startup-failed' ? { errorCode: state.errorCode } : {}),
+                // The manager checks the picture again before it reaches the SPA.
+                ...(typeof state.favicon === 'string' ? { favicon: state.favicon }
+                    : entry.favicon && typeof state.error !== 'string' ? { favicon: entry.favicon } : {}),
             };
-            if (!entry.root && finished && !entry.state.error) this.loadFavicon(entry);
+            if (!this.system.reportsDocuments && !entry.root && finished && !entry.state.error) this.loadFavicon(entry);
             if (!entry.state.error && validateBrowserUrl(entry.state.url).ok) { entry.request.url = entry.state.url; }
             entry.control.stateChanged(entry.state);
             if (entry.root) {
@@ -527,7 +543,7 @@ export class WkWebViewBrowserHost implements BrowserEngineHost {
                 if (message.event === 'visited') entry.sink.documentCommitted?.(message.url, message.title);
                 else entry.sink.documentTitleUpdated?.(message.url, message.title);
             }
-            if (message.event === 'visited') { entry.documentGeneration++; entry.sink.visited?.(message.url, message.title); }
+            if (message.event === 'visited') { if (!this.system.reportsDocuments) entry.documentGeneration++; entry.sink.visited?.(message.url, message.title); }
             else { entry.sink.titleUpdated?.(message.url, message.title); }
         } else if (message.event === 'new-tab' && typeof message.url === 'string') {
             (entry.root ?? entry).sink.newTab(message.url);
@@ -550,10 +566,38 @@ export class WkWebViewBrowserHost implements BrowserEngineHost {
             entry.sink.tabShortcut?.({ held: message.held });
         } else if (message.event === 'close-requested' && !entry.root && entry.bounds) {
             entry.sink.closeRequested();
+        } else if (message.event === 'focus-host') {
+            void this.focusOwner(entry.request.ownerId).catch(error => this.viewFailure(entry, error));
+        } else if (message.event === 'fullscreen' && !entry.root && typeof message.fullscreen === 'boolean' && !entry.window.isDestroyed()) {
+            if (message.fullscreen && !entry.fullscreen) { entry.wasFullscreen = entry.window.isFullScreen(); }
+            entry.fullscreen = message.fullscreen;
+            entry.window.setFullScreen(message.fullscreen || entry.wasFullscreen);
+            entry.reposition();
+        } else if (message.event === 'document-starting') {
+            this.downloads?.revokeView(entry.nativeId);
+            entry.documentGeneration++;
+        } else if (message.event === 'download-error') {
+            entry.sink.download({ viewId: entry.request.viewId, url: 'Local or private source', ok: false,
+                error: tr('browser.nativeDownloadUnsafe') });
+        } else if (message.event === 'application') {
+            this.application(entry, message);
         }
     }
 
-    /** The helper holds WebKit's destination callback until main's Save dialog answers. */
+    /** ClickOnce deployments (Windows): main asks the user, and only while the page that asked is still there. */
+    private application(entry: NativeEntry, { kind, url, mimeType, deploymentUrl }: Record<string, unknown>): void {
+        if (!entry.request.clickOnceEnabled || entry.state.errorCode === 'runtime-crashed'
+            || (kind !== 'navigation' && kind !== 'new-window' && kind !== 'download') || typeof url !== 'string'
+            || (mimeType !== undefined && typeof mimeType !== 'string')
+            || (deploymentUrl !== undefined && typeof deploymentUrl !== 'string')) return;
+        const request: BrowserApplicationRequest = { kind, url, ...(mimeType ? { mimeType } : {}), ...(deploymentUrl ? { deploymentUrl } : {}) };
+        if (!isClickOnceRequest(request)) return;
+        const { documentGeneration } = entry;
+        entry.sink.application?.(request, () => this.views.get(entry.nativeId) === entry
+            && !entry.window.isDestroyed() && entry.state.errorCode !== 'runtime-crashed' && entry.documentGeneration === documentGeneration);
+    }
+
+    /** The helper holds the transfer until main's Save dialog answers. */
     private download(entry: NativeEntry, url: string, message: Record<string, unknown>): void {
         const report = (ok: boolean, error?: string) => {
             if (this.views.get(entry.nativeId) === entry) { entry.sink.download({ viewId: entry.request.viewId, url: downloadSource(url), ok, ...(error ? { error } : {}) }); }
@@ -594,7 +638,7 @@ export class WkWebViewBrowserHost implements BrowserEngineHost {
     }
 
     async clearData(): Promise<void> {
-        if (process.platform !== 'darwin') { throw new BrowserHostError('unsupported-platform', 'WKWebView requires macOS.'); }
+        if (!this.system.supported()) { throw new BrowserHostError('unsupported-platform', this.system.unsupported); }
         await this.downloads?.cancelAll();
         await this.process.request('clear');
     }

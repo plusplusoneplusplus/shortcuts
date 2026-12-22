@@ -80,6 +80,7 @@
       "icon": "../../media/coc-icon.png",
       "darkModeSupport": true,
       "extendInfo": {
+        "NSCameraUsageDescription": "A page open in the CoC browser wants to use the camera.",
         "NSMicrophoneUsageDescription": "CoC uses the microphone for voice dictation in the chat composer. Audio is transcribed on this computer."
       },
       "files": [

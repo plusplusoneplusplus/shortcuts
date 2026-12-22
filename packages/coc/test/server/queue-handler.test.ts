@@ -2241,6 +2241,50 @@ describe('Queue Handler', () => {
             expect(body.task.config.model).toBe('gpt-5');
         });
 
+        it.each([
+            ['Model "claude-sonnet-4.6" is not available', 'auto', undefined],
+            ['Connection failed', 'claude-sonnet-4.6', 'high'],
+        ])('retries a saved failure on the same provider: %s', async (error, model, effort) => {
+            const srv = await startServer();
+            await srv.store.addProcess({
+                id: 'queue_failed-model', type: 'chat', promptPreview: 'first', fullPrompt: 'first',
+                status: 'failed', error, startTime: new Date(), conversationTurns: [],
+                metadata: { type: 'chat', provider: 'copilot', mode: 'ask', model: 'claude-sonnet-4.6', reasoningEffort: 'high' },
+            } as any);
+
+            const res = await postJSON(`${srv.url}/api/queue/queue_failed-model/retry`, { provider: 'copilot' });
+            expect(res.status).toBe(201);
+            const task = JSON.parse(res.body).task;
+            expect(task.config.model).toBe(model);
+            expect(task.config.reasoningEffort).toBe(effort);
+            expect(task.payload.prompt).toBe('first');
+        });
+
+        it('drops the unavailable model and its effort from a retained queue task', async () => {
+            const srv = await startServer();
+            const taskId = await cancelledTask(srv, {
+                payload: {
+                    kind: 'chat', mode: 'ask', prompt: 'first', provider: 'copilot',
+                    model: 'claude-sonnet-4.6', reasoningEffort: 'high',
+                },
+                config: { model: 'claude-sonnet-4.6', reasoningEffort: 'high', afterEffortTier: 'high', customModelEffort: true },
+            });
+            await srv.store.addProcess({
+                id: `queue_${taskId}`, type: 'chat', promptPreview: 'first', fullPrompt: 'first',
+                status: 'failed', error: 'Model "claude-sonnet-4.6" is not available',
+                startTime: new Date(), conversationTurns: [], metadata: { type: 'chat', provider: 'copilot', mode: 'ask' },
+            } as any);
+            const res = await postJSON(`${srv.url}/api/queue/${taskId}/retry`, { provider: 'copilot' });
+            expect(res.status).toBe(201);
+            const task = JSON.parse(res.body).task;
+            expect(task.config.model).toBe('auto');
+            expect(task.config.reasoningEffort).toBeUndefined();
+            expect(task.config.afterEffortTier).toBeUndefined();
+            expect(task.config.customModelEffort).toBeUndefined();
+            expect(task.payload.model).toBeUndefined();
+            expect(task.payload.reasoningEffort).toBeUndefined();
+        });
+
         it('restarts on another provider, dropping model/effort/auto-routing and keeping images', async () => {
             const srv = await startServer();
             const images = ['data:image/png;base64,AAAA'];
@@ -2385,6 +2429,26 @@ describe('Queue Handler', () => {
                 provider: 'copilot',
             });
             expect(source?.metadata?.workspaceId).toBe('ws-follow');
+        });
+
+        it('uses the failed follow-up error but restarts the original prompt with Auto', async () => {
+            const srv = await startServer();
+            const rootId = 'queue_model-root';
+            await srv.store.addProcess({
+                id: rootId, type: 'chat', promptPreview: 'first', fullPrompt: 'first',
+                status: 'failed', error: 'Model "claude-sonnet-4.6" is not available',
+                startTime: new Date(), conversationTurns: [],
+                metadata: { type: 'chat', provider: 'copilot', mode: 'ask', model: 'claude-sonnet-4.6', reasoningEffort: 'high' },
+            } as any);
+            const followUpId = await cancelledTask(srv, {
+                payload: { kind: 'chat', prompt: 'later', processId: rootId, provider: 'copilot' },
+            });
+            const res = await postJSON(`${srv.url}/api/queue/${followUpId}/retry`, { provider: 'copilot' });
+            expect(res.status).toBe(201);
+            const task = JSON.parse(res.body).task;
+            expect(task.payload.prompt).toBe('first');
+            expect(task.config.model).toBe('auto');
+            expect(task.config.reasoningEffort).toBeUndefined();
         });
 
         it('allows retry when the first-turn task completed but the chat later failed', async () => {

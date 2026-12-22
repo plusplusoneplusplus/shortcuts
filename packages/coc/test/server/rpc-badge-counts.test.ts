@@ -4,7 +4,7 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readBadgeCounts } from '../../src/server/rpc/chat-list-service';
 import { countRalphAwaitingInput } from '../../src/server/rpc/ralph-automations';
-import { RalphSessionStore } from '../../src/server/ralph/ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import type { ChatListOps } from '../../src/server/processes/chat-list-ops';
 
 const ops = (unseen: Record<string, number>) => ({ unseenCount: (id: string) => unseen[id] ?? 0, seenMap: () => ({}) }) as unknown as ChatListOps;

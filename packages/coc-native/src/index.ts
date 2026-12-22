@@ -573,6 +573,18 @@ export {
     toNotesFsError,
 } from './notes-fs';
 
+export { loadNativeNotesGit, nativeNotesGitStatus, NotesGitError, notesGitRepo } from './notes-git';
+export type {
+    NativeNotesGitAddon,
+    NativeNotesGitCommitResult,
+    NativeNotesGitDiffFile,
+    NativeNotesGitFileVersion,
+    NativeNotesGitLogEntry,
+    NativeNotesGitRepo,
+    NativeNotesGitStatus,
+    NativeNotesGitSyncResult,
+} from './notes-git';
+
 export {
     applySyncMergePlan,
     buildSyncConflictBlob,
@@ -638,6 +650,33 @@ export type {
     NativeSqliteRow,
     NativeSqliteValue,
 } from './sqlite';
+export {
+    collectImageBlobSnapshots,
+    collectQueueSnapshots,
+    deleteStorageDirectories,
+    deleteStorageFile,
+    deleteStorageFiles,
+    deleteStorageFilesIfPresent,
+    EXPORT_SCHEMA_VERSION,
+    isStorageDirectory,
+    listStorageBlobFiles,
+    listStoragePreservedFiles,
+    listStorageRepoDirs,
+    listStorageRepoFiles,
+    loadNativeStorageSnapshot,
+    readStorageRepoRootPath,
+    restoreImageBlobSnapshots,
+    restoreQueueSnapshots,
+    validateExportPayload,
+} from './storage-snapshot';
+export type {
+    ExportPayloadValidation,
+    NativeStorageSnapshotAddon,
+    StorageRepoDir,
+    StorageRestoreMode,
+    StorageSnapshotCollection,
+    StorageSnapshotRestore,
+} from './storage-snapshot';
 export {
     initializeProcessDatabase,
     loadNativeProcessStore,
@@ -1279,3 +1318,17 @@ export type {
     RalphUpsertFinalCheckRecordAction,
     RalphWorktreeMetadata,
 } from './ralph';
+export {
+    loadNativeRalphSessionStore,
+    RalphSessionStore,
+    registerRalphSessionChangeListener,
+    unregisterRalphSessionChangeListener,
+} from './ralph-session-store';
+export type {
+    AppendProgressInput,
+    InitSessionInput,
+    NativeRalphSessionStoreAddon,
+    RalphSessionFile,
+    RalphSessionStoreOptions,
+    RecordIterationOutcomeInput,
+} from './ralph-session-store';

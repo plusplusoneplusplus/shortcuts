@@ -6,7 +6,7 @@ import { getRepoDataPath, TaskQueueManager, type AIProcess, type CreateTaskInput
 import { createMockProcessStore, createProcessFixture } from '../../helpers/mock-process-store';
 import { buildRalphGrillingSubmission } from '@plusplusoneplusplus/coc-shared/coc';
 import { RalphGrillingStore, prepareRalphGrilling, reconcileRalphGoal, projectRalphGrillingMetadata } from '../../../src/server/ralph/grilling-state';
-import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { launchRalphSession } from '../../../src/server/ralph/ralph-launch-service';
 import { DelegatedJobStore, grillingResultJob } from '../../../src/server/delegation/delegated-job-store';
 import { DelegatedJobResults } from '../../../src/server/delegation/delegated-job-results';

@@ -8,6 +8,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { deleteStorageFile, deleteStorageFiles } from '@plusplusoneplusplus/coc-native';
 import type { RepoPreferencesSnapshot } from '../export-import-types';
 import {
     PREFERENCES_FILE_NAME,
@@ -79,19 +80,12 @@ export function createPreferencesDomain(): StorageSnapshotDomain<{
             };
         },
         executeWipe(_ctx, plan, result) {
-            for (const filePath of plan?.repoPreferenceFiles ?? []) {
-                try {
-                    fs.unlinkSync(filePath);
-                } catch (err) {
-                    result.errors.push(`Failed to delete repo preferences ${filePath}: ${getErrorMessage(err)}`);
-                }
-            }
+            result.errors.push(...deleteStorageFiles(plan?.repoPreferenceFiles ?? [], 'Failed to delete repo preferences '));
 
             if (!plan?.globalPreferenceFile) { return; }
-            try {
-                fs.unlinkSync(plan.globalPreferenceFile);
-            } catch (err) {
-                result.errors.push(`Failed to delete preferences: ${getErrorMessage(err)}`);
+            const failure = deleteStorageFile(plan.globalPreferenceFile);
+            if (failure !== undefined) {
+                result.errors.push(`Failed to delete preferences: ${failure}`);
             }
         },
     };
