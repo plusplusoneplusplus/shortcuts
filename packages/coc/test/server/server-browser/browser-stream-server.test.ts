@@ -159,7 +159,7 @@ describe('BrowserStreamServer', () => {
             const { tab } = await runtime.execute('ws', 'p', { action: 'open', url: `${base}/` });
             await eventually(() => expect(viewer.tabs).toMatchObject([{ id: tab, title: 'Home' }]));
             viewer.send({ type: 'open', tab: 'mine', url: `${base}/second` });
-            await eventually(() => expect(viewer.tabs).toHaveLength(2));
+            await eventually(() => expect(viewer.tabs!.map(entry => entry.title)).toEqual(['Home', 'Second']));
             const { tabs } = await runtime.execute('ws', 'p', { action: 'tabs' });
             expect(tabs!.map(entry => entry.title)).toEqual(['Home', 'Second']);
             viewer.close();
