@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CopilotCliSession as CopilotSession } from '../../../src/agents/copilot-cli/client';
 import { captureCopilotToolInventory, COPILOT_TOOL_INVENTORY_TIMEOUT_MS } from '../../../src/agents/copilot-tool-inventory';
-import { createRuntimeToolInventory, TOOL_INVENTORY_MAX_TOOLS, type ToolInventoryDescriptor } from '../../../src/agents/tool-inventory';
+import { createRuntimeToolInventory, type ToolInventoryDescriptor } from '@plusplusoneplusplus/coc-native';
 
+const TOOL_INVENTORY_MAX_TOOLS = 512;
 const categories = (['builtin', 'coc', 'mcp'] as const).map(source => ({ source, status: 'complete' as const }));
 const capture = (tools: ToolInventoryDescriptor[]) => createRuntimeToolInventory('copilot', tools, categories);
 const descriptor: ToolInventoryDescriptor = {
