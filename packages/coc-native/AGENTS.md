@@ -92,6 +92,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 
 - `llm_tools` runs coc's chat tools: `definitions.json` holds each description and input schema (`definitions.rs` fills in the parts that depend on the turn), `run` dispatches a call by tool name, and dotted names (`decisions.answer`) are operations server code shares with a tool. Stores and services are `Host` operations with positional arguments, listed on the Rust handler and bound in `packages/coc/src/server/llm-tools` through `native-tool.ts`.
 - `runLlmToolSync` runs a call to its end on the JavaScript thread, so a read-modify-write over synchronous stores stays atomic; `runLlmTool` may wait. A host error keeps its identity: unless the handler turns it into a result, the wrapper rethrows the original object.
+- `ask_user` answers a plan (post a card, close questions, or nobody can answer) and the `askUser.*` operations decide everything about answers; coc keeps the in-memory map of held questions, the event stream and the process store.
 - `rust/core/tests/fixtures/llm_tools/golden.json` records results and host calls of the TypeScript it replaced (`tests/llm_tools.rs`, `test/llm-tools-boundary.test.ts`).
 
 ### Notes sync

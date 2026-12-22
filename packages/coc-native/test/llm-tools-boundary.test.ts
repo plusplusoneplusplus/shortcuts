@@ -9,12 +9,14 @@ interface GoldenCase {
     tool: string;
     args: unknown;
     host: Record<string, unknown>;
+    context?: object;
     calls: Array<{ op: string; args: unknown[] }>;
     result?: unknown;
     error?: string;
 }
 
-const golden = JSON.parse(fs.readFileSync(path.join(__dirname, '../rust/core/tests/fixtures/llm_tools/golden.json'), 'utf8')) as {
+const golden = JSON.parse(fs.readFileSync(path.join(__dirname, '../rust/core/tests/fixtures/llm_tools/golden.json'), 'utf8')
+    .replace(/<x\*(\d+)>/g, (_, length) => 'x'.repeat(Number(length)))) as {
     now: number; processId: string; maxCommentLength: number; cases: GoldenCase[];
 };
 const context = { nowMs: golden.now, processId: golden.processId, maxLength: golden.maxCommentLength };
@@ -45,7 +47,7 @@ describe('native LLM tools', () => {
             let result: unknown;
             let error: string | undefined;
             try {
-                result = await run(entry.tool, entry.args, context, operations);
+                result = await run(entry.tool, entry.args, { ...context, ...entry.context }, operations);
             } catch (err) {
                 error = (err as Error).message;
             }

@@ -11,7 +11,8 @@ static DEFINITIONS: LazyLock<Js> = LazyLock::new(|| {
 
 /// `{ description?, parameters }` of a tool; `None` when there is none.
 ///
-/// `add_sandbox_repo` takes `options.repos`, the names it may add. The three
+/// `add_sandbox_repo` takes `options.repos`, the names it may add; `ask_user`
+/// offers `sensitive-input` questions with `options.sensitive`. The three
 /// server tools have no description here: coc's `server/servers` words it for
 /// them and for its MCP server.
 pub fn definition(tool: &str, options: &Js) -> Option<Js> {
@@ -25,6 +26,20 @@ pub fn definition(tool: &str, options: &Js) -> Option<Js> {
         let description = definition.prop("description").js_string().replace("{repos}", &names);
         definition.set("description", Js::Str(description));
         set_at(&mut definition, &["parameters", "properties", "repo", "enum"], repos);
+    }
+    if tool == "ask_user" {
+        let extra = definition.prop("sensitive");
+        definition.remove("sensitive");
+        if options.prop("sensitive").truthy() {
+            let description =
+                definition.prop("description").js_string() + &extra.prop("description").js_string();
+            definition.set("description", Js::Str(description));
+            for (key, value) in extra.prop("questionProperties").spread_entries() {
+                let path =
+                    ["parameters", "properties", "questions", "items", "properties", key.as_str()];
+                set_at(&mut definition, &path, value);
+            }
+        }
     }
     Some(definition)
 }
