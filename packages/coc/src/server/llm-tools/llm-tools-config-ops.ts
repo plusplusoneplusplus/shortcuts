@@ -14,8 +14,7 @@ import {
     writeRepoPreferences,
 } from '../preferences-handler';
 import type { ApiRouteContext } from '../routes/api-shared';
-import { getEffectiveDefaultDisabledTools, getEffectiveLlmToolRegistry, isLlmToolApprovalGateable, type LlmToolMeta } from './llm-tool-registry';
-import { withToolParameterMetadata } from './llm-tool-parameter-schemas';
+import { getEffectiveDefaultDisabledTools, llmToolSettingsList, type LlmToolMeta } from '@plusplusoneplusplus/coc-native';
 
 export interface LlmToolsConfig {
     tools: LlmToolMeta[];
@@ -48,26 +47,19 @@ export interface LlmToolsConfigOpsOptions {
     getLiveFeatureFlags?: ApiRouteContext['getLiveFeatureFlags'];
 }
 
-/** Registry entries for the settings UI: parameter summaries plus approval gateability. */
-function buildSettingsToolList(registry: readonly LlmToolMeta[]): LlmToolMeta[] {
-    return withToolParameterMetadata(registry).map(tool => ({
-        ...tool,
-        approvalGateable: isLlmToolApprovalGateable(tool.name),
-    }));
-}
-
 export function createLlmToolsConfigOps(options: LlmToolsConfigOpsOptions): LlmToolsConfigOps {
     const { store, dataDir } = options;
     const tools = () => {
         const flags = options.getLiveFeatureFlags?.();
-        return buildSettingsToolList(getEffectiveLlmToolRegistry({
+        // Registry entries for the settings UI, with parameter summaries and approval gateability.
+        return llmToolSettingsList({
             cronEnabled: options.cronEnabled ?? false,
             canvasExtensionsEnabled: flags?.canvasExtensionsEnabled ?? false,
             kustoEnabled: flags?.kustoEnabled ?? false,
             browserControlEnabled: flags?.browserControlEnabled,
             llmToolSystemOneEnabled: flags?.llmToolSystemOneEnabled ?? DEFAULT_CONFIG.LLMToolSystemOne.enabled,
             chatPadEnabled: flags?.chatPadEnabled === true,
-        }));
+        });
     };
     const requireWorkspace = async (id: string) => {
         if (!id) {throw new LlmToolsConfigError('repo id is required', 'invalid');}
