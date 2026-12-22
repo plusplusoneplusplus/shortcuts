@@ -1,3 +1,5 @@
+import type { LanguageSetting } from '@plusplusoneplusplus/coc-shared/i18n';
+
 export interface DashboardOptions {
     /** Page title (default: "CoC @ <hostname>") */
     title?: string;
@@ -5,6 +7,8 @@ export interface DashboardOptions {
     hostname?: string;
     /** Default theme: 'light' | 'dark' | 'auto' */
     theme?: 'light' | 'dark' | 'auto';
+    /** The user's language choice; 'auto' (the default) follows the browser. */
+    language?: LanguageSetting;
     /** WebSocket endpoint path (default: "/ws") */
     wsPath?: string;
     /** API base path (default: "/api") */

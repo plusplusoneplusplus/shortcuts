@@ -7,6 +7,8 @@
  */
 import { Spinner } from '../ui';
 import { AdminRow, SourceBadge } from './adminControls';
+import { tr } from '../../i18n';
+import { Tr } from '../../i18n/Tr';
 
 export interface ServerRuntimePanelProps {
     config: any;
@@ -52,60 +54,58 @@ export function ServerRuntimePanel({
             <section className="ar-card">
                 <header className="ar-card-head">
                     <div className="min-w-0 flex-1">
-                        <h3>Runtime</h3>
-                        <p className="ar-card-desc">Live information about this server process.</p>
+                        <h3>{tr('admin.runtime')}</h3>
+                        <p className="ar-card-desc">{tr('admin.liveInformationAboutThisServerProcess')}</p>
                     </div>
                     <div className="ar-badge-row">
-                        <span className="ar-pill"><span className="ar-pill-dot" /> Healthy</span>
+                        <span className="ar-pill"><span className="ar-pill-dot" />{' '}{tr('admin.healthy')}</span>
                     </div>
                 </header>
                 <div className="ar-card-body">
                     {config?.configFilePath && (
-                        <AdminRow name="Config file">
+                        <AdminRow name={tr('admin.configFile')}>
                             <code className="ar-code">{config.configFilePath}</code>
                         </AdminRow>
                     )}
-                    <AdminRow name="Listening on" keywords={`port host address ${resolved.serve?.host ?? '127.0.0.1'}:${resolved.serve?.port ?? '4000'}`}>
+                    <AdminRow name={tr('admin.listeningOn')} keywords={`port host address ${resolved.serve?.host ?? '127.0.0.1'}:${resolved.serve?.port ?? '4000'}`}>
                         <code className="ar-code">{resolved.serve?.host ?? '127.0.0.1'}:{resolved.serve?.port ?? '4000'}</code>
                     </AdminRow>
                     {resolved.serve?.dataDir && (
-                        <AdminRow name="Data directory" keywords="data dir folder path storage">
+                        <AdminRow name={tr('admin.dataDirectory')} keywords="data dir folder path storage">
                             <code className="ar-code">{resolved.serve.dataDir}</code>
                         </AdminRow>
                     )}
                     {versionInfo && (
-                        <AdminRow name="Server version">
+                        <AdminRow name={tr('admin.serverVersion')}>
                             <code className="ar-code">{versionInfo.version}</code>
                             {versionInfo.commit && (
                                 <>
-                                    <span className="ar-muted" style={{ fontSize: 12 }}>commit</span>
+                                    <span className="ar-muted" style={{ fontSize: 12 }}>{tr('admin.commit')}</span>
                                     <code className="ar-code" title={versionInfo.commit}>{versionInfo.commit.slice(0, 7)}</code>
                                 </>
                             )}
                         </AdminRow>
                     )}
-                    {versionError && <AdminRow name="Server version"><span className="ar-muted" title={versionError}>Unavailable</span></AdminRow>}
-                    {desktopVersion && <AdminRow name="Desktop app version"><code className="ar-code">{desktopVersion}</code></AdminRow>}
-                    {desktopVersionError && <AdminRow name="Desktop app version"><span className="ar-muted" title={desktopVersionError}>Unavailable</span></AdminRow>}
+                    {versionError && <AdminRow name={tr('admin.serverVersion')}><span className="ar-muted" title={versionError}>{tr('admin.unavailable2')}</span></AdminRow>}
+                    {desktopVersion && <AdminRow name={tr('admin.desktopAppVersion')}><code className="ar-code">{desktopVersion}</code></AdminRow>}
+                    {desktopVersionError && <AdminRow name={tr('admin.desktopAppVersion')}><span className="ar-muted" title={desktopVersionError}>{tr('admin.unavailable2')}</span></AdminRow>}
                 </div>
             </section>
 
             <section className="ar-card">
                 <header className="ar-card-head">
                     <div className="min-w-0 flex-1">
-                        <h3>Display name</h3>
-                        <p className="ar-card-desc">
-                            Short name shown in the dashboard title bar (e.g. <code className="ar-code">MBP</code>). Leave blank to use the auto-shortened hostname. Takes effect on next page reload.
-                        </p>
+                        <h3>{tr('admin.displayName')}</h3>
+                        <p className="ar-card-desc"><Tr k="admin.shortNameShownInTheDashboard" tags={{ code: <code className="ar-code" /> }} /></p>
                     </div>
                 </header>
                 <div className="ar-card-body">
-                    <AdminRow name="Name">
+                    <AdminRow name={tr('common.name')}>
                         <input
                             id="admin-server-name"
                             type="text"
                             maxLength={64}
-                            placeholder={resolved.serve?.host ? `auto (${resolved.serve.host})` : 'auto'}
+                            placeholder={resolved.serve?.host ? tr('admin.autoHost', { host: resolved.serve.host }) : tr('admin.auto')}
                             value={serverName}
                             onChange={e => setServerName(e.target.value)}
                             onKeyDown={e => {
@@ -119,7 +119,7 @@ export function ServerRuntimePanel({
                         <SourceBadge source={sources['serve.serverName']} isDefault={isDefaultValue('serve.serverName')} />
                         <button id="admin-server-name-save" type="button" className="ar-btn ar-btn-primary ar-btn-sm" onClick={handleSaveServerName} disabled={!serverNameDirty || serverNameSaving}>
                             {serverNameSaving && <Spinner size="sm" />}
-                            Save
+                            {tr('common.save')}
                         </button>
                     </AdminRow>
                 </div>
@@ -128,8 +128,8 @@ export function ServerRuntimePanel({
             <section className="ar-card">
                 <header className="ar-card-head">
                     <div className="min-w-0 flex-1">
-                        <h3>Lifecycle</h3>
-                        <p className="ar-card-desc">Rebuild and restart the CoC server process. Active sessions reconnect automatically.</p>
+                        <h3>{tr('admin.lifecycle')}</h3>
+                        <p className="ar-card-desc">{tr('admin.rebuildAndRestartTheCoCServer')}</p>
                     </div>
                 </header>
                 <div className="ar-card-body">
@@ -137,8 +137,8 @@ export function ServerRuntimePanel({
                         never comes back. Drop the whole row rather than leave an empty one. */}
                     {!isDesktop && (
                         <AdminRow
-                            name="Rebuild & restart"
-                            hint="Runs npm rebuild and re-launches the server."
+                            name={tr('admin.rebuildRestart')}
+                            hint={tr('admin.runsNpmRebuildAndReLaunches')}
                         >
                             <button
                                 id="admin-restart-btn"
@@ -148,7 +148,7 @@ export function ServerRuntimePanel({
                                 disabled={restarting}
                             >
                                 {restarting && <Spinner size="sm" />}
-                                {restarting ? 'Restarting…' : 'Rebuild & Restart'}
+                                {restarting ? tr('admin.restarting') : tr('admin.rebuildRestart2')}
                             </button>
                             {restartStatus && <span id="admin-restart-status" className="ar-muted" style={{ fontSize: 12 }}>{restartStatus}</span>}
                         </AdminRow>

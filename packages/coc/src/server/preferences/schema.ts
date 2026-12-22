@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isLanguageSetting, type LanguageSetting } from '@plusplusoneplusplus/coc-shared/i18n';
 import { DEFAULT_APPROVAL_REQUIRED_LLM_TOOLS, filterApprovalRequiredLlmToolNames, filterRemovedLlmToolNames } from '../llm-tools/llm-tool-registry';
 import { MAX_ADDITIONAL_NOTES_ROOTS } from '../notes/notes-root-resolver';
 
@@ -351,6 +352,8 @@ const PromptAutocompleteSchema = z.object({
 export const GlobalPreferencesSchema = z.object({
     /** Persisted dashboard theme ('light' | 'dark' | 'auto'). */
     theme: z.enum(['light', 'dark', 'auto']).optional().catch(undefined),
+    /** Language of the dashboard and desktop app. Absent or 'auto' follows the device. */
+    language: z.custom<LanguageSetting>(isLanguageSetting).optional().catch(undefined),
     /** Whether the repos sidebar (left panel) is collapsed. */
     reposSidebarCollapsed: z.boolean().optional().catch(undefined),
     /** User-defined display order of repository groups. Each entry is a normalizedUrl (for grouped repos) or 'workspace:{id}' (for ungrouped repos). */

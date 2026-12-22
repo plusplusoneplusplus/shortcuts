@@ -5,6 +5,7 @@
  */
 
 import { downscaleImage } from './downscaleImage';
+import { tr } from '../../../i18n';
 
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const MAX_CACHED = 100;
@@ -61,9 +62,9 @@ export function copyWidthFor(width: number, pixelRatio = globalThis.devicePixelR
 async function fetchSmall(url: string, maxWidth: number): Promise<string> {
     const response = await fetch(url);
     if (!response.ok) throw new Error(`Thumbnail ${response.status}`);
-    if (Number(response.headers.get('content-length')) > MAX_IMAGE_BYTES) throw new Error('Image too large');
+    if (Number(response.headers.get('content-length')) > MAX_IMAGE_BYTES) throw new Error(tr('projects.imageTooLarge'));
     const blob = await response.blob();
-    if (blob.size > MAX_IMAGE_BYTES) throw new Error('Image too large');
+    if (blob.size > MAX_IMAGE_BYTES) throw new Error(tr('projects.imageTooLarge'));
     return downscaleImage(blob, maxWidth);
 }
 
