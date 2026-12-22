@@ -1,8 +1,7 @@
+import { resolveServerRoot, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
 import * as path from 'path';
 import { findExecutableOnPath } from './rust-adapter';
-import { resolveServerRoot } from './selection';
-import type { LanguageServerDefinition } from './types';
 
 export type ClangdRuntimeOrigin = 'path' | 'well-known' | 'unavailable';
 

@@ -17,10 +17,10 @@
  * the short `runtimeLabel`.
  */
 
+import type { LanguageServerDefinition, LanguageServerJsonValue as JsonValue } from '@plusplusoneplusplus/coc-native';
 import { createRequire } from 'module';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { JsonValue, LanguageServerDefinition } from './types';
 
 /** Oldest TypeScript the language server is known to drive correctly. */
 export const MIN_WORKSPACE_TYPESCRIPT_VERSION = '4.8.0';

@@ -17,9 +17,8 @@
  * command to run, not a directory that was searched.
  */
 
-import { symbolsLspStatus } from '@plusplusoneplusplus/coc-native';
+import { symbolsLspStatus, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import { getRepoDataPath } from '../paths';
-import type { LanguageServerDefinition } from './types';
 
 export type SymbolsRuntimeOrigin = 'bundled' | 'unavailable';
 

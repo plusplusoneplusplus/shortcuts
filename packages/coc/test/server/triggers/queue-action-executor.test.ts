@@ -13,7 +13,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { toTaskId, SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { QueueActionExecutor } from '../../../src/server/triggers/queue-action-executor';
-import { buildCiFailurePrompt } from '../../../src/server/triggers/ci-failure-prompt';
+import { buildCiFixPrompt as buildCiFailurePrompt } from '@plusplusoneplusplus/coc-native';
 import type { Trigger, TriggerAction } from '../../../src/server/triggers/trigger-types';
 import { createPrRepairOwnerValidator } from '../../../src/server/triggers/pr-repair-owner';
 import { PullRequestChatBindingStore } from '../../../src/server/processes/pull-request-chat-binding-store';

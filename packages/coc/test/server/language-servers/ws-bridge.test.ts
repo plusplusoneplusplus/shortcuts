@@ -6,6 +6,7 @@
  * release that a closed socket owes the manager.
  */
 
+import type { LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -20,7 +21,6 @@ import type { LanguageServerServerMessage } from '../../../src/server/language-s
 import { getLanguageServerConfigPath, writeLanguageServerConfig } from '../../../src/server/language-servers/repository';
 import { browserDocumentUri, parseExternalResourceUri } from '../../../src/server/language-servers/uri-mapping';
 import { attachWebSocketUpgradeHandler, ProcessWebSocketServer } from '../../../src/server/streaming/websocket';
-import type { LanguageServerDefinition } from '../../../src/server/language-servers/types';
 import { safeRm } from '../../helpers/safe-rm';
 
 const FIXTURE_SERVER = path.join(__dirname, 'fixtures', 'echo-language-server.mjs');

@@ -45,6 +45,21 @@ describe('buildQuickSwitcherItems', () => {
         expect(items.find(i => i.key === 'chat:f')?.attention).toBe('Failed');
     });
 
+    it('uses Inbox state, resolution and failure activity for plain chats', () => {
+        const now = Date.parse('2026-12-14T06:00:00Z');
+        const chats = [
+            { id: 'decision', workspaceId: 'w', status: 'completed', openDecisionCount: 1 },
+            { id: 'cancelled', workspaceId: 'w', status: 'cancelled', pendingAskUserCount: 1 },
+            { id: 'resolved', workspaceId: 'w', pendingAskUserCount: 1, activityAt: '2026-12-14T04:00:00Z', resolution: { resolved: true, at: '2026-12-14T05:00:00Z' } },
+            { id: 'reopened', workspaceId: 'w', pendingAskUserCount: 1, activityAt: '2026-12-14T05:30:00Z', resolution: { resolved: true, at: '2026-12-14T05:00:00Z' } },
+            { id: 'old', workspaceId: 'w', status: 'failed', startTime: '2026-12-12T06:00:00Z', lastEventAt: '2026-12-14T05:00:00Z' },
+            { id: 'new', workspaceId: 'w', status: 'failed', activityAt: '2026-12-14T05:00:00Z' },
+        ];
+        const results = rankQuickSwitcherItems(buildQuickSwitcherItems([], chats), '', undefined, now);
+        expect(results.filter(result => result.section === 'Needs attention').map(result => result.item.key).sort())
+            .toEqual(['chat:decision', 'chat:new', 'chat:reopened']);
+    });
+
     it('labels repo groups as projects and falls back to "This machine"', () => {
         const items = buildQuickSwitcherItems([ws('g1', 'Team', { type: 'group' })], [{ id: 'c', workspaceId: 'unknown' }]);
         expect(items.find(i => i.key === 'workspace:g1')).toMatchObject({ kindLabel: 'Project', detail: 'This machine' });

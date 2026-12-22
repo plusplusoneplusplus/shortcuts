@@ -1,9 +1,11 @@
+import {
+    normalizeRelativePath,
+    resolveServerRoot,
+    type LanguageServerDefinition,
+} from '@plusplusoneplusplus/coc-native';
 import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { normalizeRelativePath } from './file-match';
-import { resolveServerRoot } from './selection';
-import type { LanguageServerDefinition } from './types';
 
 export const RUSTUP_RESOLUTION_TIMEOUT_MS = 3_000;
 export const RUST_ANALYZER_INSTALL_GUIDANCE = 'Install with: rustup component add rust-analyzer';

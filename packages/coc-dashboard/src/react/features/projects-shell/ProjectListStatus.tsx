@@ -5,7 +5,7 @@ export type ProjectListState = 'loading' | 'error' | 'ready';
 
 export interface ProjectListStatus {
     state: ProjectListState;
-    retry?: () => void;
+    retry?: (serverId?: string) => void | Promise<void>;
 }
 
 const READY: ProjectListStatus = { state: 'ready' };
@@ -28,7 +28,7 @@ export function ProjectListProblem({ state, retry, className }: { state: 'loadin
     return (
         <div className={className} role="alert" data-testid="projects-list-status-error">
             Could not load projects.{' '}
-            {retry && <button type="button" onClick={retry} data-testid="projects-list-status-retry" className="text-[#5b4bdb] underline dark:text-[#8577f5]">Try again</button>}
+            {retry && <button type="button" onClick={() => retry()} data-testid="projects-list-status-retry" className="text-[#5b4bdb] underline dark:text-[#8577f5]">Try again</button>}
         </div>
     );
 }

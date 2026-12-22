@@ -18,12 +18,16 @@
  * same file on every platform.
  */
 
+import {
+    DETECTION_EXCLUDED_DIRECTORIES,
+    definitionMatchesFile,
+    resolveLanguageId,
+    type LanguageServerDefinition,
+} from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
-import { DETECTION_EXCLUDED_DIRECTORIES } from './detection';
-import { definitionMatchesFile, resolveLanguageId } from './selection';
-import type { LanguageServerDefinition, LanguageServerPrimeDocument } from './types';
+import type { LanguageServerPrimeDocument } from './types';
 
 /** Directory levels below the project root the search descends. */
 export const PRIME_MAX_DEPTH = 6;

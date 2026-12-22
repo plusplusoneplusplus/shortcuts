@@ -13,7 +13,7 @@
  */
 
 import { useSyncExternalStore } from 'react';
-import type { RemoteServerRuntimeStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import type { RemoteServerKind, RemoteServerRuntimeStatus } from '@plusplusoneplusplus/coc-shared/coc';
 
 export type RemoteConnectionDot = 'connected' | 'connecting' | 'reconnecting' | 'offline';
 
@@ -24,11 +24,13 @@ export interface RemoteServerConnectionEntry {
     serverId: string;
     label: string;
     status: RemoteServerRuntimeStatus;
+    kind?: RemoteServerKind;
     baseUrl?: string;
     /** Where an SSH server's tunnel is served while it has no baseUrl (it is down). Used to match Watch lanes only. */
     tunnelUrl?: string;
     /** When the registry last probed the server (ms since epoch). */
     lastChecked?: number;
+    lastError?: string;
 }
 
 export interface RemoteConnectionInfo {
@@ -92,7 +94,9 @@ export function setRemoteServerStatuses(entries: readonly RemoteServerConnection
     for (const [id, entry] of next) {
         const prev = servers.get(id);
         if (!prev || prev.status !== entry.status) statusChanged = true;
-        if (!prev || prev.status !== entry.status || prev.label !== entry.label || prev.baseUrl !== entry.baseUrl || prev.tunnelUrl !== entry.tunnelUrl || prev.lastChecked !== entry.lastChecked) changed = true;
+        if (!prev || prev.status !== entry.status || prev.label !== entry.label || prev.kind !== entry.kind
+            || prev.baseUrl !== entry.baseUrl || prev.tunnelUrl !== entry.tunnelUrl || prev.lastChecked !== entry.lastChecked
+            || prev.lastError !== entry.lastError) changed = true;
     }
     servers = next;
     for (const id of [...reachability.keys()]) {
@@ -128,6 +132,15 @@ export function remoteAnsweredRecently(serverId: string): boolean {
 
 export function getRemoteReachability(serverId: string): boolean | undefined {
     return reachability.get(serverId);
+}
+
+export function getRemoteServerEntry(serverId: string | undefined): RemoteServerConnectionEntry | undefined {
+    return serverId ? servers.get(serverId) : undefined;
+}
+
+export function useRemoteServerEntry(serverId: string | undefined): RemoteServerConnectionEntry | undefined {
+    useSyncExternalStore(subscribe, getVersion, getVersion);
+    return getRemoteServerEntry(serverId);
 }
 
 export function getRemoteSocketState(baseUrl: string): RemoteSocketState | undefined {

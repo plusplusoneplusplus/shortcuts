@@ -5,6 +5,7 @@
  * needed; answers are read as protobuf JSON.
  */
 
+import { toolchainLanguageServerPresets, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -17,12 +18,10 @@ import {
     getLanguageServerConfigPath,
     readLanguageServerConfig,
 } from '../../../src/server/language-servers/repository';
-import type { LanguageServerDefinition } from '../../../src/server/language-servers/types';
 import type { LanguageServerManager } from '../../../src/server/language-servers/manager';
-import { TOOLCHAIN_PRESETS } from '../../../src/server/language-servers/presets';
 import { createLanguageServerRpcs } from '../../../src/server/rpc/language-server-extensions';
 
-const TOOLCHAIN_IDS = TOOLCHAIN_PRESETS.map((preset) => preset.id);
+const TOOLCHAIN_IDS = toolchainLanguageServerPresets().map((preset) => preset.id);
 
 const WORKSPACE = 'ws-lang';
 

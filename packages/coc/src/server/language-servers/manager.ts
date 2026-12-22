@@ -10,6 +10,17 @@
  * `LanguageServerSession`.
  */
 
+import {
+    buildLanguageServerEnv,
+    detectWorkspaceLanguages,
+    normalizeRelativePath,
+    resolveLanguageId,
+    selectDefinitionForFile,
+    selectDefinitionsForFile,
+    selectDefinitionsForWorkspace,
+    type LanguageServerDefinition,
+    type LanguageServerJsonValue as JsonValue,
+} from '@plusplusoneplusplus/coc-native';
 import { LanguageServerSession } from './session';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
@@ -19,18 +30,8 @@ import {
     readLanguageServerConfig,
     resolveLanguageServerDefinitionsFromConfig,
 } from './repository';
-import { buildLanguageServerEnv } from './search-paths';
-import { detectWorkspaceLanguages } from './detection';
 import { prepareDefinitionForRoot, resolveDefinitionRoot } from './adapters';
 import type { PrepareDefinitionDeps } from './adapters';
-import { normalizeRelativePath } from './file-match';
-import {
-    resolveLanguageId,
-    selectDefinitionForFile,
-    selectDefinitionsForFile,
-    selectDefinitionsForWorkspace,
-} from './selection';
-import type { JsonValue, LanguageServerDefinition } from './types';
 
 /** Why a document has no language server. Each maps to a concise editor status. */
 export type LanguageServerUnavailableReason = 'disabled' | 'no-definition' | 'capacity';
