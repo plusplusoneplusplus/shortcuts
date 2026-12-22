@@ -23,6 +23,7 @@ import {
     napiCli,
     nativeBinaryName as scriptBinaryName,
     renderBindings,
+    runBuildNative,
 } from '../scripts/build-native.mjs';
 import { nativeBinaryName, nativeTriple } from '../src/loader';
 
@@ -256,6 +257,24 @@ describe('driving @napi-rs/cli', () => {
             // `--js false` was the v2 spelling; in v3 it names an output file.
             expect(args[args.indexOf('--js') + 1]).not.toBe('false');
         });
+    });
+});
+
+describe('build:native entry', () => {
+    it('regenerates the tracked sources after an in-place build', () => {
+        const build = vi.fn();
+        const generate = vi.fn();
+        runBuildNative({ env: {}, build, generators: [generate] });
+        expect(build).toHaveBeenCalled();
+        expect(generate).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the tracked sources alone in a staged build', () => {
+        const build = vi.fn();
+        const generate = vi.fn();
+        runBuildNative({ env: { COC_NATIVE_STAGE_DIR: '/tmp/stage' }, build, generators: [generate] });
+        expect(build).toHaveBeenCalled();
+        expect(generate).not.toHaveBeenCalled();
     });
 });
 

@@ -473,7 +473,12 @@ function Invoke-PrebuildNative {
         Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
         $env:COC_NATIVE_STAGE_DIR = $stage
         $env:COC_ENSURE_NATIVE_STRICT = '1'
+        # Yield to the serving server: child processes (cargo, rustc) inherit Idle priority.
+        $self = Get-Process -Id $PID
+        $oldPriority = $self.PriorityClass
+        try { $self.PriorityClass = 'Idle' } catch { }
         try { npm run ensure:native 2>&1 | ForEach-Object { Write-Host $_ } } finally {
+            try { $self.PriorityClass = $oldPriority } catch { }
             Remove-Item Env:COC_NATIVE_STAGE_DIR, Env:COC_ENSURE_NATIVE_STRICT -ErrorAction SilentlyContinue
         }
         if ($LASTEXITCODE -ne 0) {

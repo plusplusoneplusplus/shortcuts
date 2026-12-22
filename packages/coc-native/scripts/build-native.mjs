@@ -298,15 +298,23 @@ export function napiCli() {
     return found;
 }
 
+/**
+ * The `build:native` entry: the build, then the tracked TypeScript sources
+ * generated from the fresh addon. A staged build (the serve loop's live
+ * prebuild) skips the sources: they read the addon from the package root, which
+ * a stage leaves alone, and they must not change the tree beside a live server.
+ * CI regenerates them in place and fails on a diff.
+ */
+export function runBuildNative({ env = process.env, root = packageRoot, build = buildNative, generators } = {}) {
+    build();
+    if (env.COC_NATIVE_STAGE_DIR) return;
+    const name = nativeBinaryName();
+    for (const generate of generators ?? [
+        writeBaseTypes, writeSharedGitTypes, writeSharedModelTypes, writeAgentContractTypes, writeSharedEditorTypes,
+        writeSharedChatTypes, writeRuntimeConstants, writeSharedHelperTypes, writeReferenceTypes,
+    ]) generate(root, name);
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-    buildNative();
-    writeBaseTypes(packageRoot);
-    writeSharedGitTypes(packageRoot);
-    writeSharedModelTypes(packageRoot);
-    writeAgentContractTypes(packageRoot);
-    writeSharedEditorTypes(packageRoot);
-    writeSharedChatTypes(packageRoot, nativeBinaryName());
-    writeRuntimeConstants(packageRoot, nativeBinaryName());
-    writeSharedHelperTypes(packageRoot, nativeBinaryName());
-    writeReferenceTypes(packageRoot, nativeBinaryName());
+    runBuildNative();
 }

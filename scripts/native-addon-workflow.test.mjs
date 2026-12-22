@@ -436,6 +436,30 @@ for (const [label, npmStatus, checkStatus] of [['succeeds', 0, 0], ['fails', 31,
     });
 }
 
+for (const [label, flag, expected] of [['runs at the lowest priority', undefined, 'nice -n 19\n'], ['can opt out of low priority', '0', null]]) {
+    test(`the live prebuild ${label}`, { skip: !haveBash }, () => {
+        const dir = mkdtempSync(join(tmpdir(), 'prebuild-nice-'));
+        try {
+            mkdirSync(join(dir, 'packages', 'coc'), { recursive: true });
+            mkdirSync(join(dir, 'packages', 'coc-native', 'scripts'), { recursive: true });
+            mkdirSync(join(dir, 'bin'));
+            writeFileSync(join(dir, 'packages', 'coc-native', 'scripts', 'check-staged.mjs'), 'process.exit(0);\n');
+            writeFileSync(join(dir, 'bin', 'npm'), '#!/usr/bin/env bash\nexit 0\n', { mode: 0o755 });
+            writeFileSync(join(dir, 'bin', 'nice'), `#!/usr/bin/env bash\necho "nice $*" >> "${dir}/nice"\nshift 2\nexec "$@"\n`, { mode: 0o755 });
+            const scriptPath = fileURLToPath(new URL('./coc-serve-loop.sh', import.meta.url));
+            const env = { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}` };
+            if (flag !== undefined) env.COC_PREBUILD_LOW_PRIORITY = flag;
+            const result = spawnSync('bash', [scriptPath, '--prebuild'], { cwd: dir, encoding: 'utf8', env });
+            assert.equal(result.status, 0, result.stdout + result.stderr);
+            const niceLog = join(dir, 'nice');
+            if (expected) assert.equal(readFileSync(niceLog, 'utf8'), expected);
+            else assert.ok(!existsSync(niceLog));
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+}
+
 test('the loop builds the addon before stopping the server it was asked to update', () => {
     const loop = serveLoopScript.slice(serveLoopScript.indexOf('Update requested'));
     const prebuild = loop.indexOf('prebuild_native');

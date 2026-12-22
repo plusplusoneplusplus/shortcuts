@@ -111,13 +111,25 @@ fi
 # changes, so the old JavaScript never meets a new addon.
 native_stage_dir() { echo "$REPO_ROOT/packages/coc-native/.native-stage"; }
 
+# The live prebuild shares two cores with the serving server, so it runs at the
+# lowest CPU (and idle I/O) priority; cargo and rustc inherit it. Builds with the
+# server stopped are not affected. COC_PREBUILD_LOW_PRIORITY=0 turns this off.
+low_priority_prefix() {
+    LOW_PRIORITY=()
+    [[ "${COC_PREBUILD_LOW_PRIORITY:-1}" == "0" ]] && return 0
+    command -v nice > /dev/null 2>&1 && LOW_PRIORITY+=(nice -n 19)
+    command -v ionice > /dev/null 2>&1 && ionice -c 3 true > /dev/null 2>&1 && LOW_PRIORITY+=(ionice -c 3)
+    return 0
+}
+
 prebuild_native() {
     local status stage
     stage="$(native_stage_dir)"
     pushd "$REPO_ROOT" > /dev/null
     echo -e "\033[36m=== Prebuilding native addon (staged) ===\033[0m"
     rm -rf "$stage"
-    COC_NATIVE_STAGE_DIR="$stage" COC_ENSURE_NATIVE_STRICT=1 npm run ensure:native || {
+    low_priority_prefix
+    ${LOW_PRIORITY[@]+"${LOW_PRIORITY[@]}"} env COC_NATIVE_STAGE_DIR="$stage" COC_ENSURE_NATIVE_STRICT=1 npm run ensure:native || {
         status=$?
         rm -rf "$stage"
         echo -e "\033[31mNative prebuild FAILED at step: build (exit $status; the \"native build step ...\" line above names it). The running server was not touched. If dependencies changed, restart normally (e.g. systemctl restart) to build with the server stopped.\033[0m"
