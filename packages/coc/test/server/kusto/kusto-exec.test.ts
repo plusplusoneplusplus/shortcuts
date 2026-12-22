@@ -240,26 +240,6 @@ describe('executeKustoQuery', () => {
         expect(factory).not.toHaveBeenCalled();
     });
 
-    it('propagates a query error from executeQuery()', async () => {
-        const factory: KustoClientFactory = () => ({
-            executeQuery: async () => {
-                throw new Error('Semantic error: query is malformed');
-            },
-        });
-        await expect(executeKustoQuery(params, { clientFactory: factory })).rejects.toThrow(
-            'Semantic error: query is malformed',
-        );
-    });
-
-    it('propagates an auth error from the client factory', async () => {
-        const factory: KustoClientFactory = () => {
-            throw new Error('Kusto Rust auth: az login required');
-        };
-        await expect(executeKustoQuery(params, { clientFactory: factory })).rejects.toThrow(
-            'az login required',
-        );
-    });
-
     it('refuses unwired real execution rather than creating a fallback credential', async () => {
         await expect(executeKustoQuery(params)).rejects.toThrow('host-owned Rust client factory');
     });

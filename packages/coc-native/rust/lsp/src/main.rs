@@ -2,7 +2,7 @@
 //!
 //! The index behind this binary is the same `coc-native-core` code the N-API
 //! addon wraps; what changes is how CoC reaches it. Running it as a language
-//! server puts it on the one transport `LanguageServerManager` already
+//! server puts it on the one transport the language-server host already
 //! supervises, next to clangd, instead of a bespoke HTTP route with its own
 //! lifecycle and status plumbing.
 

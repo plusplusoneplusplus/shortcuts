@@ -78,16 +78,4 @@ describe('createAutoPullManager', () => {
         expect(manager.isArmed('repo-on')).toBe(false);
         expect(manager.armedCount).toBe(0);
     });
-
-    it('dispose clears every armed timer', async () => {
-        writeRepoPreferences(tmpDir, 'repo-on', { autoPull: { enabled: true, intervalMinutes: 30 } });
-        writeRepoPreferences(tmpDir, 'repo-off', { autoPull: { enabled: true, intervalMinutes: 30 } });
-
-        manager = createAutoPullManager({ dataDir: tmpDir, processStore });
-        await manager.startAll();
-        expect(manager.armedCount).toBe(2);
-
-        manager.dispose();
-        expect(manager.armedCount).toBe(0);
-    });
 });

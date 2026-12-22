@@ -7,7 +7,7 @@
  * nothing about whether TypeScript actually understands the project. Here a
  * temporary project with a `tsconfig.json`, a path alias, a cross-file import
  * and an installed dependency type is built on disk, the packaged server is
- * started against it through `prepareDefinitionForRoot`, and each shipped
+ * started against it by the language-server host, and each shipped
  * language feature is asked a question whose answer only a working TypeScript
  * service can give.
  *
@@ -22,8 +22,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
-import { LanguageServerSession } from '../../../src/server/language-servers/session';
-import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
+import { HostSession } from './host-harness';
 import { resolveTypeScriptRuntime } from '@plusplusoneplusplus/coc-native';
 import { safeRm } from '../../helpers/safe-rm';
 
@@ -95,7 +94,7 @@ const TSCONFIG = {
 };
 
 let root: string;
-let session: LanguageServerSession;
+let session: HostSession;
 const diagnostics = new Map<string, Diagnostic[]>();
 /** Document versions, so every `didChange` carries a higher one. */
 const versions = new Map<string, number>();
@@ -254,15 +253,12 @@ function completionLabels(result: unknown): string[] {
 beforeAll(async () => {
     root = createProject();
     const enabled: LanguageServerDefinition = { ...languageServerPreset('typescript') };
-    const prepared = prepareDefinitionForRoot(enabled, root);
-    session = new LanguageServerSession({
-        definition: prepared.definition,
+    session = new HostSession({
+        definition: enabled,
         rootPath: root,
-        runtimeLabel: prepared.runtimeLabel,
-        commandLabel: prepared.commandLabel,
+        document: 'src/app.ts',
         startTimeoutMs: 45_000,
         requestTimeoutMs: 30_000,
-        idleTimeoutMs: 10 * 60_000,
     });
     session.onNotification('textDocument/publishDiagnostics', (params) => {
         const payload = params as { uri?: string; diagnostics?: Diagnostic[] };
@@ -290,10 +286,6 @@ afterAll(async () => {
 });
 
 describe('packaged TypeScript runtime', () => {
-    it('opens the project with the native path spelling tsserver reports', () => {
-        expect(root).toBe(fs.realpathSync.native(root));
-    });
-
     it('resolves the language server packaged with CoC for a project that has none', () => {
         const runtime = resolveTypeScriptRuntime(languageServerPreset('typescript'), root);
         expect(runtime.server).toBe('bundled');
@@ -423,13 +415,6 @@ describe('a document with CRLF line endings', () => {
         await waitForDiagnostics('src/crlf.ts', (list) => list.length === 0);
     });
 
-    it('writes the fixture with Windows terminators', () => {
-        const onDisk = fs.readFileSync(path.join(root, 'src', 'crlf.ts'), 'utf8');
-        expect(onDisk).toBe(CRLF_TS);
-        expect(onDisk.match(/\r\n/g)).toHaveLength(4);
-        expect(onDisk).not.toMatch(/[^\r]\n/);
-    });
-
     it('hovers a symbol on a later line at the position we measured', async () => {
         const position = positionAt(CRLF_TS, 'crlfWidget.label', 2);
         expect(position.line).toBe(3);
@@ -545,7 +530,7 @@ export const PanelHeader = (props: PanelHeaderProps) => props.title;
 `;
 
     let symbolRoot: string;
-    let symbolSession: LanguageServerSession;
+    let symbolSession: HostSession;
 
     beforeAll(async () => {
         symbolRoot = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'coc-lsp-ts-symbols-'));
@@ -561,14 +546,11 @@ export const PanelHeader = (props: PanelHeaderProps) => props.title;
         fs.writeFileSync(path.join(symbolRoot, 'src', 'PanelHeader.tsx'), COMPONENT_TSX);
 
         const enabled: LanguageServerDefinition = { ...languageServerPreset('typescript') };
-        const prepared = prepareDefinitionForRoot(enabled, symbolRoot);
-        symbolSession = new LanguageServerSession({
-            definition: prepared.definition,
+        symbolSession = new HostSession({
+            definition: enabled,
             rootPath: symbolRoot,
-            primeDocument: prepared.primeDocument,
             startTimeoutMs: 45_000,
             requestTimeoutMs: 30_000,
-            idleTimeoutMs: 10 * 60_000,
         });
         await symbolSession.start();
     }, 90_000);

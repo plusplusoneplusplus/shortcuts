@@ -9,9 +9,14 @@ import { AskUserInline } from '../../../../src/react/features/chat/AskUserInline
 import type { AskUserBatch, AskUserQuestion } from '../../../../src/react/features/chat/hooks/useChatSSE';
 import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../../../../src/react/repos/cloneRegistry';
 import { getAskUserDraft } from '../../../../src/react/features/chat/hooks/useAskUserDraftStore';
-// The approval options come from the server tool that emits the prompt, so a
-// rename there fails this suite instead of silently changing what the user sees.
-import { ASK_USER_APPROVAL_OPTIONS, ASK_USER_LLM_TOOL_APPROVAL_OPTIONS } from '../../../../../coc/src/server/llm-tools/ask-user-tool';
+import { runLlmToolSync } from '@plusplusoneplusplus/coc-native';
+
+// The approval options come from the server's native prompt itself, so a rename
+// there fails this suite instead of silently changing what the user sees.
+const approvalOptions = (kind: 'dangerous-command' | 'llm-tool') =>
+    runLlmToolSync<{ options: { value: string; label: string; description: string }[] }>('askUser.approval', { kind }).options;
+const ASK_USER_APPROVAL_OPTIONS = approvalOptions('dangerous-command');
+const ASK_USER_LLM_TOOL_APPROVAL_OPTIONS = approvalOptions('llm-tool');
 
 const mocks = vi.hoisted(() => {
     const processes = { askUserResponse: vi.fn() };
