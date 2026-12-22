@@ -14,7 +14,7 @@
 
 import { parseRalphSubmitResult } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { RalphSessionStore } from './ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import type { RalphSubmitRecord } from './types';
 
 export interface OrchestrateSubmitDeps {

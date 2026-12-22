@@ -38,7 +38,7 @@ import { resolveChatEnvironmentVariables } from '../environments/chat-environmen
 import { ExecutorRegistry } from '../executors/executor-registry';
 import { chatPluginSkillDirectories, isGlobalSkillsPluginEnabled, skillDirectoriesForPlugins } from '../plugins';
 import { enabledSandboxPlugins } from '../sandboxes/sandbox-plugins';
-import { RalphSessionStore } from '../ralph/ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { orchestrateRalphIteration } from '../ralph/orchestrate-iteration';
 import { orchestrateFinalCheck } from '../ralph/orchestrate-final-check';
 import { orchestrateSubmitCompletion } from '../ralph/orchestrate-submit';

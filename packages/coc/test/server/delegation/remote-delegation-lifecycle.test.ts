@@ -21,7 +21,7 @@ import { DelegatedJobReviews, delegatedReviewReceipt } from '../../../src/server
 import { THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 import { REMOTE_DELEGATION_LAUNCH_PATH, REMOTE_DELEGATION_RECEIPT_PATH, registerRemoteDelegationRoutes, type RemoteDelegationTestControls } from '../helpers/remote-delegation-routes';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
-import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { createRouter, sendJson, type Route } from '../../../src/server/shared/router';
 import type { RemoteServerWithRuntime } from '../../../src/server/servers/remote-server-types';
 import { captureRemoteDelegationIntent, type RemoteDelegationIntent } from '../../../src/server/delegation/remote-delegation-admission';
