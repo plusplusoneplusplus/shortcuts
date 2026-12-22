@@ -15,7 +15,8 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { parseSkillVersionFromFile, compareVersions } from '@plusplusoneplusplus/forge';
+import { compareVersions } from '@plusplusoneplusplus/forge';
+import { parseSkillVersionFromFile } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 
 export type MirrorStatus =
