@@ -72,6 +72,24 @@ impl JsJson {
         }
     }
 
+    /// The UTF-16 code units of a string value.
+    pub fn as_units(&self) -> Option<&[u16]> {
+        match self {
+            JsJson::Str(units) => Some(units),
+            _ => None,
+        }
+    }
+
+    /// `obj[key] = value` on an object, as an assignment or a spread writes
+    /// it: an existing key keeps its place, a new one goes in JavaScript's
+    /// own-property order. Anything but an object is left alone.
+    pub fn assign(&mut self, key: &[u16], value: JsJson) {
+        if let JsJson::Obj(entries) = self {
+            insert(entries, key.to_vec(), value);
+            *entries = js_order(std::mem::take(entries));
+        }
+    }
+
     /// `typeof value === 'object' && value !== null` (arrays included).
     pub fn is_js_object(&self) -> bool {
         matches!(self, JsJson::Arr(_) | JsJson::Obj(_))

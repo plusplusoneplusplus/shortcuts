@@ -736,6 +736,31 @@ export type {
 
 export { buildDiffResolvePrompt, buildDocumentResolvePrompt, loadNativeCommentResolution } from './comment-resolution';
 export type { NativeCommentResolutionAddon, ResolveCommentItem } from './comment-resolution';
+export {
+    buildCommentResolutionTask,
+    diffCommentResolveItem,
+    enqueueCommentResolution,
+    formatPageCommentsMessage,
+    isValidPageCommentProcessId,
+    loadNativeComments,
+    MAX_PAGE_COMMENT_LENGTH,
+    mutateComments,
+    noteCommentResolveItem,
+    PAGE_COMMENTS_DIR,
+    PageCommentStore,
+    parsePageCommentUpdate,
+    taskCommentResolveItem,
+} from './comments';
+export type {
+    CommentErrorResult,
+    CommentMutation,
+    CommentMutationResult,
+    CommentRecord,
+    CommentResolutionQueues,
+    CommentResolutionRun,
+    NativeCommentsAddon,
+    PreparedPageCommentSend,
+} from './comments';
 
 export { loadNativeSqlite, NativeDatabase, nativeSqliteStatus, NativeStatement } from './sqlite';
 export type {
