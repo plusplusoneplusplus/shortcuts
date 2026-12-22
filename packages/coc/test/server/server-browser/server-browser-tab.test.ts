@@ -35,3 +35,20 @@ it('reports a blocked page however late the redirect to it comes', async () => {
     await expect(ready).rejects.toThrow('Blocked: https://outside.invalid/');
     expect(send).toHaveBeenCalledWith('Fetch.failRequest', { requestId: 'r', errorReason: 'Aborted' }, 'session');
 });
+
+it('reports a blocked page when Chromium is slow to say that the click started it', async () => {
+    const send = vi.fn(async (method: string) => {
+        if (method === 'Runtime.evaluate') {
+            // Chromium reports what the click started before it answers a later command.
+            await new Promise(resolve => setTimeout(resolve, 200));
+            tab.receive('Page.frameStartedLoading', { frameId: 'page' }, 'session');
+            setTimeout(() => {
+                tab.receive('Fetch.requestPaused', { requestId: 'r', frameId: 'page', request: { url: 'https://outside.invalid/' } }, 'session');
+                tab.receive('Page.frameStoppedLoading', { frameId: 'page' }, 'session');
+            }, 50);
+        }
+        return method === 'Page.getNavigationHistory' ? { currentIndex: 0, entries: [{ id: 1, url: 'http://localhost:3000/', title: 'Home' }] } : {};
+    });
+    const tab = new ServerBrowserTab({ send } as unknown as ChromiumProcess, 'page', 'session');
+    await expect(tab.waitForControlReady(new AbortController().signal)).rejects.toThrow('Blocked: https://outside.invalid/');
+});
