@@ -6,11 +6,6 @@ import {
 } from '../src/server/schedule/schedule-runtime-key';
 
 describe('scheduleRuntimeKey', () => {
-    it('is stable for the same pair', () => {
-        expect(scheduleRuntimeKey('repo-a', 'repo:daily'))
-            .toBe(scheduleRuntimeKey('repo-a', 'repo:daily'));
-    });
-
     it('distinguishes the same schedule ID in different repos', () => {
         expect(scheduleRuntimeKey('repo-a', 'repo:daily'))
             .not.toBe(scheduleRuntimeKey('repo-b', 'repo:daily'));

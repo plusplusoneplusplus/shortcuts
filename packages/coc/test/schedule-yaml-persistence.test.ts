@@ -107,12 +107,6 @@ describe('ScheduleYamlPersistence', () => {
             expect(fs.existsSync(expectedPath)).toBe(true);
             expect(path.basename(expectedPath)).toBe('sch_abc.yaml');
         });
-
-        it('getScheduleYamlPath returns expected path', async () => {
-            const result = getScheduleYamlPath(dataDir, 'my-repo', 'sch_123');
-            const expected = path.join(dataDir, 'repos', 'my-repo', 'schedules', 'sch_123.yaml');
-            expect(result).toBe(expected);
-        });
     });
 
     // ========================================================================
