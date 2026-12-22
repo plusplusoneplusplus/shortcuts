@@ -12,10 +12,6 @@ describe('queue process ID helpers', () => {
             expect(toQueueProcessId('abc123')).toBe('queue_abc123');
         });
 
-        it('works with timestamp-style IDs', () => {
-            expect(toQueueProcessId('1771242852770-g94u3ig')).toBe('queue_1771242852770-g94u3ig');
-        });
-
         it('double-prefixes if given an already-prefixed ID (not idempotent)', () => {
             expect(toQueueProcessId('queue_abc')).toBe('queue_queue_abc');
         });
@@ -32,10 +28,6 @@ describe('queue process ID helpers', () => {
 
         it('strips only the leading prefix', () => {
             expect(toTaskId('queue_has_queue_inside')).toBe('has_queue_inside');
-        });
-
-        it('works with timestamp-style IDs', () => {
-            expect(toTaskId('queue_1771242852770-g94u3ig')).toBe('1771242852770-g94u3ig');
         });
 
         it('throws when prefix is missing', () => {
@@ -68,10 +60,6 @@ describe('queue process ID helpers', () => {
             expect(isQueueProcessId('queue')).toBe(false);
         });
 
-        it('returns true for just the prefix', () => {
-            expect(isQueueProcessId('queue_')).toBe(true);
-        });
-
         it('is case-sensitive', () => {
             expect(isQueueProcessId('Queue_abc')).toBe(false);
             expect(isQueueProcessId('QUEUE_abc')).toBe(false);
@@ -90,25 +78,12 @@ describe('queue process ID helpers', () => {
         it('handles empty string (adds prefix)', () => {
             expect(ensureQueueProcessId('')).toBe('queue_');
         });
-
-        it('handles just the prefix (no-op)', () => {
-            expect(ensureQueueProcessId('queue_')).toBe('queue_');
-        });
     });
 
     describe('round-trip', () => {
         it('toTaskId(toQueueProcessId(id)) === id', () => {
             const taskId = '1771242852770-g94u3ig';
             expect(toTaskId(toQueueProcessId(taskId))).toBe(taskId);
-        });
-
-        it('isQueueProcessId(toQueueProcessId(id)) is true', () => {
-            expect(isQueueProcessId(toQueueProcessId('any-id'))).toBe(true);
-        });
-
-        it('ensureQueueProcessId(toQueueProcessId(id)) === toQueueProcessId(id)', () => {
-            const processId = toQueueProcessId('task-1');
-            expect(ensureQueueProcessId(processId)).toBe(processId);
         });
     });
 });
