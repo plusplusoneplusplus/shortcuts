@@ -1,14 +1,15 @@
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Ic3DirectMessageClient, Ic3ReactionClient, TeamsOperationError } from '@plusplusoneplusplus/coc-native';
+import {
+    formatTeamsReactionNotice, Ic3DirectMessageClient, Ic3ReactionClient, TeamsOperationError,
+} from '@plusplusoneplusplus/coc-native';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { createDecisionService } from '../../../src/server/decisions/decision-service';
 import { COPILOT_DECISION_TIMEOUT_MS } from '../../../src/server/decisions/copilot-decision-backend';
 import { DECISION_LIMITS } from '../../../src/server/decisions/decision-validation';
 import { sendTeamsIc3OwnCommandReply, sendTeamsIc3SourceReply, type TeamsIc3OwnCommandSource }
     from '../../../src/server/messaging/teams-ic3-own-command-reply';
-import { formatTeamsReactionNotice, sendTeamsReactionReply, sendTeamsReactionResult }
-    from '../../../src/server/messaging/teams-reaction-reply';
+import { sendTeamsReactionReply, sendTeamsReactionResult } from '../../../src/server/messaging/teams-reaction-reply';
 import { TeamsOutboundComplianceRejected, type TeamsOutboundCompliance }
     from '../../../src/server/messaging/teams-outbound-compliance';
 import { RELAY_ANSWER_TEXT } from '../../../src/server/messaging/relay-answer';
