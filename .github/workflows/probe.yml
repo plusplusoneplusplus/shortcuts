@@ -1,0 +1,14 @@
+name: Browser stop probe (temporary)
+on:
+  push:
+    branches: [claude/project-thread-5xtkl5]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with: { sparse-checkout: .github/probe }
+      - run: node .github/probe/probe.mjs

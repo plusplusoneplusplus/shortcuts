@@ -1,0 +1,30 @@
+import { spawn, execSync } from 'node:child_process';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+const win = process.platform === 'win32';
+const exe = [process.env['PROGRAMFILES'] + '\\Google\\Chrome\\Application\\chrome.exe', process.env['PROGRAMFILES(X86)'] + '\\Google\\Chrome\\Application\\chrome.exe', '/usr/bin/google-chrome', '/opt/pw-browsers/chromium'].find(f => fs.existsSync(f));
+console.log(exe, os.cpus().length, 'cpus');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const list = () => { if (!win) return ''; try { return execSync(`powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"Name='chrome.exe'\\" | ForEach-Object { '' + $_.ProcessId + ' ' + ([regex]::Match($_.CommandLine,'--type=\\S+').Value) }"`, { encoding: 'utf8' }).trim().replace(/\s*\r?\n/g, ' | '); } catch (e) { return String(e).slice(0, 100); } };
+async function round(i, load) {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-'));
+  const child = spawn(exe, ['--headless=new', '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-extensions', '--mute-audio', '--disable-features=BackForwardCache', '--no-sandbox', '--no-startup-window'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'], windowsHide: true });
+  let id = 0, buf = ''; const wait = new Map();
+  child.stdio[4].on('data', d => { const parts = (buf + d).split('\0'); buf = parts.pop(); for (const p of parts) { const m = JSON.parse(p); wait.get(m.id)?.(m.result); } });
+  child.stderr.on('data', () => {}); for (const s of child.stdio) s?.on('error', () => {});
+  const send = (method, params = {}) => new Promise(r => { wait.set(++id, r); child.stdio[3].write(JSON.stringify({ id, method, params }) + '\0'); });
+  const t = Date.now(); await send('Browser.getVersion'); const start = Date.now() - t;
+  await send('Target.createTarget', { url: 'data:text/html,<title>x</title><h1>hi</h1>' }); await sleep(700);
+  const k = Date.now(), at = {}; const mark = n => { at[n] ??= Date.now() - k; };
+  child.once('exit', () => mark('exit')); const closed = new Promise(r => child.once('close', () => { mark('close'); r(); }));
+  for (const n of [2, 3, 4]) child.stdio[n].once('close', () => mark('fd' + n));
+  child.kill('SIGKILL');
+  let seen = ''; const gap = setTimeout(() => { seen = list(); }, 1000);
+  await Promise.race([closed, sleep(30000)]); clearTimeout(gap); if (!('close' in at)) mark('NOCLOSE');
+  const r = Date.now(); let rm = 'ok'; await new Promise(d => fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }, e => { if (e) rm = e.code; d(); }));
+  console.log(`${load} #${i} start ${start} ${JSON.stringify(at)} rm ${rm} ${Date.now() - r} ${seen}`);
+}
+for (let i = 0; i < 12; i++) await round(i, 'idle');
+const busy = Array.from({ length: os.cpus().length * 4 }, () => spawn(process.execPath, ['-e', 'const e=Date.now()+150000;while(Date.now()<e);'], { stdio: 'ignore' }));
+for (let i = 0; i < 15; i++) await round(i, 'busy');
+for (const b of busy) b.kill();
+process.exit(0);
