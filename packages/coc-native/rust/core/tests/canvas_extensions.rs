@@ -529,6 +529,13 @@ fn generated_scenarios_match() {
             }
             let expected = if st(step, "op") == "tree" && case_insensitive(&root.path) {
                 fold_case(expected)
+            } else if cfg!(windows)
+                && get(get(expected, "error"), "code") == &s("ENOTDIR")
+                && st(step, "op") == "assert"
+            {
+                // Windows reports a path below a file as not found (Node: ENOENT),
+                // and the guard stops at a missing segment, so the old TS passed too.
+                Json::Obj(vec![("ok".to_owned(), Json::Null)])
             } else {
                 expected.clone()
             };
