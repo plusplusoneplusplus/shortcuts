@@ -35,6 +35,7 @@ pub mod image_file;
 pub mod js_yaml;
 pub mod jsonrpc_stdio;
 pub mod language_servers;
+pub mod llm_tool_registry;
 pub mod mcp_bridge;
 pub mod mcp_config;
 pub mod mcp_oauth;

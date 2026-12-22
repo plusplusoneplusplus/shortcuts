@@ -49,6 +49,7 @@ mod git;
 mod github;
 mod image_file;
 mod language_servers;
+mod llm_tool_registry;
 mod lsp_connection;
 mod lsp_uri_mapping;
 mod mcp_bridge;
