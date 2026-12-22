@@ -211,7 +211,8 @@ export const CONFIG_SPEC = {
         "backgroundCompaction": setting({ "default": false, "runtime": "live", "ui": {"badge":"experimental","group":"aiModes","hint":"Codex chats compact in the background with Codex's own async compaction, so they don't pause. A chat's auto-compact threshold becomes Codex's compaction limit. Codex still marks this feature as under development.","label":"Codex background compaction","order":43,"tab":"ai","testId":"toggle-codex-background-compaction"}, "value": {"kind":"boolean"} })
     },
     "claude": {
-        "enabled": setting({ "default": false, "runtime": "live", "runtimeFlag": "claudeEnabled", "value": {"kind":"boolean"} })
+        "enabled": setting({ "default": false, "runtime": "live", "runtimeFlag": "claudeEnabled", "value": {"kind":"boolean"} }),
+        "baseUrl": typed<string>()(setting({ "default": "", "runtime": "live", "ui": {"control":{"placeholder":"Default (Anthropic)","type":"text"},"group":"aiModes","hint":"Send Claude requests through a proxy such as CoC Proxy. Leave empty to use Claude directly.","label":"Claude proxy URL","order":42.5,"tab":"ai","testId":"input-claude-base-url"}, "value": { ...{"kind":"custom"}, validate: (value: unknown) => validateCustomSetting("claude.baseUrl", value) } }))
     },
     "freehand": {
         "enabled": setting({ "default": false, "runtime": "live", "runtimeFlag": "freehandEnabled", "value": {"kind":"boolean"} })

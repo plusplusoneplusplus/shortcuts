@@ -59,6 +59,9 @@ function validateAutoProviderRouting(value: unknown): string | undefined {
     return undefined;
 }
 
+/** Empty, https anywhere, or http on this machine: requests carry a credential. */
+const CLAUDE_BASE_URL = /^(?:https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~/-]*)?|http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~/-]*)?)?$/;
+
 export function customValidator(key: string): (value: unknown) => string | undefined {
     if (key === 'agentProviderRouting.auto') return validateAutoProviderRouting;
     if (key === 'features.chatStylePrompts') return validateChatStylePromptOverrides;
@@ -67,5 +70,7 @@ export function customValidator(key: string): (value: unknown) => string | undef
     if (['teamsIc3OwnCommands.workspaceId','teamsRouting.workspaceId','teamsReactionDelegation.workspaceId'].includes(key))
         return value => typeof value === 'string' && value.length <= 256 && /^[a-zA-Z0-9_-]*$/.test(value)
             ? undefined : 'Select a local workspace ID registered on this server.';
+    if (key === 'claude.baseUrl') return value => typeof value === 'string' && CLAUDE_BASE_URL.test(value)
+        ? undefined : 'Enter an https:// address, or http:// for this computer (localhost or 127.0.0.1).';
     throw new Error(`Unknown custom config validator: ${key}`);
 }
