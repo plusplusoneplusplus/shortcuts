@@ -24,7 +24,7 @@ vi.mock('fs', async (importOriginal) => {
 import { TaskQueueManager } from '@plusplusoneplusplus/forge';
 import type { AIProcess, PendingAskUserAnswer, PendingAskUserQuestion } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
-import { ASK_USER_RESUME_FAILED_MESSAGE } from '../../src/server/llm-tools/ask-user-resume';
+import { ASK_USER_RESUME_FAILED_MESSAGE, buildAskUserResumeMessage } from '../../src/server/llm-tools/ask-user-resume';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 
@@ -87,6 +87,61 @@ describe('answerAskUserQuestions — post-restart resume branch', () => {
         qm = new TaskQueueManager();
         executor = new CLITaskExecutor(store, { aiService: sdkMocks.service, followUpSuggestions: { enabled: false, count: 3 } });
         executor.setQueueManager(qm);
+    });
+
+    describe('project access card', () => {
+        const approval = {
+            kind: 'project-access', projectId: 'group-p', projectName: 'Main', item: 'github',
+            name: 'acme/app', location: 'https://github.com/acme/app', readOnly: false,
+        };
+        let membership: { addMember: ReturnType<typeof vi.fn>; addFolder: ReturnType<typeof vi.fn>; addRepo: ReturnType<typeof vi.fn> };
+
+        beforeEach(() => {
+            membership = { addMember: vi.fn(), addFolder: vi.fn(), addRepo: vi.fn() };
+            executor = new CLITaskExecutor(store, {
+                aiService: sdkMocks.service, followUpSuggestions: { enabled: false, count: 3 },
+                runtime: { getSendToConversationRuntime: () => ({ projectMembership: membership }) as never },
+            });
+            executor.setQueueManager(qm);
+            seedProcess(store, {
+                id: 'proc-access', sdkSessionId: 'sess-1', workingDirectory: '/work',
+                pendingAskUser: [{ ...pendingQuestion({ questionId: 'q1', type: 'select' }), detached: true, ...{ approval } }],
+            });
+        });
+
+        const answer = (value: string) => executor.answerAskUserQuestions('proc-access', 'batch-1', [{ questionId: 'q1', answer: value }]);
+        const outcome = () => (store.processes.get('proc-access')!.pendingAskUserAnswer as PendingAskUserAnswer).answers[0].outcome;
+
+        it('adds what the card showed on Allow and wakes the chat', async () => {
+            expect(await answer('allow')).toBe(true);
+            expect(membership.addRepo).toHaveBeenCalledExactlyOnceWith('group-p', { url: 'https://github.com/acme/app', readOnly: false });
+            expect(outcome()).toContain('acme/app is now in the project');
+            expect(buildAskUserResumeMessage(store.processes.get('proc-access')!.pendingAskUserAnswer!)).toContain('Answer 1: acme/app is now in the project');
+            expect(store.processes.get('proc-access')!.pendingAskUser).toBeUndefined();
+            expect(qm.getQueued()).toHaveLength(1);
+            // A second tap finds no card.
+            expect(await answer('allow')).toBe(false);
+            expect(membership.addRepo).toHaveBeenCalledTimes(1);
+        });
+
+        it.each(['deny', 'yes please'])('adds nothing for %s', async value => {
+            expect(await answer(value)).toBe(true);
+            expect(membership.addRepo).not.toHaveBeenCalled();
+            expect(outcome()).toContain('was not added');
+            expect(qm.getQueued()).toHaveLength(1);
+        });
+
+        it('adds nothing when the card is dismissed', async () => {
+            expect(await executor.answerAskUserQuestions('proc-access', 'batch-1', [{ questionId: 'q1', skipped: true }])).toBe(true);
+            expect(membership.addRepo).not.toHaveBeenCalled();
+            expect(qm.getQueued()).toHaveLength(0);
+        });
+
+        it('tells the chat when adding fails', async () => {
+            membership.addRepo.mockRejectedValue(new Error('Project not found'));
+            expect(await answer('allow')).toBe(true);
+            expect(outcome()).toContain('failed: Project not found');
+        });
     });
 
     it('AC-01/02: succeeds, persists the durable answer, clears pending, enqueues resume', async () => {

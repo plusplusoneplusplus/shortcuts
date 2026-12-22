@@ -27,6 +27,19 @@ export interface BackgroundTasksState {
     agentIdle?: boolean;
 }
 
+/** A posted request to add a repo or folder to a project. */
+export interface ProjectAccessApproval {
+    kind: 'project-access';
+    projectName: string;
+    item: 'folder' | 'github' | 'ado' | 'git';
+    name: string;
+    location: string;
+    /** The computer `location` is on, when it is a path. */
+    machine?: string;
+    branch?: string;
+    readOnly: boolean;
+}
+
 /** Data for a pending ask-user question from the AI. */
 export interface AskUserQuestion {
     batchId: string;
@@ -44,9 +57,9 @@ export interface AskUserQuestion {
     index: number;
     batchSize: number;
     /**
-     * Set only on an approval prompt (dangerous-command guard or a gated LLM
-     * tool). Its presence is what marks this question as the approval variant;
-     * the three options come through as an ordinary select, so a client that
+     * Set only on an approval prompt (dangerous-command guard, a gated LLM
+     * tool, or adding to a project). Its presence is what marks this question as the approval variant;
+     * the options come through as an ordinary select, so a client that
      * ignores the field still renders something answerable.
      */
     approval?: {
@@ -61,7 +74,7 @@ export interface AskUserQuestion {
         label: string;
         argsJson: string;
         argsTruncated: boolean;
-    };
+    } | ProjectAccessApproval;
 }
 
 export interface AskUserBatch {

@@ -228,8 +228,8 @@ export interface SendToConversationRuntimeOptions {
     projectRunOn?: (projectId: string) => string | undefined;
     /** Reads and writes a project's instructions; powers the orchestrator's `update_project_instructions`. */
     projectInstructions?: import('./update-project-instructions-tool').ProjectInstructionsCapability;
-    /** Adds a registered repo to a project; powers the orchestrator's `add_project_repo`. */
-    projectMembership?: Pick<import('../workspaces/repo-group-handler').RepoGroupMembership, 'addMember'>;
+    /** Adds a repo or folder to a project once the user allowed it (the orchestrator's `add_project_repo`). */
+    projectMembership?: Pick<import('../workspaces/repo-group-handler').RepoGroupMembership, 'addMember' | 'addFolder' | 'addRepo'>;
     /** This machine and the registered remotes with sandbox capacity; powers `list_remote_servers`. */
     listServers?: () => Promise<import('../servers/server-list').ServerListRow[]>;
     /** Runs an action (`reconnect`) on this machine's link to a remote; powers `update_remote_server`. */

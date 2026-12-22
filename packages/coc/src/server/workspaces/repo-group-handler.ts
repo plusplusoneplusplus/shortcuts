@@ -4,10 +4,11 @@
  * (`workspaces/project-search-ops.ts`); Pull all and the aggregated chat feed
  * are GitService.Run `pull_all` and ChatService.ListChats `project_feed`
  * (`workspaces/project-activity-ops.ts`). Create, read, edit, delete, thread marks and the access snapshot
- * are ProjectService (`rpc/project-service.ts`); `addMember` stays here for
- * the add-project-repo tool.
+ * are ProjectService (`rpc/project-service.ts`); the {@link RepoGroupMembership}
+ * calls stay here for the add-project-repo tool.
  */
 
+import * as path from 'path';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import type { Route } from '../types';
 import {
@@ -17,7 +18,9 @@ import {
     RepoGroupValidationError,
     type RepoGroupMember,
 } from './repo-group-workspace';
+import { addProjectRepos, type AddProjectRepoInput } from './project-context';
 import { registerProjectFilesRoutes } from './project-files-handler';
+import { registerRepoFolder } from './repo-registration';
 
 /** Minimal broadcast surface of the process WebSocket server. */
 interface TopologyBroadcaster {
@@ -44,6 +47,11 @@ export interface RepoGroupRouteDeps {
     onProjectsChanged?: () => void;
 }
 
+interface MemberOptions {
+    readOnly?: boolean;
+    description?: string;
+}
+
 /** Project membership changes other server code makes through the same path as `PATCH /api/repo-groups/:id`. */
 export interface RepoGroupMembership {
     /**
@@ -51,7 +59,11 @@ export interface RepoGroupMembership {
      * Throws `RepoGroupValidationError` for an unknown, virtual or existing member,
      * and an Error when the project does not exist.
      */
-    addMember(groupId: string, workspaceId: string, options?: { readOnly?: boolean; description?: string }): Promise<RepoGroupMember[]>;
+    addMember(groupId: string, workspaceId: string, options?: MemberOptions): Promise<RepoGroupMember[]>;
+    /** Register a folder on this computer as a repo and add it to a project. */
+    addFolder(groupId: string, rootPath: string, options?: MemberOptions): Promise<RepoGroupMember[]>;
+    /** Add a repo to a project by URL; it is cloned when a chat first needs it. */
+    addRepo(groupId: string, repo: AddProjectRepoInput): Promise<void>;
 }
 
 export function registerRepoGroupRoutes(
@@ -80,7 +92,7 @@ export function registerRepoGroupRoutes(
     }
 
     registerProjectFilesRoutes(routes, dataDir);
-    return {
+    const membership: RepoGroupMembership = {
         async addMember(groupId, workspaceId, options = {}) {
             const current = readRepoGroup(dataDir, groupId);
             if (!current) throw new Error('Project not found');
@@ -95,5 +107,19 @@ export function registerRepoGroupRoutes(
             if (!result) throw new Error('Project not found');
             return result.members;
         },
+        async addFolder(groupId, rootPath, options) {
+            if (!readRepoGroup(dataDir, groupId)) throw new Error('Project not found');
+            // Registered since the caller looked: keep that registration's name and color.
+            const known = (await store.getWorkspaces()).find(ws => !ws.virtual && ws.rootPath && path.resolve(ws.rootPath) === path.resolve(rootPath));
+            const ws = known ?? await registerRepoFolder(store, { name: path.basename(rootPath) || rootPath, rootPath });
+            if (!known) broadcast(ws.id, 'added');
+            return membership.addMember(groupId, ws.id, options);
+        },
+        async addRepo(groupId, repo) {
+            if (!await addProjectRepos(dataDir, store, groupId, [repo])) throw new Error('Project not found');
+            broadcast(groupId, 'updated');
+            deps.onProjectsChanged?.();
+        },
     };
+    return membership;
 }

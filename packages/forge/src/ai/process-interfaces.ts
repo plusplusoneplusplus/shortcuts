@@ -705,6 +705,8 @@ export interface PendingAskUserAnswerEntry {
     answer: string | string[] | null;
     /** The chosen options' labels, when one differs from its value: the user sees these, the agent also gets the values. */
     answerLabel?: string | string[];
+    /** What the server did because of the answer (a project access card), for the agent only. */
+    outcome?: string;
     edited?: boolean;
     skipped: boolean;
     deferred: boolean;

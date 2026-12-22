@@ -13,6 +13,7 @@
  * A set dismissed as a whole is not noted: its card goes away as before.
  */
 
+import { PROJECT_ACCESS_OPTIONS, projectAccessOf, projectAccessQuestion, type ProjectAccessApproval } from '../workspaces/project-access';
 import { getProcessInfo, type ConversationTurn, type PendingAskUserAnswerEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
 
 /** Metadata key the notes are kept under. */
@@ -72,7 +73,10 @@ export async function noteAskUserAnswers(store: Pick<ProcessStore, 'getProcess' 
     await store.updateProcess(processId, { metadata: metadataWithAskUserAnswers(process, notes) as typeof process.metadata });
 }
 
-const isAskUser = (name: string | undefined) => !!name && (name === 'ask_user' || name.endsWith('__ask_user') || name.endsWith('-ask_user'));
+const isTool = (name: string | undefined, tool: string) => !!name && (name === tool || name.endsWith(`__${tool}`) || name.endsWith(`-${tool}`));
+const isAskUser = (name: string | undefined) => isTool(name, 'ask_user');
+/** `add_project_repo` posts one question of its own (a project access card). */
+const isProjectAccess = (name: string | undefined) => isTool(name, 'add_project_repo');
 
 function parse(value: unknown): Record<string, unknown> | undefined {
     let parsed = value;
@@ -84,7 +88,7 @@ function parse(value: unknown): Record<string, unknown> | undefined {
 
 /** The questions a posted call asked, by id, or undefined for any other call. */
 function postedQuestionIds(call: Pick<ToolCall, 'name' | 'result'>): string[] | undefined {
-    if (!isAskUser(call.name)) return undefined;
+    if (!isAskUser(call.name) && !isProjectAccess(call.name)) return undefined;
     const result = parse(call.result);
     if (result?.status !== 'posted' || !Array.isArray(result.questionIds)) return undefined;
     return result.questionIds.filter((id): id is string => typeof id === 'string');
@@ -136,18 +140,23 @@ export interface AnsweredQuestion {
     options: string[];
     multiple: boolean;
     answer: string;
+    /** Set when the card asked to add a repo or folder to a project. */
+    projectAccess?: ProjectAccessApproval;
 }
 
 /**
- * The answered questions of an `ask_user` call whose result carries answers
+ * The answered questions of an `ask_user` (or `add_project_repo`) call whose result carries answers
  * (see {@link withAskUserAnswers}), in the order asked.
  */
 export function answeredQuestionsOf(call: Pick<ToolCall, 'name' | 'args' | 'result'>): AnsweredQuestion[] {
-    if (!isAskUser(call.name)) return [];
+    if (!isAskUser(call.name) && !isProjectAccess(call.name)) return [];
     const result = parse(call.result);
     if (result?.status !== 'answered' || !Array.isArray(result.questionIds) || !Array.isArray(result.answers)) return [];
     const args = parse(call.args);
-    const asked = Array.isArray(args?.questions) ? args.questions : [];
+    const projectAccess = isProjectAccess(call.name) ? projectAccessOf(result) : undefined;
+    const asked = projectAccess
+        ? [{ question: projectAccessQuestion(projectAccess), type: 'select', options: PROJECT_ACCESS_OPTIONS }]
+        : Array.isArray(args?.questions) ? args.questions : [];
     const answers = new Map(result.answers.flatMap(a => {
         const answer = parse(a);
         return answer && typeof answer.questionId === 'string' ? [[answer.questionId, answer] as const] : [];
@@ -183,6 +192,7 @@ export function answeredQuestionsOf(call: Pick<ToolCall, 'name' | 'args' | 'resu
             options: yesNo ? ['Yes', 'No'] : choices.map(c => c.label),
             multiple: type === 'multi-select',
             answer: shown,
+            ...(projectAccess ? { projectAccess } : {}),
         }];
     });
 }

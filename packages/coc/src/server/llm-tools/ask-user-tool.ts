@@ -22,6 +22,8 @@ import {
     SENSITIVE_INPUT_SINKS, validateAskUserAnswers,
     type SensitiveInputSink, type SensitiveInputReceipt, type SensitiveInputReceiptInput,
 } from './ask-user-answer-validation';
+import type { ProjectAccessApproval } from '../workspaces/project-access';
+import { PROJECT_ACCESS_OPTIONS, projectAccessQuestion } from '../workspaces/project-access';
 import type { AskUserCloseRequest, AskUserCloseResult } from './ask-user-close';
 export {
     SENSITIVE_INPUT_SINKS, SENSITIVE_INPUT_FAILURE_REASONS, parseSensitiveInputReceipt, buildSensitiveInputReceipt,
@@ -127,7 +129,7 @@ export interface AskUserLlmToolApproval {
     argsTruncated: boolean;
 }
 
-/** Any approval prompt carried on the `ask-user` channel. */
+/** An approval prompt that holds a tool call until it is answered. */
 export type AskUserApprovalRequest = AskUserDangerousCommandApproval | AskUserLlmToolApproval;
 
 /** How the user answered an approval prompt. */
@@ -163,11 +165,12 @@ export interface AskUserSSEPayload {
     sink?: SensitiveInputSink;
     sinkArgs?: SensitiveInputSinkArgs;
     /**
-     * Set only on an approval prompt (dangerous command or gated LLM tool).
+     * Set only on an approval prompt (dangerous command, gated LLM tool, or a
+     * posted request to add a repo or folder to a project).
      * Nothing else on the `ask-user` channel carries it, so a client can
      * branch on its presence, then on `kind`.
      */
-    approval?: AskUserApprovalRequest;
+    approval?: AskUserApprovalRequest | ProjectAccessApproval;
 }
 
 export interface AskUserAnswerInput {
@@ -340,6 +343,30 @@ function deferredResponse(questionId: string, note?: string): AskUserResponse {
         ...(trimmedNote ? { note: trimmedNote } : {}),
         guidance: NEEDS_CONTEXT_GUIDANCE,
     };
+}
+
+/**
+ * Post the card asking to add a repo or folder to a project. Like a plain
+ * `ask_user` batch it holds nothing: the answer wakes the chat, and the
+ * server does the adding (`persistAndEnqueueAskUserResume`).
+ */
+export async function postProjectAccessQuestion(
+    deps: Pick<AskUserToolDeps, 'emitQuestions' | 'computeTurnIndex'>,
+    approval: ProjectAccessApproval,
+): Promise<{ batchId: string; questionIds: string[] }> {
+    const payload: AskUserSSEPayload = {
+        batchId: randomUUID(),
+        questionId: randomUUID(),
+        question: projectAccessQuestion(approval),
+        type: 'select',
+        options: PROJECT_ACCESS_OPTIONS,
+        turnIndex: deps.computeTurnIndex(),
+        index: 0,
+        batchSize: 1,
+        approval,
+    };
+    await deps.emitQuestions([payload]);
+    return { batchId: payload.batchId, questionIds: [payload.questionId] };
 }
 
 // ============================================================================
