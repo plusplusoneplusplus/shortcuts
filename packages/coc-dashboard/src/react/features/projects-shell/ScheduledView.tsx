@@ -22,6 +22,7 @@ import { chatHash, SCHEDULED_HASH, scheduleHash, type ProjectKind } from './proj
 import { ScheduleForm } from '../schedules/ScheduleForm';
 import { ScheduleDetail } from '../schedules/ScheduleDetail';
 import { describeScheduleNextRun, describeScheduleTimer } from '../schedules/scheduleTypes';
+import { timeUntil } from '../schedules/scheduleClock';
 import { startLiveRead } from '../../api/liveRead';
 
 export interface ListedSchedule { schedule: Schedule; source: ArtifactSource }
@@ -104,16 +105,6 @@ export function scheduleWhen(schedule: Pick<Schedule, 'cron' | 'cronDescription'
     if (schedule.cron) return describeScheduleTimer(schedule) || schedule.cron;
     if (schedule.api) return 'API trigger';
     return 'Manual only';
-}
-
-export function timeUntil(iso: string | null | undefined, now = Date.now()): string {
-    const t = Date.parse(iso ?? '');
-    if (!Number.isFinite(t)) return '';
-    const minutes = Math.round((t - now) / 60000);
-    if (minutes <= 0) return 'due now';
-    if (minutes < 60) return `in ${minutes}m`;
-    const hours = Math.round(minutes / 60);
-    return hours < 48 ? `in ${hours}h` : `in ${Math.round(hours / 24)}d`;
 }
 
 const REFRESH_MS = 30_000;

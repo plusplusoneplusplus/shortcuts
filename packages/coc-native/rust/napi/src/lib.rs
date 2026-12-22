@@ -93,6 +93,7 @@ mod transcripts;
 mod trigger_store;
 mod triggers;
 mod usage_cost;
+mod voice;
 mod warm_scopes;
 mod watch;
 mod workspace_execution;
