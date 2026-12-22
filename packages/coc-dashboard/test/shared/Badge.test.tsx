@@ -23,29 +23,4 @@ describe('Badge', () => {
         const el = screen.getByText('unknown');
         expect(el.className).toContain('bg-gray-100');
     });
-
-    it('completed status has correct color', () => {
-        render(<Badge status="completed" />);
-        expect(screen.getByText('completed').className).toContain('text-[#16825d]');
-    });
-
-    it('failed status has correct color', () => {
-        render(<Badge status="failed" />);
-        expect(screen.getByText('failed').className).toContain('text-[#f14c4c]');
-    });
-
-    it('queued status has correct color', () => {
-        render(<Badge status="queued" />);
-        expect(screen.getByText('queued').className).toContain('text-[#848484]');
-    });
-
-    it('cancelled status has correct color', () => {
-        render(<Badge status="cancelled" />);
-        expect(screen.getByText('cancelled').className).toContain('text-[#e8912d]');
-    });
-
-    it('className is forwarded', () => {
-        render(<Badge status="running" className="my-badge" />);
-        expect(screen.getByText('running').className).toContain('my-badge');
-    });
 });

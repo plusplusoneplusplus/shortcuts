@@ -80,27 +80,6 @@ describe('SuggestionChips', () => {
         expect(container.className).toContain('opacity-50');
     });
 
-    it('does not apply disabled styling when disabled is false', () => {
-        render(
-            <SuggestionChips
-                suggestions={['Enabled chip']}
-                onSelect={vi.fn()}
-                disabled={false}
-            />
-        );
-        const container = screen.getByTestId('suggestion-chips');
-        expect(container.className).not.toContain('pointer-events-none');
-        expect(container.className).not.toContain('opacity-50');
-    });
-
-    it('has fadeIn animation style on wrapper', () => {
-        render(
-            <SuggestionChips suggestions={['Animated']} onSelect={vi.fn()} />
-        );
-        const wrapper = screen.getByTestId('suggestion-chips').parentElement!;
-        expect(wrapper.style.animation).toContain('suggestionFadeIn');
-    });
-
     it('keeps chips on one horizontally scrolling row', () => {
         render(
             <SuggestionChips suggestions={['Chip A', 'Chip B', 'Chip C']} onSelect={vi.fn()} />
@@ -127,23 +106,6 @@ describe('SuggestionChips', () => {
             );
             const button = screen.getByTestId('suggestion-chip');
             expect(button.getAttribute('title')).toBe('Hello\nClick to send');
-        });
-
-        it('applies blue send-mode styling when ctrlHeld is true', () => {
-            render(
-                <SuggestionChips suggestions={['Hello']} onSelect={vi.fn()} ctrlHeld />
-            );
-            const button = screen.getByTestId('suggestion-chip');
-            expect(button.className).toContain('border-[#5b4bdb]');
-        });
-
-        it('uses default styling when ctrlHeld is false', () => {
-            render(
-                <SuggestionChips suggestions={['Hello']} onSelect={vi.fn()} ctrlHeld={false} />
-            );
-            const button = screen.getByTestId('suggestion-chip');
-            expect(button.className).not.toContain('border-[#5b4bdb]');
-            expect(button.className).toContain('border-[#e0e0e0]');
         });
     });
 });

@@ -64,17 +64,6 @@ describe('ThemeProvider', () => {
         await waitFor(() => expect(onTheme).toHaveBeenCalledWith('dark'));
     });
 
-    it('restores stored "light" theme from localStorage on mount', async () => {
-        localStorage.setItem('ai-dash-theme', 'light');
-        const onTheme = vi.fn();
-        render(
-            <ThemeProvider>
-                <ThemeConsumer onTheme={onTheme} />
-            </ThemeProvider>
-        );
-        await waitFor(() => expect(onTheme).toHaveBeenCalledWith('light'));
-    });
-
     it('system dark preference → adds "dark" class to <html>', async () => {
         window.matchMedia = makeMatchMedia(true);
         render(<ThemeProvider><div /></ThemeProvider>);

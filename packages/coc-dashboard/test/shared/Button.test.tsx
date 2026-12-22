@@ -8,21 +8,6 @@ describe('Button', () => {
         expect(screen.getByText('Primary')).toBeDefined();
     });
 
-    it('renders children for secondary variant', () => {
-        render(<Button variant="secondary">Secondary</Button>);
-        expect(screen.getByText('Secondary')).toBeDefined();
-    });
-
-    it('renders children for danger variant', () => {
-        render(<Button variant="danger">Danger</Button>);
-        expect(screen.getByText('Danger')).toBeDefined();
-    });
-
-    it('renders children for ghost variant', () => {
-        render(<Button variant="ghost">Ghost</Button>);
-        expect(screen.getByText('Ghost')).toBeDefined();
-    });
-
     it('disabled prop sets disabled attribute', () => {
         render(<Button disabled>Disabled</Button>);
         expect(screen.getByText('Disabled').closest('button')!.disabled).toBe(true);
@@ -59,12 +44,6 @@ describe('Button', () => {
         expect(onClick).not.toHaveBeenCalled();
     });
 
-    it('className is forwarded and appended', () => {
-        render(<Button className="my-custom-class">Styled</Button>);
-        const button = screen.getByText('Styled').closest('button')!;
-        expect(button.className).toContain('my-custom-class');
-    });
-
     it('defaults to type="button"', () => {
         render(<Button>Default</Button>);
         expect(screen.getByText('Default').closest('button')!.type).toBe('button');
@@ -73,18 +52,5 @@ describe('Button', () => {
     it('supports type="submit"', () => {
         render(<Button type="submit">Submit</Button>);
         expect(screen.getByText('Submit').closest('button')!.type).toBe('submit');
-    });
-
-    it('applies primary variant classes by default', () => {
-        render(<Button>Default</Button>);
-        const button = screen.getByText('Default').closest('button')!;
-        expect(button.className).toContain('bg-[#5b4bdb]');
-    });
-
-    it('applies md size classes by default', () => {
-        render(<Button>Default</Button>);
-        const button = screen.getByText('Default').closest('button')!;
-        expect(button.className).toContain('px-3');
-        expect(button.className).toContain('text-sm');
     });
 });

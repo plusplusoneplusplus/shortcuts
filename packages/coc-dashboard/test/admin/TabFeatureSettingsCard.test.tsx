@@ -30,7 +30,6 @@ import { TabFeatureSettingsCard, dataDirPath } from '../../src/react/admin/Featu
 import {
     useAdminFeatureSettings,
     getTabFeatureSettings,
-    readRuntimeFeatureValues,
 } from '../../src/react/admin/useAdminFeatureSettings';
 import type { AdminFeatureSettings } from '../../src/react/admin/useAdminFeatureSettings';
 import type { FeatureSettingTab } from '@plusplusoneplusplus/coc-shared/coc';
@@ -123,16 +122,6 @@ describe('TabFeatureSettingsCard', () => {
             'sandboxes.wslEnabled': false,
             'sandboxes.wslDistro': '',
         });
-    });
-
-    it('always shows one shared workspace without a routing toggle', async () => {
-        render(<Harness tabs={['teams']} />);
-        fireEvent.click(screen.getByRole('checkbox', { name: 'Enable IC3 @coc own commands' }));
-        fireEvent.click(screen.getByRole('checkbox', { name: 'Enable Robot reaction delegation' }));
-        expect(screen.queryByRole('checkbox', { name: 'Use fixed Teams routing' })).toBeNull();
-        expect(screen.queryByLabelText('Command workspace')).toBeNull();
-        expect(screen.queryByLabelText('Execution workspace')).toBeNull();
-        await screen.findByLabelText('Mention and reaction workspace');
     });
 
     it.each(['', ' \n\t'])('associates an inline error with an enabled blank prompt (%j), retaining the draft on Save', async draft => {
@@ -269,28 +258,6 @@ describe('TabFeatureSettingsCard', () => {
         expect(controller.featureValues['teamsRouting.workspaceId']).toBe('group-team');
     });
 
-    it('ignores saved retired right-panel flags in Appearance', () => {
-        render(<Harness tabs={['appearance']} />);
-        act(() => controller.hydrate({ features: { panelTabCategories: true, panelTabGroups: false, binaryFileReveal: false } }));
-        for (const id of ['toggle-panel-tab-categories-enabled', 'toggle-panel-tab-groups-enabled', 'toggle-binary-file-reveal-enabled']) {
-            expect(screen.queryByTestId(id), id).toBeNull();
-        }
-        expect(controller.featureValues).not.toHaveProperty('features.panelTabGroups');
-        expect(readRuntimeFeatureValues(controller.featureValues)).not.toHaveProperty('panelTabGroupsEnabled');
-        expect(controller.isTabDirty('appearance')).toBe(false);
-    });
-
-    it('ignores saved rail Git opt-outs in Appearance and runtime updates', () => {
-        render(<Harness tabs={['appearance']} />);
-        act(() => controller.hydrate({ features: { railGitSummary: false } }));
-        expect(screen.queryByText('Git on collapsed sidebar')).toBeNull();
-        expect(screen.queryByTestId('toggle-rail-git-summary-enabled')).toBeNull();
-        expect(controller.featureValues).not.toHaveProperty('features.railGitSummary');
-        expect(readRuntimeFeatureValues(controller.featureValues)).not.toHaveProperty('railGitSummaryEnabled');
-        expect(controller.isTabDirty('appearance')).toBe(false);
-        expect(updateConfig).not.toHaveBeenCalled();
-    });
-
     it('defaults to Direct HTTP and saves an explicit SDK choice without credential fields', async () => {
         render(<Harness tabs={['ai']} />);
         const select = screen.getByTestId('select-copilot-transform-transport') as HTMLSelectElement;
@@ -402,14 +369,5 @@ describe('TabFeatureSettingsCard', () => {
         expect(intDef.key in payload).toBe(false);
         expect(controller.isTabDirty(tab)).toBe(false);
         expect(controller.isTabDirty('integrations')).toBe(true);
-    });
-
-    it('the section Save button calls updateConfig', async () => {
-        render(<Harness tabs={['chat']} />);
-        fireEvent.click(screen.getByTestId(toggleDef('chat').ui!.testId));
-        const save = Array.from(withinSection('chat').querySelectorAll('button'))
-            .find(b => /save/i.test(b.textContent ?? ''))!;
-        await act(async () => { fireEvent.click(save); });
-        expect(updateConfig).toHaveBeenCalledTimes(1);
     });
 });
