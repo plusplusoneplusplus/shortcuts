@@ -28,6 +28,7 @@ const WORKSPACE_EXECUTION_EXPORTS = [
 
 const TRIGGER_STORE_EXPORTS = [
     'NativeTriggerStoreHandle',
+];
 
 const PREFERENCES_EXPORTS = [
     'validatePerRepoPreferencesJson',
