@@ -8,6 +8,7 @@ use std::path::Path;
 
 use super::bridge::StartWaiter;
 use super::definition::{Definition, Prepared};
+use super::watched_files::{watched_patterns, FilePattern, WatchedFiles, DID_CHANGE_WATCHED_FILES};
 use super::{
     flavor, Host, HostOptions, Msg, Timer, TimerKey, DEFAULT_IDLE_TIMEOUT_MS,
     DEFAULT_KILL_GRACE_MS, DEFAULT_REQUEST_TIMEOUT_MS, DEFAULT_START_TIMEOUT_MS,
@@ -99,6 +100,8 @@ pub(super) struct Session {
     fresh: bool,
     pub lifecycle: SessionLifecycle,
     registrations: Registrations,
+    /// What the watched-files thread follows for this process.
+    watching: Vec<FilePattern>,
     phase: Phase,
     process: Option<Process>,
     waiters: Vec<StartWaiter>,
@@ -161,6 +164,7 @@ impl Session {
             fresh: true,
             lifecycle,
             registrations: Registrations::default(),
+            watching: Vec::new(),
             phase: Phase::Off,
             process: None,
             waiters: Vec::new(),
@@ -348,6 +352,7 @@ impl Host {
             env: session.env.clone(),
         };
         self.cancel_timer(timer);
+        self.watch_files(serial);
         self.publish(serial);
 
         let epoch = self.new_id();
@@ -551,6 +556,7 @@ impl Host {
         session.registrations.reset();
         session.lifecycle.stopped(session.stop_detail.take());
         let (disposed, wanted) = (session.disposed, !session.waiters.is_empty());
+        self.watch_files(serial);
         self.publish(serial);
         if disposed {
             let error = RequestError::new("closed", "Language server stopped");
@@ -671,6 +677,7 @@ impl Host {
                 session.phase = Phase::Off;
                 session.registrations.reset();
                 let outcome = session.lifecycle.process_exited(how, &stderr);
+                self.watch_files(serial);
                 self.publish(serial);
                 if let ExitOutcome::Restart(delay) = outcome {
                     let timer = self.schedule(delay, Timer::Restart(serial));
@@ -751,10 +758,41 @@ impl Host {
             let _ = process.client.respond(id, &result.stringify());
         }
         if registrations_changed {
+            self.watch_files(serial);
             self.publish(serial);
         }
         if method == SEMANTIC_TOKENS_REFRESH {
             self.forward_notification(serial, method, None);
+        }
+    }
+
+    /// Follows the files the server's registrations name, if they changed.
+    fn watch_files(&mut self, serial: u32) {
+        let Some(session) = self.sessions.get_mut(&serial) else { return };
+        let patterns = watched_patterns(&session.root_path, &session.registrations);
+        if patterns == session.watching {
+            return;
+        }
+        session.watching.clone_from(&patterns);
+        let tx = &self.tx;
+        let files = self.watched_files.get_or_insert_with(|| {
+            let tx = tx.clone();
+            WatchedFiles::start(Box::new(move |serial, epoch, params| {
+                let _ = tx.send(Msg::Files { serial, epoch, params });
+            }))
+        });
+        match &session.process {
+            Some(process) if !patterns.is_empty() => {
+                files.watch(serial, process.epoch, session.root_path.clone(), patterns);
+            }
+            _ => files.unwatch(serial),
+        }
+    }
+
+    pub(super) fn files_changed(&mut self, serial: u32, epoch: u64, params: &Json) {
+        let current = self.sessions.get(&serial).and_then(|session| session.process.as_ref());
+        if current.is_some_and(|process| process.epoch == epoch) {
+            self.session_notify(serial, DID_CHANGE_WATCHED_FILES, Some(params));
         }
     }
 

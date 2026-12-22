@@ -16,6 +16,7 @@
  *   getDocument           -> returns the open text for one document URI
  *   getOpenDocuments      -> open document URIs, in the order they were opened
  *   workspace/symbol      -> always an empty list; only the priming it triggers matters
+ *   getFileChanges        -> every watched file change so far
  *   slow                  -> never replies, for timeout and cancellation tests
  *   indexing              -> reports work progress around a delayed reply
  *   fail                  -> replies with a JSON-RPC error
@@ -30,6 +31,7 @@
  *   shutdown              -> null
  * Notifications:
  *   textDocument/didOpen  -> publishes one diagnostic naming the document
+ *   workspace/didChangeWatchedFiles -> kept for `getFileChanges`
  *   $/cancelRequest       -> replies to the cancelled `slow` request with -32800
  *   exit                  -> terminates the process
  *   crash                 -> dies with a non-zero code, for restart tests
@@ -71,6 +73,7 @@ let lastInitializeParams = null;
 const cancellable = new Map();
 const clientReplies = new Map();
 const openDocuments = new Map();
+const fileChanges = [];
 
 function send(message) {
     const body = Buffer.from(JSON.stringify(message), 'utf8');
@@ -116,6 +119,12 @@ function handle(message) {
             return;
         case 'initialized':
         case 'workspace/didChangeConfiguration':
+            return;
+        case 'workspace/didChangeWatchedFiles':
+            fileChanges.push(...params.changes);
+            return;
+        case 'getFileChanges':
+            send({ jsonrpc: '2.0', id, result: fileChanges });
             return;
         case 'getInit':
             // Lets a test inspect exactly what the client sent in `initialize`,
