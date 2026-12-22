@@ -62,9 +62,9 @@ describe('buildInstallCommand', () => {
         expect(command?.env.HOME).toBe('/h');
     });
 
-    it('uses a dotnet tool path for csharp-ls', () => {
+    it('installs a pinned Roslyn server into a dotnet tool path', () => {
         expect(buildInstallCommand('csharp', root, { platform: 'linux', env: {}, resolveOnPath: onPath({ dotnet: '/usr/bin/dotnet' }) })?.args)
-            .toEqual(['tool', 'install', '--tool-path', path.posix.join(root, 'bin'), 'csharp-ls']);
+            .toEqual(['tool', 'install', '--tool-path', path.posix.join(root, 'bin'), 'roslyn-language-server', '--version', expect.any(String)]);
     });
 
     it('installs ruby-lsp into the managed gem home', () => {
@@ -82,9 +82,9 @@ describe('buildInstallCommand', () => {
 
 describe('installableDefinitionIds', () => {
     it('lists only servers whose package manager is present', () => {
-        expect(installableDefinitionIds({ platform: 'linux', env: {}, resolveOnPath: onPath({ npm: '/usr/bin/npm' }) }).sort())
+        expect(installableDefinitionIds({ platform: 'linux', env: {}, resolveOnPath: onPath({ npm: '/usr/bin/npm' }) }).filter((id) => id !== 'java').sort())
             .toEqual(['php', 'shell', 'yaml']);
-        expect(installableDefinitionIds({ platform: 'linux', env: {}, resolveOnPath: () => undefined })).toEqual([]);
+        expect(installableDefinitionIds({ platform: 'linux', env: {}, resolveOnPath: () => undefined }).filter((id) => id !== 'java')).toEqual([]);
     });
 });
 
@@ -112,7 +112,7 @@ describe('installLanguageServer', () => {
     });
 
     it('refuses a definition it cannot install', async () => {
-        await expect(installLanguageServer(dataDir, 'java', deps)).resolves.toMatchObject({ ok: false, reason: 'unsupported' });
+        await expect(installLanguageServer(dataDir, 'kotlin', deps)).resolves.toMatchObject({ ok: false, reason: 'unsupported' });
     });
 
     it('shares one install between concurrent requests', async () => {

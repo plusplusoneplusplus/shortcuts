@@ -6,6 +6,9 @@ The file editor and diffs get completion, definitions, references, symbols, diag
 
 - `packages/coc/src/server/language-servers/` finds, starts and supervises servers. The browser talks to them through `/ws/language-server`.
 - Presets cover TypeScript, Python (Pyright, shipped with CoC), C and C++ (clangd) and other common toolchains. Repos can add or disable definitions and set search paths in workspace settings.
+- One-click Install puts a server in `<dataDir>/language-servers/<id>/`, with the host's package manager or, for Java, a pinned and checksummed download.
+- C# uses Microsoft's Roslyn server, which never publishes diagnostics. The connection asks for them and passes them on as published ones (`pull_diagnostics.rs`).
+- Java runs Eclipse JDT LS on any installed Java 21 or newer. Its index lives under the workspace's data folder, one per project root, never in the repo.
 - The bundled `coc-symbols` server answers symbol search and fallback definitions with no setup.
 - A session is keyed by workspace, editing session, definition and project root. It stops after its last user leaves and an idle period passes.
 - Workspace symbol search asks every matching server and merges the results; in a project it covers all member repos.

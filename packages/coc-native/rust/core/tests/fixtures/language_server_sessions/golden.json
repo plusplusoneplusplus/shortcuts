@@ -10013,7 +10013,7 @@
     },
     {
      "id": "csharp",
-     "command": "csharp-ls"
+     "command": "roslyn-language-server"
     },
     {
      "id": "java",
@@ -10125,7 +10125,7 @@
     },
     {
      "id": "csharp",
-     "command": "csharp-ls"
+     "command": "roslyn-language-server"
     },
     {
      "id": "java",

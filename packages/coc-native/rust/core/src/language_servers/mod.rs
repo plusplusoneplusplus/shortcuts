@@ -9,6 +9,7 @@
 //! on them (UTF-16 lengths and ordering, `trim`, `RegExp`), and definitions
 //! keep their key order so the JSON written back reads as it did.
 
+pub mod archive_install;
 pub mod client_requests;
 pub mod config;
 pub mod connection;
@@ -19,6 +20,7 @@ mod file_match;
 mod ordered;
 mod presets;
 pub mod prime_document;
+mod pull_diagnostics;
 pub mod runtimes;
 mod schema;
 mod search_paths;

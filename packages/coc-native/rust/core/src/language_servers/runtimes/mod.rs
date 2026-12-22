@@ -16,6 +16,7 @@ mod adapters;
 mod clangd;
 mod find_executable;
 mod installer;
+mod java;
 pub(crate) mod native;
 pub(crate) use native::native_realpath;
 pub mod npath;
@@ -71,6 +72,7 @@ pub struct EnvView {
     pub program_files_x86: Option<String>,
     pub gobin: Option<String>,
     pub gopath: Option<String>,
+    pub java_home: Option<String>,
 }
 
 /// Everything besides probes an adapter reads from its host and `deps`.
