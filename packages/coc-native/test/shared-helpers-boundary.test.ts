@@ -75,7 +75,7 @@ describe('Rust shared helper boundary', () => {
                 expect(config.readAdminSettingValue(nativeDef,actual),def.key).toEqual(browserConfig.readAdminSettingValue(def,expected));
             }
         }
-        for (const value of [undefined, {}, { features: { chatStyleSelector: true, commitChatLens: false, chatStylePrompts: { human: 'Custom' } } }]) {
+        for (const value of [undefined, {}, { features: { mcpServer: true, commitChatLens: false, chatStylePrompts: { human: 'Custom' } } }]) {
             expect(config.buildRuntimeFeatureFlags(value)).toEqual(browserConfig.buildRuntimeFeatureFlags(value));
         }
         const leaf = config.setting({ value: { kind: 'boolean' }, default: undefined });

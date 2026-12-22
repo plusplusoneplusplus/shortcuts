@@ -2690,11 +2690,9 @@ describe('FollowUpExecutor chat-mode directive injection', () => {
 describe('FollowUpExecutor chat style lifecycle', () => {
     let store: ReturnType<typeof createMockProcessStore>;
     const directBlock = buildChatStyleBlock('direct')!;
-    let enabled: boolean;
 
     beforeEach(() => {
         store = createMockProcessStore();
-        enabled = true;
         sdkMocks.resetAll();
         mockBuildFollowUpSuggestionsAddon.mockReset().mockReturnValue({ tools: [], suffix: '' });
         mockBuildChatToolBundle.mockReset().mockReturnValue(makeMockToolBundle());
@@ -2722,7 +2720,7 @@ describe('FollowUpExecutor chat style lifecycle', () => {
     }
 
     function executor() {
-        return makeExecutor(store, { getChatStyleSelectorEnabled: () => enabled });
+        return makeExecutor(store);
     }
 
     async function send(style?: ChatStyle, id = 'style-chat', requestedProvider?: 'claude', exec = executor()) {
@@ -2869,12 +2867,8 @@ describe('FollowUpExecutor chat style lifecycle', () => {
         expect(prompt(1)).not.toContain('<chat-style>');
     });
 
-    it('rechecks the live gate after acceptance and never injects into Ralph', async () => {
+    it('never injects into Ralph', async () => {
         await seed();
-        enabled = false;
-        await send('human');
-        expect(prompt(0)).not.toContain('<chat-style>');
-        enabled = true;
         const current = (await store.getProcess('style-chat'))!;
         await store.updateProcess(current.id, { metadata: { ...current.metadata, mode: 'ralph' } });
         const index = await store.appendConversationTurn(current.id, turnIndex => ({
@@ -2883,22 +2877,18 @@ describe('FollowUpExecutor chat style lifecycle', () => {
         await executor().executeFollowUp(current.id, 'next', undefined, 'ralph',
             undefined, undefined, undefined, undefined, undefined, undefined, undefined,
             { chatStyle: 'human', historyCutoffTurnIndex: index!.turn.turnIndex });
-        expect(prompt(1)).not.toContain('<chat-style>');
+        expect(prompt(0)).not.toContain('<chat-style>');
     });
 
-    it('keeps unchanged style disabled after compaction and restores it when the live gate opens', async () => {
+    it('restores an unchanged style once after compaction', async () => {
         await seed();
         const current = (await store.getProcess('style-chat'))!;
         await store.updateProcess(current.id, { metadata: { ...current.metadata,
             compaction: { state: 'completed', completedAt: '2026-01-02T00:00:00Z' } } });
-        enabled = false;
         await send('direct');
-        expect(prompt(0)).not.toContain('<chat-style>');
-        enabled = true;
+        expect(prompt(0)).toContain(directBlock);
         await send('direct');
-        expect(prompt(1)).toContain(directBlock);
-        await send('direct');
-        expect(prompt(2)).not.toContain('<chat-style>');
+        expect(prompt(1)).not.toContain('<chat-style>');
     });
 
     it('reinforces the recorded selection on eligible programmatic follow-ups', async () => {
@@ -2925,7 +2915,7 @@ describe('FollowUpExecutor chat style lifecycle', () => {
         await seed();
         const failure = vi.fn().mockRejectedValue(new Error('Skill resolution failed'));
         await expect(send('human', 'style-chat', undefined, makeExecutor(store, {
-            getChatStyleSelectorEnabled: () => true, resolveSkillConfig: failure,
+            resolveSkillConfig: failure,
         }))).rejects.toThrow('Skill resolution failed');
         expect(sdkMocks.mockSendMessage).not.toHaveBeenCalled();
         expect((await store.getProcess('style-chat'))?.metadata?.chatStyleContext).toMatchObject({ style: 'direct' });

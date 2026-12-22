@@ -1205,42 +1205,6 @@
       "hasDefault": true
     },
     {
-      "key": "excalidraw.enabled",
-      "default": false,
-      "runtime": "live",
-      "runtimeFlag": "excalidrawEnabled",
-      "ui": {
-        "group": "review",
-        "hint": "AI can generate and read Excalidraw diagrams during conversations.",
-        "label": "Excalidraw diagrams",
-        "order": 60,
-        "testId": "toggle-excalidraw-enabled"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "canvas.enabled",
-      "absentFallback": false,
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "canvasEnabled",
-      "ui": {
-        "badge": "experimental",
-        "group": "review",
-        "hint": "AI can write documents, code, diagrams, HTML pages and images that open beside the chat for you to review and edit.",
-        "label": "Artifacts",
-        "order": 61,
-        "testId": "toggle-canvas-enabled"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
       "key": "canvasExtensions.enabled",
       "default": false,
       "runtime": "live",
@@ -1251,25 +1215,6 @@
         "label": "Copilot canvas extensions",
         "order": 61.5,
         "testId": "toggle-canvas-extensions-enabled"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "canvasExtensions.singletonPerSession",
-      "default": true,
-      "runtime": "live",
-      "ui": {
-        "badge": "experimental",
-        "dependsOn": "canvasExtensions.enabled",
-        "group": "review",
-        "hint": "Opening an extension canvas reuses its saved instance in the same chat instead of creating another. Existing extra instances are kept.",
-        "label": "One canvas extension instance per chat",
-        "order": 61.6,
-        "testId": "toggle-canvas-extensions-singleton",
-        "advanced": true
       },
       "value": {
         "kind": "boolean"
@@ -1295,26 +1240,6 @@
       "hasDefault": true
     },
     {
-      "key": "plugins.unifiedSkills",
-      "default": true,
-      "runtime": "live",
-      "ui": {
-        "badge": "experimental",
-        "dependsOn": "plugins.enabled",
-        "group": "review",
-        "hint": "Resolve project skills, plugin skills and Global skills through one precedence chain. Project skills win, followed by plugins and Global.",
-        "label": "Unified skills",
-        "order": 61.8,
-        "testId": "toggle-plugins-unified-skills",
-        "advanced": true,
-        "tab": "ai"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
       "key": "browserControl.enabled",
       "default": false,
       "runtime": "live",
@@ -1327,69 +1252,6 @@
         "order": 10,
         "tab": "browser",
         "testId": "toggle-browser-control-enabled"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "browserControl.framesEnabled",
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "browserFrameControlEnabled",
-      "ui": {
-        "badge": "experimental",
-        "dependsOn": "browserControl.enabled",
-        "group": "browserAutomation",
-        "hint": "Include and target nested browser frames when browser control is enabled.",
-        "label": "Browser frame control",
-        "order": 11,
-        "tab": "browser",
-        "testId": "toggle-browser-frame-control-enabled",
-        "advanced": true
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "browserControl.richPasteEnabled",
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "browserRichPasteEnabled",
-      "ui": {
-        "badge": "experimental",
-        "dependsOn": "browserControl.framesEnabled",
-        "group": "browserAutomation",
-        "hint": "Allow bounded HTML and plain-text clipboard paste into an already focused editable selection. Requires frame control. Clipboard contents are not restored.",
-        "label": "Browser rich paste",
-        "order": 12,
-        "tab": "browser",
-        "testId": "toggle-browser-rich-paste-enabled",
-        "advanced": true
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "browserControl.backgroundEnabled",
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "browserBackgroundControlEnabled",
-      "ui": {
-        "badge": "experimental",
-        "dependsOn": "browserControl.enabled",
-        "group": "browserAutomation",
-        "hint": "Keep browser control working for a workspace while the desktop window shows another workspace. Actions run on the hidden tab without switching or taking focus.",
-        "label": "Background browser control",
-        "order": 13,
-        "tab": "browser",
-        "testId": "toggle-browser-background-control-enabled",
-        "advanced": true
       },
       "value": {
         "kind": "boolean"
@@ -1470,24 +1332,6 @@
         "order": 17,
         "tab": "browser",
         "testId": "toggle-browser-demo-recording-enabled"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "browserControl.annotationEnabled",
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "browserAnnotationEnabled",
-      "ui": {
-        "group": "browserAutomation",
-        "hint": "Pick elements or areas of a page in the browser and leave comments for the AI, with screenshots.",
-        "label": "Comment on web pages",
-        "order": 18,
-        "tab": "browser",
-        "testId": "toggle-browser-annotation-enabled"
       },
       "value": {
         "kind": "boolean"
@@ -2109,66 +1953,6 @@
       "hasDefault": true
     },
     {
-      "key": "features.toolScripting",
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "toolScriptingEnabled",
-      "ui": {
-        "badge": "experimental",
-        "group": "review",
-        "hint": "Chat AI can call `run_tool_script` to run a short JavaScript script that calls other enabled CoC tools in loops or in parallel, returning only the script result. Approval-gated tools still ask.",
-        "label": "Tool scripting",
-        "order": 64.5,
-        "testId": "toggle-tool-scripting-enabled",
-        "advanced": true,
-        "tab": "ai"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "features.toolScriptingMcp",
-      "default": true,
-      "runtime": "live",
-      "ui": {
-        "badge": "experimental",
-        "dependsOn": "features.toolScripting",
-        "group": "review",
-        "hint": "Allow chat and owner-bound tool scripts to list and call the workspace’s MCP tools, subject to server/tool allowlists and existing approval policy. Requires tool scripting.",
-        "label": "MCP in tool scripts",
-        "order": 64.55,
-        "testId": "toggle-tool-scripting-mcp-enabled",
-        "advanced": true,
-        "tab": "ai"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "features.queryPullRequestTool",
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "queryPullRequestToolEnabled",
-      "ui": {
-        "badge": "experimental",
-        "group": "review",
-        "hint": "Chat AI can call `query_pull_request` to read GitHub or Azure DevOps pull requests (list with filters, or get by ID) for a repository it names, using this server's credentials. Read-only.",
-        "label": "Query pull request tool",
-        "order": 64.6,
-        "testId": "toggle-query-pull-request-tool-enabled",
-        "advanced": true,
-        "tab": "ai"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
       "key": "features.botManagedConversations",
       "default": false,
       "runtime": "live",
@@ -2342,46 +2126,6 @@
           "bing",
           "duckduckgo"
         ]
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "features.chatStyleSelector",
-      "absentFallback": false,
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "chatStyleSelectorEnabled",
-      "ui": {
-        "badge": "experimental",
-        "group": "aiModes",
-        "hint": "Adds a Style chip (Human / Direct / Terse / Structured) beside Effort in chat composers. Style changes how the response is written — not the model, effort, tools, or permissions.",
-        "label": "Chat style selector",
-        "order": 45,
-        "tab": "chat",
-        "testId": "toggle-chat-style-selector-enabled",
-        "advanced": true
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "features.chatProviderSwitching",
-      "default": false,
-      "runtime": "live",
-      "runtimeFlag": "chatProviderSwitchingEnabled",
-      "ui": {
-        "badge": "experimental",
-        "group": "aiModes",
-        "hint": "Allow idle Ask and Autopilot conversations to continue with a different concrete AI provider.",
-        "label": "Follow-up provider switching",
-        "order": 46,
-        "tab": "chat",
-        "testId": "toggle-chat-provider-switching-enabled"
-      },
-      "value": {
-        "kind": "boolean"
       },
       "hasDefault": true
     },

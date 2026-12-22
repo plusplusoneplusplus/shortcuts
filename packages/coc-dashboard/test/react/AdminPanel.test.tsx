@@ -1042,7 +1042,7 @@ describe('AdminPanel', () => {
             }],
         ])('Ctrl+S saves dirty %s settings', async (_label, sub, makeDirty, assertSaved) => {
             const writes: Array<{ url: string; body: any }> = [];
-            mockFullConfig({ features: { chatStyleSelector: true, defaultChatStyle: 'default' } });
+            mockFullConfig({ features: { defaultChatStyle: 'default' } });
             const baseImpl = mockFetch.getMockImplementation()!;
             mockFetch.mockImplementation((url: string, options?: any) => {
                 if (options?.method && options.method !== 'GET') {
@@ -1147,7 +1147,7 @@ describe('AdminPanel', () => {
             'toggle-vim-navigation-enabled',
         ];
         const FUNCTIONAL_BY_TAB = {
-            chat: ['toggle-chat-followup-enabled', 'toggle-chat-askuser-enabled', 'toggle-chat-style-selector-enabled'],
+            chat: ['toggle-chat-followup-enabled', 'toggle-chat-askuser-enabled'],
             features: ['toggle-kusto-enabled'],
             integrations: ['toggle-mcp-oauth-enabled'],
         } as const;
@@ -1452,7 +1452,6 @@ describe('AdminPanel', () => {
         // Browser page and nowhere on Configure → Settings or Teams.
         const BROWSER_TOGGLES = [
             'toggle-browser-control-enabled',
-            'toggle-browser-annotation-enabled',
             'toggle-sensitive-input-enabled',
         ];
 
@@ -1463,12 +1462,12 @@ describe('AdminPanel', () => {
         }
 
         it('renders every browser setting exactly once, on Admin → Browser', async () => {
-            mockFullConfig({ canvas: { enabled: true } });
+            mockFullConfig();
             mockTeamsStatus();
             await act(async () => { renderWithProviders(); });
             // Unrelated tabs keep their own rows.
             await gotoSettingsSubTab('features');
-            expect(screen.getAllByTestId('toggle-canvas-enabled')).toHaveLength(1);
+            expect(screen.getAllByTestId('toggle-terminal-enabled')).toHaveLength(1);
             await gotoSettingsSubTab('appearance');
             expect(screen.getAllByTestId('toggle-vim-navigation-enabled')).toHaveLength(1);
             expect(screen.getAllByTestId('pref-html-embed-enabled')).toHaveLength(1);
@@ -1512,10 +1511,6 @@ describe('AdminPanel', () => {
         });
 
         it.each([
-            ['toggle-browser-frame-control-enabled', 'framesEnabled'],
-            ['toggle-browser-rich-paste-enabled', 'richPasteEnabled'],
-            ['toggle-browser-background-control-enabled', 'backgroundEnabled'],
-            ['toggle-browser-annotation-enabled', 'annotationEnabled'],
             ['toggle-browser-open-pages-enabled', 'openPagesEnabled'],
         ])('shows %s on by default and off when saved false', async (testId, field) => {
             const saved = (value?: false) => ({ browserControl: value === false ? { enabled: true, [field]: false } : { enabled: true } });
@@ -1530,24 +1525,6 @@ describe('AdminPanel', () => {
             await act(async () => { renderWithProviders(); });
             await gotoBrowserPage();
             expect((screen.getByTestId(testId) as HTMLInputElement).checked).toBe(false);
-        });
-
-        it('saves annotation opt-out independently of AI browser control', async () => {
-            mockFullConfig();
-            const writes = recordWrites();
-            await act(async () => { renderWithProviders(); });
-            await gotoBrowserPage();
-            const toggle = screen.getByTestId('toggle-browser-annotation-enabled') as HTMLInputElement;
-            expect(toggle.checked).toBe(true);
-            expect(toggle.disabled).toBe(false);
-            expect((screen.getByTestId('toggle-browser-control-enabled') as HTMLInputElement).checked).toBe(false);
-            await act(async () => { fireEvent.click(toggle); });
-            await act(async () => { fireEvent.click(screen.getByTestId('settings-tab-features-browser-save')); });
-            await waitFor(() => expect(writes).toHaveLength(1));
-            expect(writes[0].body).toMatchObject({
-                'browserControl.annotationEnabled': false,
-                'browserControl.enabled': false,
-            });
         });
 
         it('saves only browser feature keys from the Browser page with Ctrl+S, keeping other drafts pending', async () => {
@@ -1571,14 +1548,10 @@ describe('AdminPanel', () => {
             expect(writes[0].url).toContain('/admin/config');
             expect(writes[0].body).toEqual({
                 'browserControl.enabled': true,
-                'browserControl.framesEnabled': true,
-                'browserControl.richPasteEnabled': true,
-                'browserControl.backgroundEnabled': true,
                 'browserControl.navigationApprovalEnabled': true,
                 'browserControl.humanTakeoverEnabled': false,
                 'browserControl.cursorOverlayEnabled': true,
                 'browserControl.demoRecordingEnabled': false,
-                'browserControl.annotationEnabled': true,
                 'browserControl.serverBrowserEnabled': false,
                 'browserControl.shareSignInEnabled': false,
                 'browserControl.openPagesEnabled': true,

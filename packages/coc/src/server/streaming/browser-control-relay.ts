@@ -7,7 +7,7 @@ export interface BrowserRelayClient {
     send(data: string): void;
 }
 
-/** One socket serves its selected workspace plus, with background control on, workspaces it retains for active turns. */
+/** One socket serves its selected workspace plus the workspaces it retains for active turns. */
 interface Capability {
     client: BrowserRelayClient;
     workspaceId: string | null;
@@ -31,8 +31,6 @@ interface Pending {
     client: BrowserRelayClient;
     workspaceId: string;
     processId: string;
-    framesEnabled: boolean;
-    richPasteEnabled: boolean;
     cancel(): void;
     finish(error?: unknown, result?: BrowserCommandResult): void;
     /** Pauses (`true`) or resumes the 60s timer while the action waits on the Switch back notice or a navigation prompt. */
@@ -51,9 +49,6 @@ export function assertBrowserInputAllowed(command: BrowserCommand, inputAllowed 
 /** Targeted messages never enter the global broadcast/container event channel. */
 export class BrowserControlRelay implements BrowserControlRuntime {
     private enabled = () => false;
-    private framesEnabled = () => false;
-    private richPasteEnabled = () => false;
-    private backgroundEnabled = () => false;
     private navigationApprovalEnabled = () => true;
     private cursorOverlayEnabled = () => true;
     private lastHumanTakeoverPolicy?: boolean;
@@ -123,13 +118,6 @@ export class BrowserControlRelay implements BrowserControlRuntime {
 
     setEnabledGetter(getEnabled: () => boolean): void { this.enabled = getEnabled; }
     getEnabled(): boolean { return this.enabled(); }
-    getFramesEnabled(): boolean { return this.getEnabled() && this.framesEnabled() === true; }
-    getRichPasteEnabled(): boolean { return this.getFramesEnabled() && this.richPasteEnabled() === true; }
-    getBackgroundEnabled(): boolean { return this.getEnabled() && this.backgroundEnabled() === true; }
-    setBackgroundEnabledGetter(getEnabled: () => boolean): void {
-        this.backgroundEnabled = getEnabled;
-        this.syncBackgroundPolicy();
-    }
     /** Default-on: the desktop draws the AI cursor inside the controlled page. */
     getCursorOverlayEnabled(): boolean { return this.getEnabled() && this.cursorOverlayEnabled() !== false; }
     setCursorOverlayEnabledGetter(getEnabled: () => boolean): void { this.cursorOverlayEnabled = getEnabled; }
@@ -161,8 +149,7 @@ export class BrowserControlRelay implements BrowserControlRuntime {
         const cursorOff = this.lastCursorOverlayPolicy === true && !cursorOverlay;
         this.lastCursorOverlayPolicy = cursorOverlay;
         if (cursorOff) for (const capability of this.clients.values()) capability.client.send(JSON.stringify({ type: 'browser-cursor-policy', enabled: false }));
-        this.syncBackgroundPolicy();
-        this.syncFramesPolicy();
+        this.syncEnabledPolicy();
         this.syncNavigationApprovalPolicy();
     }
     /** Turning approval off allows every navigation still waiting on the user. */
@@ -170,9 +157,9 @@ export class BrowserControlRelay implements BrowserControlRuntime {
         if (this.getNavigationApprovalEnabled()) return;
         for (const prompt of [...this.prompts.values()]) this.settle(prompt, true);
     }
-    /** With background control off, sockets serve only their selected workspace. */
-    syncBackgroundPolicy(): void {
-        if (this.getBackgroundEnabled()) return;
+    /** With browser control off, sockets keep only handed-off workspaces and running commands stop. */
+    private syncEnabledPolicy(): void {
+        if (this.getEnabled()) return;
         for (const capability of [...this.clients.values()]) {
             if (!capability.background.size) continue;
             const paused = new Set([...this.handoffs.values()].filter(handoff => handoff.client === capability.client).map(handoff => handoff.state.workspaceId));
@@ -181,24 +168,9 @@ export class BrowserControlRelay implements BrowserControlRuntime {
             if (!capability.workspaceId && !paused.size) this.clients.delete(capability.client.id);
             this.drop(capability.client, dropped);
         }
-    }
-    setRichPasteEnabledGetter(getEnabled: () => boolean): void {
-        this.richPasteEnabled = getEnabled;
-        this.syncFramesPolicy();
-    }
-    setFramesEnabledGetter(getEnabled: () => boolean): void {
-        this.framesEnabled = getEnabled;
-        this.syncFramesPolicy();
-    }
-    syncFramesPolicy(): void {
-        const enabled = this.getFramesEnabled();
-        for (const pending of [...this.pending.values()]) if (pending.framesEnabled !== enabled) {
+        for (const pending of [...this.pending.values()]) {
             pending.cancel();
-            pending.finish(new Error('Browser frame policy changed during command'));
-        }
-        for (const pending of [...this.pending.values()]) if (pending.richPasteEnabled && !this.getRichPasteEnabled()) {
-            pending.cancel();
-            pending.finish(new Error('Browser rich paste disabled during command'));
+            pending.finish(new Error('Browser control turned off during command'));
         }
     }
 
@@ -209,7 +181,7 @@ export class BrowserControlRelay implements BrowserControlRuntime {
         this.clients.get(client.id)!.humanTakeoverSupported = humanTakeoverSupported === true;
     }
 
-    /** Clears the selected workspace; background control may keep retained workspaces served. */
+    /** Clears the selected workspace; workspaces retained for active turns stay served. */
     clear(client: BrowserRelayClient, background?: unknown): void {
         const retained = this.retained(background, null);
         for (const handoff of this.handoffs.values()) if (handoff.client === client) retained.add(handoff.state.workspaceId);
@@ -227,7 +199,7 @@ export class BrowserControlRelay implements BrowserControlRuntime {
     }
 
     private retained(background: unknown, workspaceId: string | null): Set<string> {
-        if (!this.getBackgroundEnabled() || !Array.isArray(background)) return new Set();
+        if (!this.getEnabled() || !Array.isArray(background)) return new Set();
         return new Set(background.filter((id): id is string => typeof id === 'string' && !!id && id.length <= 512 && id !== workspaceId).slice(0, 64));
     }
 
@@ -270,7 +242,7 @@ export class BrowserControlRelay implements BrowserControlRuntime {
             pending.finish(new Error('unknown-outcome: late browser observation discarded during human takeover; do not replay'));
         } else if (value.ok === true && isResult(value.result)) {
             pending.finish(undefined, value.result);
-        } else if (value.ok === true && pending.framesEnabled) {
+        } else if (value.ok === true) {
             pending.finish(new Error('Browser returned an invalid frame result'));
         }
     }
@@ -279,7 +251,7 @@ export class BrowserControlRelay implements BrowserControlRuntime {
     waiting(client: BrowserRelayClient, id: unknown, waiting: unknown): void {
         if (typeof id !== 'string' || typeof waiting !== 'boolean') return;
         const pending = this.pending.get(id);
-        if (!pending || pending.client !== client || waiting && !this.getBackgroundEnabled()) return;
+        if (!pending || pending.client !== client || waiting && !this.getEnabled()) return;
         pending.switchBack = waiting;
         pending.wait(waiting || this.asking(pending.workspaceId, pending.processId));
     }
@@ -360,13 +332,7 @@ export class BrowserControlRelay implements BrowserControlRuntime {
         try { assertBrowserInputAllowed(command, inputAllowed); } catch (error) { return Promise.reject(error); }
         if (!this.getEnabled()) return Promise.reject(new Error('Browser control is disabled'));
         this.syncPolicies();
-        const framesEnabled = this.getFramesEnabled();
-        const richPasteEnabled = command.action === 'paste_html' && this.getRichPasteEnabled();
         if (command.action === 'request_human' && !this.getHumanTakeoverEnabled()) return Promise.reject(new Error('Browser human takeover is disabled'));
-        if (command.action === 'paste_html' && !richPasteEnabled) return Promise.reject(new Error('Browser rich paste is disabled'));
-        if (!framesEnabled && (command.action === 'frames' || command.frame !== undefined)) {
-            return Promise.reject(new Error('Browser frame control is disabled'));
-        }
         if (signal?.aborted) return Promise.reject(signal.reason);
         const suppliedTurn = controllingTurnId ?? (signal && this.turns.get(signal));
         if (suppliedTurn && this.revokedTakeoverTurns.has(JSON.stringify([JSON.stringify([workspaceId, processId]), suppliedTurn]))) return Promise.reject(new Error('Browser human takeover continuation terminated; start a new conversation turn'));
@@ -423,15 +389,15 @@ export class BrowserControlRelay implements BrowserControlRuntime {
                 clearTimeout(timer);
                 signal?.removeEventListener('abort', abort);
                 if (error !== undefined) reject(error);
-                else if (framesEnabled && command.action !== 'tabs' && (!result?.frame || !result.document
+                else if (command.action !== 'tabs' && (!result?.frame || !result.document
                     || (command.action === 'frames' && !result.frames))) {
                     reject(new Error('Unsupported desktop capability: browser frame control requires frame-aware results'));
                 } else resolve(result!);
             };
-            this.pending.set(id, { client, workspaceId, processId, framesEnabled, richPasteEnabled, cancel, finish, wait });
+            this.pending.set(id, { client, workspaceId, processId, cancel, finish, wait });
             if (this.asking(workspaceId, processId)) wait(true);
             signal?.addEventListener('abort', abort, { once: true });
-            try { client.send(JSON.stringify({ type: 'browser-command', request: { id, turnId, workspaceId, processId, command, selectedTab, framesEnabled, ...(observedTakeoverRevision !== undefined && observedTakeoverRevision !== this.getHumanTakeoverRevision(workspaceId, processId) ? { validateAfterTakeover: true } : {}), ...(this.getHumanTakeoverEnabled() && selected.humanTakeoverSupported ? { humanTakeoverEnabled: true } : {}), ...(richPasteEnabled ? { richPasteEnabled: true } : {}), ...(this.getCursorOverlayEnabled() ? { cursorOverlayEnabled: true } : {}) } })); }
+            try { client.send(JSON.stringify({ type: 'browser-command', request: { id, turnId, workspaceId, processId, command, selectedTab, framesEnabled: true, ...(observedTakeoverRevision !== undefined && observedTakeoverRevision !== this.getHumanTakeoverRevision(workspaceId, processId) ? { validateAfterTakeover: true } : {}), ...(this.getHumanTakeoverEnabled() && selected.humanTakeoverSupported ? { humanTakeoverEnabled: true } : {}), ...(command.action === 'paste_html' ? { richPasteEnabled: true } : {}), ...(this.getCursorOverlayEnabled() ? { cursorOverlayEnabled: true } : {}) } })); }
             catch (error) { finish(error); }
         });
     }

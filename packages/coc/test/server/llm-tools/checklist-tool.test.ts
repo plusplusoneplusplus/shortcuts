@@ -55,7 +55,7 @@ describe('update_checklist in buildChatToolBundle', () => {
     const names = (overrides: Partial<ChatToolBundleOptions> = {}) => buildChatToolBundle({
         dataDir: tmpDir, store: {} as any, workspaceId: WS, processId: 'p',
         askUser: { enabled: true, deps: { emitQuestions: vi.fn(async () => {}), computeTurnIndex: () => 1 } },
-        toolScriptingEnabled: false, canvasToolsEnabled: false, kustoToolsEnabled: false, systemOneToolEnabled: false,
+        includeToolScripting: false, includeCanvasTools: false, kustoToolsEnabled: false, systemOneToolEnabled: false,
         ...overrides,
     }).tools.map(t => t.name);
 

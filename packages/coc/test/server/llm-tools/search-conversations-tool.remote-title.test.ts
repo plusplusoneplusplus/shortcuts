@@ -213,7 +213,7 @@ describe('remote title lookup', () => {
         const { store, directory, selected } = setup();
         const bundle = buildChatToolBundle({ store, workspaceId: 'shared-workspace', processId: 'current',
             sendToConversationRuntime: { workspaceDirectory: directory },
-            canvasToolsEnabled: false, kustoToolsEnabled: false, systemOneToolEnabled: false,
+            includeCanvasTools: false, kustoToolsEnabled: false, systemOneToolEnabled: false,
         });
         const search = bundle.tools.find(tool => tool.name === 'search_conversations')!;
         expect(await search.handler({ title: 'plan', workspaceId: selected }, invocation)).toMatchObject({ total: 1 });

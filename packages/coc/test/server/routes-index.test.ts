@@ -214,16 +214,10 @@ describe('registerAllRoutes', () => {
             expect(state).toBeDefined();
             expect(getRuntime()).toBeUndefined();
             let enabled = () => false;
-            let framesEnabled = () => false;
-            let richPasteEnabled = () => false;
-            let backgroundEnabled = () => false;
             let navigationApprovalEnabled = () => false;
             let humanTakeoverEnabled = () => true;
             let cursorOverlayEnabled = () => false;
             const broker = { setEnabledGetter: (get: () => boolean) => { enabled = get; },
-                setFramesEnabledGetter: (get: () => boolean) => { framesEnabled = get; },
-                setRichPasteEnabledGetter: (get: () => boolean) => { richPasteEnabled = get; },
-                setBackgroundEnabledGetter: (get: () => boolean) => { backgroundEnabled = get; },
                 setNavigationApprovalEnabledGetter: (get: () => boolean) => { navigationApprovalEnabled = get; },
                 setHumanTakeoverEnabledGetter: (get: () => boolean) => { humanTakeoverEnabled = get; },
                 setCursorOverlayEnabledGetter: (get: () => boolean) => { cursorOverlayEnabled = get; },
@@ -233,17 +227,6 @@ describe('registerAllRoutes', () => {
             expect(broker.getEnabled()).toBe(false);
             (opts.runtimeConfigService!.config as any).browserControl.enabled = true;
             expect(broker.getEnabled()).toBe(true);
-            // Absent frame, rich paste and background values mean their default-on policies.
-            expect(framesEnabled()).toBe(true);
-            expect(richPasteEnabled()).toBe(true);
-            expect(backgroundEnabled()).toBe(true);
-            // Saved false keeps each one off.
-            (opts.runtimeConfigService!.config as any).browserControl.framesEnabled = false;
-            expect(framesEnabled()).toBe(false);
-            (opts.runtimeConfigService!.config as any).browserControl.richPasteEnabled = false;
-            expect(richPasteEnabled()).toBe(false);
-            (opts.runtimeConfigService!.config as any).browserControl.backgroundEnabled = false;
-            expect(backgroundEnabled()).toBe(false);
             // Absent navigationApprovalEnabled means the default-on gate.
             expect(navigationApprovalEnabled()).toBe(true);
             (opts.runtimeConfigService!.config as any).browserControl.navigationApprovalEnabled = false;

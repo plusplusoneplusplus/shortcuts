@@ -21,17 +21,11 @@ interface DashboardConfig {
     vimNavigationEnabled?: boolean;
     cronEnabled?: boolean;
     dreamsEnabled?: boolean;
-    excalidrawEnabled?: boolean;
-    canvasEnabled?: boolean;
     kustoEnabled?: boolean;
     browserControlEnabled?: boolean;
-    browserFrameControlEnabled?: boolean;
-    browserRichPasteEnabled?: boolean;
     browserHumanTakeoverEnabled?: boolean;
     browserCursorOverlayEnabled?: boolean;
     browserDemoRecordingEnabled?: boolean;
-    browserAnnotationEnabled?: boolean;
-    browserBackgroundControlEnabled?: boolean;
     serverBrowserEnabled?: boolean;
     browserShareSignInEnabled?: boolean;
     browserNavigationApprovalEnabled?: boolean;
@@ -56,10 +50,6 @@ interface DashboardConfig {
     chatPadEnabled?: boolean;
     /** Whether opt-in Git worktree execution is enabled (feature flag). */
     gitWorktreeExecutionEnabled?: boolean;
-    /** Whether the chat Style selector is enabled (feature flag). */
-    chatStyleSelectorEnabled?: boolean;
-    /** Whether idle follow-ups may select a different concrete provider. */
-    chatProviderSwitchingEnabled?: boolean;
     /**
      * Style new conversations start on, server-wide. Absent on a server that
      * predates the setting, which reads as `'default'` (no style instruction).
@@ -287,15 +277,6 @@ export function isDreamsEnabled(): boolean {
     return getConfig().dreamsEnabled === true;
 }
 
-export function isExcalidrawEnabled(): boolean {
-    return getConfig().excalidrawEnabled === true;
-}
-
-/** Returns true when the chat canvas side panel is enabled. */
-export function isCanvasEnabled(): boolean {
-    return getConfig().canvasEnabled === true;
-}
-
 /** Returns true when the Kusto query canvas is enabled. */
 export function isKustoEnabled(): boolean {
     return getConfig().kustoEnabled === true;
@@ -318,11 +299,6 @@ export function isBrowserShareSignInEnabled(): boolean {
 /** Returns true when the default-off desktop browser demo recorder is enabled. */
 export function isBrowserDemoRecordingEnabled(): boolean {
     return getConfig().browserDemoRecordingEnabled === true;
-}
-
-/** Keep browser control for workspaces with active turns after the window switches away; on unless the server says off. */
-export function isBrowserBackgroundControlEnabled(): boolean {
-    return getConfig().browserBackgroundControlEnabled !== false;
 }
 
 export function isMcpOauthEnabled(): boolean {
@@ -386,16 +362,6 @@ export function isVoiceDictationEnabled(): boolean {
 /** Returns true when dictation plays its start/stop/error tones (`voice.sounds`, default on). */
 export function isVoiceSoundsEnabled(): boolean {
     return getConfig().voiceSoundsEnabled !== false;
-}
-
-/** Returns true when the chat Style selector is enabled on the active server. */
-export function isChatStyleSelectorEnabled(): boolean {
-    return getConfig().chatStyleSelectorEnabled === true;
-}
-
-/** Whether the active server allows concrete provider selection on follow-ups. */
-export function isChatProviderSwitchingEnabled(): boolean {
-    return getConfig().chatProviderSwitchingEnabled === true;
 }
 
 /**

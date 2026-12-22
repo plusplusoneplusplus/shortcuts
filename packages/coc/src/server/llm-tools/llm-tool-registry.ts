@@ -291,7 +291,7 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
     },
 ] as const;
 
-/** Artifact and canvas-read tools (gated by `canvas.enabled`). */
+/** Artifact and canvas-read tools. */
 export const CANVAS_LLM_TOOL_NAMES = ['write_artifact', 'save_artifact_file', 'read_artifact', 'reply_artifact_comment', 'read_canvas'] as const;
 
 /** Installed-extension tools, independently gated by `canvasExtensions.enabled`. */
@@ -305,10 +305,10 @@ export const KUSTO_LLM_TOOL_NAMES = ['kusto_query', 'execute_kusto_query', 'exec
 /** Tool names belonging to the System One feature (gated by `LLMToolSystemOne.enabled`). */
 export const SYSTEM_ONE_LLM_TOOL_NAMES = ['system_one'] as const;
 
-/** Tool names belonging to the tool-scripting feature (gated by `features.toolScripting`). */
+/** Tool names belonging to the tool-scripting feature. */
 export const TOOL_SCRIPTING_LLM_TOOL_NAMES = ['run_tool_script', 'mcp_call'] as const;
 
-/** Tool names belonging to the query-pull-request feature (gated by `features.queryPullRequestTool`). */
+/** Tool names belonging to the query-pull-request feature. */
 export const QUERY_PULL_REQUEST_LLM_TOOL_NAMES = ['query_pull_request'] as const;
 
 /** Tool names belonging to the Chat Pad feature (gated by `features.chatPad`). */
@@ -328,13 +328,10 @@ export function isScriptableLlmTool(toolName: string): boolean {
  * the dashboard tool list and per-workspace settings do not advertise a tool
  * the executor will not register.
  */
-export function getEffectiveLlmToolRegistry(opts: { cronEnabled?: boolean; canvasEnabled?: boolean; canvasExtensionsEnabled?: boolean; kustoEnabled?: boolean; browserControlEnabled?: boolean; llmToolSystemOneEnabled?: boolean; toolScriptingEnabled?: boolean; queryPullRequestToolEnabled?: boolean; chatPadEnabled?: boolean } = {}): readonly LlmToolMeta[] {
+export function getEffectiveLlmToolRegistry(opts: { cronEnabled?: boolean; canvasExtensionsEnabled?: boolean; kustoEnabled?: boolean; browserControlEnabled?: boolean; llmToolSystemOneEnabled?: boolean; chatPadEnabled?: boolean } = {}): readonly LlmToolMeta[] {
     let registry = [...LLM_TOOL_REGISTRY];
     if (!opts.cronEnabled) {
         registry = registry.filter(t => t.name !== 'scheduleWakeup');
-    }
-    if (!opts.canvasEnabled) {
-        registry = registry.filter(t => !(CANVAS_LLM_TOOL_NAMES as readonly string[]).includes(t.name));
     }
     if (!opts.canvasExtensionsEnabled) {
         registry = registry.filter(t => !(CANVAS_EXTENSION_LLM_TOOL_NAMES as readonly string[]).includes(t.name));
@@ -347,12 +344,6 @@ export function getEffectiveLlmToolRegistry(opts: { cronEnabled?: boolean; canva
     }
     if (!opts.llmToolSystemOneEnabled) {
         registry = registry.filter(t => !(SYSTEM_ONE_LLM_TOOL_NAMES as readonly string[]).includes(t.name));
-    }
-    if (!opts.toolScriptingEnabled) {
-        registry = registry.filter(t => !(TOOL_SCRIPTING_LLM_TOOL_NAMES as readonly string[]).includes(t.name));
-    }
-    if (!opts.queryPullRequestToolEnabled) {
-        registry = registry.filter(t => !(QUERY_PULL_REQUEST_LLM_TOOL_NAMES as readonly string[]).includes(t.name));
     }
     if (!opts.chatPadEnabled) {
         registry = registry.filter(t => !(CHAT_PAD_LLM_TOOL_NAMES as readonly string[]).includes(t.name));

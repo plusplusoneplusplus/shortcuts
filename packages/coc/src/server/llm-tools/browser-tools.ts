@@ -262,11 +262,9 @@ export function createBrowserTool(deps: BrowserToolDeps): Tool<BrowserCommand> {
                 return await deps.stateStore.run(deps.workspaceId, deps.processId, async state => {
                     signal?.throwIfAborted();
                     if (state.deleted) throw new Error('Browser process was removed');
-                    const framesEnabled = deps.runtime.getFramesEnabled?.();
                     const result = await execute(state.selectedTab, observedTakeoverRevision);
                     signal?.throwIfAborted();
                     if (state.deleted) throw new Error('Browser process was removed');
-                    if (framesEnabled !== deps.runtime.getFramesEnabled?.()) throw new Error('Browser frame policy changed during command');
                     if (result.tab) state.selectedTab = result.tab;
                     const tab = result.tab ?? state.selectedTab;
                     const respond = (text: string) => success(result.handoffNote ? `Handoff note: ${result.handoffNote}\n${text}` : text);

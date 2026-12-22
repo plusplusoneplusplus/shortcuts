@@ -142,7 +142,7 @@ describe('LLM Tools Config API endpoints', () => {
             const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/llm-tools-config`);
             expect(res.status).toBe(200);
             const data = res.json();
-            expect(data.tools).toHaveLength(getEffectiveLlmToolRegistry({ cronEnabled: false, llmToolSystemOneEnabled: true, toolScriptingEnabled: true, queryPullRequestToolEnabled: true }).length);
+            expect(data.tools).toHaveLength(getEffectiveLlmToolRegistry({ cronEnabled: false, llmToolSystemOneEnabled: true }).length);
             const names = data.tools.map((t: any) => t.name);
             expect(names).toContain('tavily_web_search');
             expect(names).toContain('suggest_follow_ups');
@@ -295,7 +295,7 @@ describe('LLM Tools Config API endpoints', () => {
             expect(res.status).toBe(200);
             const data = res.json();
             expect(data.disabledLlmTools).toEqual(['tavily_web_search', 'memory']);
-            expect(data.tools).toHaveLength(getEffectiveLlmToolRegistry({ cronEnabled: false, llmToolSystemOneEnabled: true, toolScriptingEnabled: true, queryPullRequestToolEnabled: true }).length);
+            expect(data.tools).toHaveLength(getEffectiveLlmToolRegistry({ cronEnabled: false, llmToolSystemOneEnabled: true }).length);
             expect(data.conversationRetrievalAvailable).toBe(true);
             // The PUT response carries the same additive param metadata as GET.
             const followUps = data.tools.find((t: any) => t.name === 'suggest_follow_ups');
@@ -466,7 +466,7 @@ describe('LLM Tools Config API endpoints', () => {
         it('GET returns the tool registry for a group id', async () => {
             const res = await request(`${base()}/api/workspaces/${GROUP_ID}/llm-tools-config`);
             expect(res.status).toBe(200);
-            expect(res.json().tools).toHaveLength(getEffectiveLlmToolRegistry({ cronEnabled: false, llmToolSystemOneEnabled: true, toolScriptingEnabled: true, queryPullRequestToolEnabled: true }).length);
+            expect(res.json().tools).toHaveLength(getEffectiveLlmToolRegistry({ cronEnabled: false, llmToolSystemOneEnabled: true }).length);
         });
 
         it('PUT round-trips disabledLlmTools through the group preferences file', async () => {
@@ -522,8 +522,8 @@ describe('installed canvas extension live settings', () => {
         ] });
         const routes: Route[] = [];
         const getLiveFeatureFlags = () => ({
-            canvasExtensionsEnabled: enabled, canvasEnabled: false, excalidrawEnabled: false,
-            kustoEnabled: false, chatStyleSelectorEnabled: false, chatProviderSwitchingEnabled: false,
+            canvasExtensionsEnabled: enabled,
+            kustoEnabled: false,
             defaultChatStyle: 'default' as const,
         });
         registerLlmToolsRpcRoutes(routes, { store, dataDir: tmpDir, cronEnabled: false, getLiveFeatureFlags });
@@ -537,7 +537,7 @@ describe('installed canvas extension live settings', () => {
         fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 
-    it('GET and PUT follow live changes for repos and groups while ordinary canvases stay off', async () => {
+    it('GET and PUT follow live changes for repos and groups while ordinary artifacts stay on', async () => {
         for (const value of [false, true, false]) {
             enabled = value;
             for (const workspaceId of ['repo', 'group-demo']) {
@@ -547,7 +547,7 @@ describe('installed canvas extension live settings', () => {
                     expect(res.status).toBe(200);
                     const tools = res.json().tools;
                     for (const name of names) expect(tools.some((t: any) => t.name === name)).toBe(value);
-                    expect(tools.some((t: any) => t.name === 'write_artifact')).toBe(false);
+                    expect(tools.some((t: any) => t.name === 'write_artifact')).toBe(true);
                     if (value) {
                         expect(tools.find((t: any) => t.name === 'list_canvas_capabilities').params).toEqual([]);
                         const manage = tools.find((t: any) => t.name === 'manage_canvas').params;

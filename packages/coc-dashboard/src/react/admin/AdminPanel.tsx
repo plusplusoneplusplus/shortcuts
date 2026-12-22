@@ -211,10 +211,6 @@ export function AdminPanel() {
     // Server name Workspace Features card — registry-driven values, live search, dirty state, and runtime-config
     // patching all live in the controller hook.
     const features = useAdminFeatureSettings({ addToast });
-    // The Chat Style card inside the Chat tab is gated on the composer style selector: with the flag off there is no
-    // style to configure. `features.chatStyleSelector` reads as off until the config lands, which is fine here
-    // because the cards only render after the load.
-    const chatStyleSelectorEnabled = features.featureValues['features.chatStyleSelector'] === true;
 
     // Chat Style section — the default style plus (later) per-style prompt text. Kept out of the registry-driven
     // Features card because the prompt editors are multiline free text.
@@ -264,7 +260,7 @@ export function AdminPanel() {
         ai: [{ dirty: configFormCtl.aiExecDirty, saving: configFormCtl.aiExecSaving, onSave: configFormCtl.handleSaveAiExec }, featureTarget('ai')],
         chat: [
             { dirty: configFormCtl.chatDirty, saving: configFormCtl.chatSaving, onSave: configFormCtl.handleSaveChat },
-            ...(chatStyleSelectorEnabled ? [{ dirty: chatStyle.dirty, saving: chatStyle.saving, onSave: chatStyle.handleSave }] : []),
+            { dirty: chatStyle.dirty, saving: chatStyle.saving, onSave: chatStyle.handleSave },
             featureTarget('chat'),
         ],
         appearance: [{ dirty: prefsCtl.appearanceDirty, saving: prefsCtl.appearanceSaving, onSave: prefsCtl.handleSaveAppearance }, featureTarget('appearance')],
@@ -518,22 +514,20 @@ export function AdminPanel() {
                         sources={sources}
                         isDefaultValue={isDefaultValue}
                     />
-                    {chatStyleSelectorEnabled && (
-                        <ChatStyleSettingsCard
-                            defaultChatStyle={chatStyle.defaultChatStyle}
-                            setDefaultChatStyle={chatStyle.setDefaultChatStyle}
-                            prompts={chatStyle.prompts}
-                            setPrompt={chatStyle.setPrompt}
-                            resetPrompt={chatStyle.resetPrompt}
-                            isPromptCustomized={chatStyle.isPromptCustomized}
-                            dirty={chatStyle.dirty}
-                            saving={chatStyle.saving}
-                            onSave={chatStyle.handleSave}
-                            onCancel={chatStyle.handleCancel}
-                            sources={sources}
-                            isDefaultValue={isDefaultValue}
-                        />
-                    )}
+                    <ChatStyleSettingsCard
+                        defaultChatStyle={chatStyle.defaultChatStyle}
+                        setDefaultChatStyle={chatStyle.setDefaultChatStyle}
+                        prompts={chatStyle.prompts}
+                        setPrompt={chatStyle.setPrompt}
+                        resetPrompt={chatStyle.resetPrompt}
+                        isPromptCustomized={chatStyle.isPromptCustomized}
+                        dirty={chatStyle.dirty}
+                        saving={chatStyle.saving}
+                        onSave={chatStyle.handleSave}
+                        onCancel={chatStyle.handleCancel}
+                        sources={sources}
+                        isDefaultValue={isDefaultValue}
+                    />
                     {renderTabFeatures('chat', 'Conversations & project threads', '')}
                 </>
             )}

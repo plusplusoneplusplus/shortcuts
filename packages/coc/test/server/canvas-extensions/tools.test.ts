@@ -21,7 +21,6 @@ import { executeCanvasTool, getCanvasTools } from '../../../src/server/canvas-ex
 import type { OwnerScriptRunner } from '../../../src/server/executors/owner-script-runner';
 import type { Tool } from '../../../src/agents';
 import { createRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
-import { CONFIG_FILE_NAME } from '../../../src/config';
 
 describe('unmodified standard SDK extensions use owner tools transparently', () => {
     let root: string;
@@ -287,15 +286,6 @@ describe('unmodified standard SDK extensions use owner tools transparently', () 
         const archived = { ...(await store.getProcess(owner.processId, owner.workspaceId))!, archived: true };
         vi.spyOn(store, 'getProcess').mockResolvedValue(archived);
         await expect(invoke('execute', { name: 'alpha-echo', arguments: {} })).rejects.toThrow('archived');
-    });
-
-    it('rechecks live MCP scripting flags without disabling independent read-only CoC tools', async () => {
-        await invoke('metadata');
-        await fs.writeFile(path.join(root, CONFIG_FILE_NAME), 'features:\n  toolScriptingMcp: false\n');
-        await expect(invoke('execute', { name: 'alpha-echo', arguments: {} })).rejects.toThrow('Unknown tool: mcp_call');
-        await expect(invoke('execute', { name: 'get_conversation', arguments: { processId: owner.processId } }))
-            .resolves.toMatchObject({ resultType: 'success' });
-        expect(sdk.service.sendMessage).not.toHaveBeenCalled();
     });
 
     it('keeps usable tools when another MCP server fails and exposes its failed status', async () => {

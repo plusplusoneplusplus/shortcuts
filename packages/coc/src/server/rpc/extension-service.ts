@@ -37,8 +37,6 @@ export interface ExtensionServiceDeps {
     languageServers?: LanguageServerOps;
     /** The `plugins.enabled` flag. */
     isEnabled: () => boolean;
-    /** Whether Global skills participate as a built-in plugin. */
-    isUnifiedSkillsEnabled?: () => boolean;
     /** Tests inject a store; otherwise the shared one for dataDir. */
     store?: PluginStore;
     /** Skills and skill folders. */
@@ -180,7 +178,7 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
     };
     const pluginView = async (s: PluginStore, id: string, projectId: string, chatId: string) => {
         const forwarded = await sandboxPlugins(deps.dataDir, projectId);
-        if (id === GLOBAL_SKILLS_PLUGIN_ID && deps.isUnifiedSkillsEnabled?.()) {
+        if (id === GLOBAL_SKILLS_PLUGIN_ID) {
             return globalSkillsExtension(await s.enablement(), projectId, chatId, forwarded?.globalEnabled);
         }
         if (forwarded) {
@@ -206,9 +204,7 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
             if (kinds.includes(ExtensionKind.PLUGIN)) {
                 const enablement = await s.enablement();
                 const forwarded = await sandboxPlugins(deps.dataDir, req.projectId);
-                if (deps.isUnifiedSkillsEnabled?.()) {
-                    extensions.push(globalSkillsExtension(enablement, req.projectId, req.chatId, forwarded?.globalEnabled));
-                }
+                extensions.push(globalSkillsExtension(enablement, req.projectId, req.chatId, forwarded?.globalEnabled));
                 if (forwarded) {
                     extensions.push(...forwarded.plugins.map(p => forwardedPluginExtension(p, enablement, req.projectId, req.chatId)));
                 } else {
@@ -352,10 +348,10 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
             const plain = kinds.filter(k => !isSkill(k));
             const out = plain.length ? await plugins.listExtensions({ ...req, kinds: plain }) : { extensions: [], autoUpdate: false };
             if (kinds.includes(ExtensionKind.SKILL)) {
-                out.extensions.push(...await skills.list(req.repoId, req.available, req.globalSkillSources && deps.isEnabled() && deps.isUnifiedSkillsEnabled?.() === true));
+                out.extensions.push(...await skills.list(req.repoId, req.available, req.globalSkillSources && deps.isEnabled()));
             }
             if (kinds.includes(ExtensionKind.SKILL_FOLDER)) {out.extensions.push(...await skills.folders(req.repoId));}
-            const skillConflicts = req.skillConflicts && req.repoId && deps.isEnabled() && deps.isUnifiedSkillsEnabled?.()
+            const skillConflicts = req.skillConflicts && req.repoId && deps.isEnabled()
                 ? (await skills.shadowed(req.repoId, await pluginSkillDirectories(store(), { projectId: req.repoId }),
                     PluginService.isEnabled(await store().read(), GLOBAL_SKILLS_PLUGIN_ID, { projectId: req.repoId })))
                     .map(s => ({ name: s.name, source: s.source, shadowedBy: s.shadowedBy.source }))
