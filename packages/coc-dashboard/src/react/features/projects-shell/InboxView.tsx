@@ -157,8 +157,10 @@ export function sandboxActivity(projects: readonly ProjectSandboxThreads[]): Map
 export async function loadProjectSandboxThreads(project: ShellProject): Promise<ProjectSandboxThreads> {
     const links = await listSandboxThreads(project.workspaceId);
     if (!links.length) return { project, links };
-    const details = await getRepoGroup(project.workspaceId);
-    return { project, links, threads: { adoptedAt: details.adoptedAt, threadMarks: details.threadMarks } };
+    const threads = await getRepoGroup(project.workspaceId)
+        .then(details => ({ adoptedAt: details.adoptedAt, threadMarks: details.threadMarks }))
+        .catch(() => undefined);
+    return threads ? { project, links, threads } : { project, links };
 }
 
 /**
@@ -168,7 +170,7 @@ export async function loadProjectSandboxThreads(project: ShellProject): Promise<
 export interface InboxReadState {
     /** `loading` until the first read ends; `failed` while the recent-threads read fails and nothing was read yet. */
     status: 'loading' | 'ready' | 'failed';
-    retry: () => void;
+    retry: () => void | Promise<void>;
     /** Newest sandbox thread activity per project selection id, from the last read. */
     activity?: ReadonlyMap<string, string>;
     /** The projects (`inboxProjectsKey`) the read that ended covered; compare with the current list before trusting `activity`. */
@@ -184,7 +186,11 @@ export function useInbox(projects: readonly ShellProject[] = [], active = false,
     const [covered, setCovered] = useState<string | undefined>(undefined);
     const [sandboxes, setSandboxes] = useState<readonly ProjectSandboxThreads[] | undefined>(undefined);
     const reloadRef = useRef<() => void>(() => {});
-    const retry = useCallback(() => reloadRef.current(), []);
+    const refreshWaiters = useRef<Array<() => void>>([]);
+    const retry = useCallback(() => new Promise<void>(resolve => {
+        refreshWaiters.current.push(resolve);
+        reloadRef.current();
+    }), []);
     const onStateRef = useRef(onState);
     onStateRef.current = onState;
     useEffect(() => { onStateRef.current?.({ status, retry, activity, covered, sandboxes }); }, [status, retry, activity, covered, sandboxes]);
@@ -196,6 +202,7 @@ export function useInbox(projects: readonly ShellProject[] = [], active = false,
     useEffect(() => {
         let live = true;
         const load = async () => {
+            const waiters = refreshWaiters.current.splice(0);
             try {
                 const processes = chatReads(getSpaCocClient());
                 const current = ownersRef.current;
@@ -223,6 +230,8 @@ export function useInbox(projects: readonly ShellProject[] = [], active = false,
                     setStatus(prev => (prev === 'ready' ? prev : 'failed'));
                     setCovered(inboxProjectsKey(ownersRef.current));
                 }
+            } finally {
+                waiters.forEach(resolve => resolve());
             }
         };
         const inbox = startLiveRead({
@@ -233,6 +242,7 @@ export function useInbox(projects: readonly ShellProject[] = [], active = false,
         return () => {
             live = false;
             inbox.stop();
+            refreshWaiters.current.splice(0).forEach(resolve => resolve());
         };
     }, [ownersKey, active]);
     return items;
@@ -282,13 +292,24 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
     const split = useMemo(() => splitServerNames(unreachable, unreadable), [unreachable, unreadable]);
     const names = useMemo(() => new Map(projects.filter(p => !p.baseUrl).map(p => [p.workspaceId, p.name])), [projects]);
     const [resolveError, setResolveError] = useState(false);
+    const [resolving, setResolving] = useState<ReadonlySet<string>>(() => new Set());
     // Sandbox chats no project links to: they can only be resolved.
     const [untraceable, setUntraceable] = useState<ReadonlySet<string>>(() => new Set());
     const resolve = (item: InboxItem) => {
         setResolveError(false);
-        resolveItem(item).then(() => read?.retry(), () => setResolveError(true));
+        setResolving(prev => new Set(prev).add(item.key));
+        void (async () => {
+            try {
+                await resolveItem(item);
+                await read?.retry();
+            } catch {
+                setResolveError(true);
+            } finally {
+                setResolving(prev => { const next = new Set(prev); next.delete(item.key); return next; });
+            }
+        })();
     };
-    const visible = items;
+    const visible = items.filter(item => !resolving.has(item.key));
     return (
         <div className="h-full overflow-y-auto" data-testid="projects-inbox-view">
             <div className="mx-auto flex max-w-[860px] flex-col gap-3 px-4 py-4 md:px-7 md:py-6">

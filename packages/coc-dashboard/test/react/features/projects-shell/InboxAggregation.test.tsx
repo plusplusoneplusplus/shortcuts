@@ -153,6 +153,20 @@ describe('buildInbox with project sandbox threads', () => {
         check(undefined, newQuestion, ['local-chat', 'sandbox:fresh']);
     });
 
+    it('does not request attention for a resolved remote thread with a merged PR and an open question', () => {
+        const remote = remoteLink('resolved', {
+            chatStatus: 'completed', pendingQuestions: 1, sandboxState: SandboxState.PARKED,
+            activityAt: ts('2026-12-14T05:50:00Z'), resolvedAt: ts('2026-12-14T05:55:00Z'),
+            pullRequests: [{ repo: 'app', url: 'https://example.test/app/pull/2119', state: SandboxPullRequestState.MERGED }],
+        });
+        const inbox = buildInbox([], NOW, [{ project: coc, links: [remote] }]);
+        const panel = panelThreads([], { kind: 'project', project: coc }, null, { sandbox: [remote] });
+        expect(inbox).toEqual([]);
+        expect(inboxAttentionCount(inbox)).toBe(0);
+        expect(groupThreads(panel, '').find(g => g.label === 'Waiting on you')).toBeUndefined();
+        expect(groupThreads(panel, '').find(g => g.label === 'Resolved')?.items.map(i => i.id)).toEqual(['sandbox:resolved']);
+    });
+
     it('leaves out threads whose latest run failed only because the sandbox was closed', () => {
         const raw = 'Error: Copilot SDK error: Working directory /home/u/.coc/sandboxes/sb4d2b5a66d261 does not exist or is not a directory.';
         const merged = [{ repo: 'app', url: 'https://x/pr/1', state: SandboxPullRequestState.MERGED }];
@@ -219,6 +233,32 @@ describe('useInbox', () => {
         await new Promise(r => setTimeout(r, 0));
         expect(result.current).toEqual([]);
     });
+
+    it('keeps sandbox threads when the project marks cannot be read', async () => {
+        mockSummaries.mockResolvedValue({ summaries: [] });
+        mockListSandboxThreads.mockResolvedValue([remoteLink('ask', { chatStatus: 'completed', pendingQuestions: 1 })]);
+        mockGetRepoGroup.mockRejectedValue(new Error('project unavailable'));
+        const { result } = renderHook(() => useInbox([coc]));
+        await waitFor(() => expect(result.current.map(i => i.key)).toEqual(['group-coc|sandbox:ask']));
+    });
+
+    it('waits for a refresh started after retry when an older read is in flight', async () => {
+        mockSummaries.mockResolvedValue({ summaries: [] });
+        let read: InboxReadState | undefined;
+        renderHook(() => useInbox([], false, state => { read = state; }));
+        await waitFor(() => expect(read?.status).toBe('ready'));
+        let finish!: (value: { summaries: never[] }) => void;
+        mockSummaries.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+        let finished = false;
+        act(() => {
+            void read!.retry();
+            void Promise.resolve(read!.retry()).then(() => { finished = true; });
+        });
+        expect(finished).toBe(false);
+        await act(async () => { finish({ summaries: [] }); });
+        await waitFor(() => expect(finished).toBe(true));
+        expect(mockSummaries).toHaveBeenCalledTimes(6);
+    });
 });
 
 describe('Not pushed yet', () => {
@@ -272,6 +312,39 @@ describe('InboxView sandbox rows', () => {
         expect(mockUpdateProjectThreads).toHaveBeenCalledWith('group-coc', { threadId: 'sandbox:dictation', resolved: true }, undefined);
         expect(mockSetChatResolved).not.toHaveBeenCalled();
         expect(retry).toHaveBeenCalled();
+    });
+
+    it('hides a row immediately and lets it return after a refresh and reopen', async () => {
+        let finish!: () => void;
+        mockUpdateProjectThreads.mockReturnValue(new Promise<void>(resolve => { finish = resolve; }));
+        let finishRefresh!: () => void;
+        const retry = vi.fn(() => new Promise<void>(resolve => { finishRefresh = resolve; }));
+        const one = items.slice(0, 1);
+        const view = render(<InboxView items={one} projects={[coc]} read={{ status: 'ready', retry }} />);
+        fireEvent.click(screen.getByTestId('projects-inbox-resolve'));
+        expect(screen.queryByTestId('projects-inbox-item')).toBeNull();
+        view.rerender(<InboxView items={[...one]} projects={[coc]} read={{ status: 'ready', retry }} />);
+        expect(screen.queryByTestId('projects-inbox-item')).toBeNull();
+        await act(async () => finish());
+        expect(retry).toHaveBeenCalledOnce();
+        expect(screen.queryByTestId('projects-inbox-item')).toBeNull();
+        view.rerender(<InboxView items={[]} projects={[coc]} read={{ status: 'ready', retry }} />);
+        await act(async () => finishRefresh());
+        view.rerender(<InboxView items={[...one]} projects={[coc]} read={{ status: 'ready', retry }} />);
+        expect(screen.getByTestId('projects-inbox-item')).toBeTruthy();
+    });
+
+    it('restores a row and reports a failed resolve', async () => {
+        let fail!: (error: Error) => void;
+        mockUpdateProjectThreads.mockReturnValue(new Promise<void>((_, reject) => { fail = reject; }));
+        const retry = vi.fn();
+        render(<InboxView items={items.slice(0, 1)} projects={[coc]} read={{ status: 'ready', retry }} />);
+        fireEvent.click(screen.getByTestId('projects-inbox-resolve'));
+        expect(screen.queryByTestId('projects-inbox-item')).toBeNull();
+        await act(async () => fail(new Error('offline')));
+        expect(screen.getByTestId('projects-inbox-item')).toBeTruthy();
+        expect(screen.getByRole('alert').textContent).toContain('Could not resolve');
+        expect(retry).not.toHaveBeenCalled();
     });
 
     it('labels a chat here by its local project, not a remote project with the same id', () => {
