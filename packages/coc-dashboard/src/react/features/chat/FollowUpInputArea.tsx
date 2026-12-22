@@ -216,9 +216,6 @@ export interface FollowUpInputAreaProps {
     onChatStyleChange?: (style: ChatStyle) => void;
 }
 
-/** Toolbar width (px) below which effort and style fold into the "⋯" menu. */
-const MINIMAL_TOOLBAR_WIDTH = 400;
-
 export function FollowUpInputArea({
     richTextRef,
     inputDisabled,
@@ -311,8 +308,8 @@ export function FollowUpInputArea({
     const fileInputRef = useRef<HTMLInputElement>(null);
     // Container-width signal for the compact composer footer: the toolbar measures its OWN width (not the viewport)
     // so it compacts when the composer pane is narrow — e.g. when the reference/note panel is open beside it on a
-    // wide screen. Width 0 means "not yet measured" (or SSR / no ResizeObserver), in which case we keep the full/wide
-    // layout. The full-label layout (provider · mode · model/effort · tools · cwd/ctx · send) needs ~820px, so
+    // wide screen. Container queries guard the first paint and resizes while this signal is still catching up.
+    // The full-label layout (provider · mode · model/effort · tools · cwd/ctx · send) needs ~820px, so
     // anything below the raised wide threshold compacts — not just the 640px `narrow` tier — keeping the toolbar on a
     // single line instead of wrapping. Three tiers of shedding:
     //  - narrow (<820): drop text labels (model chip icon-only, cwd basename, no "Effort:" prefix); the meta strip's
@@ -321,15 +318,12 @@ export function FollowUpInputArea({
     //    slash/attach fold into the "⋯" overflow menu — so a narrow PANE gets the same treatment a narrow VIEWPORT
     //    already does. The narrow-tier row (provider · mode pills · effort · style · tools · Send) needs ~600px, so
     //    the fold happens before it stops fitting.
-    //  - minimal (<380): provider chip and Send go icon-only. The toolbar never wraps: it is `flex-nowrap` at every
-    //    viewport.
+    //  - minimal (<400): effort and style move into More actions via container queries, without waiting for the
+    //    throttled width observer. Provider and Send stay icon-only at every width.
     const toolbarRef = useRef<HTMLDivElement>(null);
     const toolbarWidth = useContainerWidth(toolbarRef, { wideThreshold: 820, mediumThreshold: 640 });
     const isToolbarNarrow = toolbarWidth.width > 0 && !toolbarWidth.isWide;
     const isToolbarTight = toolbarWidth.width > 0 && toolbarWidth.isNarrow;
-    // Below this the toolbar cannot hold effort and style next to Stop/Send, so
-    // those two move into the "⋯" menu. Stop and Send never give way.
-    const isToolbarMinimal = toolbarWidth.width > 0 && toolbarWidth.width < MINIMAL_TOOLBAR_WIDTH;
     const modHeld = useModifierKey(inputWrapperRef as RefObject<HTMLElement>);
     // Global (unscoped) detection so chips show the "send" state even when input isn't focused.
     const chipsCtrlHeld = useModifierKey();
@@ -796,7 +790,7 @@ export function FollowUpInputArea({
         </span>
     );
 
-    const effortTierSelector = (
+    const effortTierSelector = (inOverflow = false) => (
         <>
             {!settingsPending && useEffortTierMode && selectedEffortTier && onEffortTierChange && effortTierMap && (
                 <EffortTierSelector
@@ -811,12 +805,13 @@ export function FollowUpInputArea({
                     fixedEffortNote={fixedEffortNote}
                     data-testid="follow-up-effort-tier-selector"
                     mobileTapTarget={true}
-                    compact={isToolbarNarrow}
+                    compact={!inOverflow && isToolbarNarrow}
+                    className={inOverflow ? undefined : '[@container_(max-width:399px)]:hidden'}
                 />
             )}
         </>
     );
-    const chatStyleSelector = (
+    const chatStyleSelector = (inOverflow = false) => (
         <>
             {!settingsPending && chatStyle && onChatStyleChange && (
                 <ChatStyleSelector
@@ -824,7 +819,8 @@ export function FollowUpInputArea({
                     onChange={onChatStyleChange}
                     data-testid="follow-up-chat-style-selector"
                     mobileTapTarget={true}
-                    compact={isToolbarNarrow}
+                    compact={!inOverflow && isToolbarNarrow}
+                    className={inOverflow ? undefined : '[@container_(max-width:399px)]:hidden'}
                 />
             )}
         </>
@@ -1019,7 +1015,7 @@ export function FollowUpInputArea({
                         />
                         <div
                             ref={toolbarRef}
-                            className="flex flex-nowrap items-center gap-x-px pl-2 pr-1.5 py-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c]"
+                            className="flex flex-nowrap items-center gap-x-px pl-2 pr-1.5 py-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c] [container-type:inline-size]"
                             data-testid="chat-input-toolbar"
                         >
                             {/* The active session stays unchanged until Send. A different
@@ -1040,7 +1036,7 @@ export function FollowUpInputArea({
                             {/* Mode pill selector — desktop (≥1024px viewport) with a pane wide enough for the
                                 segmented control. */}
                             {!hideModeSelector && !settingsPending && !isToolbarTight && (
-                                <div data-testid="mode-selector" className="shrink-0 mr-0.5 hidden lg:flex">
+                                <div data-testid="mode-selector" className="shrink-0 mr-0.5 hidden lg:flex [@container_(max-width:639px)]:!hidden">
                                     <ModePillSelector
                                         options={primaryPillOptions}
                                         workflowOptions={workflowPillOptions}
@@ -1058,7 +1054,7 @@ export function FollowUpInputArea({
                                     onClick={() => setSelectedMode(cycleMode(selectedMode, allowedModes))}
                                     className={cn(
                                         'ctool shrink-0 inline-flex items-center gap-0.5 h-8 px-2 lg:h-[22px] lg:px-1.5 mr-0.5 rounded-sm border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#1f1f1f] text-[11px] text-[#5a5a5a] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors',
-                                        !isToolbarTight && 'lg:hidden',
+                                        !isToolbarTight && 'lg:hidden [@container_(max-width:639px)]:!inline-flex',
                                     )}
                                     data-testid="mode-cycle-btn-compact"
                                     aria-label={`Mode: ${selectedMode}. Tap to switch.`}
@@ -1073,7 +1069,7 @@ export function FollowUpInputArea({
                                 <span aria-hidden="true" data-testid="chat-toolbar-divider-mode" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
                             )}
                             {/* Effort tier sits here, or in the "⋯" menu when the toolbar is minimal. */}
-                            {!isToolbarMinimal && effortTierSelector}
+                            {effortTierSelector()}
                             {/* Model selector chip — shows the active model
                                  (override or session). Hidden when tier mode is active. */}
                             {!settingsPending && !useEffortTierMode && modelCommand && (
@@ -1158,7 +1154,7 @@ export function FollowUpInputArea({
                                 />
                             )}
                             {/* Style always trails Effort, whether tiers or the legacy pill show. */}
-                            {!isToolbarMinimal && chatStyleSelector}
+                            {chatStyleSelector()}
                             {/* Flexible middle — hosts the live metadata (cwd + context-window fuel gauge)
                                 right-aligned. Its flex-basis is 0 so the wrapping algorithm sees a zero hypothetical
                                 size: the meta strip can never push the toolbar onto a second line. It grows into the
@@ -1198,7 +1194,7 @@ export function FollowUpInputArea({
                                 OpenDesign composer ordering: mode · model · tools · send). On mobile/tablet (≤1023px)
                                 or a container-tight pane these collapse into a single overflow ("⋯") menu so the
                                 toolbar stays on one row; otherwise they render inline. */}
-                            <div ref={toolsMenuRef} className={cn('relative shrink-0', !isToolbarTight && 'lg:hidden')} data-testid="chat-toolbar-overflow">
+                            <div ref={toolsMenuRef} className={cn('relative shrink-0', !isToolbarTight && 'lg:hidden [@container_(max-width:639px)]:!block')} data-testid="chat-toolbar-overflow">
                                 <button
                                     type="button"
                                     className="ctool inline-flex items-center justify-center h-8 w-8 lg:h-[22px] lg:w-[22px] rounded-sm text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors"
@@ -1222,10 +1218,10 @@ export function FollowUpInputArea({
                                         aria-label="More composer actions"
                                         data-testid="chat-toolbar-overflow-menu"
                                     >
-                                        {isToolbarMinimal && <div className="flex flex-col items-start px-1 pb-0.5 mb-0.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c]" data-testid="chat-toolbar-overflow-selectors">
-                                            {effortTierSelector}
-                                            {chatStyleSelector}
-                                        </div>}
+                                        <div className="flex flex-col items-start px-1 pb-0.5 mb-0.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c] [@container_(min-width:400px)]:hidden" data-testid="chat-toolbar-overflow-selectors">
+                                            {effortTierSelector(true)}
+                                            {chatStyleSelector(true)}
+                                        </div>
                                         <button
                                             type="button"
                                             role="menuitem"
@@ -1255,7 +1251,7 @@ export function FollowUpInputArea({
                             {!isToolbarTight && <>
                             <button
                                 type="button"
-                                className="ctool shrink-0 hidden lg:inline-flex items-center gap-0.5 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors"
+                                className="ctool shrink-0 hidden lg:inline-flex [@container_(max-width:639px)]:!hidden items-center gap-0.5 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors"
                                 onClick={focusInputAndInsertSlash}
                                 aria-label="Insert slash command"
                                 title="Insert slash command (/)"
@@ -1270,7 +1266,7 @@ export function FollowUpInputArea({
                                 type="button"
                                 disabled={inputDisabled}
                                 onClick={() => fileInputRef.current?.click()}
-                                className="ctool shrink-0 hidden lg:inline-flex items-center justify-center h-[22px] w-[22px] rounded-sm text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                className="ctool shrink-0 hidden lg:inline-flex [@container_(max-width:639px)]:!hidden items-center justify-center h-[22px] w-[22px] rounded-sm text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                 data-testid="follow-up-attach-btn"
                                 aria-label="Attach file"
                                 title="Attach files"
