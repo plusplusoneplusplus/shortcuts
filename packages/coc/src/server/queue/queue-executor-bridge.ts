@@ -316,11 +316,10 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             // YAML per task, so a malformed config surfaces once at load time
             // instead of silently degrading every execution to default folders.
             const skillFolders = this.queueConfig.getSkillFolders();
-            const plugins = this.queueConfig.getPlugins();
-            const unifiedSkills = plugins.enabled && plugins.unifiedSkills;
+            const unifiedSkills = this.queueConfig.getPlugins().enabled;
             const pluginContext = { projectId: wsId, chatId: context?.chatId };
             const forwarded = await enabledSandboxPlugins(this.dataDir ?? path.join(os.homedir(), '.coc'), wsId, context?.chatId);
-            if (forwarded && !unifiedSkills) throw new Error('Remote sandbox plugins require plugins.enabled and plugins.unifiedSkills on this server');
+            if (forwarded && !unifiedSkills) throw new Error('Remote sandbox plugins require plugins.enabled on this server');
             const [pluginSkillDirectories, globalEnabled] = forwarded
                 ? [await skillDirectoriesForPlugins(forwarded.plugins), forwarded.globalEnabled]
                 : unifiedSkills

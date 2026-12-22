@@ -12,7 +12,6 @@ import {
     isCommitChatLensEnabled,
     isDreamsEnabled,
     isFeatureEnabled,
-    isBrowserBackgroundControlEnabled,
     getBrowserSearchEngine,
 } from '../../../src/react/utils/config';
 
@@ -178,16 +177,6 @@ describe('removed Notes / panel-Settings availability accessors', () => {
         const config = await import('../../../src/react/utils/config');
         expect(config).not.toHaveProperty('isNotesEnabled');
         expect(config).not.toHaveProperty('isPanelSettingsEnabled');
-    });
-});
-
-describe('background browser control runtime flag', () => {
-    it('defaults on and turns off only for an explicit false', () => {
-        expect(isBrowserBackgroundControlEnabled()).toBe(true);
-        applyRuntimeConfigPatch({ browserBackgroundControlEnabled: false });
-        expect(isBrowserBackgroundControlEnabled()).toBe(false);
-        applyRuntimeConfigPatch({ browserBackgroundControlEnabled: true });
-        expect(isBrowserBackgroundControlEnabled()).toBe(true);
     });
 });
 

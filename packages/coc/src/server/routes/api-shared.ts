@@ -49,7 +49,7 @@ export interface ApiRouteContext {
      * (a parked sandbox is restored). Errors refuse the message.
      */
     prepareChatWorkspace?: (workspaceId: string | undefined) => Promise<void>;
-    getLiveFeatureFlags?: () => { excalidrawEnabled: boolean; canvasEnabled: boolean; canvasExtensionsEnabled?: boolean; kustoEnabled: boolean; browserControlEnabled?: boolean; llmToolSystemOneEnabled?: boolean; toolScriptingEnabled?: boolean; queryPullRequestToolEnabled?: boolean; chatStyleSelectorEnabled: boolean; chatProviderSwitchingEnabled: boolean; botManagedConversationsEnabled?: boolean; chatPadEnabled?: boolean; defaultChatStyle: ChatStyle };
+    getLiveFeatureFlags?: () => { canvasExtensionsEnabled?: boolean; kustoEnabled: boolean; browserControlEnabled?: boolean; llmToolSystemOneEnabled?: boolean; botManagedConversationsEnabled?: boolean; chatPadEnabled?: boolean; defaultChatStyle: ChatStyle };
 }
 
 /** Maximum git output buffer size (50 MB) — matches forge DEFAULT_MAX_BUFFER. */

@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useRef, useMemo } from 'react';
 import { parseSlashCommands, getSlashCommandContext, getActiveMetaCommands, type ParsedSlashCommands, type SlashCommandFeatureState } from '../slash-command-parser';
-import { isCanvasEnabled, isCronEnabled } from '../../../utils/config';
+import { isCronEnabled } from '../../../utils/config';
 import { filterAndOrderSkillItems, type SkillItem } from '../SlashCommandMenu';
 import type { RichTextInputHandle } from '../../../shared/RichTextInput';
 
@@ -55,7 +55,7 @@ const TRAILING_COMMAND_REGEX = /(?:^|\s)\/([a-zA-Z][a-zA-Z0-9_-]*)\s*$/;
  * Context, markdown editors, follow-up composers) don't depend on the config module at mount time.
  */
 function readSlashCommandFeatures(): SlashCommandFeatureState {
-    return { cronEnabled: isCronEnabled(), canvasEnabled: isCanvasEnabled() };
+    return { cronEnabled: isCronEnabled() };
 }
 
 export function useSlashCommands(skills: SkillItem[], configuredFeatures?: SlashCommandFeatureState): UseSlashCommandsResult {

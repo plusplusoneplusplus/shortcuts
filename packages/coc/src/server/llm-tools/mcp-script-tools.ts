@@ -13,8 +13,6 @@
  * server that answers 401 fails with `auth-required: <server>`.
  * Host-owned extension operations use fresh SDK sessions for HTTP/SSE,
  * preserving native authentication without changing the ordinary script path.
- *
- * Gated by the `features.toolScriptingMcp` admin flag at the call sites.
  */
 
 import { defineTool, type MCPServerConfig, type Tool } from '../../agents';

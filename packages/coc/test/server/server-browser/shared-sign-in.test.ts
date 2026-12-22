@@ -61,7 +61,7 @@ describe.skipIf(!certificate)('a sign-in shared with the server browser', () => 
     let localUrl: string;
     const listen = (server: http.Server | https.Server) => new Promise<number>(resolve => server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port)));
     const start = async (limits = {}) => {
-        stream = new BrowserStreamServer({ getProcess: async (id: string) => ({ id, metadata: { workspaceId: 'ws' } }) as never }, browser, () => true, () => true, () => sharing, limits);
+        stream = new BrowserStreamServer({ getProcess: async (id: string) => ({ id, metadata: { workspaceId: 'ws' } }) as never }, browser, () => true, () => sharing, limits);
         streams = http.createServer().on('upgrade', (request, socket, head) => stream.handleUpgrade(request, socket, head));
         url = `ws://127.0.0.1:${await listen(streams)}`;
     };

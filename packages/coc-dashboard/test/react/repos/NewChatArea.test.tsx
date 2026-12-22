@@ -11,7 +11,7 @@ import React from 'react';
 
 // ── Hoisted mocks ──────────────────────────────────────────────────────────
 
-const { mockRalphRepos, mockQueueDispatch, mockInheritDraftPanelTabs, mockAppState, mockFetch, mockAppDispatch, mockEnqueueBaseUrls, mockModelCommand, mockSlashCommands, mockEnqueueTask, mockDraftStore, mockDefaultModelResult, mockRalphEnabled, mockSessionContextAttachmentsEnabled, mockGetLlmToolsConfig, mockAgentProvidersResponse, mockEffortLevelsEnabled, mockEffortTiers, mockChatStyleEnabled, mockDefaultChatStyle, mockRepoPrefs, mockPatchRepo } = vi.hoisted(() => ({
+const { mockRalphRepos, mockQueueDispatch, mockInheritDraftPanelTabs, mockAppState, mockFetch, mockAppDispatch, mockEnqueueBaseUrls, mockModelCommand, mockSlashCommands, mockEnqueueTask, mockDraftStore, mockDefaultModelResult, mockRalphEnabled, mockSessionContextAttachmentsEnabled, mockGetLlmToolsConfig, mockAgentProvidersResponse, mockEffortLevelsEnabled, mockEffortTiers, mockDefaultChatStyle, mockRepoPrefs, mockPatchRepo } = vi.hoisted(() => ({
     mockRalphRepos: { value: [] as any[] },
     mockQueueDispatch: vi.fn(),
     mockInheritDraftPanelTabs: vi.fn(),
@@ -61,7 +61,6 @@ const { mockRalphRepos, mockQueueDispatch, mockInheritDraftPanelTabs, mockAppSta
     mockRalphEnabled: { value: false },
     mockSessionContextAttachmentsEnabled: { value: false },
     mockEffortLevelsEnabled: { value: false },
-    mockChatStyleEnabled: { value: false },
     mockDefaultChatStyle: { value: 'default' as string },
     mockPatchRepo: vi.fn(),
     mockRepoPrefs: { value: {} as Record<string, unknown>, reads: vi.fn() },
@@ -139,12 +138,10 @@ vi.mock('../../../src/react/utils/config', () => ({
     getFeatureValue: () => false,
     isRalphEnabled: () => mockRalphEnabled.value,
     isCronEnabled: () => false,
-    isCanvasEnabled: () => false,
     getDefaultProvider: () => 'copilot' as const,
     getConfiguredDefaultProvider: () => 'copilot' as const,
     isAutoAgentProviderRoutingEnabled: () => false,
     isEffortLevelsEnabled: () => mockEffortLevelsEnabled.value,
-    isChatStyleSelectorEnabled: () => mockChatStyleEnabled.value,
     getDefaultChatStyle: () => mockDefaultChatStyle.value,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'dashboard-config-updated',
     isSessionContextAttachmentsEnabled: () => mockSessionContextAttachmentsEnabled.value,
@@ -317,7 +314,6 @@ import {
     resetCloneRegistryForTests,
     setActiveCloneForRouting,
 } from '../../../src/react/repos/cloneRegistry';
-import { __resetChatStyleSelectorFlagCache } from '../../../src/react/hooks/feature-flags/useChatStyleSelectorEnabled';
 import { UnifiedPanelHostProvider } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
 
 import { resolveDashboardRoute, type RouteContext } from '../../../src/react/layout/dashboardRoutes';
@@ -418,7 +414,6 @@ beforeEach(() => {
     mockRalphEnabled.value = false;
     mockSessionContextAttachmentsEnabled.value = false;
     mockEffortLevelsEnabled.value = false;
-    mockChatStyleEnabled.value = false;
     mockDefaultChatStyle.value = 'default';
     mockRepoPrefs.value = {};
     mockPatchRepo.mockReset();
@@ -439,7 +434,6 @@ beforeEach(() => {
     mockFetch.mockResolvedValue({ ok: true, json: async () => ({}) });
     resetCloneRegistryForTests();
     mockEnqueueBaseUrls.length = 0;
-    __resetChatStyleSelectorFlagCache();
 });
 
 afterEach(() => {
@@ -3456,42 +3450,7 @@ describe('NewChatArea — chat style', () => {
         return mockEnqueueTask.mock.calls[0][0];
     }
 
-    it('hides the Style chip when the owning server has the flag off', async () => {
-        mockChatStyleEnabled.value = false;
-        render(<NewChatArea workspaceId="ws-1" />);
-        await waitFor(() => expect(screen.getByTestId('new-chat-send-btn')).toBeTruthy());
-        expect(screen.queryByTestId('chat-style-selector')).toBeNull();
-    });
-
-    // Regression: useResolveCloneBaseUrl hands the composer a bare server root
-    // (no /api). The probe used to hit `${root}/config/runtime`, get the SPA
-    // HTML back, and cache the chip off for every remote repo.
-    it('shows the Style chip for a remote repo whose owning server has the flag on', async () => {
-        mockChatStyleEnabled.value = false; // local flag off — the remote answer must drive the chip
-        registerCloneBaseUrls([{ workspaceId: 'ws-remote', baseUrl: 'http://remote-server:4000' }]);
-        mockAppState.workspaces = [{ id: 'ws-remote', rootPath: '/home/user/remote-repo' }];
-        mockFetch.mockImplementation(async (url: unknown) => (
-            url === 'http://remote-server:4000/api/config/runtime'
-                ? { ok: true, json: async () => ({ features: { chatStyleSelectorEnabled: true } }) }
-                : { ok: true, json: async () => ({}) }
-        ));
-
-        render(<NewChatArea workspaceId="ws-remote" />);
-
-        await waitFor(() => expect(screen.getByTestId('chat-style-selector')).toBeTruthy());
-        expect(mockFetch).toHaveBeenCalledWith('http://remote-server:4000/api/config/runtime');
-    });
-
-    it('omits chatStyle from the payload when the flag is off', async () => {
-        mockChatStyleEnabled.value = false;
-        mockEnqueueTask.mockResolvedValueOnce({ task: { id: 't1' } });
-        render(<NewChatArea workspaceId="ws-1" />);
-
-        expect((await send()).payload.chatStyle).toBeUndefined();
-    });
-
     it('shows the chip and starts a new chat on Default', async () => {
-        mockChatStyleEnabled.value = true;
         render(<NewChatArea workspaceId="ws-1" />);
 
         await waitFor(() => expect(screen.getByTestId('chat-style-selector')).toBeTruthy());
@@ -3500,7 +3459,6 @@ describe('NewChatArea — chat style', () => {
     });
 
     it('sends chatStyle: default when the user leaves the chip alone', async () => {
-        mockChatStyleEnabled.value = true;
         mockEnqueueTask.mockResolvedValueOnce({ task: { id: 't1' } });
         render(<NewChatArea workspaceId="ws-1" />);
         await waitFor(() => expect(screen.getByTestId('chat-style-selector')).toBeTruthy());
@@ -3511,7 +3469,6 @@ describe('NewChatArea — chat style', () => {
     // features.defaultChatStyle — the composer opens on the admin's choice, and
     // the pick rides the payload so the server never has to guess.
     it('starts a new chat on the configured server default', async () => {
-        mockChatStyleEnabled.value = true;
         mockDefaultChatStyle.value = 'direct';
         render(<NewChatArea workspaceId="ws-1" />);
 
@@ -3521,7 +3478,6 @@ describe('NewChatArea — chat style', () => {
     });
 
     it('sends the configured server default on the payload when the chip is left alone', async () => {
-        mockChatStyleEnabled.value = true;
         mockDefaultChatStyle.value = 'structured';
         mockEnqueueTask.mockResolvedValueOnce({ task: { id: 't1' } });
         render(<NewChatArea workspaceId="ws-1" />);
@@ -3531,7 +3487,6 @@ describe('NewChatArea — chat style', () => {
     });
 
     it('lets the user override the configured server default back to Default', async () => {
-        mockChatStyleEnabled.value = true;
         mockDefaultChatStyle.value = 'direct';
         mockEnqueueTask.mockResolvedValueOnce({ task: { id: 't1' } });
         render(<NewChatArea workspaceId="ws-1" />);
@@ -3544,7 +3499,6 @@ describe('NewChatArea — chat style', () => {
     });
 
     it('ignores any saved repo preference — new chats never inherit a style', async () => {
-        mockChatStyleEnabled.value = true;
         mockRepoPrefs.value = { lastChatStyle: 'direct' };
         render(<NewChatArea workspaceId="ws-1" />);
 
@@ -3553,7 +3507,6 @@ describe('NewChatArea — chat style', () => {
     });
 
     it('does not write the pick to repo-scoped preferences', async () => {
-        mockChatStyleEnabled.value = true;
         render(<NewChatArea workspaceId="ws-1" />);
         await waitFor(() => expect(screen.getByTestId('chat-style-selector')).toBeTruthy());
 
@@ -3565,7 +3518,6 @@ describe('NewChatArea — chat style', () => {
     });
 
     it('sends the selected style on the new-chat payload', async () => {
-        mockChatStyleEnabled.value = true;
         mockEnqueueTask.mockResolvedValueOnce({ task: { id: 't1' } });
         render(<NewChatArea workspaceId="ws-1" />);
         await waitFor(() => expect(screen.getByTestId('chat-style-selector')).toBeTruthy());
@@ -3577,7 +3529,6 @@ describe('NewChatArea — chat style', () => {
     });
 
     it('hides the chip for out-of-scope modes like Ralph', async () => {
-        mockChatStyleEnabled.value = true;
         mockRalphEnabled.value = true;
         render(<NewChatArea workspaceId="ws-1" />);
         await waitFor(() => expect(screen.getByTestId('chat-style-selector')).toBeTruthy());
@@ -3594,7 +3545,6 @@ describe('NewChatArea — chat style', () => {
     }
 
     it('orders the inline toolbar model · effort · style in legacy (non-tier) mode', async () => {
-        mockChatStyleEnabled.value = true;
         render(<NewChatArea workspaceId="ws-1" />);
         await waitFor(() => expect(screen.getByTestId('chat-style-selector')).toBeTruthy());
 
@@ -3608,7 +3558,6 @@ describe('NewChatArea — chat style', () => {
     });
 
     it('orders the inline toolbar effort · style in effort-tier mode', async () => {
-        mockChatStyleEnabled.value = true;
         mockEffortLevelsEnabled.value = true;
         mockEffortTiers.value = {
             low: { model: 'gpt-5-mini', reasoningEffort: 'low' },

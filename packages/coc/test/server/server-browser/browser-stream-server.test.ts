@@ -75,12 +75,10 @@ describe('BrowserStreamServer', () => {
     let browser: ServerBrowser;
     let stream: BrowserStreamServer;
     let enabled: boolean;
-    let commentsEnabled: boolean;
     const listen = (server: http.Server) => new Promise<number>(resolve => server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port)));
 
     beforeEach(async () => {
         enabled = true;
-        commentsEnabled = true;
         pages = http.createServer((request, response) => {
             response.setHeader('Content-Type', 'text/html');
             response.end(request.url === '/tall' ? '<title>Tall</title><style>body{margin:0;height:3000px} div{position:absolute;top:1200px;left:50px;width:80px;height:40px;background:#00c800}</style><div id="target" onclick="document.title=\'Clicked\'"></div>'
@@ -92,7 +90,7 @@ describe('BrowserStreamServer', () => {
         });
         base = `http://localhost:${await listen(pages)}`;
         browser = new ServerBrowser({ args: ['--no-sandbox'] });
-        stream = new BrowserStreamServer(store, browser, () => enabled, () => commentsEnabled);
+        stream = new BrowserStreamServer(store, browser, () => enabled);
         streams = http.createServer().on('upgrade', (request, socket, head) => stream.handleUpgrade(request, socket, head));
         url = `ws://127.0.0.1:${await listen(streams)}`;
     });
@@ -248,12 +246,6 @@ describe('BrowserStreamServer', () => {
             await eventually(() => expect(events().at(-1)).toMatchObject({ type: 'selection', scroll: { x: 0, y: top }, image: { width: 80 } }));
             viewer.close();
             await eventually(() => expect(browser.currentTabs('["ws","p"]')[0].commenting).toBe(false));
-
-            commentsEnabled = false;
-            const later = new Viewer(url);
-            await eventually(() => expect(later.comments).toBe(false));
-            later.send({ type: 'annotate', tab: 'v', requestId: 'r3', action: 'start' });
-            await eventually(() => expect(later.annotation).toEqual([{ requestId: 'r3', type: 'started', active: false }]));
         }, 60_000);
 
         it('shares pages with the agent, keeps chats apart and keeps pages when a viewer leaves', async () => {

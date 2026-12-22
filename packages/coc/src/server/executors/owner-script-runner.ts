@@ -5,9 +5,8 @@
  * Shared by Sentinel job gates (`job-gate-owner-runner.ts`) and the canvas
  * extension tool-script bridge (`canvas/owner-tool-script-service.ts`). The tool context is
  * built with `unattendedScript: true`: no `ask_user`, approval-gated tools are
- * denied, and only the CoC handlers in the context execute. With
- * `features.toolScriptingMcp` the script also gets `mcp_list_tools` / `mcp_call`
- * over the owner workspace's MCP servers; those clients live for one run.
+ * denied, and only the CoC handlers in the context execute. The
+ * script also gets `mcp_list_tools` / `mcp_call` over the owner workspace's MCP servers; those clients live for one run.
  */
 
 import {
