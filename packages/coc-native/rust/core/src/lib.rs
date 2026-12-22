@@ -64,6 +64,7 @@ pub mod queue_scheduler;
 pub mod queue_state;
 pub mod ralph;
 pub mod remote_connectors;
+pub mod remote_servers;
 pub mod repo_files;
 pub mod repo_groups;
 pub mod repo_index;

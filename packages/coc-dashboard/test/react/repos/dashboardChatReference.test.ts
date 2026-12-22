@@ -13,7 +13,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Route } from '../../../../coc/src/server/types';
 import { registerChatReadTestRoutes } from '../../../../coc/test/helpers/chat-read-routes';
 import { createMockProcessStore } from '../../../../coc/test/server/helpers/mock-process-store';
-import { getOrCreateServerIdentity } from '../../../../coc/src/server/servers/server-identity';
+import { getOrCreateServerIdentity } from '@plusplusoneplusplus/coc-native';
 import { createWorkspaceDirectory } from '../../../../coc/src/server/servers/workspace-directory';
 import { createSendToConversationTool } from '../../../../coc/src/server/llm-tools/send-to-conversation-tool';
 import { buildDashboardArtifactReference } from '@plusplusoneplusplus/coc-shared/coc';

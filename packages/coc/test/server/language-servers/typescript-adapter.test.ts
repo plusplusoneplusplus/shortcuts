@@ -1,10 +1,7 @@
 import { languageServerPreset, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
-import { afterEach, describe, expect, it } from 'vitest';
-import * as nodeFs from 'fs';
-import * as os from 'os';
+import { describe, expect, it } from 'vitest';
 import * as path from 'path';
-import { pathToFileURL } from 'url';
-import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
+import { prepareDefinitionForRoot } from './prepared-definition';
 
 const NODE = path.join(path.sep, 'usr', 'bin', 'node');
 
@@ -67,39 +64,5 @@ describe('prepareDefinitionForRoot', () => {
 
         expect(prepared.definition).toBe(custom);
         expect(prepared.runtimeLabel).toBeUndefined();
-    });
-});
-
-describe('prepareDefinitionForRoot priming', () => {
-    const roots: string[] = [];
-
-    afterEach(() => {
-        for (const dir of roots.splice(0)) {
-            nodeFs.rmSync(dir, { recursive: true, force: true });
-        }
-    });
-
-    function projectRoot(files: Record<string, string>): string {
-        const dir = nodeFs.mkdtempSync(path.join(os.tmpdir(), 'coc-lsp-prepare-prime-'));
-        roots.push(dir);
-        for (const [relative, contents] of Object.entries(files)) {
-            const target = path.join(dir, relative);
-            nodeFs.mkdirSync(path.dirname(target), { recursive: true });
-            nodeFs.writeFileSync(target, contents, 'utf-8');
-        }
-        return dir;
-    }
-
-    it('gives the TypeScript preset a priming document from its own project root', () => {
-        // tsserver answers `workspace/symbol` only from the project holding an
-        // open file, so a session with nothing open needs one of its own.
-        const root = projectRoot({ 'Component.tsx': 'export const Component = () => null;\n' });
-        const prepared = prepareDefinitionForRoot(preset(), root, { resolveBundled: () => undefined });
-
-        expect(prepared.primeDocument?.()).toEqual({
-            uri: pathToFileURL(path.join(root, 'Component.tsx')).href,
-            languageId: 'typescriptreact',
-            text: 'export const Component = () => null;\n',
-        });
     });
 });

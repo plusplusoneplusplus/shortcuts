@@ -5,16 +5,14 @@
  * (google.protobuf.Struct) in the language-servers.json shape.
  */
 
-import type { LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
+import type { LanguageServerConfigResponse, LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import { create, type JsonObject } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
     LanguageServerRejectionSchema, LanguageServersSchema, type ExtensionService, type LanguageServers,
 } from '@plusplusoneplusplus/coc-api';
-import {
-    LanguageServerOpError, type LanguageServerConfigPatch, type LanguageServerConfigResponse, type LanguageServerOps,
-} from '../language-servers';
+import { LanguageServerOpError, type LanguageServerConfigPatch, type LanguageServerOps } from '../language-servers';
 
 type LanguageServerRpcs = Pick<ServiceImpl<typeof ExtensionService>,
     'getLanguageServers' | 'updateLanguageServers' | 'installLanguageServer' | 'retryLanguageServer'>;

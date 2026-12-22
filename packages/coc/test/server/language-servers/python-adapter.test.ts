@@ -1,6 +1,6 @@
 import { languageServerPreset, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import { describe, expect, it } from 'vitest';
-import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
+import { prepareDefinitionForRoot } from './prepared-definition';
 
 function preset(overrides: Partial<LanguageServerDefinition> = {}): LanguageServerDefinition {
     return { ...languageServerPreset('python'), ...overrides };
