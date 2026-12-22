@@ -15,7 +15,8 @@ import { CLITaskExecutor } from '../../../src/server/queue/queue-executor-bridge
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { TriggerStore } from '../../../src/server/triggers/trigger-store';
 import { TriggerManager, type ActionExecutor } from '../../../src/server/triggers/trigger-manager';
-import { CiFailureEvaluator, type CiPrChecksSnapshot } from '../../../src/server/triggers/ci-failure-evaluator';
+import type { CiPrChecksSnapshot } from '@plusplusoneplusplus/coc-native';
+import { CiFailureEvaluator } from '../../../src/server/triggers/ci-failure-evaluator';
 import type { Trigger } from '../../../src/server/triggers/trigger-types';
 import { dropStalePrRepairs, triggerWakeOf } from '../../../src/server/processes/stale-pr-repair';
 import { createSchedulerStub } from '../../helpers/background-scheduler-stub';

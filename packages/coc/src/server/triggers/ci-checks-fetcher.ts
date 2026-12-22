@@ -18,7 +18,8 @@
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { fetchOriginPullRequestChecksHeadless } from '../repos/pr-routes';
-import type { CiChecksFetcher, CiCheckSnapshot, CiPrChecksSnapshot } from './ci-failure-evaluator';
+import type { CiCheckSnapshot, CiPrChecksSnapshot } from '@plusplusoneplusplus/coc-native';
+import type { CiChecksFetcher } from './ci-failure-evaluator';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
 import { sandboxRepoInfoForOrigin } from '../sandboxes/sandbox-pr-repo';
 
