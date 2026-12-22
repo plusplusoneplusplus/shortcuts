@@ -264,7 +264,7 @@ describe('shared annotation selection injection', () => {
         const outline = root.querySelector<HTMLElement>('.outline')!;
         expect(outline.getRootNode()).toBe(root);
         expect(document.querySelector('.outline')).toBeNull();
-        expect(root.querySelector('style')?.textContent).toContain('background: rgb(37 99 235 / 12%)');
+        expect(root.querySelector('style')?.textContent).toContain('background: rgb(91 75 219 / 12%)');
         expect(outline.style.background).toBe('');
     });
 
@@ -345,7 +345,8 @@ describe('closed-shadow comment editor', () => {
     const input = () => root.querySelector<HTMLTextAreaElement>('textarea')!;
     const editor = () => root.querySelector<HTMLElement>('.editor')!;
     const save = () => root.querySelector<HTMLButtonElement>('.save')!;
-    const cancel = () => root.querySelectorAll<HTMLButtonElement>('.editor button')[1];
+    const send = () => root.querySelector<HTMLButtonElement>('.send')!;
+    const cancel = () => root.querySelector<HTMLButtonElement>('.send + button')!;
     const type = (value: string) => {
         input().value = value;
         return input().dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, cancelable: true }));
@@ -532,7 +533,7 @@ describe('closed-shadow comment editor', () => {
         target.textContent = 'Changed';
         document.title = 'New title';
         clickControl(save());
-        expect(run('drain')).toEqual({ active: true, events: [{ type: 'comment', id: '1', number: 1, comment: value, selection }] });
+        expect(run('drain')).toEqual({ active: true, events: [{ type: 'comment', id: '1', number: 1, comment: value, selection, scroll: { x: 0, y: 0 } }] });
         expect(editor().hidden).toBe(true);
         expect(input().value).toBe('');
         expect(host.ownerDocument.activeElement).toBe(host);
@@ -565,7 +566,7 @@ describe('closed-shadow comment editor', () => {
         mouse('pointerup', 100.75, 70.75);
         const selection = run('drain').events[0];
         type('This region'); clickControl(save());
-        expect(run('drain').events).toEqual([{ type: 'comment', id: '1', number: 1, comment: 'This region', selection }]);
+        expect(run('drain').events).toEqual([{ type: 'comment', id: '1', number: 1, comment: 'This region', selection, scroll: { x: 0, y: 0 } }]);
         expect(selection).toMatchObject({ kind: 'area', immediate: false, rect: { x: 10.5, y: 20.5, width: 90.25, height: 50.25 } });
     });
 
@@ -602,6 +603,31 @@ describe('closed-shadow comment editor', () => {
         expect(run('drain')).toEqual({ active: false, events: [{ type: 'exit', reason: 'escape' }] });
     });
 
+    it('Send now saves with send-at-once intent and is not offered while editing a saved pin', () => {
+        run('start'); mouse('click'); run('drain');
+        expect(send().disabled).toBe(true);
+        type('Fix now');
+        key('Tab'); key('Tab'); key('Enter');
+        expect(run('drain').events).toMatchObject([{ type: 'comment', comment: 'Fix now', selection: { immediate: true } }]);
+        root.querySelector<HTMLButtonElement>('.pin')!.focus(); key('Enter');
+        expect(editor().hidden).toBe(false);
+        expect(send().hidden).toBe(true);
+    });
+
+    it('never targets saved pins', () => {
+        const saved = document.documentElement.appendChild(document.createElement('coc-page-pins'));
+        const seen: string[] = [];
+        const find = document.elementFromPoint;
+        const probe = (value: unknown) => Object.defineProperty(document, 'elementFromPoint', { configurable: true, value });
+        probe((x: number, y: number) => { seen.push(saved.style.display); return find.call(document, x, y); });
+        try {
+            run('start'); mouse('click');
+            expect(seen).toContain('none');
+            expect(seen).not.toContain('block');
+            expect(saved.style.display).toBe('block');
+        } finally { probe(find); saved.remove(); }
+    });
+
     it('traps Tab in editor controls, skips disabled Save and supports keyboard Save and Cancel', () => {
         run('start'); mouse('click'); run('drain');
         expect(key('Tab').defaultPrevented).toBe(true);
@@ -610,7 +636,8 @@ describe('closed-shadow comment editor', () => {
         key('Tab', { shiftKey: true }); expect(root.activeElement).toBe(cancel());
         key('Tab'); type('Keyboard save');
         key('Tab'); expect(root.activeElement).toBe(save());
-        key('Enter');
+        key('Tab'); expect(root.activeElement).toBe(send());
+        key('Tab', { shiftKey: true }); key('Enter');
         expect(run('drain').events).toMatchObject([{ type: 'comment', comment: 'Keyboard save' }]);
         mouse('click'); run('drain');
         key('Tab'); key(' ');
@@ -683,7 +710,7 @@ describe('saved page comment pins', () => {
         run('start'); create('Keep');
         const pin = pins()[0];
         click(pin); write('Discard');
-        click(root.querySelectorAll('.editor button')[1]);
+        click(root.querySelector('.send + button')!);
         click(pin); expect(input().value).toBe('Keep');
         write('Also discard'); escape();
         expect(run('drain').events).toEqual([]);

@@ -190,6 +190,12 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
         enabledByDefault: true,
     },
     {
+        name: 'reply_page_comment',
+        label: 'Reply to Page Comment',
+        description: 'Answers a comment the user pinned to a web page in the browser, and can mark it fixed.',
+        enabledByDefault: true,
+    },
+    {
         name: 'read_canvas',
         label: 'Read Canvas',
         description: 'Reads a canvas: Kusto query state or owner-scoped generated extension paths.',

@@ -71,6 +71,8 @@ export function signalsOfServerMessage(message: { type: string }): { topics: Cha
             return { topics: ['comments'], ids: str(m.filePath) };
         case 'diff-comment-updated':
             return { topics: ['comments'] };
+        case 'page-comment-updated':
+            return { topics: ['comments'], ids: str(m.processId) };
         case 'canvas-updated':
             return { topics: ['canvases'], ids: str(m.canvasId) };
         default:

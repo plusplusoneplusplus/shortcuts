@@ -14,6 +14,7 @@ export * from './browser-control-dom';
 export * from './browser-control-engine';
 export * from './browser-control-page';
 export * from './browser-control-paste';
+export * from './browser-control-pins';
 export * from './browser-control-queue';
 export * from './browser-cdp-control';
 export * from './browser-frame-registry';
