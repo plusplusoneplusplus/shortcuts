@@ -9,11 +9,12 @@ import { BottomSheet } from '../../../ui/BottomSheet';
 import { WhisperDiffPanel } from './WhisperDiffPanel';
 import type { WhisperDiffState } from './useWhisperDiffState';
 import type { UseResizablePanelReturn } from '../../../hooks/ui/useResizablePanel';
+import { tr } from '../../../../i18n';
 
 /** Whole-group title for the mobile sheet chrome (the navigator inside is authoritative). */
 function sheetTitle(state: WhisperDiffState): string {
     const n = state.view.fileCount;
-    return n > 0 ? `${n} file${n !== 1 ? 's' : ''} changed` : 'Changes';
+    return n > 0 ? tr('chat.countFilesChanged', { count: n }) : tr('chat.changes');
 }
 
 export interface WhisperDiffDockProps {
@@ -60,7 +61,7 @@ export function WhisperDiffDock({
                 onMouseDown={resize.handleMouseDown}
                 onTouchStart={resize.handleTouchStart}
                 role="separator"
-                aria-label="Resize whisper diff panel"
+                aria-label={tr('chat.resizeWhisperDiffPanel')}
                 data-testid="whisper-diff-resize-handle"
             />
             <div

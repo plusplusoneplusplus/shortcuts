@@ -17,6 +17,7 @@ import { sideNoteFromMessage, sideNoteRpc } from './sideNoteRpc';
 import { deriveContext } from './quick-ask-selection';
 import type { ChatSideNote, ClientSideNote, QuickAskSelection, QuickAskTurn } from './types';
 import { MAX_QUICK_ASK_TURNS } from './types';
+import { tr } from '../../../../i18n';
 
 export interface UseQuickAskSidenotesResult {
     /** Whether the feature is active for this process. */
@@ -134,7 +135,7 @@ export function useQuickAskSidenotes(
             },
         })
             .then(data => {
-                if (!data.message) {throw new Error('Malformed response');}
+                if (!data.message) {throw new Error(tr('chat.malformedResponse'));}
                 const note = sideNoteFromMessage(data.message);
                 setItems(prev => prev.map(p => (
                     p.id === draft.id
@@ -144,7 +145,7 @@ export function useQuickAskSidenotes(
             })
             .catch(() => {
                 setItems(prev => prev.map(p => (
-                    p.id === draft.id ? { ...p, status: 'error' as const, error: 'Lookup failed' } : p
+                    p.id === draft.id ? { ...p, status: 'error' as const, error: tr('chat.lookupFailed') } : p
                 )));
             });
     }, [enabled, processId, workspaceId, api]);
@@ -203,7 +204,7 @@ export function useQuickAskSidenotes(
         if (!enabled) {return;}
         api().sendMessage({ chatId: processId!, workspaceId: workspaceId!, text: question, sideNote: { sideNoteId: id } })
             .then(data => {
-                if (!data.message) {throw new Error('Malformed response');}
+                if (!data.message) {throw new Error(tr('chat.malformedResponse'));}
                 const note = sideNoteFromMessage(data.message);
                 setItems(prev => prev.map(p => {
                     if (p.id !== id) {return p;}
@@ -219,7 +220,7 @@ export function useQuickAskSidenotes(
                 }));
             })
             .catch(() => {
-                setItems(prev => patchThread(prev, id, turnIndex, { status: 'error', error: 'Lookup failed' }));
+                setItems(prev => patchThread(prev, id, turnIndex, { status: 'error', error: tr('chat.lookupFailed') }));
             });
     }, [enabled, processId, workspaceId, api]);
 

@@ -10,6 +10,7 @@ import { parseThreadResultPayload, SENTINEL_JOB_REVIEW_PREFIX, THREAD_RESULT_PRE
 import { bareCocToolName } from '../../../utils/conversationScan';
 import { extractInjectedBlocks } from './injectedBlocks';
 import { prAutoFixVerb, readPrAutoFix } from './prAutoFixRow';
+import { tr } from '../../../../i18n';
 
 export type RelayKind = 'sent' | 'stopped' | 'from' | 'result' | 'autofix';
 
@@ -118,7 +119,7 @@ export function relayItemFromToolCall(call: RelayToolCallLike): RelayItem | null
     };
     const content = kind === 'sent' ? str(args.content) ?? str(args.message) : undefined;
     const running = call.status === 'running' || call.status === 'pending';
-    const error = call.error ?? resultError ?? (call.status === 'failed' ? 'Not sent' : undefined);
+    const error = call.error ?? resultError ?? (call.status === 'failed' ? tr('chat.notSent') : undefined);
     return {
         key: call.id ?? `${name}-${content ?? ''}`,
         kind,
@@ -183,7 +184,7 @@ export function relayItemsFromTurn(turn: RelayTurnLike): RelayItem[] {
 }
 
 /** Shown beside a thread result that waits for the user's answer. */
-export const WAITING_LABEL = 'Needs your answer';
+export const WAITING_LABEL = tr('chat.needsYourAnswer');
 
 /**
  * A user turn another chat posted, a delegated result, or a PR auto-fix
@@ -250,9 +251,9 @@ function resultItem(key: string, delegated: DelegatedResultJson): RelayItem {
 }
 
 const OUTCOME_LABELS: Record<string, string> = {
-    failed: 'Failed',
-    cancelled: 'Cancelled',
-    capped: 'Stopped at its limit',
+    failed: tr('chat.failed2'),
+    cancelled: tr('chat.cancelled'),
+    capped: tr('chat.stoppedAtItsLimit'),
 };
 
 interface DelegatedResultJson {
@@ -321,15 +322,15 @@ function pullRequestLabel(pr: Record<string, unknown> | null): string | undefine
     const number = str(pr?.url)?.match(/\/(?:pull|pullrequest)\/(\d+)/i)?.[1];
     if (!number) return undefined;
     const state = str(pr?.state);
-    return state ? `PR ${number} ${state}` : `PR ${number}`;
+    return state ? tr('chat.prNumberState', { number, state }) : tr('chat.prNumber', { number });
 }
 
 const VERBS: Record<RelayKind, string> = {
-    sent: 'Sent to',
-    stopped: 'Stopped',
-    from: 'From',
-    result: 'Result from',
-    autofix: 'Auto-fix on',
+    sent: tr('chat.sentTo'),
+    stopped: tr('chat.stopped'),
+    from: tr('chat.from'),
+    result: tr('chat.resultFrom'),
+    autofix: tr('chat.autoFixOn'),
 };
 
 /** "Sent to", "From", ... for an item label; lower-cased after the first entry of a summary. */
@@ -373,8 +374,8 @@ export function relayPreview(content: string | undefined): string | undefined {
 
 /** "View thread" / "View orchestrator" / "View PR" link text. */
 export function relayViewLabel(target: RelayTarget, kind?: RelayKind): string {
-    if (kind === 'autofix') return 'View PR';
-    return target.orchestrator ? 'View orchestrator' : 'View thread';
+    if (kind === 'autofix') return tr('chat.viewPr');
+    return target.orchestrator ? tr('chat.viewOrchestrator') : tr('chat.viewThread');
 }
 
 /**

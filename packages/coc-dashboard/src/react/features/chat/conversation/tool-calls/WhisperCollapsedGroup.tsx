@@ -23,6 +23,7 @@ import { buildWhisperGroupModel, collectGroupToolCalls, formatWhisperDuration } 
 import { useWhisperSkillDetailDialog } from './WhisperSkillDetailDialog';
 import { popOutOpened } from '../../../../utils/popOutWindow';
 import { activateChatCommit, useChatCommitOpener } from '../chatCommitOpener';
+import { tr } from '../../../../../i18n';
 
 /**
  * Context emitted when a user opens the whisper diff panel from the files popover — either the whole-group combined
@@ -115,7 +116,7 @@ function DiffBar({ insertions, deletions, isCreate, isDeleted }: DiffBarProps) {
             <span
                 className="inline-flex shrink-0 h-[8px] w-[60px] rounded-sm overflow-hidden bg-[#e8e8e8] dark:bg-[#333]"
                 data-testid="diff-bar"
-                title="removed"
+                title={tr('chat.removed')}
             >
                 <span className="h-full bg-[#999] dark:bg-[#666] w-full" />
             </span>
@@ -162,7 +163,7 @@ function SkillPopoverRow({ name, onSelect }: SkillPopoverRowProps) {
             data-testid="skill-popover-row"
             role="button"
             tabIndex={0}
-            aria-label={`Show detail for skill ${name}`}
+            aria-label={tr('chat.showDetailForSkillName', { name })}
             onClick={e => { e.stopPropagation(); onSelect(name, rowRef.current); }}
             onKeyDown={e => {
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -460,7 +461,7 @@ function MemoryFullContentPopover({ id, content, anchorRef }: MemoryFullContentP
             onClick={e => e.stopPropagation()}
         >
             <div className="text-[10px] uppercase tracking-wide text-[#848484] mb-1">
-                Full memory content
+                {tr('chat.fullMemoryContent')}
             </div>
             <pre
                 className="m-0 max-h-[320px] overflow-auto whitespace-pre-wrap break-words text-xs leading-5 text-[#1e1e1e] dark:text-[#cccccc] font-mono"
@@ -661,10 +662,10 @@ function CommitHoverPopover({ commits, workspaceId, sourceSelectionId, sourceBas
                                     handlePopOut(e as unknown as React.MouseEvent, commit);
                                 }
                             }}
-                            title="Open in new window"
+                            title={tr('chat.openInNewWindow')}
                             className="shrink-0 text-xs px-1 py-0.5 rounded cursor-pointer select-none hover:bg-black/[0.1] dark:hover:bg-white/[0.12]"
                             data-testid={`commit-popover-popout-${commit.shortHash}`}
-                            aria-label="Open commit in new window"
+                            aria-label={tr('chat.openCommitInNewWindow')}
                         >
                             ↗️
                         </span>
@@ -727,11 +728,11 @@ function FileHoverPopover({ files, anchorRef, popoverRef, onMouseEnter, onMouseL
                             interactive && 'cursor-pointer hover:bg-[#e5e2fb] dark:hover:bg-[#1f2d42]',
                         )}
                         data-testid={file.isDeleted ? 'file-popover-row-deleted' : 'file-popover-row'}
-                        title={file.isDeleted ? `${file.path} (removed)` : file.path}
+                        title={file.isDeleted ? tr('chat.pathRemoved', { path: file.path }) : file.path}
                         role={interactive ? 'button' : undefined}
                         tabIndex={interactive ? 0 : undefined}
                         aria-disabled={file.isDeleted ? true : undefined}
-                        aria-label={interactive ? `Open diff for ${file.path}` : undefined}
+                        aria-label={interactive ? tr('chat.openDiffForPath', { path: file.path }) : undefined}
                         onClick={interactive ? (e) => { e.stopPropagation(); onFileClick!(file); } : undefined}
                         onKeyDown={interactive ? (e) => {
                             if (e.key === 'Enter' || e.key === ' ') {
@@ -751,7 +752,7 @@ function FileHoverPopover({ files, anchorRef, popoverRef, onMouseEnter, onMouseL
                             {display}
                         </span>
                         {file.isDeleted ? (
-                            <span className="shrink-0 text-[#999] dark:text-[#666] italic">removed</span>
+                            <span className="shrink-0 text-[#999] dark:text-[#666] italic">{tr('chat.removed')}</span>
                         ) : (
                             <>
                                 <DiffBar insertions={ins} deletions={del} isCreate={file.isCreate} />
@@ -776,7 +777,7 @@ function FileHoverPopover({ files, anchorRef, popoverRef, onMouseEnter, onMouseL
                     data-testid="file-popover-footer"
                     role={onOpenCombined ? 'button' : undefined}
                     tabIndex={onOpenCombined ? 0 : undefined}
-                    aria-label={onOpenCombined ? 'Open combined diff for all files' : undefined}
+                    aria-label={onOpenCombined ? tr('chat.openCombinedDiffForAllFiles') : undefined}
                     onClick={onOpenCombined ? (e) => { e.stopPropagation(); onOpenCombined(); } : undefined}
                     onKeyDown={onOpenCombined ? (e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
@@ -787,7 +788,7 @@ function FileHoverPopover({ files, anchorRef, popoverRef, onMouseEnter, onMouseL
                     } : undefined}
                 >
                     <span className="text-[#848484] flex-1">
-                        {files.length} file{files.length !== 1 ? 's' : ''}
+                        {tr('chat.countFiles2', { count: files.length })}
                     </span>
                     {totals.totalInsertions > 0 && (
                         <span className="shrink-0 text-[#22863a] dark:text-[#85e89d]">+{totals.totalInsertions}</span>
@@ -921,14 +922,14 @@ function PullRequestHoverPopover({ pullRequests, anchorRef, popoverRef, onMouseE
                     data-testid={`pr-popover-row-${pr.number}`}
                     onClick={e => e.stopPropagation()}
                     title={pr.url}
-                    aria-label={`Open pull request ${formatPullRequestLabel(pr)}`}
+                    aria-label={tr('chat.openPullRequestPr', { pr: formatPullRequestLabel(pr) })}
                 >
                     <span className="shrink-0">🔗</span>
                     <span className="font-mono shrink-0 text-[#5b4bdb] dark:text-[#8577f5]">
                         {formatPullRequestLabel(pr)}
                     </span>
                     <span className="text-[#1e1e1e] dark:text-[#ccc] truncate min-w-0 flex-1">
-                        Open PR
+                        {tr('chat.openPr')}
                     </span>
                     <span className="shrink-0 text-[#848484]" aria-hidden="true">↗</span>
                 </a>
@@ -1003,7 +1004,7 @@ function PushHoverPopover({ pushes, anchorRef, popoverRef, onMouseEnter, onMouse
                         </span>
                         {push.forced && (
                             <span className="shrink-0 text-[#bb2222] dark:text-[#f87171]" data-testid={`push-popover-force-${idx}`}>
-                                (force)
+                                {tr('chat.force')}
                             </span>
                         )}
                         {push.url && <span className="shrink-0 text-[#848484]" aria-hidden="true">↗</span>}
@@ -1019,7 +1020,7 @@ function PushHoverPopover({ pushes, anchorRef, popoverRef, onMouseEnter, onMouse
                         data-testid={`push-popover-row-${idx}`}
                         onClick={e => e.stopPropagation()}
                         title={push.url}
-                        aria-label={`Open pushed branch ${label}`}
+                        aria-label={tr('chat.openPushedBranchLabel', { label })}
                     >
                         {inner}
                     </a>

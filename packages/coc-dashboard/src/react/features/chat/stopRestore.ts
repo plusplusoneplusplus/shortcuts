@@ -1,4 +1,5 @@
 import type { ChatRpc } from '../../api/chatRpc';
+import { tr } from '../../../i18n';
 
 /** Stop the chat over ChatService. */
 export async function stopChatAndCollectRestored(rpc: Pick<ChatRpc, 'stopChat'>, chatId: string): Promise<string[]> {
@@ -16,6 +17,6 @@ export function composerTextAfterStop(draft: string, restored: readonly string[]
 /** Toast shown when Stop put queued messages back in the composer. */
 export function stopRestoreNotice(count: number): string {
     return count === 1
-        ? 'Stopped. Your queued message is back in the message box.'
-        : `Stopped. Your ${count} queued messages are back in the message box.`;
+        ? tr('chat.stoppedYourQueuedMessageIsBack')
+        : tr('chat.stoppedYourCountQueuedMessagesAre', { count });
 }

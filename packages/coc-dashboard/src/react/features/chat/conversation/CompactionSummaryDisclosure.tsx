@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { cn } from '../../../ui/cn';
 import { MarkdownView } from '../../../shared/MarkdownView';
 import { chatMarkdownToHtml } from './markdownHtml';
+import { tr } from '../../../../i18n';
 
 export interface CompactionSummaryDisclosureProps {
     /** The provider-generated summary persisted on the compaction result turn. */
@@ -36,7 +37,7 @@ export function CompactionSummaryDisclosure({ summary, wsId }: CompactionSummary
                 onClick={() => setExpanded(v => !v)}
             >
                 <span aria-hidden="true">{expanded ? '▾' : '▸'}</span>
-                <span>{expanded ? 'Hide summary' : 'Show summary'}</span>
+                <span>{expanded ? tr('chat.hideSummary') : tr('chat.showSummary')}</span>
             </button>
             {expanded && (
                 <div

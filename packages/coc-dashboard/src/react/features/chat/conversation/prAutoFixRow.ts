@@ -7,6 +7,8 @@
  * never by the prompt text, so a user who types the same words still gets a normal bubble.
  */
 
+import { tr } from '../../../../i18n';
+
 export interface PrAutoFixInfo {
     kind: 'ci' | 'conflict';
     prNumber: string;
@@ -40,10 +42,10 @@ export function readPrAutoFix(turnSource: TurnSourceLike | undefined): PrAutoFix
 
 /** "Auto-fix: merge conflict on", "Auto-fix: 2 failing checks on", or "Auto-fix: failing CI on" when the count is unknown. */
 export function prAutoFixVerb(fix: PrAutoFixInfo): string {
-    if (fix.kind === 'conflict') return 'Auto-fix: merge conflict on';
+    if (fix.kind === 'conflict') return tr('chat.autoFixMergeConflictOn');
     const n = fix.failingChecks;
-    if (n && n > 0) return `Auto-fix: ${n} failing ${n === 1 ? 'check' : 'checks'} on`;
-    return 'Auto-fix: failing CI on';
+    if (n && n > 0) return tr('chat.autoFixCountFailingChecksOn', { count: n });
+    return tr('chat.autoFixFailingCiOn');
 }
 
 /** The whole row label, e.g. "Auto-fix: merge conflict on #1623". */

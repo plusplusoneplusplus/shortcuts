@@ -25,6 +25,7 @@ import {
     type RelayTarget,
 } from './relayMessages';
 import { ThreadQuestionCard } from './ThreadQuestionCard';
+import { tr } from '../../../../i18n';
 
 function ThreadIcon() {
     return (
@@ -77,7 +78,7 @@ function KindMark({ item }: { item: RelayItem }) {
  */
 function TargetName({ target, pr }: { target: RelayTarget; pr?: boolean }) {
     const host = useRelayThreadHost();
-    if (target.orchestrator) return <span>orchestrator</span>;
+    if (target.orchestrator) return <span>{tr('chat.orchestrator')}</span>;
     const text = relayTargetText(target, target.title ? undefined : host?.titleFor(target));
     const openable = !pr && (!!target.href || (!!host && !!(target.chatId || target.threadId)));
     const open = (event: { preventDefault(): void; stopPropagation(): void }) => {
@@ -108,7 +109,7 @@ function TargetName({ target, pr }: { target: RelayTarget; pr?: boolean }) {
 function ItemLabel({ item, first, separator }: { item: RelayItem; first: boolean; separator?: string }) {
     return (
         <span className="inline-flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap align-bottom">
-            <span className="flex-shrink-0">{item.retried ? (first ? 'Sent on retry to' : 'sent on retry to') : item.verb ?? relayVerb(item.kind, first)}</span>{' '}
+            <span className="flex-shrink-0">{item.retried ? (first ? tr('chat.sentOnRetryTo') : tr('chat.sentOnRetryTo2')) : item.verb ?? relayVerb(item.kind, first)}</span>{' '}
             <TargetName target={item.target} pr={item.kind === 'autofix'} />
             {/* The comma between folded targets rides on the label it follows, so a wrap never leaves it alone on a line. */}
             {separator && <span className="-ml-1 flex-shrink-0" data-testid="relay-separator">{separator}</span>}
@@ -150,7 +151,7 @@ function RelayBody({ item, wsId }: { item: RelayItem; wsId?: string }) {
             {(overflows || full) && item.kind !== 'autofix' && (
                 <button type="button" onClick={() => setFull(value => !value)} data-testid="relay-show-more"
                     className="mt-0.5 bg-transparent p-0 text-[12.5px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]">
-                    {full ? 'Show less' : 'Show more'}
+                    {full ? tr('common.showLess') : tr('common.showMore')}
                 </button>
             )}
         </div>
@@ -256,12 +257,12 @@ function RelayItems({ items, lone, wsId }: { items: RelayItem[]; lone: boolean; 
                         <div className="mb-0.5 flex min-w-0 items-center gap-1.5 text-[12.5px] text-[#616161] dark:text-[#9a9a9a]" data-testid="relay-item-label">
                             {!lone && <KindMark item={item} />}
                             {!lone && <ItemLabel item={item} first />}
-                            {item.running && <span className="text-[#848484]">{!lone ? '· ' : ''}sending…</span>}
+                            {item.running && <span className="text-[#848484]">{!lone ? tr('chat.sending2') : tr('chat.sending3')}</span>}
                             {!lone && item.error && !item.retried && <span className="text-[#c4314b] dark:text-[#f48771]">· {item.error}</span>}
                             {!lone && item.waiting && <span className="text-[#b45309] dark:text-[#f0a43a]">· {WAITING_LABEL}</span>}
                         </div>
                     )}
-                    {item.retried && item.error && <p className="mb-1 text-[#616161] dark:text-[#9a9a9a]">Earlier attempt: {item.error}</p>}
+                    {item.retried && item.error && <p className="mb-1 text-[#616161] dark:text-[#9a9a9a]">{tr('chat.earlierAttemptError', { error: item.error })}</p>}
                     {item.content && <RelayBody item={item} wsId={wsId} />}
                     {!!item.images?.length && <ImageGallery images={item.images} />}
                     {item.target.href && item.kind !== 'autofix' && (

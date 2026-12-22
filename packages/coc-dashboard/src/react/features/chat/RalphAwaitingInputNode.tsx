@@ -4,6 +4,7 @@ import type React from 'react';
 import { useEffect, useState } from 'react';
 import type { RalphInputQuestion, RalphPendingInput } from '@plusplusoneplusplus/coc-shared/coc';
 import { AskUserMarkdown } from './AskUserMarkdown';
+import { tr } from '../../../i18n';
 
 export type RalphInputAnswer = string | string[];
 
@@ -21,8 +22,8 @@ const TEXT_INPUT_CLASS = 'w-full px-2 py-1 text-[13px] rounded border border-[#d
 
 /** Fixed choices for the option-less question types. */
 const BUILTIN_OPTIONS: Partial<Record<RalphInputQuestion['type'], Array<{ value: string; label: string }>>> = {
-    'yes-no': [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }],
-    confirm: [{ value: 'confirm', label: 'Confirm' }, { value: 'decline', label: 'Decline' }],
+    'yes-no': [{ value: 'yes', label: tr('common.yes') }, { value: 'no', label: tr('common.no') }],
+    confirm: [{ value: 'confirm', label: tr('chat.confirm') }, { value: 'decline', label: tr('chat.decline') }],
 };
 
 function optionsFor(question: RalphInputQuestion): Array<{ value: string; label: string; description?: string }> {
@@ -110,9 +111,9 @@ export function RalphAwaitingInputNode({ pendingInput, onSubmit, onStop }: Ralph
         >
             <div className="mb-1.5 flex flex-wrap items-center gap-2">
                 <span className="inline-block h-2 w-2 rounded-full bg-amber-500 dark:bg-amber-400" />
-                <span className="font-semibold text-amber-800 dark:text-amber-200">Awaiting input</span>
+                <span className="font-semibold text-amber-800 dark:text-amber-200">{tr('chat.awaitingInput2')}</span>
                 <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    Iteration {iteration} asked {request.questions.length === 1 ? '1 question' : `${request.questions.length} questions`}
+                    {tr('chat.iterationIterationAskedValue', { iteration, value: request.questions.length === 1 ? tr('chat.n1Question') : tr('chat.countQuestions', { count: request.questions.length }) })}
                 </span>
             </div>
 
@@ -138,7 +139,7 @@ export function RalphAwaitingInputNode({ pendingInput, onSubmit, onStop }: Ralph
                                 <AskUserMarkdown markdown={question.question} className="markdown-body ask-user-markdown min-w-0 flex-1" />
                             </div>
                             <p className="ml-4 text-[11px] text-[#848484]" data-testid="ralph-awaiting-input-recommendation">
-                                Recommended: {Array.isArray(question.recommendation) ? question.recommendation.join(', ') : question.recommendation}
+                                {tr('chat.recommendedRecommendation', { recommendation: Array.isArray(question.recommendation) ? question.recommendation.join(', ') : question.recommendation })}
                             </p>
                             {question.type === 'text' || options.length === 0 ? (
                                 <textarea
@@ -146,7 +147,7 @@ export function RalphAwaitingInputNode({ pendingInput, onSubmit, onStop }: Ralph
                                     onChange={e => setAnswer(index, e.target.value)}
                                     disabled={busy !== 'idle'}
                                     rows={2}
-                                    placeholder="Type your answer..."
+                                    placeholder={tr('chat.typeYourAnswer')}
                                     className={`mt-1 ml-4 ${TEXT_INPUT_CLASS}`}
                                     data-testid="ralph-awaiting-input-text"
                                 />
@@ -199,7 +200,7 @@ export function RalphAwaitingInputNode({ pendingInput, onSubmit, onStop }: Ralph
                 onChange={e => setNote(e.target.value)}
                 disabled={busy !== 'idle'}
                 rows={2}
-                placeholder="Optional note for the next iteration..."
+                placeholder={tr('chat.optionalNoteForTheNextIteration')}
                 className={`mt-2 ${TEXT_INPUT_CLASS}`}
                 data-testid="ralph-awaiting-input-note"
             />
@@ -216,7 +217,7 @@ export function RalphAwaitingInputNode({ pendingInput, onSubmit, onStop }: Ralph
                     className="rounded bg-[#5b4bdb] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#4a3bcc] disabled:opacity-50"
                     data-testid="ralph-awaiting-input-submit"
                 >
-                    {busy === 'submitting' ? 'Submitting…' : 'Submit answers'}
+                    {busy === 'submitting' ? tr('chat.submitting2') : tr('chat.submitAnswers')}
                 </button>
                 <button
                     type="button"
@@ -225,7 +226,7 @@ export function RalphAwaitingInputNode({ pendingInput, onSubmit, onStop }: Ralph
                     className="rounded border border-[#5b4bdb]/50 px-2 py-1 text-xs text-[#5b4bdb] hover:bg-[#5b4bdb]/10 disabled:opacity-50 dark:text-[#8577f5]"
                     data-testid="ralph-awaiting-input-use-recommendation"
                 >
-                    Use recommendation
+                    {tr('chat.useRecommendation')}
                 </button>
                 <div className="flex-1" />
                 <button
@@ -235,7 +236,7 @@ export function RalphAwaitingInputNode({ pendingInput, onSubmit, onStop }: Ralph
                     className="rounded border border-red-300 px-2 py-1 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-700 dark:text-red-300 dark:hover:bg-red-950/40"
                     data-testid="ralph-awaiting-input-stop"
                 >
-                    {busy === 'stopping' ? 'Stopping…' : 'Stop session'}
+                    {busy === 'stopping' ? tr('chat.stopping') : tr('chat.stopSession')}
                 </button>
             </div>
         </div>

@@ -13,6 +13,7 @@ const NON_BLOCKING_REQUEST_IO_FILES = [
 // Dashboard code whose text has moved to src/i18n/locales. New text there goes in the language files too.
 const TRANSLATED_DASHBOARD_FILES = [
     'packages/coc-dashboard/src/react/admin/**/*.{ts,tsx}',
+    'packages/coc-dashboard/src/react/features/chat/**/*.{ts,tsx}',
     'packages/coc-dashboard/src/react/features/projects-shell/**/*.{ts,tsx}',
 ];
 const UI_TEXT_MESSAGE = "Text people read belongs in src/i18n/locales/<language>/<area>.json. Use tr('area.key') or <Tr>.";

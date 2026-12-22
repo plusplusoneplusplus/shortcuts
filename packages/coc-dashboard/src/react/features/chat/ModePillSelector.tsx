@@ -6,6 +6,7 @@ import { cn } from '../../ui/cn';
 import { DEFAULT_CHAT_MODES, MODE_TOOLTIPS, WORKFLOW_REGISTRY, getVisibleChatModes } from '../../repos/modeConfig';
 import type { ChatMode, VisibleChatModeOptions } from '../../repos/modeConfig';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { tr } from '../../../i18n';
 
 export interface ModePillOption {
     /** Mode value. Must be one of the registered ChatMode strings. */
@@ -64,7 +65,7 @@ export function ModePillSelector({
     const workflowRef = useRef<HTMLDivElement>(null);
     const testId = rest['data-testid'] ?? 'mode-pill-selector';
     const activeWorkflowOption = workflowOptions.find(opt => opt.value === value);
-    const workflowTriggerLabel = activeWorkflowOption?.label ?? 'Workflow';
+    const workflowTriggerLabel = activeWorkflowOption?.label ?? tr('chat.workflow');
     const workflowTriggerDotClass = activeWorkflowOption?.dotClass ?? 'bg-purple-500';
     const hasWorkflowOptions = workflowOptions.length > 0;
 
@@ -78,7 +79,7 @@ export function ModePillSelector({
     return (
         <div
             role="radiogroup"
-            aria-label="Chat mode"
+            aria-label={tr('chat.chatMode')}
             className={cn(
                 // h-[22px] + p-px keeps the segmented container at the same 22px height as the sibling ghost chips
                 // (agent / model / effort), so all four toolbar elements share one baseline and visual row-height.
@@ -125,7 +126,7 @@ export function ModePillSelector({
                         aria-haspopup="menu"
                         aria-expanded={workflowOpen}
                         aria-pressed={activeWorkflowOption ? 'true' : 'false'}
-                        title={activeWorkflowOption?.title ?? 'Workflow modes'}
+                        title={activeWorkflowOption?.title ?? tr('chat.workflowModes')}
                         className={cn(
                             'inline-flex items-center gap-1 rounded-[3px] px-2 py-[2px] text-[11px] leading-tight font-medium cursor-pointer transition-colors -tracking-[0.005em]',
                             'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
