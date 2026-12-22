@@ -34,7 +34,7 @@ export type BrowserStreamInput = BrowserStreamModifiers & (
 );
 
 export type BrowserStreamClientMessage =
-    /** Stream `tab` at this page size; null stops the stream. `scale` is the viewer's pixel ratio. */
+    /** Stream `tab`, once it is in the tab list, at this page size; null stops the stream. `scale` is the viewer's pixel ratio. */
     | { type: 'watch'; seq: number; tab: string | null; width?: number; height?: number; scale?: number }
     /** The last frame was drawn; the next one may be sent. */
     | { type: 'drawn' }
