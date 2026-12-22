@@ -16,9 +16,8 @@ import {
     ConversationTurn,
     ProcessOutputEvent,
     WorkspaceInfo,
-    SqliteTaskGroupStore,
-    CHAT_FOLDER_GROUP_TYPE,
 } from '../src/index';
+import { SqliteTaskGroupStore, CHAT_FOLDER_GROUP_TYPE } from '@plusplusoneplusplus/coc-native';
 
 let tmpDir: string;
 let store: SqliteProcessStore;
