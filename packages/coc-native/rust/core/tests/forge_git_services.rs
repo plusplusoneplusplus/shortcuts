@@ -87,7 +87,7 @@ fn normalize(value: &Json, roots: &Roots, key: &str, loose: bool) -> Json {
             if matches!(key, "filePath" | "originalPath" | "repositoryRoot") {
                 text = text.replace('\\', "/");
             }
-            if matches!(key, "error" | "message" | "errors") {
+            if matches!(key, "error" | "throws" | "message" | "errors" | "logs") {
                 text = text.split('\n').next().unwrap_or("").replace('\\', "/");
                 if loose {
                     if let Some(index) = text.find(" failed: ") {

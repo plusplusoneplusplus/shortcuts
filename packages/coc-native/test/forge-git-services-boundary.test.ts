@@ -68,7 +68,7 @@ function normalize(value: any, loose: boolean, key?: string): any {
             for (const spelling of [root, root.replace(/\\/g, '/')]) text = text.split(spelling).join(`<${name}>`);
         }
         if (key === 'filePath' || key === 'originalPath' || key === 'repositoryRoot') text = text.replace(/\\/g, '/');
-        if (key === 'error' || key === 'message' || key === 'errors') {
+        if (key === 'error' || key === 'message' || key === 'errors' || key === 'logs' || key === 'throws') {
             text = text.split('\n')[0].replace(/\\/g, '/');
             const cut = text.indexOf(' failed: ');
             if (loose && cut >= 0) text = text.slice(0, cut + ' failed: '.length);
