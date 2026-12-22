@@ -21,6 +21,7 @@ pub mod copilot_http;
 pub mod cron;
 pub mod dangerous_command;
 pub mod devtunnel;
+pub mod dreams;
 pub mod forge_ai;
 pub mod forge_connectors;
 pub mod forge_git;

@@ -8,7 +8,7 @@ import type {
     ProcessStore,
     QueuedTask,
 } from '@plusplusoneplusplus/forge';
-import { DreamStore } from '../../src/server/dreams/dream-store';
+import { DreamStore } from '@plusplusoneplusplus/coc-native';
 import { DreamRunExecutor } from '../../src/server/dreams/dream-runner';
 import type { DreamInternalStepRunner } from '../../src/server/dreams/dream-internal-process';
 import { sharedTestDatabase } from '../helpers/test-database';

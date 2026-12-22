@@ -6,13 +6,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 import { getBundledSkillsPath } from '@plusplusoneplusplus/forge';
-import { extractSkillSection, SkillSectionNotFoundError } from '@plusplusoneplusplus/coc-native';
+import { DREAM_CARD_CATEGORIES, extractSkillSection, SkillSectionNotFoundError } from '@plusplusoneplusplus/coc-native';
 import {
     assembleDreamSystemPrompt,
     DREAM_CARD_CATEGORIES_PLACEHOLDER,
     resolveDreamSystemPromptFromContent,
 } from '../../src/server/dreams/dream-prompt-resolver';
-import { DREAM_CARD_CATEGORIES } from '../../src/server/dreams/types';
 
 function bundledDreamSkill(): string {
     const skillPath = path.join(getBundledSkillsPath(), 'dream', 'SKILL.md');

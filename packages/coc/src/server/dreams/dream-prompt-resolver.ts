@@ -12,9 +12,8 @@
  */
 
 import * as path from 'path';
-import { extractSkillSection, resolveSkillSync } from '@plusplusoneplusplus/coc-native';
+import { DREAM_CARD_CATEGORIES, extractSkillSection, resolveSkillSync } from '@plusplusoneplusplus/coc-native';
 import type { DreamInternalProcessPurpose } from './dream-internal-process';
-import { DREAM_CARD_CATEGORIES } from './types';
 
 /** Name of the bundled skill that holds the dream system prompts. */
 export const DREAM_SKILL_NAME = 'dream';
