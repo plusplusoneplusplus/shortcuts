@@ -8855,6 +8855,13 @@ export interface RewrittenPastePrompt {
 export declare function routeFollowUp(facts: NativeFollowUpFacts): string
 
 /**
+ * Runs this process as the stdio bridge child: MCP on stdin and stdout, tools
+ * on the CoC server at `endpoint`. Resolves once stdin ended and every
+ * message is answered.
+ */
+export declare function runCocToolStdioBridge(endpoint: string, token: string): Promise<void>
+
+/**
  * Run `devtunnel args…`, killing its tree after `timeoutMs`. Never rejects:
  * a missing binary, a timeout or a non-zero exit is in the result.
  */

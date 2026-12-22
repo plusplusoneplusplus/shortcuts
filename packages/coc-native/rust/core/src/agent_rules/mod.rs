@@ -8,8 +8,10 @@
 mod claude;
 mod claude_cli;
 mod codex;
+mod guard;
 mod inventory;
 mod models;
+mod tools;
 
 use crate::devtunnel::js::utf16_len;
 use crate::ralph::json::Js;
@@ -60,6 +62,8 @@ pub fn run(op: &str, args: &Js) -> Result<Js, String> {
         "claude.compactResult" => claude_cli::compact_result(args),
         "codex.turnUsage" => codex::turn_usage(args),
         "codex.compactResult" => codex::compact_result(args),
+        "guard.verdict" => guard::verdict(args),
+        "tool.result" => tools::result(args),
         _ => return Err(format!("unknown agent rule: {op}")),
     })
 }

@@ -361,3 +361,29 @@ export function codexCompactResult(
 ): CompactResult {
     return rule('codex.compactResult', { rollout, done });
 }
+
+/** An MCP `CallToolResult`. */
+export interface CocToolCallResult {
+    content: Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }>;
+    isError: boolean;
+}
+
+/** A tool's `ToolResultObject` with its inline images; `undefined` for any other value. */
+export function cocToolCallResult(value: object): CocToolCallResult | undefined {
+    return rule('tool.result', value as Record<string, unknown>);
+}
+
+/**
+ * What happens to a command once a dangerous-command rule fired. `answer` is
+ * the approval prompt's: `error` when it failed, `undefined` when there was no
+ * one to ask. `audit` is the audit trail's word for it.
+ */
+export function dangerousCommandVerdict<TMatch extends { ruleId: string; description: string; matchedSegment: string }>(
+    match: TMatch,
+    answer: 'approve-once' | 'approve-session' | 'deny' | 'error' | undefined,
+): {
+    result: { allowed: boolean; match: TMatch; decision: 'approve-once' | 'approve-session' | 'deny'; denialMessage?: string };
+    audit: 'approved-once' | 'approved-session' | 'denied' | 'auto-denied-non-interactive';
+} {
+    return rule('guard.verdict', { match, answer });
+}

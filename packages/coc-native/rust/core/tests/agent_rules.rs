@@ -1,20 +1,33 @@
-//! Replays `fixtures/agent_rules/golden.json` (what coc's TypeScript agent
-//! provider rules answered) against `agent_rules`.
+//! Replays `fixtures/{agent_rules,agent_tools}/golden.json` (what coc's
+//! TypeScript agent provider rules answered) against `agent_rules`.
 
 use coc_native_core::agent_rules::run;
 use coc_native_core::ralph::json::Js;
 
-#[test]
-fn answers_match_the_typescript() {
-    let golden = Js::parse(include_str!("fixtures/agent_rules/golden.json")).unwrap();
-    let Js::Arr(cases) = golden else { panic!("golden.json is a list of cases") };
-    assert!(cases.len() > 200);
+fn replay(golden: &str) -> usize {
+    let Js::Arr(cases) = Js::parse(golden).unwrap() else { panic!("not a list of cases") };
     for case in &cases {
         let Js::Str(op) = case.prop("op") else { panic!("case without op") };
         let args = case.prop("args");
         let answer = run(&op, &args).unwrap().stringify();
         assert_eq!(answer, case.prop("answer").stringify(), "{op} {}", args.to_json());
     }
+    cases.len()
+}
+
+#[test]
+fn answers_match_the_typescript() {
+    assert!(replay(include_str!("fixtures/agent_rules/golden.json")) > 200);
+    assert!(replay(include_str!("fixtures/agent_tools/golden.json")) > 50);
+}
+
+/// Only an approval runs the command.
+#[test]
+fn an_unknown_approval_answer_blocks() {
+    let args = Js::parse(r#"{"match":{"ruleId":"r"},"answer":"yes"}"#).unwrap();
+    let verdict = run("guard.verdict", &args).unwrap();
+    assert_eq!(verdict.prop("result").prop("allowed"), Js::Bool(false));
+    assert_eq!(verdict.prop("audit"), Js::str("denied"));
 }
 
 #[test]

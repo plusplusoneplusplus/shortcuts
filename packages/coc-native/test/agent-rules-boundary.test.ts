@@ -18,7 +18,7 @@ interface GoldenCase { op: string; args: unknown; answer?: unknown }
 const fixture = (name: string) => JSON.parse(
     fs.readFileSync(path.join(__dirname, '..', 'rust', 'core', 'tests', 'fixtures', name, 'golden.json'), 'utf8'),
 );
-const golden: GoldenCase[] = [...fixture('agent_rules'), ...fixture('claude_query').rules, ...fixture('codex_service').rules];
+const golden: GoldenCase[] = [...fixture('agent_rules'), ...fixture('agent_tools'), ...fixture('claude_query').rules, ...fixture('codex_service').rules];
 
 describe('agent rules through the addon', () => {
     it('answers every recorded case as the TypeScript did', () => {
