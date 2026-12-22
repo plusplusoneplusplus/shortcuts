@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
     decideRalphFinalCheckActions,
-    formatFinalCheckProgressSection,
     type RalphFinalCheckAction,
     type RalphSessionRecord,
-} from '../../../../src/server/ralph/portable';
+} from '@plusplusoneplusplus/coc-native';
 
 const MARKER = 'RALPH_FINAL_CHECK_RESULT';
 const NOW = '2026-06-03T00:00:00.000Z';
@@ -102,58 +101,31 @@ function action<T extends RalphFinalCheckAction['type']>(
     return found as Extract<RalphFinalCheckAction<typeof baseInput.adapterContext>, { type: T }>;
 }
 
-describe('formatFinalCheckProgressSection', () => {
+describe('final-check progress sections', () => {
     it('formats clean, failed, and gaps sections using the existing journal grammar', () => {
-        const clean = formatFinalCheckProgressSection({
-            checkIndex: 1,
-            loopIndex: 2,
-            timestamp: NOW,
-            result: {
-                status: 'clean',
-                hasGaps: false,
-                summary: 'All done.',
-                gaps: [],
-            },
-        });
+        const clean = decideRalphFinalCheckActions({ ...baseInput, loopIndex: 2, responseText: cleanResponse() }).progressSection;
         expect(clean).toContain(`## Final Check 1 - CLEAN - ${NOW}`);
         expect(clean).toContain('Loop: 2');
 
-        const failed = formatFinalCheckProgressSection({
+        const failed = decideRalphFinalCheckActions({
+            ...baseInput,
             checkIndex: 2,
             loopIndex: 2,
-            timestamp: NOW,
-            result: {
-                status: 'unparseable',
-                hasGaps: false,
-                summary: '',
-                gaps: [],
-                error: 'No marker',
-            },
-        });
+            responseText: 'No marker here.',
+            session: { finalChecks: [{ checkIndex: 2, loopIndex: 2, sourceIteration: 4, startedAt: NOW, status: 'running', repairAttempted: true }] },
+        }).progressSection;
         expect(failed).toContain(`## Final Check 2 - FAILED - ${NOW}`);
-        expect(failed).toContain('Error: No marker');
+        expect(failed).toContain('Error: Response does not contain RALPH_FINAL_CHECK_RESULT marker');
 
-        const gaps = formatFinalCheckProgressSection({
+        const gaps = decideRalphFinalCheckActions({
+            ...baseInput,
             checkIndex: 3,
             loopIndex: 2,
-            timestamp: NOW,
-            result: {
-                status: 'gaps',
-                hasGaps: true,
-                summary: 'Gap remains.',
-                gaps: [{
-                    id: 'GAP-01',
-                    title: 'Missing validation',
-                    evidence: 'No output.',
-                    recommendedAction: 'Run tests.',
-                    validation: 'npm test',
-                }],
-                gapFixGoal: 'Fix the missing validation.',
-            },
-        });
+            responseText: gapsResponse('Fix the missing validation.'),
+        }).progressSection;
         expect(gaps).toContain(`## Final Check 3 - GAPS - ${NOW}`);
         expect(gaps).toContain('### Gaps (1)');
-        expect(gaps).toContain('Validation: `npm test`');
+        expect(gaps).toContain('Validation: `npm run build`');
         expect(gaps).toContain('Fix the missing validation.');
     });
 });

@@ -2,11 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
     decideRalphIterationActions,
     formatProgressSection,
-    parseFinalCheckResult,
     parseProgressSections,
-    parseRalphSignal,
     parseRalphSubmitResult,
-} from '../../../../src/server/ralph/portable';
+} from '@plusplusoneplusplus/coc-native';
+import { parseFinalCheckResult, parseRalphSignal } from './helpers/native-ralph-probes';
 
 const baseInput = {
     taskId: 'task-2',

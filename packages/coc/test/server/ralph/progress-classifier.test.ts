@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyRalphProgressStagnation } from '../../../../src/server/ralph/portable';
+import { classifyRalphProgressStagnation } from './helpers/native-ralph-probes';
 
 describe('classifyRalphProgressStagnation', () => {
     it('classifies explicit manual-only remaining work as manualVerificationOnly', () => {

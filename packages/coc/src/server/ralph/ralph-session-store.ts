@@ -13,8 +13,9 @@ import * as path from 'path';
 import {
     formatHumanInputSection,
     formatProgressSection,
-    parseProgressSections as parsePortableProgressSections,
-} from './portable';
+    parseProgressSections as parseNativeProgressSections,
+    type RalphInputRequest,
+} from '@plusplusoneplusplus/coc-native';
 import { getRepoDataPath } from '../paths';
 import type {
     ParsedProgressSection,
@@ -26,7 +27,6 @@ import type {
     RalphSessionRecord,
     RalphSubmitRecord,
 } from './types';
-import type { RalphInputRequest } from './portable';
 
 const SESSIONS_DIR = 'ralph-sessions';
 const PROGRESS_FILE = 'progress.md';
@@ -902,5 +902,5 @@ function singleLine(text: string): string {
 }
 
 export function parseProgressSections(progressMd: string): ParsedProgressSection[] {
-    return parsePortableProgressSections(progressMd);
+    return parseNativeProgressSections(progressMd);
 }

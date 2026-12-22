@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideRalphIterationActions, type RalphIterationAction } from '../../../../src/server/ralph/portable';
+import { decideRalphIterationActions, type RalphIterationAction } from '@plusplusoneplusplus/coc-native';
 
 const baseInput = {
     taskId: 'task-1',

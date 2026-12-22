@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-    appendProgress,
     buildFinalCheckPrompt,
     buildRalphIterationPrompt,
     formatProgressSection,
-    parseFinalCheckResult,
     parseProgressSections,
-    parseRalphSignal,
     type FinalCheckResult,
-} from '../../../../src/server/ralph/portable';
+} from '@plusplusoneplusplus/coc-native';
+import { parseFinalCheckResult, parseRalphSignal } from './helpers/native-ralph-probes';
 
 const FINAL_CHECK_MARKER = 'RALPH_FINAL_CHECK_RESULT';
 
@@ -49,14 +47,6 @@ describe('parseRalphSignal', () => {
     it('normalizes CRLF line endings and avoids partial signal matches', () => {
         expect(parseRalphSignal('Work\r\nRALPH_PROGRESS:\r\nLine\r\nRALPH_NEXT').progress).toBe('Line');
         expect(parseRalphSignal('RALPH_NEXTEND').signal).toBe('NONE');
-    });
-});
-
-describe('appendProgress', () => {
-    it('accumulates non-empty progress with a blank-line separator', () => {
-        expect(appendProgress('Iteration 1', 'Iteration 2')).toBe('Iteration 1\n\nIteration 2');
-        expect(appendProgress(undefined, 'Iteration 1')).toBe('Iteration 1');
-        expect(appendProgress('Iteration 1', '')).toBe('Iteration 1');
     });
 });
 
