@@ -11,11 +11,14 @@
 
 pub mod client_requests;
 pub mod config;
+pub mod config_store;
 pub mod connection;
 mod detection;
 pub mod external_sources;
 pub mod file_identity;
 mod file_match;
+pub mod host;
+pub mod install;
 mod ordered;
 mod presets;
 pub mod prime_document;

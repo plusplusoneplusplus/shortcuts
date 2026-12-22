@@ -1,4 +1,4 @@
-import { BranchService } from '@plusplusoneplusplus/coc-native';
+import { BranchService, buildRemoteCloneKey, parseRemoteCloneKey, resolvePathForHostFilesystem, runRemoteServerOp } from '@plusplusoneplusplus/coc-native';
 import { stat } from 'node:fs/promises';
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { JsonObject } from '@bufbuild/protobuf';
@@ -7,9 +7,7 @@ import { randomUUID } from 'node:crypto';
 import {
     ChatService, ChatView, MessageView, turnFromProto, httpStatusOf, createCocClient, createCocTransport, ServerService,
 } from '@plusplusoneplusplus/coc-api';
-import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-native';
 import { remoteChatLaunchBody, remoteRalphLaunchBody } from '../delegation/remote-delegation-launch';
-import { levenshteinDistance } from '@plusplusoneplusplus/coc-native';
 
 /** A date, ISO string or epoch ms as a protobuf Timestamp (undefined when missing or invalid). */
 function timestampOf(value: unknown): Timestamp | undefined {
@@ -44,12 +42,13 @@ function timestampOf(value: unknown): Timestamp | undefined {
 import type { ChatProvider } from '../tasks/task-types';
 import type { ConversationTurn, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
 import { resolveModelForProvider } from '../../agents';
-import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { createCache, type CacheHandle } from '../cache';
-import { isRepoGroupWorkspaceId, readRepoGroup } from '../workspaces/repo-group-workspace';
+import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import type { RemoteServerKind, RemoteServerWithRuntime } from './remote-server-types';
 import { resolveRecordedProvider } from '../processes/active-provider-session';
 import { processFromChat, summaryFromChat } from '../rpc/chat-detail';
+
+export { buildChatOpenLink, buildRalphSessionOpenLink, buildRemoteCloneKey, parseRemoteCloneKey } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Types
@@ -250,40 +249,6 @@ export interface WorkspaceDirectoryOptions {
 }
 
 // ============================================================================
-// Clone keys (server-side mirror of the SPA's repos/cloneIdentity.ts)
-// ============================================================================
-
-const REMOTE_CLONE_KEY_PREFIX = 'remote:';
-
-export function buildRemoteCloneKey(serverId: string, workspaceId: string): string {
-    return `${REMOTE_CLONE_KEY_PREFIX}${encodeURIComponent(serverId)}:${encodeURIComponent(workspaceId)}`;
-}
-
-export function parseRemoteCloneKey(value: string | undefined): { serverId: string; workspaceId: string } | null {
-    if (!value?.startsWith(REMOTE_CLONE_KEY_PREFIX)) return null;
-    const encoded = value.slice(REMOTE_CLONE_KEY_PREFIX.length);
-    const separator = encoded.indexOf(':');
-    if (separator <= 0 || separator === encoded.length - 1) return null;
-    try {
-        const serverId = decodeURIComponent(encoded.slice(0, separator));
-        const workspaceId = decodeURIComponent(encoded.slice(separator + 1));
-        return serverId && workspaceId ? { serverId, workspaceId } : null;
-    } catch {
-        return null;
-    }
-}
-
-/** Dashboard deep link to a chat; remote chats route through their clone key. */
-export function buildChatOpenLink(workspaceSelectionId: string, processId: string): string {
-    return `#repos/${encodeURIComponent(workspaceSelectionId)}/chats/${encodeURIComponent(processId)}`;
-}
-
-/** The stable Ralph session view, valid across every iteration of the session. */
-export function buildRalphSessionOpenLink(workspaceSelectionId: string, sessionId: string): string {
-    return `#repos/${encodeURIComponent(workspaceSelectionId)}/chats/ralph/${encodeURIComponent(sessionId)}`;
-}
-
-// ============================================================================
 // Implementation
 // ============================================================================
 
@@ -349,47 +314,23 @@ function serverName(server: RemoteServerWithRuntime): string {
     return server.label || server.id;
 }
 
-const MAX_LISTED_SERVERS = 10;
-
 /**
  * Model-facing text for a server id no registered server has: the closest
  * registered id (a likely typo) and the valid ids, so a wrong id never reads
  * as a server being down.
  */
 export function unknownRemoteServerMessage(servers: readonly RemoteServerWithRuntime[], serverId: string): string {
-    const describe = (s: RemoteServerWithRuntime) => s.label && s.label !== s.id ? `'${s.id}' (${s.label})` : `'${s.id}'`;
-    let closest: { server: RemoteServerWithRuntime; distance: number } | undefined;
-    for (const server of servers) {
-        const distance = levenshteinDistance(server.id.toLowerCase(), serverId.toLowerCase());
-        if (!closest || distance < closest.distance) closest = { server, distance };
-    }
-    const id = serverId.trim();
-    const likelyTypo = closest && id.length > 0 && (closest.distance <= Math.max(2, Math.floor(closest.server.id.length / 8))
-        || closest.server.id.startsWith(id) || id.startsWith(closest.server.id));
-    const listed = servers.slice(0, MAX_LISTED_SERVERS).map(describe).join(', ');
-    return `No registered remote server has id '${serverId}'.`
-        + (likelyTypo ? ` Did you mean ${describe(closest!.server)}?` : '')
-        + (servers.length === 0 ? ' No remote servers are registered.'
-            : ` Registered servers: ${listed}${servers.length > MAX_LISTED_SERVERS ? `, and ${servers.length - MAX_LISTED_SERVERS} more (list_remote_servers)` : ''}.`);
-}
-
-/**
- * Whether a SendMessage refusal proves nothing was admitted: a client error
- * (not a timeout or a cancel), or 501 (the RPC or message delivery is not
- * served there). Server errors and transport failures can follow admission.
- */
-function isFollowUpRejection(status: number): boolean {
-    return (status >= 400 && status < 500 && status !== 408 && status !== 499) || status === 501;
+    return runRemoteServerOp({ op: 'unknownServer', servers, serverId });
 }
 
 function isRemoteId(value: unknown): value is string {
-    if (typeof value !== 'string' || !value.trim() || value.length > 512) return false;
-    try {
-        encodeURIComponent(value);
-        return true;
-    } catch {
-        return false;
-    }
+    return runRemoteServerOp({ op: 'remoteId', value });
+}
+
+/** What a remote's failure to take a chat or follow-up means; a transport failure has no `status`. */
+function admissionError(refused: { status?: number; label?: string; followUp?: boolean; modeChange?: boolean }): RemoteChatAdmissionError {
+    const { message, dispatchState } = runRemoteServerOp<{ message: string; dispatchState: RemoteChatDispatchState }>({ op: 'refusal', ...refused });
+    return new RemoteChatAdmissionError(message, dispatchState);
 }
 
 export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): WorkspaceDirectory {
@@ -398,32 +339,10 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
     const startTimeoutMs = options.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS;
     const lastKnown = options.lastKnownCache ?? getSharedLastKnownCache();
 
-    /** A remote repo's git summary over ProjectService.ListRepos (`git`), in the old git-info shape. */
-    async function readRemoteGitInfo(baseUrl: string, workspaceId: string, signal: AbortSignal): Promise<any> {
-        const listed = await requestJson(`${baseUrl}/rpc/coc.v1.ProjectService/ListRepos`, listTimeoutMs, { method: 'POST', body: { ids: [workspaceId], git: true } }, signal);
-        const repo = Array.isArray(listed?.repos) ? listed.repos.find((r: { id?: string }) => r?.id === workspaceId) : undefined;
-        const git = repo?.git;
-        if (!git || typeof git !== 'object' || git.error === true) {return undefined;}
-        return {
-            isGitRepo: git.isGitRepo === true,
-            dirty: git.dirty === true,
-            branch: typeof git.branch === 'string' && git.branch ? git.branch : null,
-            detached: git.detached === true,
-            upstream: typeof git.upstream === 'string' && git.upstream ? git.upstream : null,
-            ahead: Number(git.ahead ?? 0),
-            behind: Number(git.behind ?? 0),
-        };
-    }
-
-    /**
-     * A remote server's whole workspace list (repos, virtual and group rows) in
-     * the old /api/workspaces row shape, over ProjectService.ListRepos `all`.
-     */
+    /** A remote server's whole workspace list (repos, virtual and group rows), over ProjectService.ListRepos `all`. */
     async function listRemoteWorkspaces(baseUrl: string, signal?: AbortSignal): Promise<RawWorkspace[]> {
         const body = await requestJson(`${baseUrl}/rpc/coc.v1.ProjectService/ListRepos`, listTimeoutMs, { method: 'POST', body: { all: true } }, signal);
-        const repos: RawWorkspace[] = Array.isArray(body?.repos) ? body.repos : [];
-        // Connect JSON leaves out false fields; the REST rows always carried isGitRepo.
-        return repos.map(r => ({ ...r, isGitRepo: r.isGitRepo === true }));
+        return Array.isArray(body?.repos) ? body.repos : [];
     }
 
     /** A remote server's provider statuses over ExtensionService (EXTENSION_KIND_PROVIDER, ids "provider:<id>"). */
@@ -440,38 +359,16 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
         return { version: caps?.version, grilling: caps?.grilling === true };
     }
 
-    /**
-     * Launch Ralph on a remote server from the old REST launch body, over
-     * AutomationService.CreateAutomation `ralph.launch`. Answers the old REST result shape.
-     */
-    async function remoteRalphLaunch(baseUrl: string, body: Record<string, unknown>): Promise<any> {
-        const config = (body.config && typeof body.config === 'object' ? body.config : {}) as Record<string, unknown>;
-        const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
-        const ai = {
-            provider: text(body.provider), model: text(config.model),
-            reasoningEffort: text(config.reasoningEffort) ?? text(body.reasoningEffort),
-            effortTier: text(config.effortTier) ?? text(body.effortTier),
-            autoProviderRouting: body.autoProviderRouting === true || undefined,
-        };
-        const launch = {
-            goalSpec: body.goalSpec, entryPoint: text(body.entryPoint), requestId: text(body.requestId),
-            spawnedFromChatId: text(body.spawnedFromProcessId), repoId: text(body.workspaceId),
-            folderPath: text(body.folderPath), workingDirectory: text(body.workingDirectory),
-            ai, worktree: body.worktree && typeof body.worktree === 'object' ? body.worktree : undefined, title: text(body.title),
-        };
-        const res = (await requestJson(`${baseUrl}/rpc/coc.v1.AutomationService/CreateAutomation`, startTimeoutMs, { method: 'POST', body: { ralph: { launch: JSON.parse(JSON.stringify(launch)) } } }))?.ralph;
-        return {
-            processId: res?.chatId, sessionId: res?.sessionId,
-            ...(res?.phase ? { phase: res.phase } : {}), ...(res?.repoId ? { workspaceId: res.repoId } : {}),
-        };
+    /** Launch Ralph on a remote server from the stored launch body, over AutomationService.CreateAutomation `ralph.launch`. */
+    async function remoteRalphLaunch(baseUrl: string, body: Record<string, unknown>): Promise<unknown> {
+        const launch = runRemoteServerOp({ op: 'ralphLaunch', body });
+        return (await requestJson(`${baseUrl}/rpc/coc.v1.AutomationService/CreateAutomation`, startTimeoutMs, { method: 'POST', body: { ralph: { launch } } }))?.ralph;
     }
 
     /** The model (and effort) a remote server runs one effort tier on (ExtensionService.GetExtension "provider:<id>"). */
-    async function remoteEffortTier(baseUrl: string, provider: string, tierKey: string): Promise<{ model?: unknown; reasoningEffort?: string } | undefined> {
+    async function remoteEffortTier(baseUrl: string, provider: string, tier: string): Promise<{ model: string; reasoningEffort?: string } | undefined> {
         const body = await requestJson(`${baseUrl}/rpc/coc.v1.ExtensionService/GetExtension`, listTimeoutMs, { method: 'POST', body: { id: `provider:${provider}` } });
-        const tiers = body?.extension?.agentProvider?.effortTiers ?? {};
-        const tier = Object.prototype.hasOwnProperty.call(tiers, tierKey) ? tiers[tierKey] : undefined;
-        return tier ? { model: tier.model, ...(tier.effort ? { reasoningEffort: tier.effort } : {}) } : undefined;
+        return runRemoteServerOp({ op: 'effortTier', tiers: body?.extension?.agentProvider?.effortTiers, tier });
     }
 
     async function requestJson(
@@ -572,25 +469,6 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
         }
     }
 
-    function listLocal(workspaces: RawWorkspace[]): WorkspaceDirectoryEntry[] {
-        const names = new Map(workspaces.map(ws => [ws.id, ws.name || ws.id]));
-        const entries: WorkspaceDirectoryEntry[] = [];
-        for (const ws of workspaces) {
-            const base = { id: ws.id, name: ws.name || ws.id, server: LOCAL_SERVER_NAME, serverKind: 'local' as const, online: true };
-            if (isRepoGroupWorkspaceId(ws.id)) {
-                const file = options.dataDir ? readRepoGroup(options.dataDir, ws.id) : undefined;
-                entries.push({
-                    ...base,
-                    type: 'group',
-                    members: (file?.members ?? []).map(id => ({ id, name: names.get(id) ?? id })),
-                });
-            } else if (!ws.virtual) {
-                entries.push({ ...base, type: 'repo' });
-            }
-        }
-        return entries;
-    }
-
     function assertCurrentTarget(serverId: string, target: RemoteChatReadTarget): void {
         const current = options.remoteServers?.list().find(server => server.id === serverId);
         if (!current || current.effectiveUrl !== target.effectiveUrl || current.serverIdentity !== target.serverIdentity) {
@@ -601,34 +479,11 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
     async function listRemote(server: RemoteServerWithRuntime): Promise<WorkspaceDirectoryEntry[]> {
         const baseUrl = server.effectiveUrl;
         if (!baseUrl) throw new Error('no reachable endpoint');
-        const workspaces = await listRemoteWorkspaces(baseUrl);
-        const names = new Map(workspaces.map(ws => [ws.id, ws.name || ws.id]));
-        const base = { server: serverName(server), serverKind: server.kind, online: true,
-            ...(server.serverIdentity ? { serverIdentity: server.serverIdentity } : {}) };
-        return Promise.all(workspaces
-            .filter(ws => typeof ws?.id === 'string' && (isRepoGroupWorkspaceId(ws.id) || !ws.virtual))
-            .map(async (ws): Promise<WorkspaceDirectoryEntry> => {
-                const entry = { ...base, id: buildRemoteCloneKey(server.id, ws.id), name: ws.name || ws.id };
-                if (!isRepoGroupWorkspaceId(ws.id)) return { ...entry, type: 'repo' };
-                let memberIds: string[] = [];
-                let orchestratorProcessId: string | undefined;
-                try {
-                    // ProjectService.GetProject. No REST fallback: GET /api/repo-groups/:id is gone (#1580),
-                    // and a peer without ProjectService already failed ListRepos above.
-                    const res = await requestJson(`${baseUrl}/rpc/coc.v1.ProjectService/GetProject`, listTimeoutMs, { method: 'POST', body: { id: ws.id } });
-                    const ids: unknown[] = Array.isArray(res?.project?.repos) ? res.project.repos.map((r: { id?: unknown }) => r?.id) : [];
-                    if (typeof res?.project?.projectChatId === 'string' && res.project.projectChatId) {orchestratorProcessId = res.project.projectChatId;}
-                    memberIds = ids.filter((id: unknown): id is string => typeof id === 'string');
-                } catch {
-                    // Members are best-effort; the group itself stays listed.
-                }
-                return {
-                    ...entry,
-                    type: 'group',
-                    members: memberIds.map(id => ({ id: buildRemoteCloneKey(server.id, id), name: names.get(id) ?? id })),
-                    ...(orchestratorProcessId ? { orchestratorProcessId } : {}),
-                };
-            }));
+        const repos = await listRemoteWorkspaces(baseUrl);
+        // ProjectService.GetProject for the members. They are best-effort: a project whose read fails stays listed.
+        const projects = await Promise.all(repos.filter(repo => isRepoGroupWorkspaceId(repo?.id)).map(async ({ id }) =>
+            [id, await requestJson(`${baseUrl}/rpc/coc.v1.ProjectService/GetProject`, listTimeoutMs, { method: 'POST', body: { id } }).catch(() => undefined)]));
+        return runRemoteServerOp({ op: 'remoteEntries', server, repos, projects });
     }
 
     return {
@@ -650,26 +505,16 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 if (!server.effectiveUrl) return { state: 'offline' };
                 const binding = { effectiveUrl: server.effectiveUrl, serverIdentity: server.serverIdentity };
                 try {
-                    // The owning server's registry distinguishes non-Git from status read failures,
-                    // including older git-info endpoints that encode a failed read as isGitRepo:false.
-                    const rows = await listRemoteWorkspaces(binding.effectiveUrl, signal);
+                    // The owning server's registry tells non-Git from a status that could not be read.
+                    const repos = await listRemoteWorkspaces(binding.effectiveUrl, signal);
                     assertCurrentTarget(server.id, binding);
-                    const ws = rows.find((row: RawWorkspace) => row.id === workspaceId);
-                    if (!ws || ws.virtual) return { state: 'unavailable' };
-                    if (ws.isGitRepo === false) return { state: 'non-git' };
-                    const info = await readRemoteGitInfo(binding.effectiveUrl, workspaceId, signal);
+                    const known = runRemoteServerOp<WorkspaceGitSummary | undefined>({ op: 'remoteGitRepo', repos, workspaceId });
+                    if (known) return known;
+                    const status = await requestJson(`${binding.effectiveUrl}/rpc/coc.v1.ProjectService/ListRepos`, listTimeoutMs,
+                        { method: 'POST', body: { ids: [workspaceId], git: true } }, signal);
                     assertCurrentTarget(server.id, binding);
                     signal.throwIfAborted();
-                    if (info?.isGitRepo !== true || typeof info.dirty !== 'boolean'
-                        || !(typeof info.branch === 'string' || info.branch === null)) return { state: 'unavailable' };
-                    return {
-                        state: info.dirty ? 'dirty' : 'clean', branch: info.detached === true ? null : info.branch,
-                        ...(info.detached === true ? { detached: true as const } : {}),
-                        ...(info.detached !== true && typeof info.upstream === 'string' && info.upstream
-                            && Number.isSafeInteger(info.ahead) && info.ahead >= 0
-                            && Number.isSafeInteger(info.behind) && info.behind >= 0
-                            ? { ahead: info.ahead, behind: info.behind } : {}),
-                    };
+                    return runRemoteServerOp({ op: 'remoteGitSummary', repos: status?.repos, workspaceId });
                 } catch (err) {
                     signal.throwIfAborted();
                     return { state: err instanceof RemoteRejectedError && err.status === 404 ? 'unsupported' : 'unavailable' };
@@ -698,8 +543,8 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             };
         },
         async list() {
-            const localWorkspaces = (await options.store.getWorkspaces()) as RawWorkspace[];
-            const entries = listLocal(localWorkspaces);
+            const workspaces = await options.store.getWorkspaces();
+            const entries = runRemoteServerOp<WorkspaceDirectoryEntry[]>({ op: 'localEntries', workspaces, dataDir: options.dataDir });
             const servers: WorkspaceDirectoryServer[] = [{ server: LOCAL_SERVER_NAME, serverKind: 'local', online: true }];
             // Snapshot mutable runtime records before any remote I/O.
             const remotes = (options.remoteServers?.list() ?? []).map(server => ({ ...server }));
@@ -711,13 +556,8 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                     return { server, online: true, entries: remoteEntries };
                 } catch {
                     const current = options.remoteServers?.list().find(candidate => candidate.id === server.id);
-                    const cached = (lastKnown.get(server.id) ?? []).filter(entry => current
-                        && (!current.serverIdentity || !entry.serverIdentity || current.serverIdentity === entry.serverIdentity));
-                    return {
-                        server,
-                        online: false,
-                        entries: cached.map(entry => ({ ...entry, server: serverName(server), online: false })),
-                    };
+                    const cached = lastKnown.get(server.id) ?? [];
+                    return { server, online: false, entries: runRemoteServerOp<WorkspaceDirectoryEntry[]>({ op: 'lastKnownEntries', entries: cached, server, current }) };
                 }
             }));
             for (const result of results) {
@@ -902,20 +742,14 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 if (tracked && !('unavailable' in tracked)) return tracked;
                 resultDelivery = tracked?.unavailable;
             }
-            let body: any;
+            let answer: unknown;
             try {
-                body = request.kind === 'ralph'
-                    ? await remoteRalphLaunch(target.effectiveUrl, request.body as Record<string, unknown>)
-                    : await requestJson(`${target.effectiveUrl}${path}`, startTimeoutMs, { method: 'POST', body: { task: request.body } });
+                answer = request.kind === 'ralph'
+                    ? await remoteRalphLaunch(target.effectiveUrl, request.body)
+                    : (await requestJson(`${target.effectiveUrl}${path}`, startTimeoutMs, { method: 'POST', body: { task: request.body } }))?.chat;
             } catch (err) {
-                // A timeout, lost response or server-side error may follow durable
-                // admission. Only a definitive client rejection proves non-admission.
                 // Do not expose fetch errors (which may contain private endpoints).
-                const rejected = err instanceof RemoteRejectedError && err.status >= 400 && err.status < 500 && err.status !== 408;
-                throw new RemoteChatAdmissionError(rejected
-                    ? `Remote server "${label}" rejected the request (HTTP ${err.status}). The chat was not started.`
-                    : `Remote server "${label}" did not confirm admission. Admission is uncertain; inspect the remote chat list before retrying. Do not launch a duplicate job.`,
-                rejected ? 'rejected' : 'uncertain');
+                throw admissionError({ label, status: err instanceof RemoteRejectedError ? err.status : undefined });
             }
             // A transport change during admission must not publish a guessed owner.
             try {
@@ -926,22 +760,13 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             } catch {
                 throw new RemoteChatAdmissionError('Remote job admission is uncertain: owning server unavailable or replaced. Do not launch a duplicate job.', 'uncertain');
             }
-            if (request.kind === 'ralph') {
-                if (!isRemoteId(body?.processId) || (body.sessionId !== undefined && !isRemoteId(body.sessionId))) {
-                    throw new RemoteChatAdmissionError(`Remote server "${label}" returned invalid Ralph admission identities. Admission is uncertain; inspect the remote chat list. Do not launch a duplicate job.`, 'uncertain');
-                }
-                if (grilling && (body.phase !== 'grilling' || typeof body.sessionId !== 'string')) {
-                    throw new RemoteChatAdmissionError(`Remote server "${label}" did not confirm native grilling admission. Admission is uncertain; inspect the remote chat list. Do not launch a duplicate job.`, 'uncertain');
-                }
-                return { serverIdentity, processId: body.processId, ...(typeof body.sessionId === 'string' ? { sessionId: body.sessionId } : {}),
-                    ...(resultDelivery ? { resultDelivery } : {}) };
+            let admitted: { processId: string; sessionId?: string };
+            try {
+                admitted = runRemoteServerOp({ op: 'admittedChat', ralph: request.kind === 'ralph', grilling, label, answer });
+            } catch (err) {
+                throw new RemoteChatAdmissionError((err as Error).message, 'uncertain');
             }
-            const chatId: unknown = body?.chat?.id;
-            const taskId = body?.chat?.queue?.id ?? (typeof chatId === 'string' && chatId.startsWith('queue_') ? chatId.slice('queue_'.length) : undefined);
-            if (!isRemoteId(taskId) || !isRemoteId(toQueueProcessId(taskId))) {
-                throw new RemoteChatAdmissionError(`Remote server "${label}" returned an invalid task identity. Admission is uncertain; inspect the remote chat list. Do not launch a duplicate job.`, 'uncertain');
-            }
-            return { serverIdentity, processId: toQueueProcessId(taskId), ...(resultDelivery ? { resultDelivery } : {}) };
+            return { serverIdentity, ...admitted, ...(resultDelivery ? { resultDelivery } : {}) };
         },
 
         async cancelRemoteChat(request) {
@@ -1036,12 +861,8 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                     verificationStep = 'ExtensionService.GetExtension';
                     const tier = await remoteEffortTier(target.effectiveUrl, provider!, request.effortTier);
                     assertCurrentTarget(server.id, target);
-                    if (!isRemoteId(tier?.model)
-                        || (tier.reasoningEffort !== undefined && !['low', 'medium', 'high', 'xhigh'].includes(tier.reasoningEffort))) {
-                        throw new Error('Remote effort tier unavailable');
-                    }
-                    model = tier.model;
-                    reasoningEffort = tier.reasoningEffort;
+                    if (!tier) throw new Error('Remote effort tier unavailable');
+                    ({ model, reasoningEffort } = tier);
                 }
                 if (model && resolveModelForProvider(provider!, model).coerced) throw new Error('Incompatible remote model');
                 verificationStep = 'server health recheck';
@@ -1089,11 +910,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 });
                 body = (sent.delivery ?? {}) as typeof body;
             } catch (err) {
-                const status = httpStatusOf(err);
-                throw new RemoteChatAdmissionError(status !== undefined && isFollowUpRejection(status)
-                    ? `Remote server rejected the follow-up (HTTP ${status})${request.mode ? '; the requested mode transition may be unsupported' : ''}. No follow-up was admitted.`
-                    : 'Remote follow-up admission is uncertain. Inspect the remote chat before retrying. Do not send a duplicate follow-up.',
-                status !== undefined && isFollowUpRejection(status) ? 'rejected' : 'uncertain');
+                throw admissionError({ followUp: true, status: httpStatusOf(err), modeChange: !!request.mode });
             }
             try {
                 assertCurrentTarget(server.id, target);

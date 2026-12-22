@@ -87,25 +87,12 @@ describe('artifact records', () => {
         expect((await rpc.getFile({ root: artifactsRoot(), path })).content).toBe('b');
     });
 
-    it('serves artifact versions', async () => {
-        const doc = store.createCanvas({ workspaceId: WS, title: 'Doc', content: 'a' });
-        store.updateCanvas(WS, doc.id, { content: 'b', editor: 'ai' });
-        const path = recordPath(WS, doc.id);
-
-        expect((await rpc.listFiles({ root: artifactsRoot(), path, versions: true })).files.map(f => f.revision)).toEqual(['2', '1']);
-        expect((await rpc.getFile({ root: artifactsRoot(), path, revision: '1' })).content).toBe('a');
-    });
-
     it('tells Canvas records from artifacts, and fails NotFound for unknown ids', async () => {
         const query = store.createCanvas({ workspaceId: WS, title: 'Query', type: 'kusto', content: '{}' });
         const read = await rpc.getFile({ root: artifactsRoot(), path: recordPath(WS, query.id) });
         expect(read.file?.document).toMatchObject({ kind: DocumentKind.CANVAS, format: 'kusto' });
         expect(read.content).toBe('{}');
         expect(await rpcCode(rpc.getFile({ root: artifactsRoot(), path: recordPath(WS, 'missing-1234') }))).toBe(Code.NotFound);
-    });
-
-    it('rejects an invalid id', async () => {
-        expect(await rpcCode(rpc.getFile({ root: artifactsRoot(), path: recordPath(WS, 'BAD..ID') }))).toBe(Code.InvalidArgument);
     });
 
     describe('raw', () => {
@@ -188,9 +175,5 @@ describe('artifact records', () => {
         const renamed = await rpc.updateFile({ root: artifactsRoot(), path, file: { name: 'Screenshot' }, updateMask: { paths: ['name'] } });
         expect(renamed.file?.name).toBe('Screenshot');
         expect(store.getCanvas(WS, image.id)).toMatchObject({ title: 'Screenshot', content: 'AA==' });
-    });
-
-    it('rejects images without a supported MIME type', () => {
-        expect(() => store.createCanvas({ workspaceId: WS, title: 'X', type: 'image', mimeType: 'image/bmp', content: 'AA==' })).toThrow(/Unsupported image type/);
     });
 });

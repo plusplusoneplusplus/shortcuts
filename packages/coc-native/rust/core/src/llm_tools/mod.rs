@@ -23,7 +23,7 @@ mod cron;
 mod decisions;
 pub mod definitions;
 mod diffs;
-mod keyed_locks;
+pub(crate) mod keyed_locks;
 mod kusto;
 mod project;
 mod project_repos;
@@ -176,14 +176,14 @@ fn failure(message: impl Into<String>) -> Js {
 }
 
 /// An array's items, none for anything else.
-fn items(value: &Js) -> &[Js] {
+pub(crate) fn items(value: &Js) -> &[Js] {
     match value {
         Js::Arr(items) => items,
         _ => &[],
     }
 }
 
-fn is(value: &Js, text: &str) -> bool {
+pub(crate) fn is(value: &Js, text: &str) -> bool {
     matches!(value, Js::Str(s) if s == text)
 }
 
@@ -198,7 +198,7 @@ fn first_set(values: Vec<Js>) -> Js {
 }
 
 /// `a || b`.
-fn or(a: Js, b: Js) -> Js {
+pub(crate) fn or(a: Js, b: Js) -> Js {
     if a.truthy() {
         a
     } else {
@@ -207,12 +207,12 @@ fn or(a: Js, b: Js) -> Js {
 }
 
 /// `value` when it is truthy; undefined, which results leave out, otherwise.
-fn some(value: Js) -> Js {
+pub(crate) fn some(value: Js) -> Js {
     or(value, Js::Undef)
 }
 
 /// `value` when `condition` holds, else undefined.
-fn when(condition: bool, value: Js) -> Js {
+pub(crate) fn when(condition: bool, value: Js) -> Js {
     if condition {
         value
     } else {
@@ -221,18 +221,18 @@ fn when(condition: bool, value: Js) -> Js {
 }
 
 /// A string field trimmed, `""` for anything else.
-fn trimmed(value: &Js) -> &str {
+pub(crate) fn trimmed(value: &Js) -> &str {
     match value {
         Js::Str(text) => crate::schedules::js_trim(text),
         _ => "",
     }
 }
 
-fn now_ms(ctx: &Js) -> f64 {
+pub(crate) fn now_ms(ctx: &Js) -> f64 {
     ctx.get("nowMs").map_or(f64::NAN, Js::to_number)
 }
 
-fn iso(ms: f64) -> Result<String, ToolError> {
+pub(crate) fn iso(ms: f64) -> Result<String, ToolError> {
     crate::schedules::iso_from_ms(ms).map_err(ToolError::new)
 }
 

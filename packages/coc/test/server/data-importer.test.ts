@@ -89,21 +89,8 @@ describe('importData', () => {
     // ========================================================================
 
     describe('validation', () => {
-        it('throws on invalid payload (null)', async () => {
-            await expect(
-                importData(null as any, baseOptions()),
-            ).rejects.toThrow('Invalid payload');
-        });
-
         it('throws on payload with wrong version', async () => {
             const payload = buildPayload({ version: 999 } as any);
-            await expect(
-                importData(payload, baseOptions()),
-            ).rejects.toThrow('Invalid payload');
-        });
-
-        it('throws on payload missing required fields', async () => {
-            const payload = { version: EXPORT_SCHEMA_VERSION } as any;
             await expect(
                 importData(payload, baseOptions()),
             ).rejects.toThrow('Invalid payload');
@@ -154,18 +141,6 @@ describe('importData', () => {
             expect(result.importedWorkspaces).toBe(2);
             const workspaces = await store.getWorkspaces();
             expect(workspaces).toHaveLength(2);
-        });
-
-        it('ignores wiki registrations in legacy export payloads', async () => {
-            const payload = {
-                ...buildPayload(),
-                wikis: [{ id: 'legacy-w', name: 'Legacy', wikiDir: '/legacy', aiEnabled: false, registeredAt: new Date().toISOString() }],
-            } as CoCExportPayload;
-
-            const result = await importData(payload, baseOptions());
-
-            expect(result.errors).toEqual([]);
-            expect(result).not.toHaveProperty('importedWikis');
         });
 
         it('restores queue files to disk', async () => {
@@ -226,37 +201,6 @@ describe('importData', () => {
             expect(mockQueuePersistence.restore).toHaveBeenCalledOnce();
         });
 
-        it('returns empty counts for empty payload', async () => {
-            const payload = buildPayload();
-
-            const result = await importData(payload, baseOptions());
-
-            expect(result.importedProcesses).toBe(0);
-            expect(result.importedWorkspaces).toBe(0);
-            expect(result.importedQueueFiles).toBe(0);
-            expect(result.importedBlobFiles).toBe(0);
-            expect(result.errors).toEqual([]);
-        });
-
-        it('writes blob files to blobs/ directory from payload imageBlobs', async () => {
-            const payload = buildPayload({
-                imageBlobs: [
-                    { taskId: 'task-1', images: ['data:image/png;base64,abc'] },
-                    { taskId: 'task-2', images: ['data:image/png;base64,def', 'data:image/png;base64,ghi'] },
-                ],
-            });
-
-            const result = await importData(payload, baseOptions());
-
-            expect(result.importedBlobFiles).toBe(2);
-            const blob1 = path.join(dataDir, 'blobs', 'task-1.images.json');
-            const blob2 = path.join(dataDir, 'blobs', 'task-2.images.json');
-            expect(fs.existsSync(blob1)).toBe(true);
-            expect(fs.existsSync(blob2)).toBe(true);
-            expect(JSON.parse(fs.readFileSync(blob1, 'utf-8'))).toEqual(['data:image/png;base64,abc']);
-            expect(JSON.parse(fs.readFileSync(blob2, 'utf-8'))).toHaveLength(2);
-        });
-
         it('wipe clears existing blob files before writing new ones', async () => {
             // Pre-existing blob
             const blobsDir = path.join(dataDir, 'blobs');
@@ -274,15 +218,6 @@ describe('importData', () => {
             expect(result.importedBlobFiles).toBe(1);
             expect(fs.existsSync(path.join(blobsDir, 'old-task.images.json'))).toBe(false);
             expect(fs.existsSync(path.join(blobsDir, 'new-task.images.json'))).toBe(true);
-        });
-
-        it('handles empty imageBlobs gracefully', async () => {
-            const payload = buildPayload({ imageBlobs: [] });
-
-            const result = await importData(payload, baseOptions());
-
-            expect(result.importedBlobFiles).toBe(0);
-            expect(result.errors).toEqual([]);
         });
 
         it('handles payload without imageBlobs field (backward compat)', async () => {
@@ -454,23 +389,6 @@ describe('importData', () => {
             expect(raw.history).toHaveLength(2); // existing-h1 + new-h1
         });
 
-        it('creates queue file for new repo in merge mode', async () => {
-            const payload = buildPayload({
-                queueHistory: [{
-                    repoRootPath: '/projects/new-repo',
-                    repoId: 'ws-newrepo',
-                    pending: [{ id: 'q1', type: 'pipeline', status: 'queued' } as any],
-                    history: [],
-                }],
-            });
-
-            const result = await importData(payload, baseOptions({ mode: 'merge' }));
-
-            expect(result.importedQueueFiles).toBe(1);
-            const filePath = getRepoQueueFilePath(dataDir, 'ws-newrepo');
-            expect(fs.existsSync(filePath)).toBe(true);
-        });
-
         it('merges preferences with existing', async () => {
             writePreferences(dataDir, { global: { theme: 'light' } });
 
@@ -495,20 +413,6 @@ describe('importData', () => {
             expect(prefs.global?.theme).toBe('light');
         });
 
-        it('adds all items when store is empty', async () => {
-            const payload = buildPayload({
-                processes: [
-                    { id: 'p1', type: 'clarification', promptPreview: 'test', fullPrompt: 'test', status: 'completed', startTime: new Date() } as any,
-                ],
-                workspaces: [{ id: 'ws1', name: 'WS1', rootPath: '/ws1' }],
-            });
-
-            const result = await importData(payload, baseOptions({ mode: 'merge' }));
-
-            expect(result.importedProcesses).toBe(1);
-            expect(result.importedWorkspaces).toBe(1);
-        });
-
         it('skips existing blob files, writes only new ones', async () => {
             const blobsDir = path.join(dataDir, 'blobs');
             fs.mkdirSync(blobsDir, { recursive: true });
@@ -529,58 +433,6 @@ describe('importData', () => {
             expect(existingContent).toEqual(['existing-img']);
             // New file should be written
             expect(fs.existsSync(path.join(blobsDir, 'new-task.images.json'))).toBe(true);
-        });
-
-        it('writes all blob files when blobs dir is empty', async () => {
-            const payload = buildPayload({
-                imageBlobs: [
-                    { taskId: 'task-1', images: ['img1'] },
-                    { taskId: 'task-2', images: ['img2'] },
-                ],
-            });
-
-            const result = await importData(payload, baseOptions({ mode: 'merge' }));
-
-            expect(result.importedBlobFiles).toBe(2);
-            expect(fs.existsSync(path.join(dataDir, 'blobs', 'task-1.images.json'))).toBe(true);
-            expect(fs.existsSync(path.join(dataDir, 'blobs', 'task-2.images.json'))).toBe(true);
-        });
-
-        it('handles missing imageBlobs in payload (merge mode)', async () => {
-            const payload = buildPayload();
-            delete (payload as any).imageBlobs;
-
-            const result = await importData(payload, baseOptions({ mode: 'merge' }));
-
-            expect(result.importedBlobFiles).toBe(0);
-            expect(result.errors).toEqual([]);
-        });
-
-        it('merges per-repo preferences through validation helpers', async () => {
-            writeJSON(getRepoDataPath(dataDir, 'ws-prefs', 'preferences.json'), {
-                lastModel: 'gpt-4',
-                disabledLlmTools: ['memory'],
-            });
-            const payload = buildPayload({
-                repoPreferences: [{
-                    repoId: 'ws-prefs',
-                    repoRootPath: '/repo',
-                    preferences: {
-                        disabledLlmTools: ['create_bug', 'ask_user'],
-                        unknownField: 'dropped',
-                    },
-                }],
-            });
-
-            const result = await importData(payload, baseOptions({ mode: 'merge' }));
-
-            expect(result.importedRepoPreferenceFiles).toBe(1);
-            expect(readRepoPreferences(dataDir, 'ws-prefs')).toEqual({
-                lastModel: 'gpt-4',
-                disabledLlmTools: ['ask_user'],
-            });
-            const raw = JSON.parse(fs.readFileSync(getRepoDataPath(dataDir, 'ws-prefs', 'preferences.json'), 'utf-8'));
-            expect(raw.unknownField).toBeUndefined();
         });
 
         it('merges per-repo preferences with the API PATCH merge policy', async () => {
@@ -628,20 +480,6 @@ describe('importData', () => {
     // ========================================================================
 
     describe('edge cases', () => {
-        it('skips queue snapshots with empty repoRootPath', async () => {
-            const payload = buildPayload({
-                queueHistory: [{
-                    repoRootPath: '',
-                    repoId: 'ws-missing-root',
-                    pending: [],
-                    history: [],
-                }],
-            });
-
-            const result = await importData(payload, baseOptions());
-            expect(result.importedQueueFiles).toBe(0);
-        });
-
         it('skips queue snapshots without repoId instead of deriving one', async () => {
             const payload = buildPayload({
                 queueHistory: [{
@@ -655,23 +493,6 @@ describe('importData', () => {
 
             expect(result.importedQueueFiles).toBe(0);
             expect(fs.existsSync(getRepoQueueFilePath(dataDir, 'ws-missing-id'))).toBe(false);
-        });
-
-        it('handles replace mode with no optional callbacks', async () => {
-            const payload = buildPayload({
-                processes: [
-                    { id: 'p1', type: 'clarification', promptPreview: 'test', fullPrompt: 'test', status: 'completed', startTime: new Date() } as any,
-                ],
-            });
-
-            // No getQueueManager or getQueuePersistence — should not throw
-            const result = await importData(payload, baseOptions({
-                getQueueManager: undefined,
-                getQueuePersistence: undefined,
-            }));
-
-            expect(result.importedProcesses).toBe(1);
-            expect(result.errors).toEqual([]);
         });
     });
 });

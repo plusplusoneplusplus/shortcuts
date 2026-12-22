@@ -3,8 +3,9 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFile } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { promisify } from 'node:util';
-import { getOrCreateServerIdentity } from '../../../src/server/servers/server-identity';
+import { getOrCreateServerIdentity } from '@plusplusoneplusplus/coc-native';
 
 const execFileAsync = promisify(execFile);
 const directories: string[] = [];
@@ -75,7 +76,7 @@ describe('server identity', () => {
 });
 
 async function readFromProcess(directory: string): Promise<string> {
-    const modulePath = path.resolve(__dirname, '../../../src/server/servers/server-identity.ts');
+    const modulePath = createRequire(__filename).resolve('@plusplusoneplusplus/coc-native');
     const { stdout } = await execFileAsync(process.execPath, ['-e',
         'const { getOrCreateServerIdentity } = require(process.argv[1]); process.stdout.write(getOrCreateServerIdentity(process.argv[2]));',
         modulePath, directory]);

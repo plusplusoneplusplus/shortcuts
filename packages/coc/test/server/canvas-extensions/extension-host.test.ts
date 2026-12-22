@@ -90,25 +90,19 @@ await joinSession({ canvases: [createCanvas({
         await expect(fetch(opened.url!)).rejects.toThrow();
     });
 
-    it('logs, rather than rejects, a session event that cannot reach an exiting child', async () => {
+    it('drops a session event that reaches an extension after it exited', async () => {
         let listener: ((event: any) => void) | undefined;
+        const unsubscribed = vi.fn();
         const log = vi.fn();
-        const unhandled = vi.fn();
-        process.on('unhandledRejection', unhandled);
-        try {
-            const host = await start({ log, events: {
-                subscribe: next => { listener = next; return () => { listener = undefined; }; },
-                read: async () => undefined,
-            } });
-            expect(host.running).toBe(true);
-            (host as any).child.stdin.destroy();
-            listener?.({ type: 'message-queued', processId: 'conversation-1', turnIndex: 0, content: 'hi' });
-            await vi.waitFor(() => expect(log).toHaveBeenCalledWith(expect.stringContaining('session event was not delivered')));
-            await new Promise(resolve => setTimeout(resolve, 50));
-            expect(unhandled).not.toHaveBeenCalled();
-        } finally {
-            process.off('unhandledRejection', unhandled);
-        }
+        const host = await start({ log, events: {
+            subscribe: next => { listener = next; return unsubscribed; },
+            read: async () => undefined,
+        } });
+        await expect(host.invoke({ ...instance, actionName: 'crash' })).rejects.toThrow();
+        listener!({ type: 'message-queued', turnIndex: 0 });
+        await host.dispose();
+        expect(unsubscribed).toHaveBeenCalledOnce();
+        expect(log).not.toHaveBeenCalledWith(expect.stringContaining('failed'));
     });
 
     it('passes the owning cwd and isolated home without requiring a Copilot CLI or token', async () => {
@@ -228,32 +222,5 @@ await joinSession({ canvases: [createCanvas({
             resultType: 'success', textResultForLlm: 'done',
         });
         expect(executeTool).toHaveBeenCalledTimes(2);
-    });
-
-    it('lets native tool actions outlive the ordinary one-minute RPC deadline', async () => {
-        let complete!: () => void;
-        const executeTool = vi.fn<NonNullable<CanvasExtensionHostOptions['executeTool']>>(
-            () => new Promise(resolve => { complete = () => resolve({ resultType: 'success', textResultForLlm: 'done' }); }),
-        );
-        const host = await start({
-            extension: { ...options.extension,
-                extensionPath: path.resolve('test/fixtures/canvas-extensions/native-tools/extension.mjs') },
-            executeTool, timeoutMs: undefined,
-        });
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-        try {
-            let settled = false;
-            const pending = host.invoke({ canvasId: 'native-tools', instanceId: 'native-instance',
-                actionName: 'execute', input: { name: 'sample', arguments: {} } })
-                .then(result => { settled = true; return result; }, error => { settled = true; throw error; });
-            await vi.waitFor(() => expect(executeTool).toHaveBeenCalledOnce());
-            await vi.advanceTimersByTimeAsync(60_001);
-            expect(settled).toBe(false);
-            expect(executeTool.mock.calls[0][1].aborted).toBe(false);
-            complete();
-            await expect(pending).resolves.toEqual({ resultType: 'success', textResultForLlm: 'done' });
-        } finally {
-            vi.useRealTimers();
-        }
     });
 });

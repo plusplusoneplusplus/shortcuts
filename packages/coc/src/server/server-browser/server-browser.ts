@@ -1,6 +1,5 @@
 import { ChromiumProcess } from './chromium-process';
-import { findChromium } from './chromium-executable';
-import { browserApprovalSite } from '@plusplusoneplusplus/coc-native';
+import { browserApprovalSite, findChromium } from '@plusplusoneplusplus/coc-native';
 import type { BrowserStreamCookie } from '@plusplusoneplusplus/coc-shared/coc';
 import { PagePolicy, ServerBrowserTab } from './server-browser-tab';
 

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { getOrCreateServerIdentity } from '../servers/server-identity';
+import { getOrCreateServerIdentity } from '@plusplusoneplusplus/coc-native';
 import { DocumentCollection } from '../storage/document-collection';
 import { parsePullRequestUrl } from '../triggers/pr-status-fetcher';
 

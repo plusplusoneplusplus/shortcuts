@@ -17,6 +17,7 @@
  * sender does not retry it.
  */
 
+import { routeThreadMessage } from '@plusplusoneplusplus/coc-native';
 import type { ChatRelaySource } from '@plusplusoneplusplus/forge';
 import type { PeerChannel, PeerEventIn } from './peer-channel';
 
@@ -63,48 +64,29 @@ export function registerThreadMessages(deps: ThreadMessageDeps): void {
     deps.channel.on<ThreadMessagePayload>(THREAD_MESSAGE, event => handleThreadMessage(deps, event));
 }
 
-function refused(reason: string): ThreadMessageResult {
-    return { status: 'refused', reason };
-}
-
 export async function handleThreadMessage(deps: ThreadMessageDeps, event: PeerEventIn<ThreadMessagePayload>): Promise<ThreadMessageResult> {
-    const p = event.payload;
-    if (!p || typeof p.content !== 'string' || !p.content.trim() || typeof p.target !== 'string' || !p.from?.chatId) {
-        return refused('malformed thread message');
-    }
+    const { payload, from } = event;
+    const { project, sandboxId, target } = payload ?? {};
     // The sender is one of this server's project threads, hosted by the sender.
-    const senderThread = p.project && p.sandboxId ? deps.threadOnPeer(p.project, p.sandboxId, event.from) : undefined;
-    const relayFrom: ChatRelaySource = {
-        source: 'chat',
-        chatId: p.from.chatId,
-        ...(senderThread ? { workspaceId: senderThread.workspaceId } : {}),
-        ...(p.from.title || senderThread?.title ? { title: p.from.title || senderThread!.title } : {}),
-        role: 'thread',
-    };
-    const deliver = async (processId: string): Promise<ThreadMessageResult> => {
-        const { delivery } = await deps.post({ processId, content: p.content, relayFrom });
-        return { status: 'delivered', chatId: processId, ...(delivery ? { delivery } : {}) };
-    };
-
-    if (p.target === 'project') {
-        if (!senderThread) return refused('the sender is not a thread of that project on this server');
-        const chat = deps.projectChat(p.project!);
-        if (!chat) return refused('that project has no project chat here');
-        return deliver(chat);
-    }
-
-    const local = await deps.localChat(p.target);
-    if (local) {
-        if (local.hostedFor === event.from) return deliver(p.target);
-        if (senderThread && local.projectId === p.project) return deliver(p.target);
-        return refused('the sender may not message that chat');
-    }
+    const thread = project && sandboxId ? deps.threadOnPeer(project, sandboxId, from) : undefined;
+    const chat = typeof target === 'string' && target !== 'project' ? target : undefined;
+    const local = chat ? await deps.localChat(chat) : undefined;
     // A sibling thread on another remote: this server owns the project and passes it on.
-    if (!senderThread) return refused('unknown chat');
-    const sibling = deps.remoteThread(p.project!, { processId: p.target });
-    const peer = sibling ? deps.peerIdentity(sibling.serverId) : undefined;
-    if (!sibling || !peer) return refused('unknown chat');
-    const forward: ThreadMessagePayload = { target: sibling.processId, content: p.content, from: { chatId: p.from.chatId, ...(relayFrom.title ? { title: relayFrom.title } : {}) } };
-    deps.channel.send(peer, THREAD_MESSAGE, forward);
-    return { status: 'forwarded', chatId: sibling.processId };
+    const sibling = chat && thread && !local ? deps.remoteThread(project!, { processId: chat }) : undefined;
+    const route = routeThreadMessage({
+        payload, from, thread, local, sibling,
+        projectChat: thread && target === 'project' ? deps.projectChat(project!) : undefined,
+        peer: sibling && deps.peerIdentity(sibling.serverId),
+    });
+    if ('refused' in route) return { status: 'refused', reason: route.refused };
+    const { content } = payload;
+    const { relayFrom } = route;
+    if ('post' in route) {
+        const { delivery } = await deps.post({ processId: route.post, content, relayFrom });
+        return { status: 'delivered', chatId: route.post, ...(delivery ? { delivery } : {}) };
+    }
+    const { chatId, title } = relayFrom;
+    const forward: ThreadMessagePayload = { target: route.forward, content, from: { chatId, ...(title ? { title } : {}) } };
+    deps.channel.send(route.peer, THREAD_MESSAGE, forward);
+    return { status: 'forwarded', chatId: route.forward };
 }

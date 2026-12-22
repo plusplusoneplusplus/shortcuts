@@ -11,7 +11,7 @@ import { buildChatToolBundle } from '../../../src/server/executors/chat-tool-bui
 import { runScriptWithOwnerTools } from '../../../src/server/executors/owner-script-runner';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
-import { isExtensionScriptTool, validateExtensionScriptTools } from '../../../src/server/canvas-extensions/script-tools';
+import { isExtensionScriptTool, validateExtensionScriptTools } from '@plusplusoneplusplus/coc-native';
 import { llmToolParameterSchemas, summarizeToolParameters } from '@plusplusoneplusplus/coc-native';
 import type { AskUserSSEPayload } from '../../../src/server/llm-tools/ask-user-tool';
 

@@ -27,7 +27,7 @@ pub mod relay;
 pub mod schedule_run;
 pub mod schema;
 mod schema_sql;
-mod search_index;
+pub(crate) mod search_index;
 mod sql;
 pub mod task_group;
 pub mod task_group_domain;
